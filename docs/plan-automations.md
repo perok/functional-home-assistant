@@ -154,9 +154,19 @@ was picked.
   - Two rules at the same priority on the same target is a build error. In BACnet the last write
     wins there, which is exactly the fight this design avoids.
   - The arrays are kept in the store, so they survive a restart.
+  - **Bands and levels.** A band is a named, non-overlapping range of numeric levels per
+    attribute, not a priority of its own. The array compares numbers: a rule in a higher band
+    beats every rule in a lower one only while the ranges do not overlap. Within a band, rules
+    take distinct levels; the highest active one wins, and two rules at the same number on the
+    same target is a build error. BACnet has no bands: 16 fixed levels, and two writers at one
+    level silently overwrite each other. A site plan that assigns meanings to the free levels is
+    the closest thing to a band, and it is convention, not protocol. A separate array per
+    attribute is BACnet's per-property priority array.
 - **The target record.** A priority array is not enough to make a call: each target also carries
-  its transition defaults (per attribute), a deadband per attribute, a minimum on/off time
-  (BACnet's anti-flap guard), the last command, and when the current fade settles.
+  its transition defaults (per attribute), a deadband per attribute, the last command, and when
+  the current fade settles. Minimum on/off is not a guard outside the array: the target writes
+  the new value into its own slot at the min-on/off level (BACnet's 6), so lower levels are held
+  off and life-safety still wins.
 - **Overrides are a priority level** (BACnet's "manual operator").
   - Every call fh makes returns HA's `context`. A change whose context the engine did not make
     came from a person or from something else. That includes a press on an fh dashboard (a call
@@ -195,6 +205,8 @@ the dispatcher are new runtime state; the value language is already general.
   target is the same shape.
 - `Dashboard.calls`, `decisionExprs` and `watchedEntities` are the indexing pattern to copy; the
   engine's index is the same walk keyed by rule id.
+- `Entity.members` already links a group or scene to its entities (`RegistryDump.MemberAttributes`
+  reads `entity_id` and `group_entities`); a virtual entity reuses it.
 - Set conditions reuse `Value.Present` with `Tally`, `Count`, `AllOf` and `AnyOf`.
 - Observed state reuses `StateStore`, `EntityState` and `HaFeed`; dispatch reuses `ServiceCalls`
   (`asInstance`, the machine identity).
@@ -427,8 +439,22 @@ Done when a Hue dimmer's on/off/dim/scene behaviour is a set of fh rules and one
 package configures a panel from its device and target.
 
 **M8: virtual entities.** Entities on fh's device whose commands the engine carries out: a light
-that fans out to its members and keeps their relative brightness. Done when it replaces one
-`relative_light_group`.
+that fans out to its members and keeps their relative brightness.
+- A virtual entity is a normal HA entity: an `entity_id`, a device, and through it an area/floor,
+  so it can be targeted by entity, device, area, floor or label.
+- The link to its members is `Entity.members`, which the dump already fills from a group's
+  `entity_id`/`group_entities` and a scene's `entity_id`. A virtual entity publishes the same
+  attribute; `MemberAttributes` gains `members`, and `members` nests.
+- The fan-out is rules over a declared value: the command writes `groupLevel`/`groupOn`, and one
+  rule per member derives its brightness from the level and its ratio. The entity is the surface
+  plus the derived state (average/median/max/min) and remember/restore.
+- Rules target the members by default; the entity is a view. A virtual-target resolver (rules
+  targeting the entity) is opt-in.
+- Location targeting needs the entity to be in the room: the instance is one device, so give a
+  virtual entity its own device (owned by the instance) or set its registry area, or area/floor
+  targeting will not reach it.
+
+Done when it replaces one `relative_light_group`.
 
 **M9: packages for other authors.**
 - Reusable Pkl modules that produce rules and values.
@@ -536,6 +562,11 @@ Done when M6–M8's behaviours are packages a workspace imports.
     alternative is a dedicated ramp operation in the event handler.
 16. **A relative step's base.** Read the observed brightness, or the rule's desired value, when a
     dim press arrives? Recommendation: observed, clamped to the target's range.
+17. **Virtual entities and location.** An instance is one device, so a virtual entity on it
+    inherits the instance's area. Recommendation: give it its own device (owned by the instance)
+    or set its registry area; otherwise area/floor targeting does not reach it.
+18. **Is a virtual entity a rule target?** Recommendation: no by default; rules target its
+    members and the entity is a view over a declared value. A virtual-target resolver is opt-in.
 
 ## Prior art, and the words to borrow
 
