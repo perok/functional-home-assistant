@@ -38,8 +38,28 @@ object PklBuild {
     */
   def serialized[A](thunk: => A): A = Truffle.synchronized(thunk)
 
+  /** In process, or in [[PklEvalWorker]]. `FH_PKL_EVAL=worker` asks for the
+    * worker: the parent then holds the project, the graph and the cache, and
+    * the evaluated site dies with the worker's idle timer
+    * (docs/plan-memory-runtime.md). Anything else evaluates in process, where a
+    * reload's speed matters more than the retained site.
+    */
+  private val configuredMode: PklEvalMode =
+    if (sys.env.get("FH_PKL_EVAL").contains("worker")) PklEvalMode.Worker
+    else PklEvalMode.InProcess
+
   /** Pkl errors carry their own carets and pass through verbatim. */
   def eval(
+      dashboardsDir: os.Path,
+      entryFile: String
+  ): Either[String, SourceEval.Result] =
+    evalWith(configuredMode, dashboardsDir, entryFile)
+
+  /** The mode is a parameter, not only the environment, so a suite can drive
+    * both paths without setting a variable before the JVM starts.
+    */
+  private[build] def evalWith(
+      mode: PklEvalMode,
       dashboardsDir: os.Path,
       entryFile: String
   ): Either[String, SourceEval.Result] = serialized {
@@ -69,17 +89,30 @@ object PklBuild {
             )
           )
         case None =>
-          val evaluator = builder.setOutputFormat(OutputFormat.JSON).build()
-          val text =
-            try evaluator.evaluateOutputText(ModuleSource.path(entry.toNIO))
-            finally evaluator.close()
-          parser.parse(text).left.map(_.message).map { json =>
-            key.foreach(SiteEvalCache.write(evalCache, _, json))
-            // A package the evaluation fetched was invisible to the analysis.
-            val graph =
-              before.orElse(importGraph(dashboardsDir, entry, project))
-            SourceEval.Result(json, workspaceFiles(dashboardsDir, entry, graph))
+          val text = mode match {
+            case PklEvalMode.Worker =>
+              PklEvalClient.eval(dashboardsDir, entryFile, moduleCache)
+            case PklEvalMode.InProcess =>
+              val evaluator =
+                builder.setOutputFormat(OutputFormat.JSON).build()
+              try
+                Right(
+                  evaluator.evaluateOutputText(ModuleSource.path(entry.toNIO))
+                )
+              finally evaluator.close()
           }
+          text
+            .flatMap(t => parser.parse(t).left.map(_.message))
+            .map { json =>
+              key.foreach(SiteEvalCache.write(evalCache, _, json))
+              // A package the evaluation fetched was invisible to the analysis.
+              val graph =
+                before.orElse(importGraph(dashboardsDir, entry, project))
+              SourceEval.Result(
+                json,
+                workspaceFiles(dashboardsDir, entry, graph)
+              )
+            }
       }
     } catch {
       case NonFatal(e) => Left(Option(e.getMessage).getOrElse(e.toString))
@@ -270,3 +303,12 @@ object PklBuild {
       .filter(p => os.isFile(p) && p.ext == "pkl")
       .toSet
 }
+
+/** Where an evaluation runs. `docs/plan-memory-runtime.md` §1: in process it is
+  * faster and leaves the evaluated site reachable through pkl's static stdlib
+  * caches; in a worker it is ~1.2 s slower per cold start and leaves nothing
+  * behind.
+  */
+private[build] enum PklEvalMode:
+  case InProcess
+  case Worker
