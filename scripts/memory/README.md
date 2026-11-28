@@ -45,6 +45,7 @@ stdout; a class histogram in `target/memory/histo-<tag>.txt`.
 | `clients.sh <port> <slug…>` | loads each dashboard and holds its SSE stream open |
 | `measure.sh <pid> <label> [gc]` | one RSS / NMT / heap reading; appends to a file |
 | `scenario.sh <tag> [flags]` | the whole controlled run above |
+| `minify-check.py` | warm vs cold minifier batch, sampling the whole process tree |
 
 ## The collector question
 
@@ -61,3 +62,28 @@ for c in "-XX:+UseSerialGC" "-XX:+UseG1GC" \
     grep RESULT
 done
 ```
+
+## The minifier question
+
+`minify-check.py` answers whether the minifier's engine gives its pages back when it closes:
+`Minifier.run` builds an engine per batch, evaluates and closes it, and whether that returns the
+RSS was never measured. It boots twice from the same **built** workspace — store warm (no batch),
+then cleared (the batch runs) — and samples the whole process tree every 250 ms, so a separate
+isolate process would be visible as a child. It prints each boot's eval line too, because the pair
+is only comparable when both took the same path (a dump re-render is a full evaluation).
+
+```sh
+FH_MEM_WORKSPACE=target/memory/<tag>/ws SERVER=… SECRET=… scripts/memory/minify-check.py
+```
+
+2026-11-28, 320M cap with the trim, both boots served from the eval cache, MiB:
+
+```
+warm  peak  391 at  7.6s | serving  391 | +10s  391 | +35s  340 | no batch
+cool  peak  954 at  4.0s | serving  447 | +10s  447 | +35s  392 | 11 pieces in 847 ms
+```
+
+The batch's working set is returned: 954 at its peak, 447 by the time it serves, 392 after the
+30 s trim. The ~55 MiB that stays is the classes and JIT code of having run JS once, not retained
+data, and it does not grow per boot. No child process appears at the peak — on this JDK/GraalVM
+the engine runs inside the server, so the spike is the add-on's own RSS.
