@@ -167,6 +167,79 @@ was picked.
   - A press on a target that a rule holds above the manual level is undone at once. The button
     should say so beforehand rather than flicker; how is left for M5.
 
+## Backend impact
+
+The rule model is mostly a new use of machinery that already exists. Only the target record and
+the dispatcher are new runtime state; the value language is already general.
+
+**Reused.**
+
+- `ValueExpr` is already a general value language: `ValueType` (text, bool, int, real, dyn,
+  entity, lists, series), sources (`Literal`, `Entity`, `Fetch`, `Present`, `List`, `Cel`, `Var`,
+  `Posted`) and steps (`Count`, `AllOf`, `AnyOf`, `IndexOfTrue`, `Compare`, `Not`, `First`,
+  `Match`, `Check`, CEL). A rule's value is a `ValueExpr`; there is no second interpreter.
+- Dependencies already exist: `ValueExpr.parts`, `partEntities`, `entities`, `entityReads` and
+  `dependsOn`. A rule index is `entities` grouped by rule id.
+- `CallDecl.Service` is already the output shape: `service`, `target`, `data` and `exclude` are
+  `ValueExpr`s, so `brightness`, `color_temp_kelvin` and `transition` are data keys. `CallId.of`
+  already gives a canonical declaration hash.
+- `Dashboard.calls`, `decisionExprs` and `watchedEntities` are the indexing pattern to copy; the
+  engine's index is the same walk keyed by rule id.
+- Set conditions reuse `Value.Present` with `Tally`, `Count`, `AllOf` and `AnyOf`.
+- Observed state reuses `StateStore`, `EntityState` and `HaFeed`; dispatch reuses `ServiceCalls`
+  (`asInstance`, the machine identity).
+- `Validate`'s checks for variables and posted values are the template for rejecting per-viewer
+  and per-press reads in a rule.
+
+**New.**
+
+- `Rule`: a declared resource whose value is a `ValueExpr` and whose output is
+  `CallDecl.Service`-shaped.
+- `DesiredState`: a normalised target plus attributes, which reconcile diffs. A call is not a
+  state.
+- `Step.Choose`: a live `if` over values. `Step.IndexOfTrue` gives an index without branches;
+  `Step.Match` maps to a `Lit`, not a `ValueExpr`.
+- `Step.Lerp`, a `Step.Simple`: a curve, total over numbers like the rest of that tier, so
+  unparseable yields no value and the slot's `default` applies. CEL is the no-new-code fallback.
+- `Transition`: a modelled record; the wire is `CallDecl.Service.data`'s `transition`.
+- `TargetRecord`: priority array, per-attribute deadband, minimum on/off, last command, settle
+  deadline.
+- `Dispatcher` and `Fade`.
+- `Override` release policy; detection reuses the `context` tracking of ADR 0023.
+- The resource envelope, the synthetic `declared` universe, the rule id, the enable switch and
+  status sensor (reusing `hass.Entity`, adoption/orphans and MQTT discovery).
+- An `entity -> Rule` index, built from `ValueExpr.entities` and `dependsOn`, not `MemberGraph`.
+
+**Not reused.**
+
+- `MemberGraph`: it decides set presence and order for the DOM; a rule index is a flat
+  `Map[entity, Set[RuleId]]`.
+- `Ready`, `RenderCache`, `Patches` and `Sessions`: rules have no DOM and no viewers.
+- `Value.Var` and `Value.Posted`: per-viewer and per-press, so a rule rejects them at build.
+- `CallDecl.SetVar`.
+- `CallId` as the dispatcher key: it hashes a declaration; the dispatcher keys on
+  `(entity, attribute)`.
+
+**M1 moves the value language, not only the condition half.** `ValueExpr`, `Value`, `Step`, `Lit`,
+`ValueType`, `Part`, `CallDecl` and `CallId` live in `fh.view.model`; `Evaluator`, `Steps` and
+`Cel` live in `fh.view.runtime`. `fh-automation` cannot evaluate a rule without them.
+
+- `fh-domain` (wire): `ValueExpr`, `Value`, `Step`, `Lit`, `ValueType`, `Part`, `CallDecl`,
+  `CallId`, and later `Rule` and `Resource`.
+- `fh-ha` (evaluation): `Evaluator`, `Steps`, `Cel`, beside `EntityState` and `StateStore`.
+- `fh-dashboard` keeps `Dashboard`, `LayoutNode`, `Ready`, `MemberGraph` and `Patches`.
+
+The alternative is a second value interpreter in the engine, which breaks decision 1.
+
+**Cautions.**
+
+- `DesiredState` normalises: `brightness` and `brightness_pct` are one state; `transition` is not
+  part of it. Reconcile diffs state; dispatch carries the transition.
+- `Choose` unifies its branch types (mixed to `Dyn`, or a build error) and `parts` lists both
+  branches, or the trigger set misses one.
+- `Lerp` is total like the rest of `Step.Simple`; a curve must not put an error on a wall panel.
+- `CallId` identifies a declaration across renders; it is not the target key.
+
 ## Reference behaviours
 
 Each of these already runs in this HA through a third-party integration. A milestone is done when
@@ -228,6 +301,9 @@ sequence {
   - `EntityState` and `StateStore.jsonToString` go to `fh-ha`.
   - On the Pkl side, `predicate.pkl` and `query.pkl` (`q.EntitySet`) join the shared vocabulary.
     `tap.pkl`'s call target and the `__call` value that carries a set stay with the dashboard.
+  - The value language moves too, since a rule is a `ValueExpr`: `ValueExpr`, `Value`, `Step`,
+    `Lit`, `ValueType`, `Part`, `CallDecl` and `CallId` to `fh-domain`; `Evaluator`, `Steps` and
+    `Cel` to `fh-ha` (see Backend impact).
 - `benchmarks` follows `fh-dashboard`.
 - Rename the `@fh-dashboard/` Pkl package once, here, since doing so breaks every workspace's
   imports (Q5).
@@ -472,6 +548,7 @@ its own. The words go into `docs/terminology.md` when they land.
 - New ADR: automations reconcile (the Model section), in M4.
 - New ADR: declared resources (the infra loop), in M3.
 - New ADR: transitions and the dispatcher output path, in M4.
+- New ADR: the value language is shared with the engine, in M1.
 - ADR 0013 (dump): entities on fh's device are left out of the dump; the build's `declared`
   section is synthetic (M3).
 - ADR 0015 (library structure): the package rename (M1).
