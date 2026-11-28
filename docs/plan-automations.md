@@ -637,6 +637,144 @@ The expression body is the dashboard's `ValueExpr` (`source` + `steps`): `Entity
 `List`, `Cel`, `Literal`, `Var`, `Choose`, `Lerp`, `Clamp`, `Compare`, `AllOf`, `AnyOf`, `Count`,
 `First`, `Check`. One interpreter, the same one that decides a dashboard condition.
 
+### Worked example: sun × relative group × Hue dimmer
+
+One room, one group, one dimmer. The comfort rule writes the group level; the group is a view
+that fans the level out by ratio; the dimmer writes the same variables through a library.
+
+```pkl
+variables {
+  groupOn    = shared.toggle { initial = true }
+  groupLevel = shared.number { min = 1; max = 100 }
+  ratios     = shared.map(String, Number) {
+    ["light.stue_tak"]   = 1.0
+    ["light.stue_vegg"]  = 0.6
+    ["light.stue_lampe"] = 0.3
+  }
+  remembered = shared.list(String) {}
+  scene      = shared.choice { options = List("day", "evening", "night"); initial = "day" }
+}
+
+// Comfort: sun + occupancy decide the group level. A rule may target a variable.
+rules {
+  stueLevel = rule {
+    target   = v.groupLevel
+    priority = band("comfort").at(2)
+    value    = v.if_(q.entity(dump.entities.binary_sensor_stue_occupancy))
+      .then(v.curve(20, 100, v.sunElevation))     // usage
+      .`else`(v.curve(2, 8, v.sunElevation))      // ambient, never off
+  }
+}
+
+// Group: a view over the level. One rule per member, ratio × level.
+rules {
+  for (m in hass.lights(dump.areas.stue.all)) {
+    rule {
+      target   = m
+      priority = band("group").at(1)
+      value    = v.light {
+        on         = q.entity(v.groupOn).stateIs("on")
+        brightness = v.clamp(1, 100, v.groupLevel * v.ratios[m.entity_id])
+        transition = 3.s
+      }
+    }
+  }
+}
+
+// Surface: the entity HA sees, over the same variables.
+virtual {
+  stue = light {
+    name     = "Stue"
+    members  = hass.lights(dump.areas.stue.all)
+    on       = v.groupOn
+    level    = v.groupLevel
+    state    = v.average(members)
+    remember = v.remembered
+  }
+}
+
+// Input: a reusable dimmer library; the trigger vocabulary comes from the dump.
+hueDimmer(dump.devices.hue_dimmer_switch_stue, (hueDimmer.Options) {
+  on      = set(v.groupOn, true)
+  off     = set(v.groupOn, false)
+  dimUp   = step(v.groupLevel, +10)
+  dimDown = step(v.groupLevel, -10)
+  double  = set(v.scene, "evening")
+  hold    = ramp(v.groupLevel, +1, 200.ms)
+  release = stop(v.groupLevel)
+})
+```
+
+The arbitration at a dim press, on the variable and then on a member:
+
+```
+groupLevel       band 12  stueLevel (comfort)   42
+groupLevel       band  8  manual (dim_up)       52   ← desired
+light.stue_tak   band 10  movie mode            10
+light.stue_tak   band 20  group fan-out         52   ← without movie
+```
+
+Wire, the same resources:
+
+```json
+{ "kind": "Variable", "id": "groupLevel", "owner": "fh_abc123",
+  "spec": { "scope": "shared", "durable": true, "type": "number", "min": 1, "max": 100 } }
+
+{ "kind": "Rule", "id": "stueLevel", "owner": "fh_abc123",
+  "spec": {
+    "priority": 12,
+    "target": { "variable": "groupLevel" },
+    "value": {
+      "kind": "Choose",
+      "by": { "kind": "Compare", "entity": "binary_sensor.stue_occupancy",
+              "op": "eq", "to": "on" },
+      "then": { "source": { "kind": "Entity", "of": "sensor.fh_sun_elevation" },
+                "steps": [ { "kind": "Lerp", "from": [-6, 45], "to": [20, 100],
+                             "clamp": true } ] },
+      "else": { "source": { "kind": "Entity", "of": "sensor.fh_sun_elevation" },
+                "steps": [ { "kind": "Lerp", "from": [-6, 45], "to": [2, 8],
+                             "clamp": true } ] }
+    }
+  } }
+
+{ "kind": "Rule", "id": "stue.ceiling", "owner": "fh_abc123",
+  "spec": {
+    "priority": 20,
+    "target": { "entity_id": ["light.stue_tak"] },
+    "value": { "on": { "kind": "Compare", "entity": "groupOn", "op": "eq", "to": "on" },
+               "attrs": { "brightness": { "kind": "Clamp", "min": 1, "max": 100,
+                 "of": { "kind": "Multiply",
+                         "left": { "kind": "Var", "name": "groupLevel" },
+                         "right": { "kind": "Lookup",
+                                    "map": { "kind": "Var", "name": "ratios" },
+                                    "key": "light.stue_tak" } } } } },
+    "transition": 3
+  } }
+
+{ "kind": "VirtualLight", "id": "stue", "owner": "fh_abc123",
+  "spec": { "members": ["light.stue_tak", "light.stue_vegg", "light.stue_lampe"],
+            "on": "groupOn", "level": "groupLevel",
+            "state": { "kind": "Average", "of": "members" },
+            "remember": "remembered" } }
+
+{ "kind": "TriggerBinding", "id": "stue.on", "owner": "fh_abc123",
+  "spec": { "trigger": { "platform": "device", "domain": "zha",
+                         "type": "remote_button_short_press", "subtype": "turn_on",
+                         "device_id": "..." },
+            "reducer": { "op": "set", "variable": "groupOn", "value": true } } }
+
+{ "kind": "TriggerBinding", "id": "stue.dim_up", "owner": "fh_abc123",
+  "spec": { "trigger": { "platform": "device", "domain": "zha",
+                         "type": "remote_button_short_press", "subtype": "dim_up",
+                         "device_id": "..." },
+            "reducer": { "op": "step", "variable": "groupLevel", "by": 10 } } }
+```
+
+A dim press is a write to `groupLevel`; the priority array decides, the fan-out rules read the
+winner, and the release policy returns to the comfort rule at the next occupancy edge. The
+same shape covers a Hue dimmer (trigger bindings over variables), a relative group (a library
+over a level and ratios) and a presence light (a rule over occupancy and the sun).
+
 ### What the engine does with it
 
 - **Infra**: plan/apply the envelopes: variables (HA helper or fh device), virtual entities
