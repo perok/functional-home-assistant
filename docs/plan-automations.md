@@ -17,12 +17,25 @@ React is the model:
 - an event handler is a reducer;
 - fh is the reconciler.
 
+## Inspiration, by part
+
+| Part | Borrowed from | Left behind |
+|---|---|---|
+| Desired state, reconcile on change and at start, drift | Kubernetes controllers, React | The component tree; the house is a flat map of targets, not a DOM |
+| A rule is a pure render; an event handler is a reducer | React | Hooks, JSX, a virtual DOM |
+| Priority array, relinquish, relinquish default, manual operator, minimum on/off | BACnet | Device/object discovery, networking, its alarm model |
+| One envelope for declared resources, plan/apply, orphan after X days, `moved` (future) | Terraform | Its provider graph; the dependency graph here is the rules' free variables |
+| Transition duration, interrupt from the current value, per-property, inherited default | CSS transitions | Easing curves; HA's `transition` is linear, so easing is a sequence |
+| A package's priority band | CSS cascade layers, subsumption | — |
+| Field-level ownership (per attribute) | Kubernetes server-side apply | — |
+
 ## Decided (in chat, 2026-10-17)
 
 1. **fh runs the engine itself.** Rules are not compiled into HA automations. `Conditions.scala`
    stays the one interpreter of a condition, so a rule and a dashboard cannot disagree about one.
 2. **Every running fh instance is a device in HA, registered through MQTT discovery.**
-   - Its entities belong to that device: declared values, computed values, overrides and status.
+   - Its entities belong to that device: declared values, computed values, rules, overrides and
+     status.
    - An instance only ever creates, changes or deletes entities on its own device. That replaces
      #584's label-based ownership, under which two instances would delete each other's helpers.
    - HA has no API that creates a device on its own. The alternatives were rejected:
@@ -49,6 +62,8 @@ React is the model:
    - It is deleted after X days, an X set in site.pkl.
    - Declaring it again within X days cancels the delete and keeps the value.
    - Pending deletes show as a sensor on the device and in the log.
+   - A renamed id is not a build error. Without a `moved` declaration (Q12) it orphans and is
+     deleted after X days, like any removal.
 8. **The engine's storage is SQLite**: under `/data` in the app and `.fh/` in dev. It holds
    overrides, orphan dates and the declared values that live on the device.
 9. **The Scala codegen modules are ignored for now**: `home`, `home-codegen`, `fh-codegen-plugin`
@@ -58,6 +73,33 @@ React is the model:
     Model and Prior art). A package's "follow the sun" and your own "movie mode" can therefore
     both target the living room, and the higher priority wins while its condition is true.
 
+## Two reconcilers
+
+- **Infra** plans and applies declared resources: HA helpers, the entities on fh's device, rule
+  enable switches and status, availability. It is idempotent, repairs drift, and orphans a
+  resource that was removed (decision 7). Terraform is the model.
+- **State** reconciles rules against HA: desired state, priority arrays, dispatch. It runs on
+  every change and at start (M4). React is the model.
+
+They share the store, the dry-run flag and the instance identity, but not the cadence or the
+failure mode: a failed create is a resource that did not appear; a failed call is a target that did
+not reach its value.
+
+A declared resource has one envelope whether it becomes an HA helper or an entity on fh's device:
+
+```json
+{ "kind": "Toggle", "id": "guests", "owner": "fh_<instance>",
+  "spec": { "name": "Guests", "initial": false } }
+
+{ "kind": "Rule", "id": "stue.lights", "owner": "fh_<instance>",
+  "spec": { "priority": 20, "targets": ["light.stue_1"], "value": { "...": "..." } } }
+```
+
+A rule is a resource with two entities: `switch.fh_<instance>_rule_<id>` (enabled; off relinquishes
+every slot) and `sensor.fh_<instance>_rule_<id>` (outcome, priority, targets, winning value, last
+dispatch, settle deadline). The id is an address: explicit, stable, never inferred from position.
+A dashboard or a graph view is then a fold over the declared rules.
+
 ## Commands back from HA
 
 Not every entity needs one. A value only fh changes, like a computed "night" or the instance's
@@ -66,7 +108,8 @@ status, is a sensor. A command back is needed where something other than fh chan
 - HA's UI and app, voice assistants (`google_assistant` is set up here), and HA's own automations
   switching a declared value such as "guests";
 - a virtual entity people operate like the real thing: a relative light group is a light;
-- the override switches (M5).
+- the override switches (M5);
+- a rule's enable switch, so HA can turn a rule off without editing Pkl.
 
 fh's own dashboards do not need the round trip, since a tap on a declared value can go straight
 to the engine. MQTT carries commands back for every entity kind above, which is part of why it
@@ -83,7 +126,11 @@ was picked.
   - It is pure, declared in Pkl, and evaluated at runtime with the predicates and CEL that
     dashboards already use (#583's tally included).
   - Its triggers are the entities its condition and its values read (ADR 0030's rule again), plus
-    the clock when it reads time.
+    the clock when it reads time. For a value with a branch, both branches count, whether or not
+    they run now.
+  - Priorities settle conflicts *between* rules. Within one rule, the value is composed with
+    ordinary code — `if`, `let`, function application — over those inputs. Branching inside one
+    behaviour is not a priority.
 - **An event handler** changes only fh's own values, like a reducer. A dimmer press steps a
   "scene" value, and a rule turns that value into light states. Every effect on the house
   therefore goes through a rule and the reconciler.
@@ -95,17 +142,27 @@ was picked.
     condition goes false, it relinquishes the slot (empties it).
   - The target's desired value is the one in the highest-priority slot that isn't empty.
   - When every slot is empty, fh leaves the target alone (BACnet's "relinquish default"; Q3).
+  - Writing "off" and relinquishing are different: "off" is a value that can beat a lower slot;
+    relinquishing is having no opinion and letting the lower slot through.
   - Two rules at the same priority on the same target is a build error. In BACnet the last write
     wins there, which is exactly the fight this design avoids.
   - The arrays are kept in the store, so they survive a restart.
+- **The target record.** A priority array is not enough to make a call: each target also carries
+  its transition defaults (per attribute), a deadband per attribute, a minimum on/off time
+  (BACnet's anti-flap guard), the last command, and when the current fade settles.
 - **Overrides are a priority level** (BACnet's "manual operator").
   - Every call fh makes returns HA's `context`. A change whose context the engine did not make
     came from a person or from something else. That includes a press on an fh dashboard (a call
     over a set, #583, among them): it goes out from the same process, but it is a person's change.
   - Such a change writes the value it set into the manual slot. Rules above that level still win
     (a smoke alarm turning lights on); rules below it wait.
-  - The manual slot is relinquished when the rule it beat next changes its desired value, after a
-    timeout, or when someone flips the override switch on the device.
+  - A person's change is implicit when its `context` is not the engine's, and explicit when it is
+    an override switch on the device. Both write the manual slot.
+  - The manual slot is relinquished when the rule it beat next re-acquires its slot (its condition
+    goes false and true again), after a timeout, when someone flips the override switch, or — for
+    a rule whose condition never changes — when its desired value moves by a configured delta.
+    The policy is explicit per target: a sun-following rule changes its value every tick, so
+    "when the value changes" would undo a manual change at once.
   - Adaptive Lighting's "manual control" works this way.
   - A press on a target that a rule holds above the manual level is undone at once. The button
     should say so beforehand rather than flicker; how is left for M5.
@@ -187,11 +244,16 @@ Done when the suite passes, changed only by package names.
 Done when the app and a dev server appear as two devices, and stopping either one marks its
 entities unavailable.
 
-**M3: declared values.**
+**M3: declared resources.**
+- One resource envelope (kind, id, owner, spec) for values and, from M4, rules.
 - Starts with a spike on HA's storage helpers (Q6), which decides where each kind lives.
 - First kinds: toggle, choice, number, text and, if helpers win, schedule.
 - Declared at the top level and per dashboard (decision 5), with typed handles in Pkl:
   `q.entity(v.guests).stateIs("on")`, `c.select(v.mode)`. Options are known at build.
+- The build's entity universe is the dump plus a synthetic `declared` section, so
+  `q.entity(v.guests)` resolves before the helper exists. ADR 0013 still keeps fh's device
+  entities out of the dump; `declared` comes from the declarations, not the registry.
+- A helper that is missing at runtime reads `unknown`, not `false`.
 - Entities on fh's device stay out of the dump. Under `watch_registry` that also stops a loop:
   sync, registry change, dump refresh, rebuild, sync.
 - Adoption (decision 6), and orphans deleted after X days (decision 7).
@@ -201,9 +263,16 @@ it deletes it only after X days.
 
 **M4: engine v1, rules over state.**
 - Rules over HA states and declared values.
+- Rule resources on fh's device: an enable switch and a status sensor (M2's machinery).
 - Reconcile on every change and at start.
 - Tracking of fh's own writes through `context`.
 - Priorities, with overrides as the manual level arriving in M5.
+- An output path that is a keyed dispatcher, not a queue: coalesce per (entity, attribute set),
+  dedupe against the last command rather than the HA mirror, per-attribute deadband, per-entity
+  and global rate limits, and a settle window per target.
+- A transition record per target: duration, delay, per-attribute defaults, linear only. A new
+  desired value interrupts from where the fade is; easing is a sequence, not a rule attribute.
+- `off` and relinquish are distinct wire states.
 - A dry run unless started with the flag (decision 4).
 - The SQLite store.
 - The reconcile model's ADR.
@@ -211,21 +280,30 @@ it deletes it only after X days.
 Done when "while guests and evening, the hall light is on" turns the light back on after fh
 restarts in the middle of the evening.
 
-**M5: overrides,** the manual priority level described in the Model. Done when turning the hall light off by hand keeps
-it off until the condition next changes.
+**M5: overrides,** the manual priority level described in the Model.
+- An explicit release policy per target: at the next condition edge, after a timeout, on the
+  override switch, or on a meaningful value delta for an always-true rule.
+- Implicit (a `context` the engine did not make) and explicit (an override switch) writes both
+  reach the manual slot.
+
+Done when turning the hall light off by hand keeps it off until the condition next changes, the
+timeout expires, or the switch is flipped.
 
 **M6: the clock and the sun.**
 - Time and the sun's position become inputs.
 - Time windows become computed values on fh's device, such as #584's "night"
   (`binary_sensor.fh_night`). A fixed weekly window can instead be an HA schedule helper (Q6),
   which keeps working while fh is down.
+- The sun's elevation is a computed value on fh's device too (`sensor.fh_sun_elevation`), so a
+  rule reads it like any entity and the reverse index needs no special case.
 - The engine wakes on the clock, not only on changes from HA. Dashboards need no clock of their
   own: they read "night" like any entity, and its state change re-renders them. HA's own
   automations can use it too. There is no `q.clock`.
 - Sequences (Reference behaviours), since a step's time is the clock's.
 
-Done when Adaptive Lighting's behaviour for one room is an fh rule, and a light spreading outward
-from one spot is a sequence written in Pkl.
+Done when Adaptive Lighting's behaviour for one room is an fh rule — the reference case is a room
+that shows a usage level when occupied and a low ambient level when empty, never fully off — and a
+light spreading outward from one spot is a sequence written in Pkl.
 
 **M7: events.** Button presses and other HA events feed reducers. Done when a Hue dimmer's
 on/off/dim/scene behaviour is a set of fh rules.
@@ -274,6 +352,8 @@ Done when M6–M8's behaviours are packages a workspace imports.
      Attributes are coupled, though: a brightness implies "on", and "off" drops every other
      attribute. Recommendation: one array for on/off plus one per attribute, with "off" winning
      only from a slot at least as high as the attribute slots it clears.
+     A two-level behaviour (ambient below, usage above) must own brightness and colour together,
+     or the handover leaves one attribute on the old rule.
    - Empty: fh does nothing, rather than applying a default value. A rule that wants a fallback
      declares it at the lowest priority.
 4. **Dev instances.** They get their own copies of the declared values, with entity ids carrying
@@ -294,9 +374,9 @@ Done when M6–M8's behaviours are packages a workspace imports.
        They can't be attached to fh's device. A starting value is a service call after the create,
        not `initial`, which HA re-applies at every restart.
    - **fh's device for what only fh can provide:** computed values (a window by the sun), the
-     engine's status, override switches, and virtual entities. Its values live in fh's store,
-     published retained over MQTT so HA shows them after its own restart, and the store wins when
-     the two disagree.
+     engine's status, override switches, rules, and virtual entities. Its values live in fh's
+     store, published retained over MQTT so HA shows them after its own restart, and the store
+     wins when the two disagree.
 
    That is two mechanisms, but each has one job, and the split follows "can HA hold this
    without fh". The M3 spike checks:
@@ -319,6 +399,16 @@ Done when M6–M8's behaviours are packages a workspace imports.
       run or ignoring the start.
     - A sequence's slot shares the priority array with rules, so a sequence that should beat
       "follow the sun" sits above it.
+11. **Does a dry run apply the infra loop?** Recommendation: yes. Helpers and rule entities are
+    created so dashboards and HA can see them; the state loop only logs. The alternative makes a
+    dry run invisible in HA, which defeats the point of looking at it.
+12. **Renamed ids.** Terraform's `moved` block is the right shape:
+    `moved { from = "stue.lights"; to = "livingRoom.lights" }`. Future work, not v1. Without a
+    `moved`, a renamed id is not a build error: the old resource is orphaned and deleted after X
+    days (decision 7), and the log says so. A strict "fail if renamed" mode can come later, opt-in.
+13. **The release default for an always-true rule.** A sun curve has no condition edge, so
+    `atNextEdge` never fires. Recommendation: `after` or `onMeaningfulChange(delta)`, chosen per
+    target rather than globally.
 
 ## Prior art, and the words to borrow
 
@@ -338,6 +428,12 @@ its own. The words go into `docs/terminology.md` when they land.
   one is the per-attribute question in Q3.
 - **React.** **Reconciliation**, and **controlled versus uncontrolled** components, which is the
   override question in another form.
+- **Terraform.** **Resources**, **plan/apply**, **state**, **drift**, **orphans**, and the
+  **`moved`** block for a rename. The infra loop is this; the state loop is not.
+- **CSS transitions.** **Duration**, **delay**, **interrupting from the current computed value**,
+  **per-property** transitions, an inherited default, **`transitionend`**, `none`, and
+  `prefers-reduced-motion`. Easing is the part that does not map: HA's `transition` is linear, so
+  easing is a sequence.
 - **Production rule systems** (OPS5, CLIPS, Drools). The rules whose conditions are true at once
   form the **conflict set**, and **conflict resolution** picks among them, Drools mainly by
   **salience** (priority). Same problem, but they pick which rule fires, not which value a target
@@ -374,12 +470,16 @@ its own. The words go into `docs/terminology.md` when they land.
 ## ADRs and docs this touches
 
 - New ADR: automations reconcile (the Model section), in M4.
-- ADR 0013 (dump): entities on fh's device are left out (M3).
+- New ADR: declared resources (the infra loop), in M3.
+- New ADR: transitions and the dispatcher output path, in M4.
+- ADR 0013 (dump): entities on fh's device are left out of the dump; the build's `declared`
+  section is synthetic (M3).
 - ADR 0015 (library structure): the package rename (M1).
 - ADR 0021 (one entrypoint): declared values in the site (M3).
 - ADR 0023 (access): who an engine call is attributed to (M4).
 - ADR 0030 (subscribe to what we read): rules subscribe the same way (M4).
 - `docs/architecture-rendering-pipeline.md`: section 7 (M1), and a sibling doc for the engine.
 - `docs/terminology.md`: rule, reconcile, desired state, priority array, relinquish, override,
-  declared value, instance device and sequence, each when it lands.
+  declared resource, rule id, dispatcher, settle, instance device and sequence, each when it
+  lands.
 - The CLAUDE.md files: modules and build commands (M1).
