@@ -65,7 +65,8 @@ React is the model:
    - A renamed id is not a build error. Without a `moved` declaration (Q12) it orphans and is
      deleted after X days, like any removal.
 8. **The engine's storage is SQLite**: under `/data` in the app and `.fh/` in dev. It holds
-   overrides, orphan dates and the declared values that live on the device.
+   overrides, orphan dates, the declared values that live on the device, and virtual-entity state
+   (ratios, remembered on/off and brightness).
 9. **The Scala codegen modules are ignored for now**: `home`, `home-codegen`, `fh-codegen-plugin`
    and `fh-api`. This work neither moves nor deletes them.
 10. **Modules split by job** (M1).
@@ -448,6 +449,12 @@ that fans out to its members and keeps their relative brightness.
 - The fan-out is rules over a declared value: the command writes `groupLevel`/`groupOn`, and one
   rule per member derives its brightness from the level and its ratio. The entity is the surface
   plus the derived state (average/median/max/min) and remember/restore.
+- The relative light group is the reference: the resource holds the ratios and the remembered
+  on/off and brightness, its command writes the level, and the member rules fan out. Ratios are
+  captured from the members at command time, so they are state on the resource, not fixed config.
+- `groupLevel`/`groupOn` are declared values (M3). Ratios and remembered sets are resource state
+  in the store, not node variables: a node variable is per-viewer (URL/signals) and not durable,
+  so the group would differ per browser and forget on refresh.
 - Rules target the members by default; the entity is a view. A virtual-target resolver (rules
   targeting the entity) is opt-in.
 - Location targeting needs the entity to be in the room: the instance is one device, so give a
@@ -567,6 +574,9 @@ Done when M6–M8's behaviours are packages a workspace imports.
     or set its registry area; otherwise area/floor targeting does not reach it.
 18. **Is a virtual entity a rule target?** Recommendation: no by default; rules target its
     members and the entity is a view over a declared value. A virtual-target resolver is opt-in.
+19. **Virtual-entity state before the store.** If M8 lands before the SQLite store, an in-memory
+    v1 can hold the ratios and remembered sets, with persistence as the follow-up. The target is
+    the store: remember/restore must survive a restart.
 
 ## Prior art, and the words to borrow
 
