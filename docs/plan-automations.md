@@ -92,7 +92,10 @@ A declared resource has one envelope whether it becomes an HA helper or an entit
   "spec": { "name": "Guests", "initial": false } }
 
 { "kind": "Rule", "id": "stue.lights", "owner": "fh_<instance>",
-  "spec": { "priority": 20, "targets": ["light.stue_1"], "value": { "...": "..." } } }
+  "spec": { "priority": 20,
+            "target": { "area_id": ["stue"] },
+            "exclude": { "entity_id": ["light.desk"] },
+            "value": { "...": "..." } } }
 ```
 
 A rule is a resource with two entities: `switch.fh_<instance>_rule_<id>` (enabled; off relinquishes
@@ -123,6 +126,10 @@ was picked.
   - the clock and the sun, from HA's configured location;
   - events. A button press is an event, not a state.
 - **A rule** maps inputs to desired states for its targets: "hall light: on, 40 %".
+  - A target is an entity, an area, a floor or a set — the shape a tap already takes. The engine
+    expands an area or floor to its entities for the priority array and the diff, but sends the
+    area or floor in the call and lets HA expand it there, with `exclude` for the entities a
+    higher slot owns. The expansion is refreshed when the registry changes.
   - It is pure, declared in Pkl, and evaluated at runtime with the predicates and CEL that
     dashboards already use (#583's tally included).
   - Its triggers are the entities its condition and its values read (ADR 0030's rule again), plus
@@ -183,6 +190,9 @@ the dispatcher are new runtime state; the value language is already general.
 - `CallDecl.Service` is already the output shape: `service`, `target`, `data` and `exclude` are
   `ValueExpr`s, so `brightness`, `color_temp_kelvin` and `transition` are data keys. `CallId.of`
   already gives a canonical declaration hash.
+- `core/tap.pkl`'s `Target` and `CallDecl.Service.target`/`exclude` already carry `entity_id`,
+  `area_id` and `floor_id`; `hass.Area` and `hass.Floor` already expand through the dump. A rule
+  target is the same shape.
 - `Dashboard.calls`, `decisionExprs` and `watchedEntities` are the indexing pattern to copy; the
   engine's index is the same walk keyed by rule id.
 - Set conditions reuse `Value.Present` with `Tally`, `Count`, `AllOf` and `AnyOf`.
@@ -204,6 +214,8 @@ the dispatcher are new runtime state; the value language is already general.
 - `Transition`: a modelled record; the wire is `CallDecl.Service.data`'s `transition`.
 - `TargetRecord`: priority array, per-attribute deadband, minimum on/off, last command, settle
   deadline.
+- `TargetExpansion`: the entity ids an area or floor currently names, from the dump, refreshed on
+  a registry change. `TargetRecord`s are per expanded entity; the call target stays the area.
 - `Dispatcher` and `Fade`.
 - `Override` release policy; detection reuses the `context` tracking of ADR 0023.
 - The resource envelope, the synthetic `declared` universe, the rule id, the enable switch and
@@ -238,6 +250,10 @@ The alternative is a second value interpreter in the engine, which breaks decisi
 - `Choose` unifies its branch types (mixed to `Dyn`, or a build error) and `parts` lists both
   branches, or the trigger set misses one.
 - `Lerp` is total like the rest of `Step.Simple`; a curve must not put an error on a wall panel.
+- An area or floor call must carry `exclude` for every entity whose winning slot differs — a
+  higher-priority rule or a manual override. Without it the area call stomps the per-entity
+  priority array. HA's `context` is per call, not per entity, so the engine still recognises the
+  changes it caused, including members outside the build-time expansion.
 - `CallId` identifies a declaration across renders; it is not the target key.
 
 ## Reference behaviours
@@ -340,6 +356,8 @@ it deletes it only after X days.
 **M4: engine v1, rules over state.**
 - Rules over HA states and declared values.
 - Rule resources on fh's device: an enable switch and a status sensor (M2's machinery).
+- Target expansion: an area or floor to its entity ids from the dump, refreshed on a registry
+  change. An area or floor call carries `exclude` for the entities whose winning slot differs.
 - Reconcile on every change and at start.
 - Tracking of fh's own writes through `context`.
 - Priorities, with overrides as the manual level arriving in M5.
@@ -485,6 +503,10 @@ Done when M6–M8's behaviours are packages a workspace imports.
 13. **The release default for an always-true rule.** A sun curve has no condition edge, so
     `atNextEdge` never fires. Recommendation: `after` or `onMeaningfulChange(delta)`, chosen per
     target rather than globally.
+14. **When an area or floor expansion refreshes.** Recommendation: at start and on a registry
+    change (`watch_registry`), not on every call. An entity that joins the area between refreshes
+    is still covered by HA's call-time expansion; the next refresh gives it a `TargetRecord` and
+    corrects any drift.
 
 ## Prior art, and the words to borrow
 
