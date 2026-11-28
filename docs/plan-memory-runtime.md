@@ -124,14 +124,14 @@ The harness itself earned its keep three times in these runs: it found that the 
 longer boots on main, that 256M is fatal, and that the trim's 81 MiB is real. That is the case for
 keeping it in the repository rather than in a scratch directory.
 
-## The worker: built, measured, parked
+## The worker: built, measured, removed
 
 The Pi's idle state after a build still carries pkl's pin (285 MiB of tenured), so a second
-process was built to hold it: `FH_PKL_EVAL=worker` runs the evaluation in `PklEvalWorker`, one
-process for the server, kept across an editing session and gone after 60 s idle
-(`PklEvalClient`) — the same lifecycle as `LspBridge`'s pkl-lsp, with a timer instead of a socket.
-It is tested: `PklEvalWorkerSuite` holds its JSON equal to the in-process JSON, one worker serving
-two workspaces, and an author error crossing as the message.
+process was built to hold it: `FH_PKL_EVAL=worker` ran the evaluation in a worker JVM, one process
+for the server, kept across an editing session and gone after 60 s idle — the same lifecycle as
+`LspBridge`'s pkl-lsp, with a timer instead of a socket. It was tested (its JSON equal to the
+in-process JSON, one worker serving two workspaces, an author error crossing as the message) and
+then deleted: a flag nobody should set is not worth its weight.
 
 Five edits, `scripts/memory/` with `tree=` (the server plus any child), MiB:
 
@@ -148,10 +148,10 @@ better — 1.5 points of the Pi's percentage. Against that: +279 MiB at the peak
 edits ~2x slower (2269/2765 ms against 1549/1719; even 1053 against 502 once warm), because the
 worker is C1-only to keep its start cheap.
 
-**Verdict: parked, off by default.** 1.5 points of idle for a second JVM through every edit and
-double the edit latency is not a trade for a Pi. The code stays behind the flag as the
-measurement; `run.sh` does not set it. If it is ever revisited: give the worker C2, and consider a
-much shorter idle timeout so the child exists only during a burst — at which point it is the
+**Verdict: removed.** 1.5 points of idle for a second JVM through every edit and double the edit
+latency is not a trade for a Pi, so the code went with the verdict and only the numbers remain
+(`docs/experiments.md`, "An evaluation worker"). If it is ever revisited: give the worker C2, and
+a much shorter idle timeout so the child exists only during a burst — at which point it is the
 per-edit child #710 measured, and the same argument applies.
 
 ## What is still held, in the order it will be measured
@@ -204,9 +204,9 @@ was checked against a histogram and was not a visible retainer.
    dies on the second edit); with the native trim the settled figure is flat at 622 MiB. The
    *default* stays 512M, because a bigger house would OOM at 320; `max_heap` stays the knob and
    DOCS says how to read the number. No explicit GC, no ratio flags.
-6. **The worker** — **built and parked** (see above). It moves the pin to a child instead of
-   removing it: 60 MiB better at idle, 279 worse through an edit, and half the speed. The floor is
-   accepted and reported as its own line.
+6. **The worker** — **built, measured and removed** (see above and `docs/experiments.md`). It
+   moves the pin to a child instead of removing it: 60 MiB better at idle, 279 worse through an
+   edit, and half the speed. The floor is accepted and reported as its own line.
 
 ## What is salvaged, and what is left behind
 

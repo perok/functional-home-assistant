@@ -565,3 +565,29 @@ figure are a smaller `-Xmx` or the explicit GC — the first is the plan's answe
 
 **Worth asking again if** pkl-core or Truffle stop registering at engine creation (the classloader
 route becomes real, and cheap), or a collector gains idle uncommit for a committed-but-empty heap.
+
+## An evaluation worker: a second JVM kept across edits
+
+2026-11-28, main at f199adbf. **Built, measured, removed.**
+
+**Question.** pkl's evaluated site stays reachable through its static stdlib caches (~85 MB per
+evaluation, up to three; the Pi held 285 MiB of tenured after a build). A child JVM per edit was
+rejected on latency (1.2 s per edit, #710). Would one worker JVM, kept across an editing session
+and exited after 60 s idle, move that pin out of the server while keeping the edits fast?
+
+**How.** `PklEvalWorker` + `PklEvalClient` (deleted with this entry): one process for the server, a
+NUL-separated request line and a length-prefixed reply, its own `-Xmx256M`, C1-only,
+`FH_PKL_WORKER_IDLE_MS` 60 s and `FH_PKL_WORKER_EVALS` 20, selected by `FH_PKL_EVAL=worker`. Five
+edits on the live house with `scripts/memory/scenario.sh`, which reports the whole process tree.
+
+**Numbers.** Tree RSS MiB, 320M cap. In process + trim: boot 621, peak 660, idle 622. Worker +
+trim: boot 748, peak 939, idle 562 once it had exited. Edits 2269/2765 ms against 1549/1719, and
+1053 against 502 once warm (the worker is C1-only to keep its start cheap).
+
+**Verdict.** The pin moves rather than disappearing: the worker evaluates in process too, so it
+carries the same ~three pinned evaluations plus a second JVM's metaspace, code and threads. 1.5
+points of idle for +279 MiB through an edit and half the speed is not a trade on a Pi, so the code
+was removed rather than kept behind an off-by-default flag.
+
+**Worth asking again if** the evaluator stops pinning in process (then a worker has nothing to
+isolate), or on a host where the burst cost is irrelevant and only the idle figure is metered.
