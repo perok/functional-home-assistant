@@ -529,3 +529,65 @@ per-character path had none, and is still under the old writer in both B/op and 
 **Worth asking again if** a JDK gives a public bulk encode into a caller's array (a
 `String.getBytes` into an offset, for UTF-8), which would remove `getBytes`'s array too.
 
+
+## A disposable classloader for pkl, and another collector for the build's heap
+
+2026-11-28, main at f199adbf. **Both rejected on measurement.**
+
+**Question.** Two ways to stop the add-on's figure rising after a build, without a second JVM or
+a `System.gc()`. (a) pkl-core's stdlib is a JVM-wide static whose Truffle inline caches keep the
+evaluated site reachable; `evaluateOutputText` returns a `String`, so evaluating pkl-core in a
+child-first classloader and dropping the loader would make the whole graph collectable. (b) Does a
+collector other than SerialGC return a build's committed heap by itself, so the heap-ratio flags
+and the explicit GC are unnecessary?
+
+**How.** (a) A spike: pkl-core 0.33.0 in a `URLClassLoader` with the platform loader as parent,
+`Class.forName` on a `Function<String,String>` wrapper, one evaluation per loader, loader dropped,
+`System.gc()` three times, `WeakReference` on the loader. Bisected over the evaluation steps
+(nothing / `preconfigured()` / `build()` / eval / eval + close), and repeated with a bare
+`org.graalvm.polyglot.Engine` and no pkl on the loader, on Truffle 25.2.4 and the shipped
+25.4.4.1.1. (b) `scripts/memory/heap-return.java`: `-Xms64M -Xmx512M -XX:ActiveProcessorCount=4`,
+a 120 MB build transient held live and dropped to a 60 MB live set, 90 s of true idle, no explicit
+GC, one reading a second.
+
+**Numbers.** (a) a loader that only loads a class, or only calls `preconfigured()`, is collected.
+`build()` — with no evaluation — keeps it ALIVE at +7 MB metaspace; a full eval at +12 MB per run,
+~13 MB of metaspace never unloaded across runs. A bare `Engine.create()` + `close()` pins its
+loader too, with no pkl and no languages on it. (b) committed after the burst / after 90 s idle:
+Serial 136 / 136, G1 250 / 252, G1 with `G1PeriodicGCInterval=10s` 250 / 252, Shenandoah satb
+190 / 191, generational 189 / 191 MiB. G1's periodic GC collects the garbage (used 248 → 127) but
+does not uncommit. Shenandoah's worst pause was 0.3 ms against Serial's 10 ms, at ~40 MiB more RSS.
+
+**Verdict.** A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
+when the engine is created, before any guest code runs, and `LogManager.reset()` does not release
+it. And no collector uncommits on its own at this heap size, so the only ways to a smaller resting
+figure are a smaller `-Xmx` or the explicit GC — the first is [ADR 0036](adr/0036-memory-is-a-size-not-a-sweep.md)'s answer. Serial stays.
+
+**Worth asking again if** pkl-core or Truffle stop registering at engine creation (the classloader
+route becomes real, and cheap), or a collector gains idle uncommit for a committed-but-empty heap.
+
+## An evaluation worker: a second JVM kept across edits
+
+2026-11-28, main at f199adbf. **Built, measured, removed.**
+
+**Question.** pkl's evaluated site stays reachable through its static stdlib caches (~85 MB per
+evaluation, up to three; the Pi held 285 MiB of tenured after a build). A child JVM per edit was
+rejected on latency (1.2 s per edit, #710). Would one worker JVM, kept across an editing session
+and exited after 60 s idle, move that pin out of the server while keeping the edits fast?
+
+**How.** `PklEvalWorker` + `PklEvalClient` (deleted with this entry): one process for the server, a
+NUL-separated request line and a length-prefixed reply, its own `-Xmx256M`, C1-only,
+`FH_PKL_WORKER_IDLE_MS` 60 s and `FH_PKL_WORKER_EVALS` 20, selected by `FH_PKL_EVAL=worker`. Five
+edits on the live house with `scripts/memory/scenario.sh`, which reports the whole process tree.
+
+**Numbers.** Tree RSS MiB, 320M cap. In process + trim: boot 621, peak 660, idle 622. Worker +
+trim: boot 748, peak 939, idle 562 once it had exited. Edits 2269/2765 ms against 1549/1719, and
+1053 against 502 once warm (the worker is C1-only to keep its start cheap).
+
+**Verdict.** The pin moves rather than disappearing: the worker evaluates in process too, so it
+carries the same ~three pinned evaluations plus a second JVM's metaspace, code and threads. 1.5
+points of idle for +279 MiB through an edit and half the speed is not a trade on a Pi, so the code
+was removed rather than kept behind an off-by-default flag.
+
+**Worth asking again if** the evaluator stops pinning in process (then a worker has nothing to
+isolate), or on a host where the burst cost is irrelevant and only the idle figure is metered.

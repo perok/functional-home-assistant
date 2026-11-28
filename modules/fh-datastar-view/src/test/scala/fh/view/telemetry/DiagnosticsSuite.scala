@@ -15,12 +15,16 @@ class DiagnosticsSuite extends munit.CatsEffectSuite {
   private def cgroupDir(
       current: String,
       max: Option[String],
-      stat: String
+      stat: String,
+      peak: Option[String] = None,
+      events: Option[String] = None
   ): os.Path = {
     val dir = os.temp.dir()
     os.write(dir / "memory.current", current)
     os.write(dir / "memory.stat", stat)
     max.foreach(m => os.write(dir / "memory.max", m))
+    peak.foreach(p => os.write(dir / "memory.peak", p))
+    events.foreach(e => os.write(dir / "memory.events", e))
     dir
   }
 
@@ -55,6 +59,84 @@ class DiagnosticsSuite extends munit.CatsEffectSuite {
     Diagnostics.report(dir).map { json =>
       assertEquals(field(json, "container", "anon"), Json.fromLong(300L))
       assertEquals(field(json, "container", "file"), Json.fromLong(200L))
+    }
+  }
+
+  test("every memory.stat key is reported, so a gap in current can be placed") {
+    // The Pi's current was 300 MB above anon + file; only the rest of the
+    // stat file can say whether that is kernel, sock, shmem or swap.
+    val dir = cgroupDir(
+      "900",
+      Some("max"),
+      "anon 300\nfile 200\nkernel 250\nsock 90\nshmem 60\n"
+    )
+    Diagnostics.report(dir).map { json =>
+      val stat = field(json, "container", "stat")
+      List("anon" -> 300L, "file" -> 200L, "kernel" -> 250L, "sock" -> 90L)
+        .foreach((k, v) => assertEquals(field(stat, k), Json.fromLong(v), k))
+      assertEquals(field(stat, "shmem"), Json.fromLong(60L))
+    }
+  }
+
+  test("unaccounted is current minus anon and file, so the gap is placed") {
+    // The Pi's `current` was 300 MB above anon + file. Rather than make the
+    // reader subtract, report what is left: kernel, sock, shmem and the rest,
+    // itemised under `stat`.
+    val dir = cgroupDir("900", Some("max"), "anon 300\nfile 200\nkernel 350\n")
+    Diagnostics.report(dir).map { json =>
+      assertEquals(
+        field(json, "container", "unaccounted"),
+        Json.fromLong(400L)
+      )
+    }
+  }
+
+  test("peak and the event counters say whether the limit was ever hit") {
+    // A snapshot cannot answer "did it ever come close": `memory.peak` and
+    // `memory.events` can, without a restart.
+    val dir = cgroupDir(
+      "500",
+      Some("max"),
+      "anon 300\nfile 200\n",
+      peak = Some("734003200"),
+      events = Some("low 0\nhigh 0\nmax 12\noom 0\noom_kill 1\n")
+    )
+    Diagnostics.report(dir).map { json =>
+      assertEquals(field(json, "container", "peak"), Json.fromLong(734003200L))
+      assertEquals(
+        field(json, "container", "events", "max"),
+        Json.fromLong(12L)
+      )
+      assertEquals(
+        field(json, "container", "events", "oom_kill"),
+        Json.fromLong(1L)
+      )
+    }
+  }
+
+  test("an older kernel without peak or events reports them absent") {
+    val dir = cgroupDir("500", Some("max"), "anon 300\nfile 200\n")
+    Diagnostics.report(dir).map { json =>
+      assertEquals(field(json, "container", "peak"), Json.Null)
+      assertEquals(field(json, "container", "events"), Json.obj())
+    }
+  }
+
+  test("the process half splits its own RSS into anon and file, in bytes") {
+    val status =
+      "Name:\tjava\nVmRSS:\t  745808 kB\nRssAnon:\t  664984 kB\n" +
+        "RssFile:\t   80824 kB\nRssShmem:\t       0 kB\nThreads:\t28\n"
+    val json = Diagnostics.parseStatus(status)
+    assertEquals(field(json, "VmRSS"), Json.fromLong(745808L * 1024))
+    assertEquals(field(json, "RssAnon"), Json.fromLong(664984L * 1024))
+    assertEquals(field(json, "RssFile"), Json.fromLong(80824L * 1024))
+    assertEquals(field(json, "Threads"), Json.Null)
+  }
+
+  test("on Linux the report carries the process's own RSS") {
+    Diagnostics.report(os.temp.dir() / "absent").map { json =>
+      if (os.exists(os.root / "proc" / "self" / "status"))
+        assert(field(json, "process", "VmRSS").asNumber.isDefined, s"$json")
     }
   }
 

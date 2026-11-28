@@ -38,7 +38,13 @@ object PklBuild {
     */
   def serialized[A](thunk: => A): A = Truffle.synchronized(thunk)
 
-  /** Pkl errors carry their own carets and pass through verbatim. */
+  /** Pkl errors carry their own carets and pass through verbatim.
+    *
+    * In process, always: evaluating in a worker process was built and measured
+    * and did not pay for itself — the pinned site moves into the child instead
+    * of disappearing, the peak is higher, and edits are slower
+    * (docs/experiments.md, "An evaluation worker").
+    */
   def eval(
       dashboardsDir: os.Path,
       entryFile: String
@@ -78,7 +84,10 @@ object PklBuild {
             // A package the evaluation fetched was invisible to the analysis.
             val graph =
               before.orElse(importGraph(dashboardsDir, entry, project))
-            SourceEval.Result(json, workspaceFiles(dashboardsDir, entry, graph))
+            SourceEval.Result(
+              json,
+              workspaceFiles(dashboardsDir, entry, graph)
+            )
           }
       }
     } catch {
