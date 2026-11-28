@@ -476,6 +476,10 @@ Node variables and declared values are the same idea at different scope and life
 proposal unifies them. It is here to read, not decided, and it would change M3, M5 and M8 if
 taken.
 
+Nothing in the engine knows about a light group, a Hue dimmer or a presence light. Those are
+libraries: Pkl functions that declare variables, rules, virtual entities and trigger bindings.
+The relative group is one such library, not a special case.
+
 | Axis | Node variable today | Declared value today | Unified |
 |---|---|---|---|
 | Scope | per viewer | shared | `viewer` / `shared` |
@@ -498,9 +502,10 @@ Two refinements:
   priority array as a target applies; otherwise it is BACnet's silent last-write-wins. This is
   what makes "a rule sets the level, a person overrides, the rule resumes" fall out of M5.
 
-Structured state — a ratio map, a remembered member set — stays a resource record on the virtual
-entity, not a `Variable[T]`; it is exposed to the dashboard read-only, or through a write-back
-call.
+Structured state is a variable too: `map<EntityId, Number>` for ratios, `list<EntityId>` for
+remembered members. The store serializes JSON, so a structured variable is no more special than
+a number; only `viewer` variables stay scalar, because they live in a URL. There is no
+privileged resource record.
 
 The dashboard gains a generated **Variables** page (name, scope, type, owner, value, last writer)
 and a **State** page (a virtual entity's ratios, remembered sets, last command, settle). Both use
@@ -508,8 +513,8 @@ the existing controls; a person's write carries a `context` the engine did not m
 in the manual slot.
 
 If taken, M3's declared values become the `shared` case of variables, node variables the
-`viewer` case, M5 covers writes to shared values, and M8's ratios and remembered sets remain
-resource state.
+`viewer` case, M5 covers writes to shared values, and M8's ratios and remembered sets become
+structured variables rather than a resource record.
 
 Proposed open questions:
 
@@ -517,6 +522,139 @@ Proposed open questions:
 - Do structured records get a dashboard write path, or read-only?
 - Which types are in v1: token, number, bool, choice, text — and is a map/list ever a variable?
 - Does a `viewer` variable ever become durable, or is durability `shared`-only?
+
+## Proposed: end state (Pkl and wire)
+
+Illustrative, not final syntax. Five resource kinds cover every use case: **variables**,
+**rules**, **virtual entities**, **trigger bindings** and **sequences**. A library is a Pkl
+function that returns some of them; the engine knows none of the use cases by name.
+
+### Pkl
+
+```pkl
+// Variables: scope (viewer/shared), lifetime (ephemeral/durable), type, backing.
+variables {
+  groupOn    = shared.toggle {}
+  groupLevel = shared.number { min = 1; max = 100 }
+  ratios     = shared.map(String, Number) {}      // light id -> ratio
+  remembered = shared.list(String) {}
+  window     = viewer.choice { options = List("24h", "7d", "30d") }
+}
+
+// A rule: a value over inputs. Priorities settle conflicts between rules.
+rules {
+  stue = rule {
+    target   = area(dump.areas.stue)               // sent to HA as area_id
+    priority = band("comfort").at(2)
+    value    = v.light {
+      brightness = v.if_(q.entity(occupancy))
+        .then(v.curve(20, 100, v.sunElevation))
+        .`else`(v.curve(2, 8, v.sunElevation))
+      colorTemp  = v.curve(2200, 5500, v.sunElevation)
+      transition = 4.s
+    }
+  }
+}
+
+// A virtual entity: an entity surface over variables; commands write them.
+virtual {
+  stue = light {
+    name    = "Stue"
+    members = hass.lights(dump.areas.stue.all)
+    on      = v.groupOn
+    level   = v.groupLevel
+    state   = v.average(members)                   // what the entity reports
+  }
+}
+
+// Trigger bindings: an edge writes a variable or starts a sequence.
+on(device.trigger("remote_button_short_press", "turn_on")) { set(v.groupOn, true) }
+on(device.trigger("remote_button_short_press", "dim_up"))  { step(v.groupLevel, +10) }
+on(device.trigger("remote_button_long_press", "dim_up"))   { ramp(v.groupLevel, +1, 200.ms) }
+
+// Sequences: ordered steps with waits; a state step holds a slot, then relinquishes.
+sequence {
+  startsWhen = q.entity(v.scene).stateIs("evening")
+  steps {
+    step(hall, v.light.on { brightness = 60; transition = 2.s })
+    wait(300.ms)
+    step(area(stue), v.light.on { brightness = 40; transition = 2.s })
+  }
+}
+
+// A library is a function returning resources. The group is one.
+local function relativeLightGroup(members: List<hass.Entity>, opts: GroupOptions) =
+  new {
+    variables { ...as above... }
+    virtual   { stue = light { ...as above... } }
+    rules     { for (m in members) rule {
+                  target = m
+                  value  = v.light { brightness = v.groupLevel * v.ratios[m.entity_id] }
+                } }
+  }
+```
+
+### Wire
+
+Every resource is the same envelope; `kind` names it and `spec` carries the body.
+
+```json
+{ "kind": "Variable", "id": "groupLevel", "owner": "fh_abc123",
+  "spec": { "scope": "shared", "durable": true, "type": "number", "min": 1, "max": 100 } }
+
+{ "kind": "Rule", "id": "stue", "owner": "fh_abc123",
+  "spec": { "priority": 12,
+            "target": { "area_id": ["stue"] },
+            "value": { "source": { "kind": "Choose", "by": { "...": "..." } },
+                       "steps": [] } } }
+
+{ "kind": "VirtualLight", "id": "stue", "owner": "fh_abc123",
+  "spec": { "members": ["light.stue_1", "light.stue_2"],
+            "on": "groupOn", "level": "groupLevel",
+            "state": { "kind": "Average", "of": "members" } } }
+
+{ "kind": "TriggerBinding", "id": "stue.dim_up", "owner": "fh_abc123",
+  "spec": { "trigger": { "platform": "device", "domain": "zha",
+                         "type": "remote_button_short_press", "subtype": "dim_up",
+                         "device_id": "..." },
+            "reducer": { "op": "step", "variable": "groupLevel", "by": 10 } } }
+
+{ "kind": "Sequence", "id": "evening", "owner": "fh_abc123",
+  "spec": { "startsWhen": { "...": "..." },
+            "steps": [ { "kind": "State", "target": { "entity_id": ["light.hall"] } },
+                       { "kind": "Wait", "ms": 300 } ] } }
+```
+
+A write to a variable, which the priority array arbitrates:
+
+```json
+{ "id": "groupLevel", "op": "set", "value": 42 }
+{ "id": "groupLevel", "op": "step", "by": 10 }
+{ "id": "ratios", "op": "set", "value": { "light.stue_1": 0.8, "light.stue_2": 0.4 } }
+```
+
+The expression body is the dashboard's `ValueExpr` (`source` + `steps`): `Entity`, `Present`,
+`List`, `Cel`, `Literal`, `Var`, `Choose`, `Lerp`, `Clamp`, `Compare`, `AllOf`, `AnyOf`, `Count`,
+`First`, `Check`. One interpreter, the same one that decides a dashboard condition.
+
+### What the engine does with it
+
+- **Infra**: plan/apply the envelopes: variables (HA helper or fh device), virtual entities
+  (MQTT discovery), rule entities (enable switch + status sensor), dashboards. Orphans after X
+  days; `moved` for renames.
+- **State**: evaluate rules, write priority slots, diff, dispatch (area/floor + `exclude`,
+  transitions, settle).
+- **Triggers**: one `subscribe_trigger` per binding; a reducer writes a variable or starts a
+  sequence.
+- **Variables**: `shared` + `durable` in SQLite; `shared` + `ephemeral` computed; `viewer` in
+  URL/signals.
+
+### End state in one line
+
+A site is a set of resources: typed variables, pure rules over them and HA state, virtual
+entities that surface variables, trigger bindings that write variables, and sequences for time.
+Libraries are Pkl functions over those; the relative group, the Hue dimmer and the presence light
+are three of them.
 
 ## Open questions (recommendation first)
 
