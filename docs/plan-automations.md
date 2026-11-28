@@ -693,7 +693,19 @@ virtual {
   }
 }
 
-// Input: a reusable dimmer library; the trigger vocabulary comes from the dump.
+// The library: one binding per trigger type; the site supplies the reducers.
+local function hueDimmer(device: hass.Device, o: DimmerOptions) =
+  new {
+    on(device.trigger("remote_button_short_press", "turn_on"))  { o.on }
+    on(device.trigger("remote_button_short_press", "turn_off")) { o.off }
+    on(device.trigger("remote_button_short_press", "dim_up"))   { o.dimUp }
+    on(device.trigger("remote_button_short_press", "dim_down")) { o.dimDown }
+    on(device.trigger("remote_button_double_press", "turn_on")) { o.double }
+    on(device.trigger("remote_button_long_press", "dim_up"))    { o.hold }
+    on(device.trigger("remote_button_long_release", "dim_up"))  { o.release }
+  }
+
+// The site: the same library, bound to this room's variables.
 hueDimmer(dump.devices.hue_dimmer_switch_stue, (hueDimmer.Options) {
   on      = set(v.groupOn, true)
   off     = set(v.groupOn, false)
