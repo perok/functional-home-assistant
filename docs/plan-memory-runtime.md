@@ -79,52 +79,97 @@ That number does not exist yet: the previous measurements captured the live set 
 not the peak *during* one. The harness records both. If the peak turns out to sit far below 512 MB,
 the cap comes down and the whole "it never shrinks" problem becomes a constant, not a sawtooth.
 
+## First run: current `main`, this house (x86, 2026-11-28)
+
+The harness was run against the live house with the **bundled starter** — one `home` dashboard
+whose sections are queries over the dump — because the Pi's workspace mirror from 0.1.61 no longer
+evaluates on main: its dashboards declare `surfaces`, which the current authoring library does not
+have. That is an upgrade problem for the next release and its own issue; here it means the numbers
+below describe a site of comparable *shape* (every entity in the house rendered as a card) but not
+the Pi's own files. The Pi's own run happens on the first release that carries step 2.
+
+`scripts/memory/scenario.sh`, five edits, a full GC before each reading, MiB:
+
+| heap cap | boot | after 5 edits | settled | settled → GC | live after GC |
+|---|---|---|---|---|---|
+| 512M (today) | 640 | 916 | 916 | 908 | 65 |
+| 384M | 604 | 744 | 754 | 752 | 62 |
+| 320M | 616 | 703 | 703 | 701 | 59 |
+| 256M | 598 | **OOM at edit 2** | — | — | — |
+| **320M + trim** | **621** | **660 peak** | **622** | **622** | 59 |
+
+- **The cap is the lever.** 320M is the smallest that survives; 256M dies with
+  `OutOfMemoryError` on the second edit and is not a candidate. 320M alone takes the settled
+  figure from 916 to 703.
+- **The trim is worth 81 MiB.** The same run plus `-XX:TrimNativeHeapInterval=30000`: 703 → 622
+  settled, and the ~200 MiB of RSS that NMT does not account for falls by half. That is the glibc
+  arena finding from #710 with a number behind the flag.
+- **Together the figure is flat**: 621 at boot, ~660 at the peak of a build, 622 settled. The
+  "rises and never comes back" shape is gone with no `System.gc()` anywhere — the forced
+  collections in the table are the harness's, so the live set is visible, not a fix.
+- **The boot state is what remains.** After a full GC at boot the live set is 104 MiB and almost
+  all of it is pkl-core's evaluator graph: `SourceSectionLoaded` 127k instances, `VmValueRenderer`
+  94k, `FrameWithoutBoxing` 72k, `VmTyped` 36k, `ObjectMember` 35k, `VmListing` 20k,
+  `DefaultCallTarget` 19k. Our own built model is `ValueExpr` 8.3k and `Ready$Slot` 4.2k —
+  **a couple of megabytes**. So:
+  - step 3 is **answered, negatively**: `Prepared` and `Content` are not worth changing, and a
+    digest for `Origin` would buy nothing;
+  - removing the boot pin would take the evaluation out of the parent JVM, and the measured cost
+    of the per-edit child still stands. A reusable worker is the remaining option if that
+    figure ever has to come down; nothing measured here requires it.
+
+The harness itself earned its keep three times in these runs: it found that the Pi's workspace no
+longer boots on main, that 256M is fatal, and that the trim's 81 MiB is real. That is the case for
+keeping it in the repository rather than in a scratch directory.
+
 ## What is still held, in the order it will be measured
 
-1. **The boot `Prepared`.** `ServerApp.Assembled.prepared` keeps `Map[slug, Dashboard.Validated]`
-   — source model, `Ready` tree and templates — for the life of the process. After `LiveSite.of`
-   and the one boot log line, nothing reads `dashboards` again (`ServerApp.scala:524`).
-2. **`LiveSite.Entry.origin`.** `Origin.FromSite(Content(dashboard, access))` keeps the whole
-   decoded built model per slug, forever, only to compare it against the next reload
-   (`Server.scala:2141`). Kept *because* the comparison is on the model, not the renderer, so a
-   comment-only edit must not repaint. A digest of the model would preserve that behaviour; the
-   ADR 0029 rejection does not apply, since this is once per build and not per render. Digests are
-   only worth writing if the retained size says so — that is what step 3 measures.
+1. **The boot `Prepared` — measured, leave it.** `ServerApp.Assembled.prepared` keeps
+   `Map[slug, Dashboard.Validated]` for the life of the process, and after `LiveSite.of` and the
+   one boot log line nothing reads `dashboards` again (`ServerApp.scala:524`). But the histogram
+   puts the whole built model at a couple of megabytes (`ValueExpr` 8.3k instances, `Ready$Slot`
+   4.2k): dropping it would save less than the risk of the change. Recorded, not fixed.
+2. **`LiveSite.Entry.origin` — measured, leave it.** `Origin.FromSite(Content(dashboard, access))`
+   keeps the decoded built model per slug, forever, only to compare it against the next reload
+   (`Server.scala:2141`). Same histogram, same answer: the source model is megabytes, and the
+   comparison is on the model on purpose, so a comment-only edit does not repaint. A digest would
+   preserve that behaviour but buys nothing measurable.
 3. **The minifier's isolate.** Already per-batch (`Minifier.run` builds an engine, evaluates and
-   closes it), but whether `Engine.close()` returns its RSS promptly was never measured. One run.
+   closes it); the boot minify was 1.6 s with engine start included, and the settled RSS falls
+   when it is done. Whether `Engine.close()` returns its pages promptly is still one run away and
+   is the only open item in this list.
 4. **The chart isolate.** `memoizedAcquire` on purpose (ADR 0032). A fixed cost, not a leak; only
    its compiler-thread count is a knob, and #711's one thread is right for a Pi.
-5. **The Pkl floor** from §1, accepted, reported as its own line.
+5. **The Pkl floor** from §1, accepted: 104 MiB of live set at boot on this house, 59–65 MiB once
+   the caches have gone megamorphic. Reported as its own line.
 
 Everything else the earlier work suspected — the eval cache, the parsed `Json`, the CEL trees —
 was checked against a histogram and was not a visible retainer.
 
 ## Steps
 
-1. **Harness** (`scripts/memory/`): boot the add-on's java line against a copy of a real workspace,
-   open SSE clients, edit the entry five times, and record at each step: RSS from
+1. **Harness** (`scripts/memory/`) — **done.** Boot the add-on's java line against a copy of a real
+   workspace, open SSE clients, edit the entry five times, and record at each step: RSS from
    `/proc/<pid>/status`, NMT categories, heap committed, live set after a full GC where asked, the
    peak *during* the build, and the `site.pkl evaluated in N ms` line. Same readings with and
    without a forced GC. Nothing in this plan is accepted without a line from it.
-2. **Diagnostics** (`/system/diagnostics`): the process's own RSS (`/proc/self/status`), the whole
-   `memory.stat`, `memory.peak`, `memory.events` (OOM counters), and one computed `unaccounted`
-   key so the Pi's 300 MB gap between `current` and `anon + file` is placed rather than left as a
-   subtraction for the reader. DOCS gets the new sample. This ships first because it is the only
-   part that cannot be measured without it, and it is independent of every decision above.
-3. **The retention map.** Heap dump after boot and after five reloads, dominator tree, split into:
-   the served model (`Content`), the boot `Prepared`, minifier/isolate native, the Pkl floor, and
-   heap slack. Each gets a number. Entries that are under a megabyte are left alone: the fix would
-   cost more in behaviour risk than it returns.
-4. **Fix what the map shows**, one commit each, with the harness line before and after. Candidates,
-   in order of expected size: drop `prepared.dashboards` once `LiveSite` owns the states; make
-   `Origin` hold a digest if §2 measures enough to be worth it; verify `Engine.close()` returns
-   memory and fix the lifecycle if it does not.
-5. **Heap policy.** From the peak measured in step 1, pick `-Xms`/`-Xmx` and nothing else. Re-run
-   the harness with the new numbers; the settled figure should be a constant. Only if the cap
-   cannot be chosen safely (a site whose build needs more than the Pi has) does the explicit GC
-   come back, and then with its pause cost measured, not inferred.
-6. **Nothing about Pkl.** No fork, no classloader. If the floor shows up as more than ~10 % of the
-   settled RSS, the answer is still a documented floor plus `max_heap` guidance, not a second JVM.
+2. **Diagnostics** (`/system/diagnostics`) — **done.** The process's own RSS
+   (`/proc/self/status`), the whole `memory.stat`, `memory.peak`, `memory.events` (OOM counters),
+   and one computed `unaccounted` key so the Pi's 300 MB gap between `current` and `anon + file` is
+   placed rather than left as a subtraction for the reader. DOCS gets the new sample.
+3. **The retention map** — **done, negative.** The histogram at boot and after settling shows the
+   served model at a couple of megabytes and pkl's evaluator graph at everything else. Nothing in
+   our own retention is worth changing; steps 4's first two candidates are closed.
+4. **Fix what the map shows.** Only the minifier's engine lifecycle is still open: measure whether
+   `Engine.close()` returns its pages, and fix the lifecycle if it does not. One commit, with the
+   harness line before and after.
+5. **Heap policy** — **measured.** `-Xmx320M` is the smallest cap that survives this house (256M
+   dies on the second edit); with the native trim the settled figure is flat at 622 MiB. The
+   *default* stays 512M, because a bigger house would OOM at 320; `max_heap` stays the knob and
+   DOCS says how to read the number. No explicit GC, no ratio flags.
+6. **Nothing about Pkl.** No fork, no classloader. The floor is measured per state (104 MiB at
+   boot, 59–65 MiB settled) and reported as its own line. A reusable worker is the only remaining
+   way to remove the boot term, and nothing measured here makes it necessary.
 
 ## What is salvaged, and what is left behind
 
