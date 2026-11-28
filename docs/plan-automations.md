@@ -470,6 +470,54 @@ Done when it replaces one `relative_light_group`.
 
 Done when M6–M8's behaviours are packages a workspace imports.
 
+## Proposed: one variable concept (not decided)
+
+Node variables and declared values are the same idea at different scope and lifetime. This
+proposal unifies them. It is here to read, not decided, and it would change M3, M5 and M8 if
+taken.
+
+| Axis | Node variable today | Declared value today | Unified |
+|---|---|---|---|
+| Scope | per viewer | shared | `viewer` / `shared` |
+| Lifetime | URL/signals, page | store (HA helper or device) | `ephemeral` / `durable` |
+| Type | token string | toggle, choice, number, text | the same, plus structured only if needed |
+| Backing | browser | HA helper or fh device | chosen per scope and type (Q6) |
+| Written by | a tap (`SetVar`) | HA, voice, rules, dashboard | the same, gated by scope |
+| Read by rules | no (per viewer) | yes | only `shared` |
+
+A `Variable[T]` would carry `scope`, `durable`, `type` and a backing. The Pkl side keeps one
+handle (`v.groupLevel`); the dashboard keeps one path (`c.select`, `v.x.value`, `SetVar`). The
+wire stays URL/signals for `viewer`, and the store/MQTT for `shared`.
+
+Two refinements:
+
+- **Shared is not durable.** A computed value such as `fh_night` is shared but not persisted; a
+  command value such as `groupLevel` is shared and durable. Scope and lifetime are orthogonal;
+  command values default durable, computed values ephemeral.
+- **Shared writes are arbitrated.** If a rule and a person can both write `groupLevel`, the same
+  priority array as a target applies; otherwise it is BACnet's silent last-write-wins. This is
+  what makes "a rule sets the level, a person overrides, the rule resumes" fall out of M5.
+
+Structured state — a ratio map, a remembered member set — stays a resource record on the virtual
+entity, not a `Variable[T]`; it is exposed to the dashboard read-only, or through a write-back
+call.
+
+The dashboard gains a generated **Variables** page (name, scope, type, owner, value, last writer)
+and a **State** page (a virtual entity's ratios, remembered sets, last command, settle). Both use
+the existing controls; a person's write carries a `context` the engine did not make, so it lands
+in the manual slot.
+
+If taken, M3's declared values become the `shared` case of variables, node variables the
+`viewer` case, M5 covers writes to shared values, and M8's ratios and remembered sets remain
+resource state.
+
+Proposed open questions:
+
+- Do shared variables go in the priority array, or stay simple values?
+- Do structured records get a dashboard write path, or read-only?
+- Which types are in v1: token, number, bool, choice, text — and is a map/list ever a variable?
+- Does a `viewer` variable ever become durable, or is durability `shared`-only?
+
 ## Open questions (recommendation first)
 
 1. **The MQTT client.** All three wrap into the same fs2 interface, and our traffic (a few
