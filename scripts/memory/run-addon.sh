@@ -27,6 +27,9 @@ case "$arch" in
   aarch64 | arm64) arch=arm64 ;;
 esac
 ISOLATE=${FH_MEM_ISOLATE_JAR:-$ROOT/target/addon/js-isolate-$arch.jar}
+# One collector flag, overridable: passing a second one as an extra arg is a
+# JVM startup error ("Multiple garbage collectors selected").
+GC=${FH_MEM_GC:--XX:+UseSerialGC}
 for f in "$JAR" "$ISOLATE" "$LSP"; do
   [ -f "$f" ] || {
     echo "missing $f — run 'sbt fh-datastar-view/assembly' first" >&2
@@ -52,7 +55,7 @@ unset SERVER_WS
 cd "$W"
 # -XX:ActiveProcessorCount=4 and the 512M/64M Serial heap are the Pi's, not this
 # machine's: the point is to measure the shape the add-on ships.
-exec java -Xms64M -Xmx512M -XX:+UseSerialGC -XX:ActiveProcessorCount=4 \
+exec java -Xms64M -Xmx512M "$GC" -XX:ActiveProcessorCount=4 \
   -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED \
   "-Dpolyglot.engine.userResourceCache=$OUT/graal-cache" \
   -XX:NativeMemoryTracking=summary "$@" \

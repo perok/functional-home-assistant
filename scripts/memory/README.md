@@ -22,8 +22,8 @@ FH_MEM_WORKSPACE=~/pi-workspace FH_MEM_SLUGS="inngangsetasje overetasje" \
 SERVER=http://192.168.1.174:8123 SECRET=… \
   scripts/memory/scenario.sh base
 
-FH_MEM_WORKSPACE=… FH_MEM_SLUGS=… SERVER=… SECRET=… \
-  scripts/memory/scenario.sh candidate -XX:+UseG1GC
+FH_MEM_WORKSPACE=… FH_MEM_SLUGS=… SERVER=… SECRET=… FH_MEM_GC=-XX:+UseG1GC \
+  scripts/memory/scenario.sh candidate
 ```
 
 It deletes the site-eval and minifier caches (the first boot after a release), boots with the
@@ -41,7 +41,7 @@ stdout; a class histogram in `target/memory/histo-<tag>.txt`.
 
 | script | does |
 |---|---|
-| `run-addon.sh <tag> [flags]` | boots `home-addon/run.sh`'s java line on a workspace copy |
+| `run-addon.sh <tag> [flags]` | boots `home-addon/run.sh`'s java line on a workspace copy; the collector is `FH_MEM_GC` (default `-XX:+UseSerialGC`) |
 | `clients.sh <port> <slug…>` | loads each dashboard and holds its SSE stream open |
 | `measure.sh <pid> <label> [gc]` | one RSS / NMT / heap reading; appends to a file |
 | `scenario.sh <tag> [flags]` | the whole controlled run above |

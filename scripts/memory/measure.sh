@@ -31,7 +31,7 @@ nmt=$(jcmd "$pid" VM.native_memory summary scale=MB)
 
 # `used` of the young + old generation, in MB: the live set when mode=gc.
 used_kb=$(printf '%s\n' "$heap" | grep -oE 'used [0-9]+K' | head -2 |
-  tr -dc '0-9\n' | paste -sd+ - | python3 -c 'import sys; print(eval(sys.stdin.read() or "0"))')
+  grep -oE '[0-9]+' | awk '{ sum += $1 } END { print sum + 0 }')
 nmt_mb() {
   printf '%s\n' "$nmt" | grep -E "^-? *$1 \(" | head -1 |
     grep -oE 'committed=[0-9]+MB' | head -1 | tr -dc 0-9
