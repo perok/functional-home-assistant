@@ -482,21 +482,22 @@ The relative group is one such library, not a special case.
 
 | Axis | Node variable today | Declared value today | Unified |
 |---|---|---|---|
-| Scope | per viewer | shared | `viewer` / `shared` |
+| Visibility | viewer | shared | `viewer` / `shared` / `exported` |
+| Owner | node | site | site, resource or library |
 | Lifetime | URL/signals, page | store (HA helper or device) | `ephemeral` / `durable` |
 | Type | token string | toggle, choice, number, text | the same, plus structured only if needed |
-| Backing | browser | HA helper or fh device | chosen per scope and type (Q6) |
-| Written by | a tap (`SetVar`) | HA, voice, rules, dashboard | the same, gated by scope |
+| Backing | browser | HA helper or fh device | chosen per visibility and type (Q6) |
+| Written by | a tap (`SetVar`) | HA, voice, rules, dashboard | the same, gated by visibility |
 | Read by rules | no (per viewer) | yes | only `shared` |
 
-A `Variable[T]` would carry `scope`, `durable`, `type` and a backing. The Pkl side keeps one
-handle (`v.groupLevel`); the dashboard keeps one path (`c.select`, `v.x.value`, `SetVar`). The
-wire stays URL/signals for `viewer`, and the store/MQTT for `shared`.
+A `Variable[T]` would carry an owner (its scope), a visibility, a lifetime, a type and a backing.
+The Pkl side keeps one handle (`v.groupLevel`); the dashboard keeps one path (`c.select`,
+`v.x.value`, `SetVar`). The wire stays URL/signals for `viewer`, and the store/MQTT for `shared`.
 
 Two refinements:
 
 - **Shared is not durable.** A computed value such as `fh_night` is shared but not persisted; a
-  command value such as `groupLevel` is shared and durable. Scope and lifetime are orthogonal;
+  command value such as `groupLevel` is shared and durable. Visibility and lifetime are orthogonal;
   command values default durable, computed values ephemeral.
 - **Shared writes are arbitrated.** If a rule and a person can both write `groupLevel`, the same
   priority array as a target applies; otherwise it is BACnet's silent last-write-wins. This is
@@ -506,6 +507,36 @@ Structured state is a variable too: `map<EntityId, Number>` for ratios, `list<En
 remembered members. The store serializes JSON, so a structured variable is no more special than
 a number; only `viewer` variables stay scalar, because they live in a URL. There is no
 privileged resource record.
+
+### Scoping
+
+A variable is owned by a **scope** and has a name; its id is `<owner>.<name>`. The top-level
+`variables` block is the site scope. A virtual entity and a library instance are scopes of their
+own, so two relative groups do not collide:
+
+```pkl
+variables { night = shared.toggle {} }          // the site scope: `night`
+
+virtual {
+  stue = light {
+    level = shared.number { min = 1; max = 100 } // the `stue` scope: `stue.level`
+  }
+}
+```
+
+- A `rules` block may declare variables in its scope; a rule may declare its own `locals` for a
+  scratch value. A `virtual` block declares the variables its commands write.
+- Inside a scope, names resolve unqualified (`v.level`); outside, qualified (`v.stue.level`). A
+  library function takes the scope id as a parameter and declares everything under it, so
+  `relativeLightGroup("stue", ...)` and `relativeLightGroup("kjokken", ...)` are independent.
+- The visibility is `viewer` (per browser), `shared` (rules and dashboards read it), or
+  `exported` (shared, plus an HA entity). A rule outside the scope cannot read a private variable,
+  and cannot write a shared one it does not own without a grant.
+- The id is stable and explicit, like a rule id: the store keys on it and the HA entity id
+  derives from it. Renaming it is a migration, not a rebuild.
+
+The worked example below uses root-scoped names for brevity; inside a library they would be
+`stue.level`, `stue.ratios`, and so on.
 
 The dashboard gains a generated **Variables** page (name, scope, type, owner, value, last writer)
 and a **State** page (a virtual entity's ratios, remembered sets, last command, settle). Both use
@@ -600,7 +631,7 @@ Every resource is the same envelope; `kind` names it and `spec` carries the body
 
 ```json
 { "kind": "Variable", "id": "groupLevel", "owner": "fh_abc123",
-  "spec": { "scope": "shared", "durable": true, "type": "number", "min": 1, "max": 100 } }
+  "spec": { "visibility": "shared", "durable": true, "type": "number", "min": 1, "max": 100 } }
 
 { "kind": "Rule", "id": "stue", "owner": "fh_abc123",
   "spec": { "priority": 12,
@@ -730,7 +761,7 @@ Wire, the same resources:
 
 ```json
 { "kind": "Variable", "id": "groupLevel", "owner": "fh_abc123",
-  "spec": { "scope": "shared", "durable": true, "type": "number", "min": 1, "max": 100 } }
+  "spec": { "visibility": "shared", "durable": true, "type": "number", "min": 1, "max": 100 } }
 
 { "kind": "Rule", "id": "stueLevel", "owner": "fh_abc123",
   "spec": {
