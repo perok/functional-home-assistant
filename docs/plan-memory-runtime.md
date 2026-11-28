@@ -82,11 +82,13 @@ the cap comes down and the whole "it never shrinks" problem becomes a constant, 
 ## First run: current `main`, this house (x86, 2026-11-28)
 
 The harness was run against the live house with the **bundled starter** — one `home` dashboard
-whose sections are queries over the dump — because the Pi's workspace mirror from 0.1.61 no longer
-evaluates on main: its dashboards declare `surfaces`, which the current authoring library does not
-have. That is an upgrade problem for the next release and its own issue; here it means the numbers
-below describe a site of comparable *shape* (every entity in the house rendered as a card) but not
-the Pi's own files. The Pi's own run happens on the first release that carries step 2.
+whose sections are queries over the dump. The workspace it had was a 15 November snapshot of the
+Pi's workspace, which predates #726 (27 Nov): it still declares `surfaces`, which the current
+authoring library no longer has, so it cannot evaluate on main. (The Pi itself runs 0.1.63, which
+contains #726, and its workspace works — the snapshot is simply older than the library.) The
+numbers below therefore describe a site of comparable *shape* — every entity in the house rendered
+as a card — but not the Pi's own files. The Pi's own run happens on the first release that carries
+step 2.
 
 `scripts/memory/scenario.sh`, five edits, a full GC before each reading, MiB:
 
@@ -134,10 +136,15 @@ keeping it in the repository rather than in a scratch directory.
    (`Server.scala:2141`). Same histogram, same answer: the source model is megabytes, and the
    comparison is on the model on purpose, so a comment-only edit does not repaint. A digest would
    preserve that behaviour but buys nothing measurable.
-3. **The minifier's isolate.** Already per-batch (`Minifier.run` builds an engine, evaluates and
-   closes it); the boot minify was 1.6 s with engine start included, and the settled RSS falls
-   when it is done. Whether `Engine.close()` returns its pages promptly is still one run away and
-   is the only open item in this list.
+3. **The minifier's engine — measured, closed.** `Minifier.run` builds an engine, evaluates and
+   closes it. A boot with nothing to minify sits at 389–400 MiB; the same boot with the minify
+   store cleared peaks at **842–965 MiB during the 590–790 ms batch** and is back to 439–449 at
+   serving, 396–403 after the 30 s trim. Two runs, within a few MiB of each other. So
+   `Engine.close()` gives the working set back and nothing accumulates per boot; the ~60 MiB that
+   remains is the classes and JIT code of having run the engine once, which is the feature's fixed
+   cost. Nothing to fix. No separate isolate process appears during the batch — on this
+   JDK/GraalVM the engine runs in the server's own address space, so the spike is charged to the
+   add-on's RSS and not hidden in a child.
 4. **The chart isolate.** `memoizedAcquire` on purpose (ADR 0032). A fixed cost, not a leak; only
    its compiler-thread count is a knob, and #711's one thread is right for a Pi.
 5. **The Pkl floor** from §1, accepted: 104 MiB of live set at boot on this house, 59–65 MiB once
@@ -160,9 +167,9 @@ was checked against a histogram and was not a visible retainer.
 3. **The retention map** — **done, negative.** The histogram at boot and after settling shows the
    served model at a couple of megabytes and pkl's evaluator graph at everything else. Nothing in
    our own retention is worth changing; steps 4's first two candidates are closed.
-4. **Fix what the map shows.** Only the minifier's engine lifecycle is still open: measure whether
-   `Engine.close()` returns its pages, and fix the lifecycle if it does not. One commit, with the
-   harness line before and after.
+4. **Fix what the map shows** — **done, nothing to fix.** The only open item was the minifier's
+   engine lifecycle, and it returns its pages on close (see above). Nothing else on the list is
+   large enough to be worth a code change.
 5. **Heap policy** — **measured.** `-Xmx320M` is the smallest cap that survives this house (256M
    dies on the second edit); with the native trim the settled figure is flat at 622 MiB. The
    *default* stays 512M, because a bigger house would OOM at 320; `max_heap` stays the knob and
