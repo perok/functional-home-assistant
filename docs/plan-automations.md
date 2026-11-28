@@ -198,6 +198,10 @@ the dispatcher are new runtime state; the value language is already general.
 - Set conditions reuse `Value.Present` with `Tally`, `Count`, `AllOf` and `AnyOf`.
 - Observed state reuses `StateStore`, `EntityState` and `HaFeed`; dispatch reuses `ServiceCalls`
   (`asInstance`, the machine identity).
+- `HomeAssistantApi.trigger` (`subscribe_trigger`) with `TriggerData.device` and the existing
+  `DeviceTrigger` type already subscribes to a device trigger; `rawEvents` covers integration
+  events and `event` covers `state_changed`. The trigger layer is a subscription per declared
+  binding, not an HA automation.
 - `Validate`'s checks for variables and posted values are the template for rejecting per-viewer
   and per-press reads in a rule.
 
@@ -217,6 +221,10 @@ the dispatcher are new runtime state; the value language is already general.
 - `TargetExpansion`: the entity ids an area or floor currently names, from the dump, refreshed on
   a registry change. `TargetRecord`s are per expanded entity; the call target stays the area.
 - `Dispatcher` and `Fade`.
+- `TriggerBinding`: a declared device trigger (or event entity) and the reducer it feeds. The
+  engine opens one `subscribe_trigger` per binding and re-subscribes when it changes.
+- `TargetRecord.step(delta)`: a relative write into the manual slot, clamped, for dim up/down.
+- A ramp: a bounded sequence started on long press and stopped on release (Q15).
 - `Override` release policy; detection reuses the `context` tracking of ADR 0023.
 - The resource envelope, the synthetic `declared` universe, the rule id, the enable switch and
   status sensor (reusing `hass.Entity`, adoption/orphans and MQTT discovery).
@@ -348,6 +356,10 @@ entities unavailable.
 - A helper that is missing at runtime reads `unknown`, not `false`.
 - Entities on fh's device stay out of the dump. Under `watch_registry` that also stops a loop:
   sync, registry change, dump refresh, rebuild, sync.
+- The dump gains each device's triggers (`device_automation/trigger/list`, the existing
+  `DeviceTrigger` shape) and an `event` entity's `event_types`, so a trigger can be named at
+  build. The Pkl dump comes from `RegistryDump`/`PklDump`, not the ignored Scala codegen
+  (decision 9).
 - Adoption (decision 6), and orphans deleted after X days (decision 7).
 
 Done when a declared toggle keeps its value across an HA restart and an fh restart, and removing
@@ -379,6 +391,8 @@ restarts in the middle of the evening.
   override switch, or on a meaningful value delta for an always-true rule.
 - Implicit (a `context` the engine did not make) and explicit (an override switch) writes both
   reach the manual slot.
+- A relative step (`current ± delta`) writes the manual slot, clamped; the release policy returns
+  control to the rule.
 
 Done when turning the hall light off by hand keeps it off until the condition next changes, the
 timeout expires, or the switch is flipped.
@@ -399,8 +413,18 @@ Done when Adaptive Lighting's behaviour for one room is an fh rule — the refer
 that shows a usage level when occupied and a low ambient level when empty, never fully off — and a
 light spreading outward from one spot is a sequence written in Pkl.
 
-**M7: events.** Button presses and other HA events feed reducers. Done when a Hue dimmer's
-on/off/dim/scene behaviour is a set of fh rules.
+**M7: events.** Button presses and other HA events feed reducers.
+- Trigger sources: a device trigger via `subscribe_trigger` (`HomeAssistantApi.trigger`,
+  `TriggerData.device`), an `event` entity via `state_changed`, or `rawEvents` for an integration
+  event with no trigger descriptor. The engine opens one subscription per declared binding; no HA
+  automation is generated as a bridge.
+- The dump carries each device's triggers, so a package names
+  `device.trigger("remote_button_short_press", "turn_on")` at build time.
+- Relative control: a dim press reads the observed brightness and writes `current ± step` into
+  the manual slot (M5), clamped. A long press starts a bounded ramp; a release stops it.
+
+Done when a Hue dimmer's on/off/dim/scene behaviour is a set of fh rules and one `hueDimmer`
+package configures a panel from its device and target.
 
 **M8: virtual entities.** Entities on fh's device whose commands the engine carries out: a light
 that fans out to its members and keeps their relative brightness. Done when it replaces one
@@ -507,6 +531,11 @@ Done when M6–M8's behaviours are packages a workspace imports.
     change (`watch_registry`), not on every call. An entity that joins the area between refreshes
     is still covered by HA's call-time expansion; the next refresh gives it a `TargetRecord` and
     corrects any drift.
+15. **Long-press ramping.** A bounded sequence started on long press and stopped on release is
+    the simplest fit; Q10 needs "a sequence can be stopped/relinquished", not only restarted. The
+    alternative is a dedicated ramp operation in the event handler.
+16. **A relative step's base.** Read the observed brightness, or the rule's desired value, when a
+    dim press arrives? Recommendation: observed, clamped to the target's range.
 
 ## Prior art, and the words to borrow
 
