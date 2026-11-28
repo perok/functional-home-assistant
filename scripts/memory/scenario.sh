@@ -18,6 +18,9 @@ OUT=${FH_MEM_DIR:-$ROOT/target/memory}
 TAG=${1:?usage: scenario.sh <tag> [extra JVM flags...]}
 shift
 EDITS=${FH_MEM_EDITS:-5}
+# Seconds after the last edit before the settled reading. Longer than a
+# worker's idle timeout when the point is to see it exit.
+SETTLE=${FH_MEM_SETTLE:-30}
 ENTRY=${FH_MEM_ENTRY:-site.pkl}
 SLUGS=${FH_MEM_SLUGS:-default}
 PORT=${PORT:-8090}
@@ -86,7 +89,7 @@ for i in $(seq 1 "$EDITS"); do
   "$HERE/measure.sh" "$PID" "$TAG edit$i (${took:-?}, peak RSS ${peak}MB)" "$GC"
 done
 
-sleep 30
+sleep "$SETTLE"
 "$HERE/measure.sh" "$PID" "$TAG settled" "$GC"
 "$HERE/measure.sh" "$PID" "$TAG settled-then-gc" gc
 jcmd "$PID" GC.class_histogram >"$OUT/histo-$TAG.txt"
