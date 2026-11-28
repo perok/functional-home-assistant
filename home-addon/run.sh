@@ -101,7 +101,7 @@ JAVA_GC=-XX:+UseSerialGC
 # glibc keeps what native code frees in its malloc arenas and hands little of
 # it back: on a boot and five edits of a real house, ~200 MB of the RSS is
 # memory that NMT cannot see, and trimming every 30 s took the settled figure
-# from 703 to 622 MB with the heap cap below (docs/plan-memory-runtime.md).
+# from 703 to 622 MB with the heap cap below (docs/adr/0036-memory-is-a-size-not-a-sweep.md).
 JAVA_TRIM=-XX:TrimNativeHeapInterval=30000
 
 # Native Memory Tracking is the only thing that separates heap from

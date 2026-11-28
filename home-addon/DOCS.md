@@ -60,7 +60,7 @@ figure and not only the ceiling.
 That makes it a memory choice as well as a safety limit. On a house of the
 size the bundled starter renders, 512 MB settled at 916 MB of RSS, 320 MB at
 622 MB, and 256 MB ran out of heap on the second edit
-(`docs/plan-memory-runtime.md`). Lower it until the add-on no longer has room
+(`docs/adr/0036-memory-is-a-size-not-a-sweep.md`). Lower it until the add-on no longer has room
 to build; raise it if the log shows an OutOfMemoryError. The add-on also hands
 unused native memory back to the operating system every 30 seconds, which is
 worth ~80 MB of the figure and is not affected by `max_heap`.

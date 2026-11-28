@@ -1,6 +1,6 @@
 # Memory scenario harness
 
-The measurements behind [`docs/plan-memory-runtime.md`](../../docs/plan-memory-runtime.md).
+The measurements behind [ADR 0036](../../docs/adr/0036-memory-is-a-size-not-a-sweep.md) and the rejected designs in [`docs/experiments.md`](../../docs/experiments.md).
 The same workspace, the same flags, the same readings every time, so a fix can be
 compared with what it replaced.
 

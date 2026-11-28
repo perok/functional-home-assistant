@@ -561,7 +561,7 @@ does not uncommit. Shenandoah's worst pause was 0.3 ms against Serial's 10 ms, a
 **Verdict.** A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
 when the engine is created, before any guest code runs, and `LogManager.reset()` does not release
 it. And no collector uncommits on its own at this heap size, so the only ways to a smaller resting
-figure are a smaller `-Xmx` or the explicit GC — the first is the plan's answer. Serial stays.
+figure are a smaller `-Xmx` or the explicit GC — the first is [ADR 0036](adr/0036-memory-is-a-size-not-a-sweep.md)'s answer. Serial stays.
 
 **Worth asking again if** pkl-core or Truffle stop registering at engine creation (the classloader
 route becomes real, and cheap), or a collector gains idle uncommit for a committed-but-empty heap.
