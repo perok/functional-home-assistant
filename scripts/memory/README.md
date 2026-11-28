@@ -41,7 +41,7 @@ stdout; a class histogram in `target/memory/histo-<tag>.txt`.
 
 | script | does |
 |---|---|
-| `run-addon.sh <tag> [flags]` | boots `home-addon/run.sh`'s java line on a workspace copy; the collector is `FH_MEM_GC` (default `-XX:+UseSerialGC`) |
+| `run-addon.sh <tag> [flags]` | boots `home-addon/run.sh`'s java line on a workspace copy; `FH_MEM_GC` (default `-XX:+UseSerialGC`), `FH_MEM_MAX_HEAP`/`FH_MEM_MIN_HEAP` (512M/64M) |
 | `clients.sh <port> <slug…>` | loads each dashboard and holds its SSE stream open |
 | `measure.sh <pid> <label> [gc]` | one RSS / NMT / heap reading; appends to a file |
 | `scenario.sh <tag> [flags]` | the whole controlled run above |

@@ -30,6 +30,8 @@ ISOLATE=${FH_MEM_ISOLATE_JAR:-$ROOT/target/addon/js-isolate-$arch.jar}
 # One collector flag, overridable: passing a second one as an extra arg is a
 # JVM startup error ("Multiple garbage collectors selected").
 GC=${FH_MEM_GC:--XX:+UseSerialGC}
+MAX_HEAP=${FH_MEM_MAX_HEAP:-512M}
+MIN_HEAP=${FH_MEM_MIN_HEAP:-64M}
 for f in "$JAR" "$ISOLATE" "$LSP"; do
   [ -f "$f" ] || {
     echo "missing $f — run 'sbt fh-datastar-view/assembly' first" >&2
@@ -54,8 +56,10 @@ unset SERVER_WS
 
 cd "$W"
 # -XX:ActiveProcessorCount=4 and the 512M/64M Serial heap are the Pi's, not this
-# machine's: the point is to measure the shape the add-on ships.
-exec java -Xms64M -Xmx512M "$GC" -XX:ActiveProcessorCount=4 \
+# machine's: the point is to measure the shape the add-on ships. The heap sizes
+# and the collector are FH_MEM_MAX_HEAP / FH_MEM_MIN_HEAP / FH_MEM_GC, since one
+# of the questions is what happens when the cap comes down.
+exec java "-Xms$MIN_HEAP" "-Xmx$MAX_HEAP" "$GC" -XX:ActiveProcessorCount=4 \
   -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED \
   "-Dpolyglot.engine.userResourceCache=$OUT/graal-cache" \
   -XX:NativeMemoryTracking=summary "$@" \

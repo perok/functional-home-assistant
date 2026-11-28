@@ -58,7 +58,8 @@ sleep 10
 sample_peak() {
   local pid=$1 out=$2 max=0 rss
   while kill -0 "$pid" 2>/dev/null; do
-    rss=$(awk '/VmRSS/{print $2}' "/proc/$pid/status" 2>/dev/null) || return 0
+    rss=$(sed -n 's/^VmRSS:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$pid/status" 2>/dev/null)
+    [ -n "$rss" ] || return 0
     if [ -n "$rss" ] && [ "$rss" -gt "$max" ]; then
       max=$rss
       echo $((max / 1024)) >"$out"
