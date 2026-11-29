@@ -89,15 +89,18 @@ not reach its value.
 A declared resource has one envelope whether it becomes an HA helper or an entity on fh's device:
 
 ```json
-{ "kind": "Toggle", "id": "guests", "owner": "fh_<instance>",
+{ "kind": "Toggle", "id": "guests", "instance": "fh_<instance>",
   "spec": { "name": "Guests", "initial": false } }
 
-{ "kind": "Rule", "id": "stue.lights", "owner": "fh_<instance>",
+{ "kind": "Rule", "id": "stue.lights", "instance": "fh_<instance>",
   "spec": { "priority": 20,
             "target": { "area_id": ["stue"] },
             "exclude": { "entity_id": ["light.desk"] },
             "value": { "...": "..." } } }
 ```
+
+`instance` is the fh instance that created the resource; adoption, availability and the
+ownership guard key on it. `owner`, where a resource has one, is the declaring scope (below).
 
 A rule is a resource with two entities: `switch.fh_<instance>_rule_<id>` (enabled; off relinquishes
 every slot) and `sensor.fh_<instance>_rule_<id>` (outcome, priority, targets, winning value, last
@@ -482,79 +485,98 @@ The relative group is one such library, not a special case.
 
 | Axis | Node variable today | Declared value today | Unified |
 |---|---|---|---|
-| Audience | viewer | shared | `viewer` / `shared` |
-| Exposure | node | site | `private` / `public` / `exported` |
-| Owner | node | site | site, resource or library |
+| Owner | node | site | site, rule, dashboard, entity or library |
+| Backing | browser | HA helper or fh device | browser, store, helper or device |
 | Lifetime | URL/signals, page | store (HA helper or device) | `ephemeral` / `durable` |
-| Type | token string | toggle, choice, number, text | the same, plus structured only if needed |
-| Backing | browser | HA helper or fh device | chosen per audience, exposure and type (Q6) |
-| Written by | a tap (`SetVar`) | HA, voice, rules, dashboard | the same, gated by audience and exposure |
-| Read by rules | no (per viewer) | yes | only `shared` |
+| Type | token string | toggle, choice, number, text | a typed object, structured included |
+| Written by | a tap (`SetVar`) | HA, voice, rules, dashboard | the same, gated by ownership |
+| Read by rules | no (per viewer) | yes | only a shared backing |
 
-A `Variable[T]` would carry an owner (its scope), an audience, an exposure, a lifetime, a type and a backing.
-The Pkl side keeps one handle (`v.groupLevel`); the dashboard keeps one path (`c.select`,
-`v.x.value`, `SetVar`). The wire stays URL/signals for `viewer`, and the store/MQTT for `shared`.
+A `Variable[T]` carries an owner, a backing, a lifetime and a type. The backing decides who
+shares it: `browser` is per viewer; `store`, `helper` and `device` are shared. `helper` and
+`device` are exported to HA; `store` is not. There is no separate audience or exposure field:
+they follow from the backing.
 
 Two refinements:
 
-- **Shared is not durable.** A computed value such as `fh_night` is shared but not persisted; a
-  command value such as `groupLevel` is shared and durable. Audience and lifetime are orthogonal;
-  command values default durable, computed values ephemeral.
-- **Shared writes are arbitrated.** If a rule and a person can both write `groupLevel`, the same
+- **Store is not durability.** A `store` variable can be durable or ephemeral; `helper` and
+  `device` are durable, `browser` is not. Lifetime is its own axis.
+- **Writes are arbitrated.** If a rule and a person can both write a shared variable, the same
   priority array as a target applies; otherwise it is BACnet's silent last-write-wins. This is
   what makes "a rule sets the level, a person overrides, the rule resumes" fall out of M5.
 
 Structured state is a variable too: `map<EntityId, Number>` for ratios, `list<EntityId>` for
 remembered members. The store serializes JSON, so a structured variable is no more special than
-a number; only `viewer` variables stay scalar, because they live in a URL. There is no
+a number; only `browser` variables stay scalar, because they live in a URL. There is no
 privileged resource record.
 
-### Scoping
+### Ownership and lifecycle
 
-A variable is owned by a **scope** and has a name; its id is `<owner>.<name>`. The top-level
-`variables` block is the site scope. A virtual entity and a library instance are scopes of their
-own, so two relative groups do not collide:
+A variable has an owner and a local id. The owner is a discriminated type, so the backend derives
+the key `(owner.kind, owner.name, id)` rather than parsing a dotted string:
+
+```json
+{ "kind": "site" }
+{ "kind": "rule",      "name": "stueLevel" }
+{ "kind": "dashboard", "name": "automations" }
+{ "kind": "entity",    "name": "stue" }        // a virtual entity
+{ "kind": "library",   "name": "stue" }        // a scope with no entity of its own
+```
+
+The top-level `variables` block is owned by the site. A virtual entity, a library instance and a
+rule own their own variables, so two relative groups do not collide:
 
 ```pkl
-variables { night = shared.toggle {} }          // the site scope: `night`
+variables { night = shared.toggle {} }           // site/night
 
 virtual {
   stue = light {
-    level = shared.number { min = 1; max = 100 } // the `stue` scope: `stue.level`
+    level = shared.number { min = 1, max = 100 } // entity/stue/level
   }
 }
 ```
 
-- A `rules` block may declare variables in its scope; a rule may declare its own `locals` for a
-  scratch value. A `virtual` block declares the variables its commands write.
-- Inside a scope, names resolve unqualified (`v.level`); outside, qualified (`v.stue.level`). A
-  library function takes the scope id as a parameter and declares everything under it, so
-  `relativeLightGroup("stue", ...)` and `relativeLightGroup("kjokken", ...)` are independent.
-- Two axes, not one. **Audience** is `viewer` (per browser) or `shared` (all viewers).
-  **Exposure** is `private` (the owner's rules and virtual only), `public` (any rule or
-  dashboard), or `exported` (public, plus an HA entity). A rule outside the scope cannot read a
-  private variable, and cannot write a public one it does not own without a grant.
-- The id is stable and explicit, like a rule id: the store keys on it and the HA entity id
-  derives from it. Renaming it is a migration, not a rebuild.
+```json
+{ "kind": "Variable", "instance": "fh_abc123",
+  "owner": { "kind": "entity", "name": "stue" },
+  "id": "groupLevel",
+  "spec": { "backing": { "kind": "store", "durable": true },
+            "type": { "kind": "number", "min": 1, "max": 100, "step": 1 } } }
+```
 
-The worked example below uses root-scoped names for brevity; inside a library they would be
-`stue.level`, `stue.ratios`, and so on.
+A reference uses the same pair, never a dotted string:
 
-The dashboard gains a generated **Variables** page (name, scope, type, owner, value, last writer)
-and a **State** page (a virtual entity's ratios, remembered sets, last command, settle). Both use
-the existing controls; a person's write carries a `context` the engine did not make, so it lands
-in the manual slot.
+```json
+{ "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" }
+```
 
-If taken, M3's declared values become the `shared` case of variables, node variables the
-`viewer` case, M5 covers writes to shared values, and M8's ratios and remembered sets become
-structured variables rather than a resource record.
+- Inside a scope, Pkl names resolve unqualified (`v.level`); outside, qualified (`v.stue.level`).
+  A library function takes the owner as a parameter and declares everything under it.
+- The owner is also the orphan grouping key. When a declaration disappears, the infra loop
+  orphans everything it owns — the variable, its HA helper or device entity, the virtual light,
+  the rule's status sensor — with a date, and deletes it after X days (decision 7). An HA object
+  that already has the derived id but is not ours is adopted, never deleted (decision 6).
+- Renaming the owner or the id is a migration (`moved`), not a rebuild: the store key and the HA
+  entity id both derive from the pair.
+
+The worked example below uses `stue.` names in Pkl for readability; the wire carries the owner
+pair.
+
+The dashboard gains a generated **Variables** page (name, owner, backing, type, value, last
+writer) and a **State** page (a virtual entity's ratios, remembered sets, last command, settle).
+Both use the existing controls; a person's write carries a `context` the engine did not make, so
+it lands in the manual slot.
+
+If taken, M3's declared values become the `store`/`helper`/`device` backings, node variables the
+`browser` backing, M5 covers writes to shared variables, and M8's ratios and remembered sets
+become structured variables rather than a resource record.
 
 Proposed open questions:
 
 - Do shared variables go in the priority array, or stay simple values?
 - Do structured records get a dashboard write path, or read-only?
 - Which types are in v1: token, number, bool, choice, text — and is a map/list ever a variable?
-- Does a `viewer` variable ever become durable, or is durability `shared`-only?
+- Does a `browser` variable ever become durable, or is durability `store`-only?
 
 ## Proposed: end state (Pkl and wire)
 
@@ -565,7 +587,7 @@ function that returns some of them; the engine knows none of the use cases by na
 ### Pkl
 
 ```pkl
-// Variables: scope (viewer/shared), lifetime (ephemeral/durable), type, backing.
+// Variables: owner, backing, lifetime, type.
 variables {
   groupOn    = shared.toggle {}
   groupLevel = shared.number { min = 1; max = 100 }
@@ -632,27 +654,30 @@ local function relativeLightGroup(members: List<hass.Entity>, opts: GroupOptions
 Every resource is the same envelope; `kind` names it and `spec` carries the body.
 
 ```json
-{ "kind": "Variable", "id": "groupLevel", "owner": "fh_abc123",
-  "spec": { "audience": "shared", "exposure": "public", "durable": true, "type": "number", "min": 1, "max": 100 } }
+{ "kind": "Variable", "instance": "fh_abc123",
+  "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel",
+  "spec": { "backing": { "kind": "store", "durable": true },
+            "type": { "kind": "number", "min": 1, "max": 100 } } }
 
-{ "kind": "Rule", "id": "stue", "owner": "fh_abc123",
+{ "kind": "Rule", "id": "stue", "instance": "fh_abc123",
   "spec": { "priority": 12,
             "target": { "area_id": ["stue"] },
             "value": { "source": { "kind": "Choose", "by": { "...": "..." } },
                        "steps": [] } } }
 
-{ "kind": "VirtualLight", "id": "stue", "owner": "fh_abc123",
+{ "kind": "VirtualLight", "id": "stue", "instance": "fh_abc123",
   "spec": { "members": ["light.stue_1", "light.stue_2"],
-            "on": "groupOn", "level": "groupLevel",
+            "on": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupOn" },
+            "level": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" },
             "state": { "kind": "Average", "of": "members" } } }
 
-{ "kind": "TriggerBinding", "id": "stue.dim_up", "owner": "fh_abc123",
+{ "kind": "TriggerBinding", "id": "stue.dim_up", "instance": "fh_abc123",
   "spec": { "trigger": { "platform": "device", "domain": "zha",
                          "type": "remote_button_short_press", "subtype": "dim_up",
                          "device_id": "..." },
-            "reducer": { "op": "step", "variable": "groupLevel", "by": 10 } } }
+            "reducer": { "op": "step", "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" }, "by": 10 } } }
 
-{ "kind": "Sequence", "id": "evening", "owner": "fh_abc123",
+{ "kind": "Sequence", "id": "evening", "instance": "fh_abc123",
   "spec": { "startsWhen": { "...": "..." },
             "steps": [ { "kind": "State", "target": { "entity_id": ["light.hall"] } },
                        { "kind": "Wait", "ms": 300 } ] } }
@@ -661,9 +686,9 @@ Every resource is the same envelope; `kind` names it and `spec` carries the body
 A write to a variable, which the priority array arbitrates:
 
 ```json
-{ "id": "groupLevel", "op": "set", "value": 42 }
-{ "id": "groupLevel", "op": "step", "by": 10 }
-{ "id": "ratios", "op": "set", "value": { "light.stue_1": 0.8, "light.stue_2": 0.4 } }
+{ "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" }, "op": "set", "value": 42 }
+{ "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" }, "op": "step", "by": 10 }
+{ "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "ratios" }, "op": "set", "value": { "light.stue_1": 0.8, "light.stue_2": 0.4 } }
 ```
 
 The expression body is the dashboard's `ValueExpr` (`source` + `steps`): `Entity`, `Present`,
@@ -762,13 +787,15 @@ light.stue_tak   band 20  group fan-out         52   ← without movie
 Wire, the same resources:
 
 ```json
-{ "kind": "Variable", "id": "groupLevel", "owner": "fh_abc123",
-  "spec": { "audience": "shared", "exposure": "public", "durable": true, "type": "number", "min": 1, "max": 100 } }
+{ "kind": "Variable", "instance": "fh_abc123",
+  "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel",
+  "spec": { "backing": { "kind": "store", "durable": true },
+            "type": { "kind": "number", "min": 1, "max": 100 } } }
 
-{ "kind": "Rule", "id": "stueLevel", "owner": "fh_abc123",
+{ "kind": "Rule", "id": "stueLevel", "instance": "fh_abc123",
   "spec": {
     "priority": 12,
-    "target": { "variable": "groupLevel" },
+    "target": { "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" } },
     "value": {
       "kind": "Choose",
       "by": { "kind": "Compare", "entity": "binary_sensor.stue_occupancy",
@@ -782,37 +809,38 @@ Wire, the same resources:
     }
   } }
 
-{ "kind": "Rule", "id": "stue.ceiling", "owner": "fh_abc123",
+{ "kind": "Rule", "id": "stue.ceiling", "instance": "fh_abc123",
   "spec": {
     "priority": 20,
     "target": { "entity_id": ["light.stue_tak"] },
-    "value": { "on": { "kind": "Compare", "entity": "groupOn", "op": "eq", "to": "on" },
+    "value": { "on": { "kind": "Compare", "of": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupOn" }, "op": "eq", "to": "on" },
                "attrs": { "brightness": { "kind": "Clamp", "min": 1, "max": 100,
                  "of": { "kind": "Multiply",
-                         "left": { "kind": "Var", "name": "groupLevel" },
+                         "left": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" },
                          "right": { "kind": "Lookup",
-                                    "map": { "kind": "Var", "name": "ratios" },
+                                    "map": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "ratios" },
                                     "key": "light.stue_tak" } } } } },
     "transition": 3
   } }
 
-{ "kind": "VirtualLight", "id": "stue", "owner": "fh_abc123",
+{ "kind": "VirtualLight", "id": "stue", "instance": "fh_abc123",
   "spec": { "members": ["light.stue_tak", "light.stue_vegg", "light.stue_lampe"],
-            "on": "groupOn", "level": "groupLevel",
+            "on": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupOn" },
+            "level": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" },
             "state": { "kind": "Average", "of": "members" },
-            "remember": "remembered" } }
+            "remember": { "kind": "Var", "owner": { "kind": "entity", "name": "stue" }, "id": "remembered" } } }
 
-{ "kind": "TriggerBinding", "id": "stue.on", "owner": "fh_abc123",
+{ "kind": "TriggerBinding", "id": "stue.on", "instance": "fh_abc123",
   "spec": { "trigger": { "platform": "device", "domain": "zha",
                          "type": "remote_button_short_press", "subtype": "turn_on",
                          "device_id": "..." },
-            "reducer": { "op": "set", "variable": "groupOn", "value": true } } }
+            "reducer": { "op": "set", "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "groupOn" }, "value": true } } }
 
-{ "kind": "TriggerBinding", "id": "stue.dim_up", "owner": "fh_abc123",
+{ "kind": "TriggerBinding", "id": "stue.dim_up", "instance": "fh_abc123",
   "spec": { "trigger": { "platform": "device", "domain": "zha",
                          "type": "remote_button_short_press", "subtype": "dim_up",
                          "device_id": "..." },
-            "reducer": { "op": "step", "variable": "groupLevel", "by": 10 } } }
+            "reducer": { "op": "step", "variable": { "owner": { "kind": "entity", "name": "stue" }, "id": "groupLevel" }, "by": 10 } } }
 ```
 
 A dim press is a write to `groupLevel`; the priority array decides, the fan-out rules read the
@@ -829,7 +857,7 @@ over a level and ratios) and a presence light (a rule over occupancy and the sun
   transitions, settle).
 - **Triggers**: one `subscribe_trigger` per binding; a reducer writes a variable or starts a
   sequence.
-- **Variables**: `shared` + `durable` in SQLite; `shared` + `ephemeral` computed; `viewer` in
+- **Variables**: `store` + `durable` in SQLite; `store` + `ephemeral` computed; `browser` in
   URL/signals.
 
 ### End state in one line
