@@ -133,7 +133,7 @@ val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
     "org.typelevel" %% "cats-effect" % "3.7.1",
-    "io.scalaland" %% "chimney" % "2.1.0",
+    "io.scalaland" %% "chimney" % "2.1.1",
     "com.lihaoyi" %% "pprint" % "0.9.6"
   )
 )
@@ -243,7 +243,7 @@ lazy val `ha-api` = project // todo add api layer here as well
       // "Failed to load class ... StaticLoggerBinder" lines at the top of
       // every run of this module's suites. The app's binding is not visible
       // here, because a library must not impose one.
-      "ch.qos.logback" % "logback-classic" % "1.6.6" % Test
+      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
     )
   )
 
@@ -564,7 +564,7 @@ lazy val `fh-datastar-view` = project
       // Kept in this module because it assembles the add-on jar — a binding
       // belongs to the application, not to a library.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
-      "ch.qos.logback" % "logback-classic" % "1.6.6",
+      "ch.qos.logback" % "logback-classic" % "1.6.8",
       "org.typelevel" %% "otel4s-oteljava" % otel4sVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-server" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-client" % otelMiddlewareVersion,
