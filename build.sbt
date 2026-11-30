@@ -636,7 +636,11 @@ lazy val benchmarks = project
       // bindings/comprehensions) in the same jar.
       "dev.cel" % "cel" % "0.15.0",
       // Retained size of one session's `holds` (HoldsSize).
-      "org.openjdk.jol" % "jol-core" % "0.17"
+      "org.openjdk.jol" % "jol-core" % "0.17",
+      // Plan 14 spike (JsonBench): jsoniter-scala against circe. The macros are
+      // compile-time only.
+      "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-core" % "2.43.0",
+      "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-macros" % "2.43.0" % Provided
     ),
     // JOL on JDK 25 cannot read a lambda's fields without attaching to itself.
     javaOptions ++= Seq(
