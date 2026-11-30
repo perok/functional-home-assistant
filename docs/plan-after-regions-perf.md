@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) built on `signal-writer`.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) measured, no (`docs/experiments.md`), 18 (one signal-frame writer) built on `signal-writer`.
 
 ## Working this plan
 
@@ -235,14 +235,16 @@ order the walk met them.
     "`collapse` as a newline scan instead of a regex", has the numbers and what would reopen
     it.
 
-16. **The recorder conflates** (to measure). Per client, a spamming entity already collapses:
-    the log keeps each place's latest and a pull reads from its position, so a node spammed
-    between pulls is one patch. The recorder does not: it records every store frame (one per
-    HA arrival that changed something), per slug, even when the next frame overwrites it.
-    Conflating the frames waiting for it (the union of what changed, at the latest version)
-    would bound that. First check nothing reads a frame in between (transitions,
-    `recoverTransitions`), and measure the recorder's cost under a spamming entity before
-    building it.
+16. **The recorder conflates** (measured: don't). Per client, a spamming entity already
+    collapses: the log keeps each place's latest and a pull reads from its position. The
+    recorder records every store frame, and conflating the ones waiting would be correct:
+    nothing reads a frame between two pulls (`StateStore.frames` is read only by
+    `Server.publisherFor`; `recoverTransitions` folds renderer states, not frames; the log's
+    readers need only places at or after the cursor). But `recordFrame`'s pure steps with one
+    entity's attribute changing every frame cost 11.1 µs and 4.8 kB on one watched session,
+    14.7 µs and 9.9 kB on ten sessions over two distinct values (the cost follows distinct
+    viewer values, not sessions): at 50 frames/s under 0.1% of a core and 0.5 MB/s. Not
+    built; `docs/experiments.md`, "Conflating the frames the recorder has waiting".
 
 17. **Send pacing** (to try). A slow client already gets coalesced batches: the doorbell is
     `discrete`, so it yields only the latest version, and a pull waits on `outlet.drained`. A

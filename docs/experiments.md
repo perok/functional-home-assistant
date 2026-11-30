@@ -567,3 +567,45 @@ allocates about 2-3 kB more per call was not chased.
 `gc.time` small, or fragments carry long runs of blanks with no newline, where the regex
 backtracks and the scan would pass them in one go.
 
+## Conflating the frames the recorder has waiting
+
+2026-11-30, `signal-writer` at dcd49a6c. **Not built.**
+
+**Question.** The recorder writes one log entry per store frame, so an entity changing an
+attribute on every frame is recorded each time even when the next frame overwrites it. Per
+client such an entity already collapses (the log keeps each place's latest and a pull reads
+from its position). Would merging the frames waiting for the recorder (the union of what
+changed, at the latest version) save enough to build?
+
+**How.** A bench of `Server.recordFrame`'s pure steps (the carry `advance`, `decide`, `plan`,
+`record`) for one entity whose `brightness` attribute changes on every frame, nothing else
+moving, on the page fixture with one watched session, and on `viewerDash` with ten sessions on
+two tabs. `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`. Not kept: it is a copy of
+`RenderBench.publishPass` with the carry, the decisions and the per-viewer screens added, so
+rebuild it from `recordFrame` if this is reopened.
+
+**Numbers.** Per store frame:
+
+| | time | B/op |
+|---|---|---|
+| one session, page fixture | 11.12 ± 0.41 µs | 4,809 |
+| ten sessions on two tabs, viewer fixture | 14.74 ± 0.50 µs | 9,865 |
+
+At 10 frames/s that is 0.011% and 0.015% of one core and 0.05 and 0.10 MB/s allocated; at 50 frames/s
+0.056% and 0.074% of a core and 0.24 and 0.49 MB/s; at 1,000 frames/s (far past any HA entity)
+1.1% and 1.5% of a core. The cost follows the distinct values the sessions hold, not their count:
+the ten sessions share two sets of values.
+
+**Verdict.** The recorder's cost under a spamming entity is a few hundredths of a percent of a
+core, so conflating buys nothing worth the risk. The risk is real: the recorder's carry
+(`Renderer.advance`) and the logged version numbers are per frame, `CarriedDecisionsPropertySuite`
+pins a fold over frames, and a merged frame would need its own equivalence argument. Nothing
+reads a frame between two pulls (`StateStore.frames` is read only by `Server.publisherFor`; a
+`StateChange`'s `previous` is read by nothing outside tests), so it would be correct, only
+pointless. What a spamming entity costs is its sessions' pulls, which already coalesce on the
+doorbell.
+
+**Worth asking again if** the recorder shows in a cpu profile of a real house (the bench omits
+`Sessions.watching`, the log's `Ref`, the doorbell and the topic's delivery), or a dashboard reads
+enough distinct viewer values that the plan per distinct values multiplies the 10 to 15 µs.
+
