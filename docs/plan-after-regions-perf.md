@@ -256,7 +256,9 @@ order the walk met them.
     any string. The fix: every frame through the map writer, the string overload deleted, and
     names that reach it built as `SignalId` where they are minted (`VarKey.committedSignal`,
     the cursor and shell signals), so the rule lives with the id. Gate: goldens and the wire
-    assertions byte-identical.
+    assertions byte-identical, except key ORDER inside a signals object: the map writer sorts
+    paths, which Datastar does not read, so an assertion pinning circe's insertion order is
+    rewritten to the sorted order and nothing else.
 
 Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17 and 18.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
