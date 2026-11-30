@@ -5,8 +5,8 @@ import cats.syntax.all.*
 import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
 
 /** What a tab switch costs: the stream drops and the page reconnects with its
-  * cursor, within the linger. A frame lost in flight repaints the body, which
-  * `docs/plan-after-regions-perf.md` ("The reconnect", B) sets out to change.
+  * cursor, within the linger. A frame lost in flight resumes over the holds of
+  * the batch the page applied ([[Kept]]); one older than the cap repaints.
   */
 class ReconnectSuite extends munit.CatsEffectSuite {
 
@@ -82,6 +82,70 @@ class ReconnectSuite extends munit.CatsEffectSuite {
         _ <- lostInFlight(ts, a)
         _ <- a.drop
         _ <- a.connect
+        r <- a.check
+      } yield {
+        assert(!repainted(a), a.lastOpening)
+        assert(r == hedgehog.Result.Success, r)
+      }
+    }
+  }
+
+  private def toldBatch(ts: TestServer, a: FakeBrowser): IO[Long] =
+    ts.sessions
+      .get(a.conn)
+      .flatMap(IO.fromOption(_)(IllegalStateException("no session")))
+      .flatMap(_.state)
+      .map(_.told.batch)
+
+  // The window is not driven here: a session lingers no longer than its
+  // entries are kept, so one that outlives the window is reaped and a
+  // reconnect finds none (`KeptSuite` holds the window).
+  test("a batch pushed out of the kept cap repaints") {
+    served(FixtureEntries.sets).use { (ts, a) =>
+      for {
+        _ <- ts.record(FixtureEntity("light.kitchen", "off"))
+        _ <- a.deliver
+        echoed <- toldBatch(ts, a)
+        _ <- (0 to Kept.Cap).toList.traverse_ { i =>
+          ts.record(
+            FixtureEntity("light.kitchen", if (i % 2 == 0) "on" else "off")
+          ) *> lostInFlight(ts, a)
+        }
+        state <- ts.sessions
+          .get(a.conn)
+          .flatMap(IO.fromOption(_)(IllegalStateException("no session")))
+          .flatMap(_.state)
+        _ <- a.drop
+        _ <- a.connect
+        r <- a.check
+      } yield {
+        assert(
+          state.told.batch > echoed + Kept.Cap,
+          clue = (echoed, state.told)
+        )
+        assertEquals(state.kept.entries.size, Kept.Cap)
+        assertEquals(state.kept.holdsOf(echoed), None)
+        assert(repainted(a), a.lastOpening)
+        assert(r == hedgehog.Result.Success, r)
+      }
+    }
+  }
+
+  test("a choice and a tick both lost in flight resume") {
+    served(FixtureEntries.branches).use { (ts, a) =>
+      for {
+        live <- ts.server.liveSlug(ts.slug)
+        tab <- live.renderer.get.map(
+          _.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get
+        )
+        _ <- ts.record(FixtureEntity("light.kitchen", "off"))
+        _ <- a.deliver
+        _ <- a.choose(tab, Some("1"))
+        _ <- ts.sessions.get(a.conn).flatMap(_.traverse_(_.takeBacklog.void))
+        _ <- ts.record(FixtureEntity("light.kitchen", "on"))
+        _ <- lostInFlight(ts, a)
+        _ <- a.drop
+        _ <- a.connect *> a.deliver
         r <- a.check
       } yield {
         assert(!repainted(a), a.lastOpening)

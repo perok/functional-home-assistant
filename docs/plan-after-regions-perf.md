@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B building on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
 
 ## Working this plan
 
@@ -173,20 +173,15 @@ order the walk met them.
     extension) and the signals frame's leaves, each a `Json` made from a `SlotValue` to be
     printed once.
 
-13. **The reconnect** (A built; B next). A tab switch drops the stream
+13. **The reconnect** (A and B built). A tab switch drops the stream
     and the page reconnects with its cursor, within the linger. `ReconnectSuite` drives it
     through `FakeBrowser`: with nothing lost, the opening resumes (nothing moved: its signals
-    alone; a tick while down: only what it moved). It repaints when a frame was lost in
-    flight: hidden, Datastar aborts the fetch, the server writes on until it sees the close,
-    and a tick in between moves `told`'s batch past the page's cursor, so the opening reads
-    `BehindTold` and repaints the body (8's path). On a house ticking every second that is
-    most tab switches, and the likely large update on a reconnect.
-
-    The log covers the window; `holds` does not. It records what was SENT, so a resume from
-    the cursor would skip what was lost, which is why `BehindTold` repaints.
-
-    Knowing V says what MOVED since V (the log), not what the DOM holds, which `holds` (what
-    was sent) cannot rewind to. Hence B, keyed by A's numbers.
+    alone; a tick while down: only what it moved). A frame can be lost in flight: hidden,
+    Datastar aborts the fetch, the server writes on until it sees the close, and a tick in
+    between moves `told`'s batch past the page's cursor. Before B the opening read
+    `BehindTold` and repainted the body (8's path), on a house ticking every second most tab
+    switches: the log says what MOVED since V, not what the DOM holds, which `holds` (what
+    was sent) cannot rewind to.
 
     - **A** (built, branch `reconnect-ack`). A choice's batch ended with no cursor, so a choice
       lost in flight resumed over a DOM that never got the panel, and an echoed version could
@@ -197,15 +192,31 @@ order the walk met them.
       batch)` and the opening reads `c.batch < told.batch` as `BehindTold`. The keepalive
       moves the version alone, so a lost one no longer repaints. A lost choice repaints
       (`ReconnectSuite`, "a choice lost in flight is resent").
-    - **B.** Each batch's `holds` and `position` are kept by its number, in the session's own
-      state (the owner's alone, so no lock): a cursor behind `told` resumes from its own batch's
-      `holds`, exact because the number rides last, instead of repainting. Kept for the linger
-      (`SessionWindows.linger`, so a suite can shorten it), since a wifi drop can leave the
-      server writing into the socket buffer for minutes; capped at 256 as the backstop for a
-      fast-ticking house, past which the oldest go and that cursor repaints. Pruned from the
-      front on every step; the maps share structure, so each costs what its batch changed.
-      Gate: the lost-in-flight case resumes; the opening's bytes; per-session memory under a
-      fast-ticking bench.
+    - **B** (built, branch `reconnect-holds`, 8a1c6744 + the tests and docs after it). Each
+      batch's `holds` is kept by its number in the session's own state (`SessionState.kept`,
+      written by the owner after every step, so no lock): a cursor behind `told` resumes over
+      its own batch's `holds` from its version, under the session's current values (a lost
+      choice's panel is swept, its commit restated), instead of repainting. An entry is taken
+      when the next number replaces it, so the document's holds (committed later under the
+      same number) are complete. Kept for the linger from replacement (`SessionWindows.linger`),
+      capped at 256, pruned from the front each step; dropped when the painter moves. A cursor
+      whose batch is gone repaints (`BehindTold`). `position` is not kept: nothing reads it,
+      the resume reads the log from the cursor's version.
+
+      Gate met. The lost-in-flight case resumes (`ReconnectSuite`; also a lost choice and tick
+      together; past the cap it repaints; `KeptSuite` the window). Its opening: 3 frames,
+      6,108 → 2,525 B (repaint → resume). Memory: 256 one-flip batches of the `sets` fixture,
+      `kept` retains ~100 kB (JOL, ~390 B an entry; an entry costs what its batch changed).
+      Benches, `-f 3` against e3ff63e9, all within error:
+
+      | bench | µs | B/op |
+      |---|---|---|
+      | `resumeFlipOne` | 124.1 → 122.3 | 159,636 → 160,327 |
+      | `resumeFlip` (rerun) | 1082 → 1100 | 1,615,813 → 1,614,935 |
+      | `ownerStep` | 15.65 → 15.75 | 5,979 → 6,066 |
+      | `tabFlip` | 109.5 → 111.3 | 144,920 → 143,285 |
+      | `selectChange` | 119.0 → 114.0 | 144,409 → 144,737 |
+      | `chartWindow` | 50.1 → 49.5 | 111,140 → 111,334 |
 
     Not covered by either: the HA-down banner frame is sent outside the session, so one lost in
     flight is not resent on reconnect.
