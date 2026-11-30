@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B next; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
+13 (the reconnect): A built on `reconnect-ack`, B building on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
 
 ## Working this plan
 
