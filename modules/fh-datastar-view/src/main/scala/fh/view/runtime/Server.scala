@@ -3050,13 +3050,17 @@ object Server {
       patches: List[Addressed],
       batch: Option[Long],
       committed: Map[VarKey, String]
-  ): List[SseFrame] =
-    Patches.encode(patches) ++ (batch.map(b =>
-      Json.obj(CursorSignal -> Json.obj(BatchSignal -> Json.fromLong(b)))
-    ) ++ Option.when(committed.nonEmpty)(VarKey.signalsJson(committed)))
-      .reduceOption(_.deepMerge(_))
-      .map(j => Datastar.patchSignals(j.noSpaces))
-      .toList
+  ): List[SseFrame] = {
+    val last: Map[SignalId, Json] =
+      batch.map(b => BatchId -> Json.fromLong(b)).toMap ++ committed.map(
+        (k, v) => SignalId.derived(k.committedSignal) -> Json.fromString(v)
+      )
+    Patches.encode(patches) ++
+      Option.when(last.nonEmpty)(Datastar.patchSignals(last))
+  }
+
+  private val BatchId: SignalId =
+    SignalId.derived(cursorParam(BatchSignal))
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs
