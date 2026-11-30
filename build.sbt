@@ -133,7 +133,7 @@ val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
     "org.typelevel" %% "cats-effect" % "3.7.1",
-    "io.scalaland" %% "chimney" % "2.1.0",
+    "io.scalaland" %% "chimney" % "2.1.1",
     "com.lihaoyi" %% "pprint" % "0.9.6"
   )
 )
