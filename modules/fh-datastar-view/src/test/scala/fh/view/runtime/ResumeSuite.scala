@@ -234,7 +234,13 @@ class ResumeSuite extends ServerHarness {
             "dashboard",
             Some(
               Server
-                .Cursor(renderer.headHash, renderer.styleHash, logId, version)
+                .Cursor(
+                  renderer.headHash,
+                  renderer.styleHash,
+                  logId,
+                  version,
+                  0L
+                )
             )
           )
         } yield opening

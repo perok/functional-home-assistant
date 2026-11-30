@@ -26,6 +26,7 @@ import fh.view.history.Windows
 import fh.view.testkit.{FakeConfig, FixtureEntity}
 import fh.view.testkit.DashboardBuilders.declared
 import org.http4s.*
+import TestServer.unbatched
 
 import java.time.Instant
 import scala.concurrent.duration.*
@@ -246,7 +247,10 @@ class VarTapSuite extends ServerHarness {
         assert(!painted.contains(Day), clue = painted)
         // The commit rides last, so the highlight stops being a guess only once
         // the chart agrees.
-        assertEquals(queued.lastOption.flatMap(_.data), Some(committed("7d")))
+        assertEquals(
+          queued.lastOption.flatMap(_.data).map(unbatched),
+          Some(committed("7d"))
+        )
       }
     }
   }
@@ -287,7 +291,7 @@ class VarTapSuite extends ServerHarness {
                 clue = charts
               )
               assertEquals(
-                queued.lastOption.flatMap(_.data),
+                queued.lastOption.flatMap(_.data).map(unbatched),
                 Some(committed("1h"))
               )
             },
@@ -361,7 +365,10 @@ class VarTapSuite extends ServerHarness {
             painted
           )
           assert(!painted.contains(Day), clue = painted)
-          assertEquals(queued.lastOption.flatMap(_.data), Some(committed("7d")))
+          assertEquals(
+            queued.lastOption.flatMap(_.data).map(unbatched),
+            Some(committed("7d"))
+          )
         },
       dashboard = setDash
     )
@@ -450,7 +457,10 @@ class VarTapSuite extends ServerHarness {
         assertEquals(chose, Some(Map.empty))
         val painted = queued.flatMap(_.data).mkString
         assert(painted.contains(Day) && !painted.contains(Week), painted)
-        assertEquals(queued.lastOption.flatMap(_.data), Some(committed("24h")))
+        assertEquals(
+          queued.lastOption.flatMap(_.data).map(unbatched),
+          Some(committed("24h"))
+        )
       }
     }
   }
@@ -715,7 +725,7 @@ class VarTapSuite extends ServerHarness {
           _ <- ts.change("sensor.a", "2")
           _ <- flowing.set(true)
           sent <- until(seen.get)(es =>
-            es.exists(_.data.contains(committed("1h"))) &&
+            es.exists(_.data.map(unbatched).contains(committed("1h"))) &&
               es.exists(_.data.exists(_.contains("s=2")))
           )
           _ <- reader.cancel
@@ -738,7 +748,7 @@ class VarTapSuite extends ServerHarness {
       dash.validated().fold(e => sys.error(e.mkString("; ")), identity)
     )
     val declared = Server
-      .openingSignals(renderer, Map.empty, "log", 0L)
+      .openingSignals(renderer, Map.empty, "log", Told(0L, 0L))
       .data
       .getOrElse("")
     val chosen = Server
@@ -746,7 +756,7 @@ class VarTapSuite extends ServerHarness {
         renderer,
         Map(VarKey(NodeId.derived("panel"), "window") -> "7d"),
         "log",
-        0L
+        Told(0L, 0L)
       )
       .data
       .getOrElse("")

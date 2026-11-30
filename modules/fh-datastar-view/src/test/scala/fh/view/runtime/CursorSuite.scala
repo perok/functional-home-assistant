@@ -22,21 +22,23 @@ class CursorSuite extends munit.FunSuite {
 
   private val whole = store(
     s""""${Server.HeadHashSignal}":"h","${Server.StyleHashSignal}":"s",""" +
-      s""""${Server.LogIdSignal}":"L","${Server.StoreVersionSignal}":7"""
+      s""""${Server.LogIdSignal}":"L","${Server.StoreVersionSignal}":7,""" +
+      s""""${Server.BatchSignal}":2"""
   )
 
   private val params =
     s"?${Server.cursorParam(Server.HeadHashSignal)}=hq" +
       s"&${Server.cursorParam(Server.StyleHashSignal)}=sq" +
       s"&${Server.cursorParam(Server.LogIdSignal)}=Lq" +
-      s"&${Server.cursorParam(Server.StoreVersionSignal)}=3"
+      s"&${Server.cursorParam(Server.StoreVersionSignal)}=3" +
+      s"&${Server.cursorParam(Server.BatchSignal)}=1"
 
   test("a complete signal cursor is read, and beats the document's params") {
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode(whole, "UTF-8"))
     assertEquals(
       Server.cursorOf(req),
-      Some(Server.Cursor("h", "s", "L", 7L))
+      Some(Server.Cursor("h", "s", "L", 7L, 2L))
     )
     assertEquals(Server.cursorAnomaly(req), None)
   }
@@ -47,7 +49,7 @@ class CursorSuite extends munit.FunSuite {
     val req = get(params)
     assertEquals(
       Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", "Lq", 3L))
+      Some(Server.Cursor("hq", "sq", "Lq", 3L, 1L))
     )
     // A fresh document has no store yet; that is what the params are for.
     assertEquals(Server.cursorAnomaly(req), None)
@@ -72,7 +74,7 @@ class CursorSuite extends munit.FunSuite {
     // Falling back is the safe direction; the warning is what makes it visible.
     assertEquals(
       Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", "Lq", 3L))
+      Some(Server.Cursor("hq", "sq", "Lq", 3L, 1L))
     )
   }
 
@@ -86,7 +88,7 @@ class CursorSuite extends munit.FunSuite {
     assertEquals(Server.isReconnect(req), false)
     assertEquals(
       Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", "Lq", 3L))
+      Some(Server.Cursor("hq", "sq", "Lq", 3L, 1L))
     )
   }
 
@@ -94,7 +96,7 @@ class CursorSuite extends munit.FunSuite {
     * re-renders nodes its `holds` then suppress.
     */
   test("a document resumes after its version, a reconnect at it") {
-    val c = Server.Cursor("h", "s", "L", 7L)
+    val c = Server.Cursor("h", "s", "L", 7L, 2L)
     val firstConnect =
       get(params + "&datastar=" + java.net.URLEncoder.encode("{}", "UTF-8"))
     assertEquals(Server.resumeFrom(get(params), c), 8L)
@@ -120,14 +122,23 @@ class CursorSuite extends munit.FunSuite {
     assertEquals(Server.cursorAnomaly(req), None)
     assertEquals(Server.isReconnect(req), false)
     assertEquals(Server.connOf(req), Some("c1"))
-    assertEquals(Server.resumeFrom(req, Server.Cursor("h", "s", "L", 7L)), 8L)
+    assertEquals(
+      Server.resumeFrom(req, Server.Cursor("h", "s", "L", 7L, 2L)),
+      8L
+    )
     // A reconnect carries the cursor the opening frame set, beside the same two.
     val again = signals(
       firstStore.dropRight(1) + "," + whole.drop(1)
     )
     assertEquals(Server.isReconnect(again), true)
-    assertEquals(Server.cursorOf(again), Some(Server.Cursor("h", "s", "L", 7L)))
-    assertEquals(Server.resumeFrom(again, Server.Cursor("h", "s", "L", 7L)), 7L)
+    assertEquals(
+      Server.cursorOf(again),
+      Some(Server.Cursor("h", "s", "L", 7L, 2L))
+    )
+    assertEquals(
+      Server.resumeFrom(again, Server.Cursor("h", "s", "L", 7L, 2L)),
+      7L
+    )
   }
 
   private val popupsSignal =
@@ -142,6 +153,7 @@ class CursorSuite extends munit.FunSuite {
       Server.cursorParam(Server.StyleHashSignal),
       Server.cursorParam(Server.LogIdSignal),
       Server.cursorParam(Server.StoreVersionSignal),
+      Server.cursorParam(Server.BatchSignal),
       Server.ConnSignal,
       popupsSignal
     ).foreach(n =>

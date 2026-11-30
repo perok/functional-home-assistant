@@ -680,11 +680,12 @@ class Server(
         .evalMap(_ =>
           session.run { s =>
             IO.pure(
-              if (s.position == s.told)
+              if (s.position == s.told.version)
                 Session.Step(s, List(Server.keepAliveComment), ())
               else
+                // The batch stays: this frame moves nothing `holds` claims.
                 Session.Step(
-                  s.copy(told = s.position),
+                  s.copy(told = s.told.copy(version = s.position)),
                   List(Server.versionSignal(s.position)),
                   ()
                 )
@@ -895,27 +896,33 @@ class Server(
         env,
         Patches.Coverage.Logged(watched)
       )
-      .map { patches =>
+      .flatMap { patches =>
         // The cursor rides LAST, which makes it an ack: a client echoing it
         // applied what came before. A silent frame announces nothing, so
         // `told` does not move for it; the keepalive carries the cursor
         // instead ([[SessionState]]).
-        val frames =
-          if (patches.isEmpty) Nil
-          else
-            // Through `encode`, so it merges with a trailing signal frame and
-            // stays a separate event after an element one.
-            Patches.encode(patches :+ Addressed(Server.versionPatch(version)))
-        Session.Step(
-          s.copy(
-            holds =
-              patches.foldLeft(s.holds)(Patches.applied(renderer.index, _, _)),
-            position = version,
-            told = if (patches.isEmpty) s.told else version
-          ),
-          frames,
-          frames
-        )
+        val told =
+          if (patches.isEmpty) IO.pure(s.told)
+          else Told.nextBatch.map(Told(version, _))
+        told.map { t =>
+          val frames =
+            if (patches.isEmpty) Nil
+            else
+              // Through `encode`, so it merges with a trailing signal frame and
+              // stays a separate event after an element one.
+              Patches.encode(patches :+ Addressed(Server.cursorPatch(t)))
+          Session.Step(
+            s.copy(
+              holds = patches.foldLeft(s.holds)(
+                Patches.applied(renderer.index, _, _)
+              ),
+              position = version,
+              told = t
+            ),
+            frames,
+            frames
+          )
+        }
       }
   }
 
@@ -955,26 +962,32 @@ class Server(
           if (cursor.exists(_.styleHash != renderer.styleHash))
             Server.headPatches(renderer, slug)
           else Nil
-        sentIO.map { (sent, held) =>
-          Session.Step(
-            s.copy(
-              holds = held,
-              position = claim,
-              told = claim,
-              painter = Painter.By(renderer.generation)
-            ),
-            head ++ sent :+
-              // With the variables: a stream that died between a press's
-              // patch and its commit left them disagreeing.
-              Server.openingSignals(
-                renderer,
-                s.values,
-                log.idUnder(renderer.generation),
-                claim
+        sentIO
+          .flatMap { (sent, held) =>
+            // A resume that sent nothing moved nothing `holds` claims.
+            (if (sent.isEmpty) IO.pure(s.told.batch) else Told.nextBatch)
+              .map(batch => (sent, held, Told(claim, batch)))
+          }
+          .map { (sent, held, told) =>
+            Session.Step(
+              s.copy(
+                holds = held,
+                position = claim,
+                told = told,
+                painter = Painter.By(renderer.generation)
               ),
-            ()
-          )
-        }
+              head ++ sent :+
+                // With the variables: a stream that died between a press's
+                // patch and its commit left them disagreeing.
+                Server.openingSignals(
+                  renderer,
+                  s.values,
+                  log.idUnder(renderer.generation),
+                  told
+                ),
+              ()
+            )
+          }
       ((installed.rendererOf, opening) match
         case (Some(renderer), Opening.Resume(from)) =>
           val env = renderer.vars.env(s.values)
@@ -1078,37 +1091,39 @@ class Server(
     val env = r.vars.env(s.values)
     session.reveal(s.values) *> (stateStore.current, live.log.get)
       .flatMapN { (store, log) =>
-        pageAnswers(r, store, env).map { (fragments, shared) =>
-          val head =
-            if (prev.styleHash != r.styleHash)
-              Server.headPatches(r, session.slug)
-            else Nil
-          // Claimed as in [[openingPatches]]. `told` too, or the keepalive
-          // announces a lower version than the swap did.
-          val (painted, held) =
-            Patches.repaint(r, shared, Viewing(fragments))
-          Session.Step(
-            s.copy(
-              holds = held,
-              position = store.version,
-              told = store.version,
-              painter = Painter.By(r.generation)
-            ),
-            head ++ painted ++
-              // A value the edit refused is the declared one again, which the
-              // page's committed signal and its URL mirror must follow.
-              Option
-                .when(s.values != was.values)(
-                  Datastar.patchSignals(
-                    VarKey.signalsJson(r.vars.committed(s.values)).noSpaces
+        (pageAnswers(r, store, env), Told.nextBatch).mapN {
+          case ((fragments, shared), batch) =>
+            val head =
+              if (prev.styleHash != r.styleHash)
+                Server.headPatches(r, session.slug)
+              else Nil
+            // Claimed as in [[openingPatches]]. `told` too, or the keepalive
+            // announces a lower version than the swap did.
+            val (painted, held) =
+              Patches.repaint(r, shared, Viewing(fragments))
+            val told = Told(store.version, batch)
+            Session.Step(
+              s.copy(
+                holds = held,
+                position = store.version,
+                told = told,
+                painter = Painter.By(r.generation)
+              ),
+              head ++ painted ++
+                // A value the edit refused is the declared one again, which the
+                // page's committed signal and its URL mirror must follow.
+                Option
+                  .when(s.values != was.values)(
+                    Datastar.patchSignals(
+                      VarKey.signalsJson(r.vars.committed(s.values)).noSpaces
+                    )
                   )
-                )
-                .toList :+
-              // A swap rotates the log id; without this a reconnect quotes a
-              // dead log and repaints.
-              Server.cursorSignals(r, log.idUnder(r.generation), store.version),
-            ()
-          )
+                  .toList :+
+                // A swap rotates the log id; without this a reconnect quotes a
+                // dead log and repaints.
+                Server.cursorSignals(r, log.idUnder(r.generation), told),
+              ()
+            )
         }
       }
   }
@@ -1259,15 +1274,20 @@ class Server(
         )
       )
       signals = renderer.vars.committed(values).view.filterKeys(keys.toSet)
+      // Last, in the commit's frame: an echo of it says the panel applied.
+      batch <- Option.when(patches.nonEmpty)(Told.nextBatch).sequence
+      last = batch.map(Server.batchJson).toList ++
+        Option.when(signals.nonEmpty)(VarKey.signalsJson(signals.toMap))
     } yield Session.Step(
       s.copy(
         vars = proposed,
-        holds = patches.foldLeft(s.holds)(Patches.applied(renderer.index, _, _))
+        holds =
+          patches.foldLeft(s.holds)(Patches.applied(renderer.index, _, _)),
+        told = batch.fold(s.told)(b => s.told.copy(batch = b))
       ),
-      Patches.encode(patches) ++ Option
-        .when(signals.nonEmpty)(
-          Datastar.patchSignals(VarKey.signalsJson(signals.toMap).noSpaces)
-        )
+      Patches.encode(patches) ++ last
+        .reduceOption(_.deepMerge(_))
+        .map(j => Datastar.patchSignals(j.noSpaces))
         .toList,
       ()
     )
@@ -1766,8 +1786,9 @@ class Server(
       // bytes are out.
       ownRef <- IO.ref(Map.empty[Ix, Held])
       // The document carries the cursor, so it is the first announcement.
+      batch <- Told.nextBatch
       _ <- session.update(
-        _.copy(position = store.version, told = store.version)
+        _.copy(position = store.version, told = Told(store.version, batch))
       )
       _ <- warnAnomalies(renderer, env)
       restore = Server.Restore(
@@ -1777,7 +1798,8 @@ class Server(
             renderer.headHash,
             renderer.styleHash,
             log.idUnder(renderer.generation),
-            store.version
+            store.version,
+            batch
           )
         )
       )
@@ -2580,7 +2602,8 @@ object Server {
           s"${cursorParam(HeadHashSignal)}=${encode(c.headHash)}",
           s"${cursorParam(StyleHashSignal)}=${encode(c.styleHash)}",
           s"${cursorParam(LogIdSignal)}=${encode(c.logId)}",
-          s"${cursorParam(StoreVersionSignal)}=${c.version}"
+          s"${cursorParam(StoreVersionSignal)}=${c.version}",
+          s"${cursorParam(BatchSignal)}=${c.batch}"
         )
       ) :+ s"$ConnSignal=${encode(conn)}"
       params.mkString("?", "&amp;", "")
@@ -2745,12 +2768,14 @@ object Server {
   val StreamEvent: String = "fh-stream"
 
   /** The resume fields under [[CursorSignal]] (ADR 0011). A mismatched
-    * `headHash` reloads, `styleHash` patches the head, `logId` repaints.
+    * `headHash` reloads, `styleHash` patches the head, `logId` repaints, a
+    * `batch` behind [[Told]]'s repaints.
     */
   val HeadHashSignal: String = "headHash"
   val StyleHashSignal: String = "styleHash"
   val LogIdSignal: String = "logId"
   val StoreVersionSignal: String = "storeVersion"
+  val BatchSignal: String = "batch"
 
   val PrevConnParam: String = "prev"
 
@@ -2876,19 +2901,21 @@ object Server {
       headHash: String,
       styleHash: String,
       logId: String,
-      version: Long
+      version: Long,
+      batch: Long
   )
 
-  /** One shape, not four lookups: a partial payload is a `Left` that
+  /** One shape, not five lookups: a partial payload is a `Left` that
     * [[cursorAnomaly]] reports, rather than a silent fall-through to the
     * document's frozen params.
     */
   private val cursorDecoder: Decoder[Cursor] =
-    Decoder.forProduct4[Cursor, String, String, String, Long](
+    Decoder.forProduct5[Cursor, String, String, String, Long, Long](
       HeadHashSignal,
       StyleHashSignal,
       LogIdSignal,
-      StoreVersionSignal
+      StoreVersionSignal,
+      BatchSignal
     )(Cursor.apply)
 
   /** A cursor that does not decode (a filter that dropped one of its fields, an
@@ -2904,7 +2931,7 @@ object Server {
       .map(f =>
         "reconnect carried a cursor that does not decode " +
           s"(${f.getMessage}) — resuming from the document's frozen params " +
-          "instead. Check the client's filterSignals: the four cursor signals " +
+          "instead. Check the client's filterSignals: the five cursor signals " +
           "must reach the SSE GET."
       )
 
@@ -2923,7 +2950,8 @@ object Server {
       styleHash <- p.get(cursorParam(StyleHashSignal))
       logId <- p.get(cursorParam(LogIdSignal))
       version <- p.get(cursorParam(StoreVersionSignal)).flatMap(_.toLongOption)
-    } yield Cursor(hash, styleHash, logId, version)
+      batch <- p.get(cursorParam(BatchSignal)).flatMap(_.toLongOption)
+    } yield Cursor(hash, styleHash, logId, version, batch)
   }
 
   private[runtime] def cursorParam(field: String): String =
@@ -2954,28 +2982,29 @@ object Server {
       .map(_.hcursor)
 
   /** Sent on connect and on a swap, where the hashes and log id can change;
-    * live batches send [[versionSignal]] alone.
+    * live batches send [[cursorPatch]] alone.
     */
   private[runtime] def cursorJson(
       renderer: Renderer,
       logId: String,
-      version: Long
+      told: Told
   ): Json =
     Json.obj(
       CursorSignal -> Json.obj(
         HeadHashSignal -> Json.fromString(renderer.headHash),
         StyleHashSignal -> Json.fromString(renderer.styleHash),
         LogIdSignal -> Json.fromString(logId),
-        StoreVersionSignal -> Json.fromLong(version)
+        StoreVersionSignal -> Json.fromLong(told.version),
+        BatchSignal -> Json.fromLong(told.batch)
       )
     )
 
   private[runtime] def cursorSignals(
       renderer: Renderer,
       logId: String,
-      version: Long
+      told: Told
   ): SseFrame =
-    Datastar.patchSignals(cursorJson(renderer, logId, version).noSpaces)
+    Datastar.patchSignals(cursorJson(renderer, logId, told).noSpaces)
 
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — the node variables, total so a choice this session does not
@@ -2987,11 +3016,11 @@ object Server {
       renderer: Renderer,
       chosen: Map[VarKey, String],
       logId: String,
-      version: Long
+      told: Told
   ): SseFrame = {
     val committed = renderer.vars.committed(chosen)
     Datastar.patchSignals(
-      cursorJson(renderer, logId, version)
+      cursorJson(renderer, logId, told)
         .deepMerge(VarKey.signalsJson(committed))
         .deepMerge(
           Json.obj(
@@ -3003,19 +3032,25 @@ object Server {
     )
   }
 
+  /** The keepalive's: it moves no batch ([[Told]]). */
   private[runtime] def versionSignal(version: Long): SseFrame =
-    versionPatch(version).toSse
+    cursorFields(StoreVersionSignal -> Json.fromLong(version)).toSse
 
   /** A patch, so [[Patches.encode]] can merge it into the batch's own signal
     * frame.
     */
-  private[runtime] def versionPatch(version: Long): Patch =
-    Patch.Signals(
-      Map(
-        SignalId.derived(CursorSignal) ->
-          Json.obj(StoreVersionSignal -> Json.fromLong(version))
-      )
+  private[runtime] def cursorPatch(told: Told): Patch =
+    cursorFields(
+      StoreVersionSignal -> Json.fromLong(told.version),
+      BatchSignal -> Json.fromLong(told.batch)
     )
+
+  private def cursorFields(fields: (String, Json)*): Patch =
+    Patch.Signals(Map(SignalId.derived(CursorSignal) -> Json.obj(fields*)))
+
+  /** A choice's ack: it moves no version. */
+  private[runtime] def batchJson(batch: Long): Json =
+    Json.obj(CursorSignal -> Json.obj(BatchSignal -> Json.fromLong(batch)))
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs

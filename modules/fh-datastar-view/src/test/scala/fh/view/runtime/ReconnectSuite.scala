@@ -5,10 +5,8 @@ import cats.syntax.all.*
 import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
 
 /** What a tab switch costs: the stream drops and the page reconnects with its
-  * cursor, within the linger. Pins today's behaviour, including the two cases
-  * `docs/plan-after-regions-perf.md` ("The reconnect") sets out to change: a
-  * frame lost in flight repaints the body, and a lost choice leaves the page
-  * wrong.
+  * cursor, within the linger. A frame lost in flight repaints the body, which
+  * `docs/plan-after-regions-perf.md` ("The reconnect", B) sets out to change.
   */
 class ReconnectSuite extends munit.CatsEffectSuite {
 
@@ -91,10 +89,9 @@ class ReconnectSuite extends munit.CatsEffectSuite {
     }
   }
 
-  // The plan's A: a choice's batch carries no cursor, so `told` does not move,
-  // the reconnect resumes over a DOM that never got the panel, and nothing
-  // later corrects it.
-  test("a choice lost in flight is resent".fail) {
+  // Without its batch number in the commit, the reconnect resumed over a DOM
+  // that never got the panel, and nothing later corrected it.
+  test("a choice lost in flight is resent") {
     served(FixtureEntries.branches).use { (ts, a) =>
       for {
         live <- ts.server.liveSlug(ts.slug)

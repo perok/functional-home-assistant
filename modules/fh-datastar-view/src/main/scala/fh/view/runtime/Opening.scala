@@ -29,8 +29,8 @@ private[runtime] enum RepaintReason {
   /** From before a stretch nobody watched. */
   case BeforeGap
 
-  /** `holds` records what was SENT, and a cursor rides last in its batch, so an
-    * echo behind `told` means claimed bytes were lost.
+  /** `holds` records what was SENT, and a batch's number rides last in it, so
+    * an echo behind `told`'s means claimed bytes were lost ([[Told]]).
     */
   case BehindTold
 
@@ -62,7 +62,8 @@ private[runtime] object Opening {
               case None      =>
                 if (c.version > storeVersion)
                   Repaint(RepaintReason.AheadOfStore)
-                else if (c.version < s.told) Repaint(RepaintReason.BehindTold)
+                else if (c.batch < s.told.batch)
+                  Repaint(RepaintReason.BehindTold)
                 else if (heldElsewhere) Repaint(RepaintReason.HeldElsewhere)
                 else Resume(resumeFrom(c, reconnect))
     }

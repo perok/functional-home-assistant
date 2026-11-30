@@ -416,6 +416,16 @@ final class TestServer(
 
 object TestServer {
 
+  /** A frame's data without a choice's batch number, which rides in the
+    * commit's frame when the choice patched; `ReconnectSuite` is what checks
+    * it.
+    */
+  def unbatched(data: String): String = {
+    val batch =
+      s""""${Server.CursorSignal}":\\{"${Server.BatchSignal}":\\d+\\}"""
+    data.replaceFirst(s",$batch|$batch,", "")
+  }
+
   /** `tapMod.post`'s URL for `node` in `html`: what a press on it posts to. */
   def pressIn(html: String, node: String): Option[String] =
     s"""sse/call/[^/']+/[0-9a-f]{16}\\?node=${java.util.regex.Pattern.quote(
@@ -504,7 +514,8 @@ object TestServer {
         s""""${Server.HeadHashSignal}":"${c.headHash}",""" +
         s""""${Server.StyleHashSignal}":"${c.styleHash}",""" +
         s""""${Server.LogIdSignal}":"${c.logId}",""" +
-        s""""${Server.StoreVersionSignal}":${c.version}}"""
+        s""""${Server.StoreVersionSignal}":${c.version},""" +
+        s""""${Server.BatchSignal}":${c.batch}}"""
     )
     val stream = Uri.unsafeFromString(s"/sse/dashboard/$slug/patch")
     val uri =

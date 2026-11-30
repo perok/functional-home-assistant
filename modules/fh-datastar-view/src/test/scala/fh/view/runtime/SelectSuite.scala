@@ -92,7 +92,7 @@ class SelectSuite extends CatsEffectSuite {
             Some(Map(VarKey(NodeId.derived("c"), "shade") -> "7d"))
           )
           assertEquals(
-            queued.lastOption.flatMap(_.data),
+            queued.lastOption.flatMap(_.data).map(TestServer.unbatched),
             Some("""signals {"_var_c__shade":"7d"}""")
           )
         }

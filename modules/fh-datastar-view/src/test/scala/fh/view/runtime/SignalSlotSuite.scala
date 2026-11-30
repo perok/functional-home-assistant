@@ -990,7 +990,7 @@ class SignalSlotSuite extends ServerHarness {
         _ <- ts.record(fixture(both("21.6", "44"))("sensor.a"))
         _ <- ts.record(fixture(both("21.6", "48"))("sensor.b"))
         first <- v.pull
-        position <- v.session.state.map(_.position)
+        told <- v.session.state.map(_.told)
         again <- v.pull
       } yield {
         // `sensor.a` appears once despite moving twice.
@@ -998,7 +998,7 @@ class SignalSlotSuite extends ServerHarness {
           first.map(_.data),
           List(
             Some(
-              s"""signals {"_cursor":{"storeVersion":$position},"_e":{"sensor":""" +
+              s"""signals {"_cursor":{"storeVersion":${told.version},"batch":${told.batch}},"_e":{"sensor":""" +
                 """{"a":{"state":"21.6"},"b":{"state":"48"}}}}"""
             )
           ),
@@ -1013,12 +1013,12 @@ class SignalSlotSuite extends ServerHarness {
     // `encode` merges adjacent signal patches, and the cursor rides as a patch,
     // so a value tick is one event.
     val values = frame(sig("sensor.a") -> "21.5")
-    val cursor = Server.versionPatch(27L)
+    val cursor = Server.cursorPatch(Told(27L, 4L))
     assertEquals(
       Patches.encode(List(Addressed(values), Addressed(cursor))).map(_.data),
       List(
         Some(
-          """signals {"_cursor":{"storeVersion":27},""" +
+          """signals {"_cursor":{"storeVersion":27,"batch":4},""" +
             """"_e":{"sensor":{"a":{"state":"21.5"}}}}"""
         )
       )

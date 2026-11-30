@@ -13,28 +13,28 @@ import scala.concurrent.duration.*
   * every resume computes "nothing owed". That shipped: a backgrounded tab never
   * caught up.
   *
-  * The cursor rides last in its batch ([[Server.pull]]), so an echo of V means
-  * everything before it applied. It is measured against `Session.told`, the
-  * newest version announced, not `position`: a pull owing nothing advances the
-  * position silently, so gating on it would repaint nearly every tab switch
-  * (the third test).
+  * The cursor rides last in its batch ([[Server.pull]]), so an echo of its
+  * batch number means everything before it applied. It is measured against
+  * `Session.told`, the newest cursor put on the wire, not `position`: a pull
+  * owing nothing advances the position silently, so gating on it would repaint
+  * nearly every tab switch (the third test).
   */
 class AckedResumeSuite extends ServerHarness {
 
   private class Tab(ts: TestServer, val document: TestServer.Document) {
 
-    /** The version the page rendered into itself. */
-    val documentCursor: Long =
+    /** The cursor the page rendered into itself. */
+    val documentCursor: Told =
       Server
         .cursorOf(Request[IO](Method.GET, document.stream))
+        .map(c => Told(c.version, c.batch))
         .getOrElse(fail(s"no cursor on ${document.stream}"))
-        .version
 
     /** Optionally quoting a different cursor than the client holds, the subject
       * here. Reading the opening block closes the stream: the tab has gone away
       * again.
       */
-    def connect(cursor: Long): IO[List[ServerSentEvent]] =
+    def connect(cursor: Told): IO[List[ServerSentEvent]] =
       ts.get(withCursor(cursor))
         .flatMap(sseFrom(_)(isCursor))
         .timeout(30.seconds)
@@ -42,7 +42,7 @@ class AckedResumeSuite extends ServerHarness {
     /** Returns once the opening block has landed, so what the fiber collects
       * after is live traffic.
       */
-    def held(cursor: Long): IO[IO[Unit]] =
+    def held(cursor: Told): IO[IO[Unit]] =
       for {
         seen <- IO.ref(Vector.empty[ServerSentEvent])
         resp <- ts.get(withCursor(cursor))
@@ -60,11 +60,13 @@ class AckedResumeSuite extends ServerHarness {
           .timeout(30.seconds)
       } yield fiber.cancel
 
-    private def withCursor(version: Long): Uri =
-      document.stream.withQueryParam(
-        Server.cursorParam(Server.StoreVersionSignal),
-        version
-      )
+    private def withCursor(c: Told): Uri =
+      document.stream
+        .withQueryParam(
+          Server.cursorParam(Server.StoreVersionSignal),
+          c.version
+        )
+        .withQueryParam(Server.cursorParam(Server.BatchSignal), c.batch)
   }
 
   /** The document establishes the session, including its `told`: the page
@@ -75,19 +77,21 @@ class AckedResumeSuite extends ServerHarness {
       ts.load().flatMap(doc => f(new Tab(ts, doc), ts))
     }
 
-  private def cursorOf(events: List[ServerSentEvent]): Long =
-    events
+  private def cursorOf(events: List[ServerSentEvent]): Told = {
+    val last = events
       .filter(isCursor)
       .flatMap(_.signals)
       .lastOption
-      .flatMap(s =>
-        s.split(s""""${Server.StoreVersionSignal}":""")
-          .drop(1)
-          .headOption
-          .map(_.takeWhile(_.isDigit))
-      )
-      .map(_.toLong)
       .getOrElse(fail("no cursor in the opening block"))
+    def field(name: String): Long =
+      last
+        .split(s""""$name":""")
+        .drop(1)
+        .headOption
+        .map(_.takeWhile(_.isDigit).toLong)
+        .getOrElse(fail(s"no $name in $last"))
+    Told(field(Server.StoreVersionSignal), field(Server.BatchSignal))
+  }
 
   private def repainted(events: List[ServerSentEvent]): Boolean =
     events.exists(_.selector.contains("#root"))
@@ -131,7 +135,10 @@ class AckedResumeSuite extends ServerHarness {
         back <- tab.connect(tab.documentCursor)
       } yield {
         assert(served.flatMap(_.elements).exists(_.contains(">hot<")), served)
-        assert(announced > tab.documentCursor, clue = (announced, served))
+        assert(
+          announced.version > tab.documentCursor.version,
+          clue = (announced, served)
+        )
         assert(repainted(back), clue = back)
         assert(back.flatMap(_.elements).exists(_.contains(">hot<")), back)
       }
@@ -150,7 +157,7 @@ class AckedResumeSuite extends ServerHarness {
         session <- ts.sessions
           .get(tab.document.conn)
           .map(_.getOrElse(fail(s"no session for ${tab.document.conn}")))
-        toldBefore <- session.state.map(_.told)
+        toldBefore <- session.state.map(_.told.version)
         // An attribute the card does not read: pulled, and owed nothing.
         _ <- ts.record(
           FixtureEntity("sensor.a", "cold", Map("noise" -> Json.fromInt(1)))
@@ -158,12 +165,12 @@ class AckedResumeSuite extends ServerHarness {
         // Its pull still ran and claimed the version.
         _ <- fs2.Stream
           .repeatEval(session.state.map(_.position) <* IO.sleep(10.millis))
-          .find(_ > tab.documentCursor)
+          .find(_ > tab.documentCursor.version)
           .compile
           .drain
           .timeout(30.seconds)
         position <- session.state.map(_.position)
-        told <- session.state.map(_.told)
+        told <- session.state.map(_.told.version)
         _ <- release
         back <- tab.connect(tab.documentCursor)
       } yield {

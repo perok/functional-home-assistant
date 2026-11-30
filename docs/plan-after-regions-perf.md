@@ -4,8 +4,8 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 `-f 3` and then profiled (async-profiler, alloc and cpu), found five regressions. Each one below
 names its cause, measured; the fixes keep behaviour byte-identical.
 
-**State:** 1–6 merged (#739, #741); Later on #742 (`perf-later`): 7, 10, 11, 8, 12 and 9 built;
-13 (the reconnect): A building on `reconnect-ack`, then B; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure.
+**State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
+13 (the reconnect): A built on `reconnect-ack`, B next; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure.
 
 ## Working this plan
 
@@ -173,38 +173,30 @@ order the walk met them.
     extension) and the signals frame's leaves, each a `Json` made from a `SlotValue` to be
     printed once.
 
-13. **The reconnect** (the question answered; the fix undecided). A tab switch drops the stream
+13. **The reconnect** (A built; B next). A tab switch drops the stream
     and the page reconnects with its cursor, within the linger. `ReconnectSuite` drives it
     through `FakeBrowser`: with nothing lost, the opening resumes (nothing moved: its signals
     alone; a tick while down: only what it moved). It repaints when a frame was lost in
     flight: hidden, Datastar aborts the fetch, the server writes on until it sees the close,
-    and a tick in between moves `told` past the page's cursor, so the opening reads
+    and a tick in between moves `told`'s batch past the page's cursor, so the opening reads
     `BehindTold` and repaints the body (8's path). On a house ticking every second that is
     most tab switches, and the likely large update on a reconnect.
 
     The log covers the window; `holds` does not. It records what was SENT, so a resume from
     the cursor would skip what was lost, which is why `BehindTold` repaints.
 
-    And a bug: a choice's batch ends with no cursor, so `told` does not move for it. A choice
-    lost in flight resumes over a DOM that never got the panel: the tab bar says the new tab,
-    the panel is the old one, and `holds` says otherwise, so nothing corrects it
-    (`ReconnectSuite`, "a choice lost in flight is resent", an expected failure until fixed).
+    Knowing V says what MOVED since V (the log), not what the DOM holds, which `holds` (what
+    was sent) cannot rewind to. Hence B, keyed by A's numbers.
 
-    The echoed store version alone cannot fix either: a choice moves no version, so the echo
-    cannot tell a choice applied from one lost; and knowing V says what MOVED since V (the
-    log), not what the DOM holds, which `holds` (what was sent) cannot rewind to. Hence A,
-    then B, which needs A's numbers to key its snapshots.
-
-    - **A** (branch `reconnect-ack`, on #742). The cursor gains `batch`, and `told` becomes the
-      pair last put on the wire, `(version, batch)`; the opening reads `c.batch < told.batch` as
-      `BehindTold`. Batch numbers come from one counter for the process, not per session: a
-      session minted under the same `conn` after a reap would restart a per-session count, so
-      an old cursor would read as ahead of a lost opening and resume over it (today's version
-      check catches that). Only a batch that moves what the session believes the DOM holds
-      takes a number: an opening, a repaint, a resume that patched, a choice. The keepalive's
-      cursor-only frame keeps it, since losing it loses nothing held. Each number rides in its
-      batch's own trailing signal frame (~12 B), not a frame of its own (~45 B and an event per
-      tick). A lost choice then repaints; the `.fail` case in `ReconnectSuite` passes.
+    - **A** (built, branch `reconnect-ack`). A choice's batch ended with no cursor, so a choice
+      lost in flight resumed over a DOM that never got the panel, and an echoed version could
+      not tell (a choice moves none). Now every batch that moves what `holds` claims (the
+      document, an opening or a pull that patched, a repaint, a choice that patched) takes a
+      number from one process-wide counter (`Told.nextBatch`; ADR 0011 has why not per
+      session), carried in its own trailing signal frame; `told` is the pair `(version,
+      batch)` and the opening reads `c.batch < told.batch` as `BehindTold`. The keepalive
+      moves the version alone, so a lost one no longer repaints. A lost choice repaints
+      (`ReconnectSuite`, "a choice lost in flight is resent").
     - **B.** Each batch's `holds` and `position` are kept by its number, in the session's own
       state (the owner's alone, so no lock): a cursor behind `told` resumes from its own batch's
       `holds`, exact because the number rides last, instead of repainting. Kept for the linger
@@ -253,7 +245,7 @@ order the walk met them.
     choice is not paced (it runs directly), but a tap's result arriving as a state change
     waits up to the gap: 10 ms is invisible, 100 ms shows on a slider.
 
-Order: 10, 11, 8, 12, 13 (A building; then B), then 9, then 14, 15, 16 and 17.
+Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16 and 17.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
    go: a manual dispose that every holder of versions must remember. The forward offer has a
    customer each frame (the recorder advances, then plans against `prev`, so its late "before"

@@ -69,7 +69,7 @@ a design choice.** Deltas first; wholesale re-send only where the delta genuinel
 cannot be computed, and then at the smallest granularity that works — fill one
 group, not the body.
 
-### The cursor: four client-carried values, under one `_` namespace
+### The cursor: five client-carried values, under one `_` namespace
 
 They live nested under `_cursor`, and the prefix is load-bearing rather than cosmetic:
 Datastar's default request filter is `exclude: /(^|\.)_/`, so nesting them there keeps
@@ -82,9 +82,9 @@ than the docs. `include` and `exclude` are **ANDed**, so an include alone does n
 the default — the SSE options neutralise the exclude with `(?!)`, which makes that include
 the WHOLE of what a reconnect can tell the server. And nested signals **merge** rather than
 replace (`Nt` keeps an existing object and recurses per key), which is what lets a live
-batch patch `{_cursor:{storeVersion}}` without wiping the three fields it does not mention.
+batch patch `{_cursor:{storeVersion,batch}}` without wiping the fields it does not mention.
 
-`Server.cursorOf` reads all four as ONE decode, so a store that arrives short a field is a
+`Server.cursorOf` reads all five as ONE decode, so a store that arrives short a field is a
 `Left` rather than an absence — `cursorAnomaly` reports it instead of falling silently back
 to the document's frozen query params, which serves correct output forever at a cost
 nothing reveals.
@@ -98,7 +98,8 @@ be discarded at any time — see the context note above.
 | `headHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
 | `styleHash` | and the patchable rest of it (theme CSS, `<title>`)? | two **head patches** |
 | `logId` | is this cursor even comparable? | body **repaint** |
-| `storeVersion` | how far behind is this client — and did it APPLY what we last announced (`Session.told`)? | body **repaint** |
+| `storeVersion` | how far behind is this client? | body **repaint** |
+| `batch` | did it APPLY what we last claimed it holds (`Session.told`)? | body **repaint** |
 | *(server-side)* fragment log | what changed since — and is it still retained? | body **repaint** |
 
 They ride the channel that already works: Datastar sends every non-`_`-prefixed
@@ -108,7 +109,7 @@ back on the next connect for free — no SSE `id:`, no `last-event-id` handling.
 page reload correctly reads as a first connect (its body is server-rendered fresh),
 and two tabs carry independent cursors.
 
-None of the four may be `_`-prefixed, which is a deliberate exception worth the
+None of the five may be `_`-prefixed, which is a deliberate exception worth the
 comment at the emit site: `_` is exactly the convention for per-connection client
 state (`_sse`, `_reload`, `_val_*`), and these *are* per-connection client state —
 but the prefix is what excludes a signal from the URL, and riding the URL is their
@@ -415,21 +416,31 @@ reloads, and nothing reports it. This shipped, and the report was "a backgrounde
 never catches up".
 
 The cursor is the ack, and it needs no new channel: it is server-set, but it rides
-**last** in its batch (`Server.pull`), so a client echoing version V demonstrably applied
-everything in front of it. It is measured against `Session.told` — the newest version
-this client was ever *announced*, written wherever a cursor signal goes on its wire and
-seeded by the document, which renders one into the page. Behind `told` ⇒ bytes we claimed
-were lost ⇒ `holds` is unproven ⇒ repaint.
+**last** in its batch, so a client echoing it demonstrably applied everything in front of
+it. What is acked is a **batch number**, not the version: every batch that moves what
+`holds` claims — the document, an opening or a pull that sent patches, a repaint, a choice
+that sent patches — takes the next number and carries it in its own trailing signal frame.
+A choice moves no version, so a version alone could not tell a choice applied from one
+lost. `Session.told` is the pair last put on the wire, `(version, batch)`; an echoed
+`batch` behind `told`'s ⇒ bytes we claimed were lost ⇒ `holds` is unproven ⇒ repaint.
+
+The numbers come from **one counter for the process**, not one per session. A session
+minted under the same `conn` after a reap would restart a per-session count, so an old
+cursor would read as ahead of a lost opening and resume over claims never delivered; one
+counter keeps any earlier session's numbers below any later one's, and a restart rotates
+`logId`, which repaints first. A batch that moves nothing held — the keepalive's
+cursor-only frame, an opening that resumed with nothing owed — keeps the number, so
+losing it cannot force a repaint.
 
 Two properties make this cheap rather than ruinous, and both are load-bearing:
 
 - **It cannot fire on an ordinary tab switch.** A visibility refetch closes the stream;
   while it is closed nothing is sent, so `told` cannot move and the returning client's
   echo still matches it. It resumes with what it missed, as before.
-- **The yardstick is `told`, never `position`.** A pull that owes this client nothing
-  advances the position silently and announces nothing (a batch with no bytes carries no
-  cursor), so the echo legitimately trails the position on any dashboard where an
-  unrendered entity ticks — which is every real one. Gating on `position` would repaint
+- **The yardstick is `told`'s batch, never `position`.** A pull that owes this client
+  nothing advances the position silently and announces nothing (a batch with no bytes
+  carries no cursor), so the echo legitimately trails the position on any dashboard where
+  an unrendered entity ticks — which is every real one. Gating on `position` would repaint
   almost every reconnect.
 
 An ack is only ever available at reconnect: Datastar serialises signals into a request,

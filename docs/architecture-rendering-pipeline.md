@@ -174,7 +174,7 @@ old recorder, still running a moment longer, finds a log that is not its own and
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`**, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache, the one `ChartRenderer` |
 | Per slug | dashboard | the recorder fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer and the member graph inside it**, the recorder's `Shared` (held in its fold, reset per renderer) and the renderer's `Decided` (the two newest versions' `Shared`, which every viewer reads), the `FragmentLog`, the doorbell, the `RenderCache` |
-| Per connection | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`told` — what THIS client's DOM has, how far it has been served, and the newest version it was ANNOUNCED, which is the most it can echo back — and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening, a repaint and the keepalive are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The recorder's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store |
+| Per connection | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`told` — what THIS client's DOM has, how far it has been served, and the newest cursor put on its wire, `(version, batch)`, which is the most it can echo back — and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening, a repaint and the keepalive are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The recorder's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store |
 
 There is exactly ONE store and ONE upstream subscription for every dashboard — `HaFeed.resource`
 creates the store, `Server.fromFeed` takes `feed.store`. Dashboards are views over one shared state,
@@ -334,11 +334,12 @@ GET /d/:slug
   holds = the byte-slot values of every node this render painted   // what THIS client's DOM has
           + every seeded signal, structure's included (no values: it has no bytes
           of its own), so the first frame after a load sends only what moved
-  told  = this version — the page renders a cursor into itself, so the document
-          is the first announcement, and a reconnect is measured against it
+  told  = (this version, the next batch number) — the page renders a cursor into
+          itself, so the document is the first announcement, and a reconnect is
+          measured against it
   register it, and schedule a reap if no stream adopts it within AdoptionWindow
   embed in the page as Datastar signals: the cursor under `_cursor` (logId,
-    storeVersion, headHash, styleHash), conn, and haDown READ FROM `healthy` — not a hardcoded false,
+    storeVersion, batch, headHash, styleHash), conn, and haDown READ FROM `healthy` — not a hardcoded false,
     or a page loaded while HA is unreachable renders as healthy until the
     stream corrects it
   ...and conn again on the data-init URL, which is what the connect reads
@@ -367,8 +368,8 @@ GET /sse/dashboard/:slug/patch
     if it is gone — a reap, a bookmark, a restart: costs suppression, not correctness
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the cursor's logId matches, nothing structural moved, AND the
-               cursor is not behind `told` — a client that never acknowledged
-               what we announced has `holds` we cannot answer from
+               cursor's batch is not behind `told`'s — a client that never
+               acknowledged what we claimed has `holds` we cannot answer from
       repaint  if it does not, with its `RepaintReason` (logged at debug)
                                    // claims what it painted, same as the document:
                                    // one morph of the root, the open popup
@@ -1434,12 +1435,15 @@ client was told.
 **`holds` is trusted only as far as the client has ACKNOWLEDGED.** It records what was *sent*, and
 a stream that broke mid-batch — or a tab frozen while its socket kept filling — leaves it claiming
 bytes that DOM never got, after which every resume computes "nothing owed" and the tab is stale
-until its user reloads. So a reconnect's cursor is compared against `Session.told`, the newest
-version this client was ever *announced*: behind it, `holds` is unproven and the body is repainted.
-The cursor can carry that proof because it rides LAST in its batch, so echoing it means applying
-what came before it. This does NOT fire on an ordinary tab switch (a closed stream sends nothing, so
-`told` cannot move), and the yardstick is `told` rather than `position` precisely because a pull
-owing this client nothing advances the position while announcing nothing — see ADR 0011.
+until its user reloads. So every batch that moves what `holds` claims (the document, an opening
+or a pull that sent patches, a repaint, a choice that sent patches) takes a number from one
+process-wide counter and carries it LAST, in its own trailing signal frame, and `Session.told` keeps
+the pair last put on the wire, `(version, batch)`. A reconnect's batch behind `told`'s means
+`holds` is unproven and the body is repainted. A number, not the version, because a choice moves
+no version. This does NOT fire on an ordinary tab switch (a closed stream sends nothing, so `told`
+cannot move), nor for a lost keepalive (it moves the version alone), and the yardstick is `told`
+rather than `position` precisely because a pull owing this client nothing advances the position
+while announcing nothing — see ADR 0011.
 
 **Hosts are filtered by visibility too.** A plan for a host inside a case this client is not
 shown would patch ids its DOM lacks — a silent no-op, so it only ever cost bytes, but it is one
