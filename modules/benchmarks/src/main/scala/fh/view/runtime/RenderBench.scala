@@ -1422,7 +1422,11 @@ class RenderBench {
   private def encodeFlip(bh: Blackhole, pulls: List[List[Addressed]]): Unit =
     pulls.foreach(patches =>
       Patches
-        .encode(patches :+ Addressed(Server.versionPatch(flipRot.toLong)))
+        .encode(
+          patches :+ Addressed(
+            Server.cursorPatch(Told(flipRot.toLong, flipRot.toLong))
+          )
+        )
         .foreach(f => bh.consume(f.bytes))
     )
 

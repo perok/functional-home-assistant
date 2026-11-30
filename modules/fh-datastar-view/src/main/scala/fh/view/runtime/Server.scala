@@ -1274,10 +1274,7 @@ class Server(
         )
       )
       signals = renderer.vars.committed(values).view.filterKeys(keys.toSet)
-      // Last, in the commit's frame: an echo of it says the panel applied.
       batch <- Option.when(patches.nonEmpty)(Told.nextBatch).sequence
-      last = batch.map(Server.batchJson).toList ++
-        Option.when(signals.nonEmpty)(VarKey.signalsJson(signals.toMap))
     } yield Session.Step(
       s.copy(
         vars = proposed,
@@ -1285,10 +1282,7 @@ class Server(
           patches.foldLeft(s.holds)(Patches.applied(renderer.index, _, _)),
         told = batch.fold(s.told)(b => s.told.copy(batch = b))
       ),
-      Patches.encode(patches) ++ last
-        .reduceOption(_.deepMerge(_))
-        .map(j => Datastar.patchSignals(j.noSpaces))
-        .toList,
+      Server.commitFrames(patches, batch, signals.toMap),
       ()
     )
   }
@@ -3048,9 +3042,21 @@ object Server {
   private def cursorFields(fields: (String, Json)*): Patch =
     Patch.Signals(Map(SignalId.derived(CursorSignal) -> Json.obj(fields*)))
 
-  /** A choice's ack: it moves no version. */
-  private[runtime] def batchJson(batch: Long): Json =
-    Json.obj(CursorSignal -> Json.obj(BatchSignal -> Json.fromLong(batch)))
+  /** A choice's batch: its patches, then the commit, which carries the batch's
+    * number when it patched, last so an echo of it says the panel applied. A
+    * choice moves no version, so the number rides alone.
+    */
+  private[runtime] def commitFrames(
+      patches: List[Addressed],
+      batch: Option[Long],
+      committed: Map[VarKey, String]
+  ): List[SseFrame] =
+    Patches.encode(patches) ++ (batch.map(b =>
+      Json.obj(CursorSignal -> Json.obj(BatchSignal -> Json.fromLong(b)))
+    ) ++ Option.when(committed.nonEmpty)(VarKey.signalsJson(committed)))
+      .reduceOption(_.deepMerge(_))
+      .map(j => Datastar.patchSignals(j.noSpaces))
+      .toList
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs
