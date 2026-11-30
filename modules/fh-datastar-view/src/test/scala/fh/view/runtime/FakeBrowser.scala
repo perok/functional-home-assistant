@@ -45,40 +45,41 @@ final class FakeBrowser private (
   /** The stream from the page's own request; a `_reload` it sets loads the page
     * again at its URL and connects that one.
     *
-    * The backlog is applied here, after the request is spelled: a real stream
-    * sends it ahead of the opening, and a swap's repaint in it ends with a
-    * cursor, where the read below would stop short of the opening.
+    * The backlog arrives on the stream ahead of the opening, as on a real one,
+    * so the server sees it at attach; its frames are not the opening's, and a
+    * cursor among them (a swap's repaint ends with one) does not end the read.
     */
   def connect: IO[Unit] = IO.defer {
     val request = Request[IO](
       Method.GET,
       Uri.unsafeFromString(current.streamRequest)
     )
-    ts.sessions
-      .get(conn)
-      .flatMap(
-        _.traverse_(_.takeBacklog.flatMap(fs => IO(fs.foreach(current(_)))))
-      )
-      .flatMap(_ =>
-        IO(current.reloadAsked)
-          .ifM(reload, IO { lastOpening = Vector.empty } *> opened(request))
-      )
+    IO(current.reloadAsked).ifM(
+      reload,
+      ts.sessions
+        .get(conn)
+        .flatMap(_.fold(IO.pure(0))(_.backlogSize))
+        .flatMap(ahead =>
+          IO { lastOpening = Vector.empty } *> opened(request, ahead)
+        )
+    )
   }
 
-  private def opened(request: Request[IO]): IO[Unit] =
+  private def opened(request: Request[IO], ahead: Int): IO[Unit] =
     ts.gatedApp
       .run(request)
       .flatMap(
         _.body
           .through(ServerSentEvent.decoder[IO])
-          .evalMap(e =>
+          .zipWithIndex
+          .evalMap((e, i) =>
             IO {
-              lastOpening = lastOpening :+ e
+              if (i >= ahead) lastOpening = lastOpening :+ e
               current(e.eventType.getOrElse(""), e.data.getOrElse(""))
-            }.as(e)
+            }.as((e, i))
           )
-          .takeThrough(e =>
-            !e.data.exists(d =>
+          .takeThrough((e, i) =>
+            i < ahead || !e.data.exists(d =>
               d.contains(Server.StoreVersionSignal) || d.contains(
                 Server.ReloadSignal
               )
