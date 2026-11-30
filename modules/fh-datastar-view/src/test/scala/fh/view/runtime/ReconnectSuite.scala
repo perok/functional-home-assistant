@@ -71,8 +71,9 @@ class ReconnectSuite extends munit.CatsEffectSuite {
     }
   }
 
-  // Correct, and the cost the plan's B removes: `holds` is what was sent.
-  test("a tick lost in flight repaints the whole body") {
+  // `holds` is what was sent; the batch the client applied is kept, so the
+  // opening resumes over it instead of repainting the body.
+  test("a tick lost in flight resumes") {
     served(FixtureEntries.sets).use { (ts, a) =>
       for {
         _ <- ts.record(FixtureEntity("light.kitchen", "off"))
@@ -83,7 +84,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
         _ <- a.connect
         r <- a.check
       } yield {
-        assert(repainted(a), a.lastOpening)
+        assert(!repainted(a), a.lastOpening)
         assert(r == hedgehog.Result.Success, r)
       }
     }

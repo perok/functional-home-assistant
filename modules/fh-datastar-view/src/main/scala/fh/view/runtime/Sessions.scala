@@ -10,6 +10,8 @@ import fh.view.model.Ix
 import fs2.concurrent.SignallingRef
 import org.typelevel.log4cats.Logger
 
+import scala.concurrent.duration.FiniteDuration
+
 /** `Fresh -> Held(1) -> Lingering(1) -> Held(2) -> ... -> Reaped`, one value so
   * "reaped but held" is unrepresentable. Every transition is guarded by the
   * tenure it replaces, so the reaper cannot race a stream.
@@ -48,6 +50,8 @@ enum Tenure derives CanEqual {
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what `holds` was painted under ([[Painter]]).
+  *   - `kept`: what `holds` was after each recent batch ([[Kept]]), so a batch
+  *     lost in flight resumes from the last one the client applied.
   *
   * '''`position` may run ahead of the client's cursor''' (the signal can ride
   * the keepalive). Safe because the client's cursor is the authority at
@@ -62,7 +66,8 @@ final case class SessionState(
     told: Told,
     initialValues: Map[VarKey, String] = Map.empty,
     checkedBy: Option[AnyRef] = None,
-    painter: Painter = Painter.Unpainted
+    painter: Painter = Painter.Unpainted,
+    kept: Kept = Kept.empty
 ) {
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
@@ -111,6 +116,58 @@ object Told {
   private val batches = new java.util.concurrent.atomic.AtomicLong
 
   def nextBatch: IO[Long] = IO(batches.incrementAndGet())
+}
+
+/** The `holds` each batch before `told`'s left, by its number: a cursor echoing
+  * one resumes over what that batch left instead of repainting
+  * ([[Opening.of]]). Exact because a batch's number rides last in it.
+  *
+  * Written by [[Session]]'s owner after every step, never by a step: the
+  * document commits its `holds` in a later step under the same number, so the
+  * entry is taken when the NEXT number replaces it. Kept for `window` after it
+  * was replaced (the linger: a wifi drop can leave the server writing into the
+  * socket buffer for minutes), at most [[Kept.Cap]]; a cursor past either
+  * repaints. Under another painter they are dropped: an `Ix` is one renderer's.
+  * The maps share structure, so an entry costs what its batch changed.
+  */
+final case class Kept private (entries: Vector[Kept.Entry]) {
+  def holdsOf(batch: Long): Option[Map[Ix, Held]] =
+    entries.find(_.batch == batch).map(_.holds)
+}
+
+object Kept {
+  val empty: Kept = Kept(Vector.empty)
+
+  /** A fast-ticking house within the linger. */
+  val Cap = 256
+
+  final case class Entry(
+      batch: Long,
+      holds: Map[Ix, Held],
+      replacedAt: FiniteDuration
+  )
+
+  /** `next.kept` once the step from `was` to `next` ran at `now`; the same
+    * instance when nothing moved.
+    */
+  def after(
+      was: SessionState,
+      next: SessionState,
+      now: FiniteDuration,
+      window: FiniteDuration
+  ): Kept =
+    val entries =
+      if (next.painter != was.painter) Vector.empty
+      // -1: nothing was told, so no cursor can echo it.
+      else if (next.told.batch == was.told.batch || was.told.batch < 0)
+        next.kept.entries
+      else next.kept.entries :+ Entry(was.told.batch, was.holds, now)
+    val stale = entries.indexWhere(_.replacedAt >= now - window) match
+      case -1    => entries.size
+      case fresh => fresh
+    val drop = math.max(stale, entries.size - Cap)
+    if (drop == 0 && (entries eq next.kept.entries)) next.kept
+    else Kept(entries.drop(drop))
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes
@@ -167,7 +224,8 @@ final class Session private (
     val tenure: SignallingRef[IO, Tenure],
     inbox: Queue[IO, Session.Command],
     published: Ref[IO, Session.Published],
-    stopped: Deferred[IO, Unit]
+    stopped: Deferred[IO, Unit],
+    keptFor: FiniteDuration
 ) {
   import Session.{Command, Step}
 
@@ -317,11 +375,17 @@ final class Session private (
     run.step(current).attempt.flatMap {
       case Right(done) =>
         val frames = done.frames.toVector
-        outlet
-          .fold(IO.pure(backlog ++ frames))(_.put(frames).as(backlog))
-          .flatTap(_ => published.set(Session.Published(done.next, Nil)))
-          .flatTap(_ => run.reply.complete(Right(done.answer)))
-          .tupleLeft(done.next)
+        IO.monotonic.flatMap { now =>
+          val kept = Kept.after(current, done.next, now, keptFor)
+          val next =
+            if (kept eq done.next.kept) done.next
+            else done.next.copy(kept = kept)
+          outlet
+            .fold(IO.pure(backlog ++ frames))(_.put(frames).as(backlog))
+            .flatTap(_ => published.set(Session.Published(next, Nil)))
+            .flatTap(_ => run.reply.complete(Right(done.answer)))
+            .tupleLeft(next)
+        }
       case Left(e) =>
         (published.set(Session.Published(current, Nil)) *>
           run.reply.complete(Left(e)))
@@ -384,7 +448,8 @@ object Session {
       slug: String,
       supervisor: Supervisor[IO],
       logger: Logger[IO],
-      initial: SessionState = SessionState.initial
+      initial: SessionState = SessionState.initial,
+      keptFor: FiniteDuration = Server.LingerWindow
   ): IO[Session] =
     for {
       published <- Ref[IO].of(Session.Published(initial, Nil))
@@ -393,7 +458,15 @@ object Session {
       haDown <- Ref[IO].of(Option.empty[Boolean])
       tenure <- SignallingRef[IO].of(Tenure.Fresh: Tenure)
       stopped <- Deferred[IO, Unit]
-      session = new Session(slug, haDown, tenure, inbox, published, stopped)
+      session = new Session(
+        slug,
+        haDown,
+        tenure,
+        inbox,
+        published,
+        stopped,
+        keptFor
+      )
       owner <- supervisor.supervise(
         IO.race(
           tenure.waitUntil(_ == Tenure.Reaped),
