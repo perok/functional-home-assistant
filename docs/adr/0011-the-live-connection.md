@@ -437,6 +437,12 @@ finalizer, under the number it took first). The maps share structure, so an entr
 its batch changed (256 one-flip batches of a small dashboard: ~100 kB; `Kept.Cap` bounds the count,
 not what each batch changed). A cursor whose batch is no longer kept repaints, as before.
 
+**A backlog voids what is kept.** Frames a session made with no stream attached (a Back
+while down) reach the page AHEAD of the opening, on top of whatever the dead stream lost,
+so no kept batch describes that DOM, nor one the backlog carried: an attach with frames
+ahead keeps nothing up to `told`'s batch (`Kept.voidedThrough`), and that opening repaints
+as before B. OracleSuite's taps found it (Press, Drop, Back).
+
 An entry is kept for the linger counted from when it was REPLACED (it is at risk only from
 then), at most 256, both pruned from the front on every step; no timer, the step reads
 `IO.monotonic`. A session whose stream ended lingers no longer than that window either, so

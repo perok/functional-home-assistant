@@ -129,14 +129,24 @@ object Told {
   * socket buffer for minutes), at most [[Kept.Cap]]; a cursor past either
   * repaints. Under another painter they are dropped: an `Ix` is one renderer's.
   * The maps share structure, so an entry costs what its batch changed.
+  *
+  * '''A backlog voids them''' ([[Kept.voidedThrough]]): it reaches the page
+  * ahead of the opening, on top of whatever the dead stream lost, so neither an
+  * earlier batch nor one it carried describes that DOM. OracleSuite's taps
+  * found it (Press, Drop, Back: Back's batch waited in the backlog).
   */
-final case class Kept private (entries: Vector[Kept.Entry]) {
+final case class Kept private (entries: Vector[Kept.Entry], floor: Long) {
   def holdsOf(batch: Long): Option[Map[Ix, Held]] =
     entries.find(_.batch == batch).map(_.holds)
 }
 
 object Kept {
-  val empty: Kept = Kept(Vector.empty)
+
+  // -1: nothing was told, so no cursor can echo it.
+  val empty: Kept = Kept(Vector.empty, -1L)
+
+  /** Nothing up to `batch` is kept, now or when a later number replaces it. */
+  def voidedThrough(batch: Long): Kept = Kept(Vector.empty, batch)
 
   /** A fast-ticking house within the linger. */
   val Cap = 256
@@ -156,10 +166,10 @@ object Kept {
       now: FiniteDuration,
       window: FiniteDuration
   ): Kept =
+    val floor = next.kept.floor
     val entries =
       if (next.painter != was.painter) Vector.empty
-      // -1: nothing was told, so no cursor can echo it.
-      else if (next.told.batch == was.told.batch || was.told.batch < 0)
+      else if (next.told.batch == was.told.batch || was.told.batch <= floor)
         next.kept.entries
       else next.kept.entries :+ Entry(was.told.batch, was.holds, now)
     val stale = entries.indexWhere(_.replacedAt >= now - window) match
@@ -167,7 +177,7 @@ object Kept {
       case fresh => fresh
     val drop = math.max(stale, entries.size - Cap)
     if (drop == 0 && (entries eq next.kept.entries)) next.kept
-    else Kept(entries.drop(drop))
+    else Kept(entries.drop(drop), floor)
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes
@@ -284,6 +294,14 @@ final class Session private (
     */
   def detach(outlet: Outlet): IO[Unit] = submit(Command.Detach(outlet))
 
+  /** Test seam: how many frames a stream attaching now gets ahead of its
+    * opening.
+    */
+  private[runtime] def backlogSize: IO[Int] =
+    Deferred[IO, Int].flatMap(reply =>
+      submit(Command.BacklogSize(reply)) *> reply.get
+    )
+
   /** Test seam: what a session with no stream has queued for one. */
   private[runtime] def takeBacklog: IO[List[SseFrame]] =
     Deferred[IO, List[SseFrame]].flatMap(reply =>
@@ -356,14 +374,22 @@ final class Session private (
         outlet
           .foldMapM(_.takeAll)
           .map(_ ++ backlog)
-          .flatTap(next.put)
-          .flatMap(_ => reply.complete(()))
-          .as((current, Vector.empty, Some(next)))
+          .flatMap { ahead =>
+            val s =
+              if (ahead.isEmpty) current
+              else current.copy(kept = Kept.voidedThrough(current.told.batch))
+            next.put(ahead) *>
+              IO.whenA(ahead.nonEmpty)(
+                published.update(_.copy(state = s))
+              ) *> reply.complete(()).as((s, Vector.empty, Some(next)))
+          }
       case Command.Detach(gone) if outlet.exists(_ eq gone) =>
         gone.takeAll.map(left => (current, left ++ backlog, None))
       case Command.Detach(_)          => IO.pure((current, backlog, outlet))
       case Command.TakeBacklog(reply) =>
         reply.complete(backlog.toList).as((current, Vector.empty, outlet))
+      case Command.BacklogSize(reply) =>
+        reply.complete(backlog.size).as((current, backlog, outlet))
     }
 
   private def step[A](
@@ -418,11 +444,13 @@ object Session {
     case Attach(outlet: Outlet, reply: Deferred[IO, Unit])
     case Detach(outlet: Outlet)
     case TakeBacklog(reply: Deferred[IO, List[SseFrame]])
+    case BacklogSize(reply: Deferred[IO, Int])
 
     /** Answer it as an owner that has stopped would; a no-op once answered. */
     def refuse: IO[Unit] = this match {
       case run: Run[?]        => run.reply.complete(Left(ended)).void
       case TakeBacklog(reply) => reply.complete(Nil).void
+      case BacklogSize(reply) => reply.complete(0).void
       case Attach(_, reply)   => reply.complete(()).void
       case Detach(_)          => IO.unit
     }

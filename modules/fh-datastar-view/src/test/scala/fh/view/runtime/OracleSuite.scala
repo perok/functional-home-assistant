@@ -482,6 +482,20 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
+  /** Back while down: its batch waits in the backlog, which reaches the page
+    * ahead of the opening, so the cursor's kept batch no longer describes it.
+    */
+  test("taps: Back while down, then reconnect") {
+    val e = FixtureEntries.taps
+    run(
+      variants(e),
+      e,
+      List(Step.Press(0, 2), Step.Drop(0), Step.Back(0))
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
   /** Back on a page whose session is forgotten: the browser has moved the URL
     * off the popup, so the page reloads there; refused, it kept the popup, and
     * the reconnect adopted it from the page's committed choices.

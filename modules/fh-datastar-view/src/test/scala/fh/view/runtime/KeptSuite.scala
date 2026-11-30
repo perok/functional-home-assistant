@@ -85,6 +85,17 @@ class KeptSuite extends munit.FunSuite {
     )
   }
 
+  test("a backlog's batches are never kept, nor any before them") {
+    val b3 = batches(3)
+    val voided = b3.copy(kept = Kept.voidedThrough(3))
+    def step(was: SessionState, b: Long) =
+      val next = was.copy(told = Told(b, b), holds = holdsAt(b))
+      next.copy(kept = Kept.after(was, next, 0.seconds, window))
+    val later = step(step(voided, 4), 5)
+    assertEquals(later.kept.entries.map(_.batch), Vector(4L))
+    assertEquals(later.kept.holdsOf(3), None)
+  }
+
   test("holds of another renderer are dropped when the painter moves") {
     val s = batches(3)
     val swapped = s.copy(

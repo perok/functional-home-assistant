@@ -131,6 +131,31 @@ class ReconnectSuite extends munit.CatsEffectSuite {
     }
   }
 
+  // The backlog reaches the page ahead of the opening, on top of what was
+  // lost, so no kept batch describes that DOM. Found by OracleSuite's taps
+  // (Press, Drop, Back) on CI.
+  test("a choice queued while down, after a lost tick, repaints") {
+    served(FixtureEntries.branches).use { (ts, a) =>
+      for {
+        live <- ts.server.liveSlug(ts.slug)
+        tab <- live.renderer.get.map(
+          _.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get
+        )
+        _ <- ts.record(FixtureEntity("light.kitchen", "off"))
+        _ <- a.deliver
+        _ <- ts.record(FixtureEntity("light.kitchen", "on"))
+        _ <- lostInFlight(ts, a)
+        _ <- a.drop
+        _ <- a.choose(tab, Some("1"))
+        _ <- a.connect *> a.deliver
+        r <- a.check
+      } yield {
+        assert(r == hedgehog.Result.Success, r)
+        assert(repainted(a), a.lastOpening)
+      }
+    }
+  }
+
   test("a choice and a tick both lost in flight resume") {
     served(FixtureEntries.branches).use { (ts, a) =>
       for {
