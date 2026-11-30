@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) building on `signal-writer`.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) built on `signal-writer`.
 
 ## Working this plan
 
@@ -256,20 +256,22 @@ order the walk met them.
     choice is not paced (it runs directly), but a tap's result arriving as a state change
     waits up to the gap: 10 ms is invisible, 100 ms shows on a slider.
 
-18. **One signal-frame writer** (a cleanup, not a speed-up). A signals frame is written two
-    ways: a pull's through `Datastar.patchSignals(Map[SignalId, Json])`, straight into the
-    frame, and the rest as a printed string: the opening and repaint frames (circe objects,
-    `deepMerge`, `noSpaces`), the cursor after a swap, and `conn`, `_reload` and the HA-down
-    banner as hand-written JSON. 13's choice commit moved to the map form (6b5c1cfb; no
-    measurable time or B/op change). The map form reads a dot as nesting, so it is correct only
-    because no name has one, which `Validate` (variable names, authored ids, region names) and
-    `Dashboard.sanitize` (member ids) guarantee and no type carries: `SignalId.derived` takes
-    any string. The fix: every frame through the map writer, the string overload deleted, and
-    names that reach it built as `SignalId` where they are minted (`VarKey.committedSignal`,
-    the cursor and shell signals), so the rule lives with the id. Gate: goldens and the wire
-    assertions byte-identical, except key ORDER inside a signals object: the map writer sorts
-    paths, which Datastar does not read, so an assertion pinning circe's insertion order is
-    rewritten to the sorted order and nothing else.
+18. **One signal-frame writer** (a cleanup, not a speed-up; built, branch `signal-writer`,
+    5d267115). A signals frame was written two ways: a pull's through
+    `Datastar.patchSignals(Map[SignalId, Json])`, and the rest as a printed string (the
+    opening and repaint frames through circe's `deepMerge`/`noSpaces`, the cursor after a
+    swap, `conn`, `_reload` and the HA-down banner as hand-written JSON). Now every frame goes
+    through the map writer and the string overload is deleted; names are `SignalId` where
+    they are minted (`VarKey.committedSignal`/`pendingSignal`/`initialValueSignal`, the
+    cursor and shell constants), and `SignalId.derived`'s doc says why a dot nests and no
+    segment holds one (`Validate`'s plain tokens, `Dashboard.sanitize`).
+
+    Gate met: goldens and snapshots unmoved, no wire assertion changed (the opening's key
+    order did, each `__pending` now beside its committed signal, and nothing pinned it).
+    Benches `-f 3` against 8d361810, all within error: `tabFlip` 144,324 → 142,951 B/op,
+    `selectChange` 143,160 → 144,119, `chartWindow` 111,498 → 111,340; `resumeFlipOne`, whose
+    path is unchanged, three pairs: 125.1 → 120.5, 114.7 → 122.1, 123.2 → 122.1 µs, B/op
+    160,422 → 159,405 on the last.
 
 Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17 and 18.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
