@@ -529,3 +529,41 @@ per-character path had none, and is still under the old writer in both B/op and 
 **Worth asking again if** a JDK gives a public bulk encode into a caller's array (a
 `String.getBytes` into an offset, for UTF-8), which would remove `getBytes`'s array too.
 
+## `collapse` as a newline scan instead of a regex
+
+2026-11-30, `signal-writer` at 595709b9. **Not built.**
+
+**Question.** The entry above left the per-character fold losing to the regex's and `getBytes`'s
+intrinsics. Would a scan that stays in intrinsics beat the regex (`\s*\r?\n\s*` through
+`replaceAll`) in `Datastar.collapse`: trim by index, `indexOf('\n')` from newline to newline,
+extend each side over the regex's `\s` set, append the spans between in bulk
+(`StringBuilder.append(s, start, end)`)?
+
+**How.** Built with no `Matcher` and one copy out (`toString`). 500,000 random strings from an
+alphabet of every blank, control and non-ASCII-space character matched the regex's output
+exactly, and `FoldingSinkPropertySuite` stayed green unchanged. `-f 3 -wi 3 -i 5 -w 2s -r 2s
+-prof gc`, `.*(RenderBench.(wire|wireCommon)|VarWriteBench.(tabFlip|chartWindow))$` against
+595709b9, then `wire` and `wireCommon` again on both sides.
+
+**Numbers.** Base to scan, time in µs and B/op, first run:
+
+| | time | B/op |
+|---|---|---|
+| `wire` | 32.27±2.57 → 29.68±1.03 | 96,924 → 98,930 (+2.1%) |
+| `wireCommon` | 11.36±0.64 → 11.52±0.34 | 27,945 → 27,092 (-3.1%) |
+| `chartWindow` | 48.21±1.95 → 47.58±0.98 | 111,064 → 111,263 (+0.2%) |
+| `tabFlip` | 102.83±4.94 → 104.49±6.34 | 143,924 → 143,356 (-0.4%) |
+
+Rerun: `wire` 30.33±0.86 → 31.89±1.72 µs (+5.2%) and 96,044 → 98,977 B/op (+3.1%);
+`wireCommon` 11.48±0.54 → 11.40±0.34 µs and 28,799±1,335 → 27,892±1,379 B/op (-3.1%). `wire`'s
+time moved the opposite way between runs, inside the error each time; its B/op was worse both
+times, by more than its error; `wireCommon`'s -3.1% twice is inside its ±1,335.
+
+**Verdict.** A tie on time and a loss on `wire`'s B/op, so it misses the gate (not worse on all
+four, better on one beyond error). Dropping the regex bought no measurable time, and why `wire`
+allocates about 2-3 kB more per call was not chased.
+
+**Worth asking again if** a cpu profile of `RenderBench.wire` puts `collapse` itself high with
+`gc.time` small, or fragments carry long runs of blanks with no newline, where the regex
+backtracks and the scan would pass them in one go.
+

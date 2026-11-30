@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) built on `signal-writer`.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) built on `signal-writer`.
 
 ## Working this plan
 
@@ -229,14 +229,11 @@ order the walk met them.
     signals frame), measured by a bench of each against circe, and what it would cost
     (derivation, two libraries side by side, `Json` used as a value type in the model).
 
-15. **`collapse` without the regex** (to try). Every per-node fragment goes through
-    `Datastar.collapse`, a regex over the whole string, then `getBytes`. 12 found a per-character
-    fold loses to both (`docs/experiments.md`, "A per-node fragment folded and encoded as it is
-    written"); untried is a scan that stays in intrinsics: `indexOf('\n')` from newline to
-    newline, trim the whitespace each side, and append the spans between in bulk
-    (`StringBuilder.append(s, start, end)`). Gate: 12's (`wire`, `wireCommon`, `tabFlip`,
-    `chartWindow`), B/op and time not worse, the output pinned by `FoldingSinkPropertySuite`. If
-    it loses, an entry in `docs/experiments.md`.
+15. **`collapse` without the regex** (tried: no). The `indexOf('\n')` scan with bulk
+    `append(s, start, end)` matched the regex's output exactly but missed 12's gate: time a
+    tie, `wire` +2-3% B/op beyond error on two runs. Not built; `docs/experiments.md`,
+    "`collapse` as a newline scan instead of a regex", has the numbers and what would reopen
+    it.
 
 16. **The recorder conflates** (to measure). Per client, a spamming entity already collapses:
     the log keeps each place's latest and a pull reads from its position, so a node spammed
