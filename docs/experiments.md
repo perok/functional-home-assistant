@@ -609,3 +609,44 @@ doorbell.
 `Sessions.watching`, the log's `Ref`, the doorbell and the topic's delivery), or a dashboard reads
 enough distinct viewer values that the plan per distinct values multiplies the 10 to 15 µs.
 
+## jsoniter-scala against circe on the per-frame paths
+
+2026-11-30, spike branch `jsoniter-spike` (3c084ff1) off `signal-writer` at beed67db. **Not
+built.**
+
+**Question.** Every JSON the runtime reads or writes is circe. jsoniter-scala codecs read and
+write bytes with no `Json` tree between. What would a switch buy on the paths that pay per
+frame (the WS decode of a frame, the signals frame), and what would it cost?
+
+**How.** A `JsonBench` in the `benchmarks` module with jsoniter-scala 2.43.0 (core, and the
+macros at `Provided`). Decode: a `subscribe_entities` delta (two entities, one with four
+attributes, a context) and a `state_changed` event (10 attributes each side), from the text as
+`receiveStreamDecode` gets it (parse to `Json`, the payload, `parsedPayload`, `event.as[..]`),
+against `readFromString` into the same ha-api types by derived codecs (a field-name mapper for
+`EntitiesEvent`'s short keys; attribute leaves kept as circe `Json` through a hand-written
+codec). Signals: ten entries through `Datastar.patchSignals(Map)`, against a derived codec of
+the fixed shape and a writer over the same sorted dotted paths. Decoded values and signals bytes
+were asserted equal in setup. `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`.
+
+**Numbers.**
+
+| | circe | jsoniter-scala |
+|---|---|---|
+| decode `subscribe_entities` delta | 2.75 ± 0.37 µs, 9,269 B/op | 0.73 ± 0.02 µs, 2,336 B/op |
+| decode `state_changed` | 6.56 ± 0.26 µs, 18,688 B/op | 3.17 ± 1.37 µs, 9,240 B/op |
+| signals frame, ten entries | 2.00 ± 0.10 µs, 4,824 B/op | fixed shape 0.23 µs, 1,432 B/op; path writer 1.77 µs, 5,264 B/op |
+
+**Verdict.** The decode is 2 to 4x faster and allocates a quarter to a half, which is about 2 µs
+a frame: 0.01% of a core at 50 frames/s. The signals writer that handles the runtime's dynamic
+shapes saves 11% of time and allocates 9% more; only a shape known at compile time (not what
+the nodes produce) gets 8x. Against that, `Json` is a value type in the model
+(`EntityState.attributes`, `Patch.Signals`, the CEL bindings, the dump and chart builders: 441
+lines in `fh-datastar-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
+circe for everything else: two stacks and two error types. Its defaults need care on HA's
+traffic: `mapMaxInsertNumber` is 1,024 and the first `subscribe_entities` frame holds every
+entity, the discriminator must be the first key, and `BigDecimal` is capped at 34 digits.
+
+**Worth asking again if** a frame rate in the hundreds a second is measured on a real house with
+the decode visible in a cpu profile, or the first full-state frame (not measured here) shows as
+a connect or reconnect stall.
+

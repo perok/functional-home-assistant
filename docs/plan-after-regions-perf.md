@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) measured, no (`docs/experiments.md`), 18 (one signal-frame writer) built on `signal-writer`.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) measured, no (`docs/experiments.md`), 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) measured, no (`docs/experiments.md`), 18 (one signal-frame writer) built on `signal-writer`.
 
 ## Working this plan
 
@@ -221,13 +221,17 @@ order the walk met them.
     Not covered by either: the HA-down banner frame is sent outside the session, so one lost in
     flight is not resent on reconnect.
 
-14. **circe or jsoniter-scala** (to investigate). Every JSON the runtime reads or writes is
-    circe: HA's WS frames and REST answers, the signals frame's leaves (12 prints them through
-    circe's printer), the dump. [jsoniter-scala](https://github.com/plokhotnyuk/jsoniter-scala)
-    codecs write and read bytes directly, with no `Json` tree between. The question: what a
-    switch would buy on the paths that pay per frame (the WS decode of `state_changed`, the
-    signals frame), measured by a bench of each against circe, and what it would cost
-    (derivation, two libraries side by side, `Json` used as a value type in the model).
+14. **circe or jsoniter-scala** (measured: no). Every JSON the runtime reads or writes is
+    circe, and `Json` is a value type in the model (`EntityState.attributes`, `Patch.Signals`,
+    the CEL bindings, the dump and chart builders: 441 lines in `fh-datastar-view`). A spike
+    (branch `jsoniter-spike`, jsoniter-scala 2.43.0, `benchmarks` only, `JsonBench`) decoded
+    to the same types with attribute leaves kept as circe `Json`: a `subscribe_entities` delta
+    2.75 → 0.73 µs, 9.3 → 2.3 kB; a `state_changed` 6.6 → 3.2 µs, 18.7 → 9.2 kB. A ten-entry
+    signals frame, 2.00 µs and 4.8 kB through `Datastar.patchSignals`, is 1.77 µs and 5.3 kB
+    through a jsoniter writer over the same dotted paths (a fixed-shape codec's 0.23 µs is
+    not what the nodes produce). About 2 µs a frame, 0.01% of a core at 50 frames/s, for two
+    JSON stacks side by side. Not built; `docs/experiments.md`, "jsoniter-scala against circe
+    on the per-frame paths".
 
 15. **`collapse` without the regex** (tried: no). The `indexOf('\n')` scan with bulk
     `append(s, start, end)` matched the regex's output exactly but missed 12's gate: time a
