@@ -1,7 +1,9 @@
 package fh.view.runtime
 
+import fh.view.model.SignalId
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite
+import io.circe.Json
 
 /** A repaint's fragment is folded as the walk writes it ([[Sink.Folding]]), a
   * per-node patch's by `Datastar.collapse` over the whole string; the two must
@@ -105,9 +107,11 @@ class FoldingSinkPropertySuite extends HedgehogSuite {
             "mode remove",
             s"selector #$text"
           ),
-          Datastar.patchSignals(html) ==== rendered(
+          Datastar.patchSignals(
+            Map(SignalId.derived("_s") -> Json.fromString(html))
+          ) ==== rendered(
             "datastar-patch-signals",
-            s"signals $html"
+            s"""signals {"_s":${Json.fromString(html).noSpaces}}"""
           )
         )
       )
