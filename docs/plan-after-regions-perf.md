@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B next; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure.
+13 (the reconnect): A built on `reconnect-ack`, B next; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
 
 ## Working this plan
 
@@ -245,7 +245,20 @@ order the walk met them.
     choice is not paced (it runs directly), but a tap's result arriving as a state change
     waits up to the gap: 10 ms is invisible, 100 ms shows on a slider.
 
-Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16 and 17.
+18. **One signal-frame writer** (a cleanup, not a speed-up). A signals frame is written two
+    ways: a pull's through `Datastar.patchSignals(Map[SignalId, Json])`, straight into the
+    frame, and the rest as a printed string: the opening and repaint frames (circe objects,
+    `deepMerge`, `noSpaces`), the cursor after a swap, and `conn`, `_reload` and the HA-down
+    banner as hand-written JSON. 13's choice commit moved to the map form (6b5c1cfb; no
+    measurable time or B/op change). The map form reads a dot as nesting, so it is correct only
+    because no name has one, which `Validate` (variable names, authored ids, region names) and
+    `Dashboard.sanitize` (member ids) guarantee and no type carries: `SignalId.derived` takes
+    any string. The fix: every frame through the map writer, the string overload deleted, and
+    names that reach it built as `SignalId` where they are minted (`VarKey.committedSignal`,
+    the cursor and shell signals), so the rule lives with the id. Gate: goldens and the wire
+    assertions byte-identical.
+
+Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17 and 18.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
    go: a manual dispose that every holder of versions must remember. The forward offer has a
    customer each frame (the recorder advances, then plans against `prev`, so its late "before"
