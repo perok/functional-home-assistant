@@ -390,7 +390,7 @@ this — it is a page load (ADR 0002).
 **A connection may only claim what it can prove it sent.** The store runs ahead of the
 changelog — the recorder writes it on its own fiber — so there is a window in which
 `store.version` names a change `since` cannot see. An opening RESUME therefore claims
-the doorbell's value, read BEFORE the log, and a REPAINT claims the snapshot's, because
+the doorbell's covered version, read BEFORE the log, and a REPAINT claims the snapshot's, because
 it painted all of it. Claiming the store's version for a resume is silent staleness of
 the precise kind this ADR exists to prevent: the client is told it is current through a
 change it never received, and the pull that would have carried it is then skipped

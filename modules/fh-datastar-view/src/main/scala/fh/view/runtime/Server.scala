@@ -438,8 +438,8 @@ class Server(
     site.liveFor(slug)
 
   /** The per-slug recorder: writes each frame to the slug's log and rings its
-    * doorbell. It renders nothing; each session renders its own bytes from
-    * [[Patches.resume]] (ADR 0012).
+    * doorbell when the frame logged anything. It renders nothing; each session
+    * renders its own bytes from [[Patches.resume]] (ADR 0012).
     *
     * An arm writes and rings only while the log is its renderer's: a swap
     * installs the next log before `switchMap` stops the old arm, whose frames
@@ -462,18 +462,27 @@ class Server(
               val at = seed.state.version
               (IO(renderer.shared(seed.state)), live.seed(renderer, at))
                 .mapN((shared, seeded) =>
-                  Some(shared) -> Option.when(seeded)(at)
+                  Some(shared) -> (
+                    at,
+                    if (seeded) Server.Recorded.Logged
+                    else Server.Recorded.Elsewhere
+                  )
                 )
             case (Some(prev), frame) =>
               recordFrame(slug, renderer, live.log, prev, frame)
-                .map((next, written) =>
-                  Some(next) -> Option.when(written)(frame.state.version)
+                .map((next, recorded) =>
+                  Some(next) -> (frame.state.version, recorded)
                 )
           }
           // Ring AFTER the write, or a woken session reads a log that does
           // not yet hold the version it was told about, and skips past it.
-          .evalMap { case (_, version) =>
-            version.traverse_(v => live.doorbell.update(_ max v))
+          .evalMap { case (_, (version, recorded)) =>
+            recorded match
+              case Server.Recorded.Elsewhere => IO.unit
+              case Server.Recorded.Covered   =>
+                live.doorbell.update(_.covering(version))
+              case Server.Recorded.Logged =>
+                live.doorbell.update(_.covering(version).rung)
           }
     }.drain
 
@@ -542,13 +551,20 @@ class Server(
       log: Ref[IO, FragmentLog],
       prev: Shared,
       frame: Frame
-  ): IO[(Shared, Boolean)] =
+  ): IO[(Shared, Server.Recorded)] =
     sessions.watching(slug).flatMap { watched =>
       val viewers = watched.distinct
       val version = frame.state.version
-      def written(f: FragmentLog => FragmentLog): IO[Boolean] =
+      def written(f: FragmentLog => FragmentLog): IO[Server.Recorded] =
         log.modify(l =>
-          if (l.numberedBy(renderer.generation)) (f(l), true) else (l, false)
+          if (l.numberedBy(renderer.generation)) {
+            val next = f(l)
+            (
+              next,
+              if (next.fragments ne l.fragments) Server.Recorded.Logged
+              else Server.Recorded.Covered
+            )
+          } else (l, Server.Recorded.Elsewhere)
         )
       // Before the gate: the carry tracks the stream, not who is watching,
       // and is the next frame's "before".
@@ -711,7 +727,8 @@ class Server(
             outlet.frames
               .concurrently(
                 l.doorbell.discrete
-                  .evalMap(pull(l, session, _) *> outlet.drained)
+                  .changesBy(_.rings)
+                  .evalMap(d => pull(l, session, d.covered) *> outlet.drained)
                   .merge(keepAlive)
               )
               .merge(haDown)
@@ -943,7 +960,7 @@ class Server(
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
     (
-      live.doorbell.get,
+      live.doorbell.get.map(_.covered),
       live.renderer.get,
       live.log.get,
       stateStore.current
@@ -2101,8 +2118,7 @@ object Server {
       log: Ref[IO, FragmentLog],
       // The same cache across swaps, emptied by each ([[install]]).
       cache: RenderCache,
-      // The newest store version the log covers.
-      doorbell: SignallingRef[IO, Long]
+      doorbell: SignallingRef[IO, Server.Doorbell]
   ) {
 
     /** The log first, so the new renderer's recorder finds its own log to seed
@@ -2118,7 +2134,7 @@ object Server {
     def install(state: RendererState): IO[Unit] =
       freshLog(state).flatMap(f =>
         log.update(l => if (sameStamp(l.stamp, f.stamp)) l else f)
-      ) *> renderer.set(state) *> cache.clear *> doorbell.update(identity)
+      ) *> renderer.set(state) *> cache.clear *> doorbell.update(_.rung)
 
     private def sameStamp(
         a: Option[Renderer.Stamp],
@@ -2145,8 +2161,26 @@ object Server {
       (
         renderer.get.flatMap(freshLog).flatMap(Ref[IO].of),
         RenderCache.create,
-        SignallingRef[IO].of(0L)
+        SignallingRef[IO].of(Doorbell(covered = 0L, rings = 0L))
       ).mapN(LiveSlug(renderer, _, _, _))
+  }
+
+  /** `covered`: the newest store version the log is complete up to, which an
+    * opening claims and a pull advances to. `rings`: moves only when a session
+    * has something to pull for, a frame that logged anything or a swap. A
+    * session wakes on `rings` alone, so a frame the dashboard reads none of,
+    * which is most of a house's traffic, costs no session a step.
+    */
+  private[runtime] final case class Doorbell(covered: Long, rings: Long) {
+    def covering(version: Long): Doorbell = copy(covered = covered max version)
+    def rung: Doorbell = copy(rings = rings + 1)
+  }
+
+  /** What a frame did to the log: written under another renderer (a swap
+    * overtook the arm), complete up to it with nothing new, or logged.
+    */
+  private[runtime] enum Recorded {
+    case Elsewhere, Covered, Logged
   }
 
   private def freshLog(state: RendererState): IO[FragmentLog] =

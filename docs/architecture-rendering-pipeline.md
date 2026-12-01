@@ -83,7 +83,7 @@ flowchart TB
     SYNC["Renderer.advance<br/>the next version's Shared: the last one's<br/>decisions minus what the frame DIRTIES<br/>a value folded over the stream, before the gate:<br/>it tracks the stream, not who is watching"]
     PLAN["Patches.plan, in one decide run<br/>WHAT this frame touches:<br/>staticIds (members included) · sets · flips<br/>a dirty decision is made only if shown"]
     REC["Patches.record<br/>writes the CHANGELOG and nothing else<br/>NO RENDERING, no content, no patches<br/>membership and flips from the two Shareds"]
-    BELL["doorbell · SignallingRef of the version<br/>discrete coalesces: versions landing while a<br/>session renders collapse into one pull"]
+    BELL["doorbell · SignallingRef of (covered version, rings)<br/>rings only when the frame logged anything or a swap<br/>discrete coalesces: rings landing while a<br/>session renders collapse into one pull"]
   end
 
   subgraph CLIENT["PER CLIENT — one SSE stream per browser tab"]
@@ -381,7 +381,7 @@ GET /sse/dashboard/:slug/patch
                                    // re-applied (ADR 0017)
       reload   if the document itself is stale, or the slug failed
     ...then position = WHAT THIS CONNECTION CAN PROVE IT SENT: the doorbell's
-      value (read BEFORE the log) for a resume, since a resume can only answer
+      covered version (read BEFORE the log) for a resume, since a resume can only answer
       for versions the changelog describes; the snapshot's version for a
       repaint, which painted all of it
   then stream: the outlet (pulls, writes, reloads, keepAlive — one step at a
@@ -573,9 +573,11 @@ every slug's recorder wakes                  // its stream began with the state
                                            // the reverse index like any node
       sets, flips    -> the host -> version, and each arriving key's root
                         (a member's clause root, a pick's case)
-  ring the doorbell with the version          // AFTER the log is written, or a
+  move the doorbell's covered version         // AFTER the log is written, or a
                                               // session could set its position
                                               // past changes it never saw
+  and ring it only if the frame logged anything   // the house's other entities
+                                                  // wake no session
 
 each connection wakes and PULLS
   a log another renderer stamped, or one that does not reach `position`

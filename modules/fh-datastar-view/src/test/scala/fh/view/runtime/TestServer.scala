@@ -335,15 +335,21 @@ final class TestServer(
   /** Not `Sessions.floor`, which includes `Lingering` and `Fresh` sessions: one
     * with no stream never pulls, so waiting on it times out, and the test that
     * left it fails elsewhere, intermittently.
+    *
+    * A session is served when it pulled up to the store, or when the log names
+    * nothing after its position: a frame that logged nothing rings no one.
     */
   private def served: IO[Unit] =
     fs2.Stream
       .repeatEval(
-        (store.version, sessions.forSlug(slug)).flatMapN { (now, all) =>
+        (store.version, sessions.forSlug(slug), log).flatMapN { (now, all, l) =>
           all
             .traverse(s => (s.tenure.get, s.state.map(_.position)).tupled)
             .map(_.collect { case (_: Tenure.Held, at) => at })
-            .map(live => live.nonEmpty && live.forall(_ >= now))
+            .map(live =>
+              live.nonEmpty &&
+                live.forall(at => at >= now || l.since(at + 1).isEmpty)
+            )
         } <* IO.sleep(5.millis)
       )
       .find(identity)
@@ -385,7 +391,7 @@ final class TestServer(
       _ <- emit
       now <- TestServer.poll(store.version)(_ > before)
       live <- server.liveSlug(slug)
-      _ <- TestServer.poll(live.doorbell.get)(_ >= now)
+      _ <- TestServer.poll(live.doorbell.get.map(_.covered))(_ >= now)
     } yield ()
 
   def log: IO[FragmentLog] = server.liveSlug(slug).flatMap(_.log.get)
@@ -488,7 +494,7 @@ object TestServer {
 
     /** Encoded as the stream sends it; `Nil` when owed nothing. */
     def pull: IO[List[SseFrame]] =
-      live.doorbell.get.flatMap(ts.server.pull(live, session, _))
+      live.doorbell.get.flatMap(d => ts.server.pull(live, session, d.covered))
 
     def step(entities: FixtureEntity*): IO[List[SseFrame]] =
       ts.record(entities*) *> pull

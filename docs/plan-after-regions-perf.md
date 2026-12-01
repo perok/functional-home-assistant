@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) measured, no (`docs/experiments.md`), 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) measured, no (`docs/experiments.md`), 18 (one signal-frame writer) built on `signal-writer`.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) measured, no (`docs/experiments.md`), 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) measured, no (`docs/experiments.md`), 18 (one signal-frame writer) built on `signal-writer`, 19 (ring only for what was logged) built on `ring-relevant`.
 
 ## Working this plan
 
@@ -276,7 +276,21 @@ order the walk met them.
     path is unchanged, three pairs: 125.1 → 120.5, 114.7 → 122.1, 123.2 → 122.1 µs, B/op
     160,422 → 159,405 on the last.
 
-Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17 and 18.
+19. **A frame the slug reads none of wakes every session** (built, branch `ring-relevant`).
+    The recorder rang the doorbell for every frame while anyone watched, logged or not, so each
+    session ran a pull step and sent nothing: `SessionStepBench.ownerStep` 14.0 µs / 6,052 B plus
+    `RenderBench.resumeIdle` (a resume over a log with nothing new) 9.2 µs / 3,989 B, about 23 µs
+    and 10 kB per session per such frame (`-f 3`). Most of a house's traffic is
+    such frames: about 1,070 of `HouseShape`'s 1,116 entities are on neither of the maintainer's
+    floor dashboards. The doorbell now carries the version the log is complete up to (`covered`,
+    what an opening claims and a pull advances to) and a ring count that moves only when a frame
+    logged anything or a renderer swapped; sessions wake on the count alone. Rings already
+    coalesce (`discrete`, and a pull waits on `outlet.drained`), so a ring during a pull never
+    queues a second one. The live paths are untouched (`resumeSignals` 49.4 µs, `resumeSignalsFanout`
+    179 µs, both within the earlier run's error); the test harness's "every session pulled" wait
+    now also accepts a session the log names nothing after.
+
+Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17, 18 and 19.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
    go: a manual dispose that every holder of versions must remember. The forward offer has a
    customer each frame (the recorder advances, then plans against `prev`, so its late "before"

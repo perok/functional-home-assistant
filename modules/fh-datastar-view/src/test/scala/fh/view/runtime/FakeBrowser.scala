@@ -115,7 +115,7 @@ final class FakeBrowser private (
           ts.server
             .liveSlug(ts.slug)
             .flatMap(live =>
-              live.doorbell.get.flatMap(ts.server.pull(live, s, _))
+              live.doorbell.get.flatMap(d => ts.server.pull(live, s, d.covered))
             ) *> s.takeBacklog.flatMap(fs => IO(fs.foreach(current(_))))
         })
     )
