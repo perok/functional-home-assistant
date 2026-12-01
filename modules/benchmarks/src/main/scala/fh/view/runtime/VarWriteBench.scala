@@ -154,14 +154,14 @@ class VarWriteBench {
     } yield patches).unsafeRunSync()
   }
 
-  /** What `Server.commitVars` sends for `patches`: encoded, then the committed
-    * choice.
-    */
+  /** What `Server.commitVars` sends for `patches`. */
   private def frames(key: VarKey, value: String)(
       patches: List[Addressed]
   ): List[SseFrame] =
-    Patches.encode(patches) :+ Datastar.patchSignals(
-      VarKey.signalsJson(renderer.vars.committed(Map(key -> value))).noSpaces
+    Server.commitFrames(
+      patches,
+      Option.when(patches.nonEmpty)(rot.toLong),
+      renderer.vars.committed(Map(key -> value))
     )
 
   private def consume(bh: Blackhole, frames: List[SseFrame]): Unit =

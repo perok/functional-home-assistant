@@ -6,9 +6,9 @@ class OpeningSuite extends munit.FunSuite {
   private val other = Renderer.Stamp("h", "s")
   // Reaches a cursor at 4 or later.
   private val log = FragmentLog("L", Some(serving)).seeded(4)
-  private val cursor = Server.Cursor("h", "s", "L", 7)
+  private val cursor = Server.Cursor("h", "s", "L", 7, 3)
   private val session =
-    SessionState.initial.copy(told = 6, painter = Painter.By(serving))
+    SessionState.initial.copy(told = Told(6, 3), painter = Painter.By(serving))
 
   private case class Row(
       serving: Option[Renderer.Stamp] = Some(serving),
@@ -67,14 +67,19 @@ class OpeningSuite extends munit.FunSuite {
       "a cursor before a gap nobody watched",
       Row(
         cursor = Some(cursor.copy(version = 2)),
-        session = session.copy(told = 2)
+        session = session.copy(told = Told(2, 3))
       ),
       Opening.Repaint(BeforeGap)
     ),
     (
-      "a cursor behind told",
-      Row(cursor = Some(cursor.copy(version = 5))),
+      "a cursor a batch behind told",
+      Row(cursor = Some(cursor.copy(batch = 2))),
       Opening.Repaint(BehindTold)
+    ),
+    (
+      "a version behind told alone resumes: a lost keepalive held nothing",
+      Row(cursor = Some(cursor.copy(version = 5))),
+      Opening.Resume(5)
     ),
     (
       "holds painted by another renderer",

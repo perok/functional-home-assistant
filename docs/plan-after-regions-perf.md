@@ -4,8 +4,8 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 `-f 3` and then profiled (async-profiler, alloc and cpu), found five regressions. Each one below
 names its cause, measured; the fixes keep behaviour byte-identical.
 
-**State:** 1–6 merged (#739, #741); Later on #742 (`perf-later`): 7, 10, 11, 8, 12 and 9 built;
-13 (the reconnect) answered, its fix to discuss; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) to try.
+**State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
+13 (the reconnect): A built on `reconnect-ack`, B next; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
 
 ## Working this plan
 
@@ -173,33 +173,42 @@ order the walk met them.
     extension) and the signals frame's leaves, each a `Json` made from a `SlotValue` to be
     printed once.
 
-13. **The reconnect** (the question answered; the fix undecided). A tab switch drops the stream
+13. **The reconnect** (A built; B next). A tab switch drops the stream
     and the page reconnects with its cursor, within the linger. `ReconnectSuite` drives it
     through `FakeBrowser`: with nothing lost, the opening resumes (nothing moved: its signals
     alone; a tick while down: only what it moved). It repaints when a frame was lost in
     flight: hidden, Datastar aborts the fetch, the server writes on until it sees the close,
-    and a tick in between moves `told` past the page's cursor, so the opening reads
+    and a tick in between moves `told`'s batch past the page's cursor, so the opening reads
     `BehindTold` and repaints the body (8's path). On a house ticking every second that is
     most tab switches, and the likely large update on a reconnect.
 
     The log covers the window; `holds` does not. It records what was SENT, so a resume from
     the cursor would skip what was lost, which is why `BehindTold` repaints.
 
-    And a bug: a choice's batch ends with no cursor, so `told` does not move for it. A choice
-    lost in flight resumes over a DOM that never got the panel: the tab bar says the new tab,
-    the panel is the old one, and `holds` says otherwise, so nothing corrects it
-    (`ReconnectSuite`, "a choice lost in flight is resent", an expected failure until fixed).
+    Knowing V says what MOVED since V (the log), not what the DOM holds, which `holds` (what
+    was sent) cannot rewind to. Hence B, keyed by A's numbers.
 
-    Directions, to discuss:
-    - **A.** Every batch a session sends ends with an ack: a per-session count of batches sent,
-      not the store version, which a choice does not move. `told` is the last one sent, so a
-      lost choice reads `BehindTold` instead of resuming wrong.
-    - **B.** Keep `holds` as it stood at each of the last few batches sent (persistent maps
-      share structure): a cursor behind `told` resumes from the `holds` of its own batch,
-      exact because a cursor rides last in its batch, instead of repainting.
+    - **A** (built, branch `reconnect-ack`). A choice's batch ended with no cursor, so a choice
+      lost in flight resumed over a DOM that never got the panel, and an echoed version could
+      not tell (a choice moves none). Now every batch that moves what `holds` claims (the
+      document, an opening or a pull that patched, a repaint, a choice that patched) takes a
+      number from one process-wide counter (`Told.nextBatch`; ADR 0011 has why not per
+      session), carried in its own trailing signal frame; `told` is the pair `(version,
+      batch)` and the opening reads `c.batch < told.batch` as `BehindTold`. The keepalive
+      moves the version alone, so a lost one no longer repaints. A lost choice repaints
+      (`ReconnectSuite`, "a choice lost in flight is resent").
+    - **B.** Each batch's `holds` and `position` are kept by its number, in the session's own
+      state (the owner's alone, so no lock): a cursor behind `told` resumes from its own batch's
+      `holds`, exact because the number rides last, instead of repainting. Kept for the linger
+      (`SessionWindows.linger`, so a suite can shorten it), since a wifi drop can leave the
+      server writing into the socket buffer for minutes; capped at 256 as the backstop for a
+      fast-ticking house, past which the oldest go and that cursor repaints. Pruned from the
+      front on every step; the maps share structure, so each costs what its batch changed.
+      Gate: the lost-in-flight case resumes; the opening's bytes; per-session memory under a
+      fast-ticking bench.
 
-    A alone fixes the bug and makes a lost choice a repaint; B takes the repaint off the tab
-    switch. Gate for B: the suite's lost-in-flight case resumes, and the opening's bytes.
+    Not covered by either: the HA-down banner frame is sent outside the session, so one lost in
+    flight is not resent on reconnect.
 
 14. **circe or jsoniter-scala** (to investigate). Every JSON the runtime reads or writes is
     circe: HA's WS frames and REST answers, the signals frame's leaves (12 prints them through
@@ -218,7 +227,40 @@ order the walk met them.
     `chartWindow`), B/op and time not worse, the output pinned by `FoldingSinkPropertySuite`. If
     it loses, an entry in `docs/experiments.md`.
 
-Order: 10, 11, 8, 12, 13 (answered; its fix to discuss), then 9, then 14 and 15.
+16. **The recorder conflates** (to measure). Per client, a spamming entity already collapses:
+    the log keeps each place's latest and a pull reads from its position, so a node spammed
+    between pulls is one patch. The recorder does not: it records every store frame (one per
+    HA arrival that changed something), per slug, even when the next frame overwrites it.
+    Conflating the frames waiting for it (the union of what changed, at the latest version)
+    would bound that. First check nothing reads a frame in between (transitions,
+    `recoverTransitions`), and measure the recorder's cost under a spamming entity before
+    building it.
+
+17. **Send pacing** (to try). A slow client already gets coalesced batches: the doorbell is
+    `discrete`, so it yields only the latest version, and a pull waits on `outlet.drained`. A
+    fast client on a busy house gets one batch per frame. A minimum gap per session after each
+    pull (`pull *> outlet.drained *> IO.sleep(gap)`) folds whatever lands in the gap into the
+    next pull, which also bounds B's snapshots. Configurable per session; where the value
+    comes from (a `site.pkl` setting, a stream parameter, a server default) is to decide. A
+    choice is not paced (it runs directly), but a tap's result arriving as a state change
+    waits up to the gap: 10 ms is invisible, 100 ms shows on a slider.
+
+18. **One signal-frame writer** (a cleanup, not a speed-up). A signals frame is written two
+    ways: a pull's through `Datastar.patchSignals(Map[SignalId, Json])`, straight into the
+    frame, and the rest as a printed string: the opening and repaint frames (circe objects,
+    `deepMerge`, `noSpaces`), the cursor after a swap, and `conn`, `_reload` and the HA-down
+    banner as hand-written JSON. 13's choice commit moved to the map form (6b5c1cfb; no
+    measurable time or B/op change). The map form reads a dot as nesting, so it is correct only
+    because no name has one, which `Validate` (variable names, authored ids, region names) and
+    `Dashboard.sanitize` (member ids) guarantee and no type carries: `SignalId.derived` takes
+    any string. The fix: every frame through the map writer, the string overload deleted, and
+    names that reach it built as `SignalId` where they are minted (`VarKey.committedSignal`,
+    the cursor and shell signals), so the rule lives with the id. Gate: goldens and the wire
+    assertions byte-identical, except key ORDER inside a signals object: the map writer sorts
+    paths, which Datastar does not read, so an assertion pinning circe's insertion order is
+    rewritten to the sorted order and nothing else.
+
+Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17 and 18.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
    go: a manual dispose that every holder of versions must remember. The forward offer has a
    customer each frame (the recorder advances, then plans against `prev`, so its late "before"

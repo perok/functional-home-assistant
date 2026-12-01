@@ -43,8 +43,8 @@ enum Tenure derives CanEqual {
   *   - `position`: how far this session has been served; its pull resumes from
   *     here.
   *   - `told`: the newest cursor put on its wire, the most it could echo back
-  *     ([[Server.openingPatches]]). A site that emits one without recording it
-  *     leaves this low, which loses the check rather than breaking anything.
+  *     ([[Told]]). A site that emits one without recording it leaves this low,
+  *     which loses the check rather than breaking anything.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what `holds` was painted under ([[Painter]]).
@@ -59,7 +59,7 @@ final case class SessionState(
     vars: Map[VarKey, String],
     holds: Map[Ix, Held],
     position: Long,
-    told: Long,
+    told: Told,
     initialValues: Map[VarKey, String] = Map.empty,
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted
@@ -88,9 +88,29 @@ enum Painter {
 }
 
 object SessionState {
-  // -1: 0 is a real version a client could hold.
   val initial: SessionState =
-    SessionState(Map.empty, Map.empty, 0L, -1L)
+    SessionState(Map.empty, Map.empty, 0L, Told.nothing)
+}
+
+/** The cursor last put on a session's wire. `batch` numbers each batch that
+  * moved what `holds` says the DOM has (the document, an opening or a pull that
+  * sent patches, a repaint, a choice that sent patches) and rides last in it,
+  * so an echo below it means claimed bytes were lost ([[Opening.of]]). The
+  * keepalive moves `version` alone: losing it loses nothing held.
+  */
+final case class Told(version: Long, batch: Long)
+
+object Told {
+  // -1: 0 is a real version a client could hold.
+  val nothing: Told = Told(-1L, -1L)
+
+  /** For the process, not per session: a session minted under the same `conn`
+    * after a reap would restart a per-session count, and an old cursor would
+    * read as ahead of a lost opening.
+    */
+  private val batches = new java.util.concurrent.atomic.AtomicLong
+
+  def nextBatch: IO[Long] = IO(batches.incrementAndGet())
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes
