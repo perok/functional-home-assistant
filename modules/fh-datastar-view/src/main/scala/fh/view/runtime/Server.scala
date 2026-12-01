@@ -989,7 +989,10 @@ class Server(
             )
           }
       ((installed.rendererOf, opening) match
-        case (Some(renderer), Opening.Resume(from)) =>
+        case (Some(renderer), Opening.Resume(from, holds)) =>
+          // The values are the session's NOW, over a kept batch's holds too: a
+          // choice lost after that batch is planned here, as a swept panel,
+          // and the opening's signals restate its commit.
           val env = renderer.vars.env(s.values)
           opened(renderer, covered)(
             Patches
@@ -997,7 +1000,7 @@ class Server(
                 renderer,
                 live.cache,
                 log,
-                s.holds,
+                holds,
                 renderer.shared(store),
                 decisionAnswers,
                 answer(_, env),
@@ -1006,7 +1009,7 @@ class Server(
               )
               .map(patches =>
                 patches.map(_.patch.toSse) ->
-                  patches.foldLeft(s.holds)(
+                  patches.foldLeft(holds)(
                     Patches.applied(renderer.index, _, _)
                   )
               )
@@ -1458,7 +1461,7 @@ class Server(
         // A session minted by its own stream is Held(1) from birth.
         case None =>
           Session
-            .create(slug, supervisor, logger)
+            .create(slug, supervisor, logger, keptFor = windows.linger)
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
@@ -1758,7 +1761,8 @@ class Server(
               initialValues = initialValues,
               checkedBy = Some(renderer.generation),
               painter = Painter.By(renderer.generation)
-            )
+            ),
+          windows.linger
         )
         .flatTap(_.haDown.set(Some(!live)))
       // REGISTERED BEFORE THE SNAPSHOT IS READ — see [[recordFrame]].
@@ -2866,7 +2870,7 @@ object Server {
   ) {
     def attributes: List[Attribute[?]] =
       val how = sent match
-        case Opening.Resume(_)       => List(Attribute("fh.opening", "resume"))
+        case Opening.Resume(_, _)    => List(Attribute("fh.opening", "resume"))
         case Opening.Repaint(reason) =>
           List(
             Attribute("fh.opening", "repaint"),

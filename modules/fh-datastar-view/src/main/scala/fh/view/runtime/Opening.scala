@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.model.Ix
+
 /** What a (re)connecting client is sent first (ADR 0011): a '''reload''' when
   * the head's unpatchable part moved ([[Renderer.headHash]]) or the slug
   * failed, a '''resume''' when the cursor provably names what this DOM holds,
@@ -8,7 +10,11 @@ package fh.view.runtime
   */
 private[runtime] enum Opening {
   case Reload
-  case Resume(from: Long)
+
+  /** Over `holds`: the session's, or a kept batch's when the cursor echoes one
+    * before `told`'s ([[Kept]]).
+    */
+  case Resume(from: Long, holds: Map[Ix, Held])
   case Repaint(reason: RepaintReason)
 }
 
@@ -30,7 +36,8 @@ private[runtime] enum RepaintReason {
   case BeforeGap
 
   /** `holds` records what was SENT, and a batch's number rides last in it, so
-    * an echo behind `told`'s means claimed bytes were lost ([[Told]]).
+    * an echo behind `told`'s means claimed bytes were lost ([[Told]]); this
+    * one's batch is no longer [[Kept]].
     */
   case BehindTold
 
@@ -60,12 +67,17 @@ private[runtime] object Opening {
             log.cannotResume(r, c.version) match
               case Some(why) => Repaint(why)
               case None      =>
+                val holds =
+                  if (c.batch < s.told.batch) s.kept.holdsOf(c.batch)
+                  else Some(s.holds)
                 if (c.version > storeVersion)
                   Repaint(RepaintReason.AheadOfStore)
-                else if (c.batch < s.told.batch)
-                  Repaint(RepaintReason.BehindTold)
-                else if (heldElsewhere) Repaint(RepaintReason.HeldElsewhere)
-                else Resume(resumeFrom(c, reconnect))
+                else
+                  holds match
+                    case None => Repaint(RepaintReason.BehindTold)
+                    case Some(_) if heldElsewhere =>
+                      Repaint(RepaintReason.HeldElsewhere)
+                    case Some(h) => Resume(resumeFrom(c, reconnect), h)
     }
 
   /** A reconnect's cursor (signals) may hold only part of version V — one

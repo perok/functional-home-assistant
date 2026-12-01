@@ -120,10 +120,10 @@ class AckedResumeSuite extends ServerHarness {
   }
 
   /** The server announced a version this client never acknowledges, so `holds`
-    * describe a DOM that does not exist; the repaint is the only correct
-    * answer.
+    * describe a DOM that does not exist; the document's batch is kept, so the
+    * resume is over what the document left, never over `holds`.
     */
-  test("a cursor behind what we announced repaints, holds notwithstanding") {
+  test("a cursor behind what we announced resumes over its own batch") {
     withTab { (tab, ts) =>
       for {
         opening <- tab.connect(tab.documentCursor)
@@ -139,7 +139,7 @@ class AckedResumeSuite extends ServerHarness {
           announced.version > tab.documentCursor.version,
           clue = (announced, served)
         )
-        assert(repainted(back), clue = back)
+        assert(!repainted(back), clue = back)
         assert(back.flatMap(_.elements).exists(_.contains(">hot<")), back)
       }
     }

@@ -303,7 +303,7 @@ wall clock; the others fall out of what is still recorded.
 
 | Away for | What is still true | The answer it gets |
 |---|---|---|
-| **< `LingerWindow` (2 min)** | its session survives (`holds`, `told`, `position`) | targeted resume — only what moved; or a repaint if its cursor is behind `told` |
+| **< `LingerWindow` (2 min)** | its session survives (`holds`, `told`, `position`, the `kept` holds of its recent batches) | targeted resume — only what moved, over the holds of the batch its cursor echoes; or a repaint if that batch is no longer kept |
 | **beyond that, while another viewer holds the slug** | session reaped; a fresh one is minted with empty `holds`, and the changelog still `reaches` its cursor | resume off the changelog, nothing suppressed — a fatter first patch |
 | **beyond that, with no viewer left** | the slug recorded nothing while unwatched (`skipped` moves `completeFrom`) | body repaint |
 
@@ -403,7 +403,8 @@ page is about to re-render itself); **cursor comparable** ⇒ resume; **anything
 body repaint, naming its `RepaintReason`. The repaint is the default and every doubt
 falls back to it — no cursor (an unparseable one reads as none), one from another log or
 a log the serving renderer does not number, one from the future, one from before a
-stretch the log can no longer speak for, one behind `told` (below), or `holds` painted
+stretch the log can no longer speak for, one behind `told` whose batch is no longer kept
+(below), or `holds` painted
 under another renderer. A repaint is always correct and merely expensive; a wrong resume
 is silently stale forever.
 
@@ -422,7 +423,33 @@ it. What is acked is a **batch number**, not the version: every batch that moves
 that sent patches — takes the next number and carries it in its own trailing signal frame.
 A choice moves no version, so a version alone could not tell a choice applied from one
 lost. `Session.told` is the pair last put on the wire, `(version, batch)`; an echoed
-`batch` behind `told`'s ⇒ bytes we claimed were lost ⇒ `holds` is unproven ⇒ repaint.
+`batch` behind `told`'s ⇒ bytes we claimed were lost ⇒ `holds` is unproven.
+
+**What it is then answered over is the `holds` that batch left**, not a repaint. A batch's
+number rides last in it, so a client echoing batch `b` applied everything up to `b` and
+nothing after, and the session keeps `holds` as it stood after each recent batch, by its
+number (`SessionState.kept`, a `Kept`). The resume reads the log from the cursor's version
+and sweeps the screen against `b`'s holds, so what the lost batches sent is sent again,
+under the session's CURRENT values: a choice lost with them is planned as a swept panel
+and the opening's signals restate its commit. An entry is taken when the NEXT number
+replaces it, which is also why the document's is complete (its `holds` land in the stream's
+finalizer, under the number it took first). The maps share structure, so an entry costs what
+its batch changed (256 one-flip batches of a small dashboard: ~100 kB; `Kept.Cap` bounds the count,
+not what each batch changed). A cursor whose batch is no longer kept repaints, as before.
+
+**A backlog voids what is kept.** Frames a session made with no stream attached (a Back
+while down) reach the page AHEAD of the opening, on top of whatever the dead stream lost,
+so no kept batch describes that DOM, nor one the backlog carried: an attach with frames
+ahead keeps nothing up to `told`'s batch (`Kept.voidedThrough`), and that opening repaints
+as before B. OracleSuite's taps found it (Press, Drop, Back).
+
+An entry is kept for the linger counted from when it was REPLACED (it is at risk only from
+then), at most 256, both pruned from the front on every step; no timer, the step reads
+`IO.monotonic`. A session whose stream ended lingers no longer than that window either, so
+the window only prunes a session that stayed attached, and a reconnect after the linger finds
+no session at all. Entries are dropped when the painter moves (a swap, a repaint under
+another renderer, a reload): an `Ix` is one renderer's. `position` is not kept: the resume
+reads the log from the cursor's version, so nothing would read it.
 
 The numbers come from **one counter for the process**, not one per session. A session
 minted under the same `conn` after a reap would restart a per-session count, so an old
