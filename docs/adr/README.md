@@ -52,3 +52,4 @@ to move it; 0003 and 0007 own two of the three node kinds it draws.
 - [0033 — A node variable: declared by a node, read by name, chosen per viewer](0033-node-variables.md)
 - [0034 — Inputs and conditions: named inputs, and the slots that read them](0034-expression-values.md)
 - [0035 — The value language: one evaluator, typed reads, one absent value](0035-the-value-language.md)
+- [0036 — Memory is a size, not a sweep: cap the heap, trim the native pages, no forced collection](0036-memory-is-a-size-not-a-sweep.md)

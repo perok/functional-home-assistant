@@ -52,10 +52,18 @@ stacks. That overhead is a fixed cost of running Scala on a JVM, not a leak.
 
 Both ends of the heap are set to numbers rather than to fractions of the
 machine: it starts at 64 MB and grows only as the workload needs, up to
-`max_heap` (512 MB by default). So the figure follows the dashboards you run
-rather than the size of the box you run them on, and the garbage collector
-hands memory back once a burst is over. If the add-on restarts with an
-OutOfMemoryError in the log, `max_heap` is the thing to raise.
+`max_heap` (512 MB by default). Building the dashboards — at start, and again
+after every edit — is the burst, and the heap keeps the size it grew to: the
+collector does not hand it back on its own, so `max_heap` decides the resting
+figure and not only the ceiling.
+
+That makes it a memory choice as well as a safety limit. On a house of the
+size the bundled starter renders, 512 MB settled at 916 MB of RSS, 320 MB at
+622 MB, and 256 MB ran out of heap on the second edit
+(`docs/adr/0036-memory-is-a-size-not-a-sweep.md`). Lower it until the add-on no longer has room
+to build; raise it if the log shows an OutOfMemoryError. The add-on also hands
+unused native memory back to the operating system every 30 seconds, which is
+worth ~80 MB of the figure and is not affected by `max_heap`.
 
 ### Seeing where it actually goes
 
@@ -66,10 +74,20 @@ never dashboard content or who is signed in.
 ```jsonc
 {
   "container": {
-    "current": 412844032,   // what the supervisor's percentage is computed from
-    "max": "max",           // add-ons get no memory limit; see below
-    "anon": 331739136,      // memory the add-on actually allocated
-    "file": 81104896        // page cache it is charged for but did not allocate
+    "current": 412844032,     // what the supervisor's percentage is computed from
+    "max": "max",             // add-ons get no memory limit; see below
+    "peak": 512376832,        // the highest `current` since boot
+    "anon": 331739136,        // memory the add-on actually allocated
+    "file": 81104896,         // page cache it is charged for but did not allocate
+    "unaccounted": 0,         // current - anon - file: kernel, sock, shmem, ...
+    "stat": {                 // the whole memory.stat, for the breakdown
+      "anon": 331739136, "file": 81104896, "kernel": 40116224, "sock": 4096
+    },
+    "events": { "low": 0, "high": 0, "max": 12, "oom": 0, "oom_kill": 1 }
+  },
+  "process": {                // this JVM alone, not the container it sits in
+    "VmRSS": 401162240, "RssAnon": 331739136, "RssFile": 69423104,
+    "RssShmem": 0, "VmSwap": 0
   },
   "jvm": {
     "heap":    { "used": 48234496, "committed": 67108864, "max": 536870912 },
@@ -83,12 +101,21 @@ never dashboard content or who is signed in.
 }
 ```
 
-Two fields answer most questions on their own. **`container.file`** is page
+Four fields answer most questions on their own. **`container.file`** is page
 cache — the add-on is charged for it in the figure the UI shows, but it is not
-the JVM's doing, so subtract it before concluding anything. And
-**`container.max`** is the literal `"max"`: the supervisor puts no memory limit
-on an add-on, which is exactly why the heap is given a number here instead of
-a percentage of "available" memory.
+the JVM's doing, so subtract it before concluding anything. **`container.max`**
+is the literal `"max"`: the supervisor puts no memory limit on an add-on, which
+is exactly why the heap is given a number here instead of a percentage of
+"available" memory. **`container.unaccounted`** is what is neither the JVM's
+memory nor page cache — kernel structures, sockets, shmem — and `stat` is its
+itemised breakdown. And **`process`** is the server's own RSS, split the same
+way the kernel splits it, so `container.anon` can be checked against what the
+process actually maps: the gap between them is other processes and page cache.
+
+`container.peak` and `container.events` answer "did it ever come close?" without
+waiting for it to happen again: `events.max` counts the times `current` reached
+the limit and `events.oom_kill` the times the kernel killed something in the
+container.
 
 For the native breakdown that the pools do not cover — GC structures, thread
 stacks — set `memory_tracking: true`, restart, and read the `nmt` field.

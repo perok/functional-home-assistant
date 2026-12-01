@@ -22,12 +22,14 @@ object Diagnostics {
   val CgroupRoot: os.Path = os.root / "sys" / "fs" / "cgroup"
 
   def report(cgroupRoot: os.Path = CgroupRoot): IO[Json] =
-    (cgroup(cgroupRoot), jvm, nmt).mapN { (container, vm, tracking) =>
-      Json.obj(
-        "container" -> container.getOrElse(Json.Null),
-        "jvm" -> vm,
-        "nmt" -> tracking.fold(Json.Null)(Json.fromString)
-      )
+    (cgroup(cgroupRoot), process, jvm, nmt).mapN {
+      (container, proc, vm, tracking) =>
+        Json.obj(
+          "container" -> container.getOrElse(Json.Null),
+          "process" -> proc.getOrElse(Json.Null),
+          "jvm" -> vm,
+          "nmt" -> tracking.fold(Json.Null)(Json.fromString)
+        )
     }
 
   /** The pools already break out metaspace and the code heaps, so all but
@@ -145,6 +147,12 @@ object Diagnostics {
     else sections.mkString("\n")
   }.handleError(e => s"fiber dump unavailable: ${e.getMessage}")
 
+  private def process: IO[Option[Json]] =
+    IO.blocking {
+      val status = os.root / "proc" / "self" / "status"
+      Option.when(os.exists(status))(parseStatus(os.read(status)))
+    }.handleError(_ => None)
+
   /** `None` off Linux, so a laptop reports the JVM half only. */
   private def cgroup(root: os.Path): IO[Option[Json]] =
     IO.blocking {
@@ -152,7 +160,13 @@ object Diagnostics {
         Option.when(os.exists(root / name))(os.read(root / name).trim)
 
       (read("memory.current"), read("memory.stat")).mapN { (current, stat) =>
-        parseCgroup(current, read("memory.max"), stat)
+        parseCgroup(
+          current,
+          read("memory.max"),
+          stat,
+          read("memory.peak"),
+          read("memory.events")
+        )
       }
     }.handleError(_ => None)
 
@@ -163,7 +177,9 @@ object Diagnostics {
   private[telemetry] def parseCgroup(
       current: String,
       max: Option[String],
-      stat: String
+      stat: String,
+      peak: Option[String] = None,
+      events: Option[String] = None
   ): Json = {
     val fields = stat.linesIterator
       .map(_.split(' '))
@@ -173,15 +189,62 @@ object Diagnostics {
     def bytes(key: String): Json =
       fields.get(key).flatMap(_.toLongOption).fold(Json.Null)(Json.fromLong)
 
+    val anon = fields.get("anon").flatMap(_.toLongOption)
+    val file = fields.get("file").flatMap(_.toLongOption)
+
     Json.obj(
       // What the supervisor's UI percentage is computed from.
       "current" -> current.toLongOption.fold(Json.Null)(Json.fromLong),
       "max" -> max.fold(Json.Null)(Json.fromString),
+      // Highest `current` since boot (kernel ≥ 5.19): a snapshot cannot say
+      // whether the add-on ever came near its limit.
+      "peak" -> peak.flatMap(_.toLongOption).fold(Json.Null)(Json.fromLong),
       "anon" -> bytes("anon"),
       // Page cache: charged to the add-on, not allocated by it.
-      "file" -> bytes("file")
+      "file" -> bytes("file"),
+      // Everything that is neither: kernel, sock, shmem and whatever a future
+      // kernel adds. On the Pi this was 300 MB (0.1.61), and the two keys
+      // alone could not place it; `stat` is the breakdown.
+      "unaccounted" -> ((current.toLongOption, anon, file) match {
+        case (Some(cur), Some(a), Some(f)) => Json.fromLong(cur - a - f)
+        case _                             => Json.Null
+      }),
+      // On the Pi `current` was 300 MB above anon + file (0.1.61), which the
+      // two keys alone cannot place: kernel, sock, shmem, swap all live here.
+      "stat" -> Json.fromFields(
+        fields.keys.toList.sorted
+          .map(k => k -> bytes(k))
+          .filterNot(_._2.isNull)
+      ),
+      // `max` and `oom_kill` here say whether the limit was ever hit, which no
+      // snapshot shows.
+      "events" -> Json.fromFields(
+        events.toList
+          .flatMap(_.linesIterator)
+          .map(_.split(' '))
+          .collect { case Array(key, value) => key -> value.toLongOption }
+          .collect { case (key, Some(value)) => key -> Json.fromLong(value) }
+      )
     )
   }
+
+  /** The JVM process alone, beside the cgroup that also charges page cache and
+    * anything else in the container.
+    */
+  private[telemetry] def parseStatus(status: String): Json =
+    Json.fromFields(
+      status.linesIterator
+        .map(_.split(":\\s+", 2))
+        .collect {
+          case Array(key, value)
+              if Set("VmRSS", "RssAnon", "RssFile", "RssShmem", "VmSwap")(
+                key
+              ) =>
+            key -> value.stripSuffix(" kB").trim.toLongOption
+        }
+        .collect { case (k, Some(kb)) => k -> Json.fromLong(kb * 1024) }
+        .toList
+    )
 
   extension [A](list: java.util.List[A])
     private def asScalaList: List[A] = {
