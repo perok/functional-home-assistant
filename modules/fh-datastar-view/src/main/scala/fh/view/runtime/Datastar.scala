@@ -138,17 +138,13 @@ object Datastar {
     w.end(PatchElementsEvent)
   }
 
-  def patchSignals(signalsJson: String): SseFrame =
-    signals(0)(_.piece(signalsJson.getBytes(UTF_8)))
-
-  /** [[signalsJson]]'s object, written into the frame. */
-  def patchSignals(values: Map[SignalId, Json]): SseFrame =
-    signals(values.size * 48)(nestInto(_, values))
-
-  private def signals(sizeHint: Int)(json: FrameWriter => Unit): SseFrame = {
-    val w = new FrameWriter(sizeHint + 64)
+  /** The one way a signals frame is written: [[signalsJson]]'s object, straight
+    * into the frame.
+    */
+  def patchSignals(values: Map[SignalId, Json]): SseFrame = {
+    val w = new FrameWriter(values.size * 48 + 64)
     w.write("data: signals ")
-    json(w)
+    nestInto(w, values)
     w.write('\n')
     w.end("datastar-patch-signals")
   }

@@ -65,8 +65,16 @@ opaque type SignalId <: String = String
 
 object SignalId {
 
-  /** The one derivation is [[fh.view.runtime.Renderer.signalName]]; any other
+  /** The one constructor, called where a name is minted
+    * ([[fh.view.runtime.Renderer.signalName]] for a node's, `VarKey` for a
+    * variable's, `Server` for the cursor and the shell's); any other derivation
     * is a binding nothing will patch.
+    *
+    * '''A dot nests''': the frame writer reads `a.b` as `{"a":{"b":..}}`, so a
+    * minted name may hold a dot only as a separator it means. No segment of one
+    * has a dot in it, because what feeds a segment is a plain token
+    * (`Validate`: variable names, authored ids, region names;
+    * `Dashboard.sanitize`: member ids), which is why no name needs escaping.
     */
   private[view] def derived(s: String): SignalId = s
 

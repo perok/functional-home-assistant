@@ -5,7 +5,7 @@ A full bench comparison of `after-regions` (9baea638) against main (574f062c), c
 names its cause, measured; the fixes keep behaviour byte-identical.
 
 **State:** 1–6 merged (#739, #741); Later 7, 10, 11, 8, 12 and 9 merged (#742);
-13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) to investigate, 15 (`collapse` without the regex) and 17 (send pacing) to try, 16 (the recorder conflates) to measure, 18 (one signal-frame writer) to clean up.
+13 (the reconnect): A built on `reconnect-ack`, B built on `reconnect-holds`; 14 (circe or jsoniter-scala) measured, no (`docs/experiments.md`), 15 (`collapse` without the regex) tried, no (`docs/experiments.md`); 17 (send pacing) to try, 16 (the recorder conflates) measured, no (`docs/experiments.md`), 18 (one signal-frame writer) built on `signal-writer`.
 
 ## Working this plan
 
@@ -221,31 +221,34 @@ order the walk met them.
     Not covered by either: the HA-down banner frame is sent outside the session, so one lost in
     flight is not resent on reconnect.
 
-14. **circe or jsoniter-scala** (to investigate). Every JSON the runtime reads or writes is
-    circe: HA's WS frames and REST answers, the signals frame's leaves (12 prints them through
-    circe's printer), the dump. [jsoniter-scala](https://github.com/plokhotnyuk/jsoniter-scala)
-    codecs write and read bytes directly, with no `Json` tree between. The question: what a
-    switch would buy on the paths that pay per frame (the WS decode of `state_changed`, the
-    signals frame), measured by a bench of each against circe, and what it would cost
-    (derivation, two libraries side by side, `Json` used as a value type in the model).
+14. **circe or jsoniter-scala** (measured: no). Every JSON the runtime reads or writes is
+    circe, and `Json` is a value type in the model (`EntityState.attributes`, `Patch.Signals`,
+    the CEL bindings, the dump and chart builders: 441 lines in `fh-datastar-view`). A spike
+    (branch `jsoniter-spike`, jsoniter-scala 2.43.0, `benchmarks` only, `JsonBench`) decoded
+    to the same types with attribute leaves kept as circe `Json`: a `subscribe_entities` delta
+    2.75 → 0.73 µs, 9.3 → 2.3 kB; a `state_changed` 6.6 → 3.2 µs, 18.7 → 9.2 kB. A ten-entry
+    signals frame, 2.00 µs and 4.8 kB through `Datastar.patchSignals`, is 1.77 µs and 5.3 kB
+    through a jsoniter writer over the same dotted paths (a fixed-shape codec's 0.23 µs is
+    not what the nodes produce). About 2 µs a frame, 0.01% of a core at 50 frames/s, for two
+    JSON stacks side by side. Not built; `docs/experiments.md`, "jsoniter-scala against circe
+    on the per-frame paths".
 
-15. **`collapse` without the regex** (to try). Every per-node fragment goes through
-    `Datastar.collapse`, a regex over the whole string, then `getBytes`. 12 found a per-character
-    fold loses to both (`docs/experiments.md`, "A per-node fragment folded and encoded as it is
-    written"); untried is a scan that stays in intrinsics: `indexOf('\n')` from newline to
-    newline, trim the whitespace each side, and append the spans between in bulk
-    (`StringBuilder.append(s, start, end)`). Gate: 12's (`wire`, `wireCommon`, `tabFlip`,
-    `chartWindow`), B/op and time not worse, the output pinned by `FoldingSinkPropertySuite`. If
-    it loses, an entry in `docs/experiments.md`.
+15. **`collapse` without the regex** (tried: no). The `indexOf('\n')` scan with bulk
+    `append(s, start, end)` matched the regex's output exactly but missed 12's gate: time a
+    tie, `wire` +2-3% B/op beyond error on two runs. Not built; `docs/experiments.md`,
+    "`collapse` as a newline scan instead of a regex", has the numbers and what would reopen
+    it.
 
-16. **The recorder conflates** (to measure). Per client, a spamming entity already collapses:
-    the log keeps each place's latest and a pull reads from its position, so a node spammed
-    between pulls is one patch. The recorder does not: it records every store frame (one per
-    HA arrival that changed something), per slug, even when the next frame overwrites it.
-    Conflating the frames waiting for it (the union of what changed, at the latest version)
-    would bound that. First check nothing reads a frame in between (transitions,
-    `recoverTransitions`), and measure the recorder's cost under a spamming entity before
-    building it.
+16. **The recorder conflates** (measured: don't). Per client, a spamming entity already
+    collapses: the log keeps each place's latest and a pull reads from its position. The
+    recorder records every store frame, and conflating the ones waiting would be correct:
+    nothing reads a frame between two pulls (`StateStore.frames` is read only by
+    `Server.publisherFor`; `recoverTransitions` folds renderer states, not frames; the log's
+    readers need only places at or after the cursor). But `recordFrame`'s pure steps with one
+    entity's attribute changing every frame cost 11.1 µs and 4.8 kB on one watched session,
+    14.7 µs and 9.9 kB on ten sessions over two distinct values (the cost follows distinct
+    viewer values, not sessions): at 50 frames/s under 0.1% of a core and 0.5 MB/s. Not
+    built; `docs/experiments.md`, "Conflating the frames the recorder has waiting".
 
 17. **Send pacing** (to try). A slow client already gets coalesced batches: the doorbell is
     `discrete`, so it yields only the latest version, and a pull waits on `outlet.drained`. A
@@ -256,20 +259,22 @@ order the walk met them.
     choice is not paced (it runs directly), but a tap's result arriving as a state change
     waits up to the gap: 10 ms is invisible, 100 ms shows on a slider.
 
-18. **One signal-frame writer** (a cleanup, not a speed-up). A signals frame is written two
-    ways: a pull's through `Datastar.patchSignals(Map[SignalId, Json])`, straight into the
-    frame, and the rest as a printed string: the opening and repaint frames (circe objects,
-    `deepMerge`, `noSpaces`), the cursor after a swap, and `conn`, `_reload` and the HA-down
-    banner as hand-written JSON. 13's choice commit moved to the map form (6b5c1cfb; no
-    measurable time or B/op change). The map form reads a dot as nesting, so it is correct only
-    because no name has one, which `Validate` (variable names, authored ids, region names) and
-    `Dashboard.sanitize` (member ids) guarantee and no type carries: `SignalId.derived` takes
-    any string. The fix: every frame through the map writer, the string overload deleted, and
-    names that reach it built as `SignalId` where they are minted (`VarKey.committedSignal`,
-    the cursor and shell signals), so the rule lives with the id. Gate: goldens and the wire
-    assertions byte-identical, except key ORDER inside a signals object: the map writer sorts
-    paths, which Datastar does not read, so an assertion pinning circe's insertion order is
-    rewritten to the sorted order and nothing else.
+18. **One signal-frame writer** (a cleanup, not a speed-up; built, branch `signal-writer`,
+    5d267115). A signals frame was written two ways: a pull's through
+    `Datastar.patchSignals(Map[SignalId, Json])`, and the rest as a printed string (the
+    opening and repaint frames through circe's `deepMerge`/`noSpaces`, the cursor after a
+    swap, `conn`, `_reload` and the HA-down banner as hand-written JSON). Now every frame goes
+    through the map writer and the string overload is deleted; names are `SignalId` where
+    they are minted (`VarKey.committedSignal`/`pendingSignal`/`initialValueSignal`, the
+    cursor and shell constants), and `SignalId.derived`'s doc says why a dot nests and no
+    segment holds one (`Validate`'s plain tokens, `Dashboard.sanitize`).
+
+    Gate met: goldens and snapshots unmoved, no wire assertion changed (the opening's key
+    order did, each `__pending` now beside its committed signal, and nothing pinned it).
+    Benches `-f 3` against 8d361810, all within error: `tabFlip` 144,324 → 142,951 B/op,
+    `selectChange` 143,160 → 144,119, `chartWindow` 111,498 → 111,340; `resumeFlipOne`, whose
+    path is unchanged, three pairs: 125.1 → 120.5, 114.7 → 122.1, 123.2 → 122.1 µs, B/op
+    160,422 → 159,405 on the last.
 
 Order: 10, 11, 8, 12, 13 (A built; then B), then 9, then 14, 15, 16, 17 and 18.
 9. **No version refers to another** (replaces 5's release). 5 releases a version `Decided` lets
