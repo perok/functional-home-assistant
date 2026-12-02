@@ -429,11 +429,12 @@ decision that reads one is a pick (a **viewer pick**) or a candidate set whose g
 fetches' answers (at its node variables).
 
 **Dirty** — a decision a change touches, found in the index from the changed entity. A dirty
-decision is not carried to the next version; it is made again only when a reader reaches it shown.
-Work happens only where a dirty mark meets something shown.
+decision is not carried to the next version; it is made again only when a reader reaches it shown,
+"shown" asked by that reader for its own screen when it reads. Work happens only where a dirty mark
+meets something shown.
 
 **Plain tick** — a change that moves only what a node shows (a light from 40% to 50%): it dirties
-no decision, or one that comes out the same, and is recorded as `touched`.
+no decision, or one that comes out the same.
 
 **Fragment** — one node's own HTML, as opposed to the composed HTML a parent embeds. What gets sent.
 
@@ -443,22 +444,25 @@ before it.
 **Morph** — Datastar replacing an element's content in place, keeping focus, scroll and any DOM
 state rather than swapping the node out.
 
-**Recorder / publisher** — the one fiber per dashboard that watches entity state and writes down
-what moved. It renders nothing and sends nothing.
+**Source** — what can change a page: an HA entity, a session's choice of a node variable (and, in
+the value model, a fetch). A **source key** (`SourceKey`) names one; the **source index**
+(`SourceIndex`, one per renderer) maps it to everything derived from it. A **derivation** is
+anything computed from sources: a slot's value, a decision, a render, a host's keys.
 
-Home Assistant has a component of its own called the recorder — the database behind charts — and
-the two have nothing to do with each other. Unqualified, "the recorder" is ours; HA's is always
-**HA's recorder**.
+**Source log** — the store's `source key -> the version it last changed at`, latest wins, written
+in the same update as the values (`StoreState.log`). Blind to dashboards and screens, and it holds
+no values: it says what changed, and a session works out what that owes its own screen when it
+reads. A choice never enters it; it is the session's own key.
+
+**Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it
+carries the decision cache to the new version and rings the doorbell when the frame changed a key
+the dashboard reads. It renders, plans and sends nothing.
+
+Home Assistant has a component called the recorder — the database behind charts. Here "recorder"
+means only **HA's recorder**.
 
 **Session** — one browser tab's server-side record: what it holds, how far it has read, the values
 it has chosen.
-
-**The log / changelog** — per dashboard, `id -> the version it last moved at`: a node whose bytes
-moved, a host whose decided keys moved, and the root of each key that arrived. It says where to
-look and holds **no HTML** — what a client actually has is that session's business, not a shared
-one.
-
-**Touched** — an id the recorder marked as moved at this version.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
 case, so a clause switch is another key. A host's **decided keys** are what it must show now; its
@@ -467,8 +471,7 @@ case, so a clause switch is another key. A host's **decided keys** are what it m
 **Planner** — `Patches.planHost`: turns a host's held list into its decided keys, as a fill (no
 list held, or nothing kept) or as leaves then places back to front, the moves being everything
 outside a longest increasing run of held positions. A key held and decided is sent **again**,
-whole, when its root was logged while the viewer was away and it has no rendering of its own
-(A → B → A).
+whole, when a reconnect forgot its root and it has no rendering of its own.
 
 **Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
 the node's bytes were rendered from, and its signal values (`Held`). The answer to "does this
@@ -484,7 +487,8 @@ key (`Renderer.byteSlotValues`, ADR 0012).
 can record them (`Addressed.establishes`). What it displaced needs no report: applying a fill or a
 leave drops every record below what it replaced (`Patches.applied`).
 
-**Position** — how far a session has read the log. The server's alone: no client names a version.
+**Position** — how far a session has read the source log: the store version of the last snapshot
+it read. The server's alone: no client names a version.
 
 **Send (send number)** — the number every batch that changes a session's holds takes (the
 document, an opening, a pull or a choice that sent patches, a repaint) and carries last, one counter
@@ -492,14 +496,14 @@ for the process (`Send`). The **cursor** is the send a client echoes on reconnec
 applied, beside the head and style hashes. Holds stamped after it are **forgotten** (`Held.upTo`) and
 sent again.
 
-**Doorbell** — the single wake-up signal per dashboard. It carries the version the changelog is
-complete up to (**covered**), which moves with every frame the recorder has been through, and a ring
-count, which moves only when a frame logged anything or a renderer swapped. Every connected session
-wakes on a ring and pulls for itself, so a frame the dashboard reads none of wakes nobody. Coalescing is
-free — two rings before anyone wakes are one wake.
+**Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame
+changed a key the dashboard reads or a renderer swapped. Every connected session wakes on a ring
+and pulls for itself, so a frame the dashboard reads none of wakes nobody. Coalescing is free —
+two rings before anyone wakes are one wake.
 
-**Pull** — a session computing its own updates from its own position. A live tick and a reconnect
-are the same call; a reconnect also owes what its cursor forgot.
+**Pull** — a session computing its own updates: the keys the source log names after its position,
+through the source index, to what is on its own screen. A live tick and a reconnect are the same
+call; a reconnect also owes what its cursor forgot.
 
 **Resume** — the reconnect path: given a cursor, work out what this client missed.
 

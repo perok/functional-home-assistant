@@ -17,7 +17,6 @@ import fh.view.model.{
   LayoutNode,
   NodeId,
   Reads,
-  SetId,
   SignalBind,
   SignalId,
   Lit,
@@ -216,8 +215,7 @@ class SignalSlotSuite extends ServerHarness {
       was: Map[String, EntityState],
       now: Map[String, EntityState]
   ): List[Addressed] = {
-    val log = FragmentLog().touched(r.ixOf(leaf), 1L)
-    resumeNow(r, log, documentHolds(r, was), now, 1L)
+    resumeNow(r, List("sensor.a"), documentHolds(r, was), now)
   }
 
   test("a signal-only change sends a frame and NO element patch") {
@@ -614,10 +612,9 @@ class SignalSlotSuite extends ServerHarness {
     )
     val out = resumeNow(
       r,
-      FragmentLog().touched(r.ixOf(leaf), 1L),
+      List("light.a"),
       holds,
-      lit(41),
-      1L
+      lit(41)
     )
     assertEquals(
       out.map(_.patch),
@@ -627,15 +624,13 @@ class SignalSlotSuite extends ServerHarness {
 
   test("a brightness tick moves four values and sends no element patch") {
     val r = Renderer.create(sliderish)
-    val log = FragmentLog().touched(r.ixOf(leaf), 1L)
     val out = resumeNow(
       r,
-      log,
+      List("light.a"),
       r.renderPageTraced(lit(40)).painted.map { case (ix, p) =>
         ix -> p.held
       },
-      lit(41),
-      1L
+      lit(41)
     )
     assertEquals(
       out.map(_.patch),
@@ -733,15 +728,13 @@ class SignalSlotSuite extends ServerHarness {
 
   test("locking moves the service signal and sends NO element patch") {
     val r = Renderer.create(lockish)
-    val log = FragmentLog().touched(r.ixOf(leaf), 1L)
     val out = resumeNow(
       r,
-      log,
+      List("lock.front"),
       r.renderPageTraced(lock("locked")).painted.map { case (ix, p) =>
         ix -> p.held
       },
-      lock("unlocked"),
-      1L
+      lock("unlocked")
     )
     assertEquals(
       out.map(_.patch),
@@ -788,10 +781,8 @@ class SignalSlotSuite extends ServerHarness {
     // Node-scoped names made these two signals, equal forever, riding every
     // frame twice.
     val r = Renderer.create(twiceOver)
-    val log = FragmentLog()
-      .touched(r.ixOf("c_0"), 1L)
-      .touched(r.ixOf("c_1"), 1L)
-    val out = resumeNow(r, log, documentHolds(r, at("21.4")), at("21.5"), 1L)
+    val out =
+      resumeNow(r, List("sensor.a"), documentHolds(r, at("21.4")), at("21.5"))
     assertEquals(
       out.map(_.patch),
       List(frame(sig("sensor.a") -> "21.5")),
@@ -856,9 +847,6 @@ class SignalSlotSuite extends ServerHarness {
         )
       )
     )
-    val log = List("c_0", "c_1", "c_2").foldLeft(FragmentLog())((l, id) =>
-      l.touched(r.ixOf(id), 1L)
-    )
     // All three readings move; a fixture where only one moved would prove
     // nothing about sharing.
     def lightAt(bright: Int, state: String, rgb: String) =
@@ -872,10 +860,9 @@ class SignalSlotSuite extends ServerHarness {
       )
     val out = resumeNow(
       r,
-      log,
+      List("light.a"),
       documentHolds(r, lightAt(40, "on", "warm")),
-      lightAt(41, "dim", "cool"),
-      1L
+      lightAt(41, "dim", "cool")
     )
     val entries = out.map(_.patch).collect { case s: Patch.Signals => s.values }
     assertEquals(entries.map(_.size), List(3), clue = entries)
@@ -931,14 +918,11 @@ class SignalSlotSuite extends ServerHarness {
     // `signalFrame` collects across all candidates, so two entities moving in
     // one HA frame are one frame.
     val r = Renderer.create(twoNodes)
-    val log = FragmentLog()
-      .touched(r.ixOf("c_0"), 1L)
-      .touched(r.ixOf("c_1"), 1L)
     val held = r.renderPageTraced(both("1", "2")).painted.map { case (ix, p) =>
       ix -> p.held
     }
     val out =
-      resumeNow(r, log, held, both("9", "8"), 1L)
+      resumeNow(r, List("sensor.a", "sensor.b"), held, both("9", "8"))
     assertEquals(
       out.map(_.patch),
       List(
@@ -953,18 +937,14 @@ class SignalSlotSuite extends ServerHarness {
 
   test("coalesced versions collapse to one frame carrying the LATEST value") {
     // Versions landing mid-render collapse into one pull. Safe because the pull
-    // selects from `position + 1`, not the version it woke for, and the log
-    // holds versions, never values, so a frame renders the current snapshot.
+    // reads the keys since `position`, and a key holds no value, so a frame
+    // renders the current snapshot.
     val r = renderer
-    val log = FragmentLog()
-      .touched(r.ixOf(leaf), 1L)
-      .touched(r.ixOf(leaf), 2L)
     val out = resumeNow(
       r,
-      log,
+      List("sensor.a", "sensor.a"),
       documentHolds(r, at("21.4")),
-      at("21.6"), // where it ended up, two moves later
-      1L
+      at("21.6") // where it ended up, two moves later
     )
     assertEquals(
       out.map(_.patch),
@@ -1074,36 +1054,8 @@ class SignalSlotSuite extends ServerHarness {
     val on =
       Map("light.a" -> st("light.a", "on"), "light.b" -> st("light.b", "on"))
     val gone = on.updated("light.a", st("light.a", "off"))
-    val prev = Shared.of(on)
-    val next = Shared.of(gone, 1L)
-    val sets = List(SetId.of(NodeId.derived("c"), Sets.fill()))
     val held = r.renderPageTraced(on).claims
-    val seededLog = List("c_light_a", "c_light_b")
-      .foldLeft(FragmentLog())((l, id) => l.touched(r.ixOf(id), 0L))
-    val delta = r.members.deltas(
-      sets,
-      List(
-        StateChange.Moved(
-          "light.a",
-          Some(st("light.a", "on")),
-          st("light.a", "off")
-        )
-      ),
-      prev,
-      next
-    )
-    val log = Patches.record(
-      r,
-      seededLog,
-      Patches.DiffRequest(
-        staticIds = Nil,
-        sets = delta,
-        flips = Nil,
-        prev = prev,
-        next = next
-      )
-    )
-    val out = resumeNow(r, log, held, gone, 1L)
+    val out = resumeNow(r, List("light.a"), held, gone)
     assertEquals(
       out.map(_.patch.toSse),
       List(Datastar.remove(r.elementId("c_light_a").selector)),
@@ -1363,9 +1315,8 @@ class SignalSlotSuite extends ServerHarness {
   test("a change to structure's signal sends a frame and patches nothing") {
     val r = Renderer.create(structural)
     val holds = documentHolds(r, tinted("red"))
-    val log = FragmentLog().touched(r.ixOf("c"), 1L)
     val out =
-      resumeNow(r, log, holds, tinted("blue"), 1L)
+      resumeNow(r, List("sensor.a"), holds, tinted("blue"))
     assertEquals(
       out.map(_.patch),
       List(frame(sig("sensor.a", tintRead) -> "blue")),

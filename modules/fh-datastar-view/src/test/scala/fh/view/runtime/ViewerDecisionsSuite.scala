@@ -105,19 +105,16 @@ class ViewerDecisionsSuite extends ServerHarness {
     }
   }
 
-  test("a light moving under a case no one's values reach logs nothing") {
+  test("a light moving under a case no one's values reach sends nothing") {
     // Mode a is shown "Mode a" whatever the light does: no viewer's case moves.
     served("off") { ts =>
       for {
         onA <- ts.connect()
         _ <- onA.drain
-        before <- ts.log
         _ <- ts.change("light.kitchen", "on")
         a <- onA.drain
-        after <- ts.log
       } yield {
         assertEquals(domEvents(a), Nil, clue = a)
-        assertEquals(after.fragments, before.fragments)
       }
     }
   }

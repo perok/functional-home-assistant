@@ -84,19 +84,15 @@ every action `@post`, correlating the POST to its stream. A `Session` (keyed by
 `conn` in `Sessions`) holds its `slug` — **fixed**, since another dashboard is
 another document and therefore another connection — the viewer's variables, and a **control** queue the action handlers push patches into.
 
-**Live entity patches are rendered once per slug, for everyone.** One background
-subscription to the state stream per dashboard (`Server.sharedPatchPublishers`,
-run by `Server.withSite`) selects what a change touches, renders it, diffs
-against a per-slug `FragmentLog`, and publishes the changed fragments on a
-per-slug topic. The topic is **one multiplexed** stream of slug-tagged events, so
-a connection subscribes once and drops every tag but its own; that (rather than a
-topic per slug) is what lets `push` mint a slug after a connection has opened.
-N viewers of one slug cost one render, not N — including viewers of an open
-popup or a selected tab, which is what distinguishes this from the earlier
-design.
+**Live entity patches are rendered once per node, for everyone.** One background
+step per dashboard (`Server.dashboardSteps`, run by `Server.withSite`) follows the
+store's frames and rings that dashboard's doorbell; each connection renders what
+it is owed through the per-slug render cache, so N viewers of one slug cost one
+render of a changed node, not N — including viewers of an open popup or a
+selected tab.
 
 **Who may see a patch is decided by the session that sends it.** Nothing is broadcast:
-the recorder writes a changelog and each connection pulls what it is owed, against its
+the store logs what changed and each connection pulls what it is owed, against its
 own screen and its own record of what its DOM holds (ADR 0012). So a patch carries no
 audience tag and passes no filter at the wire edge — it exists because the session that
 will send it asked for it. A choice over state needs no special handling either:
@@ -121,9 +117,8 @@ them is not a third: N viewers still cost one render of each changed node, but t
 per-slug render cache rather than through a shared pass, and the question "who is this
 for" has one answer — the session doing the rendering.
 
-On a live-reload hot-swap the recorder re-arms with the new renderer and a fresh
-per-slug log; a change dropped in the brief swap window is repaired by the full body
-repaint every connection does on reload.
+On a live-reload hot-swap the step re-arms with the new renderer, and every connection
+painted under the old one repaints, which also covers any change in the swap window.
 
 ### One click slot, whole Datastar expressions
 

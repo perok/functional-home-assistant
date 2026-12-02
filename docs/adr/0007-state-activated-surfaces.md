@@ -90,27 +90,19 @@ shared per-slug pass (ADR 0002), so the question is no longer *which pass* but
 other, shown to everyone while its pick holds it, so the per-connection filter
 asks the visibility chain (below) of it as of a tab panel.
 
-Per state change, the recording pass does two things:
+A state change reaches a pick through the source index (what each pick's `by`
+reads), so a frame that touches no condition costs a lookup per entity however
+many `If`s the page holds. Each session, when it pulls, does two things for its
+own screen:
 
-1. **Flips** (`PickGraph.affectedStateGroups`): found from the changed
-   entities, through an index of what each pick's `by` reads, so a frame
-   that touches no condition costs a lookup per entity however many `If`s the
-   page holds. A pick flips when its case differs before and after and it
-   is shown both times: its root visible past no other pick flipping
-   (`PickGraph.visibleContainer`), and, inside a set member, the member
-   present in that clause. A member arriving or switching clause is
-   placed whole with the branch its state picks, and a pick below another that
-   flips is inside that one's fill, so neither is a flip. Record where the
-   branch went, **prune** the pick's cache entries, and defer the render.
-   Hidden-branch churn deliberately leaves stale cache entries; the flip-prune
-   is what makes that correct.
-
-   A viewer pick flips per values (`PickGraph.affectedViewerGroups`): the
-   same test, once per distinct values live sessions hold, each against the
-   containers on screen for the sessions holding them. It is a flip if it moves
-   for some, logged by its host and the case arriving for each; for the others
-   nothing is logged, and it cuts no one's visibility, since a node under its
-   case still ticks for a viewer it did not move.
+1. **Flips**: the host of each pick a changed entity decides is a candidate,
+   while the pick is shown (`PickGraph.visibleNode`, and, inside a set member,
+   the member present in that clause, `groupShown`). Its case is decided now,
+   by state or at this session's values for a viewer pick, and planned against
+   the case the session holds: a pick whose case did not move plans nothing,
+   and one that did is a fill. A member arriving or switching clause is placed
+   whole with the branch its state picks, and a pick below another that fills
+   is inside that one's fill, so it is not planned again.
 
    The fill itself is a `Patch.Fill` of the host — what a tab switch and a
    popup open send too, since each is a pick changing case (ADR 0012). It arrives as one `Inner` at the host element, not a morph of the
@@ -119,7 +111,7 @@ Per state change, the recording pass does two things:
    0008).
 2. **Active-member liveness** (`PickGraph.visibleContainer`, per container
    binding a changed entity): a container contributes its affected components and
-   sets only if it is visible and no pick above it is flipping. A set member's
+   sets only if it is visible on this session's screen. A set member's
    bindings and a set's moves are asked the same of the case they sit in,
    so a frame asks only what reads a changed entity, never every shown
    case. Page open asks it of every case (`shownCases`), and a
@@ -130,9 +122,8 @@ Per state change, the recording pass does two things:
    Structural silence covers state members directly. A variable's case
    nested inside an inactive branch — a tab panel inside a hidden `If` — needs
    one more step, because `PickGraph.chosen` names the case a viewer's value
-   picks whether or not it is on screen. The recorder therefore asks
-   `PickGraph.onScreen` (`visibleContainer` per container), the visibility
-   CHAIN (ADR 0012): every pick above a node holding the case it sits in, and
+   picks whether or not it is on screen. A pull therefore asks
+   `visibleContainer` of each container, the visibility CHAIN (ADR 0012): every pick above a node holding the case it sits in, and
    inside a set member, the member in that clause. It is the one test of
    "shown": the flips, the liveness above and page open all ask it. A
    pick in an unopened tab is not merely unsent — it is never planned.
@@ -201,7 +192,7 @@ the If shows something at every value. `valueIs` is not a predicate, so one
 condition cannot combine it with entity state, but a chain may take one
 `elif` of each (`c.iff(mode.valueIs("a")).then(x).elif(q.entity(e).stateIs("on")).then(y)`):
 that is a viewer pick, and a state change moving the case for some viewers flips it
-for those alone (`Patches.plan`'s viewer flips).
+for those alone: each session decides it at its own values when it pulls.
 
 A choice over a node variable that is not an `If` is `nodeMod.match(v.value,
 cases)`: one case per key (`t0`, `t1`, … in the cases' order) and

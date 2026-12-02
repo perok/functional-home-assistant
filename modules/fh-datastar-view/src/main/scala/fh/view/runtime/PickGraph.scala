@@ -129,7 +129,7 @@ private[runtime] final class PickGraph(
 
   /** Tabs, decided by a viewer's variable: the chosen case lives in the host,
     * which a patch never carries; planning it is per client
-    * ([[Patches.written]]).
+    * ([[Patches.resume]]).
     */
   val varPicks: Set[NodeId] =
     picks.collect { case (gid, p) if p.variable.isDefined => gid }.toSet
@@ -172,8 +172,7 @@ private[runtime] final class PickGraph(
       case None    => index.ixsOf(id)
 
   /** Every container from `c` up to its tree's root is shown, or, with a
-    * `stop`, up to one of its: a container outside `stop` is not. `cut`: picks
-    * switching this frame, whose fill renders what is below them. A case of a
+    * `stop`, up to one of its: a container outside `stop` is not. A case of a
     * pick a viewer decides is shown while `open` holds it: `open` is that
     * viewer's [[chosen]].
     */
@@ -181,8 +180,7 @@ private[runtime] final class PickGraph(
       from: Int,
       stop: BitSet,
       open: BitSet,
-      shared: Shared,
-      cut: Set[NodeId]
+      shared: Shared
   ): Boolean = {
     // Once a walk, not once a step: a `BitSet`'s emptiness test allocates,
     // and `contains` rather than `apply`, which boxes.
@@ -195,7 +193,7 @@ private[runtime] final class PickGraph(
         val here =
           if (gid == null) open.contains(c)
           else
-            !cut(gid) && groupShown(gid, shared) &&
+            groupShown(gid, shared) &&
             (if (isStatePick(gid))
                decideByState(gid, shared).contains(caseIdx(c))
              else open.contains(c))
@@ -211,7 +209,7 @@ private[runtime] final class PickGraph(
   def shownWithin(spelled: String, shared: Shared): BitSet = {
     val stop = BitSet.fromSpecific(containersSpelled(spelled).map(_.toInt))
     val open = chosen(shared)
-    containers.filter(shownUpTo(_, stop, open, shared, Set.empty)) | stop
+    containers.filter(shownUpTo(_, stop, open, shared)) | stop
   }
 
   /** Every container [[visibleContainer]] with `open`, which is added whole: a
@@ -219,7 +217,7 @@ private[runtime] final class PickGraph(
     */
   def shownCases(open: BitSet, shared: Shared): BitSet =
     open | containers.filter(
-      shownUpTo(_, BitSet.empty, open, shared, Set.empty)
+      shownUpTo(_, BitSet.empty, open, shared)
     )
 
   /** The whole chain, since `open` may hold a tab panel inside a hidden `If`; a
@@ -229,30 +227,16 @@ private[runtime] final class PickGraph(
   def visibleContainer(
       c: Ix,
       open: BitSet,
-      shared: Shared,
-      cut: Set[NodeId] = Set.empty
-  ): Boolean = shownUpTo(c.toInt, BitSet.empty, open, shared, cut)
-
-  def onScreen(shared: Shared): BitSet = {
-    val open = chosen(shared)
-    open.filter(shownUpTo(_, BitSet.empty, open, shared, Set.empty))
-  }
+      shared: Shared
+  ): Boolean = shownUpTo(c.toInt, BitSet.empty, open, shared)
 
   /** An unknown id counts as visible: over-sending costs bytes, under-sending
     * loses an update.
     */
-  def visibleNode(id: NodeId, open: BitSet, shared: Shared): Boolean =
-    visibleNodeCut(id, open, shared, Set.empty)
-
-  private def visibleNodeCut(
-      id: NodeId,
-      open: BitSet,
-      shared: Shared,
-      cut: Set[NodeId]
-  ): Boolean = {
+  def visibleNode(id: NodeId, open: BitSet, shared: Shared): Boolean = {
     val ixs = nodesOf(id)
     ixs.isEmpty || ixs.exists(ix =>
-      shownUpTo(index.container(ix).toInt, BitSet.empty, open, shared, cut)
+      shownUpTo(index.container(ix).toInt, BitSet.empty, open, shared)
     )
   }
 
@@ -289,12 +273,6 @@ private[runtime] final class PickGraph(
     sourceIndex.all.flatMap(r => r.statePicks ++ r.viewerPicks).toSet ++
       viewerPicks.filter(picks(_).by.entities.isEmpty)
 
-  def dirtied(changes: List[StateChange]): Set[NodeId] =
-    changes.iterator.flatMap { c =>
-      val r = sourceIndex.entity(c.entityId)
-      r.statePicks ++ r.viewerPicks
-    }.toSet
-
   /** A pick inside a member only while the member is present and in that
     * clause.
     */
@@ -307,29 +285,6 @@ private[runtime] final class PickGraph(
           .memberOwning(hostOf(gid))
           .flatMap(members.memberAt(_, shared))
           .exists(_.clause == k)
-
-  /** Found from the changed entities, not by walking every pick: at 200 members
-    * with an If each, the walk evaluated 200 conditions a frame. A pick counts
-    * only if [[groupShown]] before and after, since a member arriving or
-    * switching clause is placed whole, and only if its host is visible past no
-    * other pick switching, whose fill holds it.
-    */
-  def affectedStateGroups(
-      changes: List[StateChange],
-      prev: Shared,
-      next: Shared,
-      visible: BitSet = BitSet.empty
-  ): List[NodeId] = {
-    val moved = changes
-      .flatMap(c => sourceIndex.entity(c.entityId).statePicks)
-      .distinct
-      .filter { gid =>
-        groupShown(gid, prev) && groupShown(gid, next) &&
-        decideByState(gid, prev) != decideByState(gid, next)
-      }
-    val cut = moved.toSet
-    moved.filter(visibleNodeCut(_, visible, next, cut)).sorted
-  }
 
   /** Kept per values; `None` fills the host with nothing. */
   private[runtime] def decideByViewer(
@@ -348,41 +303,6 @@ private[runtime] final class PickGraph(
     else if (viewerPicks(gid)) decideByViewer(gid, shared)
     else decideByVariable(gid, shared)
 
-  /** [[affectedStateGroups]] per viewer, each by its own screen, with the cases
-    * arriving: a pick is cut by a state flip (`stateFlips`) or another of the
-    * viewer's own.
-    */
-  def affectedViewerGroups(
-      changes: List[StateChange],
-      prev: Shared,
-      next: Shared,
-      seen: List[PickGraph.Seen],
-      stateFlips: Set[NodeId]
-  ): List[(NodeId, List[Int])] = {
-    val candidates = changes
-      .flatMap(c => sourceIndex.entity(c.entityId).viewerPicks)
-      .distinct
-      .filter(gid => groupShown(gid, prev) && groupShown(gid, next))
-    if (candidates.isEmpty) Nil
-    else {
-      val flips = seen.flatMap { s =>
-        val (was, now) = (prev.viewing(s.env), next.viewing(s.env))
-        val moved = candidates.filter(gid =>
-          decideByViewer(gid, was) != decideByViewer(gid, now)
-        )
-        val cut = stateFlips ++ moved
-        moved
-          .filter(visibleNodeCut(_, s.visible, now, cut))
-          .map(gid => gid -> decideByViewer(gid, now))
-      }
-      flips
-        .groupMap(_._1)(_._2)
-        .toList
-        .sortBy(_._1)
-        .map((gid, cases) => gid -> cases.flatten.distinct)
-    }
-  }
-
   private[runtime] def decideByVariable(
       gid: NodeId,
       shared: Shared
@@ -390,12 +310,4 @@ private[runtime] final class PickGraph(
     varSelecting(gid)
       .flatMap(name => shared.viewer.get(gid).flatMap(_.get(name)))
       .flatMap(memberAt(gid, _))
-}
-
-private[runtime] object PickGraph {
-
-  /** One distinct values live sessions hold, and the containers on screen for
-    * any of them.
-    */
-  final case class Seen(env: VarEnv, visible: BitSet)
 }

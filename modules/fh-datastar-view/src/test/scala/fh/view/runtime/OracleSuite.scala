@@ -5,7 +5,13 @@ import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.history.ChartRenderer
 import fh.view.model.{CallDecl, CallId, Dashboard, NodeId}
-import fh.view.testkit.{FakePage, FixtureEntity, FixtureEntries, PklFixture}
+import fh.view.testkit.{
+  FakePage,
+  FixtureEntity,
+  FixtureEntries,
+  HouseFixture,
+  PklFixture
+}
 import hedgehog.*
 import hedgehog.core.SuccessCount
 import hedgehog.munit.HedgehogSuite
@@ -659,6 +665,103 @@ class OracleSuite extends HedgehogSuite {
       v.choose(b, Some("1")) *> v.deliver *>
         v.choose(popups, Some("moreinfo_sensor_outside_temp")) *> v.deliver *>
         v.back *> v.deliver
+    )
+  }
+
+  /** What painted `v`'s page: a resume leaves it, a repaint replaces it. */
+  private def painter(ts: TestServer, v: FakeBrowser): IO[Option[Painter]] =
+    ts.sessions.get(v.conn).flatMap(_.traverse(_.state.map(_.painter)))
+
+  private def unrepainted(
+      ts: TestServer,
+      viewers: Vector[FakeBrowser]
+  )(steps: IO[Unit]): IO[Result] =
+    for {
+      before <- viewers.traverse(painter(ts, _))
+      _ <- steps
+      after <- viewers.traverse(painter(ts, _))
+      pages <- viewers.traverse(_.check)
+    } yield Result
+      .all(pages.toList)
+      .and(Result.assert(after == before).log(s"repainted: $before -> $after"))
+
+  private def holds(r: Result): Unit = r match
+    case Result.Success => ()
+    case failure        => throw AssertionError(failure.toString)
+
+  // Plan principles 2 and 3: "shown" is asked by the session when it reads, so
+  // none of these needs a repaint to converge.
+
+  test("a change on a hidden tab lands while the viewer opens that tab") {
+    val e = FixtureEntries.branches
+    holds(
+      served(build(e), e, 1)
+        .use { (ts, viewers) =>
+          val v = viewers(0)
+          for {
+            live <- ts.server.liveSlug(ts.slug)
+            tab <- live.renderer.get.map(
+              _.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get
+            )
+            _ <- v.choose(tab, Some("1")) *> v.deliver
+            r <- unrepainted(ts, viewers)(
+              ts.record(HouseFixture.kitchenLight.copy(state = "off")) *>
+                v.choose(tab, Some("0")) *> v.deliver
+            )
+          } yield r
+        }
+        .timeout(1.minute)
+        .unsafeRunSync()
+    )
+  }
+
+  test("a reconnect after a stretch no stream watched resumes") {
+    val e = FixtureEntries.sets
+    holds(
+      served(build(e), e, 2)
+        .use { (ts, viewers) =>
+          unrepainted(ts, viewers)(
+            viewers.traverse_(_.drop) *>
+              ts.record(HouseFixture.kitchenLight.copy(state = "off")) *>
+              ts.record(HouseFixture.livingRoomLight.copy(state = "on")) *>
+              viewers.traverse_(v => v.connect *> v.deliver)
+          )
+        }
+        .timeout(1.minute)
+        .unsafeRunSync()
+    )
+  }
+
+  test("a member that leaves and comes back between two pulls converges") {
+    val kitchen = HouseFixture.kitchenLight
+    holds(
+      served(build(nested), nested, 1)
+        .use { (ts, viewers) =>
+          unrepainted(ts, viewers)(
+            ts.record(kitchen.copy(state = "off")) *>
+              ts.record(HouseFixture.frontDoor.copy(state = "on")) *>
+              ts.record(kitchen) *> viewers.traverse_(_.deliver)
+          )
+        }
+        .timeout(1.minute)
+        .unsafeRunSync()
+    )
+  }
+
+  test("a pick that flips away and back between two pulls converges") {
+    val e = FixtureEntries.branches
+    val kitchen = HouseFixture.kitchenLight
+    holds(
+      served(build(e), e, 1)
+        .use { (ts, viewers) =>
+          unrepainted(ts, viewers)(
+            ts.record(kitchen.copy(state = "off")) *>
+              ts.record(kitchen.copy(state = "on")) *>
+              viewers.traverse_(_.deliver)
+          )
+        }
+        .timeout(1.minute)
+        .unsafeRunSync()
     )
   }
 

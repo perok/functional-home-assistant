@@ -269,22 +269,23 @@ class MemberNodesSuite extends ServerHarness {
   }
 
   test(
-    "a member holding nodes that leaves and returns in one pull is sent whole"
+    "a member holding nodes that leaves and returns in one pull is sent only what changed in it"
   ) {
-    // The page may hold the old subtree's ids, which nothing says changed.
+    // Back as it was, so the page's subtree is still right: no leave, no place.
     live(columns, allOn) { ts =>
       for {
         v <- ts.viewer()
         _ <- ts.record(FixtureEntity("light.a", "off"))
         _ <- ts.record(FixtureEntity("light.a", "on"))
+        _ <- ts.record(FixtureEntity("sensor.t", "22"))
         patches <- v.pull.map(elementPatches)
       } yield {
-        assertEquals(patches.size, 2, clue = patches)
-        assert(patches(0).contains("mode remove"), clue = patches)
-        assert(patches(0).contains("selector #c_light_a\n"), clue = patches)
-        List("c_light_a", "c_light_a_0", "c_light_a_1").foreach(id =>
-          assert(patches(1).contains(s"""id="$id""""), clue = patches)
-        )
+        val sent = patches.mkString("\n")
+        assert(sent.contains("22"), clue = patches)
+        assert(!sent.contains("mode remove"), clue = patches)
+        assert(!sent.contains("mode before"), clue = patches)
+        assert(!sent.contains("mode inner"), clue = patches)
+        assert(!sent.contains("""id="c_light_a_0""""), clue = patches)
       }
     }
   }

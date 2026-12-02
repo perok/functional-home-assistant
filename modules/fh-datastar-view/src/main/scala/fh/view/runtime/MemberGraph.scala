@@ -15,7 +15,7 @@ import fh.view.model.{
 
 /** A candidate set member materialised as an ordinary node. Its node is
   * state-derived (which clause matched), so it is replaced when the entity
-  * crosses a clause boundary ([[MemberGraph.deltas]]).
+  * crosses a clause boundary ([[MemberGraph.keepWarm]], or its first reader).
   */
 private[runtime] object Member {
 
@@ -121,9 +121,9 @@ private[runtime] final class Presence(val members: Vector[Member]) {
 
 /** Who is in every candidate set, and in what order: the graph decides presence
   * and order, the renderer paints (ADR 0003). Presence is a function of a
-  * version, kept in its [[Shared]], which the recorder and every render read; a
-  * set whose guards or order read a variable is kept there per values, so what
-  * is below it is on the page only as a viewer's [[Shared]] has it.
+  * version, kept in its [[Shared]], which the dashboard step and every render
+  * read; a set whose guards or order read a variable is kept there per values,
+  * so what is below it is on the page only as a viewer's [[Shared]] has it.
   *
   * @param setNodes
   *   the statically indexed sets; nested ones are discovered from these.
@@ -437,17 +437,6 @@ private[runtime] final class MemberGraph(
       SourceIndex.entities(readingSets)(g => Readers(readingSets = g))
   }
 
-  /** The set and member decisions `changes` dirty. */
-  def dirtied(changes: List[StateChange]): (Set[SetId], Set[NodeId]) =
-    (
-      changes.iterator
-        .flatMap(c => sourceIndex.entity(c.entityId).dirtiedSets)
-        .toSet,
-      changes.iterator
-        .flatMap(c => sourceIndex.entity(c.entityId).dirtiedMembers)
-        .toSet
-    )
-
   /** The nodes inside present members under a root `within` holds that bind
     * `entityId`: each re-renders because something it binds moved, as a static
     * node does. A nested set counts only while its owner is present, in the
@@ -491,6 +480,50 @@ private[runtime] final class MemberGraph(
             .exists(m => m.id == o && m.clause == s.clause)
         )
     )
+
+  /** Which of `sets` are under a root `within` holds and on the page as
+    * `shared` has it: always, unless a member owns one, and then only while
+    * that member is present in its clause.
+    */
+  def setsShownWithin(
+      sets: List[SetId],
+      within: Ix => Boolean,
+      shared: Shared
+  ): Iterator[SetId] =
+    sets.iterator.filter(gid =>
+      sources.get(gid).exists(s => within(s.root) && ownerPresent(s, shared))
+    )
+
+  /** `next`'s decision of each stable set of `dirty` that `prev` made, from the
+    * changed entities alone, so a frame that ticks one member costs that member
+    * (277 µs a frame on a 2 000-entity house, against a 3.4 ms rescan). Upkeep
+    * of the decision cache, nothing more: a set left dirty is made whole by its
+    * first reader. An ordered or limited set would be rebuilt whole, which is a
+    * reader's work and not done for nobody; one reading a fetch or a variable
+    * needs the answers and values its readers hold.
+    */
+  def keepWarm(
+      dirty: Set[SetId],
+      changes: List[StateChange],
+      prev: Shared,
+      next: Shared
+  ): Unit = {
+    val warm = dirty.toList
+      .flatMap(sources.get)
+      .filter(s =>
+        s.src.stable && s.src.reads.isEmpty && s.src.variables.isEmpty &&
+          prev.madeSet(s.gid)
+      )
+    if (warm.nonEmpty) {
+      val touchedIn = changes
+        .flatMap(c => movedBy.getOrElse(c.entityId, Nil))
+        .distinct
+        .groupMap(_._1.at)(_._2)
+      warm.foreach(s =>
+        val _ = keysMoved(s, touchedIn.getOrElse(s.at, Nil), prev, next)
+      )
+    }
+  }
 
   /** member id -> its set and candidate. Exact, so an id is never parsed for
     * its parent: a prefix test cannot tell `c_1_light_a_b` (set `c_1`,
@@ -573,47 +606,6 @@ private[runtime] final class MemberGraph(
         )
     }
 
-  /** Whether `gid` is on the page as `shared` has it: always, unless a member
-    * owns it, and then only while that member is present in its clause.
-    */
-  def setShown(gid: SetId, shared: Shared): Boolean =
-    sources.get(gid).forall(ownerPresent(_, shared))
-
-  /** Which of `sets` show other keys at `next` than at `prev`: an arrival, a
-    * departure, a reorder or a clause switch, each a key's root moving.
-    * `prev`'s decision is made there if nobody had, so it is what its viewers
-    * were sent. A stable set looks only at the changed entities, so a frame
-    * that ticks one member costs that member (277 µs a frame on a 2 000-entity
-    * house, against a 3.4 ms rescan); with a live ordering or a limit one
-    * entity moves its neighbours, so it is rebuilt. That holds only where this
-    * makes `next`'s decision, so it runs before anything else reads `next`'s
-    * sets, outer before inner (`sets` sorted by id).
-    *
-    * A member arriving or leaving is placed whole, so a nested set moves only
-    * under an owner present on both sides; one that is not is left out, and its
-    * decision unasked.
-    */
-  def deltas(
-      sets: List[SetId],
-      changes: List[StateChange],
-      prev: Shared,
-      next: Shared
-  ): List[SetId] = {
-    val touchedIn = changes
-      .flatMap(c => movedBy.getOrElse(c.entityId, Nil))
-      .distinct
-      .groupMap(_._1.at)(_._2)
-    sets
-      .flatMap(sources.get)
-      // One pass, so an outer set's delta makes its `next` decision before
-      // its inner sets' owner check reads it.
-      .filter(s =>
-        ownerPresent(s, prev) && ownerPresent(s, next) &&
-          keysMoved(s, touchedIn.getOrElse(s.at, Nil), prev, next)
-      )
-      .map(_.gid)
-  }
-
   private def keysMoved(
       s: Source,
       touched: List[String],
@@ -660,18 +652,4 @@ private[runtime] final class MemberGraph(
     val i = members.indexWhere(m => ord.gt(at(m), at(arriving)))
     if (i < 0) members :+ arriving else members.patch(i, List(arriving), 0)
   }
-
-  /** The sets under a root `within` holds whose membership a change can move; a
-    * member that ticked is found by the reverse index. Off [[sources]], for the
-    * reason [[setContainer]] gives.
-    */
-  def affectedSetsWithin(
-      changes: List[StateChange],
-      within: Ix => Boolean
-  ): List[SetId] =
-    changes
-      .flatMap(c => sourceIndex.entity(c.entityId).dirtiedSets)
-      .collect { case gid if within(sources(gid).root) => gid }
-      .distinct
-      .sortBy(id => id: String)
 }

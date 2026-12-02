@@ -10,6 +10,7 @@ import fh.view.model.{
   CardDef,
   Dashboard,
   IdKind,
+  Ix,
   SortTerm,
   LayoutNode,
   NodeId,
@@ -102,10 +103,10 @@ class MemberGraphSuite extends munit.FunSuite {
   private object compile:
     def node(n: LayoutNode): Ready.Node = Conds.compiledAlone(n)
 
-  extension (g: MemberGraph)
+  extension (r: Renderer)
     // Every graph here but the tab case's has the page as its one container.
     private def affectedSets(changes: List[StateChange]): List[SetId] =
-      g.affectedSetsWithin(changes, _ => true)
+      r.affectedSetsWithin(changes, _ => true)
 
   private def snapshot(states: EntityState*): Map[String, EntityState] =
     states.map(s => s.entityId -> s).toMap
@@ -274,6 +275,21 @@ class MemberGraphSuite extends munit.FunSuite {
       e: String
   ) = StateChange.Moved(e, before.get(e), after(e))
 
+  /** `gid`'s keys before and after one change of `e`, the before made by a
+    * reader and the after kept warm as the dashboard step keeps it.
+    */
+  private def stepped(
+      g: MemberGraph,
+      before: Map[String, EntityState],
+      after: Map[String, EntityState],
+      e: String
+  ): (List[Ix], List[Ix]) = {
+    val (prev, next) = (Shared.of(before), Shared.of(after))
+    val was = g.keysOf(gid, prev).toList
+    g.keepWarm(Set(gid), List(change(before, after, e)), prev, next)
+    (was, g.keysOf(gid, next).toList)
+  }
+
   test("an arrival lands where a full materialisation would have put it") {
     val g = graphOf(
       set(
@@ -285,14 +301,9 @@ class MemberGraphSuite extends munit.FunSuite {
       snapshot(st("light.a", "on"), st("light.b", "off"), st("light.c", "on"))
     val after =
       snapshot(st("light.a", "on"), st("light.b", "on"), st("light.c", "on"))
-    val delta =
-      g.deltas(
-        List(gid),
-        List(change(before, after, "light.b")),
-        Shared.of(before),
-        Shared.of(after)
-      )
-    assertEquals(delta, List(gid))
+    val (was, now) = stepped(g, before, after, "light.b")
+    assertNotEquals(now, was)
+    assertEquals(now, g.keysOf(gid, Shared.of(after)).toList)
     assertEquals(
       g.membersOf(gid, Shared.of(after)).map(_.entity).toList,
       List("light.a", "light.b", "light.c")
@@ -309,16 +320,13 @@ class MemberGraphSuite extends munit.FunSuite {
           List(clause(e, Some(isOn(e)), as = "slider"), clause(e, as = "pill"))
       )
     )
-    val before = snapshot(st("light.a", "on"))
-    val after = snapshot(st("light.a", "off"))
-    val delta =
-      g.deltas(
-        List(gid),
-        List(change(before, after, "light.a")),
-        Shared.of(before),
-        Shared.of(after)
-      )
-    assertEquals(delta, List(gid))
+    val (was, now) = stepped(
+      g,
+      snapshot(st("light.a", "on")),
+      snapshot(st("light.a", "off")),
+      "light.a"
+    )
+    assertNotEquals(now, was)
   }
 
   test(
@@ -326,39 +334,31 @@ class MemberGraphSuite extends munit.FunSuite {
   ) {
     // Hoisting lifts a slider's heads out of its node, so two slider clauses
     // can leave equal nodes over different surfaces: only the clause differs.
-    // A limit takes the rebuild path, which must say so too.
+    // A limit is left to the first reader, which rebuilds it.
     val equalClauses = (e: String) =>
       List(clause(e, Some(isOn(e)), as = "slider"), clause(e, as = "slider"))
     val before = snapshot(st("light.a", "on"))
     val after = snapshot(st("light.a", "off"))
     List(None, Some(5)).foreach { limit =>
       val g = graphOf(set(List("light.a"), equalClauses, limit = limit))
-      val delta = g.deltas(
-        List(gid),
-        List(change(before, after, "light.a")),
-        Shared.of(before),
-        Shared.of(after)
-      )
-      assertEquals(delta, List(gid), clue = s"limit $limit")
+      val (was, now) = stepped(g, before, after, "light.a")
+      assertNotEquals(now, was, clue = s"limit $limit")
     }
   }
 
   test("a frame that only TICKS a member moves no membership") {
     val g = graphOf(set(List("light.a")))
-    val before = snapshot(st("light.a", "on", "brightness" -> Json.fromInt(1)))
-    val after = snapshot(st("light.a", "on", "brightness" -> Json.fromInt(2)))
-    val delta =
-      g.deltas(
-        List(gid),
-        List(change(before, after, "light.a")),
-        Shared.of(before),
-        Shared.of(after)
-      )
-    assertEquals(delta, Nil)
+    val (was, now) = stepped(
+      g,
+      snapshot(st("light.a", "on", "brightness" -> Json.fromInt(1))),
+      snapshot(st("light.a", "on", "brightness" -> Json.fromInt(2))),
+      "light.a"
+    )
+    assertEquals(now, was)
   }
 
   test("affectedSets wakes a set for a GUARD's entity, not only a candidate") {
-    val g = graphOf(
+    val r = rendererOf(
       set(
         List("light.a"),
         e => List(clause(e, Some(isOn("binary_sensor.hall"))))
@@ -366,11 +366,11 @@ class MemberGraphSuite extends munit.FunSuite {
     )
     val s = snapshot(st("light.a", "on"), st("binary_sensor.hall", "on"))
     def touched(e: String) =
-      g.affectedSets(List(StateChange.Moved(e, None, s(e))))
+      r.affectedSets(List(StateChange.Moved(e, None, s(e))))
     assertEquals(touched("binary_sensor.hall"), List(gid))
     assertEquals(touched("light.a"), List(gid))
     assertEquals(
-      g.affectedSets(
+      r.affectedSets(
         List(StateChange.Moved("sensor.z", None, st("sensor.z", "1")))
       ),
       Nil
@@ -383,10 +383,10 @@ class MemberGraphSuite extends munit.FunSuite {
     val inCase = r.picks.containersSpelled(caseSpelling).toSet
     val ch = List(StateChange.Moved("light.a", None, st("light.a", "on")))
     assertEquals(
-      r.members.affectedSetsWithin(ch, _ == r.picks.pageRoot),
+      r.affectedSetsWithin(ch, _ == r.picks.pageRoot),
       Nil
     )
-    assertEquals(r.members.affectedSetsWithin(ch, inCase), List(caseGid))
+    assertEquals(r.affectedSetsWithin(ch, inCase), List(caseGid))
   }
 
   test("a member id is derived from its KEY, sanitized") {
@@ -458,8 +458,10 @@ class MemberGraphSuite extends munit.FunSuite {
 
     val ch = List(StateChange.Moved("light.b", None, st("light.b", "on")))
     val inCase = r.picks.containersSpelled(caseSpelling).toSet
-    assertEquals(g.affectedSetsWithin(ch, inCase), List(innerId))
-    assertEquals(g.affectedSetsWithin(ch, _ == r.picks.pageRoot), Nil)
+    // The owner, light.a, present: a member with no guard is.
+    val owned = Shared.of(Map("light.a" -> st("light.a", "on")))
+    assertEquals(r.affectedSetsWithin(ch, inCase, owned), List(innerId))
+    assertEquals(r.affectedSetsWithin(ch, _ == r.picks.pageRoot, owned), Nil)
   }
 
   test(

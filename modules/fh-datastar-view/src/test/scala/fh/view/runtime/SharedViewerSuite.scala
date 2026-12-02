@@ -7,9 +7,8 @@ import fh.view.testkit.FixtureEntity
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What a decision that reads a variable is, once per values: the memo under
-  * [[Shared.branchAt]] and its carry ([[ByValues]]), then the recorder's two
-  * ends on a real server: viewers on different tabs, and a write racing a
-  * frame.
+  * [[Shared.branchAt]] and its carry ([[ByValues]]), then viewers on different
+  * tabs of a real server.
   */
 class SharedViewerSuite extends ServerHarness {
 
@@ -226,43 +225,6 @@ class SharedViewerSuite extends ServerHarness {
           Set(Map.empty[VarKey, String], Map(tab -> "1"))
         )
         assertEquals(all.toSet, during.toSet)
-      }
-    }
-  }
-
-  test(
-    "a frame recorded while a write is revealed logs the panel it is moving to"
-  ) {
-    live(twoTabsDash, abStates) { ts =>
-      val tab = VarKey(NodeId.derived("c_1"), "tab")
-      for {
-        v <- ts.viewer()
-        renderer <- ts.server
-          .liveSlug(ts.slug)
-          .flatMap(_.renderer.get)
-          .map(_.rendererOf.get)
-        panelB = renderer.picks
-          .containersSpelled("c_1_panel_0_1")
-          .flatMap(renderer.containerComponentsFor(_, "sensor.b"))
-          .toList
-          .flatMap(renderer.index.ixsOf)
-        _ <- ts.record(FixtureEntity("sensor.b", "B1"))
-        beforeWrite <- ts.log
-        // The write's step has revealed tab 1 and not yet published it.
-        _ <- v.session.reveal(Map(tab -> "1"))
-        _ <- ts.record(FixtureEntity("sensor.b", "B2"))
-        afterReveal <- ts.log
-      } yield {
-        assert(panelB.nonEmpty, clue = "sensor.b is on no node")
-        assert(
-          panelB.forall(ix => !beforeWrite.fragments.contains(ix)),
-          clue =
-            ("a viewer on tab 0 needs no tab 1 node", beforeWrite.fragments)
-        )
-        assert(
-          panelB.forall(ix => afterReveal.fragments.contains(ix)),
-          clue = ("the revealed values are recorded for", afterReveal.fragments)
-        )
       }
     }
   }

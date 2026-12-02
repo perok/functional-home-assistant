@@ -40,7 +40,7 @@ import fh.view.model.{
   ThemeClasses,
   VarValue
 }
-import scala.collection.immutable.ListMap
+import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
 
 /** What a node's patch form is rendered from, and so, beside the node's `Ix`,
@@ -219,15 +219,56 @@ class Renderer(val validated: Dashboard.Validated) {
   /** `store`'s version: what every reader of it decides from. */
   def shared(store: StoreState): Shared = decided.at(store)
 
-  /** The recorder's step: `frame`'s version, carrying what `prev` decided that
-    * the frame's changes left alone, at the values `live` sessions hold.
+  /** A dashboard's step on one frame of the store: `frame`'s version, carrying
+    * what `prev` decided that the frame's changes left alone, at the values
+    * `live` sessions hold, and whether anything here reads a changed key, which
+    * is when a session can be owed something. Each changed key is looked up
+    * once. A stable set `prev` decided is decided at the new version from the
+    * changed entities alone ([[MemberGraph.keepWarm]]); anything else dirty is
+    * made by its first reader.
     */
+  def step(
+      prev: Shared,
+      frame: Frame,
+      live: Set[Map[VarKey, String]] = Set.empty
+  ): Renderer.Stepped = {
+    var read = false
+    val sets = Set.newBuilder[SetId]
+    val memberIds = Set.newBuilder[NodeId]
+    val branches = Set.newBuilder[NodeId]
+    val gates = Set.newBuilder[String]
+    frame.changes.foreach { c =>
+      sourceIndex.entityOrNull(c.entityId) match
+        case null       => ()
+        case r: Readers =>
+          read = true
+          sets ++= r.dirtiedSets
+          memberIds ++= r.dirtiedMembers
+          branches ++= r.statePicks
+          branches ++= r.viewerPicks
+          gates ++= r.gates
+    }
+    val dirty = Shared.Dirty(
+      sets.result(),
+      memberIds.result(),
+      branches.result(),
+      gates.result()
+    )
+    val next = decided.advance(prev, frame, dirty, liveChange(live))
+    if (dirty.sets.nonEmpty)
+      members.keepWarm(dirty.sets, frame.changes, prev, next)
+    Renderer.Stepped(next, read)
+  }
+
   def advance(
       prev: Shared,
       frame: Frame,
       live: Set[Map[VarKey, String]] = Set.empty
-  ): Shared =
-    decided.advance(prev, frame, dirtied(frame.changes), liveChange(live))
+  ): Shared = step(prev, frame, live).next
+
+  /** Whether anything on this dashboard reads one of `keys`. */
+  def reads(keys: Iterable[SourceKey]): Boolean =
+    keys.exists(sourceIndex.reads)
 
   // The last live values carried at: an unchanged set prunes nothing.
   @volatile private var lastLive: Set[Map[VarKey, String]] = Set.empty
@@ -239,16 +280,54 @@ class Renderer(val validated: Dashboard.Validated) {
       Shared.Live.Now(live.toList.map(vars.env))
     }
 
-  private def dirtied(changes: List[StateChange]): Shared.Dirty = {
-    val (sets, memberIds) = members.dirtied(changes)
-    Shared.Dirty(
-      sets,
-      memberIds,
-      picks.dirtied(changes),
-      changes.iterator
-        .flatMap(c => sourceIndex.entity(c.entityId).gates)
-        .toSet
-    )
+  /** What `keys` can owe a viewer whose values pick `open`, as `shared`
+    * decides: each static node reading one in a container on its screen, each
+    * present member's node binding one, each set whose decision one dirties,
+    * and the host of each pick one decides. A variable is one viewer's key: its
+    * readers, and the sets and picks it decides. Hosts are then planned against
+    * what the session holds, so one whose keys did not move costs a comparison.
+    */
+  def owedBy(
+      keys: List[SourceKey],
+      open: BitSet,
+      shared: Shared
+  ): scala.collection.mutable.ArrayBuffer[NodeId] = {
+    // Every pull runs this per key, mostly with one field filled: an
+    // iterator chain over the empty ones was +7 kB a pull
+    // (RenderBench.resumeSignals).
+    val out = scala.collection.mutable.ArrayBuffer.empty[NodeId]
+    // A key's readers often share a case, and each asking walks its chain.
+    lazy val asked = scala.collection.mutable.BitSet.empty
+    lazy val reached = scala.collection.mutable.BitSet.empty
+    val shown: Ix => Boolean = c =>
+      if (c == picks.pageRoot) true
+      else if (asked.add(c.toInt)) {
+        val r = picks.visibleContainer(c, open, shared)
+        if (r) reached += c.toInt
+        r
+      } else reached(c.toInt)
+    def setsShown(sets: List[SetId]): Unit =
+      if (sets.nonEmpty) out ++= members.setsShownWithin(sets, shown, shared)
+    def pickHosts(gids: List[NodeId]): Unit =
+      gids.foreach(g => if (picks.groupShown(g, shared)) out += picks.hostOf(g))
+    keys.foreach {
+      case SourceKey.Entity(id) =>
+        sourceIndex.entityOrNull(id) match
+          case null       => ()
+          case r: Readers =>
+            r.components.foreachEntry((c, ids) => if (shown(c)) out ++= ids)
+            if (r.readingSets.nonEmpty)
+              out ++= members.binding(id, shown, shared)
+            setsShown(r.dirtiedSets)
+            pickHosts(r.statePicks)
+            pickHosts(r.viewerPicks)
+      case SourceKey.Var(k) =>
+        val r = sourceIndex.variable(k)
+        out ++= r.varReaders
+        setsShown(r.varHosts.flatMap(members.setContainer))
+        pickHosts(r.varHosts.filter(members.setContainer(_).isEmpty))
+    }
+    out
   }
 
   /** The `valueWhile`s each entity marks dirty: one decided over it, or reading
@@ -280,7 +359,7 @@ class Renderer(val validated: Dashboard.Validated) {
     sourceIndex.all.flatMap(_.gates).toSet
 
   /** Built once, from what each graph and the tree say reads each source. */
-  private lazy val sourceIndex: SourceIndex = SourceIndex.of(
+  private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
     componentsByEntity ++ gatesByEntity ++ members.readersByEntity ++
       picks.readersByEntity ++ vars.readersByVariable
   )
@@ -723,12 +802,6 @@ class Renderer(val validated: Dashboard.Validated) {
   private[runtime] val generation: Renderer.Stamp =
     Renderer.Stamp(headHash, styleHash)
 
-  /** The page's own static nodes, in no case: which members bind an entity
-    * depends on a version's membership ([[MemberGraph.binding]]).
-    */
-  def componentsFor(entityId: String): Set[NodeId] =
-    containerComponentsFor(picks.pageRoot, entityId)
-
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
       id: NodeId,
@@ -785,15 +858,6 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** Wider than [[references]] — see [[Dashboard.watchedEntities]]. */
   def watchedEntities: Set[String] = dashboard.watchedEntities
-
-  /** The cases whose static nodes bind `entityId`: the candidates a tick asks
-    * [[PickGraph.visibleContainer]] of, rather than every shown one.
-    */
-  def containersBinding(entityId: String): List[Ix] =
-    sourceIndex.entity(entityId).containers.filter(_ != picks.pageRoot)
-
-  def containerComponentsFor(container: Ix, entityId: String): Set[NodeId] =
-    sourceIndex.entity(entityId).components.getOrElse(container, Set.empty)
 
   def stylesheets: List[String] = dashboard.theme.stylesheets
 
@@ -2018,6 +2082,11 @@ class Renderer(val validated: Dashboard.Validated) {
 }
 
 object Renderer {
+
+  /** A dashboard's step ([[Renderer.step]]): the next version's decisions, and
+    * whether the frame changed a key anything here reads.
+    */
+  final case class Stepped(next: Shared, read: Boolean)
 
   /** What painted a session's `holds`, compared by reference: they are read
     * only under it ([[Painter]]). It keeps what a swap's answer reads of the
