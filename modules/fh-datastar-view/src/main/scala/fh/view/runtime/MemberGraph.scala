@@ -132,7 +132,8 @@ private[runtime] final class Presence(val members: Vector[Member]) {
   */
 private[runtime] final class MemberGraph(
     setNodes: Map[NodeId, Ready.SetFill],
-    index: TreeIndex
+    index: TreeIndex,
+    sourceIndex: => SourceIndex
 ) {
 
   private case class MemberSource(s: Ready.SetFill) {
@@ -388,64 +389,64 @@ private[runtime] final class MemberGraph(
       )
       .groupMap(_._1)(_._2)
 
-  /** entity -> the sets whose decision it dirties: a candidate, a name a guard
-    * reads, a name an order term reads.
+  /** What each entity dirties and what reads it, for the [[SourceIndex]]:
+    * `dirtiedSets` a candidate, a name a guard reads, a name an order term
+    * reads; `dirtiedMembers` its own candidates', and under a `limit` every
+    * member's, since one arrival can cut another; `readingSets` the sets whose
+    * members' nodes can read it, in any clause, where [[binding]] looks before
+    * presence narrows it.
     */
-  private val dirtiesSets: Map[String, List[Source]] =
-    sourcesWithOwner
-      .flatMap(s => (s.src.movedBy.keys ++ s.src.orderEntities).map(_ -> s))
-      .groupMap(_._1)(_._2)
-      .view
-      .mapValues(_.distinct)
-      .toMap
-
-  /** entity -> the member decisions it dirties: its own candidates', and under
-    * a `limit` every member's, since one arrival can cut another.
-    */
-  private val dirtiesMembers: Map[String, Set[NodeId]] = {
+  private[runtime] def readersByEntity: List[(SourceKey, Readers)] = {
+    val dirtiesSets: Map[String, List[SetId]] =
+      sourcesWithOwner
+        .flatMap(s => (s.src.movedBy.keys ++ s.src.orderEntities).map(_ -> s))
+        .groupMap(_._1)(_._2)
+        .view
+        .mapValues(_.distinct.map(_.gid))
+        .toMap
     def all(s: Source): List[NodeId] =
       s.src.candidates.toList.map(s.idOf)
-    sourcesWithOwner
-      .flatMap { s =>
-        val limited = s.src.s.limit.isDefined
-        s.src.movedBy.toList.flatMap { (e, cids) =>
-          (if (limited) all(s)
-           else cids.map(s.idOf))
-            .map(e -> _)
-        } ++ (if (limited) s.src.orderEntities.flatMap(e => all(s).map(e -> _))
-              else Nil)
-      }
-      .groupMap(_._1)(_._2)
-      .view
-      .mapValues(_.toSet)
-      .toMap
+    val dirtiesMembers: Map[String, Set[NodeId]] =
+      sourcesWithOwner
+        .flatMap { s =>
+          val limited = s.src.s.limit.isDefined
+          s.src.movedBy.toList.flatMap { (e, cids) =>
+            (if (limited) all(s)
+             else cids.map(s.idOf))
+              .map(e -> _)
+          } ++ (if (limited)
+                  s.src.orderEntities.flatMap(e => all(s).map(e -> _))
+                else Nil)
+        }
+        .groupMap(_._1)(_._2)
+        .view
+        .mapValues(_.toSet)
+        .toMap
+    val readingSets: Map[String, List[SetId]] =
+      sourcesWithOwner
+        .flatMap(s =>
+          s.src.candidates
+            .flatMap(s.clauseMembers)
+            .flatMap(m => Member.entitiesOf(m.node))
+            .distinct
+            .map(_ -> s.gid)
+        )
+        .groupMap(_._1)(_._2)
+    SourceIndex.entities(dirtiesSets)(g => Readers(dirtiedSets = g)) ++
+      SourceIndex.entities(dirtiesMembers)(m => Readers(dirtiedMembers = m)) ++
+      SourceIndex.entities(readingSets)(g => Readers(readingSets = g))
   }
 
   /** The set and member decisions `changes` dirty. */
   def dirtied(changes: List[StateChange]): (Set[SetId], Set[NodeId]) =
     (
       changes.iterator
-        .flatMap(c => dirtiesSets.getOrElse(c.entityId, Nil))
-        .map(_.gid)
+        .flatMap(c => sourceIndex.entity(c.entityId).dirtiedSets)
         .toSet,
       changes.iterator
-        .flatMap(c => dirtiesMembers.getOrElse(c.entityId, Set.empty))
+        .flatMap(c => sourceIndex.entity(c.entityId).dirtiedMembers)
         .toSet
     )
-
-  /** entity -> the sets whose members' nodes can read it, in any clause: where
-    * [[binding]] looks, before presence narrows it.
-    */
-  private val readingSets: Map[String, List[Source]] =
-    sourcesWithOwner
-      .flatMap(s =>
-        s.src.candidates
-          .flatMap(s.clauseMembers)
-          .flatMap(m => Member.entitiesOf(m.node))
-          .distinct
-          .map(_ -> s)
-      )
-      .groupMap(_._1)(_._2)
 
   /** The nodes inside present members under a root `within` holds that bind
     * `entityId`: each re-renders because something it binds moved, as a static
@@ -458,9 +459,11 @@ private[runtime] final class MemberGraph(
       within: Ix => Boolean,
       shared: Shared
   ): Set[NodeId] =
-    readingSets
-      .getOrElse(entityId, Nil)
+    sourceIndex
+      .entity(entityId)
+      .readingSets
       .iterator
+      .map(sources(_))
       .filter(s => within(s.root) && ownerPresent(s, shared))
       .flatMap(s =>
         groupOf(s.gid, shared).binding
@@ -667,8 +670,8 @@ private[runtime] final class MemberGraph(
       within: Ix => Boolean
   ): List[SetId] =
     changes
-      .flatMap(c => dirtiesSets.getOrElse(c.entityId, Nil))
-      .collect { case s if within(s.root) => s.gid }
+      .flatMap(c => sourceIndex.entity(c.entityId).dirtiedSets)
+      .collect { case gid if within(sources(gid).root) => gid }
       .distinct
       .sortBy(id => id: String)
 }

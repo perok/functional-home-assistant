@@ -399,7 +399,9 @@ the node `root` declares. Library-written, so `root` and `popups` are not an aut
 `popups` a variable below the page. A repaint morphs it whole. ADR 0002.
 
 **Index** — what a renderer knows from the tree alone, built once when it is created: ids,
-parents, each node's fetching slots, which nodes an entity wakes, every member a candidate can be.
+parents, each node's fetching slots, every member a candidate can be, and the **source index**
+(`SourceIndex`): one map from a source key (an entity, a variable) to what reads it — static nodes
+by container, gates, the sets, members and picks it dirties, a variable's readers and hosts.
 The second of three layers (build, index, decisions; the pipeline doc's §1a). Not the build's
 **bind** pass, which runs before any renderer exists.
 
