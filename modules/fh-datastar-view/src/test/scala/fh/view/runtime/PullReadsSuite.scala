@@ -87,14 +87,14 @@ class PullReadsSuite extends munit.FunSuite {
     choosing(renderer, "charted", "tab", "0")
 
   /** The entities of every read the pull asked for, for a viewer whose values
-    * are `env`: none chosen unless given. A live pull's unless `coverage` says
-    * a reconnect's.
+    * are `env`: none chosen unless given. A live pull's unless `forgotten`
+    * names places, a reconnect's.
     */
   private def asked(
-      log: FragmentLog,
-      env: VarEnv = Map.empty,
-      coverage: (FragmentLog, Long) => Patches.Coverage =
-        Pulled.from(renderer, _, _)
+      keys: List[SourceKey],
+      forgotten: scala.collection.immutable.BitSet =
+        scala.collection.immutable.BitSet.empty,
+      env: VarEnv = Map.empty
   ) = {
     val snapshot = FetchSnapshot.of(
       renderer
@@ -111,13 +111,13 @@ class PullReadsSuite extends munit.FunSuite {
       _ <- Patches.resume(
         renderer,
         cache,
-        log,
+        keys,
+        forgotten,
         Map.empty,
         Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty))),
         noDecisionFetches,
         reads => seen.update(_ ++ reads).as(snapshot),
-        env,
-        coverage(log, 0L)
+        env
       )
       reads <- seen.get
     } yield reads.map { case SlotRead(FetchRequest.History(e, _), _) =>
@@ -127,29 +127,34 @@ class PullReadsSuite extends munit.FunSuite {
 
   test("a pull that moves only a plain card asks for nothing") {
     assertEquals(
-      asked(Pulled.log(renderer).touched(renderer.ixOf("plain"), 1L)),
+      asked(List(SourceKey.Entity("light.a"))),
       Set.empty
     )
   }
 
   test("a pull that renders a chart asks for that chart") {
     assertEquals(
-      asked(Pulled.log(renderer).touched(renderer.ixOf("chart"), 1L)),
+      asked(
+        Nil,
+        forgotten =
+          scala.collection.immutable.BitSet(renderer.ixOf("chart").toInt)
+      ),
       Set("sensor.main")
     )
   }
 
   test(
-    "a reconnect asks for every chart on its screen, the body's and the tab's"
+    "a reconnect that forgot every place asks for every chart on its screen, the body's and the tab's"
   ) {
-    // A reconnect re-checks every node it shows, and a chart's key holds its
-    // read's version, so both are asked though only a light moved.
+    // A chart's key holds its read's version, so both are asked though only a
+    // light moved.
     assertEquals(
       asked(
-        Pulled.log(renderer).touched(renderer.ixOf("plain"), 1L),
-        env = onTab,
-        coverage = (_, v) =>
-          Patches.Coverage.Swept(v, scala.collection.immutable.BitSet.empty)
+        List(SourceKey.Entity("light.a")),
+        forgotten = renderer.index.all
+          .map(_.toInt)
+          .to(scala.collection.immutable.BitSet),
+        env = onTab
       ),
       Set("sensor.main", "sensor.tab")
     )

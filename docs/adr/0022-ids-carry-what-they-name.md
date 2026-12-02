@@ -4,7 +4,7 @@
 - **Date:** 2026-08-18
 - **Scope:** `model/Ids.scala`, and every signature in `fh/view/runtime` that
   takes an id — `runtime/MemberGraph.scala`, `runtime/PickGraph.scala`,
-  `runtime/Renderer.scala`, `runtime/Patches.scala`, `runtime/FragmentLog.scala`
+  `runtime/Renderer.scala`, `runtime/Patches.scala`, `runtime/Held.scala`
 - **Refines:** ADR 0012, whose bake hosts created the first of these
   distinctions (a patch target is not a log key) but recorded it only in
   scaladoc. ADR 0003 owns candidate sets; this owns how their ids are typed.
@@ -17,13 +17,13 @@ one shape. Nothing in a `String` signature says which one a function wants, and
 the failures from mixing them share a signature of their own: **they are silent,
 and they are permanent.**
 
-- A DOM id stored as a **log key**: the changelog renders content FROM its keys,
+- A DOM id stored as a **`holds` key**: a pull renders content FROM what it plans,
   so the entry names a fragment that can never be rendered again. Nothing
   errors; that node simply stops updating, for the life of the session.
 - A **container** id taken from the static index instead of the member graph: an
   inner set is not in the static index (it hangs off a member), so the ids are
   right, the markup is right, and **no patch is ever emitted** — the container
-  the recorder maintains is not the element the browser has.
+  a pull plans is not the element the browser has.
 - A member's **root** read from the static index for the same reason: the member
   reads as main-page, and its patch goes to every connected client whether or
   not they are shown its case.

@@ -136,20 +136,16 @@ class LiveStreamSuite extends ServerHarness {
   )
 
   test("a queued flip that a later one superseded is dropped, not sent") {
-    // The first flip was planned against a selection that has since moved, so
-    // its bytes would put the wrong branch on screen; the log recorded that
-    // member as Gone. Both frames land before the one pull.
+    // Both frames land before the one pull: the case decided now is the one
+    // the page holds, and nothing in it moved, so nothing is sent, the
+    // superseded branch least of all.
     live(ifDash(), armedAB) { ts =>
       for {
         v <- ts.viewer()
         _ <- ts.record(FixtureEntity("alarm.h", "disarmed"))
         _ <- ts.record(FixtureEntity("alarm.h", "armed"))
         out <- v.pull.map(elementPatches)
-      } yield {
-        assertEquals(out.size, 1, clue = out)
-        assert(out.head.contains("""id="c_0_branch_0""""), clue = out.head)
-        assert(!out.head.contains("""id="c_0_branch_1""""), clue = out.head)
-      }
+      } yield assertEquals(out, Nil)
     }
   }
 
@@ -193,19 +189,16 @@ class LiveStreamSuite extends ServerHarness {
     import cats.effect.unsafe.implicits.global
     val patch = (for {
       cache <- RenderCache.create
-      patches <- Patches.patches(
+      patches <- Patches.resume(
         r,
         cache,
+        List(SourceKey.Entity("alarm.h")),
+        scala.collection.immutable.BitSet.empty,
         Map.empty,
         Shared.of(armed),
-        Viewing(FetchSnapshot.empty),
-        Patches.written(
-          r,
-          Map.empty,
-          Shared.of(armed),
-          Nil,
-          List(NodeId.derived("c_0"))
-        )
+        noDecisionFetches,
+        _ => cats.effect.IO.pure(FetchSnapshot.empty),
+        Map.empty
       )
     } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _) =>
       a
@@ -243,21 +236,25 @@ class LiveStreamSuite extends ServerHarness {
     )
     val host: NodeId = "c_0_2"
     val mine = r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
-    // Recorded as holding what a tab-0 connect left behind.
-    val log = FragmentLog().touched(r.ixOf(host), 5L)
+    // Holding what a tab-0 connect left behind, and the title moved.
     val holds: Map[Ix, Held] =
       Map(
         r.ixOf(host) -> Held(
           r.byteSlotValues(host, Shared.of(states), FetchSnapshot.empty)
         )
       )
+    // The echoed send dropped everything but the title node.
+    val dropped = r.index.all
+      .filterNot(_ == r.ixOf(host))
+      .map(_.toInt)
+      .to(scala.collection.immutable.BitSet)
     val owed = resumeNow(
       r,
-      log,
+      List("sensor.title"),
       holds,
       states,
-      1L,
-      mine
+      mine,
+      dropped
     )
 
     assert(
@@ -288,12 +285,11 @@ class LiveStreamSuite extends ServerHarness {
       )
     val mine =
       r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
-    // Exactly as `pageResponse` records it.
+    // Exactly what a page load holds.
     val ids =
       (r.containerNodeIds(r.picks.pageRoot) ++ r.caseNodeIds(
         "c_0_panel_0_1"
       )).toList.sorted
-    val seeded = FragmentLog()
     val held = ids.flatMap { id =>
       r.byteSlotValues(id, Shared.of(before), FetchSnapshot.empty)
         .map(v => r.ixOf(id) -> Held(Some(v)))
@@ -302,10 +298,9 @@ class LiveStreamSuite extends ServerHarness {
     val tab0Moved = before.updated("sensor.a", es("sensor.a", "A1"))
     val owed = resumeNow(
       r,
-      seeded,
+      List("sensor.a"),
       held,
       tab0Moved,
-      2L,
       mine
     )
     assert(
@@ -320,10 +315,9 @@ class LiveStreamSuite extends ServerHarness {
     val tab1Moved = before.updated("sensor.b", es("sensor.b", "B1"))
     val mineOwed = resumeNow(
       r,
-      seeded,
+      List("sensor.b"),
       held,
       tab1Moved,
-      2L,
       mine
     )
     assert(
@@ -332,7 +326,9 @@ class LiveStreamSuite extends ServerHarness {
     )
   }
 
-  test("a live pull is owed what the log names, and nothing it does not") {
+  test(
+    "a live pull is owed what the changed keys reach, and nothing they do not"
+  ) {
     val r = Renderer.create(bareTabsDash)
     val before =
       Map(
@@ -347,26 +343,15 @@ class LiveStreamSuite extends ServerHarness {
         .map(v => r.ixOf(id) -> Held(Some(v)))
     }.toMap
     val moved = before.updated("sensor.b", es("sensor.b", "B1"))
-    def pull(log: FragmentLog) =
-      resumeNow(
-        r,
-        log,
-        held,
-        moved,
-        2L,
-        mine,
-        Pulled.from(r, _, _)
-      ).map(_.patch.toSse.render)
+    def pull(changed: List[String]) =
+      resumeNow(r, changed, held, moved, mine).map(_.patch.toSse.render)
 
-    // A change the recorder missed stays missed: no sweep of the screen hides
-    // it, so the oracle sees it.
-    val unlogged = pull(Pulled.log(r))
-    assertEquals(unlogged, Nil, clue = unlogged)
-    val logged =
-      pull(
-        panel.foldLeft(Pulled.log(r))((l, id) => l.touched(r.ixOf(id), 2L))
-      )
-    assert(logged.exists(_.contains("B1")), clue = logged)
+    // A change no key names stays unsent: no sweep of the screen hides it, so
+    // the oracle sees it.
+    val unnamed = pull(Nil)
+    assertEquals(unnamed, Nil, clue = unnamed)
+    val named = pull(List("sensor.b"))
+    assert(named.exists(_.contains("B1")), clue = named)
   }
 
   /** ADR 0007's "an inactive branch costs nothing", for a variable pick nested
@@ -405,9 +390,8 @@ class LiveStreamSuite extends ServerHarness {
   }
 
   test("a reconnect is not owed another client's tab") {
-    // A change in tab 0's panel is logged, so the cursor names it; the tab-1
-    // viewer's resume must not carry it. The cursor knows what changed, not who
-    // is looking.
+    // A change in tab 0's panel is a changed key; the tab-1 viewer's resume
+    // must not carry it. The key knows what changed, not who is looking.
     val r = Renderer.create(tabsInBranchDash)
     val states = Map(
       "alarm.h" -> es("alarm.h", "armed"),
@@ -416,24 +400,19 @@ class LiveStreamSuite extends ServerHarness {
       "sensor.b" -> es("sensor.b", "B0"),
       "sensor.z" -> es("sensor.z", "Z0")
     )
-    val tab0 = "c_1_branch_0_0_panel_0"
-    val log = r.index.all
-      .filter(ix => (r.index.id(ix): String).startsWith(tab0))
-      .foldLeft(FragmentLog())(_.touched(_, 5L))
     def owedWith(tab: String) =
       resumeNow(
         r,
-        log,
+        List("sensor.a"),
         Map.empty,
         states,
-        1L,
         r.vars.env(Map(VarKey(NodeId.derived("c_1_branch_0_0"), "tab") -> tab))
       ).map(_.patch.toSse.render)
     assert(
       !owedWith("1").exists(_.contains("A1")),
       clue = owedWith("1")
     )
-    // The control: the same log is owed something to a viewer on tab 0.
+    // The control: the same key is owed something to a viewer on tab 0.
     assert(owedWith("0").nonEmpty)
   }
 

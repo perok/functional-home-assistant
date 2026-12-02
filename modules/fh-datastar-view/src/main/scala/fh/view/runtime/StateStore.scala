@@ -196,16 +196,18 @@ private[runtime] enum Ingest(val entityId: String) {
   case Remove(id: String) extends Ingest(id)
 }
 
-/** One value, so state and version cannot be read torn. `version` bumps once
-  * per batch that changed anything — one coalesced HA frame (ADR 0011).
+/** One value, so state, version and log cannot be read torn. `version` bumps
+  * once per batch that changed anything — one coalesced HA frame (ADR 0011) —
+  * and `log` names each entity that batch changed, at it.
   */
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
-    version: Long
+    version: Long,
+    log: SourceLog = SourceLog.empty
 )
 
 /** All entity state, driven by [[HaFeed]]; each version is published as a
-  * [[Frame]] for the per-slug recorders.
+  * [[Frame]] for each dashboard's step ([[Server]]'s `stepperFor`).
   */
 class StateStore private (
     ref: Ref[IO, StoreState],
@@ -224,8 +226,8 @@ class StateStore private (
     * be skipped, and a fold over these would carry decisions it dirtied.
     *
     * '''Unbounded, for correctness''': `publish1` blocks on a full subscriber,
-    * so one slow recorder would stall the feed for every dashboard. Sessions
-    * never subscribe here, so a stalled browser cannot.
+    * so one slow dashboard step would stall the feed for every dashboard.
+    * Sessions never subscribe here, so a stalled browser cannot.
     */
   private[runtime] def frames: Stream[IO, Frame] =
     Stream.resource(topic.subscribeAwaitUnbounded).flatMap { later =>
@@ -244,8 +246,8 @@ class StateStore private (
 
   /** One ref update per batch. An identical content is stored but not
     * published, and a batch with no changes keeps its version, so a reconnect's
-    * resent full set costs no cursor, no publish and no recorder pass. Most of
-    * that set never reaches `put`: HA resends the same `last_updated`, which
+    * resent full set costs no version, no publish and no dashboard step. Most
+    * of that set never reaches `put`: HA resends the same `last_updated`, which
     * [[EntityState.stale]] drops.
     */
   private[runtime] def update(ingests: Iterable[Ingest]): IO[Unit] =
@@ -293,8 +295,14 @@ class StateStore private (
         // Still stored: a newer `lastUpdated` is what keeps a stale resend out.
         if (changes.isEmpty) (state.copy(entities = updated), None)
         else {
-          val next = StoreState(updated, batch)
-          (next, Some(Frame(changes.reverse, next)))
+          val ordered = changes.reverse
+          val next = StoreState(
+            updated,
+            batch,
+            state.log
+              .written(ordered.map(c => SourceKey.Entity(c.entityId)), batch)
+          )
+          (next, Some(Frame(ordered, next)))
         }
       }
       .flatMap(_.fold(IO.unit)(topic.publish1(_).void))

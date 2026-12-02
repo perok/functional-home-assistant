@@ -8,7 +8,6 @@ import fh.view.model.{
   DomId,
   Ix,
   NodeId,
-  SetId,
   SignalId,
   SlotRead,
   SlotValue,
@@ -95,92 +94,10 @@ private[runtime] case class Addressed(
     establishes: Map[Ix, Held] = Map.empty
 )
 
-/** The pure core of the live path, apart from [[Server]]'s `Ref`s and `IO`. The
-  * recorder runs [[plan]] and [[record]] once per slug per frame, with no
-  * rendering; each session runs [[resume]], [[applied]] and [[encode]].
+/** The pure core of the live path, apart from [[Server]]'s `Ref`s and `IO`:
+  * each session runs [[resume]], [[applied]] and [[encode]] for itself.
   */
 private[runtime] object Patches {
-
-  case class DiffRequest(
-      staticIds: List[NodeId],
-      // Whose keys moved; a member that ticked is in `staticIds`.
-      sets: List[SetId],
-      flips: List[NodeId],
-      prev: Shared,
-      next: Shared,
-      // Each viewer pick some viewer is shown another case of, with the cases
-      // arriving for them.
-      viewerFlips: List[(NodeId, List[Int])] = Nil
-  ):
-    // The frame's own, so nothing claims a version its HTML lacks.
-    def at: Long = next.version
-
-  /** What one frame touches for every client, rendering nothing. `visible`
-    * bounds what is recorded: wide records a node nobody pulls, narrow would
-    * drop an update someone needed.
-    *
-    * A flipped state pick is logged by its host and its arriving case, and its
-    * own id is left out below; so is a viewer pick that flips for some viewer
-    * of `seen` (one entry per distinct values, with the containers on screen
-    * for them), logged by its host and each arriving case. A case binding a
-    * changed entity contributes only if it is shown from the page
-    * ([[PickGraph.visibleContainer]]), so a hidden branch never gets updates; a
-    * viewer's flip cuts no one's visibility here, since it moves the case for
-    * only those it flips for. `prev` is the version before, so its decisions
-    * are what viewers were sent.
-    */
-  def plan(
-      renderer: Renderer,
-      prev: Shared,
-      next: Shared,
-      changes: List[StateChange],
-      visible: BitSet,
-      seen: List[PickGraph.Seen] = Nil
-  ): DiffRequest = {
-    val flips =
-      renderer.picks.affectedStateGroups(changes, prev, next, visible)
-    val viewerFlips = renderer.picks.affectedViewerGroups(
-      changes,
-      prev,
-      next,
-      seen,
-      flips.toSet
-    )
-    val flipped = flips.toSet ++ viewerFlips.map(_._1)
-    val cutting = flips.toSet
-    // Per frame: every changed entity a branch binds asks of the same case,
-    // and each asking evaluates the conditions above it (`publishFlip`).
-    val asked = scala.collection.mutable.BitSet.empty
-    val reached = scala.collection.mutable.BitSet.empty
-    val shown: Ix => Boolean = c =>
-      if (asked.add(c.toInt)) {
-        val r = renderer.picks.visibleContainer(c, visible, next, cutting)
-        if (r) reached += c.toInt
-        r
-      } else reached(c.toInt)
-    // First: `deltas` makes `next`'s set decisions incrementally, where a
-    // `binding` reading them first would rebuild each from scratch.
-    val sets = renderer.members.deltas(
-      renderer.members.affectedSetsWithin(changes, shown),
-      changes,
-      prev,
-      next
-    )
-    // Members included, so a case slot naming a second entity ticks: that
-    // entity need not be a candidate.
-    val staticIds = changes
-      .flatMap(c =>
-        renderer.componentsFor(c.entityId).toList ++
-          renderer.members.binding(c.entityId, shown, next) ++
-          renderer
-            .containersBinding(c.entityId)
-            .filter(shown)
-            .flatMap(renderer.containerComponentsFor(_, c.entityId))
-      )
-      .distinct
-      .filterNot(flipped)
-    DiffRequest(staticIds, sets, flips, prev, next, viewerFlips)
-  }
 
   /** Loud, rather than caching `""` forever if `byteSlotValues` and
     * `renderPatch` ever disagree on which nodes have a rendering.
@@ -261,78 +178,33 @@ private[runtime] object Patches {
         leaves ++ places
       }
 
-  /** The changelog, and nothing else: each node whose bytes moved, each host
-    * whose keys moved, and the root of each key that arrived, each at its
-    * place. An id in several clauses of a member is logged at the one `next`
-    * shows ([[Renderer.ixAt]]), so two clauses are logged apart, and not at all
-    * if its member left: its host's entry takes it from a viewer's list. A key
-    * that left leaves its entries behind, harmless: a pull reads them only
-    * where they are visible and outside any range it sends whole.
-    */
-  def record(
-      renderer: Renderer,
-      log: FragmentLog,
-      req: DiffRequest
-  ): FragmentLog = {
-    val at = req.at
-    // Only a clause-split id needs its member decided: deciding every touched
-    // node was +21% B/op on RenderBench.publishSet.
-    def touch(l: FragmentLog, id: NodeId): FragmentLog =
-      renderer.index.ixsOf(id) match
-        case ix :: Nil => l.touched(ix, at)
-        case _         => renderer.ixAt(id, req.next).fold(l)(l.touched(_, at))
-    val nodes = req.staticIds.foldLeft(log)(touch)
-    val sets = req.sets.foldLeft(nodes) { (l, gid) =>
-      val was = renderer.members.keysOf(gid, req.prev).toSet
-      renderer.members
-        .membersOf(gid, req.next)
-        .foldLeft(touch(l, gid))((acc, m) =>
-          if (was(m.node.ix)) acc else acc.touched(m.node.ix, at)
-        )
-    }
-    def arriving(l: FragmentLog, gid: NodeId, cases: List[Int]) =
-      cases
-        .flatMap(renderer.picks.cases(gid).lift)
-        .foldLeft(touch(l, renderer.picks.hostOf(gid)))((acc, c) =>
-          touch(acc, NodeId.derived(c))
-        )
-    val stateFlipped = req.flips.foldLeft(sets) { (l, gid) =>
-      arriving(l, gid, renderer.picks.decideByState(gid, req.next).toList)
-    }
-    req.viewerFlips.foldLeft(stateFlipped)((l, flip) =>
-      arriving(l, flip._1, flip._2)
-    )
-  }
-
-  /** Everything a client is owed from `coverage.from` (ADR 0011) — also the
-    * live path, since a pull is a resume from `position + 1`.
+  /** Everything a client is owed for `keys`, the source keys changed since its
+    * position, and for the `forgotten` places a reconnect's echoed send dropped
+    * ([[Held.upTo]]). One call for a live pull and a reconnect (ADR 0011).
     *
-    * Candidates are the nodes logged at `>= from`, where the log's place is the
-    * one shown now, and under [[Coverage.Swept]] every node and host of a
-    * container on the viewer's screen, a case its values pick. A node is sent
-    * when its byte-slot values differ from what this viewer holds. A host's
-    * keys are decided now and planned against the list it holds ([[planHost]]);
-    * a key held and decided is sent again when its root was logged and it has
-    * no rendering of its own, since it left and came back while the viewer was
-    * away (A → B → A). Nothing inside a range sent whole or leaving is patched
-    * as well. The cursor selects ids, never content.
+    * Candidates are what `keys` reach on this viewer's screen
+    * ([[Renderer.owedBy]]) and each forgotten place. A node is sent when its
+    * byte-slot values differ from what this viewer holds. A host's keys are
+    * decided now and planned against the list it holds ([[planHost]]); a
+    * forgotten key with no rendering of its own is sent whole again. Nothing
+    * inside a range sent whole or leaving is patched as well.
     */
   def resume(
       renderer: Renderer,
       cache: RenderCache,
-      log: FragmentLog,
+      keys: List[SourceKey],
+      forgotten: BitSet,
       holds: Map[Ix, Held],
       shared: Shared,
       // The decisions' fetches, then this pull's reads; most ask none.
       decisions: Set[SlotRead] => IO[FetchSnapshot],
       answers: List[SlotRead] => IO[FetchSnapshot],
-      env: VarEnv,
-      coverage: Coverage
+      env: VarEnv
   ): IO[List[Addressed]] =
     renderer
       .decide(decisions) { run =>
         val at = shared.asking(run).viewing(env)
-        val o = owing(renderer, log, holds, at, coverage)
+        val o = owing(renderer, keys, forgotten, holds, at)
         (
           at,
           o,
@@ -345,59 +217,15 @@ private[runtime] object Patches {
         )
       }
 
-  /** Where a resume starts, and what the log is trusted to name for its viewer.
-    */
-  enum Coverage {
-
-    /** The log names all this viewer is owed. A node it misses is a recorder
-      * bug, which [[Swept]] would hide; `OracleSuite` is what catches one.
-      */
-    case Logged(watched: Watched)
-
-    /** A reconnect: every node on the screen is a candidate too, and so is
-      * every place whose entry the echoed send forgot ([[Held.upTo]]), which
-      * the log, read from after the position, may not name.
-      */
-    case Swept(cursor: Long, forgotten: BitSet)
-
-    def from: Long = this match
-      case Logged(w)     => w.position + 1
-      case Swept(cur, _) => cur
-  }
-
-  /** Every frame after `position` was recorded against this session's screen.
-    */
-  final class Watched private (val position: Long)
-
-  object Watched {
-
-    /** Painted under the renderer numbering `log`: a session is registered
-      * before it is painted, a page before its snapshot is read
-      * ([[Server.recordFrame]]), so every frame since was recorded against its
-      * screen, and a press renders what arrives itself. And `log` still
-      * describes everything after `position` ([[FragmentLog.cannotResume]]).
-      */
-    def of(
-        log: FragmentLog,
-        painter: Painter,
-        position: Long
-    ): Option[Watched] =
-      painter match
-        case Painter.By(p, _) if log.cannotResume(p, position).isEmpty =>
-          Some(new Watched(position))
-        case _ => None
-  }
-
   /** A host's steps, `host` as `shared` has it inside a member. */
-  private[runtime] final case class HostPlan(
+  private final case class HostPlan(
       gid: NodeId,
       host: Ix,
       steps: List[HostStep]
   )
 
-  /** What a pull or a variable write owes one client, as `shared` decides it.
-    */
-  private[runtime] final case class Owing(
+  /** What a resume owes one client, as `shared` decides it. */
+  private final case class Owing(
       morphs: List[NodeId],
       plans: List[HostPlan],
       // From the candidates, not the patches: a signal-only change emits none.
@@ -407,37 +235,25 @@ private[runtime] object Patches {
 
   private def owing(
       renderer: Renderer,
-      log: FragmentLog,
+      keys: List[SourceKey],
+      forgotten: BitSet,
       holds: Map[Ix, Held],
-      shared: Shared,
-      coverage: Coverage
+      shared: Shared
   ): Owing = {
     val index = renderer.index
     val open = renderer.picks.chosen(shared)
-    // A forgotten place is owed as a logged one is, its key sent whole again.
-    val logged = coverage match
-      case Coverage.Logged(_)           => log.since(coverage.from)
-      case Coverage.Swept(_, forgotten) => log.since(coverage.from) | forgotten
-    val fromOpen = coverage match
-      case Coverage.Logged(_)   => Iterator.empty
-      case Coverage.Swept(_, _) =>
-        // The page's own container is no pick's case, so not in `open`.
-        (Iterator.single(index.root) ++ open.iterator
-          .map(Ix(_))
-          // `open` includes a tab panel inside a hidden `If`.
-          .filter(renderer.picks.visibleContainer(_, open, shared)))
-          .flatMap(renderer.containerNodeIds)
-    // Only what this client can see; the rest would cost only bytes.
-    // A logged place of another clause is not what this viewer is shown; an
-    // id with one place needs no decision.
-    val loggedNow = logged.iterator
-      .filter { i =>
-        val id = index.id(Ix(i))
-        index.ixsOf(id).sizeIs == 1 ||
-        renderer.ixAt(id, shared).exists(_.toInt == i)
-      }
-      .map(i => index.id(Ix(i)))
-    val candidates = (loggedNow ++ fromOpen).distinct
+    // A forgotten place of another clause is not what this viewer is shown;
+    // an id with one place needs no decision.
+    val owed = renderer.owedBy(keys, open, shared)
+    if (forgotten.nonEmpty)
+      owed ++= forgotten.iterator
+        .filter { i =>
+          val id = index.id(Ix(i))
+          index.ixsOf(id).sizeIs == 1 ||
+          renderer.ixAt(id, shared).exists(_.toInt == i)
+        }
+        .map(i => index.id(Ix(i)))
+    val candidates = owed.iterator.distinct
       .filter(renderer.picks.visibleNode(_, open, shared))
       .toList
       // Document order among siblings, since ids are location-derived.
@@ -448,21 +264,9 @@ private[runtime] object Patches {
       shared,
       candidates,
       candidates.flatMap(renderer.hostsAt(_, shared)).distinct,
-      k => logged(k.toInt) && !renderer.hasOwnRendering(k)
+      k => forgotten(k.toInt) && !renderer.hasOwnRendering(k)
     )
   }
-
-  /** A variable write's owing: `hosts`, the picks it selects, planned against
-    * `holds` with no key sent again, since no log is read; `readers` morphed.
-    */
-  private[runtime] def written(
-      renderer: Renderer,
-      holds: Map[Ix, Held],
-      shared: Shared,
-      readers: List[NodeId],
-      hosts: List[NodeId]
-  ): Owing =
-    owe(renderer, holds, shared, readers, hosts, _ => false)
 
   private def owe(
       renderer: Renderer,
@@ -520,7 +324,7 @@ private[runtime] object Patches {
   /** The batch's frame first, then the morphs, every leave, and each host's
     * fill or places: an anchor or a host is on the page when its patch runs.
     */
-  private[runtime] def patches(
+  private def patches(
       renderer: Renderer,
       cache: RenderCache,
       holds: Map[Ix, Held],

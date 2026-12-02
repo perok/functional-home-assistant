@@ -43,9 +43,6 @@ private[runtime] final case class Readers(
     varHosts: List[NodeId] = Nil
 ) derives CanEqual:
 
-  /** The containers `components` names, in tree order. */
-  lazy val containers: List[Ix] = components.keys.toList.sortBy(_.toInt)
-
   /** Each field is filled by one graph, so this only joins the parts. */
   def ++(o: Readers): Readers =
     Readers(
@@ -69,10 +66,10 @@ private[runtime] object Readers:
   */
 private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
 
-  // A frame looks each changed entity up once per reader kind, mostly misses.
-  // Keyed by a `SourceKey.Entity`, each lookup allocated a key (+2.6 KB on
-  // RenderBench.publishIdle); an immutable HashMap's miss walking its trie
-  // cost +0.9 µs over this one. Never written after this.
+  // Every changed entity is looked up, and most miss. Keyed by a
+  // `SourceKey.Entity`, each lookup allocated a key (+2.6 KB on an idle frame);
+  // an immutable HashMap's miss walking its trie cost +0.9 µs over this one.
+  // Never written after this.
   private val entities: java.util.HashMap[String, Readers] =
     val m = java.util.HashMap[String, Readers]()
     byKey.foreach {
@@ -88,6 +85,13 @@ private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
     case SourceKey.Var(k)     => variable(k)
 
   def entity(id: String): Readers = entities.getOrDefault(id, Readers.empty)
+
+  /** `null` when nothing reads `id`, so a miss allocates nothing. */
+  def entityOrNull(id: String): Readers | Null = entities.get(id)
+
+  def reads(key: SourceKey): Boolean = key match
+    case SourceKey.Entity(id) => entities.containsKey(id)
+    case SourceKey.Var(k)     => variables.contains(k)
 
   def variable(key: VarKey): Readers = variables.getOrElse(key, Readers.empty)
 

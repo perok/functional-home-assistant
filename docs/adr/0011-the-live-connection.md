@@ -116,15 +116,11 @@ no `last-event-id` handling. A page reload correctly reads as a first connect (i
 server-rendered fresh, under a new `conn`), and two tabs carry independent cursors.
 
 `headHash` decides *does the browser need a reload*; whether a session's `holds` can be
-read at all is the painter's question. A swap installs the new renderer's log FIRST, then
-the renderer, so the new recorder always finds its own log; every reader takes the log only
-under the renderer that stamped it (the opening, the pull) and otherwise repaints, and a
-session painted under another renderer repaints. An old recorder still running after the
-swap neither writes the new log nor rings.
+read at all is the painter's question: a session painted under another renderer repaints.
 
 **The store version is a clock and nothing more:** a monotonic counter `StateStore`
-owns, bumped once per applied batch that changed anything. It orders the log and is what
-`position` counts; no client sees it. Batch granularity is structural, not hopeful — a
+owns, bumped once per applied batch that changed anything. It orders the source log and is
+what `position` counts; no client sees it. Batch granularity is structural, not hopeful — a
 coalesced HA frame arrives as one fs2 chunk and is applied in one `ref.modify`, so one
 version covers one HA event-loop tick.
 
@@ -138,54 +134,41 @@ different question from "has this client seen it".
 
 ### The change ledger
 
-The per-slug log carries a version, turning "what did we last broadcast" into
-"when did each node last change":
+The store keeps one log for the process, beside the values it describes (`SourceLog`, in
+`StoreState`, written in the same `Ref.modify`):
 
 ```scala
-case class FragmentLog(
-  id,
-  stamp:        Option[Renderer.Stamp],            // the renderer whose recorder writes it
-  fragments:    Map[Ix, Long],                     // place -> the version it last moved at
-  completeFrom: Long                               // the whole log: complete only from here up
+case class SourceLog(
+  at:        Map[SourceKey, Long],                 // key -> the version it last changed at
+  byVersion: TreeMap[Long, List[SourceKey]]        // and back, so `since` costs what changed
 )
-def since(v: Long): BitSet                         // the places logged at >= v
-def reaches(v: Long): Boolean                      // false across a stretch nobody watched
+def since(v: Long): Iterator[SourceKey]            // the keys changed at >= v
 ```
 
-The recorder logs three kinds of place, each at the frame's version: a **node whose bytes
-changed**, a **host whose decided keys changed** (a set's membership, order or a member's
-clause; a state pick's case), and the **root of each key that arrived**. A key is the
-root of what a host shows: a set member's clause root, or a pick's case. Nothing is logged
-when a key leaves.
+A key is a **source**: an HA entity today (a field and a fetch join it in the live-sources
+plan's later steps). A session's choice is a source too, but its own: it never enters this log
+(ADR 0033). The log holds nothing about a dashboard, a node, a session or a screen, and no
+value: "what changed", never "what it was" or "who was shown it".
 
-**A place, not an id.** Each is logged at the `Ix` the new version has it at
-(`Renderer.ixAt`), so the two clauses of one member, which share their ids, are logged apart:
-a change in one sends nothing to a viewer shown the other, and a pull reads a logged place only
-where it is the one shown now. Only an id in several clauses needs its member decided for
-that; an id with one place is logged there, the decision costing more than the rest of the
-recorder. An `Ix` means something only to the renderer that numbered it,
-which is what the log's `stamp` says (a reader under another renderer repaints).
+A pull reads the keys after its `position` and asks the renderer's source index what they
+reach on ITS screen (`Renderer.owedBy`): the static nodes reading one in a container shown,
+the present members' nodes binding one, the sets whose decision one dirties, the hosts of the
+picks one decides. It renders every such node from the CURRENT snapshot and morphs it where
+its values differ from what the client holds; for every host among them it decides the keys
+now and plans them against the held list (`Patches.planHost`): a fill when no list is held or
+no key can be kept, else a leave per key gone and a place per key arriving or moved, back to
+front so each anchor is on the page. The moves are everything outside a longest increasing run
+of held positions, searched per session. A host whose keys did not move plans nothing.
 
-**There is no content in the changelog at all** — not the bytes, not what they were made from,
-and not what a host shows. The log answers only *where to look*: what a given client HOLDS is
-that client's own record (`Session.holds`, ADR 0012), each host's keys in the order sent
-included (`Held.shows`), which is the only place that question can be answered exactly.
+**There is no content in the log at all** — not the bytes, not what they were made from, and
+not what a host shows. What a given client HOLDS is that client's own record
+(`Session.holds`, ADR 0012), each host's keys in the order sent included (`Held.shows`),
+which is the only place that question can be answered exactly.
 
-A pull or a reconnect renders every node logged at `>= V` from the CURRENT snapshot and
-morphs it where its values differ from what the client holds; and for every host among the
-logged places, plus every host in a container the client has open, it decides the keys now and
-plans them against the held list (`Patches.planHost`): a fill when no list is held or no key
-can be kept, else a leave per key gone and a place per key arriving or moved, back to front
-so each anchor is on the page. The moves are everything outside a longest increasing run of
-held positions, searched per session.
-
-**What is a log key.** A fragment is a node's **own** html — never the composed html that
-includes its children. The composed form welds host to children and makes them inseparable, which
-is the thing statement (1) exists to prevent, arriving through the log instead of through a patch.
-
-For a LEAF the own html is the whole rendering — a leaf holds no regions, so there is
-nothing else it could be. Two shapes have no own html and are therefore **neither log keys
-nor morph targets**:
+**What is a patch target.** A fragment is a node's **own** html — never the composed html
+that includes its children. For a LEAF the own html is the whole rendering — a leaf holds no
+regions, so there is nothing else it could be. Two shapes have no own html and are therefore
+**never morph targets**:
 
 - **structure** (`Column`/`Row`/`Grid`/`If`/`Tabs`/`Slider` — any card declaring a region),
   whose element contains what it holds;
@@ -194,90 +177,66 @@ nor morph targets**:
 
 Excluding them loses nothing, because what they hold is addressable in its own right. It is
 also not a separate rule: `validate` rejects a live BYTES slot on structure *because it has
-no patch target*.
-
-The reason it matters is that the log is per SLUG. Rendering structure by id would render
-its whole subtree, hosts included, so its bytes would depend on which member each
-descendant host has selected — and whichever a shared structure recorded would be wrong for
-somebody.
+no patch target*. Rendering structure by id would render its whole subtree, hosts included,
+so its bytes would depend on which member each descendant host has selected.
 
 **A node whose own html differs between viewers needs no special treatment.** Since the
-session renders what it is owed, it renders for its own viewer (its values, the open popup among them, through `Shared.viewing`) and records what it sent
-in its own `holds` — no variant key, no second entry, nothing shared to disagree about.
-The rule that makes it safe is statement (1): a node's own rendering contains no region's
-contents, its own or a child's.
+session renders what it is owed, it renders for its own viewer (its values, the open popup
+among them, through `Shared.viewing`) and records what it sent in its own `holds` — no variant
+key, no second entry, nothing shared to disagree about. The rule that makes it safe is
+statement (1): a node's own rendering contains no region's contents, its own or a child's.
 
-**The log records WHEN, never WHAT.** Content is always rendered now. Three things
-follow. The log cannot go stale against the renderer, because it stores nothing a
-renderer swap could invalidate. The snapshot a resume renders from is by definition at
-least as fresh as anything the log could have kept, so a client that missed five ticks
-gets the fifth and not the first. And — the property worth the most — **a path unsure of
-what it put in a client's DOM can simply drop that client's `holds` entry**, because an
-absent entry there reads as "unknown, send it". The worst outcome of dropping is a
-redundant re-send; the worst outcome of a wrong entry is a suppressed change, which is
-silent and permanent. A host's list follows the same rule: one the session cannot vouch
-for is absent, and the planner fills that host the next time it looks at it.
+**The log records WHEN, never WHAT.** Content is always rendered now. The log cannot go stale
+against a renderer, because it stores nothing a renderer swap could invalidate. The snapshot a
+pull renders from is by definition at least as fresh as anything the log could have kept, so
+a client that missed five ticks gets the fifth and not the first. And **a path unsure of what
+it put in a client's DOM can simply drop that client's `holds` entry**, because an absent
+entry there reads as "unknown, send it". The worst outcome of dropping is a redundant
+re-send; the worst outcome of a wrong entry is a suppressed change, which is silent and
+permanent. A host's list follows the same rule: one the session cannot vouch for is absent,
+and the planner fills that host the next time it looks at it.
 
-**The version and `holds` answer different questions, and the split survived the flip
-into the sessions.** A node's `fragments` version says *this node moved at V* — the
-changelog's whole content, and what `since(position + 1)` reads to decide what a
-session is owed. `holds` says *these are the values its bytes were rendered from*
-(ADR 0012), and lives per session (`Session.holds`). A consequence worth stating because it looks like an optimisation and
-is not: a node re-rendered to the same bytes must NOT have its version advanced. That
-would make the version mean "when did we last look", `since` would over-report, and
-returning clients would be sent morphs for nodes that never changed.
+**The log and `holds` answer different questions.** The log says *this source changed at
+V*; `holds` says *these are the values this client's bytes were rendered from* (ADR 0012). A
+consequence worth stating because it looks like an optimisation and is not: a source whose
+content did not change must NOT be logged (the store compares content, `sameContent`), or
+`since` would over-report and every pull would recompute nodes that never changed.
 
-**`position + 1`, whoever reconnects.** A position is how far this server read the log
-for this session, so V is complete; the client never names a version. What a client
-holds of part of a version is the send numbers' business: a batch it did not finish
-applying is forgotten whole (below), so a document and a reconnect resume alike.
+**Everything after `position`, whoever reconnects.** A position is the version of the last
+snapshot this session read, whose log is complete up to it, so V is complete; the client never
+names a version. What a client holds of part of a batch is the send numbers' business: a
+batch it did not finish applying is forgotten whole (below), so a document and a reconnect
+resume alike.
 
-**The invariant that makes absence safe:** an entry's version means "this node
-last changed at store version N", so a node with *no* entry has not changed since
-the log's recorder subscribed — and every client's body, server-rendered from current
-state at page load, already has it. Absence correctly reads as "you are up to date".
-The one hole is the stretch before that subscription: the recorder's first frame is
-the state it subscribed at, recorded nowhere, so a page painted below it (at boot, or
-in a swap) holds a version the log cannot lead on from. A fresh log therefore reaches
-no position until that first frame seeds it, and from then on reaches only the version
-after it (`completeFrom`); a session below that repaints, and the seed rings the
-doorbell so a waiting session finds out.
+**The log starts with the process and is complete from there.** Absence means "unchanged
+since the process started", which every page served by this process already shows. Nothing
+about who was watching enters it, so a session that no stream carried for a while resumes like
+any other: there is no gap to detect. A renderer swap repaints because `holds` is in the old
+renderer's numbering (`Server.swapAnswer`), not because of anything in the log.
 
-**Two levels of collapse.** Per id (latest-wins, so a thousand alternating ticks leave one
+**Two levels of collapse.** Per key (latest-wins, so a thousand alternating ticks leave one
 entry). And across the tree: nothing inside a range a plan sends whole — a fill's host, a
 placed key, a key leaving — is morphed or planned as well (`TreeIndex.contains`, the fill's
 host itself excluded). A range is every clause of a key's id, since the client may hold
 either.
 
-**A → B → A across the absence is detected.** A key held and decided again is sent whole
-when its root was logged at `>= V` and it has no rendering of its own: it left and came back
-while the viewer was away, so what is inside it may have moved unrecorded (its nodes were
-not visible). A leaf root's entry is just its morph. A root that is also a host is logged as
-a host when its inner keys change, so it is re-sent whole then too: bytes, not staleness, and
-an author who minds places the host below the root.
+**A key that left and came back between two pulls** is held and decided both, so its host
+plans nothing for it; what changed inside it meanwhile is owed through its own source keys,
+which name its nodes as they name any other. Only a key a reconnect FORGOT is sent whole
+again, when it has no rendering of its own.
 
-**Nothing needs pruning.** `fragments` is keyed by id, and the ids are the index's, so the
-log is bounded by the dashboard, not by elapsed time: a member that left keeps its entry,
-harmless, since a pull reads an id only where it is visible and outside a range sent whole.
+**Nothing needs pruning.** The log is keyed by source and a key moving leaves its old
+version's bucket, so it is bounded by the house, not by elapsed time.
 
 **Nothing in the log reads a clock.** A version orders everything and is the only clock
 any correctness argument rests on. The only thing wall time still decides anywhere in the
 runtime is how long a session lingers after its stream ends — and that decides how cheap a
 reconnect is, never what is correct.
 
-**A slug nobody is watching records nothing**, which is the other half of the same
-question. The recorder reads what each session shows (`Sessions.watching`): its screen under
-its values, and under each value set revealed since its last step, so a write that has chosen
-a tab and not yet published it is already recorded for. The unit of a frame's visibility is one
-such viewer, never a union, since a chain of picked cases is one client's. With no session
-it writes one number (`completeFrom`) and drops the history that number makes
-unreachable. A client returning across such a stretch is answered by `reaches` — false,
-so it repaints. That gate is safe only because a document registers its session BEFORE
-reading the snapshot it renders from: a frame that decided to skip did so before that
-read, so any skipped version is one that page already contains.
-
-A log is per slug, and dies on a renderer swap, so there is no reaper and no
-cross-connection bookkeeping.
+**Who is shown what is asked when a session reads, for that session.** No step decides
+visibility for sessions when a change lands: each dashboard's step only carries its decision
+cache and rings the doorbell when a key it reads changed (`Renderer.step`), and a change on
+nobody's screen costs each woken session a lookup and sends nothing.
 
 ### How long a tab may be away, and what each step out costs
 
@@ -285,22 +244,16 @@ One wall clock decides what a returning client is answered with.
 
 | Away for | What is still true | The answer it gets |
 |---|---|---|
-| **< `LingerWindow` (2 min)** | its session survives (`holds` with their stamps, `sent`, `position`) | targeted resume — what the log names after its position, and what was sent after the send it echoes |
+| **< `LingerWindow` (2 min)** | its session survives (`holds` with their stamps, `sent`, `position`) | targeted resume — what the source log names after its position, and what was sent after the send it echoes |
 | **beyond that** | session reaped; a fresh one is minted with empty `holds`, painted by nothing | body repaint |
 
 Both are correct; the second is merely expensive. A session is what a resume is computed
-from, so a reaped one repaints whether or not another viewer kept the slug recording.
+from, so a reaped one repaints whatever else is connected.
 
-**Why 2 minutes and not 10.** The tempting read is that a longer window is nearly free and
-saves repaints. It is not free, and the reason is that the cost and the benefit are the
-same mechanism: a lingering session keeps its slug RECORDING (it is in the set
-`recordFrame` reads), and its values widen what each frame records. That retention is
-exactly what makes the cheap return possible — you cannot keep the window and drop the
-cost, and a version that stopped recording for lingering sessions would hand every
-returner a repaint anyway, which is the thing the window exists to avoid.
-
-So the question is really *how long is it worth keeping a slug recording for a viewer who
-has left*, and 2 minutes answers it for what the constant was sized for: a wifi handover,
+**Why 2 minutes and not 10.** A lingering session costs its `holds` and keeps its values in
+every decision cache kept per values (`Sessions.watching`), per absent viewer per slug; it
+is what makes the cheap return possible. So the question is *how long is it worth keeping a
+viewer's record after it has left*, and 2 minutes answers it for what the constant was sized for: a wifi handover,
 a lid, a phone waking. Ten minutes pays five times the retention, per absent viewer per
 slug, to widen a band whose only failure is one body render over an already-open stream —
 the same work every page load does, and morphed rather than reloaded, so scroll and open
@@ -311,11 +264,10 @@ Raise it if a real deployment shows returns clustering in the 2–10 minute band
 repaint being felt. It is a plain constant, not a policy, and nothing about correctness
 moves with it.
 
-**Cost:** the `version >= V` scan is per pull, over a map bounded by the dashboard's node
-count, and the log is read once OUTSIDE any `Ref.modify` so a pull never serialises
-against the recorder. Planning is per session: each logged host, and each host of an open
-container, decides its keys (shared per version for a set or a state pick) and compares them
-with the held list.
+**Cost:** a pull reads the keys after its position off the snapshot it took, so it never
+serialises against the store, and looks each up once in the source index. Planning is per
+session: each host a key reaches on its screen decides its keys (shared per version for a set
+or a state pick) and compares them with the held list.
 
 ### Structural changes: a key leaves, a key is placed
 
@@ -338,7 +290,7 @@ is placed whole. A fill of nothing is a `remove` of the host's children, since a
 Two removals that look like exceptions and are not: an entity vanishing from HA
 triggers a registry re-evaluation and therefore a renderer swap, which repaints every
 session; and a popup close is a variable write, its `remove` sent to that session
-alone and never logged.
+alone and never in the source log.
 
 ### The head splits in two
 
@@ -366,15 +318,11 @@ outcome applies, so a re-themed dashboard costs a client its stylesheet rather t
 its scroll position and its open popup. Crossing to another dashboard needs none of
 this — it is a page load (ADR 0002).
 
-**A connection may only claim what it can prove it sent.** The store runs ahead of the
-changelog — the recorder writes it on its own fiber — so there is a window in which
-`store.version` names a change `since` cannot see. An opening RESUME therefore claims
-the doorbell's covered version, read BEFORE the log (or keeps the position, if that is
-further), and a REPAINT claims the snapshot's, because it painted all of it. Claiming the store's version for a resume is silent staleness of
-the precise kind this ADR exists to prevent: the client is told it is current through a
-change it never received, and the pull that would have carried it is then skipped
-(`version <= position`), so it is lost until that entity next moves. Erring low is free
-— the next pull re-offers, and `holds` suppresses whatever the client already has.
+**A connection claims the snapshot it read.** The source log is written in the same update
+as the values, so a snapshot's log is complete up to its own version: a resume that read the
+keys after its position off that snapshot, and a repaint that painted all of it, both claim
+the snapshot's version. A log written apart from the values would let a snapshot name a
+version its log does not yet reach, and a position claimed past it skips that change for good.
 
 `Opening.of`, a pure function `Server.openingPatches` runs, picks in this order:
 **unpatchable head differs**, or the slug failed ⇒ full page reload and nothing else (the
@@ -382,8 +330,7 @@ page is about to re-render itself); **the echoed send is one this session's hold
 on** ⇒ resume; **anything else** ⇒ body repaint, naming its `RepaintReason`. The repaint
 is the default and every doubt falls back to it — no cursor (an unparseable one reads as
 none), a session that painted nothing (an unknown `conn`), `holds` painted under another
-renderer, a log the serving renderer does not number, a position before a stretch the log
-can no longer speak for, or a send before the painting or past any the session sent. A
+renderer, or a send before the painting or past any the session sent. A
 repaint is always correct and merely expensive; a wrong resume is silently stale forever.
 
 **...and a session may only be resumed against a record the client has ACKNOWLEDGED.**
@@ -402,8 +349,8 @@ tell a choice applied from one lost.
 **What was sent after the echo is forgotten, and owed again.** Every entry of `holds`
 carries the newest send that touched any of its facts (`Held.sent`: bytes, a signal, a
 host's list; `Held.merge` takes the max). A reconnect echoing `n` forgets every entry
-stamped after `n` (`Held.upTo`) and owes those places again beside what the log names after
-`position`: a forgotten node is morphed, a forgotten host filled, under the session's
+stamped after `n` (`Held.upTo`) and owes those places again beside what the source log names
+after `position`: a forgotten node is morphed, a forgotten host filled, under the session's
 CURRENT values, so a choice lost in flight is planned as a filled panel and the opening's
 signals restate its commit. One stamp per entry, not per fact: forgetting only costs a
 resend, so a whole entry going when one of its facts was newer is safe. It is enough
@@ -428,7 +375,7 @@ Two properties make this cheap rather than ruinous, and both are load-bearing:
 
 - **It cannot fire on an ordinary tab switch.** A visibility refetch closes the stream;
   while it is closed nothing is sent, so no number moves and the returning client's echo
-  forgets nothing. It resumes with what the log names, as before.
+  forgets nothing. It resumes with what the source log names, as before.
 - **The yardstick is the send number, never `position`.** A pull that owes this client
   nothing advances the position silently and takes no number, so the echo legitimately
   trails the position on any dashboard where an unrendered entity ticks — which is every
@@ -450,26 +397,22 @@ The reload is a **signal** (`_reload`, turned into `window.location.reload()` by
 `data-effect`), not a patched `<script>`: it reuses the channel already carrying the
 cursor and keeps client behaviour in the page shell where the rest of it lives.
 
-**The resume rule: one rule, one candidate set, one snapshot.** The candidates are
-the nodes the log names after the session's position, and on a reconnect the places the
-echoed send forgot and the nodes on this client's screen as well. A live pull takes the
-log alone, which is a claim, not a shortcut: the
-recorder covers every watched viewer's screen (a session is watched from before its
-page renders), and a tab press or a popup renders what arrives itself, so a node the
-log misses is a recorder bug. Sweeping the screen would hide it; `OracleSuite` is
-what catches it. A set whose guard or order reads a viewer's variable is decided at each
-viewer's values, so the recorder plans once per distinct values among the watched sessions (each
-with its own screens) and logs the union; `OracleSuite` covers a guard and an order with `viewer-decisions`, in its property and in directed tests. Each candidate is rendered once from the current snapshot and sent unless
+**The resume rule: one rule, one candidate set, one snapshot.** The candidates are what
+the keys after the session's position reach on its screen, and on a reconnect the places the
+echoed send forgot as well. Nothing sweeps the screen: the log names every change since the
+position, and a tab press or a popup renders what arrives itself. A set whose guard or order
+reads a viewer's variable is decided at the pulling session's values; `OracleSuite` covers a
+guard and an order with `viewer-decisions`, in its property and in directed tests. Each
+candidate is rendered once from the current snapshot and sent unless
 this SESSION's `holds` already names those exact bytes, with a missing entry counting as
 "send" — and on a reconnect with `holds` cut back to what the client's echoed send
-proves it applied (above). Nothing is special-cased by kind. This is the same call a live tick makes — a
-tick is a resume from `position + 1` — so there is one path to be right about rather
-than two that must agree.
+proves it applied (above). Nothing is special-cased by kind. This is the same call a live
+tick makes, and a choice too (its key is the session's own), so there is one path to be right
+about rather than several that must agree.
 
 That subsumes what used to be three branches. There is no per-session repaint
-step: a tab panel is simply part of the screen, so on a reconnect its nodes are
-candidates like any others. And a resumed popup needs no branch either: its nodes are
-on the screen, so they are reconciled on their own ids and the dialog is never
+step: a tab panel is a host a choice decides, planned like any other. And a resumed popup
+needs no branch either: its nodes are reconciled on their own ids and the dialog is never
 disturbed.
 
 A REPAINT is the one path that has to name the popup. It is not a candidate set: it
@@ -525,13 +468,13 @@ while keeping a later number is fatal. Dropping a NUMBER while keeping the patch
 safe: the client echoes an older send, and what came after it is sent again — bytes, never
 staleness. That is also why a stream that breaks mid-batch is safe: the number rides last.
 
-The recorder's own subscription, `StateStore.changes`, is subscribed **unbounded** for
+Each dashboard step's subscription, `StateStore.frames`, is subscribed **unbounded** for
 the same reason, and for a second one as well: `Topic.publish1` sends to each
 subscriber's channel in turn and blocks on a full one, so a bounded subscription there
-would let one stalled recorder stop `HaFeed.pump` and with it the store.
+would let one stalled step stop `HaFeed.pump` and with it the store.
 
-The patch side no longer has a topic to reason about. Nothing is pushed: the recorder
-rings a per-slug `SignallingRef` and each session pulls (ADR 0012), so a slow client
+The patch side no longer has a topic to reason about. Nothing is pushed: the step rings a
+per-slug `SignallingRef` and each session pulls (ADR 0012), so a slow client
 holds up only itself. Coalescing is the RIGHT behaviour there rather than a loss —
 `.discrete` collapses versions that land while a session is rendering into one pull, and
 that pull is computed against the current snapshot, which is what a slow client should
@@ -672,9 +615,8 @@ is why they are hardening rather than gates:
 2. **A parent and a child changing at different versions resume in the right order.**
    The silent failure is a stale container reverting a fresh child; only ordering
    prevents it. Unit-covered by the resume suites.
-3. **A reconnect the server cannot resume repaints** — a forgotten session, a send it
-   never made, or a position before a stretch this slug did not record. Unit-covered via
-   `Opening.of` and `reaches`; what a browser adds is that the repaint restores a correct
+3. **A reconnect the server cannot resume repaints** — a forgotten session, or a send it
+   never made. Unit-covered via `Opening.of`; what a browser adds is that the repaint restores a correct
    DOM from an arbitrarily stale one.
 
 ## Deferred
@@ -741,10 +683,14 @@ chose, which closes the race between a tab click and a patch already in flight.
   version. Replaced by one stamp per entry: forgetting what came after the echoed send
   answers the same question with nothing kept per batch, and has no cap past which a
   reconnect repaints.
-- **An entity-level cursor + re-render on resume.** Superseded by the fragment log,
-  which is strictly better: no re-render, and it fixes the departing-member hole this
-  could only paper over by repainting every dynamic group, because a predicate tested
-  against *current* state cannot see a member that has left.
+- **A per-dashboard changelog of places, recorded against the screens being watched.** It
+  logged what each frame touched for the union of the watched viewers' screens, so every
+  gap in it needed a rule of its own (a stretch nobody watched, a log not yet seeded, a
+  value revealed mid-write, a plan per distinct values, a key that left and came back).
+  Replaced by the source log: what changed is logged once, blind to screens, and each
+  session asks what it reaches on its own. The departing member that once argued for a
+  place log is answered by `Held.shows`: a pull plans each host against the list its
+  session holds, so a key gone from the decision leaves whatever the predicate says now.
 - **Marking a group structural for EVERY membership change** rather than only for
   arrivals. Simpler, and briefly the design — rejected because it re-transmits a whole
   group when one member leaves, the exact cost this exists to remove, on the exact
@@ -764,8 +710,8 @@ chose, which closes the race between a tab click and a patch already in flight.
   `retry` mode's post-body semantics, `ifmissing`, `datastar-fetch` detail types,
   patching elements inside `<head>` by id) are pinned to **v1.0.4** and were read off
   the bundle rather than the docs. Re-verify on upgrade.
-- A resume is bounded by its session and by what the log reaches: a reaped session, or a
-  position across a stretch this slug did not record or below its log's seed, repaints.
+- A resume is bounded by its session: a reaped one repaints. The source log reaches every
+  position this process handed out.
 - The server holds per-client state — `holds` and their stamps, `position`, `sent`, the
   viewer's values — for as long as a session lives, which is its stream plus a linger.
   Losing it costs a repaint, never correctness (see the rejection above), and none of it

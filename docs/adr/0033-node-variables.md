@@ -284,8 +284,8 @@ A candidate set whose guards or order read a variable is decided per viewer the 
 level is `Viewer` at the set's node, so the variable is read as the nodes at or above the set
 declare it (`Validate.setErrors` refuses one nothing there declares), and its members and their
 order are kept per values (`Shared.setAt`, `MemberGraph.decided`). Everything below such a set is
-on the page only as a viewer's `Shared` has it, so the recorder plans and logs once per distinct
-values (`Server.recordFrame`), and a write re-plans the set's host for its writer alone. The
+on the page only as a viewer's `Shared` has it, so each session plans the set's host at its own
+values when it pulls, and a write re-plans it for its writer alone. The
 guard and order mix variables and state freely, in one condition (`q.any`/`q.all` over `valueIs`
 and a comparison).
 
