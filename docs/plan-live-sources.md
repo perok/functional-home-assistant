@@ -8,8 +8,8 @@ changed entity reaches one node (median; at most three), no change moved a node'
 live update was a signal), and about 1,070 of a 1,116-entity house is on neither floor. The work
 per change is small; the shape is what costs.
 
-**State:** stage 1 built (`live-sources-cursor`, step 1: one cursor). Stacked on #759
-(`ring-relevant`). Next: stage 2.
+**State:** stage 1 built (`live-sources-cursor`, draft #761, step 1: one cursor), awaiting CI.
+Stacked on #759 (`ring-relevant`). Next: stage 2.
 
 The long-term aim is a core that is generic over sources: HA state, a session's choices, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -25,7 +25,7 @@ State line above says so.
 | stage | steps | branch | led how |
 |---|---|---|---|
 | 0 | the plan | `live-sources` (#760) | done |
-| 1 | 1, one cursor | `live-sources-cursor` | built |
+| 1 | 1, one cursor | `live-sources-cursor` (#761) | built |
 | 2 | 2, one index | `live-sources-index` | a worker from a written brief; the lead reviews and gates |
 | 3 | 5 and 6, the source log and choices | `live-sources-log` | the lead builds the path; a worker rewrites the mechanism suites |
 | 4 | 3, 4, 7 | `live-sources-fields`, `-cel`, `-signals` | a worker per step; the lead gates each |
