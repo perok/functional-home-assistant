@@ -15,7 +15,7 @@ import fh.view.model.{
 
 /** A candidate set member materialised as an ordinary node. Its node is
   * state-derived (which clause matched), so it is replaced when the entity
-  * crosses a clause boundary ([[MemberGraph.deltas]]).
+  * crosses a clause boundary ([[MemberGraph.keepWarm]], or its first reader).
   */
 private[runtime] object Member {
 
@@ -495,11 +495,12 @@ private[runtime] final class MemberGraph(
     )
 
   /** `next`'s decision of each stable set of `dirty` that `prev` made, from the
-    * changed entities alone, as [[deltas]] makes one. Upkeep of the decision
-    * cache, nothing more: a set left dirty is made whole by its first reader.
-    * An ordered or limited set would be rebuilt whole, which is a reader's work
-    * and not done for nobody; one reading a fetch or a variable needs the
-    * answers and values its readers hold.
+    * changed entities alone, so a frame that ticks one member costs that member
+    * (277 µs a frame on a 2 000-entity house, against a 3.4 ms rescan). Upkeep
+    * of the decision cache, nothing more: a set left dirty is made whole by its
+    * first reader. An ordered or limited set would be rebuilt whole, which is a
+    * reader's work and not done for nobody; one reading a fetch or a variable
+    * needs the answers and values its readers hold.
     */
   def keepWarm(
       dirty: Set[SetId],
@@ -605,41 +606,6 @@ private[runtime] final class MemberGraph(
         )
     }
 
-  /** Which of `sets` show other keys at `next` than at `prev`: an arrival, a
-    * departure, a reorder or a clause switch, each a key's root moving.
-    * `prev`'s decision is made there if nobody had, so it is what its viewers
-    * were sent. A stable set looks only at the changed entities, so a frame
-    * that ticks one member costs that member (277 µs a frame on a 2 000-entity
-    * house, against a 3.4 ms rescan); with a live ordering or a limit one
-    * entity moves its neighbours, so it is rebuilt. That holds only where this
-    * makes `next`'s decision, so it runs before anything else reads `next`'s
-    * sets, outer before inner (`sets` sorted by id).
-    *
-    * A member arriving or leaving is placed whole, so a nested set moves only
-    * under an owner present on both sides; one that is not is left out, and its
-    * decision unasked.
-    */
-  def deltas(
-      sets: List[SetId],
-      changes: List[StateChange],
-      prev: Shared,
-      next: Shared
-  ): List[SetId] = {
-    val touchedIn = changes
-      .flatMap(c => movedBy.getOrElse(c.entityId, Nil))
-      .distinct
-      .groupMap(_._1.at)(_._2)
-    sets
-      .flatMap(sources.get)
-      // One pass, so an outer set's delta makes its `next` decision before
-      // its inner sets' owner check reads it.
-      .filter(s =>
-        ownerPresent(s, prev) && ownerPresent(s, next) &&
-          keysMoved(s, touchedIn.getOrElse(s.at, Nil), prev, next)
-      )
-      .map(_.gid)
-  }
-
   private def keysMoved(
       s: Source,
       touched: List[String],
@@ -686,18 +652,4 @@ private[runtime] final class MemberGraph(
     val i = members.indexWhere(m => ord.gt(at(m), at(arriving)))
     if (i < 0) members :+ arriving else members.patch(i, List(arriving), 0)
   }
-
-  /** The sets under a root `within` holds whose membership a change can move; a
-    * member that ticked is found by the reverse index. Off [[sources]], for the
-    * reason [[setContainer]] gives.
-    */
-  def affectedSetsWithin(
-      changes: List[StateChange],
-      within: Ix => Boolean
-  ): List[SetId] =
-    changes
-      .flatMap(c => sourceIndex.entity(c.entityId).dirtiedSets)
-      .collect { case gid if within(sources(gid).root) => gid }
-      .distinct
-      .sortBy(id => id: String)
 }

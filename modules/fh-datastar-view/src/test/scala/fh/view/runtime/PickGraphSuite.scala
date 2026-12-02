@@ -203,57 +203,24 @@ class PickGraphSuite extends munit.FunSuite {
     )
   }
 
-  test("a flip is reported only when the SELECTION actually moved") {
-    val g = graphOf(chain(true, isOn("light.a")))
-    val gid = g.gid
-    val on = snapshot(st("light.a", "on"))
-    val off = snapshot(st("light.a", "off"))
-    def flips(before: Map[String, EntityState], now: Map[String, EntityState]) =
-      g.affectedStateGroups(
-        List(
-          StateChange.Moved("light.a", before.get("light.a"), now("light.a"))
-        ),
-        Shared.of(before),
-        Shared.of(now)
-      )
-    assertEquals(flips(on, off), List(gid))
-    assertEquals(flips(on, on), Nil)
-  }
-
   test("a change to an entity no condition READS cannot flip anything") {
-    // The changed entities decide, not the picks.
-    val g = graphOf(chain(false, isOn("light.a")))
-    val before = snapshot(st("light.a", "on"), st("sensor.z", "1"))
-    val now = snapshot(st("light.a", "on"), st("sensor.z", "2"))
-    assertEquals(
-      g.affectedStateGroups(
-        List(
-          StateChange.Moved("sensor.z", before.get("sensor.z"), now("sensor.z"))
-        ),
-        Shared.of(before),
-        Shared.of(now)
-      ),
-      Nil
-    )
+    // The changed keys decide, not the picks.
+    val r = rendererOf(chain(false, isOn("light.a")))
+    val g = r.picks
+    val now = Shared.of(snapshot(st("light.a", "on"), st("sensor.z", "2")))
+    def owed(e: String) =
+      r.owedBy(List(SourceKey.Entity(e)), BitSet.empty, now).toList
+    assertEquals(owed("sensor.z"), Nil)
+    assert(owed("light.a").contains(g.hostOf(g.gid)), clue = owed("light.a"))
   }
 
-  test("the selected branch is shown, and a cut group's is not") {
+  test("the selected branch is shown") {
     val g = graphOf(chain(true, isOn("light.a")))
     val t0 = g.cases(g.gid)(0)
     val on = snapshot(st("light.a", "on"))
     assertEquals(
       g.shownCases(BitSet.empty, Shared.of(on)),
       g.openOf(Set(t0))
-    )
-    // A group already flipping renders its member wholesale; patching its parts
-    // too would double-emit.
-    assert(
-      !g.visibleContainer(
-        g.ix(t0),
-        BitSet.empty,
-        Shared.of(on),
-        cut = Set(g.gid)
-      )
     )
   }
 

@@ -359,7 +359,7 @@ class Renderer(val validated: Dashboard.Validated) {
     sourceIndex.all.flatMap(_.gates).toSet
 
   /** Built once, from what each graph and the tree say reads each source. */
-  private lazy val sourceIndex: SourceIndex = SourceIndex.of(
+  private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
     componentsByEntity ++ gatesByEntity ++ members.readersByEntity ++
       picks.readersByEntity ++ vars.readersByVariable
   )
@@ -802,12 +802,6 @@ class Renderer(val validated: Dashboard.Validated) {
   private[runtime] val generation: Renderer.Stamp =
     Renderer.Stamp(headHash, styleHash)
 
-  /** The page's own static nodes, in no case: which members bind an entity
-    * depends on a version's membership ([[MemberGraph.binding]]).
-    */
-  def componentsFor(entityId: String): Set[NodeId] =
-    containerComponentsFor(picks.pageRoot, entityId)
-
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
       id: NodeId,
@@ -864,9 +858,6 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** Wider than [[references]] — see [[Dashboard.watchedEntities]]. */
   def watchedEntities: Set[String] = dashboard.watchedEntities
-
-  def containerComponentsFor(container: Ix, entityId: String): Set[NodeId] =
-    sourceIndex.entity(entityId).components.getOrElse(container, Set.empty)
 
   def stylesheets: List[String] = dashboard.theme.stylesheets
 
