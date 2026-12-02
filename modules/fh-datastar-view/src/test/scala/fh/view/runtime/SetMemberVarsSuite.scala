@@ -129,7 +129,7 @@ class SetMemberVarsSuite extends CatsEffectSuite {
             keyOf("c_1_light_a"),
             "colour"
           )
-          moved <- viewer.session.takeBacklog
+          moved <- viewer.session.takeSent
           chosen <- viewer.session.state.map(_.vars)
           _ <- viewer.step(light("light.a", "off"))
           away <- viewer.session.state.map(_.vars)
@@ -199,7 +199,7 @@ class SetMemberVarsSuite extends CatsEffectSuite {
             keyOf("c_0_light_a"),
             "colour"
           )
-          _ <- viewer.session.takeBacklog
+          _ <- viewer.session.takeSent
           asCard <- viewer.step(light("light.a", "off"))
           kept <- viewer.session.state.map(_.vars)
           asSlider <- viewer.step(a)
@@ -230,7 +230,7 @@ class SetMemberVarsSuite extends CatsEffectSuite {
             keyOf("c_0_light_a", "view"),
             "detail"
           )
-          frames <- viewer.session.takeBacklog
+          frames <- viewer.session.takeSent
         } yield {
           val page = viewer.document.html
           assertEquals("Plain".r.findAllMatchIn(page).size, 2, clue = page)
@@ -261,7 +261,7 @@ class SetMemberVarsSuite extends CatsEffectSuite {
             keyOf("c_0_light_a"),
             "colour"
           )
-          swapped <- viewer.session.takeBacklog
+          swapped <- viewer.session.takeSent
           lit <- viewer.step(a)
         } yield {
           val page = viewer.document.html

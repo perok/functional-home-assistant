@@ -9,7 +9,7 @@ import scala.collection.immutable.BitSet
   */
 class FragmentLogSuite extends munit.FunSuite {
 
-  private val log = FragmentLog("test")
+  private val log = FragmentLog()
 
   private val a = Ix(0)
   private val child = Ix(1)
@@ -42,9 +42,6 @@ class FragmentLogSuite extends munit.FunSuite {
       .touched(c1, 6L)
     val idle = busy.skipped(9L)
     assertEquals(idle.fragments, Map.empty[Ix, Long])
-    // A cursor naming this log is refused on its version, not mistaken for
-    // another log's.
-    assertEquals(idle.id, busy.id)
     // A client complete through 9 needs (9, now], and nothing in that range was
     // lost: what the ordering argument rests on.
     assert(idle.reaches(9L))
@@ -56,7 +53,7 @@ class FragmentLogSuite extends munit.FunSuite {
     */
   test("a fresh log reaches no cursor until seeded, then from its seed on") {
     val mine = Renderer.Stamp("head", "style")
-    val fresh = FragmentLog.fresh("f", Some(mine))
+    val fresh = FragmentLog.fresh(Some(mine))
     assert(!fresh.reaches(0L) && !fresh.reaches(1000L), clue = fresh)
     val seeded = fresh.seeded(7L)
     assert(seeded.reaches(7L))
@@ -64,11 +61,6 @@ class FragmentLogSuite extends munit.FunSuite {
     // A skip keeps who numbers it, or the recorder refuses its own log after.
     assert(seeded.skipped(9L).numberedBy(mine))
     assert(!seeded.numberedBy(Renderer.Stamp("head", "style")))
-    assertEquals(seeded.idUnder(mine), "f")
-    assertEquals(
-      seeded.idUnder(Renderer.Stamp("head", "style")),
-      FragmentLog.NoLog
-    )
   }
 
   test("re-touching a node does not grow the map") {

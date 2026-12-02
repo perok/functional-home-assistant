@@ -256,10 +256,11 @@ final class TestServer(
     )
 
   /** A page load: the document and the stream URL its `data-init` would open,
-    * with the `conn` it minted.
+    * with the `conn` it minted. Its session is [[Taps.attach]]ed, so what its
+    * steps send can be read before any stream opens.
     */
   def load(query: String = ""): IO[TestServer.Document] =
-    page(query).map { html =>
+    page(query).flatMap { html =>
       val stream = Uri.unsafeFromString(
         "/" + html
           .split(TestServer.StreamUrlMarker)(1)
@@ -267,7 +268,13 @@ final class TestServer(
           // As a browser parses the attribute.
           .replace("&amp;", "&")
       )
-      TestServer.Document(html, stream, stream.query.params(Server.ConnSignal))
+      val doc =
+        TestServer.Document(
+          html,
+          stream,
+          stream.query.params(Server.ConnSignal)
+        )
+      sessions.get(doc.conn).flatMap(_.traverse_(Taps.attach)).as(doc)
     }
 
   def get(uri: Uri): IO[Response[IO]] = run(Request[IO](Method.GET, uri))
@@ -307,7 +314,7 @@ final class TestServer(
       _ <- fs2.Stream
         .repeatEval(seen.get <* IO.sleep(10.millis))
         .find(es =>
-          es.exists(carries(Server.StoreVersionSignal)) &&
+          es.exists(carries(Server.SendSignal)) &&
             es.exists(carries(Server.HaDownSignal))
         )
         .compile
@@ -413,23 +420,26 @@ final class TestServer(
       )(IllegalStateException(s"no cursor on ${doc.stream}"))
     } yield new TestServer.Viewer(this, doc, session, live, cursor)
 
-  /** A stream from a browser this server holds no session for, so only `cursor`
-    * can decide what it is owed; see [[TestServer.reconnect]].
+  /** A stream carrying `cursor`, from the page whose session is `conn`'s; with
+    * none, from a browser this server holds no session for, which repaints. See
+    * [[TestServer.reconnect]].
     */
-  def reconnect(cursor: Option[Server.Cursor]): IO[String] =
-    TestServer.reconnect(gatedApp, slug, cursor)
+  def reconnect(
+      cursor: Option[Server.Cursor],
+      conn: Option[String] = None
+  ): IO[String] =
+    TestServer.reconnect(gatedApp, slug, cursor, conn)
 }
 
 object TestServer {
 
-  /** A frame's data without a choice's batch number, which rides in the
-    * commit's frame when the choice patched; `ReconnectSuite` is what checks
-    * it.
+  /** A frame's data without a choice's send number, which rides in the commit's
+    * frame when the choice patched; `ReconnectSuite` is what checks it.
     */
   def unbatched(data: String): String = {
-    val batch =
-      s""""${Server.CursorSignal}":\\{"${Server.BatchSignal}":\\d+\\}"""
-    data.replaceFirst(s",$batch|$batch,", "")
+    val send =
+      s""""${Server.CursorSignal}":\\{"${Server.SendSignal}":\\d+\\}"""
+    data.replaceFirst(s",$send|$send,", "")
   }
 
   /** `tapMod.post`'s URL for `node` in `html`: what a press on it posts to. */
@@ -501,7 +511,14 @@ object TestServer {
 
     /** What this client would echo on a reconnect. */
     def cursor: IO[Server.Cursor] =
-      session.state.map(_.position).map(v => documentCursor.copy(version = v))
+      session.state.map(s => documentCursor.copy(send = s.sent))
+
+    /** The send the document rendered into itself. */
+    def documentSend: Long = documentCursor.send
+
+    /** This page reconnecting, having applied send `n` and nothing after. */
+    def reconnectAt(n: Long): IO[String] =
+      ts.reconnect(Some(documentCursor.copy(send = n)), Some(document.conn))
 
     /** The page is gone: what the slug records next, nobody is watching. */
     def leave: IO[Unit] = ts.sessions.deregisterIf(document.conn, session)
@@ -513,16 +530,15 @@ object TestServer {
   def reconnect(
       app: HttpApp[IO],
       slug: String,
-      cursor: Option[Server.Cursor]
+      cursor: Option[Server.Cursor],
+      conn: Option[String] = None
   ): IO[String] = {
     val signals = cursor.toList.map(c =>
       s""""${Server.CursorSignal}":{""" +
         s""""${Server.HeadHashSignal}":"${c.headHash}",""" +
         s""""${Server.StyleHashSignal}":"${c.styleHash}",""" +
-        s""""${Server.LogIdSignal}":"${c.logId}",""" +
-        s""""${Server.StoreVersionSignal}":${c.version},""" +
-        s""""${Server.BatchSignal}":${c.batch}}"""
-    )
+        s""""${Server.SendSignal}":${c.send}}"""
+    ) ++ conn.map(c => s""""${Server.ConnSignal}":"$c"""")
     val stream = Uri.unsafeFromString(s"/sse/dashboard/$slug/patch")
     val uri =
       if (signals.isEmpty) stream
@@ -534,7 +550,7 @@ object TestServer {
           .through(fs2.text.utf8.decode)
           .scan("")(_ + _)
           .takeThrough(seen =>
-            !seen.contains(Server.StoreVersionSignal) &&
+            !seen.contains(Server.HeadHashSignal) &&
               !seen.contains(Server.ReloadSignal)
           )
           .compile

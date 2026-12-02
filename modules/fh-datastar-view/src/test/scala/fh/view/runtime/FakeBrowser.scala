@@ -14,12 +14,12 @@ import scala.concurrent.duration.*
   * A stream is the route's: [[connect]] opens it with what the page's
   * `data-init` carries, applies the opening block up to its cursor (or a
   * reload) and lets go, so the session lingers. While [[up]], the connection
-  * loop is played by hand: [[deliver]] pulls at the doorbell and takes the
-  * session's backlog, which holds every frame its steps queued (pulls, choices,
-  * popups) in the order they ran, as an attached stream would get them. While
-  * down nothing is taken, so a reconnect gets the backlog first, as a real one
-  * does. A press is a click: the page's handler posts, and the answer goes back
-  * to the page that asked.
+  * loop is played by hand through an outlet of the browser's own: [[deliver]]
+  * pulls at the doorbell and applies every frame the session's steps queued
+  * (pulls, choices, popups) in the order they ran, as an attached stream would.
+  * While down the session has no outlet and sends nothing; [[lose]] is a stream
+  * breaking with frames still in flight. A press is a click: the page's handler
+  * posts, and the answer goes back to the page that asked.
   *
   * Every IO here reads the page when it RUNS (`IO.defer`): built ahead of the
   * step before it (`action *> b.listsAsFresh`), one that read `current.query`
@@ -31,23 +31,21 @@ final class FakeBrowser private (
     private var current: FakePage
 ) {
 
-  private var streaming = false
+  /** The outlet standing in for the stream while [[up]]. */
+  private var outlet: Option[Outlet] = None
 
   /** What the last stream opened with, up to its cursor. */
   var lastOpening: Vector[ServerSentEvent] = Vector.empty
 
   def page: FakePage = current
 
-  def up: Boolean = streaming
+  def up: Boolean = outlet.isDefined
 
   def conn: String = current.conn
 
   /** The stream from the page's own request; a `_reload` it sets loads the page
-    * again at its URL and connects that one.
-    *
-    * The backlog arrives on the stream ahead of the opening, as on a real one,
-    * so the server sees it at attach; its frames are not the opening's, and a
-    * cursor among them (a swap's repaint ends with one) does not end the read.
+    * again at its URL and connects that one. The opening ends with the frame
+    * carrying the hashes, which no live batch does.
     */
   def connect: IO[Unit] = IO.defer {
     val request = Request[IO](
@@ -56,41 +54,40 @@ final class FakeBrowser private (
     )
     IO(current.reloadAsked).ifM(
       reload,
-      ts.sessions
-        .get(conn)
-        .flatMap(_.fold(IO.pure(0))(_.backlogSize))
-        .flatMap(ahead =>
-          IO { lastOpening = Vector.empty } *> opened(request, ahead)
-        )
+      IO { lastOpening = Vector.empty } *> opened(request)
     )
   }
 
-  private def opened(request: Request[IO], ahead: Int): IO[Unit] =
+  private def opened(request: Request[IO]): IO[Unit] =
     ts.gatedApp
       .run(request)
       .flatMap(
         _.body
           .through(ServerSentEvent.decoder[IO])
-          .zipWithIndex
-          .evalMap((e, i) =>
+          .evalTap(e =>
             IO {
-              if (i >= ahead) lastOpening = lastOpening :+ e
+              lastOpening = lastOpening :+ e
               current(e.eventType.getOrElse(""), e.data.getOrElse(""))
-            }.as((e, i))
+            }
           )
-          .takeThrough((e, i) =>
-            i < ahead || !e.data.exists(d =>
-              d.contains(Server.StoreVersionSignal) || d.contains(
-                Server.ReloadSignal
-              )
+          .takeThrough(e =>
+            !e.data.exists(d =>
+              d.contains(Server.HeadHashSignal) ||
+                d.contains(Server.ReloadSignal)
             )
           )
           .compile
           .drain
       )
       .timeout(15.seconds) *>
-      IO { streaming = true } *>
+      session.flatMap(
+        _.traverse_(s =>
+          Outlet.create.flatMap(o => s.attach(o) *> IO { outlet = Some(o) })
+        )
+      ) *>
       IO(current.reloadAsked).ifM(reload, IO.unit)
+
+  private def session: IO[Option[Session]] = IO.defer(ts.sessions.get(conn))
 
   private def reload: IO[Unit] = IO.defer {
     val query = current.query
@@ -103,22 +100,44 @@ final class FakeBrowser private (
       ) *> connect
   }
 
-  /** The stream dropped; the session lingers until something forgets it. */
-  def drop: IO[Unit] = IO { streaming = false }
+  /** The stream dropped; the session lingers until something forgets it. What
+    * it had not yet delivered is lost with it.
+    */
+  def drop: IO[Unit] = IO.defer {
+    val gone = outlet
+    outlet = None
+    gone.traverse_(o => session.flatMap(_.traverse_(_.detach(o))))
+  }
 
   /** What the connection loop would have sent by now. */
-  def deliver: IO[Unit] = IO.defer {
-    IO.whenA(streaming)(
-      ts.sessions
-        .get(conn)
-        .flatMap(_.traverse_ { s =>
-          ts.server
-            .liveSlug(ts.slug)
-            .flatMap(live =>
-              live.doorbell.get.flatMap(d => ts.server.pull(live, s, d.covered))
-            ) *> s.takeBacklog.flatMap(fs => IO(fs.foreach(current(_))))
-        })
-    )
+  def deliver: IO[Unit] = inFlight.flatMap { fs =>
+    cutAt match
+      case Some(applied) if fs.nonEmpty =>
+        IO {
+          cutAt = None
+          fs.take(applied).foreach(current(_))
+        } *> drop
+      case _ => IO(fs.foreach(current(_)))
+  }
+
+  private var cutAt: Option[Int] = None
+
+  /** The stream breaks under the next delivery that carries anything: the page
+    * applies only its first `applied` frames, the server believes it sent them
+    * all.
+    */
+  def breakNext(applied: Int): IO[Unit] = IO { cutAt = Some(applied) }
+
+  private def inFlight: IO[Vector[SseFrame]] = IO.defer {
+    outlet.fold(IO.pure(Vector.empty[SseFrame])) { o =>
+      session.flatMap(_.traverse_ { s =>
+        ts.server
+          .liveSlug(ts.slug)
+          .flatMap(live =>
+            live.doorbell.get.flatMap(d => ts.server.pull(live, s, d.covered))
+          )
+      }) *> o.takeAll
+    }
   }
 
   /** A click on what posts to `path`: the page's handler sends what it sends,

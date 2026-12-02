@@ -5,11 +5,11 @@ package fh.view.runtime
   */
 object Pulled {
 
-  def log(r: Renderer): FragmentLog = FragmentLog("pulled", Some(r.generation))
+  def log(r: Renderer): FragmentLog = FragmentLog(Some(r.generation))
 
   def from(r: Renderer, log: FragmentLog, v: Long): Patches.Coverage =
     Patches.Watched
-      .of(log, Painter.By(r.generation), v - 1)
+      .of(log, Painter.By(r.generation, 0L), v - 1)
       .fold(sys.error(s"the log does not reach ${v - 1}"))(
         Patches.Coverage.Logged(_)
       )

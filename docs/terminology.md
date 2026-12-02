@@ -471,7 +471,8 @@ whole, when its root was logged while the viewer was away and it has no renderin
 **Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
 the node's bytes were rendered from, and its signal values (`Held`). The answer to "does this
 client already have this?", asked per session and nowhere else: equal values, equal bytes, so
-"unchanged" is decided without rendering or keeping the bytes.
+"unchanged" is decided without rendering or keeping the bytes. Each entry is **stamped** with the
+send that last touched it (`Held.sent`).
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
 is rendered from, so, beside the node's `Ix`, both what a session holds and the render cache's
@@ -481,8 +482,13 @@ key (`Renderer.byteSlotValues`, ADR 0012).
 can record them (`Addressed.establishes`). What it displaced needs no report: applying a fill or a
 leave drops every record below what it replaced (`Patches.applied`).
 
-**Position / cursor** — how far a reader has got through the log. A session's `position` is what the
-server last sent it; a **cursor** is what a reconnecting client claims to have.
+**Position** — how far a session has read the log. The server's alone: no client names a version.
+
+**Send (send number)** — the number every batch that changes a session's holds takes (the
+document, an opening, a pull or a choice that sent patches, a repaint) and carries last, one counter
+for the process (`Send`). The **cursor** is the send a client echoes on reconnect: the last batch it
+applied, beside the head and style hashes. Holds stamped after it are **forgotten** (`Held.upTo`) and
+sent again.
 
 **Doorbell** — the single wake-up signal per dashboard. It carries the version the changelog is
 complete up to (**covered**), which moves with every frame the recorder has been through, and a ring
@@ -491,12 +497,12 @@ wakes on a ring and pulls for itself, so a frame the dashboard reads none of wak
 free — two rings before anyone wakes are one wake.
 
 **Pull** — a session computing its own updates from its own position. A live tick and a reconnect
-are the same call with a different cursor.
+are the same call; a reconnect also owes what its cursor forgot.
 
 **Resume** — the reconnect path: given a cursor, work out what this client missed.
 
-**Repaint** — giving up on deltas and re-sending the whole page. What happens when a cursor is too
-old or the dashboard itself changed.
+**Repaint** — giving up on deltas and re-sending the whole page. What happens when the session is
+gone, its cursor names no send it built on, or the dashboard itself changed.
 
 **Linger** — the grace period a session stays alive after its stream drops, so a reconnecting tab
 resumes instead of starting over.

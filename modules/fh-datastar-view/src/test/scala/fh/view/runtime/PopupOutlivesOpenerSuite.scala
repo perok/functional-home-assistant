@@ -93,7 +93,7 @@ class PopupOutlivesOpenerSuite extends munit.CatsEffectSuite {
           .find(_.name == "tab")
           .getOrElse(sys.error(r.vars.defaults.toString))
         switched <- ts.choose(v.document.conn, tab, Some("1"))
-        sent <- v.session.takeBacklog.map(_.map(_.render).mkString("\n"))
+        sent <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         state <- v.session.state
       } yield {
         assert(sent.contains("bee"), clue = (switched, sent))

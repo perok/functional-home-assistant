@@ -64,7 +64,7 @@ class ColourWheelSuite extends CatsEffectSuite {
           Some(s"wheel_${lamp.entityId.replace('.', '_')}")
         )
         status = result._1
-        queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+        queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
       } yield {
         assertEquals(status, Status.NoContent)
         val patch = queued.flatMap(_.data).mkString

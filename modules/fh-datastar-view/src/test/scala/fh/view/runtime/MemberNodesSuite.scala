@@ -236,7 +236,7 @@ class MemberNodesSuite extends ServerHarness {
           VarKey(NodeId.derived("c"), "tab"),
           Some("1")
         )
-        frames <- v.session.takeBacklog
+        frames <- v.session.takeSent
       } yield {
         assertEquals(wrote._1, Status.NoContent, clue = wrote)
         val sent = frames.flatMap(_.data).mkString("\n")

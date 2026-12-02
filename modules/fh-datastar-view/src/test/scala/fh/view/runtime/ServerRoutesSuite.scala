@@ -525,8 +525,7 @@ class ServerRoutesSuite extends ServerHarness {
       List(
         Server.HeadHashSignal,
         Server.StyleHashSignal,
-        Server.LogIdSignal,
-        Server.StoreVersionSignal
+        Server.SendSignal
       ).foreach(f =>
         assert(
           restored.contains(s"${Server.cursorParam(f)}="),

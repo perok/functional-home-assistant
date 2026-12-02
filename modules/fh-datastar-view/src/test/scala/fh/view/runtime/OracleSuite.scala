@@ -199,6 +199,9 @@ class OracleSuite extends HedgehogSuite {
     case Leave(entity: Int)
     case Press(viewer: Int, pick: Int)
     case Drop(viewer: Int)
+    // The stream breaks under the next delivery that carries anything,
+    // `applied` of its frames reaching the page.
+    case Lose(viewer: Int, applied: Int)
     case Connect(viewer: Int)
     case Forget
     // The other variant installed into the slug, as a hot reload does.
@@ -231,6 +234,10 @@ class OracleSuite extends HedgehogSuite {
         p <- Gen.int(Range.constant(0, 20))
       } yield Step.Press(v, p)),
       2 -> genViewer.map(Step.Drop(_)),
+      2 -> (for {
+        v <- genViewer
+        k <- Gen.int(Range.constant(0, 3))
+      } yield Step.Lose(v, k)),
       2 -> genViewer.map(Step.Connect(_)),
       1 -> Gen.constant(Step.Forget),
       1 -> Gen.constant(Step.Reload),
@@ -307,6 +314,7 @@ class OracleSuite extends HedgehogSuite {
                   )
                 }
               case Step.Drop(v)    => viewers(v).drop
+              case Step.Lose(v, k) => viewers(v).breakNext(k)
               case Step.Connect(v) =>
                 IO.unlessA(viewers(v).up)(viewers(v).connect)
               case Step.Forget =>
@@ -441,9 +449,8 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
-  /** A popup opened while the stream is down waits in the backlog; the
-    * reconnect must keep it, or the dialog stays on screen with the variable
-    * empty.
+  /** A popup opened while the stream is down sends nothing; the reconnect must
+    * keep it, or the dialog stays on screen with the variable empty.
     */
   test(
     "taps: a popup opened while the stream was down survives the reconnect"
@@ -454,9 +461,9 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
-  /** A press on a page a reload swapped, while down, queues the swap's repaint;
-    * the porch changing after it reaches the page only through the opening that
-    * follows that repaint on the reconnect.
+  /** A press on a page a reload swapped, while down, repaints into no stream;
+    * the porch changing after it reaches the page only through the reconnect's
+    * opening.
     */
   test(
     "viewer-decisions: a reconnect after a swap sends what changed since"
@@ -485,8 +492,8 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
-  /** Back while down: its batch waits in the backlog, which reaches the page
-    * ahead of the opening, so the cursor's kept batch no longer describes it.
+  /** Back while down: its batch is never sent, so the opening owes what it
+    * changed.
     */
   test("taps: Back while down, then reconnect") {
     val e = FixtureEntries.taps
@@ -497,6 +504,34 @@ class OracleSuite extends HedgehogSuite {
     ) match
       case Result.Success => ()
       case failure        => throw AssertionError(failure.toString)
+  }
+
+  /** A choice whose batch breaks part way: its host is owed again whole. */
+  test("branches: a press lost in flight converges") {
+    val e = FixtureEntries.branches
+    (0 to 2).foreach { applied =>
+      run(
+        unswapped(e),
+        e,
+        List(Step.Lose(0, applied), Step.Press(0, 1), Step.Connect(0))
+      ) match
+        case Result.Success => ()
+        case failure        => throw AssertionError(failure.toString)
+    }
+  }
+
+  /** A pull whose batch breaks part way, a member moving in it. */
+  test("sets: a tick lost in flight converges") {
+    val e = FixtureEntries.sets
+    (0 to 2).foreach { applied =>
+      run(
+        unswapped(e),
+        e,
+        List(Step.Lose(0, applied), Step.Change(0, 1), Step.Connect(0))
+      ) match
+        case Result.Success => ()
+        case failure        => throw AssertionError(failure.toString)
+    }
   }
 
   /** Back on a page whose session is forgotten: the browser has moved the URL
