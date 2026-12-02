@@ -195,8 +195,7 @@ class Renderer(val validated: Dashboard.Validated) {
   /** The head's unpatchable part — linked stylesheets and scripts — so a
     * mismatch reloads the page (ADR 0011); the patchable rest is [[styleHash]].
     * Not the whole dashboard: a body edit would reload for nothing. Stable
-    * across restarts, so an add-on restart does not refresh every browser —
-    * which is why it cannot double as `logId`.
+    * across restarts, so an add-on restart does not refresh every browser.
     */
   val headHash: String = Renderer.headFingerprint(dashboard)
 

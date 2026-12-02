@@ -71,12 +71,18 @@ class SharedPassSuite extends ServerHarness {
       } yield {
         val r = Renderer.create(twoLeafDash)
         def rendered(id: NodeId) = r.heldFor(id, now.entities)
+        // Which send stamped it is the next question; this one is the bytes.
+        def heldAt(id: NodeId) =
+          held.get(r.ixOf(id)).map(_.copy(sent = Held.Painted))
         // The repaint claimed everything it painted, and the tick re-claimed
         // the one node that moved at its new bytes: a record of what this
         // connection was sent.
-        assertEquals(held.get(r.ixOf("c_0")), rendered("c_0"), clue = held)
+        assertEquals(heldAt("c_0"), rendered("c_0"), clue = held)
         // So the claim above is not "everything, re-derived".
-        assertEquals(held.get(r.ixOf("c_1")), rendered("c_1"), clue = held)
+        assertEquals(heldAt("c_1"), rendered("c_1"), clue = held)
+        // The tick's node carries its send; the other, the painting's.
+        assert(held.get(r.ixOf("c_0")).exists(_.sent > Held.Painted), held)
+        assertEquals(held.get(r.ixOf("c_1")).map(_.sent), Some(Held.Painted))
         assertEquals(at, now.version)
       }
     }

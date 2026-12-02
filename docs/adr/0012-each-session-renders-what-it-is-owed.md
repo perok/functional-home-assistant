@@ -24,7 +24,7 @@ per-variant log entries — to describe what one sentence describes instead.
 change is planned and written to a per-slug changelog once, with nothing rendered and
 nothing pushed. Each connection wakes on a doorbell and runs `Patches.resume` from its
 own position, against its own `holds` and its own values. A live tick and a
-reconnect are the same operation with a different cursor (ADR 0011).
+reconnect are the same operation; a reconnect also owes what its cursor forgot (ADR 0011).
 
 So there is no audience tag on a patch and no per-client filter at the wire edge: a
 patch exists only because the session that will send it asked for it.

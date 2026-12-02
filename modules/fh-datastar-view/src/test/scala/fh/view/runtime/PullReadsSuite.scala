@@ -148,7 +148,8 @@ class PullReadsSuite extends munit.FunSuite {
       asked(
         Pulled.log(renderer).touched(renderer.ixOf("plain"), 1L),
         env = onTab,
-        coverage = (_, v) => Patches.Coverage.Swept(v)
+        coverage = (_, v) =>
+          Patches.Coverage.Swept(v, scala.collection.immutable.BitSet.empty)
       ),
       Set("sensor.main", "sensor.tab")
     )

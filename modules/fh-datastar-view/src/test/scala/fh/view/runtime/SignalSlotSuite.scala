@@ -216,7 +216,7 @@ class SignalSlotSuite extends ServerHarness {
       was: Map[String, EntityState],
       now: Map[String, EntityState]
   ): List[Addressed] = {
-    val log = FragmentLog("test").touched(r.ixOf(leaf), 1L)
+    val log = FragmentLog().touched(r.ixOf(leaf), 1L)
     resumeNow(r, log, documentHolds(r, was), now, 1L)
   }
 
@@ -614,7 +614,7 @@ class SignalSlotSuite extends ServerHarness {
     )
     val out = resumeNow(
       r,
-      FragmentLog("test").touched(r.ixOf(leaf), 1L),
+      FragmentLog().touched(r.ixOf(leaf), 1L),
       holds,
       lit(41),
       1L
@@ -627,7 +627,7 @@ class SignalSlotSuite extends ServerHarness {
 
   test("a brightness tick moves four values and sends no element patch") {
     val r = Renderer.create(sliderish)
-    val log = FragmentLog("test").touched(r.ixOf(leaf), 1L)
+    val log = FragmentLog().touched(r.ixOf(leaf), 1L)
     val out = resumeNow(
       r,
       log,
@@ -733,7 +733,7 @@ class SignalSlotSuite extends ServerHarness {
 
   test("locking moves the service signal and sends NO element patch") {
     val r = Renderer.create(lockish)
-    val log = FragmentLog("test").touched(r.ixOf(leaf), 1L)
+    val log = FragmentLog().touched(r.ixOf(leaf), 1L)
     val out = resumeNow(
       r,
       log,
@@ -788,7 +788,7 @@ class SignalSlotSuite extends ServerHarness {
     // Node-scoped names made these two signals, equal forever, riding every
     // frame twice.
     val r = Renderer.create(twiceOver)
-    val log = FragmentLog("test")
+    val log = FragmentLog()
       .touched(r.ixOf("c_0"), 1L)
       .touched(r.ixOf("c_1"), 1L)
     val out = resumeNow(r, log, documentHolds(r, at("21.4")), at("21.5"), 1L)
@@ -856,7 +856,7 @@ class SignalSlotSuite extends ServerHarness {
         )
       )
     )
-    val log = List("c_0", "c_1", "c_2").foldLeft(FragmentLog("test"))((l, id) =>
+    val log = List("c_0", "c_1", "c_2").foldLeft(FragmentLog())((l, id) =>
       l.touched(r.ixOf(id), 1L)
     )
     // All three readings move; a fixture where only one moved would prove
@@ -931,7 +931,7 @@ class SignalSlotSuite extends ServerHarness {
     // `signalFrame` collects across all candidates, so two entities moving in
     // one HA frame are one frame.
     val r = Renderer.create(twoNodes)
-    val log = FragmentLog("test")
+    val log = FragmentLog()
       .touched(r.ixOf("c_0"), 1L)
       .touched(r.ixOf("c_1"), 1L)
     val held = r.renderPageTraced(both("1", "2")).painted.map { case (ix, p) =>
@@ -956,7 +956,7 @@ class SignalSlotSuite extends ServerHarness {
     // selects from `position + 1`, not the version it woke for, and the log
     // holds versions, never values, so a frame renders the current snapshot.
     val r = renderer
-    val log = FragmentLog("test")
+    val log = FragmentLog()
       .touched(r.ixOf(leaf), 1L)
       .touched(r.ixOf(leaf), 2L)
     val out = resumeNow(
@@ -990,7 +990,7 @@ class SignalSlotSuite extends ServerHarness {
         _ <- ts.record(fixture(both("21.6", "44"))("sensor.a"))
         _ <- ts.record(fixture(both("21.6", "48"))("sensor.b"))
         first <- v.pull
-        told <- v.session.state.map(_.told)
+        sent <- v.session.state.map(_.sent)
         again <- v.pull
       } yield {
         // `sensor.a` appears once despite moving twice.
@@ -998,7 +998,7 @@ class SignalSlotSuite extends ServerHarness {
           first.map(_.data),
           List(
             Some(
-              s"""signals {"_cursor":{"storeVersion":${told.version},"batch":${told.batch}},"_e":{"sensor":""" +
+              s"""signals {"_cursor":{"send":$sent},"_e":{"sensor":""" +
                 """{"a":{"state":"21.6"},"b":{"state":"48"}}}}"""
             )
           ),
@@ -1013,12 +1013,12 @@ class SignalSlotSuite extends ServerHarness {
     // `encode` merges adjacent signal patches, and the cursor rides as a patch,
     // so a value tick is one event.
     val values = frame(sig("sensor.a") -> "21.5")
-    val cursor = Server.cursorPatch(Told(27L, 4L))
+    val cursor = Server.cursorPatch(4L)
     assertEquals(
       Patches.encode(List(Addressed(values), Addressed(cursor))).map(_.data),
       List(
         Some(
-          """signals {"_cursor":{"storeVersion":27,"batch":4},""" +
+          """signals {"_cursor":{"send":4},""" +
             """"_e":{"sensor":{"a":{"state":"21.5"}}}}"""
         )
       )
@@ -1079,7 +1079,7 @@ class SignalSlotSuite extends ServerHarness {
     val sets = List(SetId.of(NodeId.derived("c"), Sets.fill()))
     val held = r.renderPageTraced(on).claims
     val seededLog = List("c_light_a", "c_light_b")
-      .foldLeft(FragmentLog("test"))((l, id) => l.touched(r.ixOf(id), 0L))
+      .foldLeft(FragmentLog())((l, id) => l.touched(r.ixOf(id), 0L))
     val delta = r.members.deltas(
       sets,
       List(
@@ -1363,7 +1363,7 @@ class SignalSlotSuite extends ServerHarness {
   test("a change to structure's signal sends a frame and patches nothing") {
     val r = Renderer.create(structural)
     val holds = documentHolds(r, tinted("red"))
-    val log = FragmentLog("test").touched(r.ixOf("c"), 1L)
+    val log = FragmentLog().touched(r.ixOf("c"), 1L)
     val out =
       resumeNow(r, log, holds, tinted("blue"), 1L)
     assertEquals(

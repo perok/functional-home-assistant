@@ -87,9 +87,9 @@ class VarHistorySuite extends munit.CatsEffectSuite {
           (k, value) => ts.choose(conn, k, Some(value))
         )
         before <- v.session.state
-        _ <- v.session.takeBacklog
+        _ <- v.session.takeSent
         (status, _) <- back(ts, conn, s"?${pick.urlParam}=x")
-        frames <- v.session.takeBacklog.map(_.map(_.render).mkString("\n"))
+        frames <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         state <- v.session.state
       } yield {
         assertEquals(pressed.map(_._1), List.fill(3)(Status.NoContent))
@@ -115,9 +115,9 @@ class VarHistorySuite extends munit.CatsEffectSuite {
         v <- ts.viewer()
         conn = v.document.conn
         _ <- ts.choose(conn, tab, Some("b"))
-        _ <- v.session.takeBacklog
+        _ <- v.session.takeSent
         _ <- back(ts, conn, s"?${tab.urlParam}=b&${window.urlParam}=never")
-        frames <- v.session.takeBacklog
+        frames <- v.session.takeSent
         state <- v.session.state
       } yield {
         assertEquals(frames, Nil)

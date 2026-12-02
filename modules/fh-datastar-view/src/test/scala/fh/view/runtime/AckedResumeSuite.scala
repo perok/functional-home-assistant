@@ -13,39 +13,38 @@ import scala.concurrent.duration.*
   * every resume computes "nothing owed". That shipped: a backgrounded tab never
   * caught up.
   *
-  * The cursor rides last in its batch ([[Server.pull]]), so an echo of its
-  * batch number means everything before it applied. It is measured against
-  * `Session.told`, the newest cursor put on the wire, not `position`: a pull
-  * owing nothing advances the position silently, so gating on it would repaint
-  * nearly every tab switch (the third test).
+  * The send number rides last in its batch ([[Server.pull]]), so an echo of it
+  * means everything before it applied, and what a later send stamped is owed
+  * again. A pull owing nothing takes no number, so the echo trails the position
+  * by design (the third test).
   */
 class AckedResumeSuite extends ServerHarness {
 
   private class Tab(ts: TestServer, val document: TestServer.Document) {
 
-    /** The cursor the page rendered into itself. */
-    val documentCursor: Told =
+    /** The send the page rendered into itself. */
+    val documentSend: Long =
       Server
         .cursorOf(Request[IO](Method.GET, document.stream))
-        .map(c => Told(c.version, c.batch))
+        .map(_.send)
         .getOrElse(fail(s"no cursor on ${document.stream}"))
 
-    /** Optionally quoting a different cursor than the client holds, the subject
+    /** Optionally quoting a different send than the client holds, the subject
       * here. Reading the opening block closes the stream: the tab has gone away
       * again.
       */
-    def connect(cursor: Told): IO[List[ServerSentEvent]] =
-      ts.get(withCursor(cursor))
+    def connect(send: Long): IO[List[ServerSentEvent]] =
+      ts.get(withSend(send))
         .flatMap(sseFrom(_)(isCursor))
         .timeout(30.seconds)
 
     /** Returns once the opening block has landed, so what the fiber collects
       * after is live traffic.
       */
-    def held(cursor: Told): IO[IO[Unit]] =
+    def held(send: Long): IO[IO[Unit]] =
       for {
         seen <- IO.ref(Vector.empty[ServerSentEvent])
-        resp <- ts.get(withCursor(cursor))
+        resp <- ts.get(withSend(send))
         fiber <- resp.body
           .through(ServerSentEvent.decoder[IO])
           .evalMap(e => seen.update(_ :+ e))
@@ -60,16 +59,11 @@ class AckedResumeSuite extends ServerHarness {
           .timeout(30.seconds)
       } yield fiber.cancel
 
-    private def withCursor(c: Told): Uri =
-      document.stream
-        .withQueryParam(
-          Server.cursorParam(Server.StoreVersionSignal),
-          c.version
-        )
-        .withQueryParam(Server.cursorParam(Server.BatchSignal), c.batch)
+    private def withSend(n: Long): Uri =
+      document.stream.withQueryParam(Server.cursorParam(Server.SendSignal), n)
   }
 
-  /** The document establishes the session, including its `told`: the page
+  /** The document establishes the session, including its first send: the page
     * renders a cursor into itself.
     */
   private def withTab(f: (Tab, TestServer) => IO[Unit]): IO[Unit] =
@@ -77,38 +71,33 @@ class AckedResumeSuite extends ServerHarness {
       ts.load().flatMap(doc => f(new Tab(ts, doc), ts))
     }
 
-  private def cursorOf(events: List[ServerSentEvent]): Told = {
-    val last = events
+  private def sendOf(events: List[ServerSentEvent]): Long =
+    events
       .filter(isCursor)
       .flatMap(_.signals)
       .lastOption
-      .getOrElse(fail("no cursor in the opening block"))
-    def field(name: String): Long =
-      last
-        .split(s""""$name":""")
-        .drop(1)
-        .headOption
-        .map(_.takeWhile(_.isDigit).toLong)
-        .getOrElse(fail(s"no $name in $last"))
-    Told(field(Server.StoreVersionSignal), field(Server.BatchSignal))
-  }
+      .flatMap(
+        _.split(s""""${Server.SendSignal}":""")
+          .drop(1)
+          .headOption
+          .map(_.takeWhile(_.isDigit).toLong)
+      )
+      .getOrElse(fail("no send number in the opening block"))
 
   private def repainted(events: List[ServerSentEvent]): Boolean =
     events.exists(_.selector.contains("#root"))
 
   /** The ordinary tab switch, which must not get more expensive: a closed
-    * stream sends nothing, so `told` stays put and the missed change comes back
-    * as patches.
+    * stream sends nothing, and the missed change comes back as patches.
     */
   test("away, then back: the missed change resumes, no repaint") {
     withTab { (tab, ts) =>
       for {
-        opening <- tab.connect(tab.documentCursor)
-        held = cursorOf(opening)
+        opening <- tab.connect(tab.documentSend)
         // The session lingers, so the slug is still watched and the frame
         // described.
         _ <- ts.record(FixtureEntity("sensor.a", "hot"))
-        back <- tab.connect(held)
+        back <- tab.connect(sendOf(opening))
       } yield {
         assert(
           back.flatMap(_.elements).exists(_.contains(">hot<")),
@@ -119,45 +108,41 @@ class AckedResumeSuite extends ServerHarness {
     }
   }
 
-  /** The server announced a version this client never acknowledges, so `holds`
-    * describe a DOM that does not exist; the document's batch is kept, so the
-    * resume is over what the document left, never over `holds`.
+  /** The server sent "hot" in a batch this client never acknowledges, so the
+    * entry that batch stamped is forgotten and sent again: never a resume over
+    * `holds` as they stand, never a repaint.
     */
-  test("a cursor behind what we announced resumes over its own batch") {
+  test("an echo behind what we sent resends what came after it") {
     withTab { (tab, ts) =>
       for {
-        opening <- tab.connect(tab.documentCursor)
+        opening <- tab.connect(tab.documentSend)
         _ <- ts.record(FixtureEntity("sensor.a", "hot"))
         // Answered: from here the server believes this DOM holds "hot".
-        served <- tab.connect(cursorOf(opening))
-        announced = cursorOf(served)
+        served <- tab.connect(sendOf(opening))
         // It never applied what we claimed.
-        back <- tab.connect(tab.documentCursor)
+        back <- tab.connect(tab.documentSend)
       } yield {
         assert(served.flatMap(_.elements).exists(_.contains(">hot<")), served)
-        assert(
-          announced.version > tab.documentCursor.version,
-          clue = (announced, served)
-        )
+        assert(sendOf(served) > tab.documentSend, clue = served)
         assert(!repainted(back), clue = back)
         assert(back.flatMap(_.elements).exists(_.contains(">hot<")), back)
       }
     }
   }
 
-  /** '''`told` is not `position`.''' A frame touching nothing this dashboard
-    * renders advances the position and announces nothing, so the echo trails
-    * the position by design. Gating on `position` would repaint on every tab
+  /** '''The send number is not `position`.''' A frame touching nothing this
+    * dashboard renders advances the position and takes no number, so the echo
+    * trails the position. Gating on `position` would repaint on every tab
     * switch of every real dashboard.
     */
-  test("a silent frame moves the position, not the yardstick: still resumes") {
+  test("a silent frame moves the position, not the send: still resumes") {
     withTab { (tab, ts) =>
       for {
-        release <- tab.held(tab.documentCursor)
+        release <- tab.held(tab.documentSend)
         session <- ts.sessions
           .get(tab.document.conn)
           .map(_.getOrElse(fail(s"no session for ${tab.document.conn}")))
-        toldBefore <- session.state.map(_.told.version)
+        before <- session.state
         // An attribute the card does not read: pulled, and owed nothing.
         _ <- ts.record(
           FixtureEntity("sensor.a", "cold", Map("noise" -> Json.fromInt(1)))
@@ -165,20 +150,27 @@ class AckedResumeSuite extends ServerHarness {
         // Its pull still ran and claimed the version.
         _ <- fs2.Stream
           .repeatEval(session.state.map(_.position) <* IO.sleep(10.millis))
-          .find(_ > tab.documentCursor.version)
+          .find(_ > before.position)
           .compile
           .drain
           .timeout(30.seconds)
-        position <- session.state.map(_.position)
-        told <- session.state.map(_.told.version)
+        after <- session.state
         _ <- release
-        back <- tab.connect(tab.documentCursor)
+        back <- tab.connect(after.sent)
       } yield {
         // Without this the assertion below passes for the wrong reason.
-        assertEquals(told, toldBefore, clue = (told, position))
-        assert(position > told, clue = (position, told))
+        assertEquals(after.sent, before.sent)
         assert(!repainted(back), clue = back)
       }
+    }
+  }
+
+  /** A number this session never sent names no DOM it knows. */
+  test("an echo ahead of every send repaints") {
+    withTab { (tab, _) =>
+      tab
+        .connect(Long.MaxValue)
+        .map(back => assert(repainted(back), clue = back))
     }
   }
 }

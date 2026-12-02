@@ -124,7 +124,7 @@ class ViewerGateSuite extends ServerHarness {
 
   private def drain(session: Option[Session]): IO[String] =
     session
-      .fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+      .fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
       .map(_.flatMap(_.data).mkString("\n"))
 
   test("a write re-renders the slot for its writer alone") {

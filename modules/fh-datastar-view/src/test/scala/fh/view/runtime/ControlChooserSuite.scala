@@ -58,7 +58,7 @@ class ControlChooserSuite extends CatsEffectSuite {
           viewer <- ts.viewer()
           key = VarKey(NodeId.derived(declarer), "control")
           wrote <- ts.choose(viewer.document.conn, key, Some(value))
-          frames <- viewer.session.takeBacklog
+          frames <- viewer.session.takeSent
         } yield (
           viewer.document.html,
           wrote,

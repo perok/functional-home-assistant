@@ -105,7 +105,7 @@ class SliderControlSelectSuite extends CatsEffectSuite {
           Some("colour")
         )
         sent <- session
-          .fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+          .fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
           .map(_.flatMap(_.data).mkString("\n"))
       } yield {
         assertEquals(result._1, Status.NoContent, clue = result._2)

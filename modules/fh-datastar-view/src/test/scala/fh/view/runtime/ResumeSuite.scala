@@ -23,6 +23,7 @@ import fh.view.model.{
   Theme
 }
 import fh.view.testkit.{FakeHomeAssistant, FixtureEntity, PklFixture, TestAuth}
+import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import io.circe.Json
 import org.http4s.*
@@ -46,7 +47,7 @@ class ResumeSuite extends ServerHarness {
     )
   }
 
-  test("a non-empty batch advances the VERSION, and nothing else") {
+  test("a non-empty batch advances the SEND number, and nothing else") {
     live(liveLeafDash, cold) { ts =>
       for {
         v <- ts.viewer()
@@ -56,14 +57,11 @@ class ResumeSuite extends ServerHarness {
         val raw = batch.map(_.render)
         assertEquals(raw.size, 2, clue = raw)
         assert(
-          raw.last.contains(
-            s""""${Server.StoreVersionSignal}":${at.version}"""
-          ),
+          raw.last.contains(s""""${Server.SendSignal}":${at.send}"""),
           raw
         )
-        // The other three are constant for a renderer's life, and every signal
-        // is serialised into every request, so a batch does not repeat them.
-        assert(!raw.last.contains(Server.LogIdSignal), clue = raw)
+        // The hashes are constant for a renderer's life, and every signal is
+        // serialised into every request, so a batch does not repeat them.
         assert(!raw.last.contains(Server.HeadHashSignal), clue = raw)
         assert(!raw.last.contains(Server.StyleHashSignal), clue = raw)
       }
@@ -74,8 +72,9 @@ class ResumeSuite extends ServerHarness {
     live(liveLeafDash, cold) { ts =>
       for {
         v <- ts.viewer()
-        _ <- v.change(es("sensor.a", "hot"))
-        opening <- v.cursor.flatMap(c => ts.reconnect(Some(c)))
+        // Recorded and not pulled: the page was away.
+        _ <- ts.record(FixtureEntity("sensor.a", "hot"))
+        opening <- v.reconnectAt(v.documentSend)
       } yield {
         assert(opening.contains(">hot<"), clue = opening)
         assert(!opening.contains(BodyRepaint), clue = opening)
@@ -83,12 +82,12 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** A cursor-only reconnect holds no list for the set (its session is gone),
-    * so the host is filled without the departed member: one host, not the body.
-    * A page whose list is held gets the remove alone ("a returning page, its
-    * position ahead of its cursor included, ...").
+  /** The batch that took the member out was lost, so the set's list it stamped
+    * is forgotten and the host filled without the departed member: one host,
+    * not the body. A page whose list is held gets the remove alone ("a
+    * returning page, its position ahead of its cursor included, ...").
     */
-  test("a member that LEFT across a forgotten disconnect is filled out") {
+  test("a member that LEFT in a batch lost in flight is filled out") {
     val lights = List("light.a", "light.b", "light.c", "light.d")
     live(
       dynDash,
@@ -99,8 +98,9 @@ class ResumeSuite extends ServerHarness {
         // The first membership change always repaints wholesale: there is no
         // per-entity base yet.
         _ <- v.change(on("light.z"))
+        applied <- v.cursor
         left <- v.change(off("light.b"))
-        opening <- v.cursor.flatMap(c => ts.reconnect(Some(c)))
+        opening <- v.reconnectAt(applied.send)
       } yield {
         assertEquals(elementPatches(left).size, 1, clue = left)
         assert(opening.contains("selector #c\n"), clue = opening)
@@ -197,12 +197,8 @@ class ResumeSuite extends ServerHarness {
       )
       live <- site.liveFor("dashboard").map(_.get)
       sessions <- Sessions.create
-      // A slug nobody watches records nothing.
-      _ <- ownerlessSession("dashboard").flatMap(
-        sessions.register("watching", _)
-      )
       fake <- FakeHomeAssistant.create(Nil)
-      opening <- Supervisor[IO].use { supervisor =>
+      result <- Supervisor[IO].use { supervisor =>
         val server = new Server(
           ServiceCalls.asInstance(HomeAssistantApi.fromWs(fake)),
           store,
@@ -213,6 +209,19 @@ class ResumeSuite extends ServerHarness {
         )
         for {
           before <- store.frames.take(1).compile.lastOrError
+          // A page painted at `before`, with send 1; registered, so the slug
+          // records (one nobody watches records nothing).
+          session <- Session.create(
+            "dashboard",
+            supervisor,
+            Logging.console.getLoggerFromName("test"),
+            SessionState.initial.copy(
+              position = before.state.version,
+              sent = 1L,
+              painter = Painter.By(renderer.generation, 1L)
+            )
+          )
+          _ <- sessions.register("watching", session)
           // What a recorder does with its first frame.
           _ <- live.seed(renderer, before.state.version)
           _ <- store.update(hot)
@@ -227,31 +236,20 @@ class ResumeSuite extends ServerHarness {
               after.state
             )
           )
-          logId <- live.log.get.map(_.id)
-          version <- store.version
           opening <- TestServer.reconnect(
             server.routes.orNotFound,
             "dashboard",
-            Some(
-              Server
-                .Cursor(
-                  renderer.headHash,
-                  renderer.styleHash,
-                  logId,
-                  version,
-                  0L
-                )
-            )
+            Some(Server.Cursor(renderer.headHash, renderer.styleHash, 1L)),
+            Some("watching")
           )
-        } yield opening
+          claimed <- session.state.map(_.position)
+        } yield (opening, claimed, before.state.version)
       }
-    } yield opening).timeout(30.seconds).map { opening =>
+    } yield result).timeout(30.seconds).map { (opening, claimed, before) =>
       assert(opening.contains(">hot<"), clue = opening)
       assert(!opening.contains(BodyRepaint), clue = opening)
-      assert(
-        opening.contains("\"" + Server.StoreVersionSignal + "\":0"),
-        clue = opening
-      )
+      // The doorbell never rang, so the log covers nothing past the paint.
+      assertEquals(claimed, before)
     }
   }
 
@@ -340,12 +338,15 @@ class ResumeSuite extends ServerHarness {
         v <- ts.viewer()
         _ <- v.change(es("sensor.a", "hot"))
         c <- v.cursor
-        none <- ts.reconnect(None)
-        staleLog <- ts.reconnect(Some(c.copy(logId = "gone-with-the-log")))
-        future <- ts.reconnect(Some(c.copy(version = c.version + 98)))
+        none <- ts.reconnect(None, Some(v.document.conn))
+        forgotten <- ts.reconnect(Some(c))
+        before <- v.reconnectAt(v.documentSend - 1)
+        // The counter is the process's, which other suites move too.
+        future <- v.reconnectAt(Long.MaxValue)
       } yield {
         assert(none.contains(BodyRepaint), clue = none)
-        assert(staleLog.contains(BodyRepaint), clue = staleLog)
+        assert(forgotten.contains(BodyRepaint), clue = forgotten)
+        assert(before.contains(BodyRepaint), clue = before)
         assert(future.contains(BodyRepaint), clue = future)
       }
     }
@@ -370,7 +371,8 @@ class ResumeSuite extends ServerHarness {
   }
 
   /** The panel shows a client-chosen tab, so it is rendered per session. With
-    * every viewer on the other tab, nothing records a change inside it.
+    * every viewer on the other tab, nothing records a change inside it; the
+    * choice back to it was lost in flight, so the opening owes the panel.
     */
   test("a resume reconciles an OPEN tab's nodes, and only what differs") {
     val twoTabs = twoTabsDash
@@ -387,8 +389,13 @@ class ResumeSuite extends ServerHarness {
         _ <- v.change(es("sensor.shared", "hot"))
         before <- v.cursor
         panelTick <- v.change(es("sensor.a", "new"))
-        // Back on the first tab, the default.
-        opening <- ts.reconnect(Some(before))
+        // Back on the first tab, a batch the page never applied.
+        _ <- ts.choose(
+          v.document.conn,
+          VarKey(NodeId.derived("c_1"), "tab"),
+          Some("0")
+        )
+        opening <- v.reconnectAt(before.send)
       } yield {
         assertEquals(panelTick, Nil, clue = panelTick)
         // Reconciled on its own id with no entry at all (`fingerprint !=
@@ -428,7 +435,7 @@ class ResumeSuite extends ServerHarness {
         // Back on the old page: repainted, not run, and the page reloads at its
         // URL (ADR 0024).
         stale <- back
-        pressSent <- pressed.session.takeBacklog.map(text)
+        pressSent <- pressed.session.takeSent.map(text)
         again <- back
         _ <- slug.install(Server.RendererState.Ready(Renderer.create(scripted)))
         reloadSent <- pulled.pull.map(text)
@@ -550,8 +557,8 @@ class ResumeSuite extends ServerHarness {
       )
       swapped <- live.log.get
     } yield (first, same, swapped)).map { (first, same, swapped) =>
-      assertEquals(same.id, first.id)
-      assertNotEquals(swapped.id, first.id)
+      assert(same eq first)
+      assert(!(swapped eq first))
     }
   }
 
@@ -723,9 +730,12 @@ class ResumeSuite extends ServerHarness {
     live(liveLeafDash, cold) { ts =>
       for {
         v <- ts.viewer()
-        _ <- v.change(es("sensor.a", "hot"))
+        _ <- ts.record(FixtureEntity("sensor.a", "hot"))
         opening <- v.cursor.flatMap(c =>
-          ts.reconnect(Some(c.copy(styleHash = "0000deadbeef")))
+          ts.reconnect(
+            Some(c.copy(styleHash = "0000deadbeef")),
+            Some(v.document.conn)
+          )
         )
       } yield {
         assert(
