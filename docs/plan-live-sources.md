@@ -8,12 +8,40 @@ changed entity reaches one node (median; at most three), no change moved a node'
 live update was a signal), and about 1,070 of a 1,116-entity house is on neither floor. The work
 per change is small; the shape is what costs.
 
-**State:** plan only. Stacked on #759 (`ring-relevant`).
+**State:** plan only (stage 0 done). Stacked on #759 (`ring-relevant`). Next: stage 1.
 
 The long-term aim is a core that is generic over sources: HA state, a session's choices, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
 source; nothing here removes it from the model, but no new code reads an entity id where a source
 key would do.
+
+## Working this plan
+
+Stacked, one stage at a time. Each stage is led from a fresh session, on a branch stacked on the
+previous stage's last branch, with a draft PR; it is done when that branch's CI is green and the
+State line above says so.
+
+| stage | steps | branch | led how |
+|---|---|---|---|
+| 0 | the plan | `live-sources` (#760) | done |
+| 1 | 1, one cursor | `live-sources-cursor` | the lead builds it |
+| 2 | 2, one index | `live-sources-index` | a worker from a written brief; the lead reviews and gates |
+| 3 | 5 and 6, the source log and choices | `live-sources-log` | the lead builds the path; a worker rewrites the mechanism suites |
+| 4 | 3, 4, 7 | `live-sources-fields`, `-cel`, `-signals` | a worker per step; the lead gates each |
+| 5 | 8, fetch as a source | after a design round with the maintainer | — |
+| 6 | 9, pacing; then the docs section, and this plan deleted | `live-sources-pacing` | the lead |
+
+- **A stage ends by starting the next.** Its lead's last act is the start instructions for the
+  next stage, at the end of its final message, ready to paste into a fresh session: the branch
+  to stack on and the new branch, what to read, who does what, the gate, and whatever this stage
+  learned that changes the next. A stage that changed the plan rewrites it in place first.
+- **Gate per step:** the tests below; the step's benches `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`
+  before and after on one machine, numbers in the commit message; the architecture doc,
+  terminology and ADRs updated in the same commit as the code. Locally
+  `sbt 'fh-datastar-view/testOnly * -- --exclude-tags=Slow'` (no browser driver here); the smoke
+  suites in CI.
+- **Tools:** Metals MCP first for Scala lookups, compiles and single suites; sbt for whole-module
+  runs and benches.
 
 ## Principles
 
@@ -145,10 +173,7 @@ index and the same patching.
 
 ## Steps
 
-Each is a branch, stacked (5 and 6 share one). 1, 2 and 9 stand on today's design and can land
-without the rest. Gate per step: the tests above, the step's benches `-f 3`
-before and after on one machine, numbers in the commit message, and the architecture doc,
-terminology and ADRs updated in the same commit as the code.
+1, 2 and 9 stand on today's design; the rest build on what comes before them.
 
 ### 1. One cursor: the send number (replaces `Kept`, #756)
 
