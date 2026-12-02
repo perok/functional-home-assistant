@@ -146,8 +146,9 @@ order per distinct values among the live viewers.
 
 The frame boundary is still where the question is asked, because two entities
 can move in opposite directions in one tick and each single-entity view of that
-reports a change the frame did not make (`MemberGraph.deltas`, and
-`architecture-rendering-pipeline.md` §4b).
+reports a change the frame did not make: a set is decided whole at one version
+(`MemberGraph.membersOf`) and planned against the list the session holds
+(`architecture-rendering-pipeline.md` §4b).
 
 **What a membership change costs.** The store logs the entity that changed,
 nothing more. Each session whose screen holds the set plans its host against

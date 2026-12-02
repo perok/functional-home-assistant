@@ -501,14 +501,13 @@ class RenderBench {
     }
     setIfs = Renderer.create(ifSetDash(Leaves))
     setIfsFrames = Vector.tabulate(4)(i => publishFrame(ifStates, i % 2))
+    val (ifBefore, ifAfter) =
+      (Shared.of(ifStates), Shared.of(windowFlip(1)._2))
     if (
-      setIfs.picks
-        .affectedStateGroups(
-          List(windowFlip(1)._1),
-          Shared.of(ifStates),
-          Shared.of(windowFlip(1)._2)
-        )
-        .sizeIs != 1
+      setIfs.picks.statePicks.count(g =>
+        setIfs.picks.decideByState(g, ifBefore) !=
+          setIfs.picks.decideByState(g, ifAfter)
+      ) != 1
     )
       sys.error("publishSetIfsFlip flips no member's If")
     checkFillShape()
@@ -1629,7 +1628,7 @@ class RenderBench {
   }
 
   /** The same frame plus the entity that CHOOSES a branch, so the pass also
-    * asks the state groups (`affectedStateGroups`, `reaches`).
+    * dirties the state groups it decides.
     *
     * Alternating armed/disarmed means every call really flips, which is the
     * worst case rather than the common one — a condition that holds still
@@ -1807,10 +1806,11 @@ class RenderBench {
     val next = stepped.next
     heldBy(renderer) = next
     val read = scala.collection.immutable.BitSet.empty
-    renderer.members
+    renderer
       .affectedSetsWithin(
         changes,
-        renderer.picks.visibleContainer(_, read, next)
+        renderer.picks.visibleContainer(_, read, next),
+        next
       )
       .foldLeft(if (stepped.read) 1 else 0)((n, gid) =>
         n + renderer.members.keysOf(gid, next).length

@@ -46,7 +46,7 @@ class RendererSuite extends munit.FunSuite {
 
   extension (r: Renderer)
     private def affectedSets(changes: List[StateChange]): List[SetId] =
-      r.members.affectedSetsWithin(changes, _ == r.picks.pageRoot)
+      r.affectedSetsWithin(changes, _ == r.picks.pageRoot)
     private def affectedSetIds(change: StateChange): List[String] =
       r.affectedSets(List(change))
 
