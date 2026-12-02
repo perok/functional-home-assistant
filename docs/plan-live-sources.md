@@ -33,7 +33,7 @@ State line above says so.
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7 | `live-sources-fields`, `-cel`, `-signals` | a worker per step; the lead gates each |
 | 5 | 8, fetch as a source | after a design round with the maintainer | — |
-| 6 | 9, pacing; then the docs section, and this plan deleted | `live-sources-pacing` | the lead |
+| 6 | 9, pacing; then the whole-plan bench sweep, the docs section, and this plan deleted | `live-sources-pacing` | the lead |
 
 - **A stage ends by starting the next.** Its lead's last act is the start instructions for the
   next stage, at the end of its final message, ready to paste into a fresh session: the branch
@@ -44,6 +44,13 @@ State line above says so.
   terminology and ADRs updated in the same commit as the code. Locally
   `sbt 'fh-datastar-view/testOnly * -- --exclude-tags=Slow'` (no browser driver here); the smoke
   suites in CI.
+- **Whole-plan bench sweep, before the plan is deleted.** Each step measures only against the
+  branch below it, so drift across the stack goes unseen (stage 2 slowed `publish*` and step 5
+  undid it; `selectChange` rose ~10% in stage 3). The last stage runs #759's base against its
+  own last branch on one quiet machine, same flags: all of `RenderBench`, `VarWriteBench`,
+  `SessionStepBench` and `FetchBench` (benches renamed or retired along the way mapped to their
+  replacements), plus the bytes a house frame sends. The numbers go in the docs-section commit,
+  with every regression accepted along the way listed with its reason.
 - **Tools:** Metals MCP first for Scala lookups, compiles and single suites; sbt for whole-module
   runs and benches.
 
