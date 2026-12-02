@@ -85,6 +85,21 @@ What moves against today's map (architecture §1): the `FragmentLog` leaves the 
 global scope and holds source keys, not places; the recorder's plan and record go, leaving a key
 filter; the session's pull reads keys instead of places and keeps its planning.
 
+## Sources: where each lives
+
+| source | key | scope | "is different" | versioned by | in the shared log |
+|---|---|---|---|---|---|
+| HA entity | the entity; a field from step 3 | shared | the store compares content (`sameContent`; per field from 3) | the store's version | yes |
+| HA health | — | shared | a `healthy` flip | — | no: its own signal, restated on every opening (step 1) |
+| choice | the variable (`VarKey`) | the session's | a write that changes the value | the session's send number | no: the session's own path (step 6) |
+| fetch answer, fixed request | the request | shared | the answer against the cached one (step 8) | the store's version | yes (step 8) |
+| fetch answer, a variable picks the window | the request at the viewer's values | per viewer values | the same | the send number | no: the session's path (step 8) |
+| clock, calendar, … (later) | e.g. the minute | shared | a tick | the store's version | yes |
+
+A source shared by every session writes the shared log under the one version counter; a source
+of one session's never does, and its change runs on that session's owner. Both reach the same
+index and the same patching.
+
 ## Vocabulary
 
 - **source**, as the value model already uses it (`Value.Entity`, `Var`, `Fetch`), now also the
@@ -142,11 +157,34 @@ snapshot of `holds` kept per batch (`Kept`, ~390 B an entry, up to 256), beside 
 session with no stream and a keepalive that moves the version. The store version cannot be the
 cursor: a choice moves none, and pulls are sent out of version order. The send number can.
 
-**Shape.** Each hold entry carries the send number that set it; the cursor is the send number
-alone. A reconnect echoing `n` forgets the entries newer than `n` and owes them again, with what
-the log names after `position`. A session with no stream sends nothing and owes it on attach; a
-reaped one repaints. Deleted: `Kept`, `SessionState.kept`, the backlog and its void rule,
-`told`'s version half, the keepalive's version frame.
+**Shape.**
+- **The number travels with what it covers.** Every batch that changes `holds` (the document,
+  an opening, a pull, a repaint, a choice) takes the next send number and ends with a frame
+  carrying it, on the session's stream, in step order (as #743 does). The client's cursor moves
+  only on that frame. A choice's POST stays `204` or its refusal: its ack is its batch on the
+  stream (the closing number and the commit signal). Putting the number in the POST's response
+  would give the client a number whose frames travel on another channel, so it is not done.
+- **One stamp per hold entry**: the newest send that touched any of its facts (bytes, a signal,
+  a host's list), taken by `Held.merge` as the max. Forgetting an entry only costs a resend, so
+  a whole entry going when one of its facts was newer is safe; a stamp per fact would save
+  bytes on a rare path and is not done. Facts that build on each other are written by one
+  send (a fill's claims and its host's list, a place's subtree and the list), and a removal
+  (a leave, a fill dropping a subtree) always changes its host's list, so the host's stamp
+  covers what was removed.
+- **A reconnect echoing `n`** forgets every entry stamped after `n` and owes those places again
+  (forgotten nodes morph, forgotten hosts fill), together with what the log names after
+  `position`. `position` is not rolled back and nothing is snapshotted, so any `n` the session
+  sent works; one it never sent repaints.
+- **An opening restates the session-wide signals**: the committed variable values and
+  `_haDown`. That also covers a banner frame lost in flight, which today is not resent.
+- **The client's cursor shrinks** to the head and style hashes and the send number, beside the
+  `conn` it already names. `logId` and `version` go: the server knows the session's painter and
+  position, and an unknown `conn` (a restart, a reap) repaints.
+- **The keepalive is a comment**, only to keep the stream open.
+- A session with no stream sends nothing and owes it on attach.
+
+Deleted: `Kept`, `SessionState.kept`, the backlog and its void rule, `told`'s version half, the
+keepalive's version frame, the `logId` and `version` cursor signals.
 
 **Gate.** `AckedResumeSuite`; `ReconnectSuite`'s lost-in-flight cases resume; `OracleSuite`
 with lost frames; `ownerStep`, `resumeFlipOne` within error.
@@ -194,13 +232,24 @@ whole. Opt-in by construction: narrowable CEL narrows, nothing else changes.
 gaps are covered by `skipped`/`seeded`/`BeforeGap`, `Coverage.Swept`, the A → B → A rule and a
 plan per distinct viewer values.
 
-**Shape.** The store keeps key → version, latest wins, ordered by version so `since` costs what
-changed, written in the store's one `Ref.modify`. Per dashboard: changed keys ∩ index → advance
-the decision cache, ring. A session: keys since `position` → index → derivations → on its screen
-→ the `owe` and `patches` it runs today. The log starts with the process; a renderer swap still
-repaints, since `holds` is in the old renderer's numbering. Deleted: `FragmentLog`,
-`Patches.plan`/`record`, `recordFrame`'s screens and plans, `Coverage`, `Watched`, the again
-rule, `Server.Recorded`.
+**Shape.**
+- **The log is part of the store's state**: key → version and version → keys, latest wins (a
+  key moving leaves its old version's bucket), so it is bounded by the keys and `since` costs
+  what changed. It is written in the same `Ref.modify` as the values, so a snapshot always
+  carries a log complete up to its own version: the doorbell's `covered` and the "ring after
+  the write" ordering rule go.
+- **Per dashboard, one fiber on the store's frames**: the frame's changed keys looked up once in
+  the index (step 2). The same lookup rings the doorbell when any derivation reads a key, and
+  marks the decisions those keys dirty as it advances the decision cache. The index itself is
+  static; nothing in it changes per frame. A session reading a version the cache has not
+  reached decides afresh, as an older version does today (a cache miss, principle 8).
+- **A session**: keys since `position` → index → derivations → on its screen → the `owe` and
+  `patches` it runs today.
+- **The log starts with the process.** A renderer swap (a dashboard edit, or a failed dashboard
+  becoming ready) repaints every session, since `holds` is in the old renderer's numbering.
+
+Deleted: `FragmentLog`, `Patches.plan`/`record`, `recordFrame`'s screens and plans, `Coverage`,
+`Watched`, the again rule, `Server.Recorded`, the doorbell's `covered`.
 
 **Gate.** The must-hold list and the added `OracleSuite` steps; the rewritten suites;
 `resumeSignals`, `resumeSignalsFanout`, `viewerPull`, `ownerStep` within error; a bench of the
@@ -211,8 +260,9 @@ per-dashboard step on a house frame.
 **Why.** A write has a path of its own: `VarGraph.readersOf`, `picksDecidedBy`,
 `Patches.written`.
 
-**Shape.** A write is a change to the session's variable key, run through the session's path
-(index → derivations → screen → patch) by its owner, unpaced. Deleted: `Patches.written`.
+**Shape.** A write is a change to the session's variable key. It is never in the shared log: the
+session's owner runs it straight through the session's path (index → derivations → screen →
+patch), unpaced, and its batch takes a send number like any other. Deleted: `Patches.written`.
 
 **Gate.** `tabFlip`, `selectChange`, `ViewerDecisionsSuite`, `OracleSuite`.
 
