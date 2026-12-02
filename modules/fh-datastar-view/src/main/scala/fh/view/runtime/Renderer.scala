@@ -214,7 +214,7 @@ class Renderer(val validated: Dashboard.Validated) {
 
   // Its marks are read only once the graphs are built.
   private val decided =
-    Decided(Shared.Marked(gid => picks.marked(gid), markedGates))
+    Decided(Shared.Marked(gid => picks.marked(gid), g => markedGates(g)))
 
   /** `store`'s version: what every reader of it decides from. */
   def shared(store: StoreState): Shared = decided.at(store)
@@ -246,15 +246,15 @@ class Renderer(val validated: Dashboard.Validated) {
       memberIds,
       picks.dirtied(changes),
       changes.iterator
-        .flatMap(c => gatesReading.getOrElse(c.entityId, Set.empty))
+        .flatMap(c => sourceIndex.entity(c.entityId).gates)
         .toSet
     )
   }
 
-  /** entity -> the `valueWhile`s it marks dirty: one decided over it, or
-    * reading it.
+  /** The `valueWhile`s each entity marks dirty: one decided over it, or reading
+    * it.
     */
-  private lazy val gatesReading: Map[String, Set[String]] = {
+  private def gatesByEntity: List[(SourceKey, Readers)] = {
     def components(n: Ready.Node): Iterator[Ready.Component] = n match
       case c: Ready.Component =>
         Iterator(c) ++ (c.content match
@@ -262,19 +262,28 @@ class Renderer(val validated: Dashboard.Validated) {
             s.members.values.iterator.flatMap(_.nodes)
           case _ => c.allChildren.iterator
         ).flatMap(components)
-    components(dashboard.card)
-      .flatMap(_.slots.values.flatMap(_.gate))
-      .flatMap(g =>
-        (g.entity.toList ++ g.valueWhile.bound.valueEntities).map(_ -> g.key)
-      )
-      .toList
-      .groupMap(_._1)(_._2)
-      .view
-      .mapValues(_.toSet)
-      .toMap
+    SourceIndex.entities(
+      components(dashboard.card)
+        .flatMap(_.slots.values.flatMap(_.gate))
+        .flatMap(g =>
+          (g.entity.toList ++ g.valueWhile.bound.valueEntities).map(_ -> g.key)
+        )
+        .toList
+        .groupMap(_._1)(_._2)
+        .view
+        .mapValues(_.toSet)
+        .toMap
+    )(g => Readers(gates = g))
   }
 
-  private lazy val markedGates: Set[String] = gatesReading.values.flatten.toSet
+  private lazy val markedGates: Set[String] =
+    sourceIndex.all.flatMap(_.gates).toSet
+
+  /** Built once, from what each graph and the tree say reads each source. */
+  private lazy val sourceIndex: SourceIndex = SourceIndex.of(
+    componentsByEntity ++ gatesByEntity ++ members.readersByEntity ++
+      picks.readersByEntity ++ vars.readersByVariable
+  )
 
   private val indexes: List[Index] = List(mainIndex)
 
@@ -287,9 +296,14 @@ class Renderer(val validated: Dashboard.Validated) {
   private val containerNodes: Map[Ix, List[NodeId]] =
     indexes.flatMap(_.inContainer).toMap
 
-  /** container -> entity -> its static nodes binding it. */
-  private val containerEntities: Map[Ix, Map[String, Set[NodeId]]] =
-    indexes.flatMap(_.byEntity).toMap
+  private def componentsByEntity: List[(SourceKey, Readers)] =
+    indexes
+      .flatMap(_.byEntity)
+      .flatMap((container, byEntity) =>
+        byEntity.map((e, ids) =>
+          SourceKey.Entity(e) -> Readers(components = Map(container -> ids))
+        )
+      )
 
   /** Lazy: the member graph and the pick graph are built below. */
   private[runtime] lazy val vars: VarGraph =
@@ -310,7 +324,8 @@ class Renderer(val validated: Dashboard.Validated) {
         .toMap ++ members.viewerSets,
       readsAt = id =>
         fetchesForNode(id).flatMap(_.fetch.variables).toSet ++
-          variablesForNode(id)
+          variablesForNode(id),
+      sourceIndex
     )
 
   /** Where a session opening on `states` opens each variable with an initial
@@ -688,7 +703,8 @@ class Renderer(val validated: Dashboard.Validated) {
         case Ready.Content.Live(_, Ready.LiveFill.Set(s)) => Some(id -> s)
         case _                                            => None
     }),
-    dashboard.index
+    dashboard.index,
+    sourceIndex
   )
 
   /** Selection and visibility, exposed on the same terms as [[members]]. */
@@ -696,7 +712,8 @@ class Renderer(val validated: Dashboard.Validated) {
     new PickGraph(
       dashboard.index,
       dashboard.picks,
-      members
+      members,
+      sourceIndex
     )
 
   /** This renderer's identity, which a session's `holds` and a [[RenderCache]]
@@ -773,21 +790,10 @@ class Renderer(val validated: Dashboard.Validated) {
     * [[PickGraph.visibleContainer]] of, rather than every shown one.
     */
   def containersBinding(entityId: String): List[Ix] =
-    containersByEntity.getOrElse(entityId, Nil)
-
-  private lazy val containersByEntity: Map[String, List[Ix]] =
-    containerEntities.toList
-      .filter(_._1 != picks.pageRoot)
-      .flatMap((c, byEntity) => byEntity.keys.map(_ -> c))
-      .groupMap(_._1)(_._2)
-      .view
-      .mapValues(_.sortBy(_.toInt))
-      .toMap
+    sourceIndex.entity(entityId).containers.filter(_ != picks.pageRoot)
 
   def containerComponentsFor(container: Ix, entityId: String): Set[NodeId] =
-    containerEntities
-      .get(container)
-      .fold(Set.empty)(_.getOrElse(entityId, Set.empty))
+    sourceIndex.entity(entityId).components.getOrElse(container, Set.empty)
 
   def stylesheets: List[String] = dashboard.theme.stylesheets
 
