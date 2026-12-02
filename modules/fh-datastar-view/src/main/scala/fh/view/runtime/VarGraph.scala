@@ -99,7 +99,8 @@ private[runtime] final class VarGraph(
     scopes: Map[NodeId, Map[String, Dashboard.InScope]],
     panelsSelected: Map[NodeId, String],
     viewerReads: Map[NodeId, Set[String]],
-    readsAt: NodeId => Set[String]
+    readsAt: NodeId => Set[String],
+    sourceIndex: => SourceIndex
 ):
 
   private val declarations: Map[VarKey, Dashboard.Declaration] =
@@ -175,16 +176,34 @@ private[runtime] final class VarGraph(
     scopes.get(node).flatMap(_.get(name)).map(in => VarKey(in.declarer, name))
 
   /** Exact: a write both checks every reader and re-renders them. */
-  def readersOf(key: VarKey): List[NodeId] = readers.getOrElse(key, Nil)
+  def readersOf(key: VarKey): List[NodeId] =
+    sourceIndex.variable(key).varReaders
 
-  private lazy val readers: Map[VarKey, List[NodeId]] =
-    scopes.toList
-      .flatMap((id, scope) =>
-        readsAt(id).toList.flatMap(name =>
-          scope.get(name).map(in => VarKey(in.declarer, name) -> id)
+  /** Each variable's readers and the hosts a write moves, for the
+    * [[SourceIndex]].
+    */
+  private[runtime] def readersByVariable: List[(SourceKey, Readers)] = {
+    val reading: Map[VarKey, List[NodeId]] =
+      scopes.toList
+        .flatMap((id, _) =>
+          readsAt(id).toList.flatMap(name => keyAt(id, name).map(_ -> id))
         )
+        .groupMap(_._1)(_._2)
+    val byPanel = panelsSelected.toList
+      .sortBy(_._1)
+      .flatMap((gid, name) => keyAt(gid, name).map(_ -> gid))
+    val byViewer = viewerReads.toList
+      .sortBy(_._1)
+      .flatMap((gid, names) =>
+        names.toList.flatMap(name => keyAt(gid, name).map(_ -> gid))
       )
+    reading.toList.map((k, ids) =>
+      SourceKey.Var(k) -> Readers(varReaders = ids)
+    ) ++ (byPanel ++ byViewer)
       .groupMap(_._1)(_._2)
+      .toList
+      .map((k, gids) => SourceKey.Var(k) -> Readers(varHosts = gids.distinct))
+  }
 
   private def declaredAt(gid: NodeId, key: VarKey): Boolean =
     scopes
@@ -206,10 +225,7 @@ private[runtime] final class VarGraph(
     * lacking a fetch.
     */
   def picksDecidedBy(key: VarKey): List[NodeId] =
-    (panelsSelectedBy(key) ++
-      viewerReads.toList.sortBy(_._1).collect {
-        case (gid, names) if names(key.name) && declaredAt(gid, key) => gid
-      }).distinct
+    sourceIndex.variable(key).varHosts
 
 private[runtime] object VarGraph {
 

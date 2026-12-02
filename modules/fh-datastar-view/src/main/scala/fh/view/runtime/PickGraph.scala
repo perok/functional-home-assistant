@@ -24,7 +24,8 @@ import scala.collection.immutable.BitSet
 private[runtime] final class PickGraph(
     index: TreeIndex,
     picks: Map[NodeId, Ready.Pick],
-    members: MemberGraph
+    members: MemberGraph,
+    sourceIndex: => SourceIndex
 ) {
 
   private val pickHosts: Map[NodeId, (NodeId, Option[Int])] =
@@ -275,28 +276,24 @@ private[runtime] final class PickGraph(
       .flatMap(gid => picks(gid).by.entities.distinct.map(_ -> gid))
       .groupMap(_._1)(_._2)
 
-  private val statePicksReading: Map[String, List[NodeId]] = reading(statePicks)
-
-  private val viewerPicksReading: Map[String, List[NodeId]] =
-    reading(viewerPicks)
+  private[runtime] def readersByEntity: List[(SourceKey, Readers)] =
+    SourceIndex.entities(reading(statePicks))(g => Readers(statePicks = g)) ++
+      SourceIndex.entities(reading(viewerPicks))(g => Readers(viewerPicks = g))
 
   /** The picks some entity can mark dirty; any other is dirty at every version,
     * so it is never carried. A viewer pick reading no entity reads its
     * variables and literals alone, which its memo is keyed by, so no frame can
     * stale it and it is always carried.
     */
-  val marked: Set[NodeId] =
-    statePicksReading.values.flatten.toSet ++
-      viewerPicksReading.values.flatten ++
+  lazy val marked: Set[NodeId] =
+    sourceIndex.all.flatMap(r => r.statePicks ++ r.viewerPicks).toSet ++
       viewerPicks.filter(picks(_).by.entities.isEmpty)
 
   def dirtied(changes: List[StateChange]): Set[NodeId] =
-    changes.iterator
-      .flatMap(c =>
-        statePicksReading.getOrElse(c.entityId, Nil) ++
-          viewerPicksReading.getOrElse(c.entityId, Nil)
-      )
-      .toSet
+    changes.iterator.flatMap { c =>
+      val r = sourceIndex.entity(c.entityId)
+      r.statePicks ++ r.viewerPicks
+    }.toSet
 
   /** A pick inside a member only while the member is present and in that
     * clause.
@@ -324,7 +321,7 @@ private[runtime] final class PickGraph(
       visible: BitSet = BitSet.empty
   ): List[NodeId] = {
     val moved = changes
-      .flatMap(c => statePicksReading.getOrElse(c.entityId, Nil))
+      .flatMap(c => sourceIndex.entity(c.entityId).statePicks)
       .distinct
       .filter { gid =>
         groupShown(gid, prev) && groupShown(gid, next) &&
@@ -363,7 +360,7 @@ private[runtime] final class PickGraph(
       stateFlips: Set[NodeId]
   ): List[(NodeId, List[Int])] = {
     val candidates = changes
-      .flatMap(c => viewerPicksReading.getOrElse(c.entityId, Nil))
+      .flatMap(c => sourceIndex.entity(c.entityId).viewerPicks)
       .distinct
       .filter(gid => groupShown(gid, prev) && groupShown(gid, next))
     if (candidates.isEmpty) Nil
