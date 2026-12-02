@@ -2,8 +2,6 @@ package fh.view.runtime
 
 import fh.view.model.Dashboard
 import fh.view.testkit.{FixtureEntity, PklFixture}
-import fh.view.testkit.TestIds.given
-import fh.view.runtime.RendererTestOps.ixOf
 import io.circe.Json
 
 /** Picks over state on the recording pass (ADR 0007): hidden-branch silence,
@@ -39,15 +37,13 @@ class StatePickSuite extends ServerHarness {
   }
 
   test(
-    "a case nobody shows costs nothing: its entity's churn renders and logs nothing"
+    "a case nobody shows costs nothing: its entity's churn renders nothing"
   ) {
     def silent(dash: Dashboard, states: Map[String, EntityState]) =
       live(dash, states) { ts =>
         for {
           v <- ts.viewer()
-          before <- ts.log.map(logged)
           quiet <- step(v, es("sensor.b", "B1"))
-          after <- ts.log.map(logged)
           // The control: the shown case does answer its own entity.
           shown <- step(v, es("sensor.a", "A1"))
         } yield {
@@ -55,7 +51,6 @@ class StatePickSuite extends ServerHarness {
           assert(v.document.html.contains("A0"), clue = v.document.html)
           assert(!v.document.html.contains("B0"), clue = v.document.html)
           assertEquals(quiet, Nil, clue = quiet)
-          assertEquals(after, before, clue = after)
           assertEquals(shown.size, 1, clue = shown)
         }
       }
@@ -86,7 +81,6 @@ class StatePickSuite extends ServerHarness {
         // The host takes at most one member, so overwriting it is the delta, and
         // it lands the same whatever the client holds.
         flip <- step(v, es("alarm.h", "disarmed"))
-        cache <- ts.log.map(logged)
       } yield {
         assertEquals(flip.size, 1, clue = flip)
         val p = flip.head
@@ -98,11 +92,6 @@ class StatePickSuite extends ServerHarness {
         assert(p.contains("B1"), clue = p)
         assert(!p.contains("A1"), clue = p)
         assert(!p.contains("mode remove"), clue = p)
-        // The pick's host is logged as moved, and so is the arriving case's
-        // root: a pull plans the host against what the viewer holds.
-        val r = Renderer.create(ifDash())
-        assert(cache.contains(r.ixOf("c_0")), clue = cache)
-        assert(cache.contains(r.ixOf("c_0_branch_1")), clue = cache)
       }
     }
   }
@@ -135,9 +124,9 @@ class StatePickSuite extends ServerHarness {
     }
   }
 
-  test("a pick flipped A, B, A within one pull sends case A whole") {
-    // The page holds A's subtree and the log says only that A arrived, so
-    // nothing but a fill of the host can be sure it shows A as it is now.
+  test("a pick flipped A, B, A within one pull sends only what moved in A") {
+    // The page still holds A, so the host plans nothing; the change made
+    // while A was hidden is owed through its own key.
     val boxed = """(c.column) { children { t.state("sensor.a") } }"""
     live(
       ifDash(thenContent = boxed),
@@ -150,16 +139,14 @@ class StatePickSuite extends ServerHarness {
       for {
         v <- ts.viewer()
         _ <- ts.record(FixtureEntity("alarm.h", "disarmed"))
-        // Hidden, so nothing logs it: only a fill carries it.
         _ <- ts.record(FixtureEntity("sensor.a", "A1"))
         _ <- ts.record(FixtureEntity("alarm.h", "armed"))
         patches <- v.pull.map(elementPatches)
       } yield {
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.head
-        assert(p.contains("mode inner"), clue = p)
-        assert(p.contains("selector #c_0\n"), clue = p)
-        assert(p.contains("""id="c_0_branch_0""""), clue = p)
+        assert(!p.contains("mode inner"), clue = p)
+        assert(p.contains("""id="c_0_branch_0_0_0""""), clue = p)
         assert(p.contains("A1"), clue = p)
       }
     }

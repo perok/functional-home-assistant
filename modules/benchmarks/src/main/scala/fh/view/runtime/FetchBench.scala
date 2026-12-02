@@ -62,7 +62,6 @@ class FetchBench {
   private var tabOpen: (Shared, VarEnv) = null
   private var cache: RenderCache = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
-  private var rot = 0L
 
   @Setup(Level.Trial)
   def setup(): Unit = {
@@ -108,50 +107,29 @@ class FetchBench {
         FetchIdentity.Instance
       )
 
-  private def pull(
-      node: NodeId,
-      at: (Shared, VarEnv),
-      coverage: (FragmentLog, Long) => Patches.Coverage
-  ): List[Addressed] = {
-    rot += 1
-    val log = renderer.index
-      .ixsOf(node)
-      .foldLeft(Pulled.log(renderer))(_.touched(_, rot))
+  /** A pull for the entities `node` reads. */
+  private def pull(node: NodeId, at: (Shared, VarEnv)): List[Addressed] =
     Patches
       .resume(
         renderer,
         cache,
-        log,
+        renderer.entitiesForNode(node, at._1).map(SourceKey.Entity(_)),
+        scala.collection.immutable.BitSet.empty,
         Map.empty,
         at._1,
         reads => answer(reads.toList),
         answer,
-        at._2,
-        coverage(log, rot)
+        at._2
       )
       .unsafeRunSync()
-  }
-
-  private def live(log: FragmentLog, v: Long) = Pulled.from(renderer, log, v)
 
   @Benchmark
   def pullPlain(bh: Blackhole): Unit =
-    bh.consume(pull(PlainId, (st, Map.empty), live))
-
-  @Benchmark
-  def reconnectTabOpen(bh: Blackhole): Unit =
-    bh.consume(
-      pull(
-        PlainId,
-        tabOpen,
-        (_, v) =>
-          Patches.Coverage.Swept(v, scala.collection.immutable.BitSet.empty)
-      )
-    )
+    bh.consume(pull(PlainId, (st, Map.empty)))
 
   @Benchmark
   def pullChart(bh: Blackhole): Unit =
-    bh.consume(pull(ChartId, (st, Map.empty), live))
+    bh.consume(pull(ChartId, (st, Map.empty)))
 
   @Benchmark
   def pagePrepass(bh: Blackhole): Unit =

@@ -19,8 +19,8 @@ import scala.jdk.CollectionConverters.*
 
 /** What one state version decides, each thing once: which members a set holds
   * and in which clause, which branch a state group shows, and whether a
-  * `valueWhile` holds. The pre-read, the walk, the render key, the paint and
-  * the recorder ask here, so they cannot disagree (pipeline doc §1a).
+  * `valueWhile` holds. The pre-read, the walk, the render key and the paint ask
+  * here, so they cannot disagree (pipeline doc §1a).
   *
   * A decision reading only state, fetches and literals is the same for every
   * viewer. One that also reads variables is made at the values they hold for
@@ -117,6 +117,9 @@ private[runtime] final class Shared private (
   def set(gid: SetId, reads: Set[SlotRead], missing: => GroupMembers)(
       derive: Shared.Fetched => GroupMembers
   ): GroupMembers = decide(tables.sets, gid, reads, missing)(derive)
+
+  /** Whether `gid`'s members are decided here, carried or made. */
+  def madeSet(gid: SetId): Boolean = tables.sets.get(gid).isDefined
 
   def member(id: NodeId, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Member]
@@ -470,8 +473,8 @@ private[runtime] object ByValues {
   }
 }
 
-/** The last two versions' [[Shared]]: the recorder asks of a frame's "before"
-  * and "after" in turn, and one slot would make each evict the other.
+/** The last two versions' [[Shared]]: the dashboard step carries one into the
+  * next while readers fill both, and one slot would make each evict the other.
   */
 private[runtime] final class Decided(
     marked: Shared.Marked = Shared.Marked(_ => false, _ => false)
@@ -514,8 +517,8 @@ private[runtime] final class Decided(
   }
 
   /** `frame`'s version, carrying what `prev` decided that `dirty` leaves. A
-    * reader ahead of the recorder may have made it already; the carry goes
-    * beneath what it filled.
+    * reader ahead of the step may have made it already; the carry goes beneath
+    * what it filled.
     */
   def advance(
       prev: Shared,

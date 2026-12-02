@@ -35,7 +35,7 @@ import scala.concurrent.duration.*
 
 extension (store: StateStore) {
 
-  /** Each change list after the seed, as the recorder sees the store move. */
+  /** Each change list after the seed, as a subscriber sees the store move. */
   def changes: fs2.Stream[IO, List[StateChange]] =
     store.frames.drop(1).map(_.changes)
 }
@@ -76,10 +76,10 @@ final class TestServer(
   def edit(file: os.Path, content: String): IO[Unit] =
     watcher.edit(file, content)
 
-  /** '''`n` counts the recorder too.''' A test adding its own subscriber must
-    * wait for two: waiting for one is answered by the recorder, and an emit can
-    * land before the test's stream attaches, failing as a `take(1)` timeout
-    * rather than a wrong value.
+  /** '''`n` counts the dashboard's step too.''' A test adding its own
+    * subscriber must wait for two: waiting for one is answered by the step, and
+    * an emit can land before the test's stream attaches, failing as a `take(1)`
+    * timeout rather than a wrong value.
     */
   def awaitChangeSubscribers(n: Int): IO[Unit] =
     store.changeSubscribers.filter(_ >= n).head.compile.drain
@@ -96,7 +96,7 @@ final class TestServer(
     server.connectedSessions.filter(_ >= n).head.compile.drain
 
   /** The smoke suites' one gate before `fake.emit`. `subscribers` defaults to
-    * 1: the per-slug recorder is the only consumer of `changes`, however many
+    * 1: the dashboard's step is the only consumer of `changes`, however many
     * connections are open.
     */
   def awaitLive(subscribers: Int = 1): IO[Unit] =
@@ -343,20 +343,24 @@ final class TestServer(
     * with no stream never pulls, so waiting on it times out, and the test that
     * left it fails elsewhere, intermittently.
     *
-    * A session is served when it pulled up to the store, or when the log names
-    * nothing after its position: a frame that logged nothing rings no one.
+    * A session is served when it pulled up to the store, or when nothing the
+    * dashboard reads changed after its position: such a frame rings no one.
     */
   private def served: IO[Unit] =
     fs2.Stream
       .repeatEval(
-        (store.version, sessions.forSlug(slug), log).flatMapN { (now, all, l) =>
-          all
-            .traverse(s => (s.tenure.get, s.state.map(_.position)).tupled)
-            .map(_.collect { case (_: Tenure.Held, at) => at })
-            .map(live =>
-              live.nonEmpty &&
-                live.forall(at => at >= now || l.since(at + 1).isEmpty)
-            )
+        (store.current, sessions.forSlug(slug), renderer).flatMapN {
+          (now, all, r) =>
+            all
+              .traverse(s => (s.tenure.get, s.state.map(_.position)).tupled)
+              .map(_.collect { case (_: Tenure.Held, at) => at })
+              .map(live =>
+                live.nonEmpty &&
+                  live.forall(at =>
+                    at >= now.version ||
+                      !r.reads(now.log.since(at + 1).toList)
+                  )
+              )
         } <* IO.sleep(5.millis)
       )
       .find(identity)
@@ -376,9 +380,8 @@ final class TestServer(
       sent <- client.drain
     } yield sent.flatMap(_.data).mkString("\n")
 
-  /** One HA frame through the fake, returned once the recorder has logged it
-    * and rung the doorbell. Nothing is pulled: that is [[TestServer.Viewer]]'s
-    * or a connection's.
+  /** One HA frame through the fake, returned once the store holds it. Nothing
+    * is pulled: that is [[TestServer.Viewer]]'s or a connection's.
     */
   def record(entities: FixtureEntity*): IO[Unit] =
     recorded(fake.emitFrame(entities.toList))
@@ -390,18 +393,22 @@ final class TestServer(
   /** `emit` must move the store, or this times out. */
   private def recorded(emit: IO[Unit]): IO[Unit] =
     for {
-      // A topic delivers only to current subscribers, and the recorder starts
-      // asynchronously, so a frame that beats it is never recorded and every
-      // later gate times out. Connecting a client does not imply it.
+      // A topic delivers only to current subscribers, and the dashboard step
+      // starts asynchronously, so a frame that beats it rings nobody.
+      // Connecting a client does not imply it.
       _ <- awaitChangeSubscribers(1).timeout(15.seconds)
       before <- store.version
       _ <- emit
-      now <- TestServer.poll(store.version)(_ > before)
-      live <- server.liveSlug(slug)
-      _ <- TestServer.poll(live.doorbell.get.map(_.covered))(_ >= now)
+      _ <- TestServer.poll(store.version)(_ > before)
     } yield ()
 
-  def log: IO[FragmentLog] = server.liveSlug(slug).flatMap(_.log.get)
+  private def renderer: IO[Renderer] =
+    server
+      .liveSlug(slug)
+      .flatMap(_.renderer.get)
+      .flatMap(st =>
+        IO.fromOption(st.rendererOf)(IllegalStateException(s"'$slug' failed"))
+      )
 
   /** A page load whose stream never opens, pulled by hand: what the connection
     * loop sends one client, with the test choosing when it pulls. Several
@@ -503,8 +510,7 @@ object TestServer {
   ) {
 
     /** Encoded as the stream sends it; `Nil` when owed nothing. */
-    def pull: IO[List[SseFrame]] =
-      live.doorbell.get.flatMap(d => ts.server.pull(live, session, d.covered))
+    def pull: IO[List[SseFrame]] = ts.server.pull(live, session)
 
     def step(entities: FixtureEntity*): IO[List[SseFrame]] =
       ts.record(entities*) *> pull

@@ -214,17 +214,17 @@ any span, and statistics at `5minute` up to `year`.
   window's bucket boundary it emits `{ case (_, History(_, w)) => w == rolled }`, and a node
   nobody can see costs nothing, since a pull renders only what its session can see. It fires AFTER the
   answer has moved — for history, at the boundary by the clock `answer` reads — for the same reason
-  the state doorbell rings after the log is written. A static provider's stream is empty. The wake
+  the state doorbell rings after the store has written the change. A static provider's stream is empty. The wake
   is the DATA's, not the drawing's: a `json` read of the same question wakes too, and no stage
   is involved.
 
-  What the recorder does with it, and the one piece of real work:
+  What the dashboard step does with it, and the one piece of real work:
 
-  - **It needs a version of its own.** The log, the doorbell and every session position count in
+  - **It needs a version of its own.** The source log and every session position count in
     `StateStore` versions, and a bucket rolling mints none, so a session already at the current
     version would never pull. The store mints one — a batch with no entity in it, publishing no
-    `StateChange` — and the recorder records the frame at it. "One version per HA event-loop tick"
-    becomes "one version per recorded frame", which is what the version was for.
+    `StateChange` — and logs the moved questions' keys at it. "One version per HA event-loop tick"
+    becomes "one version per logged change", which is what the version was for.
   - **It touches every node whose ask CAN resolve to a moved question**, not the exact set: with a
     window chosen by a variable (#209) the exact set is per session. Over-touching is the safe
     direction — a session whose values resolve elsewhere re-renders to the same key, hits the

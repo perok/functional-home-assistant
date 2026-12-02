@@ -69,12 +69,12 @@ that did not exist and a slug that no longer does. So `#141`'s add/remove-withou
 restart is not a feature bolted on here, it is what the change forces.
 
 The registry (`Server.LiveSite`) is a `SignallingRef` of slug → live state, and
-its `.discrete` drives the per-slug recorders: `sharedPatchPublishers` reconciles
+its `.discrete` drives the per-slug steps: `dashboardSteps` reconciles
 `toAdd` / `toCancel` against it, exactly as `ServerApp.watchSources` does for
-the watched import set. Installing a slug IS starting its publisher; removing one
+the watched import set. Installing a slug IS starting its step; removing one
 IS stopping it. That collapsed the two start paths that existed before (a startup
 snapshot, plus a supervisor branch inside `push`) into one, which is why `push`
-is now three lines and cannot forget to start a recorder.
+is now three lines and cannot forget to start a step.
 
 **A pushed slug is never reclaimed.** Each live slug records where it came from
 (`Server.Origin`: the entrypoint, with what it last evaluated to, or a push), so

@@ -200,7 +200,7 @@ express their crafted inputs, and shouldn't try.
 ### 6. A test that names a byte on the wire is not a test you may edit
 
 Refactors here routinely change types that tests construct — a signature, a `LiveSlug` field, a
-`FragmentLog` shape. Changing those tests is part of the refactor. What is NOT part of a refactor is
+`SourceLog` shape. Changing those tests is part of the refactor. What is NOT part of a refactor is
 changing a test that asserts on EMITTED SSE OUTPUT: `ServerSuite`'s stream tests,
 `DatastarMorphContractSuite`, and the functional suites over the fake HA
 (`DashboardBehaviourSuite`, `UseCaseSuite`, `PklDashboardBehaviourSuite`).

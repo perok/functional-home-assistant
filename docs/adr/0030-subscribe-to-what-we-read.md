@@ -8,7 +8,7 @@ actually be woken by, not the whole house.
 `HomeAssistantApi.entities` sent `subscribe_entities()` with no arguments. Every state
 change in the house — 1070 entities on the dev instance, where a dashboard reads a few
 dozen — crossed the wire, was parsed, was ingested by `StateStore`, and drove a
-publisher pass in `Server.recordFrame` **once per registered slug**.
+per-dashboard pass **once per registered slug**.
 
 The relevance check itself was never the problem. Measured (`RenderBench`, JDK 25,
 `-f 2 -wi 5 -i 10 -prof gc`):

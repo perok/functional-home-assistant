@@ -157,7 +157,9 @@ index and the same patching.
 - A reconnect whose session was reaped repaints, even while another viewer kept the slug
   recording (step 1: the resume needs the session's position and stamps).
 - Every opening carries `_haDown` (step 1).
-- A member that left and came back between two pulls sends its changed nodes, not itself whole.
+- A member that left and came back between two pulls sends its changed nodes, not itself whole;
+  so does a pick's case flipped away and back (A → B → A), which a host held and decided both
+  plans as nothing (agreed 2026-12-02: `LiveStreamSuite`'s superseded flip sends nothing).
 - A transform mapping two inputs to one output may resend its signal.
 
 **Rewritten or deleted**, since they assert mechanism:
@@ -203,8 +205,8 @@ cursor: a choice moves none, and pulls are sent out of version order. The send n
   covers what was removed.
 - **A reconnect echoing `n`** forgets every entry stamped after `n` and owes those places again
   (forgotten nodes morph, forgotten hosts fill), together with what the log names after
-  `position`. The forgotten places are candidates of their own (`Coverage.Swept` carries
-  them): the log, read from after the position, does not name what a lost batch changed.
+  `position`. The forgotten places are candidates of their own (`Patches.resume`'s
+  `forgotten`): the log, read from after the position, does not name what a lost batch changed.
   `position` is not rolled back and nothing is snapshotted, so any `n` the session sent works;
   one it never sent repaints.
 - **Carried choices seed only an unpainted session** (one minted for a forgotten `conn`). A live
@@ -277,14 +279,22 @@ plan per distinct viewer values.
   the index (step 2). The same lookup rings the doorbell when any derivation reads a key, and
   marks the decisions those keys dirty as it advances the decision cache. The index itself is
   static; nothing in it changes per frame. A session reading a version the cache has not
-  reached decides afresh, as an older version does today (a cache miss, principle 8).
-- **A session**: keys since `position` → index → derivations → on its screen → the `owe` and
-  `patches` it runs today.
+  reached decides afresh, as an older version does today (a cache miss, principle 8). A stable
+  set the last version held is made at the new one from the changed entities alone
+  (`MemberGraph.keepWarm`, upkeep only); an ordered or limited set, or one reading a fetch or a
+  variable, waits dirty for its reader.
+- **A session**: keys since `position` → index → derivations → on its screen
+  (`Renderer.owedBy`) → the `owe` and `patches` it runs today. A reconnect adds only the places
+  its echoed send forgot; the screen sweep goes, since the log names every change since the
+  position.
 - **The log starts with the process.** A renderer swap (a dashboard edit, or a failed dashboard
   becoming ready) repaints every session, since `holds` is in the old renderer's numbering.
 
-Deleted: `FragmentLog`, `Patches.plan`/`record`, `recordFrame`'s screens and plans, `Coverage`,
-`Watched`, the again rule, `Server.Recorded`, the doorbell's `covered`.
+Deleted: `FragmentLog`, `Patches.plan`/`record`, `recordFrame`'s screens and plans, `Coverage`
+(and the reconnect's screen sweep), `Watched`, the again rule for a logged root (a forgotten
+key keeps it), `Server.Recorded`, the doorbell's `covered`, `RepaintReason.OtherLog` and
+`BeforeGap`. The `publish*` benches price the dashboard step and the first reader's set
+decisions; `publishHouse` is a house frame (one read entity among unread ones).
 
 **Gate.** The must-hold list and the added `OracleSuite` steps; the rewritten suites;
 `resumeSignals`, `resumeSignalsFanout`, `viewerPull`, `ownerStep` within error; a bench of the
@@ -297,7 +307,10 @@ per-dashboard step on a house frame.
 
 **Shape.** A write is a change to the session's variable key. It is never in the shared log: the
 session's owner runs it straight through the session's path (index → derivations → screen →
-patch), unpaced, and its batch takes a send number like any other. Deleted: `Patches.written`.
+patch), unpaced, and its batch takes a send number like any other: `Server.commitVars` runs
+`Patches.resume` for `SourceKey.Var`, the session's position untouched. Deleted:
+`Patches.written`, `Server.reached` and `Server.Reach`; `readersOf` and `picksDecidedBy` stay
+only for the write's "nothing you are shown reads it" refusal.
 
 **Gate.** `tabFlip`, `selectChange`, `ViewerDecisionsSuite`, `OracleSuite`.
 

@@ -4,7 +4,6 @@ import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
-import cats.syntax.all.*
 import fh.view.history.{History, SeriesSource}
 import fh.view.model.{
   Dashboard,
@@ -91,7 +90,7 @@ class VarWriteBench {
     cache = RenderCache.create.unsafeRunSync()
     // Warm: both windows drawn once.
     WindowValues.foreach { w =>
-      val _ = chartWrite(w)
+      val _ = write(WindowKey, w)
     }
   }
 
@@ -102,56 +101,27 @@ class VarWriteBench {
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty, env))
     else FetchSnapshot.resolve(resolver, reads, env, FetchIdentity.Instance)
 
-  /** The fill `Server.setVar` plans for a panel group, onto a host holding no
-    * list.
+  /** What `Server.commitVars` sends for a write of `key`, its readers through
+    * the slug's cache and its hosts onto holds with no list: a panel group's
+    * fill, a chart's morph.
     */
-  private def panelWrite(key: VarKey, value: String): List[Addressed] = {
+  private def write(key: VarKey, value: String): List[Addressed] = {
     val proposed = Map(key -> value)
     require(renderer.refusals(proposed).isEmpty)
     val env = renderer.vars.env(proposed)
-    val at = st.viewing(env)
-    val owing = Patches.written(
-      renderer,
-      Map.empty,
-      at,
-      Nil,
-      renderer.vars.panelsSelectedBy(key)
-    )
     Patches
-      .patches(
+      .resume(
         renderer,
         cache,
+        List(SourceKey.Var(key)),
+        scala.collection.immutable.BitSet.empty,
         Map.empty,
-        at,
-        Viewing(FetchSnapshot.of(Map.empty, env)),
-        owing
-      )
-      .unsafeRunSync()
-  }
-
-  /** The readers `Server.setVar` re-renders, through the slug's cache. */
-  private def chartWrite(value: String): List[Addressed] = {
-    val proposed = Map(WindowKey -> value)
-    require(renderer.refusals(proposed).isEmpty)
-    val env = renderer.vars.env(proposed)
-    val at = st.viewing(env)
-    val readers = renderer.vars.readersOf(WindowKey)
-    (for {
-      snapshot <- answer(
-        renderer.readsForPull(readers, Nil, at, env),
+        st,
+        _ => IO.pure(FetchSnapshot.empty),
+        answer(_, env),
         env
       )
-      patches <- readers.traverseFilter(
-        Patches.morph(
-          renderer,
-          cache,
-          Map.empty,
-          at,
-          Viewing(snapshot),
-          _
-        )
-      )
-    } yield patches).unsafeRunSync()
+      .unsafeRunSync()
   }
 
   /** What `Server.commitVars` sends for `patches`. */
@@ -175,17 +145,17 @@ class VarWriteBench {
   @Benchmark
   def tabFlip(bh: Blackhole): Unit =
     val tab = next(Tabs)
-    consume(bh, frames(TabKey, tab)(panelWrite(TabKey, tab)))
+    consume(bh, frames(TabKey, tab)(write(TabKey, tab)))
 
   @Benchmark
   def selectChange(bh: Blackhole): Unit =
     val view = next(Views)
-    consume(bh, frames(ViewKey, view)(panelWrite(ViewKey, view)))
+    consume(bh, frames(ViewKey, view)(write(ViewKey, view)))
 
   @Benchmark
   def chartWindow(bh: Blackhole): Unit =
     val window = next(WindowValues)
-    consume(bh, frames(WindowKey, window)(chartWrite(window)))
+    consume(bh, frames(WindowKey, window)(write(WindowKey, window)))
 }
 
 object VarWriteBench {

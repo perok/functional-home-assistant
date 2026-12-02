@@ -19,10 +19,12 @@ import fh.view.model.{
   TemplateSlot
 }
 import fh.view.model.{Ix, NodeId}
-import fh.view.testkit.TestIds.{setId, given}
+import fh.view.testkit.TestIds.setId
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import io.circe.Json
+
+import scala.collection.immutable.BitSet
 
 /** [[Patches.resume]]: where a resuming client's members get their position
   * back. The ordering argument (ADR 0011) is the whole of the correctness, so
@@ -79,20 +81,16 @@ class ResumePatchesSuite extends munit.FunSuite {
 
   private val all = List("light.a", "light.b", "light.c", "light.d")
 
-  /** What the recorder writes: the host, and each arriving member's root. */
-  private def logged(at: Long, ids: NodeId*): FragmentLog =
-    ids.foldLeft(empty)((l, id) => l.touched(ixOf(id), at))
-
-  private def ixOf(id: NodeId): Ix = renderer.index.ixsOf(id).head
-
+  /** What a client holding `holds` is owed for the entities `changed`, and for
+    * the `forgotten` places its echoed send dropped.
+    */
   private def resume(
-      log: FragmentLog,
-      v: Long,
+      changed: List[String],
       holds: Map[Ix, Held],
       now: Map[String, EntityState] = states,
-      by: Renderer = renderer
-  ): List[String] = {
-    val numbered = log.copy(stamp = Some(by.generation))
+      by: Renderer = renderer,
+      forgotten: BitSet = BitSet.empty
+  ): List[String] =
     // A fresh cache per call, so no test depends on what another rendered.
     RenderCache.create
       .flatMap(
@@ -100,48 +98,20 @@ class ResumePatchesSuite extends munit.FunSuite {
           .resume(
             by,
             _,
-            numbered,
+            changed.map(SourceKey.Entity(_)),
+            forgotten,
             holds,
             Shared.of(now),
             noDecisionFetches,
             _ => IO.pure(FetchSnapshot.empty),
-            Map.empty,
-            Pulled.from(by, numbered, v)
+            Map.empty
           )
       )
       .unsafeRunSync()
       .map(_.patch.toSse.render)
-  }
-
-  private val empty = FragmentLog()
-
-  test("a live pull trusts only a log that names what its session missed") {
-    val log = Pulled.log(renderer).touched(key("light.b"), 5L)
-    val painted = Painter.By(renderer.generation, 0L)
-    assert(Patches.Watched.of(log, painted, 4L).isDefined)
-    // A stretch nobody watched, and a log its recorder has not seeded yet.
-    assert(Patches.Watched.of(log.skipped(6L), painted, 4L).isEmpty)
-    assert(
-      Patches.Watched
-        .of(FragmentLog.fresh(Some(renderer.generation)), painted, 4L)
-        .isEmpty
-    )
-    // Another renderer's log, or a session this renderer did not paint.
-    assert(Patches.Watched.of(FragmentLog(), painted, 4L).isEmpty)
-    assert(
-      Patches.Watched
-        .of(log, Painter.By(TwoClauses.r.generation, 0L), 4L)
-        .isEmpty
-    )
-    assert(Patches.Watched.of(log, Painter.Unpainted, 4L).isEmpty)
-  }
 
   test("an arrival is placed, anchored on the next member") {
-    val out = resume(
-      logged(5L, "c", cid("light.b")),
-      1L,
-      showing("light.a", "light.c", "light.d")
-    )
+    val out = resume(List("light.b"), showing("light.a", "light.c", "light.d"))
     assertEquals(out.size, 1, clue = out)
     assert(out(0).contains(s"""id="${cid("light.b")}""""), clue = out)
     assert(out(0).contains("selector #" + cid("light.c")), clue = out)
@@ -151,9 +121,9 @@ class ResumePatchesSuite extends munit.FunSuite {
   test("a reorder leaves and places the member outside the longest run") {
     // The leave first, so the place is idempotent in any client DOM.
     val out = resume(
-      logged(5L, "c"),
-      1L,
-      showing("light.b", "light.a", "light.c", "light.d")
+      Nil,
+      showing("light.b", "light.a", "light.c", "light.d"),
+      forgotten = BitSet(host.toInt)
     )
     assertEquals(out.size, 2, clue = out)
     assert(out(0).contains("mode remove"), clue = out(0))
@@ -164,11 +134,7 @@ class ResumePatchesSuite extends munit.FunSuite {
 
   test("the last member appends into the group root instead") {
     // Nothing sorts after light.d, so no anchor.
-    val out = resume(
-      logged(5L, "c", cid("light.d")),
-      1L,
-      showing("light.a", "light.b", "light.c")
-    )
+    val out = resume(List("light.d"), showing("light.a", "light.b", "light.c"))
     assertEquals(out.size, 1, clue = out)
     assert(out(0).contains("mode append"), clue = out)
     assert(out(0).contains("selector #c"), clue = out)
@@ -177,11 +143,7 @@ class ResumePatchesSuite extends munit.FunSuite {
   test("placements go back to front so every anchor exists") {
     // Front to back would anchor b on c before c exists; this places c on d,
     // then b on the just-placed c.
-    val out = resume(
-      logged(5L, "c", cid("light.b"), cid("light.c")),
-      1L,
-      showing("light.a", "light.d")
-    )
+    val out = resume(List("light.b", "light.c"), showing("light.a", "light.d"))
     assertEquals(out.size, 2, clue = out)
     assert(out(0).contains(s"""id="${cid("light.c")}""""), clue = out)
     assert(out(0).contains("selector #" + cid("light.d")), clue = out)
@@ -189,20 +151,9 @@ class ResumePatchesSuite extends munit.FunSuite {
     assert(out(1).contains("selector #" + cid("light.c")), clue = out)
   }
 
-  test("placement order depends on position, not on version") {
-    val out = resume(
-      logged(9L, "c", cid("light.b")).touched(key("light.c"), 2L),
-      1L,
-      showing("light.a", "light.d")
-    )
-    assert(out(0).contains(s"""id="${cid("light.c")}""""), clue = out)
-    assert(out(1).contains(s"""id="${cid("light.b")}""""), clue = out)
-  }
-
   test("morphs precede placements") {
     val out = resume(
-      logged(5L, "c", cid("light.b")).touched(key("light.a"), 6L),
-      1L,
+      List("light.a", "light.b"),
       showing("light.a", "light.c", "light.d")
     )
     assertEquals(out.size, 2, clue = out)
@@ -213,22 +164,31 @@ class ResumePatchesSuite extends munit.FunSuite {
 
   test("a tick on an arriving member rides its placement") {
     // One insert, not a morph and an insert; its content is rendered fresh.
+    val ticked =
+      states.updated(
+        "light.b",
+        EntityState("light.b", "on", Map("x" -> Json.True))
+      )
     val out = resume(
-      logged(20L, "c", cid("light.b")).touched(key("light.b"), 30L),
-      1L,
-      showing("light.a", "light.c", "light.d")
+      List("light.b"),
+      showing("light.a", "light.c", "light.d"),
+      ticked
     )
     assertEquals(out.size, 1, clue = out)
     assert(out(0).contains("mode before"), clue = out)
   }
 
-  test("a logged place the renderer does not show emits nothing") {
+  test("a forgotten place the renderer does not show emits nothing") {
     // A place nothing shows can never be sent, so it is dropped, not a crash.
     // A place naming no node at all is not representable as an `Ix`.
     val gone =
       states.updated("light.b", EntityState("light.b", "off", Map.empty))
-    val out =
-      resume(empty.touched(key("light.b"), 5L), 1L, showing(all*), gone)
+    val out = resume(
+      Nil,
+      showing(all*),
+      gone,
+      forgotten = BitSet(key("light.b").toInt)
+    )
     assertEquals(out, Nil)
   }
 
@@ -271,25 +231,10 @@ class ResumePatchesSuite extends munit.FunSuite {
     val other: Ix = r.index.ixsOf(member).filterNot(_ == shown).head
   }
 
-  test("a change in one clause is logged apart from the other's") {
-    import TwoClauses.*
-    val prev = Shared.of(offStates)
-    val next = Shared.of(
-      Map("light.a" -> EntityState("light.a", "off", Map("x" -> Json.True))),
-      1L
-    )
-    val log = Patches.record(
-      r,
-      empty,
-      Patches.DiffRequest(List(member), Nil, Nil, prev, next)
-    )
-    assertEquals(log.fragments, Map(shown -> 1L))
-  }
-
   test("a change in one clause sends nothing to a viewer shown the other") {
     import TwoClauses.*
     def sent(at: Ix) =
-      resume(empty.touched(at, 5L), 1L, Map.empty, offStates, r)
+      resume(Nil, Map.empty, offStates, r, forgotten = BitSet(at.toInt))
     assertEquals(sent(other), Nil)
     // The control: the same change in the clause shown is sent.
     assertEquals(sent(shown).size, 1, clue = sent(shown))
@@ -298,18 +243,17 @@ class ResumePatchesSuite extends munit.FunSuite {
   test("a departed member is a removal, not a group repaint") {
     val gone =
       states.updated("light.b", EntityState("light.b", "off", Map.empty))
-    val out = resume(logged(5L, "c"), 1L, showing(all*), gone)
+    val out = resume(List("light.b"), showing(all*), gone)
     assertEquals(out.size, 1, clue = out)
     assert(out(0).contains("mode remove"), clue = out)
     assert(out(0).contains("selector #" + cid("light.b")), clue = out)
   }
 
-  test("a key logged as arrived that has left again is not inserted") {
+  test("a key that arrived and left again between pulls is not inserted") {
     val gone =
       states.updated("light.b", EntityState("light.b", "off", Map.empty))
     val out = resume(
-      logged(5L, "c", cid("light.b")),
-      1L,
+      List("light.b"),
       showing("light.a", "light.c", "light.d"),
       gone
     )
@@ -319,15 +263,13 @@ class ResumePatchesSuite extends munit.FunSuite {
   test("a host that arrives whole is filled, and its members are not morphed") {
     // A fill carries what is under its host, and is never suppressed by
     // covering itself.
-    val out = resume(logged(5L, "c", cid("light.a")), 1L, Map.empty)
+    val out = resume(List("light.a"), Map.empty)
     assertEquals(out.size, 1, clue = out)
     assert(out(0).contains("mode inner"), clue = out)
     assert(out(0).contains("selector #c"), clue = out)
   }
 
-  test("a cursor past everything is owed nothing") {
-    val log =
-      logged(4L, "c").touched(key("light.c"), 5L).touched(key("light.d"), 6L)
-    assertEquals(resume(log, 7L, showing(all*)), Nil)
+  test("keys nothing reads owe nothing") {
+    assertEquals(resume(Nil, showing(all*)), Nil)
   }
 }

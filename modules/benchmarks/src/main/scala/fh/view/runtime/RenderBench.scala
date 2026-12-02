@@ -175,7 +175,7 @@ import java.util.concurrent.TimeUnit
   * [[wireCommon]] vs [[wireCommonShared]] is 10x — but that measures the encode
   * in ISOLATION. One encode is 1.5 us and ~5.8 kB, against that marginal
   * client: about '''10% of the time and 16% of the bytes'''. The rest is the
-  * decision — the changelog read, the visibility narrowing, the byte-slot
+  * decision — the source log read, the visibility narrowing, the byte-slot
   * values compare, the signal diff. Do not quote the 10x as if it were a
   * tick-level number.
   *
@@ -312,7 +312,6 @@ class RenderBench {
   // slot reads the entity as bytes and the cache key cannot move.
   private var pure: Renderer = null
   private var heldPure: Map[Ix, Held] = null
-  private var pureNodeIds: Vector[NodeId] = null
   // The SLUG's cache, not the op's — see [[pull]].
   private var liveCache: RenderCache = null
   // The FILL fixture: a state group whose branch a flip re-supplies wholesale.
@@ -332,13 +331,16 @@ class RenderBench {
   private var pubFrames: Vector[Frame] = null
   private var flipFrames: Vector[Frame] = null
   private var idleFrames: Vector[Frame] = null
+  // [[publishHouse]]: one entity the page reads among the house's others.
+  private var houseFrames: Vector[Frame] = null
   private var pubIngests: Vector[List[Ingest]] = null
   private var dedupBatch: List[Ingest] = null
   // [[publishSetIfs]]: every member holds an If on its own window.
   private var setIfs: Renderer = null
   private var ifStates: Map[String, EntityState] = null
   private var setIfsFrames: Vector[Frame] = null
-  // What the recorder holds between frames, per fixture ([[publishPass]]).
+  // What the dashboard step holds between frames, per fixture
+  // ([[publishPass]]).
   private val heldBy = scala.collection.mutable.Map.empty[Renderer, Shared]
   // [[memberClauseFlip]]: one member, and two ticks of its subject that switch
   // its clause and two that do not.
@@ -469,7 +471,6 @@ class RenderBench {
     tickNodeIds = tickEntities.flatMap(signalled.componentsFor(_).toList)
     pure = Renderer.create(Dashboard(cards, tree(Leaves, 4, signalOnly = true)))
     heldPure = pure.renderPageTraced(st).claims
-    pureNodeIds = tickEntities.flatMap(pure.componentsFor(_).toList)
     liveCache = RenderCache.create.unsafeRunSync()
     flipped = Renderer.create(flipDash())
     // Disarmed, so the `else` branch is the one the fill supplies.
@@ -481,6 +482,11 @@ class RenderBench {
     pubFrames = Vector.tabulate(4)(i => publishFrame(st, i % 2))
     flipFrames = Vector.tabulate(4)(i => publishFrame(flipStates, i % 2))
     idleFrames = Vector.tabulate(4)(i => idleFrame(st, i % 2))
+    houseFrames = Vector.tabulate(4) { i =>
+      val read = publishFrame(st, i % 2, tickEntities.take(1).toList)
+      val idle = idleFrame(read.states, i % 2)
+      Frame(read.changes ++ idle.changes, idle.states)
+    }
     pubIngests = flipFrames.map(f =>
       f.changes.map(c => Ingest.Replace(f.states(c.entityId)): Ingest)
     )
@@ -577,22 +583,17 @@ class RenderBench {
       holds: Map[Ix, Held]
   ): Map[Ix, Held] = {
     val env = popups.vars.env(value.fold(Map.empty)(v => Map(PopupsKey -> v)))
-    val at = popupShared.viewing(env)
-    val owing = Patches.written(
-      popups,
-      holds,
-      at,
-      Nil,
-      popups.vars.picksDecidedBy(PopupsKey)
-    )
     Patches
-      .patches(
+      .resume(
         popups,
         popupCache,
+        List(SourceKey.Var(PopupsKey)),
+        scala.collection.immutable.BitSet.empty,
         holds,
-        at,
-        Viewing(FetchSnapshot.of(Map.empty, env)),
-        owing
+        popupShared,
+        _ => IO.pure(FetchSnapshot.empty),
+        _ => IO.pure(FetchSnapshot.of(Map.empty, env)),
+        env
       )
       .unsafeRunSync()
       .foldLeft(holds)(Patches.applied(popups.index, 1L))
@@ -613,7 +614,7 @@ class RenderBench {
     bh.consume(popupWrite(None, heldPopupOpen))
 
   /** [[publish]]'s frame against the page with a more-info per leaf, none open:
-    * an unopened popup should cost the recorder nothing.
+    * an unopened popup should cost the step nothing.
     */
   @Benchmark
   def publishManyPopups(bh: Blackhole): Unit = {
@@ -653,10 +654,9 @@ class RenderBench {
   }
 
   /** One state change of a light in panel `a` ([[ViewerPanelLeaves]] of them,
-    * in turn), as `Server.recordFrame` plans and records it for every watched
-    * session, then each session's `Server.resumed` against its own holds. Holds
-    * stay as the page left them, so every op prices the same work (see
-    * [[pull]]).
+    * in turn), through the dashboard step, then each session's `Server.resumed`
+    * against its own holds and screen. Holds stay as the page left them, so
+    * every op prices the same work (see [[pull]]).
     */
   private def viewerOp(): List[List[Addressed]] = {
     viewerRot += 1
@@ -686,44 +686,15 @@ class RenderBench {
       .updated(light, lightNow)
       .updated(member, memberNow)
     val version = viewerShared.version + 1
-    val prev = viewerShared
     val next =
-      viewers.advance(
-        prev,
-        fh.view.runtime.Frame(changes, StoreState(states, version)),
-        viewerSessions.map(s => Map(ViewerMode -> s.tab)).toSet
-      )
-    val req = viewers
-      .decide(_ => IO.pure(FetchSnapshot.empty)) { run =>
-        val (before, now) = (prev.asking(run), next.asking(run))
-        val screens = viewerSessions.map(s =>
-          s.tab -> (
-            s.env,
-            viewers.picks.onScreen(now.viewing(s.env))
-          )
+      viewers
+        .step(
+          viewerShared,
+          fh.view.runtime.Frame(changes, StoreState(states, version)),
+          viewerSessions.map(s => Map(ViewerMode -> s.tab)).toSet
         )
-        val seen = screens.groupBy(_._1).values.toList.map { same =>
-          PickGraph.Seen(
-            same.head._2._1,
-            same.foldLeft(scala.collection.immutable.BitSet.empty)(_ | _._2._2)
-          )
-        }
-        // A set read per viewer is planned as each values' viewer, as
-        // `Server.recordFrame` does.
-        seen.map(s =>
-          Patches.plan(
-            viewers,
-            before.viewing(s.env),
-            now.viewing(s.env),
-            changes,
-            s.visible,
-            List(s)
-          )
-        )
-      }
-      .unsafeRunSync()
-    val log = req.foldLeft(Pulled.log(viewers))(Patches.record(viewers, _, _))
-    val logged = Pulled.from(viewers, log, version)
+        .next
+    val keys = changes.map(c => SourceKey.Entity(c.entityId))
     viewerStates = states
     viewerShared = next
     viewerSessions.toList
@@ -731,13 +702,13 @@ class RenderBench {
         Patches.resume(
           viewers,
           viewerCache,
-          log,
+          keys,
+          scala.collection.immutable.BitSet.empty,
           s.holds,
           next,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
-          s.env,
-          logged
+          s.env
         )
       }
       .unsafeRunSync()
@@ -746,8 +717,8 @@ class RenderBench {
   /** Per-viewer decisions: a tab bar over the plain variable `mode` (two panels
     * of [[ViewerPanelLeaves]] lights) and an If over `mode` and a light, ten
     * sessions half on each tab. One op moves a light in panel `a` and toggles
-    * the If's light: a frame through the recorder and every session's resume,
-    * so the per-viewer decisions are part of every pull here. A set of
+    * the If's light: a frame through the dashboard step and every session's
+    * resume, so the per-viewer decisions are part of every pull here. A set of
     * [[ViewerSetLights]] lights kept by `mode == "a"` or the light being on
     * moves one of them too: tab `b` loses or gains it. A light's name is read
     * only while `mode == "b"`.
@@ -784,20 +755,19 @@ class RenderBench {
     def kinds(
         r: Renderer,
         held: Map[Ix, Held],
-        ids: Vector[NodeId],
         tick: Int => Map[String, EntityState]
     ): List[Patch] = {
       wireRot += 1
-      pull(r, held, ids, tick(wireRot), 1).head.map(_.patch)
+      pull(r, held, tick(wireRot), 1).head.map(_.patch)
     }
-    val sig = kinds(signalled, heldAfterPaint, tickNodeIds, signalTick)
+    val sig = kinds(signalled, heldAfterPaint, signalTick)
     if (sig.exists(_.isInstanceOf[Patch.Morph]))
       sys.error(
         s"signalTick must suppress every morph; got ${sig.map(_.getClass.getSimpleName)}"
       )
     if (!sig.exists(_.isInstanceOf[Patch.Signals]))
       sys.error("signalTick produced no signals frame — nothing is measured")
-    val bytes = kinds(signalled, heldAfterPaint, tickNodeIds, byteTick)
+    val bytes = kinds(signalled, heldAfterPaint, byteTick)
     if (!bytes.exists(_.isInstanceOf[Patch.Morph]))
       sys.error(
         "byteTick must produce morphs; the name slot is not in the bytes"
@@ -806,14 +776,14 @@ class RenderBench {
     // the point of it is that it gets there without re-rendering, not that it
     // sends something different. A divergence here would mean the literal name
     // changed what the tick MEANS, and the comparison would be meaningless.
-    val purest = kinds(pure, heldPure, pureNodeIds, signalTick)
+    val purest = kinds(pure, heldPure, signalTick)
     if (purest.exists(_.isInstanceOf[Patch.Morph]))
       sys.error("resumeSignalsPure must suppress every morph too")
     if (!purest.exists(_.isInstanceOf[Patch.Signals]))
       sys.error("resumeSignalsPure produced no signals frame")
     if (tickMemberIds.sizeIs != TickEntities)
       sys.error(s"resumeMembers ticks ${tickMemberIds.size} members")
-    val members = kinds(set, heldAfterSetPaint, tickMemberIds, signalTick)
+    val members = kinds(set, heldAfterSetPaint, signalTick)
     if (!members.exists(_.isInstanceOf[Patch.Signals]))
       sys.error("resumeMembers produced no signals frame")
   }
@@ -1303,8 +1273,8 @@ class RenderBench {
   /** '''One client's real pull''' — [[Patches.resume]], not `renderNodeById`.
     *
     * [[wireTick]] measures a bare render of nodes someone already decided to
-    * send. The pull is what DECIDES: read the changelog from this client's
-    * cursor, narrow to what it can see, render each candidate through the
+    * send. The pull is what DECIDES: read the source log from this client's
+    * position, narrow to what it can see, render each candidate through the
     * slug's [[RenderCache]], and compare against what this client already
     * holds. That comparison is the whole point of the design and none of it was
     * benchmarked.
@@ -1324,7 +1294,7 @@ class RenderBench {
   def resumeSignals(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(signalled, heldAfterPaint, tickNodeIds, signalTick(wireRot), 1)
+      pull(signalled, heldAfterPaint, signalTick(wireRot), 1)
     )
   }
 
@@ -1338,7 +1308,6 @@ class RenderBench {
       pull(
         signalled,
         heldAfterPaint,
-        tickNodeIds,
         signalTick(wireRot, LightAttributes),
         1
       )
@@ -1353,7 +1322,7 @@ class RenderBench {
   def resumeMembers(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(set, heldAfterSetPaint, tickMemberIds, signalTick(wireRot), 1)
+      pull(set, heldAfterSetPaint, signalTick(wireRot), 1)
     )
   }
 
@@ -1365,7 +1334,7 @@ class RenderBench {
   @Benchmark
   def resumeIdle(bh: Blackhole): Unit = {
     wireRot += 1
-    bh.consume(pull(signalled, heldAfterPaint, Vector.empty, st, 1))
+    bh.consume(pull(signalled, heldAfterPaint, st, 1, changed = Vector.empty))
   }
 
   /** [[resumeSignals]] on a card with no byte slot reading the entity: every
@@ -1376,7 +1345,7 @@ class RenderBench {
   @Benchmark
   def resumeSignalsPure(bh: Blackhole): Unit = {
     wireRot += 1
-    bh.consume(pull(pure, heldPure, pureNodeIds, signalTick(wireRot), 1))
+    bh.consume(pull(pure, heldPure, signalTick(wireRot), 1))
   }
 
   /** [[resumeSignals]] fanned to [[WireClients]] connections off ONE ring of
@@ -1395,7 +1364,6 @@ class RenderBench {
       pull(
         signalled,
         heldAfterPaint,
-        tickNodeIds,
         signalTick(wireRot),
         WireClients
       )
@@ -1468,48 +1436,41 @@ class RenderBench {
 
   /** One flip, replayed from a cursor before it, for `clients` connections.
     *
-    * The log carries the flip alone: the pick's host and the arriving case's
-    * root, which is the whole of what a resuming client is owed for it. `holds`
-    * is empty because a client that just missed a flip knows nothing about what
-    * is inside the host it is about to be handed.
+    * The log names the flip's entity alone, which is the whole of what a
+    * resuming client is owed for it. `holds` is empty because a client that
+    * just missed a flip knows nothing about what is inside the host it is about
+    * to be handed.
     */
   private def pullFlip(clients: Int): List[List[Addressed]] = {
-    val at = flipRot.toLong
-    val log = List(FlipContainer, FlipElse)
-      .flatMap(flipped.index.ixsOf)
-      .foldLeft(Pulled.log(flipped))(_.touched(_, at))
-    val logged = Pulled.from(flipped, log, at)
+    val keys = List(SourceKey.Entity(FlipEntity))
     (1 to clients).toList
       .traverse(_ =>
         Patches.resume(
           flipped,
           flipCache,
-          log,
+          keys,
+          scala.collection.immutable.BitSet.empty,
           Map.empty,
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty,
-          logged
+          Map.empty
         )
       )
       .unsafeRunSync()
   }
 
-  /** '''The publisher half of a frame''' — `Patches.plan` + `Patches.record`,
-    * the pass `Server.recordFrame` runs ONCE PER SLUG however many browsers are
-    * connected.
+  /** '''The dashboard half of a frame''' ([[publishPass]]): the step each
+    * dashboard runs ONCE however many browsers are connected, and the set
+    * decisions the frame's first reader makes.
     *
     * Everything else on this class prices the SESSION half, which scales with
     * tabs. This one scales with the HA EVENT RATE, so it is what a busy house
-    * pays on a Pi whether anybody is looking or not, and until now nothing
-    * measured it.
+    * pays on a Pi whether anybody is looking or not.
     *
-    * No rendering happens here and none should: the pass decides WHICH nodes a
-    * frame touched (the reverse index), what a candidate set's membership
-    * became, and which state groups flipped. A number that moves with the leaf
-    * count is the reverse index; one that moves with the CANDIDATE count is the
-    * membership rebuild.
+    * No rendering happens here and none should. A number that moves with the
+    * leaf count is the source index; one that moves with the CANDIDATE count is
+    * the membership rebuild.
     */
   @Benchmark
   def publish(bh: Blackhole): Unit = {
@@ -1586,21 +1547,22 @@ class RenderBench {
   @Benchmark
   def publishSetOrderedFanout(bh: Blackhole): Unit = {
     pubRot += 1
-    val log = publishPass(setOrdered, pubFrames(pubRot % 4))
-    val logged = Pulled.from(setOrdered, log, pubRot.toLong)
+    val frame = pubFrames(pubRot % 4)
+    bh.consume(publishPass(setOrdered, frame))
+    val keys = frame.changes.map(c => SourceKey.Entity(c.entityId))
     val shared = heldBy(setOrdered)
     heldOrdered = heldOrdered.map { holds =>
       val patches = Patches
         .resume(
           setOrdered,
           liveCache,
-          log,
+          keys,
+          scala.collection.immutable.BitSet.empty,
           holds,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty,
-          logged
+          Map.empty
         )
         .unsafeRunSync()
       bh.consume(patches)
@@ -1635,6 +1597,16 @@ class RenderBench {
   def publishIdle(bh: Blackhole): Unit = {
     pubRot += 1
     bh.consume(publishPass(signalled, idleFrames(pubRot % 4)))
+  }
+
+  /** A house's frame: one entity the page reads among [[TickEntities]] it does
+    * not, which is what the measured floors see most (a changed entity reaches
+    * one node). Each key is looked up once.
+    */
+  @Benchmark
+  def publishHouse(bh: Blackhole): Unit = {
+    pubRot += 1
+    bh.consume(publishPass(signalled, houseFrames(pubRot % 4)))
   }
 
   /** The same idle frame against the candidate-set dashboard, where no set is
@@ -1814,15 +1786,13 @@ class RenderBench {
       }
     }
 
-  /** `Server.recordFrame` with the `Ref`s and the nobody-is-watching gate taken
-    * off: the pure steps a frame costs, in their production order.
-    *
-    * A fresh log per call, because `record` is a fold over one and a log that
-    * grew across iterations would price its own history rather than the frame.
-    * The previous version's [[Shared]] is carried over, as the recorder carries
-    * it: a fresh one would price every set's first materialisation.
+  /** What one published frame costs a dashboard: its step ([[Renderer.step]]),
+    * then the decisions the first session to read the version makes of the
+    * page's sets the frame dirtied. The previous version's [[Shared]] is
+    * carried over, as the step carries it: a fresh one would price every set's
+    * first materialisation.
     */
-  private def publishPass(renderer: Renderer, frame: Frame): FragmentLog = {
+  private def publishPass(renderer: Renderer, frame: Frame): Int = {
     val Frame(changes, states) = frame
     val prev = heldBy.getOrElse(
       renderer,
@@ -1830,19 +1800,21 @@ class RenderBench {
         StoreState(rewound(states, changes), pubRot.toLong - 1L)
       )
     )
-    val next = renderer.advance(
+    val stepped = renderer.step(
       prev,
       fh.view.runtime.Frame(changes, StoreState(states, pubRot.toLong))
     )
+    val next = stepped.next
     heldBy(renderer) = next
-    val req = Patches.plan(
-      renderer,
-      prev,
-      next,
-      changes,
-      scala.collection.immutable.BitSet.empty
-    )
-    Patches.record(renderer, Pulled.log(renderer), req)
+    val read = scala.collection.immutable.BitSet.empty
+    renderer.members
+      .affectedSetsWithin(
+        changes,
+        renderer.picks.visibleContainer(_, read, next)
+      )
+      .foldLeft(if (stepped.read) 1 else 0)((n, gid) =>
+        n + renderer.members.keysOf(gid, next).length
+      )
   }
 
   /** The batch [[storeIngestDedup]] replays — the store's own seeded values, so
@@ -1875,18 +1847,16 @@ class RenderBench {
     )
   }
 
-  /** [[publish]] is only a selection bench if the selection selects. A frame
-    * whose entities reach no node records an empty log, which still runs and
-    * still reports a number.
+  /** [[publish]] is only a step bench if the frame reaches the dashboard, and
+    * [[publishSet]] a set bench if it decides a set. A frame reaching nothing
+    * still runs and still reports a number.
     */
   private def checkPublishShape(): Unit = {
     val frame = pubFrames(1)
-    val plain = publishPass(signalled, frame)
-    if (plain.fragments.isEmpty)
-      sys.error("publish selected no nodes — the reverse index found nothing")
-    val members = publishPass(set, frame)
-    if (members.fragments.isEmpty)
-      sys.error("publishSet recorded neither a fragment nor a moved host")
+    if (publishPass(signalled, frame) == 0)
+      sys.error("publish rang nobody: the source index found nothing")
+    if (publishPass(set, frame) < 2)
+      sys.error("publishSet decided no set")
   }
 
   /** The same pull when the movement is in the BYTES — a `friendly_name`
@@ -1902,7 +1872,7 @@ class RenderBench {
   def resumeMorphs(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(signalled, heldAfterPaint, tickNodeIds, byteTick(wireRot), 1)
+      pull(signalled, heldAfterPaint, byteTick(wireRot), 1)
     )
   }
 
@@ -1916,7 +1886,6 @@ class RenderBench {
       pull(
         signalled,
         heldAfterPaint,
-        tickNodeIds,
         byteTick(wireRot),
         WireClients
       )
@@ -1924,8 +1893,8 @@ class RenderBench {
   }
 
   /** One doorbell ring, `clients` sessions — the real shape of a tick. Each
-    * client resumes from the version before this one against its own `holds`,
-    * which is what makes the suppression decision per client.
+    * client reads the tick's [[TickEntities]] off the source log against its
+    * own `holds`, which is what makes the suppression decision per client.
     *
     * '''The cache is the slug's and OUTLIVES the op''', because in production
     * it does: `LiveSlug.cache` is created once and every tick reads it. A
@@ -1938,15 +1907,11 @@ class RenderBench {
   private def pull(
       renderer: Renderer,
       held: Map[Ix, Held],
-      nodeIds: Vector[NodeId],
       moved: Map[String, EntityState],
-      clients: Int
+      clients: Int,
+      changed: Vector[String] = tickEntities
   ): List[List[Addressed]] = {
-    val at = wireRot.toLong
-    val log = nodeIds
-      .flatMap(renderer.index.ixsOf)
-      .foldLeft(Pulled.log(renderer))(_.touched(_, at))
-    val logged = Pulled.from(renderer, log, at)
+    val keys = changed.toList.map(SourceKey.Entity(_))
     // One per version, as `Renderer.shared` hands every session.
     val shared = Shared.of(moved)
     (1 to clients).toList
@@ -1954,13 +1919,13 @@ class RenderBench {
         Patches.resume(
           renderer,
           liveCache,
-          log,
+          keys,
+          scala.collection.immutable.BitSet.empty,
           held,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty,
-          logged
+          Map.empty
         )
       }
       .unsafeRunSync()

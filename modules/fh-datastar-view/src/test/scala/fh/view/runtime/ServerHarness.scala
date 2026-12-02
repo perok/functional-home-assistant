@@ -130,28 +130,30 @@ trait ServerHarness extends munit.CatsEffectSuite {
   )(body: => Unit)(using loc: munit.Location): Unit =
     super.test(name)(body)
 
+  /** What a session holding `holds` is owed for `changed` entities at `states`,
+    * and for the `forgotten` places a reconnect dropped.
+    */
   def resumeNow(
       renderer: Renderer,
-      log: FragmentLog,
+      changed: List[String],
       holds: Map[Ix, Held],
       states: Map[String, EntityState],
-      v: Long,
       env: VarEnv = Map.empty,
-      coverage: (FragmentLog, Long) => Patches.Coverage = (_, v) =>
-        Patches.Coverage.Swept(v, scala.collection.immutable.BitSet.empty)
+      forgotten: scala.collection.immutable.BitSet =
+        scala.collection.immutable.BitSet.empty
   ): List[Addressed] =
     RenderCache.create
       .flatMap(
         Patches.resume(
           renderer,
           _,
-          log,
+          changed.map(SourceKey.Entity(_)),
+          forgotten,
           holds,
           Shared.of(states),
           noDecisionFetches,
           _ => IO.pure(FetchSnapshot.empty),
-          env,
-          coverage(log, v)
+          env
         )
       )
       .unsafeRunSync()
@@ -262,8 +264,6 @@ trait ServerHarness extends munit.CatsEffectSuite {
       )
     )
   )
-
-  def logged(log: FragmentLog): Map[Ix, Long] = log.fragments
 
   def elementPatches(batch: List[SseFrame]): List[String] =
     batch.map(_.render).filterNot(_.contains("datastar-patch-signals"))
@@ -462,9 +462,9 @@ trait ServerHarness extends munit.CatsEffectSuite {
     def frame(nexts: List[EntityState]): IO[Unit] =
       recording *> store.update(nexts.map(Ingest.Replace(_))) *> settle
 
-    /** A topic delivers only to current subscribers, and the recorder starts
-      * asynchronously, so a `store.update` that beats it is never recorded and
-      * every later gate times out. Connecting a client does not imply it.
+    /** A topic delivers only to current subscribers, and the dashboard's step
+      * starts asynchronously, so a `store.update` that beats it rings nobody
+      * and every later gate times out. Connecting a client does not imply it.
       */
     private def recording: IO[Unit] =
       store.changeSubscribers

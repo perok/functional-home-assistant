@@ -41,7 +41,7 @@ the seam.
   entrypoint (`site.pkl`, since ADR 0021 — a slug is no longer a filename, and
   the entrypoint is where every fix starts, whether it names the dashboard
   inline or imports it). HTML requests get the page; non-HTML consumers (`nodeDebug`,
-  action POSTs, `publisherFor`) see a failed slug as absent, exactly as they
+  action POSTs, `stepFor`) see a failed slug as absent, exactly as they
   see an unknown one. A connected SSE session is told to `reload` across both
   directions of a `Ready`⇄`Failed` transition — the error document has no
   root to patch and no head to patch into, so a full reload is the
@@ -97,14 +97,14 @@ the seam.
 
 The `Failed` state deliberately never propagates down into the rendering
 machinery. `RendererState.rendererOf: Option[Renderer]` collapses it, and the
-bulk of `Server.scala` sees `None` where a failed slug lives — the recorder,
-`Patches.resume`, `recordFrame`, the page render and host fill
+bulk of `Server.scala` sees `None` where a failed slug lives — the dashboard
+step, `Patches.resume`, the page render and host fill
 all keep taking a concrete `Renderer`. Exactly five seams match on the state:
 
 | seam | `Ready` | `Failed` |
 |---|---|---|
 | `rendererFor` | the renderer | `None` → 404 for non-HTML consumers |
-| `publisherFor` | record frames | an empty stream (nothing to record) |
+| `stepFor` | step through frames | an empty stream (nothing to step) |
 | `openingPatches` | the narrowest patch | a `reload` patch (defensive: only a stale connection or a direct SSE URL reaches it — the error page opens the `recover` stream) |
 | `swapAnswer` (every step) | a repaint for a session painted by another renderer | a `reload` patch across the transition, once |
 | `recoverStream` | an immediate `reload` on open (the fix landed between render and connect) | the inert `recover-open` comment on open; a `reload` on each `Failed -> Ready` and on a changed `Failed` message |
@@ -112,8 +112,8 @@ all keep taking a concrete `Renderer`. Exactly five seams match on the state:
 
 `withSession`, `nodeDebug`, and the session machinery ride `rendererFor`;
 `push` always writes `Ready` (a swap after a fix is a swap back to health).
-The startup failure messages are not logged — a `Failed` slug's publisher is
-an empty stream, so `failed.log` never sees `publisherFor`'s output.
+The startup failure messages are not logged — a `Failed` slug's step is
+an empty stream, so `failed.log` never sees `stepFor`'s output.
 
 ## Rejected alternatives
 
@@ -131,7 +131,7 @@ an empty stream, so `failed.log` never sees `publisherFor`'s output.
   re-evaluates on every edit, so the repair loop is the edit itself.
 - **Re-mint a failed slug's registry entry on its first successful build.**
   "Minting" means constructing a fresh `LiveSlug` on demand — new renderer
-  ref, log, doorbell, and recorder fiber (the shape `push` uses for a brand
+  ref, doorbell, and step fiber (the shape `push` uses for a brand
   new slug). It only sounds small: the ref map is immutable and seeded at
   boot, so a late slug means threading a mutable map through `run` and
   `reloadEntries`; the error page needs a parallel slug→error structure with

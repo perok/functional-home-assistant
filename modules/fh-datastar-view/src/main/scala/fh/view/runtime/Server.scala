@@ -62,11 +62,11 @@ import scala.collection.immutable.BitSet
 
 import scala.concurrent.duration.*
 
-/** HTTP surface for the dashboards. Nothing is pushed: a state change is
-  * recorded once per slug ([[sharedPatchPublishers]]) and each connection pulls
-  * what it is owed ([[pull]]), rendered against its own holds and selections
-  * (ADR 0012). Going to another dashboard is a document load of `/d/:slug`, not
-  * a route here (ADR 0002).
+/** HTTP surface for the dashboards. Nothing is pushed: a state change is logged
+  * once, in the store, each dashboard's step rings the sessions it may owe
+  * ([[dashboardSteps]]), and each connection pulls what it is owed ([[pull]]),
+  * rendered against its own holds and selections (ADR 0012). Going to another
+  * dashboard is a document load of `/d/:slug`, not a route here (ADR 0002).
   */
 class Server(
     // Writing is all the server does to HA directly; it reads through the
@@ -91,7 +91,6 @@ class Server(
     minifier: Minifier = Minifier.none
 ) {
 
-  // `logger`, not `log`: `renderPage` takes a `log: FragmentLog`.
   private val logger = loggerFactory.getLoggerFromClass(classOf[Server])
 
   val routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
@@ -417,7 +416,7 @@ class Server(
       _.traverse(_.renderer.get).map(_.flatMap(_.rendererOf))
     )
 
-  /** Test seam: assert on what a path wrote to the log, not only the wire. */
+  /** Test seam: a slug's renderer, cache and doorbell. */
   private[runtime] def liveSlug(slug: String): IO[Server.LiveSlug] =
     liveFor(slug).map(_.getOrElse(sys.error(s"no live slug '$slug'")))
 
@@ -437,59 +436,36 @@ class Server(
   private def liveFor(slug: String): IO[Option[Server.LiveSlug]] =
     site.liveFor(slug)
 
-  /** The per-slug recorder: writes each frame to the slug's log and rings its
-    * doorbell when the frame logged anything. It renders nothing; each session
-    * renders its own bytes from [[Patches.resume]] (ADR 0012).
-    *
-    * An arm writes and rings only while the log is its renderer's: a swap
-    * installs the next log before `switchMap` stops the old arm, whose frames
-    * then go nowhere. The new arm's seed covers them: a session behind it
-    * repaints ([[owed]]).
+  /** One dashboard's step over the store's frames ([[Renderer.step]]): it keeps
+    * the decision cache, and rings the doorbell when the frame changed a key
+    * this dashboard reads. It decides nothing for a session: each reads the
+    * store's log itself, at its own pull ([[Patches.resume]], ADR 0012).
     */
-  private def publisherFor(
+  private def stepFor(
       slug: String,
       live: Server.LiveSlug
   ): Stream[IO, Nothing] =
     live.renderer.discrete.switchMap {
-      // No renderer to diff against, and a log none numbers.
       case Server.RendererState.Failed(_)       => Stream.empty
       case Server.RendererState.Ready(renderer) =>
-        // The fold restarts per arm, as the log does: a `Shared` is this
-        // renderer's decisions.
+        // Restarts per renderer: a `Shared` is one renderer's decisions.
         stateStore.frames
           .evalMapAccumulate(Option.empty[Shared]) {
             case (None, seed) =>
-              val at = seed.state.version
-              (IO(renderer.shared(seed.state)), live.seed(renderer, at))
-                .mapN((shared, seeded) =>
-                  Some(shared) -> (
-                    at,
-                    if (seeded) Server.Recorded.Logged
-                    else Server.Recorded.Elsewhere
-                  )
-                )
+              IO(Some(renderer.shared(seed.state)) -> false)
             case (Some(prev), frame) =>
-              recordFrame(slug, renderer, live.log, prev, frame)
-                .map((next, recorded) =>
-                  Some(next) -> (frame.state.version, recorded)
-                )
+              sessions
+                .watching(slug)
+                .map(live => renderer.step(prev, frame, live.toSet))
+                .map(stepped => Some(stepped.next) -> stepped.read)
           }
-          // Ring AFTER the write, or a woken session reads a log that does
-          // not yet hold the version it was told about, and skips past it.
-          .evalMap { case (_, (version, recorded)) =>
-            recorded match
-              case Server.Recorded.Elsewhere => IO.unit
-              case Server.Recorded.Covered   =>
-                live.doorbell.update(_.covering(version))
-              case Server.Recorded.Logged =>
-                live.doorbell.update(_.covering(version).rung)
-          }
+          .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
     }.drain
 
-  /** The one place a recorder starts or stops: one per registered slug,
+  /** The one place a dashboard's step starts or stops: one per registered slug,
     * reconciled against the live registry.
     */
-  def sharedPatchPublishers: Stream[IO, Nothing] =
+  def dashboardSteps: Stream[IO, Nothing] =
     Stream
       .eval(Ref[IO].of(Map.empty[String, IO[Unit]]))
       .flatMap { active =>
@@ -503,7 +479,7 @@ class Server(
             for {
               added <- toAdd.traverse { case (slug, live) =>
                 supervisor
-                  .supervise(publisherFor(slug, live).compile.drain)
+                  .supervise(stepFor(slug, live).compile.drain)
                   .map(slug -> _.cancel)
               }
               _ <- toCancel.toList.traverse_(current.getOrElse(_, IO.unit))
@@ -514,9 +490,7 @@ class Server(
       }
       .drain
 
-  /** Test seam: await a session before moving an entity, so the frame is
-    * recorded with that client's screen in view.
-    */
+  /** Test seam: await a session before moving an entity. */
   private[runtime] def connectedSessions: Stream[IO, Int] = sessions.liveStreams
 
   /** Install a pre-evaluated dashboard live (ADR 0010, persona 4). An existing
@@ -524,115 +498,14 @@ class Server(
     * file: a restart returns to the on-disk dashboards.
     *
     * A pushed slug is never reclaimed while the process lives — nothing can
-    * tell when a developer is done with one — and each costs a renderer, a log
-    * and a recorder pass per frame (TODO2.md).
+    * tell when a developer is done with one — and each costs a renderer and a
+    * step per frame (TODO2.md).
     */
   def push(validated: Dashboard.Validated): IO[Unit] =
     site.installPushed(
       validated.dashboard.slug,
       Server.RendererState.Ready(Renderer(validated))
     )
-
-  /** The shell around [[Patches.plan]] + [[Patches.record]]: one plan per
-    * frame, its visibility the union of each watched viewer's screen
-    * ([[Sessions.watching]]), one viewer at a time, and the screens kept apart
-    * per distinct values for the picks a viewer's values decide. Where a set's
-    * decision reads a variable, one plan per distinct values, each as that
-    * viewer, logged as the union.
-    *
-    * A slug nobody watches records nothing ([[FragmentLog.skipped]]). Safe only
-    * because [[pageResponse]] registers the session BEFORE reading the snapshot
-    * its page renders from: a skipped frame precedes that read, so the document
-    * already holds it. Register later and the gap is silent staleness.
-    */
-  private[runtime] def recordFrame(
-      slug: String,
-      renderer: Renderer,
-      log: Ref[IO, FragmentLog],
-      prev: Shared,
-      frame: Frame
-  ): IO[(Shared, Server.Recorded)] =
-    sessions.watching(slug).flatMap { watched =>
-      val viewers = watched.distinct
-      val version = frame.state.version
-      def written(f: FragmentLog => FragmentLog): IO[Server.Recorded] =
-        log.modify(l =>
-          if (l.numberedBy(renderer.generation)) {
-            val next = f(l)
-            (
-              next,
-              if (next.fragments ne l.fragments) Server.Recorded.Logged
-              else Server.Recorded.Covered
-            )
-          } else (l, Server.Recorded.Elsewhere)
-        )
-      // Before the gate: the carry tracks the stream, not who is watching,
-      // and is the next frame's "before".
-      IO(renderer.advance(prev, frame, viewers.toSet)).flatMap { next =>
-        val recorded =
-          if (viewers.isEmpty) written(_.skipped(version))
-          else
-            // One run for "before" and "after": a decision shown in either is
-            // made there, dirty or never made; one nobody shows is not reached.
-            renderer
-              .decide(decisionAnswers) { run =>
-                val (was, now) = (prev.asking(run), next.asking(run))
-                // Only cases some client can see: a tab inside a hidden
-                // `If` is selected but on no screen. Filtered per session
-                // before the union, because a chain is one client's.
-                val screens = viewers.map { w =>
-                  val env = renderer.vars.env(w)
-                  (
-                    w,
-                    env,
-                    renderer.picks.onScreen(now.viewing(env))
-                  )
-                }
-                val visible = screens.foldLeft(BitSet.empty)(_ | _._3)
-                // A viewer pick is decided per distinct values, each by its
-                // own sessions' screens; nothing to split without one.
-                def seen =
-                  screens.groupBy(_._1).values.toList.map { same =>
-                    PickGraph.Seen(
-                      same.head._2,
-                      same.foldLeft(BitSet.empty)(_ | _._3)
-                    )
-                  }
-                // A set read per viewer decides what is on the page below
-                // it, so each values is planned as its own viewer.
-                if (renderer.members.readsViewer)
-                  seen.map(s =>
-                    Patches.plan(
-                      renderer,
-                      was.viewing(s.env),
-                      now.viewing(s.env),
-                      frame.changes,
-                      s.visible,
-                      List(s)
-                    )
-                  )
-                else
-                  List(
-                    Patches.plan(
-                      renderer,
-                      was,
-                      now,
-                      frame.changes,
-                      visible,
-                      if (renderer.picks.viewerPicks.isEmpty) Nil else seen
-                    )
-                  )
-              }
-              .flatMap(reqs =>
-                written(l =>
-                  reqs.foldLeft(l)((acc, req) =>
-                    Patches.record(renderer, acc, req)
-                  )
-                )
-              )
-        recorded.map(next -> _)
-      }
-    }
 
   /** Drop a session a later document in the same tab superseded, unless a
     * stream still holds it. Deregistered by reference, so a `conn` a later
@@ -662,8 +535,7 @@ class Server(
       named = Server.connOf(req)
       conn <- named.fold(IO.randomUUID.map(_.toString))(IO.pure)
       // A reload mints a fresh `conn`, so without this the replaced session
-      // lingers a whole window, its values widening what each frame
-      // records.
+      // lingers a whole window, its values kept in every decision cache.
       _ <- Server.prevConnOf(req).filterNot(_ == conn).traverse_(retire)
       adopted <- adoptOrMint(slug, conn)
       (session, epoch) = adopted
@@ -708,9 +580,8 @@ class Server(
           ) ++
             outlet.frames
               .concurrently(
-                l.doorbell.discrete
-                  .changesBy(_.rings)
-                  .evalMap(d => pull(l, session, d.covered) *> outlet.drained)
+                l.doorbell.discrete.changes
+                  .evalMap(_ => pull(l, session) *> outlet.drained)
               )
               .merge(haDown)
               .merge(keepAliveComments)
@@ -817,118 +688,103 @@ class Server(
   private val keepAliveComments: Stream[IO, SseFrame] =
     Stream.awakeEvery[IO](Server.KeepAliveInterval).as(Server.keepAliveComment)
 
-  /** What this client is owed from `position + 1`: a position is how far this
-    * session has read the log, so V is complete.
-    *
-    * The position advances to the doorbell's version, not the store's: the
-    * snapshot can be ahead of the log, and claiming it would skip what the next
-    * frame records.
+  /** What this client is owed for the keys the store's log names after its
+    * position, which then moves to the snapshot it read: that snapshot's log is
+    * complete up to its own version.
     *
     * Answers the frames it queued, which only a hand-pulled test reads.
     */
   private[runtime] def pull(
       live: Server.LiveSlug,
-      session: Session,
-      version: Long
+      session: Session
   ): IO[List[SseFrame]] =
     session.run { was =>
       live.renderer.get.flatMap(installed =>
-        // First, and before the version: `install` rings at the same one.
         swapAnswer(session, installed, was) match
           case Some(swap) =>
             swap.map(st => Session.Step(st.next, st.frames, st.frames))
-          case None => owed(live, session, version, installed, was)
+          case None => owed(live, session, installed, was)
       )
     }
 
-  /** A log that cannot say what this session missed ([[Patches.Watched]]:
-    * another renderer numbers it, or a recorder's seed or a stretch nobody
-    * watched is above the position) repaints. The log can be newer than
-    * `installed` (a second swap in flight); the ring that swap sends repaints
-    * again.
+  /** A session painted under no renderer this one can resume (an unpainted one)
+    * repaints.
     */
   private def owed(
       live: Server.LiveSlug,
       session: Session,
-      version: Long,
       installed: Server.RendererState,
       was: SessionState
   ): IO[Session.Step[List[SseFrame]]] =
-    if (version <= was.position) IO.pure(Session.Step(was, Nil, Nil))
-    else
-      (for
-        renderer <- OptionT.fromOption[IO](installed.rendererOf)
-        s <- OptionT.liftF(checked(renderer, was))
-        log <- OptionT.liftF(live.log.get)
-        store <- OptionT.liftF(stateStore.current)
-      yield (renderer, s, log, store))
-        .semiflatMap { (renderer, s, log, store) =>
-          Patches.Watched.of(log, s.painter, s.position) match
-            case Some(watched) =>
-              resumed(live, renderer, s, log, store, version, watched)
-            case None =>
-              repaint(session, renderer.generation, renderer)(was)
-                .map(st => Session.Step(st.next, st.frames, st.frames))
-        }
-        .getOrElse(Session.Step(was, Nil, Nil))
+    (for
+      renderer <- OptionT.fromOption[IO](installed.rendererOf)
+      store <- OptionT.liftF(stateStore.current)
+      if store.version > was.position
+      s <- OptionT.liftF(checked(renderer, was))
+    yield (renderer, s, store))
+      .semiflatMap { (renderer, s, store) =>
+        s.painter match
+          case Painter.By(p, _) if p eq renderer.generation =>
+            resumed(live, renderer, s, store)
+          case _ =>
+            repaint(session, renderer.generation, renderer)(was)
+              .map(st => Session.Step(st.next, st.frames, st.frames))
+      }
+      .getOrElse(Session.Step(was, Nil, Nil))
 
   private def resumed(
       live: Server.LiveSlug,
       renderer: Renderer,
       s: SessionState,
-      log: FragmentLog,
-      store: StoreState,
-      version: Long,
-      watched: Patches.Watched
+      store: StoreState
   ): IO[Session.Step[List[SseFrame]]] = {
+    val keys = store.log.since(s.position + 1).toList
     val env = renderer.vars.env(s.values)
-    Patches
-      .resume(
-        renderer,
-        live.cache,
-        log,
-        s.holds,
-        renderer.shared(store),
-        decisionAnswers,
-        answer(_, env),
-        env,
-        Patches.Coverage.Logged(watched)
-      )
-      .flatMap { patches =>
-        if (patches.isEmpty)
-          IO.pure(Session.Step(s.copy(position = version), Nil, Nil))
-        else
-          // The send number rides LAST, which makes it an ack: a client
-          // echoing it applied what came before.
-          Send.next.map { n =>
-            // Through `encode`, so it merges with a trailing signal frame and
-            // stays a separate event after an element one.
-            val frames =
-              Patches.encode(patches :+ Addressed(Server.cursorPatch(n)))
-            Session.Step(
-              s.copy(
-                holds = patches.foldLeft(s.holds)(
-                  Patches.applied(renderer.index, n)
-                ),
-                position = version,
-                sent = n
+    val read =
+      if (!renderer.reads(keys)) IO.pure(Nil)
+      else
+        Patches.resume(
+          renderer,
+          live.cache,
+          keys,
+          BitSet.empty,
+          s.holds,
+          renderer.shared(store),
+          decisionAnswers,
+          answer(_, env),
+          env
+        )
+    read.flatMap { patches =>
+      if (patches.isEmpty)
+        IO.pure(Session.Step(s.copy(position = store.version), Nil, Nil))
+      else
+        // The send number rides LAST, which makes it an ack: a client
+        // echoing it applied what came before.
+        Send.next.map { n =>
+          // Through `encode`, so it merges with a trailing signal frame and
+          // stays a separate event after an element one.
+          val frames =
+            Patches.encode(patches :+ Addressed(Server.cursorPatch(n)))
+          Session.Step(
+            s.copy(
+              holds = patches.foldLeft(s.holds)(
+                Patches.applied(renderer.index, n)
               ),
-              frames,
-              frames
-            )
-          }
-      }
+              position = store.version,
+              sent = n
+            ),
+            frames,
+            frames
+          )
+        }
+    }
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
     * resume or a repaint ([[headPatches]]), and either takes the next send
     * number and ends with the session-wide signals ([[Server.openingSignals]]):
-    * a banner frame lost in flight is restated there too.
-    *
-    * '''The doorbell is read BEFORE the log.''' The store runs ahead of the
-    * log, so a resume claiming `store.version` would claim a change nobody
-    * sent, and the pull that would carry it is skipped (`version <= position`).
-    * A repaint claims the store: it rendered all of it.
+    * a banner frame lost in flight is restated there too. Either claims the
+    * snapshot it read, whose log is complete up to it.
     */
   private def openingPatches(
       slug: String,
@@ -938,17 +794,14 @@ class Server(
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
     (
-      live.doorbell.get.map(_.covered),
       live.renderer.get,
-      live.log.get,
       stateStore.current,
       healthy.get
-    ).flatMapN { (covered, installed, log, store, up) =>
+    ).flatMapN { (installed, store, up) =>
       val cursor = Server.cursorOf(req)
       val opening = Opening.of(
         serving = installed.rendererOf.map(_.generation),
         cursor = cursor,
-        log = log,
         s = s
       )
       def opened(renderer: Renderer, n: Long, claim: Long, painter: Painter)(
@@ -975,18 +828,18 @@ class Server(
           // and the opening's signals restate its commit.
           val env = renderer.vars.env(s.values)
           Send.next.flatMap(n =>
-            opened(renderer, n, s.position max covered, s.painter)(
+            opened(renderer, n, store.version, s.painter)(
               Patches
                 .resume(
                   renderer,
                   live.cache,
-                  log,
+                  store.log.since(s.position + 1).toList,
+                  forgotten,
                   holds,
                   renderer.shared(store),
                   decisionAnswers,
                   answer(_, env),
-                  env,
-                  Patches.Coverage.Swept(s.position + 1, forgotten)
+                  env
                 )
                 .map(patches =>
                   patches.map(_.patch.toSse) ->
@@ -1122,10 +975,9 @@ class Server(
     decidedFor(renderer, store, env)(renderer.fetchesForPage(_, env))
       .flatMap((reads, shared) => answer(reads, env).map(_ -> shared))
 
-  /** Set a node variable for this viewer and re-render the readers it is shown
-    * (issue #209): the nodes whose fetches or slots read it, and each pick or
-    * set it moves, planned against what this session's host holds. Per session:
-    * it reads and logs nothing.
+  /** Set a node variable for this viewer and send what it moves (issue #209):
+    * the variable is this session's own source key, run through the path a pull
+    * takes ([[commitVars]]). Never in the store's log.
     *
     * The untrusted value is checked ([[Renderer.refusals]]) before it is kept.
     * `None` drops the choice, so the variable holds what it opened at again.
@@ -1141,11 +993,10 @@ class Server(
     val proposed = chosen.fold(s.vars - key)(v => s.vars + (key -> v))
     for {
       store <- stateStore.current
-      reach <- reached(renderer, store, s, List(key))
+      shown <- declarersShown(renderer, store, s, List(key))
       _ <- IO.raiseWhen(
         (renderer.vars.readersOf(key).isEmpty &&
-          renderer.vars.picksDecidedBy(key).isEmpty) ||
-          !reach.declarersShown(key)
+          renderer.vars.picksDecidedBy(key).isEmpty) || !shown(key)
       )(
         FHError.notFound(
           s"no node this viewer is shown reads the variable '${key.name}' declared on '${key.declarer}'"
@@ -1156,9 +1007,7 @@ class Server(
         case refused =>
           IO.raiseError(FHError.badCondition(refused.mkString("; ")))
       }
-      step <- commitVars(session, renderer, store, s, proposed, List(key))(
-        reach
-      )
+      step <- commitVars(session, renderer, store, s, proposed, List(key))
     } yield step
   }
 
@@ -1189,44 +1038,29 @@ class Server(
         )
       )
       store <- stateStore.current
-      reach <- reached(renderer, store, s, moved)
-      step <- commitVars(session, renderer, store, s, proposed, moved)(
-        reach
-      )
+      step <- commitVars(session, renderer, store, s, proposed, moved)
     } yield step
   }
 
-  /** What a write to `keys` reaches on this viewer's screen before it: the
-    * declarers shown, and the picks, sets and readers it moves.
+  /** Which of `keys` this viewer is shown the declarer of, at its values before
+    * the write.
     */
-  private def reached(
+  private def declarersShown(
       renderer: Renderer,
       store: StoreState,
       s: SessionState,
       keys: List[VarKey]
-  ): IO[Server.Reach] = {
-    val readers = keys.flatMap(renderer.vars.readersOf).distinct
-    val groups = keys.flatMap(renderer.vars.picksDecidedBy).distinct
+  ): IO[Set[VarKey]] =
     decidedFor(renderer, store, renderer.vars.env(s.values)) { at =>
       val open = renderer.picks.chosen(at)
-      val shown = renderer.picks.visibleNode(_, open, at)
-      Server.Reach(
-        keys.filter(k => shown(k.declarer)).toSet,
-        groups.filter(gid =>
-          shown(gid) && renderer.members
-            .setContainer(gid)
-            .fold(renderer.picks.groupShown(gid, at))(
-              renderer.members.setShown(_, at)
-            )
-        ),
-        readers.filter(shown)
-      )
+      keys.filter(k => renderer.picks.visibleNode(k.declarer, open, at)).toSet
     }.map(_._1)
-  }
 
-  /** Keep `proposed`, already checked, and send what `reach` moves, planned
-    * against what this session's host holds. Committed last even when no bytes
-    * moved: the commit ends the pending ask (ADR 0025).
+  /** Keep `proposed`, already checked, and send what the moved `keys` reach at
+    * the new values ([[Patches.resume]]), planned against what this session's
+    * hosts hold. Unpaced, and the position stays: the store's log is not read.
+    * Committed last even when no bytes moved: the commit ends the pending ask
+    * (ADR 0025).
     */
   private def commitVars(
       session: Session,
@@ -1235,27 +1069,23 @@ class Server(
       s: SessionState,
       proposed: Map[VarKey, String],
       keys: List[VarKey]
-  )(reach: Server.Reach): IO[Session.Step[Unit]] = {
+  ): IO[Session.Step[Unit]] = {
     val values = s.initialValues ++ proposed
     val env = renderer.vars.env(values)
     for {
       _ <- session.reveal(values)
-      pulled <- decidedFor(renderer, store, env) { at =>
-        val o =
-          Patches.written(renderer, s.holds, at, reach.targets, reach.groups)
-        o -> renderer.readsForPull(o.touched, o.filled, at, env)
-      }
-      ((owing, reads), shared) = pulled
-      snapshot <- answer(reads, env)
       live <- liveFor(session.slug)
       patches <- live.toList.flatTraverse(l =>
-        Patches.patches(
+        Patches.resume(
           renderer,
           l.cache,
+          keys.map(SourceKey.Var(_)),
+          BitSet.empty,
           s.holds,
-          shared,
-          Viewing(snapshot),
-          owing
+          renderer.shared(store),
+          decisionAnswers,
+          answer(_, env),
+          env
         )
       )
       signals = renderer.vars.committed(values).view.filterKeys(keys.toSet)
@@ -1747,7 +1577,6 @@ class Server(
             )
         )
         .flatTap(_.haDown.set(Some(!live)))
-      // REGISTERED BEFORE THE SNAPSHOT IS READ — see [[recordFrame]].
       _ <- sessions.register(conn, session)
       _ <- reapAfter(conn, session, Tenure.Fresh, windows.adoption)
       store <- tracer
@@ -2060,49 +1889,27 @@ object Server {
       case Ready(r)  => Some(r)
       case Failed(_) => None
 
-  /** One slug's renderer and the log its cursors are valid for, in one value so
-    * a swap cannot leave them out of step. A swap replaces the log ref's
-    * contents, not the ref.
+  /** One slug's renderer, its render cache and its doorbell. The doorbell
+    * counts rings: a frame changing a key the renderer reads, or a swap. A
+    * session wakes on a ring and reads the store's log itself, so rings landing
+    * while it renders collapse into one pull, and a frame the dashboard reads
+    * none of, which is most of a house's traffic, wakes nobody.
     */
   private[runtime] case class LiveSlug(
       renderer: SignallingRef[IO, RendererState],
-      log: Ref[IO, FragmentLog],
       // The same cache across swaps, emptied by each ([[install]]).
       cache: RenderCache,
-      doorbell: SignallingRef[IO, Server.Doorbell]
+      doorbell: SignallingRef[IO, Long]
   ) {
 
-    /** The log first, so the new renderer's recorder finds its own log to seed
-      * however soon it starts. Empties the cache after the swap, not before, or
-      * a pull that read the old renderer just ahead of the set refills it. One
-      * already rendering can still install afterwards; its entry holds its
-      * bytes, not the renderer ([[Renderer.generation]]). Then rings, at the
-      * same version, so an idle session steps and meets the swap
-      * ([[swapAnswer]]). A log already numbered by this state's renderer is
-      * kept: [[applySite]] publishes a new slug, whose sessions may already
-      * read that log, before installing the state it was made with.
+    /** Empties the cache after the swap, not before, or a pull that read the
+      * old renderer just ahead of the set refills it. One already rendering can
+      * still install afterwards; its entry holds its bytes, not the renderer
+      * ([[Renderer.generation]]). Then rings, so an idle session steps and
+      * meets the swap ([[swapAnswer]]).
       */
     def install(state: RendererState): IO[Unit] =
-      log.update(l =>
-        if (sameStamp(l.stamp, state.rendererOf.map(_.generation))) l
-        else freshLog(state)
-      ) *> renderer.set(state) *> cache.clear *> doorbell.update(_.rung)
-
-    private def sameStamp(
-        a: Option[Renderer.Stamp],
-        b: Option[Renderer.Stamp]
-    ): Boolean = (a, b) match
-      case (Some(x), Some(y)) => x eq y
-      case _                  => false
-
-    /** The recorder's first frame, only into the log its renderer numbers:
-      * whether it did, since only then may it ring.
-      */
-    def seed(r: Renderer, version: Long): IO[Boolean] =
-      log.modify(l =>
-        if (l.numberedBy(r.generation)) (l.seeded(version), true)
-        else (l, false)
-      )
+      renderer.set(state) *> cache.clear *> doorbell.update(_ + 1)
   }
 
   private[runtime] object LiveSlug {
@@ -2110,33 +1917,9 @@ object Server {
       SignallingRef[IO].of(state).flatMap(create)
 
     def create(renderer: SignallingRef[IO, RendererState]): IO[LiveSlug] =
-      (
-        renderer.get.map(freshLog).flatMap(Ref[IO].of),
-        RenderCache.create,
-        SignallingRef[IO].of(Doorbell(covered = 0L, rings = 0L))
-      ).mapN(LiveSlug(renderer, _, _, _))
+      (RenderCache.create, SignallingRef[IO].of(0L))
+        .mapN(LiveSlug(renderer, _, _))
   }
-
-  /** `covered`: the newest store version the log is complete up to, which an
-    * opening claims and a pull advances to. `rings`: moves only when a session
-    * has something to pull for, a frame that logged anything or a swap. A
-    * session wakes on `rings` alone, so a frame the dashboard reads none of,
-    * which is most of a house's traffic, costs no session a step.
-    */
-  private[runtime] final case class Doorbell(covered: Long, rings: Long) {
-    def covering(version: Long): Doorbell = copy(covered = covered max version)
-    def rung: Doorbell = copy(rings = rings + 1)
-  }
-
-  /** What a frame did to the log: written under another renderer (a swap
-    * overtook the arm), complete up to it with nothing new, or logged.
-    */
-  private[runtime] enum Recorded {
-    case Elsewhere, Covered, Logged
-  }
-
-  private def freshLog(state: RendererState): FragmentLog =
-    FragmentLog.fresh(state.rendererOf.map(_.generation))
 
   /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
     * whose content is unchanged is not re-installed: a write rotates the log
@@ -2182,8 +1965,8 @@ object Server {
   }
 
   /** The live counterpart of the entrypoint's `dashboards` map (ADR 0021).
-    * [[changes]] starts and stops the recorders, so installing a slug is
-    * starting its publisher. An evaluated site is diffed here ([[applySite]]),
+    * [[changes]] starts and stops the dashboard steps, so installing a slug is
+    * starting its step. An evaluated site is diffed here ([[applySite]]),
     * against the content kept beside each slug, not by the caller.
     */
   private[runtime] class LiveSite(
@@ -2427,9 +2210,9 @@ object Server {
   /** Also the slug a boot with nothing to serve registers its failure under. */
   val DefaultSlug: String = "dashboard"
 
-  /** The server with its recorders running: with none, every pull finds an
-    * empty log and the dashboard silently stops moving. `site` is the caller's,
-    * since the reload path writes it.
+  /** The server with its dashboard steps running: with none, no session is rung
+    * and the dashboard silently stops moving. `site` is the caller's, since the
+    * reload path writes it.
     */
   private[runtime] def withSite(
       actions: ServiceCalls,
@@ -2468,7 +2251,7 @@ object Server {
         fetches,
         minifier
       )
-      _ <- server.sharedPatchPublishers.compile.drain.background
+      _ <- server.dashboardSteps.compile.drain.background
     } yield server
 
   /** Api, store and health all from one feed, so no caller can forget to
@@ -3086,15 +2869,6 @@ object Server {
       .replace(">", "&gt;")
       .replace("\"", "&quot;")
       .replace("'", "&#39;")
-
-  /** What a write to node variables reaches on one viewer's screen: the
-    * declarers shown, the picks and sets it moves, and the readers.
-    */
-  final case class Reach(
-      declarersShown: Set[VarKey],
-      groups: List[NodeId],
-      targets: List[NodeId]
-  )
 
   /** `tapMod.post`'s body: the page's `conn`, which only a choice reads, and
     * what the press posts and saw.

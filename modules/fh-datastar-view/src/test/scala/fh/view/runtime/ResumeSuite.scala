@@ -13,7 +13,6 @@ import cats.effect.std.Supervisor
 import fh.view.model.{
   CardDef,
   Dashboard,
-  Ix,
   LayoutNode,
   NodeId,
   Op,
@@ -23,7 +22,6 @@ import fh.view.model.{
   Theme
 }
 import fh.view.testkit.{FakeHomeAssistant, FixtureEntity, PklFixture, TestAuth}
-import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import io.circe.Json
 import org.http4s.*
@@ -112,41 +110,27 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** An unwatched slug records nothing, the normal state of a home instance.
-    * The versions it passed over are described nowhere, so a cursor from before
-    * the gap gets the repaint.
+  /** The source log is the store's, written whether or not anyone watches, so a
+    * cursor from before a stretch nobody watched is resumed with what changed.
     */
-  test(
-    "a stretch nobody watched records nothing, and repaints whoever returns"
-  ) {
+  test("a stretch nobody watched is resumed, not repainted") {
     live(liveLeafDash, cold) { ts =>
       for {
         v <- ts.viewer()
         _ <- v.change(es("sensor.a", "hot"))
         before <- v.cursor
-        recorded <- ts.log.map(logged)
-        _ <- v.leave
         _ <- ts.record(FixtureEntity("sensor.a", "warm"))
-        unrecorded <- ts.log.map(logged)
-        opening <- ts.reconnect(Some(before))
+        opening <- v.reconnectAt(before.send)
       } yield {
-        assert(recorded.nonEmpty, clue = recorded)
-        // No cursor below a gap is answered with a delta, so that history is
-        // dropped too.
-        assertEquals(
-          unrecorded,
-          Map.empty[Ix, Long],
-          clue = "a frame nobody was watching writes nothing, and forgets"
-        )
-        assert(opening.contains(BodyRepaint), clue = opening)
+        assert(!opening.contains(BodyRepaint), clue = opening)
         assert(opening.contains(">warm<"), clue = opening)
       }
     }
   }
 
-  /** The log keeps no history of who left or arrived, so a page catching up is
-    * sent by comparing the list it holds to the decided one, however far its
-    * position is ahead of the cursor it last sent.
+  /** The source log names no member's arrival or departure, so a page catching
+    * up is sent by comparing the list it holds to the decided one, however far
+    * its position is ahead of the cursor it last sent.
     */
   test(
     "a returning page, its position ahead of its cursor included, gets only the members that changed"
@@ -174,93 +158,8 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** '''A resume may only claim what the changelog covered''', not what the
-    * store holds. The recorder runs on its own fiber, so `store.version` can
-    * name a change `since` cannot see; claiming it skips the pull that would
-    * carry it (`version <= position`), lost until the entity next moves.
-    *
-    * `LiveUpdateSmokeSuite` failed on this every time and was twice written off
-    * as flaky. The window is the recorder's fiber, which the assembled server
-    * closes too fast to observe, so this server has no recorder: the change is
-    * logged by hand and the doorbell never rings.
-    */
-  test("an opening resume claims the changelog's version, not the store's") {
-    val hot = es("sensor.a", "hot")
-    val renderer = Renderer.create(liveLeafDash)
-    (for {
-      store <- StateStore.inMemory(cold)
-      ref <- SignallingRef[IO].of(Server.RendererState.Ready(renderer))
-      site <- Server.LiveSite.of(
-        Map("dashboard" -> ref),
-        Map.empty,
-        "dashboard"
-      )
-      live <- site.liveFor("dashboard").map(_.get)
-      sessions <- Sessions.create
-      fake <- FakeHomeAssistant.create(Nil)
-      result <- Supervisor[IO].use { supervisor =>
-        val server = new Server(
-          ServiceCalls.asInstance(HomeAssistantApi.fromWs(fake)),
-          store,
-          site,
-          sessions,
-          TestAuth.openGate,
-          supervisor
-        )
-        for {
-          before <- store.frames.take(1).compile.lastOrError
-          // A page painted at `before`, with send 1; registered, so the slug
-          // records (one nobody watches records nothing).
-          session <- Session.create(
-            "dashboard",
-            supervisor,
-            Logging.console.getLoggerFromName("test"),
-            SessionState.initial.copy(
-              position = before.state.version,
-              sent = 1L,
-              painter = Painter.By(renderer.generation, 1L)
-            )
-          )
-          _ <- sessions.register("watching", session)
-          // What a recorder does with its first frame.
-          _ <- live.seed(renderer, before.state.version)
-          _ <- store.update(hot)
-          after <- store.frames.take(1).compile.lastOrError
-          _ <- server.recordFrame(
-            "dashboard",
-            renderer,
-            live.log,
-            renderer.shared(before.state),
-            Frame(
-              List(StateChange.Moved("sensor.a", cold.get("sensor.a"), hot)),
-              after.state
-            )
-          )
-          opening <- TestServer.reconnect(
-            server.routes.orNotFound,
-            "dashboard",
-            Some(Server.Cursor(renderer.headHash, renderer.styleHash, 1L)),
-            Some("watching")
-          )
-          claimed <- session.state.map(_.position)
-        } yield (opening, claimed, before.state.version)
-      }
-    } yield result).timeout(30.seconds).map { (opening, claimed, before) =>
-      assert(opening.contains(">hot<"), clue = opening)
-      assert(!opening.contains(BodyRepaint), clue = opening)
-      // The doorbell never rang, so the log covers nothing past the paint.
-      assertEquals(claimed, before)
-    }
-  }
-
-  /** '''A page's members are those of the snapshot it renders''', not those the
-    * recorder last held. The page claims `store.version`, so a membership
-    * behind the store would be claimed and never sent: the recorder logs the
-    * arrival at that same version, which the client skips. Same window as the
-    * test above, so again no recorder: one frame is recorded by hand, the
-    * arrival is not.
-    */
-  test("a page read ahead of the recorder shows the store's members") {
+  /** A page's members are those of the snapshot it renders, which it claims. */
+  test("a page shows the store's members") {
     val off = Map("light.a" -> es("light.a", "off"))
     val dash = Dashboard(
       cards = Sets.cards ++ Map("pill" -> TestCard("<b>{{state}}</b>")),
@@ -296,7 +195,6 @@ class ResumeSuite extends ServerHarness {
         Map.empty,
         "dashboard"
       )
-      live <- site.liveFor("dashboard").map(_.get)
       sessions <- Sessions.create
       fake <- FakeHomeAssistant.create(Nil)
       page <- Supervisor[IO].use { supervisor =>
@@ -309,17 +207,6 @@ class ResumeSuite extends ServerHarness {
           supervisor
         )
         for {
-          before <- store.frames.take(1).compile.lastOrError
-          _ <- server.recordFrame(
-            "dashboard",
-            renderer,
-            live.log,
-            renderer.shared(StoreState(Map.empty, before.state.version - 1)),
-            Frame(
-              List(StateChange.Moved("light.a", None, off("light.a"))),
-              before.state
-            )
-          )
           _ <- store.update(es("light.a", "on"))
           resp <- server.routes.orNotFound.run(
             Request[IO](Method.GET, uri"/d/dashboard")
@@ -454,114 +341,6 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** A recorder's first frame is the state it subscribed at, recorded nowhere:
-    * after a swap, a session painted below that is owed what no log holds.
-    */
-  test("a pull from a position the log does not reach repaints") {
-    def text(fs: List[SseFrame]) = fs.flatMap(_.data).mkString("\n")
-    live(liveLeafDash, cold) { ts =>
-      for {
-        v <- ts.viewer()
-        _ <- ts.record(FixtureEntity("sensor.a", "hot"))
-        at <- ts.store.version
-        slug <- ts.server.liveSlug(ts.slug)
-        // As a recorder that subscribed at `at` seeds its log.
-        _ <- slug.log.update(_.seeded(at))
-        sent <- v.pull.map(text)
-        position <- v.session.state.map(_.position)
-      } yield {
-        assert(sent.contains(BodyRepaint), clue = sent)
-        assert(sent.contains(">hot<"), clue = sent)
-        assertEquals(position, at)
-      }
-    }
-  }
-
-  /** A swap installs the next log before `switchMap` stops the old recorder:
-    * that recorder's keys are its renderer's, so it must neither seed nor write
-    * the new log, and the doorbell rings only for what was written.
-    */
-  test("a recorder whose log another renderer numbers leaves it alone") {
-    val hot = es("sensor.a", "hot")
-    val renderer = Renderer.create(liveLeafDash)
-    (for {
-      store <- StateStore.inMemory(cold)
-      ref <- SignallingRef[IO].of(Server.RendererState.Ready(renderer))
-      site <- Server.LiveSite.of(
-        Map("dashboard" -> ref),
-        Map.empty,
-        "dashboard"
-      )
-      live <- site.liveFor("dashboard").map(_.get)
-      sessions <- Sessions.create
-      _ <- ownerlessSession("dashboard").flatMap(
-        sessions.register("watching", _)
-      )
-      fake <- FakeHomeAssistant.create(Nil)
-      seen <- Supervisor[IO].use { supervisor =>
-        val server = new Server(
-          ServiceCalls.asInstance(HomeAssistantApi.fromWs(fake)),
-          store,
-          site,
-          sessions,
-          TestAuth.openGate,
-          supervisor
-        )
-        for {
-          before <- store.frames.take(1).compile.lastOrError
-          _ <- store.update(hot)
-          after <- store.frames.take(1).compile.lastOrError
-          _ <- live.install(
-            Server.RendererState.Ready(Renderer.create(liveLeafDash))
-          )
-          next <- live.log.get
-          seeded <- live.seed(renderer, before.state.version)
-          written <- server
-            .recordFrame(
-              "dashboard",
-              renderer,
-              live.log,
-              renderer.shared(before.state),
-              Frame(
-                List(StateChange.Moved("sensor.a", cold.get("sensor.a"), hot)),
-                after.state
-              )
-            )
-            .map(_._2)
-          left <- live.log.get
-        } yield (seeded, written, next, left)
-      }
-    } yield seen).timeout(30.seconds).map { (seeded, written, next, left) =>
-      assert(!seeded, clue = "seeded another renderer's log")
-      assertEquals(
-        written,
-        Server.Recorded.Elsewhere,
-        clue = "wrote another renderer's log"
-      )
-      assertEquals(left, next)
-    }
-  }
-
-  /** `applySite` publishes a new slug before installing the state it was made
-    * with: a page served in between quotes the slug's first log.
-    */
-  test("installing the renderer a log is numbered by keeps the log") {
-    val state = Server.RendererState.Ready(Renderer.create(liveLeafDash))
-    (for {
-      live <- Server.LiveSlug.of(state)
-      first <- live.log.get
-      _ <- live.install(state)
-      same <- live.log.get
-      _ <- live.install(
-        Server.RendererState.Ready(Renderer.create(liveLeafDash))
-      )
-      swapped <- live.log.get
-    } yield (first, same, swapped)).map { (first, same, swapped) =>
-      assert(same eq first)
-      assert(!(swapped eq first))
-    }
-  }
-
   test("a dashboard edit repaints the tab selected now, not at connect") {
     // The shipped bar at "c_1" under a shared card, `el` the leaf element.
     def twoTabs(el: String) = PklFixture.snippet(
@@ -655,8 +434,7 @@ class ResumeSuite extends ServerHarness {
         _ <- swapTo(ts, mixedTabsDash)
         // A pull is one entry point; a recorded change would race the swap.
         live <- ts.server.liveSlug(ts.slug)
-        at <- v.session.state.map(_.position + 1)
-        _ <- ts.server.pull(live, v.session, at)
+        _ <- ts.server.pull(live, v.session)
         after <- v.session.state.map(_.vars.get(tab))
       } yield {
         assertEquals(before, Some("1"))
