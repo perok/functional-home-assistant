@@ -526,7 +526,11 @@ class ResumeSuite extends ServerHarness {
       }
     } yield seen).timeout(30.seconds).map { (seeded, written, next, left) =>
       assert(!seeded, clue = "seeded another renderer's log")
-      assert(!written, clue = "wrote another renderer's log")
+      assertEquals(
+        written,
+        Server.Recorded.Elsewhere,
+        clue = "wrote another renderer's log"
+      )
       assertEquals(left, next)
     }
   }

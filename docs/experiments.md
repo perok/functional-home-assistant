@@ -508,7 +508,7 @@ lookups. Check `gc.time` before reading a time regression with equal B/op as cpu
 
 2026-11-27, `perf-later` at 60b0dc2a. **Not built.**
 
-**Question.** `plan-after-regions-perf.md` 12 wanted one path for every `elements` line: the
+**Question.** The one-frame-writer work (#742) wanted one path for every `elements` line: the
 fragment through `Sink.Folding` into a frame writer that encodes UTF-8 itself, so the regex
 `collapse` and `getBytes` leave the frame path and a fragment is never copied on its way to bytes.
 

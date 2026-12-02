@@ -1357,6 +1357,17 @@ class RenderBench {
     )
   }
 
+  /** One session's pull of a frame that logged nothing (the house's other
+    * entities): what each session spent per such frame while every frame rang
+    * the doorbell, and what a frame the slug reads none of no longer costs it.
+    * The owner step around it is `SessionStepBench.ownerStep`.
+    */
+  @Benchmark
+  def resumeIdle(bh: Blackhole): Unit = {
+    wireRot += 1
+    bh.consume(pull(signalled, heldAfterPaint, Vector.empty, st, 1))
+  }
+
   /** [[resumeSignals]] on a card with no byte slot reading the entity: every
     * slot that reads it is a signal slot. The gap is what resolving the shipped
     * card's one byte slot (its name, `friendly_name`) costs a session's values
