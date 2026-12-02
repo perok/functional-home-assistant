@@ -130,12 +130,12 @@ filter; the session's pull reads keys instead of places and keeps its planning.
 
 ## Steps
 
-Each is a branch, stacked; each improvement that stands on today's design is its own branch, so
-1–4 and 9 can land without the rest. Gate per step: the tests above, the step's benches `-f 3`
+Each is a branch, stacked (5 and 6 share one). 1, 2 and 9 stand on today's design and can land
+without the rest. Gate per step: the tests above, the step's benches `-f 3`
 before and after on one machine, numbers in the commit message, and the architecture doc,
 terminology and ADRs updated in the same commit as the code.
 
-### 1. One cursor: the send number (replaces 13 B of `plan-after-regions-perf.md`)
+### 1. One cursor: the send number (replaces `Kept`, #756)
 
 **Why.** A reconnect's cursor is `(version, batch)`, and a frame lost in flight resumes over a
 snapshot of `holds` kept per batch (`Kept`, ~390 B an entry, up to 256), beside a backlog for a
@@ -236,13 +236,16 @@ proof of principle 1.
 "is different" on a refetch trigger (a key it reads, its bucket rolling), into the source log
 when shared, into the session's path when a variable chooses it.
 
-### 9. Send pacing (17 of `plan-after-regions-perf.md`)
+### 9. Send pacing
 
 A minimum gap per session after each pull (`pull *> outlet.drained *> IO.sleep(gap)`) folds
 whatever lands in it into the next pull. A choice is not paced. Configurable per session later;
 where the value comes from is to decide.
 
-**Order:** 1, 2, 3, 4, 5, 6, 7, 8, 9. 3 and 4 come before 7 (principle 6).
+**Order:** 1, 2, then 5 and 6 on one branch, then 3, 4, 7, then 8 and 9. 5 and 6 rewrite the
+same suites (the session path, `Patches.written`), so they are rewritten once. 3 comes after 5 so
+field keys go into the source log directly rather than into the recorder that 5 deletes. 3 and 4
+come before 7 (principle 6). 1, 2 and 9 touch no suite another step rewrites.
 
 ## Docs this plan rewrites
 
