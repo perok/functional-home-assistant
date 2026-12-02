@@ -20,8 +20,8 @@ Relevant properties of this app:
 - The page is **server-rendered HTML per request** (`/`, `/d/:slug`) with live entity
   state baked in; there is no static `index.html` to precache.
 - The document **carries its own resume anchor**: `data-init="@get('sse/dashboard/
-  $slug/patch…')"` includes the `conn` + four-part cursor (`headHash`, `styleHash`,
-  `logId`, `version`) in its query. Caching the raw HTML preserves that anchor, which
+  $slug/patch…')"` includes the `conn` + cursor (`headHash`, `styleHash`, `send`) in
+  its query. Caching the raw HTML preserves that anchor, which
   is what makes "stale document, healed by SSE" work.
 - The only cacheable static assets (`/web/*` bundles, `/assets/*` theme cache) are
   **already served `immutable`** by http4s (Server.scala:104, AssetCache.scala:51).

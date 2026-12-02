@@ -220,7 +220,7 @@ any span, and statistics at `5minute` up to `year`.
 
   What the recorder does with it, and the one piece of real work:
 
-  - **It needs a version of its own.** The log, the doorbell and every session cursor count in
+  - **It needs a version of its own.** The log, the doorbell and every session position count in
     `StateStore` versions, and a bucket rolling mints none, so a session already at the current
     version would never pull. The store mints one — a batch with no entity in it, publishing no
     `StateChange` — and the recorder records the frame at it. "One version per HA event-loop tick"

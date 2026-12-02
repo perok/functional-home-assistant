@@ -221,10 +221,12 @@ class StatePickSuite extends ServerHarness {
       for {
         v <- ts.viewer()
         _ <- step(v, es("sensor.a", "A1"))
+        applied <- v.cursor
+        // Sent, and lost with the stream.
         _ <- step(v, es("alarm.h", "disarmed")).map(p =>
           assertEquals(p.size, 1)
         )
-        opening <- v.cursor.flatMap(c => ts.reconnect(Some(c)))
+        opening <- v.reconnectAt(applied.send)
       } yield {
         // Without it the host is left empty.
         assert(opening.contains("mode inner"), clue = opening)

@@ -43,7 +43,7 @@ class ViewerDecisionsSuite extends ServerHarness {
 
   private def drain(session: Option[Session]): IO[String] =
     session
-      .fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+      .fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
       .map(_.flatMap(_.data).mkString("\n"))
 
   test("the chain is a viewer pick, decided by neither state nor a lookup") {

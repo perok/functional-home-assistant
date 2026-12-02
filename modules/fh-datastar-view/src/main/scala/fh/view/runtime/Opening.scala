@@ -2,19 +2,22 @@ package fh.view.runtime
 
 import fh.view.model.Ix
 
+import scala.collection.immutable.BitSet
+
 /** What a (re)connecting client is sent first (ADR 0011): a '''reload''' when
   * the head's unpatchable part moved ([[Renderer.headHash]]) or the slug
-  * failed, a '''resume''' when the cursor provably names what this DOM holds,
-  * else a '''repaint''' — always correct, where a wrong resume is silently
-  * stale forever.
+  * failed, a '''resume''' when the cursor names a send this session's holds
+  * build on, else a '''repaint''' — always correct, where a wrong resume is
+  * silently stale forever.
   */
 private[runtime] enum Opening {
   case Reload
 
-  /** Over `holds`: the session's, or a kept batch's when the cursor echoes one
-    * before `told`'s ([[Kept]]).
+  /** Over what a page that applied the echoed send still holds ([[Held.upTo]]):
+    * the `forgotten` places are owed again, beside what the log names after the
+    * session's position.
     */
-  case Resume(from: Long, holds: Map[Ix, Held])
+  case Resume(holds: Map[Ix, Held], forgotten: BitSet)
   case Repaint(reason: RepaintReason)
 }
 
@@ -24,24 +27,30 @@ private[runtime] enum Opening {
 private[runtime] enum RepaintReason {
   case NoCursor
 
-  /** A restart's or a swap's: the cursor quotes another log, or the log read is
-    * one the serving renderer does not number (the next renderer's).
+  /** The session painted nothing this server can resume: one minted for a
+    * `conn` it forgot (a restart, a reap), or one told to reload.
+    */
+  case Unpainted
+
+  /** Painted under another renderer than the one serving: an `Ix` is one
+    * renderer's.
+    */
+  case HeldElsewhere
+
+  /** The log read is one the serving renderer does not number (the next
+    * renderer's).
     */
   case OtherLog
 
-  /** A rewound counter. */
-  case AheadOfStore
-
-  /** From before a stretch nobody watched. */
+  /** The log no longer describes what came after the session's position: a
+    * stretch nobody watched, or a log not yet seeded.
+    */
   case BeforeGap
 
-  /** `holds` records what was SENT, and a batch's number rides last in it, so
-    * an echo behind `told`'s means claimed bytes were lost ([[Told]]); this
-    * one's batch is no longer [[Kept]].
+  /** An echo of no send this painting's holds build on: one before the
+    * painting, which describes a DOM it replaced, or one never sent.
     */
-  case BehindTold
-
-  case HeldElsewhere
+  case UnknownSend
 }
 
 private[runtime] object Opening {
@@ -49,9 +58,7 @@ private[runtime] object Opening {
   def of(
       serving: Option[Renderer.Stamp],
       cursor: Option[Server.Cursor],
-      reconnect: Boolean,
       log: FragmentLog,
-      storeVersion: Long,
       s: SessionState
   ): Opening =
     serving.fold(Reload) { r =>
@@ -59,32 +66,23 @@ private[runtime] object Opening {
         case Some(c) if c.headHash != r.headHash => Reload
         case None    => Repaint(RepaintReason.NoCursor)
         case Some(c) =>
-          val heldElsewhere = s.painter match
-            case Painter.By(p) => !(p eq r)
-            case _             => false
-          if (c.logId != log.id) Repaint(RepaintReason.OtherLog)
-          else
-            log.cannotResume(r, c.version) match
-              case Some(why) => Repaint(why)
-              case None      =>
-                val holds =
-                  if (c.batch < s.told.batch) s.kept.holdsOf(c.batch)
-                  else Some(s.holds)
-                if (c.version > storeVersion)
-                  Repaint(RepaintReason.AheadOfStore)
-                else
-                  holds match
-                    case None => Repaint(RepaintReason.BehindTold)
-                    case Some(_) if heldElsewhere =>
-                      Repaint(RepaintReason.HeldElsewhere)
-                    case Some(h) => Resume(resumeFrom(c, reconnect), h)
+          s.painter match
+            case Painter.By(p, painted) if p eq r =>
+              if (c.send < painted || c.send > s.sent)
+                Repaint(RepaintReason.UnknownSend)
+              else
+                log
+                  .cannotResume(r, s.position)
+                  .fold {
+                    val kept = Held.upTo(s.holds, c.send)
+                    Resume(
+                      kept,
+                      s.holds.keysIterator
+                        .collect { case ix if !kept.contains(ix) => ix.toInt }
+                        .to(BitSet)
+                    )
+                  }(Repaint(_))
+            case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
+            case _                => Repaint(RepaintReason.Unpainted)
     }
-
-  /** A reconnect's cursor (signals) may hold only part of version V — one
-    * version can produce several batches — so it resumes from V. A document's
-    * (query params) was rendered from one snapshot and has all of V, so it
-    * resumes from V + 1.
-    */
-  def resumeFrom(c: Server.Cursor, reconnect: Boolean): Long =
-    if (reconnect) c.version else c.version + 1
 }

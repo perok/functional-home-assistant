@@ -47,9 +47,9 @@ class NoValueSuite extends munit.CatsEffectSuite {
         v <- ts.viewer()
         first = v.document.html
         _ <- ts.choose(v.document.conn, key, Some("a"))
-        chosen <- v.session.takeBacklog.map(_.map(_.render).mkString("\n"))
+        chosen <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         _ <- ts.choose(v.document.conn, key, None)
-        cleared <- v.session.takeBacklog.map(_.map(_.render).mkString("\n"))
+        cleared <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         state <- v.session.state
       } yield {
         assert(!first.contains("shown a"), clue = first)

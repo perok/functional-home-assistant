@@ -44,15 +44,15 @@ class IfVariableSuite extends CatsEffectSuite {
           session <- ts.sessions.get(conn)
           month <- write("30d", conn)
           afterMonth <- session.fold(IO.pure(List.empty[SseFrame]))(
-            _.takeBacklog
+            _.takeSent
           )
           week <- write("7d", conn)
           afterWeek <- session.fold(IO.pure(List.empty[SseFrame]))(
-            _.takeBacklog
+            _.takeSent
           )
           other <- write("1h", conn)
           afterOther <- session.fold(IO.pure(List.empty[SseFrame]))(
-            _.takeBacklog
+            _.takeSent
           )
         } yield {
           def text(frames: List[SseFrame]) =

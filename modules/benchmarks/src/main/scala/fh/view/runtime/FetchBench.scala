@@ -140,7 +140,14 @@ class FetchBench {
 
   @Benchmark
   def reconnectTabOpen(bh: Blackhole): Unit =
-    bh.consume(pull(PlainId, tabOpen, (_, v) => Patches.Coverage.Swept(v)))
+    bh.consume(
+      pull(
+        PlainId,
+        tabOpen,
+        (_, v) =>
+          Patches.Coverage.Swept(v, scala.collection.immutable.BitSet.empty)
+      )
+    )
 
   @Benchmark
   def pullChart(bh: Blackhole): Unit =

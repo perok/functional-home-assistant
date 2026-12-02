@@ -84,7 +84,7 @@ class SelectSuite extends CatsEffectSuite {
           session <- ts.sessions.get(conn)
           result <- ts.choose(conn, shadeOfC, Some("7d"))
           chose <- session.traverse(_.state.map(_.vars))
-          queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+          queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
         } yield {
           assertEquals(result._1, Status.NoContent, clue = result)
           assertEquals(
@@ -154,7 +154,7 @@ class SelectSuite extends CatsEffectSuite {
           session <- ts.sessions.get(conn)
           result <- ts.choose(conn, shadeOfC, Some("7d"))
           refused <- ts.choose(conn, shadeOfC, Some("1y"))
-          queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+          queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
         } yield {
           assertEquals(result._1, Status.NoContent, clue = result)
           val sent = queued.flatMap(_.data).mkString("\n")

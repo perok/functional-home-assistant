@@ -113,24 +113,24 @@ class ResumePatchesSuite extends munit.FunSuite {
       .map(_.patch.toSse.render)
   }
 
-  private val empty = FragmentLog("test")
+  private val empty = FragmentLog()
 
   test("a live pull trusts only a log that names what its session missed") {
     val log = Pulled.log(renderer).touched(key("light.b"), 5L)
-    val painted = Painter.By(renderer.generation)
+    val painted = Painter.By(renderer.generation, 0L)
     assert(Patches.Watched.of(log, painted, 4L).isDefined)
     // A stretch nobody watched, and a log its recorder has not seeded yet.
     assert(Patches.Watched.of(log.skipped(6L), painted, 4L).isEmpty)
     assert(
       Patches.Watched
-        .of(FragmentLog.fresh("f", Some(renderer.generation)), painted, 4L)
+        .of(FragmentLog.fresh(Some(renderer.generation)), painted, 4L)
         .isEmpty
     )
     // Another renderer's log, or a session this renderer did not paint.
-    assert(Patches.Watched.of(FragmentLog("none"), painted, 4L).isEmpty)
+    assert(Patches.Watched.of(FragmentLog(), painted, 4L).isEmpty)
     assert(
       Patches.Watched
-        .of(log, Painter.By(TwoClauses.r.generation), 4L)
+        .of(log, Painter.By(TwoClauses.r.generation, 0L), 4L)
         .isEmpty
     )
     assert(Patches.Watched.of(log, Painter.Unpainted, 4L).isEmpty)

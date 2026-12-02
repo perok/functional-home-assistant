@@ -138,7 +138,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
       v: Long,
       env: VarEnv = Map.empty,
       coverage: (FragmentLog, Long) => Patches.Coverage = (_, v) =>
-        Patches.Coverage.Swept(v)
+        Patches.Coverage.Swept(v, scala.collection.immutable.BitSet.empty)
   ): List[Addressed] =
     RenderCache.create
       .flatMap(
@@ -381,7 +381,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
       .toList
 
   def isCursor(e: ServerSentEvent): Boolean =
-    e.signals.exists(_.contains(Server.StoreVersionSignal))
+    e.signals.exists(_.contains(Server.SendSignal))
 
   /** Not part of the opening block; see [[LiveWorld.connect]] for why it is
     * still waited for.
@@ -390,7 +390,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
     e.signals.exists(_.contains(Server.HaDownSignal))
 
   def isCursor(e: SseFrame): Boolean =
-    e.signals.exists(_.contains(Server.StoreVersionSignal))
+    e.signals.exists(_.contains(Server.SendSignal))
 
   /** Signals are left out: `haDown` rides its own merged stream, so its
     * position among the others is a scheduling detail.

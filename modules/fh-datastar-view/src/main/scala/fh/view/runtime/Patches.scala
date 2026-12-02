@@ -354,14 +354,15 @@ private[runtime] object Patches {
       */
     case Logged(watched: Watched)
 
-    /** The screen may be one no frame was recorded against (a reconnect, an
-      * adopted session), so every node on it is a candidate too.
+    /** A reconnect: every node on the screen is a candidate too, and so is
+      * every place whose entry the echoed send forgot ([[Held.upTo]]), which
+      * the log, read from after the position, may not name.
       */
-    case Swept(cursor: Long)
+    case Swept(cursor: Long, forgotten: BitSet)
 
     def from: Long = this match
-      case Logged(w)  => w.position + 1
-      case Swept(cur) => cur
+      case Logged(w)     => w.position + 1
+      case Swept(cur, _) => cur
   }
 
   /** Every frame after `position` was recorded against this session's screen.
@@ -382,7 +383,7 @@ private[runtime] object Patches {
         position: Long
     ): Option[Watched] =
       painter match
-        case Painter.By(p) if log.cannotResume(p, position).isEmpty =>
+        case Painter.By(p, _) if log.cannotResume(p, position).isEmpty =>
           Some(new Watched(position))
         case _ => None
   }
@@ -413,10 +414,13 @@ private[runtime] object Patches {
   ): Owing = {
     val index = renderer.index
     val open = renderer.picks.chosen(shared)
-    val logged = log.since(coverage.from)
+    // A forgotten place is owed as a logged one is, its key sent whole again.
+    val logged = coverage match
+      case Coverage.Logged(_)           => log.since(coverage.from)
+      case Coverage.Swept(_, forgotten) => log.since(coverage.from) | forgotten
     val fromOpen = coverage match
-      case Coverage.Logged(_) => Iterator.empty
-      case Coverage.Swept(_)  =>
+      case Coverage.Logged(_)   => Iterator.empty
+      case Coverage.Swept(_, _) =>
         // The page's own container is no pick's case, so not in `open`.
         (Iterator.single(index.root) ++ open.iterator
           .map(Ix(_))
@@ -761,9 +765,11 @@ private[runtime] object Patches {
     *
     * A host with no entry has no list to move, and a `Place` into one leaves it
     * so: its next fill sets one.
+    *
+    * Every entry `patch` touches, the host's included, is stamped with `send`,
+    * the batch carrying it ([[Held.sent]]).
     */
-  def applied(
-      index: TreeIndex,
+  def applied(index: TreeIndex, send: Long)(
       holds: Map[Ix, Held],
       patch: Addressed
   ): Map[Ix, Held] = {
@@ -771,21 +777,23 @@ private[runtime] object Patches {
       case Patch.Fill(host, _, _, shows) =>
         showing(
           holds.filterNot((ix, _) => ix != host && index.contains(host, ix)),
-          host
+          host,
+          send
         )(_ => shows)
       case Patch.Place(host, _, _, shown, before) =>
-        showing(holds, host)(_.flatMap(placedIn(_, shown, before)))
+        showing(holds, host, send)(_.flatMap(placedIn(_, shown, before)))
       case Patch.Leave(host, key) =>
         val keys = index.ixsOf(key)
         // A member's range, not a scan of every hold: a reorder sends one
         // leave per moved member.
-        showing(holds -- keys.iterator.flatMap(index.subtree), host)(
+        showing(holds -- keys.iterator.flatMap(index.subtree), host, send)(
           _.map(_.filterNot(ix => keys.contains(ix)))
         )
       case _ => holds
     // Merged per node: a morph says nothing about signals and a signal frame
     // nothing about bytes ([[Held.merge]]).
-    patch.establishes.foldLeft(structural) { case (acc, (ix, later)) =>
+    patch.establishes.foldLeft(structural) { case (acc, (ix, established)) =>
+      val later = established.copy(sent = send)
       acc.updated(ix, acc.get(ix).fold(later)(_.merge(later)))
     }
   }
@@ -793,15 +801,15 @@ private[runtime] object Patches {
   /** `host`'s list through `change`; a host with no entry keeps none unless
     * `change` makes a list from nothing, as a fill does.
     */
-  private def showing(holds: Map[Ix, Held], host: Ix)(
+  private def showing(holds: Map[Ix, Held], host: Ix, send: Long)(
       change: Option[IArray[Ix]] => Option[IArray[Ix]]
   ): Map[Ix, Held] =
     holds.get(host) match
       case Some(held) =>
-        holds.updated(host, held.copy(shows = change(held.shows)))
+        holds.updated(host, held.copy(shows = change(held.shows), sent = send))
       case None =>
         change(None).fold(holds)(list =>
-          holds.updated(host, Held(shows = Some(list)))
+          holds.updated(host, Held(shows = Some(list), sent = send))
         )
 
   private def placedIn(

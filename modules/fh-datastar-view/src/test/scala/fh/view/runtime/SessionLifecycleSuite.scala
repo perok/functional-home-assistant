@@ -169,10 +169,11 @@ class SessionLifecycleSuite extends ServerHarness {
     }
   }
 
-  test("a connect does not repeat the health the document already rendered") {
-    // The document records the banner on the session, so re-emitting it said
-    // nothing. The opening-block tests miss it: `haDown` rides the merged
-    // streams and arrives after the cursor they stop on.
+  test("a connect states the health once: in the opening, not again after") {
+    // The opening restates it, which also covers a banner frame lost in
+    // flight; the merged health stream agrees with what the opening recorded,
+    // so it adds nothing. It arrives after the cursor the opening-block tests
+    // stop on, hence the wait below.
     def eventsOn(up: Boolean): IO[List[ServerSentEvent]] =
       live(liveLeafDash, warm) { ts =>
         for {
@@ -199,15 +200,21 @@ class SessionLifecycleSuite extends ServerHarness {
         } yield got.toList
       }
 
+    def health(events: List[ServerSentEvent]) =
+      events.filter(_.data.exists(_.contains(Server.HaDownSignal)))
     (eventsOn(true), eventsOn(false)).flatMapN { (up, down) =>
       IO {
+        assertEquals(health(up).size, 1, clue = up)
+        assert(health(up).forall(isCursor), clue = up)
         assert(
-          !up.exists(_.data.exists(_.contains(Server.HaDownSignal))),
+          health(up).head.data
+            .exists(_.contains(s""""${Server.HaDownSignal}":false""")),
           clue = up
         )
-        // Skipping is about agreeing with the document, not about the value.
+        assertEquals(health(down).size, 1, clue = down)
         assert(
-          !down.exists(_.data.exists(_.contains(Server.HaDownSignal))),
+          health(down).head.data
+            .exists(_.contains(s""""${Server.HaDownSignal}":true""")),
           clue = down
         )
       }

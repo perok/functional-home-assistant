@@ -53,7 +53,7 @@ A session is forgotten when its stream has been gone for `LingerWindow` (a phone
 asleep, a laptop shut) or the process restarted. The page keeps retrying its
 stream, and the stream route rebuilds the session from what its request carries
 (`adoptOrMint`): the same `conn`, the viewer's committed choices (ADR 0033), and
-the cursor it resumes or repaints from. A tap carries only its `conn`, never the
+the cursor that decides a resume or a repaint (a rebuilt session repaints). A tap carries only its `conn`, never the
 viewer's choices or the tab panels the DOM shows,
 so a session minted from a tap rendered its write against declared values, and
 after a reap the reconnect resumed rather than repainted, leaving those renders
