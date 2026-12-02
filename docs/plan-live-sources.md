@@ -9,8 +9,10 @@ live update was a signal), and about 1,070 of a 1,116-entity house is on neither
 per change is small; the shape is what costs.
 
 **State:** stage 1 built and CI green (`live-sources-cursor`, draft #761, step 1: one cursor),
-stacked on #759 (`ring-relevant`). Stage 2 built (`live-sources-index`, draft #762, step 2: one index;
-`publish*` slower, accepted until step 5 replaces that path), awaiting CI. Next: stage 3.
+stacked on #759 (`ring-relevant`). Stage 2 built and CI green (`live-sources-index`, draft #762, step 2:
+one index). Stage 3 built (`live-sources-log`, draft #763, steps 5 and 6: the source log, choices as
+sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), awaiting CI. Next:
+stage 4.
 
 The long-term aim is a core that is generic over sources: HA state, a session's choices, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -28,7 +30,7 @@ State line above says so.
 | 0 | the plan | `live-sources` (#760) | done |
 | 1 | 1, one cursor | `live-sources-cursor` (#761) | built |
 | 2 | 2, one index | `live-sources-index` (#762) | built |
-| 3 | 5 and 6, the source log and choices | `live-sources-log` | the lead builds the path; a worker rewrites the mechanism suites |
+| 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7 | `live-sources-fields`, `-cel`, `-signals` | a worker per step; the lead gates each |
 | 5 | 8, fetch as a source | after a design round with the maintainer | — |
 | 6 | 9, pacing; then the docs section, and this plan deleted | `live-sources-pacing` | the lead |
