@@ -201,7 +201,7 @@ final case class BoundSlot(
 
   /** [[entityId]] as the read it is: the part it takes of its entity. */
   def ownFields: List[EntityRead] = expr.source match
-    case e: Value.Entity                            => Value.readsOf(e)
+    case e: Value.Entity                            => expr.sourceReads(e)
     case _: Value.Cel                               => Nil
     case _ if typed.exists(_.out == ValueType.Bool) =>
       subject.toList.map(_ -> Part.Whole)

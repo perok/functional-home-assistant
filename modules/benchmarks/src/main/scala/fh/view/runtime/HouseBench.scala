@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 )
 class HouseBench {
 
+  private var built: fh.view.model.Dashboard = null
   private var renderer: Renderer = null
   private var shared: Shared = null
   private var viewing: Viewing = null
@@ -48,6 +49,7 @@ class HouseBench {
       .collectFirst { case ("home", d) => d }
       .getOrElse(sys.error("the starter site has no `home`"))
       .fold(sys.error, identity)
+    built = home.dashboard
     renderer = Renderer(home)
     // Nothing renders here, or `pageWalkCold` would not be cold.
     // A fresh session, as a page load opens one: the sliders read `control`.
@@ -83,6 +85,22 @@ class HouseBench {
     bh.consume(frames.foldLeft(0)(_ + _.bytes.size))
     bh.consume(held.size)
   }
+
+  /** `Dashboard.validated` and the renderer's construction, the source index
+    * included: what a boot, a reload or a dump refresh pays per dashboard after
+    * Pkl. The dashboard was validated once in setup, so its slots' typing is
+    * cached, as a reload's is not; read it for the change between two trees.
+    */
+  @Benchmark
+  @BenchmarkMode(Array(Mode.SingleShotTime))
+  @OutputTimeUnit(TimeUnit.MILLISECONDS)
+  @Warmup(iterations = 0)
+  @Measurement(iterations = 5)
+  @Fork(
+    value = 5,
+    jvmArgsAppend = Array("-XX:+UseSerialGC", "-Xms64M", "-Xmx512M")
+  )
+  def build(bh: Blackhole): Unit = bh.consume(Renderer.create(built))
 
   @Benchmark
   @BenchmarkMode(Array(Mode.SingleShotTime))
