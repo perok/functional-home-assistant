@@ -30,6 +30,7 @@ import dev.cel.parser.CelStandardMacro.{
 import dev.cel.runtime.{CelRuntimeLibrary, CelVariableResolver}
 
 import java.util.Optional
+import scala.jdk.CollectionConverters.*
 
 /** CEL on the planner runtime, compiled once at validation. Bindings are
   * `value` (the value before the step, typed as it; a CEL source has none),
@@ -340,6 +341,95 @@ object Cel {
     )
 
   private val names = Lru[String, Set[String]](1024)
+
+  /** The fields of an entity `src` reads as `value`, when every use of `value`
+    * is `value.state`, `value.attr.k`, `has(value.attr.k)` or
+    * `value.attr[?'k']` (`entity_id` and `domain` are fixed for an entity id
+    * and name nothing); `None` when any other use could read more: `value`
+    * passed whole, `value.attr` alone, a computed key, `'k' in value.attr`.
+    * Also `None` when it names no field, so a reader still hears the entity
+    * appear and go. From the parse alone, as [[identifiers]].
+    */
+  def valueFields(src: String): Option[Set[Field]] =
+    narrowed.getOrElseUpdate(
+      src, {
+        val result = cel.parse(src.trim)
+        if (result.hasError) None
+        else {
+          val out = Set.newBuilder[Field]
+          if (narrows(result.getAst.getExpr, out)) {
+            val fields = out.result()
+            Option.when(fields.nonEmpty)(fields)
+          } else None
+        }
+      }
+    )
+
+  private val narrowed = Lru[String, Option[Set[Field]]](1024)
+
+  private def isValue(e: CelExpr): Boolean =
+    e.exprKind().getKind() == CelExpr.ExprKind.Kind.IDENT &&
+      e.ident().name() == "value"
+
+  private def isValueAttr(e: CelExpr): Boolean =
+    e.exprKind().getKind() == CelExpr.ExprKind.Kind.SELECT &&
+      e.select().field() == "attr" && isValue(e.select().operand())
+
+  /** Whether every use of `value` under `e` is a narrowable one, the fields of
+    * those added to `out`.
+    */
+  private def narrows(
+      e: CelExpr,
+      out: collection.mutable.Builder[Field, ?]
+  ): Boolean = {
+    import CelExpr.ExprKind.Kind
+    def all(es: java.lang.Iterable[CelExpr]): Boolean =
+      es.asScala.forall(narrows(_, out))
+    e.exprKind().getKind() match
+      case Kind.IDENT  => !isValue(e)
+      case Kind.SELECT =>
+        val s = e.select()
+        if (isValue(s.operand()))
+          s.field() match
+            case "state"                => out += Field.State; true
+            case "entity_id" | "domain" => true
+            case _                      => false
+        else if (isValueAttr(s.operand())) {
+          out += Field.Attr(s.field()); true
+        } else narrows(s.operand(), out)
+      case Kind.CALL =>
+        val c = e.call()
+        val args = c.args()
+        if (
+          c.function() == "_[?_]" && args.size == 2 && isValueAttr(args.get(0))
+          && args.get(1).exprKind().getKind() == Kind.CONSTANT
+          && args.get(1).constant().getKind() ==
+            dev.cel.common.ast.CelConstant.Kind.STRING_VALUE
+        ) { out += Field.Attr(args.get(1).constant().stringValue()); true }
+        else
+          (!c.target().isPresent || narrows(c.target().get(), out)) && all(args)
+      case Kind.LIST   => all(e.list().elements())
+      case Kind.STRUCT =>
+        e.struct().entries().asScala.forall(en => narrows(en.value(), out))
+      case Kind.MAP =>
+        e.map()
+          .entries()
+          .asScala
+          .forall(en => narrows(en.key(), out) && narrows(en.value(), out))
+      case Kind.COMPREHENSION =>
+        val c = e.comprehension()
+        // A loop variable named `value` shadows the entity inside its body.
+        val shadows =
+          Set(c.iterVar(), c.iterVar2(), c.accuVar()).contains("value")
+        !shadows && List(
+          c.iterRange(),
+          c.accuInit(),
+          c.loopCondition(),
+          c.loopStep(),
+          c.result()
+        ).forall(narrows(_, out))
+      case _ => true
+  }
 
   private final class Resolver(
       value: Object,

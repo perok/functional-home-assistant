@@ -663,7 +663,12 @@ A key is a **field** (`SourceKey.Field`: an entity's state or one attribute) whe
 knows the field a derivation reads (`Part.State`, `Part.Attr`; `ValueExpr.fields`, `liveFields`),
 and the **entity** (`SourceKey.Entity`) where it does not (a whole read, a CEL input that is a whole
 entity, `dependsOn`, a candidate's own reads, a set's presence): over-approximating is always
-correct, under-approximating never is. A lookup is one map get: `Field(id, f)` answers `f`'s readers
+correct, under-approximating never is. A whole entity handed to CEL as `value` is narrowed at
+build (`ValueExpr.sourceReads`, `Cel.valueFields`): when every use of `value` in the first CEL
+step is `value.state`, `value.attr.k`, `has(value.attr.k)` or `value.attr[?'k']`, the read keys
+exactly those fields (`entity_id` and `domain` name nothing); any other use (`value` passed
+whole, `value.attr` alone, a computed key, `'k' in value.attr`) leaves it whole. A CEL's named
+whole-entity inputs are not narrowed. A lookup is one map get: `Field(id, f)` answers `f`'s readers
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 
