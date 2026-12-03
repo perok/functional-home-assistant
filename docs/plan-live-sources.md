@@ -11,12 +11,12 @@ per change is small; the shape is what costs.
 **State:** stage 1 built and CI green (`live-sources-cursor`, draft #761, step 1: one cursor),
 stacked on #759 (`ring-relevant`). Stage 2 built and CI green (`live-sources-index`, draft #762, step 2:
 one index). Stage 3 built (`live-sources-log`, draft #763, steps 5 and 6: the source log, choices as
-sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI green. Stage 4 in
-progress: step 3 built (`live-sources-fields`, draft #764, field keys: an attribute nothing reads
-wakes no session); step 4 built (`live-sources-cel`, a CEL over `value` keys the fields it names:
-182 of the house's 204 whole-entity CEL reads); step 7 is a local checkpoint
-(`live-sources-signals`, not pushed). Next: step 10 on the same branch, the cursor redone as one
-numbering (agreed 2026-12-03, not started).
+sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI green. Stage 4 built
+and CI green: step 3 (`live-sources-fields`, draft #764, field keys: an attribute nothing reads
+wakes no session); step 4 (`live-sources-cel`, draft #765, a CEL over `value` keys the fields it
+names: 182 of the house's 204 whole-entity CEL reads); steps 7 and 10 (`live-sources-signals`, draft
+#766, held signals go, and one numbering with the cursor a number in it). Next: stage 5, step 11,
+starting with its design round.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -35,7 +35,7 @@ State line above says so.
 | 1 | 1, one cursor | `live-sources-cursor` (#761) | built |
 | 2 | 2, one index | `live-sources-index` (#762) | built |
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
-| 4 | 3, 4, 7, 10 | `live-sources-fields`, `-cel`, `-signals` (7 and 10) | a worker per step; the lead gates each |
+| 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
 | 5 | 11, slots and scopes in the index | `live-sources-slots`, after a design round with the maintainer | — |
 | 6 | 8, fetch as a source; then 12 | after a design round with the maintainer | — |
 | 7 | 9, pacing; then the whole-plan bench sweep, the docs section, and this plan deleted | `live-sources-pacing` | the lead |
@@ -403,9 +403,7 @@ stops a repeat.
 **Shape.** A signal on screen is sent when a key of the pull names a field it reads
 (`NodePlan.signalReads`), and is compared with nothing. `Held` keeps `shows` and the byte values
 (morphs are large; dropping those is a measurement of its own). The caches-off run uses
-`Renderer(caches = false)`, the one runtime parameter allowed to exist for a test. The local
-checkpoint stamps each node a signal frame carried (`Held.Stamp`); step 10 removes that before the
-branch is pushed.
+`Renderer(caches = false)`, the one runtime parameter allowed to exist for a test.
 
 **Gate.** The caches-off `OracleSuite`; `resumeSignalsFanout`; the bytes a house frame sends.
 
@@ -420,7 +418,7 @@ proof of principle 1.
 picks.
 
 **Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again: until a fetch answer is a source,
-step 7 lets its cached answer repeat, because the signal reads the entity its window names.
+step 7 lets its cached answer repeat, because a signal reading a fetch is sent whenever its node is.
 
 ### 9. Send pacing
 
@@ -430,6 +428,8 @@ waiting with it. Configurable per session later; where the value comes from is t
 
 ### 10. One numbering, and the cursor is a number in it (redoes 1 and 6)
 
+*Built as below.*
+
 **Why.** The cursor is a send number, which says nothing about what changed, so what a lost send
 carried is remembered by a stamp on every node. The stamps stood in for a log that kept only what
 watched screens showed. Since step 5 the log names every change and can answer a reconnect itself.
@@ -437,16 +437,16 @@ watched screens showed. Since step 5 the log names every change and can answer a
 **Shape.**
 - **One counter, the store's version.** An HA batch takes the next number as today; a variable
   change and a repaint take one too. It is taken in the store's own `Ref.modify`, which returns a
-  snapshot complete up to it, and **the send is rendered from that snapshot**. `commitVars` today
-  renders from a state read earlier and takes its number afterwards: an HA change landing between
-  the two would be counted as sent and never be. The counter starts from the clock, so a number
-  from before a restart is older than any of this process's (`StateStore.watch` reads version 0 as
-  "not seeded", which needs another sign). Taking a number publishes no frame, so it wakes no other session, and the decision cache finds its
-  tables by the entities (`Decided.at`), which a variable change leaves alone.
+  snapshot complete up to it, and **the send is rendered from that snapshot**: from a state read
+  earlier, an HA change landing between the two would be counted as sent and never be. The counter
+  starts from the clock, so a number from before a restart is older than any of this process's.
+  Taking a number publishes no frame, so it wakes no other session, and the decision cache finds its
+  tables by the entities (`Decided.at`), which a variable change leaves alone. A press of what is
+  already chosen is no change and takes none.
 - **The session's own log** is a `SourceLog` on `SessionState`.
 - **One path.** A variable change writes the own log and then is an ordinary pull over both logs,
-  so it lands behind the HA changes already waiting and sends them along. `Server.commitVars` and
-  `Server.resumed` become one; the commit signal still rides last.
+  so it lands behind the HA changes already waiting and sends them along (`Server.changed`, which an
+  opening runs too); the commit signal still rides last.
 - **The cursor.** A send ends with the number of the snapshot it read. `sent` is the last one on
   the wire, `position` the last processed.
 - **A reconnect** as in the table under Architecture. When `e` is older than `sent`, the session
