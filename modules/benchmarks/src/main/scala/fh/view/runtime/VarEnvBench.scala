@@ -77,7 +77,6 @@ class VarEnvBench {
           renderer
             .entitiesForNode(FetchBench.PlainId, st)
             .map(SourceKey.Entity(_)),
-          scala.collection.immutable.BitSet.empty,
           Map.empty,
           st,
           _ => IO.pure(FetchSnapshot.empty),

@@ -13,10 +13,10 @@ import scala.concurrent.duration.*
   * every resume computes "nothing owed". That shipped: a backgrounded tab never
   * caught up.
   *
-  * The send number rides last in its batch ([[Server.pull]]), so an echo of it
-  * means everything before it applied, and what a later send stamped is owed
-  * again. A pull owing nothing takes no number, so the echo trails the position
-  * by design (the third test).
+  * The number rides last in its send ([[Server.pull]]), so an echo of it means
+  * everything before it applied, and what changed after it is owed again. A
+  * pull owing nothing sends none, so the echo trails the position by design
+  * (the third test).
   */
 class AckedResumeSuite extends ServerHarness {
 
@@ -114,9 +114,9 @@ class AckedResumeSuite extends ServerHarness {
     }
   }
 
-  /** The server sent "hot" in a batch this client never acknowledges, so the
-    * entry that batch stamped is forgotten and sent again: never a resume over
-    * `holds` as they stand, never a repaint.
+  /** The server sent "hot" in a batch this client never acknowledges, so what
+    * changed after its echo is sent again: never a resume over `holds` as they
+    * stand, never a repaint.
     */
   test("an echo behind what we sent resends what came after it") {
     withTab { (tab, ts) =>

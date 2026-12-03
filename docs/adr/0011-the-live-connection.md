@@ -34,8 +34,8 @@ connections' health being observable without either end guessing.
 **What has since changed.** The rendering pass is no longer shared: each session pulls
 what it is owed and renders it (ADR 0012), so the server keeps a per-client record —
 `SessionState`: `holds`, what this client's DOM contains, and `position`, how far the
-session has read the log. A resume is computed from that record and the one number
-the client echoes, its last applied send. Losing the session costs a repaint, never
+session has read the logs. A resume is computed from that record and the one number
+the client echoes, the last it applied. Losing the session costs a repaint, never
 correctness: a reconnect naming a `conn` this process does not have repaints.
 
 Be honest about the size of the win: on a fast LAN it is invisible. It is a
@@ -67,7 +67,7 @@ a design choice.** Deltas first; wholesale re-send only where the delta genuinel
 cannot be computed, and then at the smallest granularity that works — fill one
 group, not the body.
 
-### The cursor: the send number, and two hashes
+### The cursor: a number, and two hashes
 
 The client carries three values, beside the `conn` that names its session:
 
@@ -75,20 +75,25 @@ The client carries three values, beside the `conn` that names its session:
 |---|---|---|
 | `headHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
 | `styleHash` | and the patchable rest of it (theme CSS, `<title>`)? | two **head patches** |
-| `send` | which batch did this DOM apply last? | what came after it is **sent again**; a number the session did not send **repaints** |
+| `send` | up to which change is this DOM current? | what changed after it is **sent again**; a number from before the painting, or never sent, **repaints** |
 
 Everything else is the server's: the session knows which renderer painted its `holds`
-and how far it has read the log (`position`), and a `conn` it does not know (a restart,
+and how far it has read the logs (`position`), and a `conn` it does not know (a restart,
 a reap) repaints, since nothing is left to resume against.
 
-**The send number is the one cursor.** Every batch
-that changes what `holds` claims — the document, an opening, a pull that sent patches, a
-repaint, a choice that sent patches — takes the next number from one counter for the
-process (`Send`) and ends with a frame carrying it, on the session's stream, in step
-order. The client's cursor moves only on that frame, so a client echoing `n` applied
-every batch up to `n` and none after. The store version cannot be the cursor: a choice
-moves none, and pulls are sent out of version order. A choice's POST stays `204` or its
-refusal; its ack is its batch on the stream. Putting the number in the POST's response
+**One numbering orders every change**, and the cursor is a number in it. An HA frame that
+changed anything, a viewer's variable and a repaint each take the next number from one
+counter, the store's version. A session's own is taken by `StateStore.next`, in the store's
+own `Ref.modify`, which returns the snapshot complete up to it, and the send is rendered
+from that snapshot: rendered from one read earlier, an HA change landing in between would be
+counted as sent and never be. Taking it publishes no frame, so no other session wakes. The
+numbers start from the clock, so one from before a restart is older than any of this
+process's.
+
+Every send ends with the number of the snapshot it was rendered from, in a frame on the
+session's stream, in step order. The client's cursor moves only on that frame, so a client
+echoing `n` holds everything that changed up to `n`. A variable's POST stays `204` or its
+refusal; its ack is its send on the stream. Putting the number in the POST's response
 would hand the client a number whose frames travel on another channel.
 
 They live nested under `_cursor`, and the prefix is load-bearing rather than cosmetic:
@@ -118,11 +123,10 @@ server-rendered fresh, under a new `conn`), and two tabs carry independent curso
 `headHash` decides *does the browser need a reload*; whether a session's `holds` can be
 read at all is the painter's question: a session painted under another renderer repaints.
 
-**The store version is a clock and nothing more:** a monotonic counter `StateStore`
-owns, bumped once per applied batch that changed anything. It orders the source log and is
-what `position` counts; no client sees it. Batch granularity is structural, not hopeful — a
-coalesced HA frame arrives as one fs2 chunk and is applied in one `ref.modify`, so one
-version covers one HA event-loop tick.
+**The store version is a clock and nothing more:** it orders the source logs and is what
+`position` counts. Batch granularity is structural, not hopeful — a coalesced HA frame
+arrives as one fs2 chunk and is applied in one `ref.modify`, so one number covers one HA
+event-loop tick.
 
 *Not* HA's `last_updated`, which was the first design and is wrong three ways:
 removals have no timestamp (an `r` frame is a bare list of ids, so stamping with the
@@ -145,12 +149,13 @@ case class SourceLog(
 def since(v: Long): Iterator[SourceKey]            // the keys changed at >= v
 ```
 
-A key is a **source**: an HA entity today (a field and a fetch join it in the live-sources
-plan's later steps). A session's choice is a source too, but its own: it never enters this log
-(ADR 0033). The log holds nothing about a dashboard, a node, a session or a screen, and no
+A key is a **source**: a field of an HA entity, or the entity (a fetch joins it in the
+live-sources plan's later steps). A session's variable is a source too, but its own: it is logged
+in the session's own log (`SessionState.log`), which goes with the session, at a number of the same
+counter (ADR 0033). A log holds nothing about a dashboard, a node or a screen, and no
 value: "what changed", never "what it was" or "who was shown it".
 
-A pull reads the keys after its `position` and asks the renderer's source index what they
+A pull reads the keys after its `position`, from both logs, and asks the renderer's source index what they
 reach on ITS screen (`Renderer.owedBy`): the static nodes reading one in a container shown,
 the present members' nodes binding one, the sets whose decision one dirties, the hosts of the
 picks one decides. It renders every such node from the CURRENT snapshot and morphs it where
@@ -203,10 +208,8 @@ content did not change must NOT be logged (the store compares content, `sameCont
 `since` would over-report and every pull would recompute nodes that never changed.
 
 **Everything after `position`, whoever reconnects.** A position is the version of the last
-snapshot this session read, whose log is complete up to it, so V is complete; the client never
-names a version. What a client holds of part of a batch is the send numbers' business: a
-batch it did not finish applying is forgotten whole (below), so a document and a reconnect
-resume alike.
+snapshot this session read, whose log is complete up to it, so V is complete. A send the client
+did not finish applying is lost whole (below), so a document and a reconnect resume alike.
 
 **The log starts with the process and is complete from there.** Absence means "unchanged
 since the process started", which every page served by this process already shows. Nothing
@@ -222,8 +225,7 @@ either.
 
 **A key that left and came back between two pulls** is held and decided both, so its host
 plans nothing for it; what changed inside it meanwhile is owed through its own source keys,
-which name its nodes as they name any other. Only a key a reconnect FORGOT is sent whole
-again, when it has no rendering of its own.
+which name its nodes as they name any other.
 
 **Nothing needs pruning.** The log is keyed by source and a key moving leaves its old
 version's bucket, so it is bounded by the house, not by elapsed time.
@@ -244,7 +246,7 @@ One wall clock decides what a returning client is answered with.
 
 | Away for | What is still true | The answer it gets |
 |---|---|---|
-| **< `LingerWindow` (2 min)** | its session survives (`holds` with their stamps, `sent`, `position`) | targeted resume — what the source log names after its position, and what was sent after the send it echoes |
+| **< `LingerWindow` (2 min)** | its session survives (`holds`, `sent`, `position`, its own log) | targeted resume — what both logs name after its position, or after its echo when a send was lost |
 | **beyond that** | session reaped; a fresh one is minted with empty `holds`, painted by nothing | body repaint |
 
 Both are correct; the second is merely expensive. A session is what a resume is computed
@@ -290,7 +292,7 @@ is placed whole. A fill of nothing is a `remove` of the host's children, since a
 Two removals that look like exceptions and are not: an entity vanishing from HA
 triggers a registry re-evaluation and therefore a renderer swap, which repaints every
 session; and a popup close is a variable write, its `remove` sent to that session
-alone and never in the source log.
+alone.
 
 ### The head splits in two
 
@@ -326,11 +328,11 @@ version its log does not yet reach, and a position claimed past it skips that ch
 
 `Opening.of`, a pure function `Server.openingPatches` runs, picks in this order:
 **unpatchable head differs**, or the slug failed ⇒ full page reload and nothing else (the
-page is about to re-render itself); **the echoed send is one this session's holds build
-on** ⇒ resume; **anything else** ⇒ body repaint, naming its `RepaintReason`. The repaint
+page is about to re-render itself); **the echoed number is between the painting's and the
+last sent** ⇒ resume; **anything else** ⇒ body repaint, naming its `RepaintReason`. The repaint
 is the default and every doubt falls back to it — no cursor (an unparseable one reads as
 none), a session that painted nothing (an unknown `conn`), `holds` painted under another
-renderer, or a send before the painting or past any the session sent. A
+renderer, or a number before the painting or past any the session sent. A
 repaint is always correct and merely expensive; a wrong resume is silently stale forever.
 
 **...and a session may only be resumed against a record the client has ACKNOWLEDGED.**
@@ -341,43 +343,36 @@ session claiming bytes that DOM never received — and because a resume answers 
 reloads, and nothing reports it. This shipped, and the report was "a backgrounded tab
 never catches up".
 
-The send number is the ack, and it needs no new channel: it is server-set, but it rides
-**last** in its batch, so a client echoing it demonstrably applied everything in front of
-it. A number, not the version: a choice moves no version, so a version alone could not
-tell a choice applied from one lost.
+The number is the ack, and it needs no new channel: it is server-set, but it rides
+**last** in its send, so a client echoing it demonstrably applied everything in front of
+it.
 
-**What was sent after the echo is forgotten, and owed again.** Every entry of `holds`
-carries the newest send that touched any of its facts (`Held.sent`: bytes, a
-host's list; `Held.merge` takes the max). A reconnect echoing `n` forgets every entry
-stamped after `n` (`Held.upTo`) and owes those places again beside what the source log names
-after `position`: a forgotten node is morphed, a forgotten host filled, under the session's
-CURRENT values, so a choice lost in flight is planned as a filled panel and the opening's
-signals restate its commit. One stamp per entry, not per fact: forgetting only costs a
-resend, so a whole entry going when one of its facts was newer is safe. It is enough
-because facts that build on each other are written by one send (a fill's claims and its
-host's list, a place's subtree and the list), and a removal (a leave, a fill dropping a
-subtree) always changes its host's list, so the host's stamp covers what was removed.
-Nothing is snapshotted and `position` is not rolled back, so any `n` the session sent
-resumes; one before its painting's send describes a DOM the painting replaced, and one
-past `sent` was never sent: both repaint.
+**What changed after the echo is sent again, whole.** Whatever a lost send carried, some key
+after the echo caused, and the logs keep the newest number of every key, so they name it. The
+keys both logs name after the echo are read as a pull's are, under the session's CURRENT
+values, with nothing of `holds` trusted for what they reach (`Patches.resume`'s `lost`): a node
+is morphed, a host filled, since its list says what was sent and not what arrived. A variable's
+change lost in flight is so a filled panel, and the opening's signals restate its commit.
+Nothing is snapshotted or stamped per send, so any number since the painting resumes; one
+before it describes a DOM the painting replaced, and one past `sent` was never sent: both
+repaint. That is why **every repaint takes a number of its own**: an edit in a quiet house
+changes no HA state, and at an unchanged number a lost repaint would look applied.
 
 **A session with no stream sends nothing.** A step that runs while no stream is attached
-(a Back while down) updates `holds` and stamps them, but its frames go nowhere: its number
-never reaches the page, so the next opening forgets what it changed. There is no backlog to
+(a Back while down) updates `holds` and `sent`, but its frames go nowhere: its number
+never reaches the page, so the next opening sends what changed after the echo. There is no backlog to
 deliver ahead of the opening, and no order between the two to reason about. OracleSuite's
 taps found the case that order broke (Press, Drop, Back) when there was one.
 
-The numbers come from **one counter for the process** (`Send`), so a number names one send
-wherever it is quoted. A batch that changes nothing held — a pull owing nothing — takes no
-number and sends nothing.
+A pull owing nothing sends nothing, its number included.
 
 Two properties make this cheap rather than ruinous, and both are load-bearing:
 
 - **It cannot fire on an ordinary tab switch.** A visibility refetch closes the stream;
-  while it is closed nothing is sent, so no number moves and the returning client's echo
-  forgets nothing. It resumes with what the source log names, as before.
-- **The yardstick is the send number, never `position`.** A pull that owes this client
-  nothing advances the position silently and takes no number, so the echo legitimately
+  while it is closed nothing is sent, so `sent` stands still and the returning client's echo
+  is it. It resumes with what the logs name after its position.
+- **The yardstick is `sent`, never `position`.** A pull that owes this client
+  nothing advances the position silently and sends no number, so the echo legitimately
   trails the position on any dashboard where an unrendered entity ticks — which is every
   real one. Gating on `position` would repaint almost every reconnect.
 
@@ -398,15 +393,14 @@ The reload is a **signal** (`_reload`, turned into `window.location.reload()` by
 cursor and keeps client behaviour in the page shell where the rest of it lives.
 
 **The resume rule: one rule, one candidate set, one snapshot.** The candidates are what
-the keys after the session's position reach on its screen, and on a reconnect the places the
-echoed send forgot as well. Nothing sweeps the screen: the log names every change since the
+the keys after the session's position reach on its screen, or after the echo when a send was
+lost. Nothing sweeps the screen: the log names every change since the
 position, and a tab press or a popup renders what arrives itself. A set whose guard or order
 reads a viewer's variable is decided at the pulling session's values; `OracleSuite` covers a
 guard and an order with `viewer-decisions`, in its property and in directed tests. Each
 candidate is rendered once from the current snapshot and sent unless
 this SESSION's `holds` already names those exact bytes, with a missing entry counting as
-"send" — and on a reconnect with `holds` cut back to what the client's echoed send
-proves it applied (above). Nothing is special-cased by kind. This is the same call a live
+"send" — and after a lost send with none of `holds` trusted for them (above). Nothing is special-cased by kind. This is the same call a live
 tick makes, and a choice too (its key is the session's own), so there is one path to be right
 about rather than several that must agree.
 
@@ -449,7 +443,7 @@ pick shows nothing and the repaint's morph empties the host like any node it hol
 `data-init` fires from `<body>` before Datastar has merged the descendants'
 `data-signals`, so that one request carries only what the shell seeds (`conn`, the
 committed values) and no cursor. A read of those alone would repaint the body the
-document holds, so `Server.Restore` puts the cursor (the document's send, its first) on
+document holds, so `Server.Restore` puts the cursor (the number the document was rendered at) on
 the `data-init` URL as ordinary query params; every later request carries live signals,
 which win wherever both name the same fact. The view state needs neither: a tab's and the popup's are
 node variables the page GET recorded on the session (ADR 0033). See ADR 0005 for where
@@ -457,15 +451,14 @@ per-connection state lives.
 
 ### Nothing may be dropped from a stream that carries a cursor
 
-The send number rides the same SSE stream as the patches, and that makes the queueing
+The number rides the same SSE stream as the patches, and that makes the queueing
 policy a correctness question rather than a capacity one. Drop a patch while keeping a
-later number and the client claims a batch it never applied — and the stamps say it
-holds what that patch carried, so nothing re-sends it. Stale forever, with nothing
+later number and the client claims a send it never applied, so nothing re-sends it. Stale forever, with nothing
 observable at the time of the mistake.
 
 **The asymmetry is the whole rule, and it is easy to read backwards.** Dropping a PATCH
 while keeping a later number is fatal. Dropping a NUMBER while keeping the patches is
-safe: the client echoes an older send, and what came after it is sent again — bytes, never
+safe: the client echoes an older number, and what changed after it is sent again — bytes, never
 staleness. That is also why a stream that breaks mid-batch is safe: the number rides last.
 
 Each dashboard step's subscription, `StateStore.frames`, is subscribed **unbounded** for
@@ -615,8 +608,8 @@ is why they are hardening rather than gates:
 2. **A parent and a child changing at different versions resume in the right order.**
    The silent failure is a stale container reverting a fresh child; only ordering
    prevents it. Unit-covered by the resume suites.
-3. **A reconnect the server cannot resume repaints** — a forgotten session, or a send it
-   never made. Unit-covered via `Opening.of`; what a browser adds is that the repaint restores a correct
+3. **A reconnect the server cannot resume repaints** — a forgotten session, or a number it
+   never sent. Unit-covered via `Opening.of`; what a browser adds is that the repaint restores a correct
    DOM from an arbitrarily stale one.
 
 ## Deferred
@@ -630,8 +623,7 @@ deliberately NOT keyed on the store version — a global counter, so one humidit
 would invalidate every node on every dashboard — which is the one warning from the
 original note that survived into the implementation. See ADR 0012.
 
-**A pull owing nothing sends nothing**, cursor included: the cursor is a send number,
-and such a pull takes none. A quiet night is comments.
+**A pull owing nothing sends nothing**, cursor included. A quiet night is comments.
 
 That cost a test seam, worth recording because the same trap is waiting for the next
 person: the live test harness used the cursor as its "the batch reached me" marker,
@@ -680,9 +672,12 @@ chose, which closes the race between a tab click and a patch already in flight.
   guarded transitions (ADR 0012).
 - **Keeping `holds` as each recent batch left it** (`Kept`, up to 256 per session, ~390 B
   an entry), beside a backlog for a session with no stream and a keepalive that moved the
-  version. Replaced by one stamp per entry: forgetting what came after the echoed send
-  answers the same question with nothing kept per batch, and has no cap past which a
-  reconnect repaints.
+  version. The logs answer the same question with nothing kept per send, and have no cap past
+  which a reconnect repaints.
+- **A send number of its own as the cursor, and a stamp per `holds` entry** naming the send that
+  last touched it. The number said nothing about what changed, so what a lost send carried had to
+  be remembered on every node. The stamps stood in for a log that kept only what watched screens
+  showed; the source log names every change and answers it alone.
 - **A per-dashboard changelog of places, recorded against the screens being watched.** It
   logged what each frame touched for the union of the watched viewers' screens, so every
   gap in it needed a rule of its own (a stretch nobody watched, a log not yet seeded, a
@@ -712,7 +707,7 @@ chose, which closes the race between a tab click and a patch already in flight.
   the bundle rather than the docs. Re-verify on upgrade.
 - A resume is bounded by its session: a reaped one repaints. The source log reaches every
   position this process handed out.
-- The server holds per-client state — `holds` and their stamps, `position`, `sent`, the
+- The server holds per-client state — `holds`, `position`, `sent`, its own log, the
   viewer's values — for as long as a session lives, which is its stream plus a linger.
   Losing it costs a repaint, never correctness (see the rejection above), and none of it
   survives a restart.

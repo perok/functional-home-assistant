@@ -1,23 +1,18 @@
 package fh.view.runtime
 
-import fh.view.model.Ix
-
-import scala.collection.immutable.BitSet
-
 /** What a (re)connecting client is sent first (ADR 0011): a '''reload''' when
   * the head's unpatchable part moved ([[Renderer.headHash]]) or the slug
-  * failed, a '''resume''' when the cursor names a send this session's holds
-  * build on, else a '''repaint''' — always correct, where a wrong resume is
-  * silently stale forever.
+  * failed, a '''resume''' when the cursor names a number this session's page
+  * can have reached, else a '''repaint''' — always correct, where a wrong
+  * resume is silently stale forever.
   */
 private[runtime] enum Opening {
   case Reload
 
-  /** Over what a page that applied the echoed send still holds ([[Held.upTo]]):
-    * the `forgotten` places are owed again, beside what the source log names
-    * after the session's position.
+  /** `lost`: the number the page did reach, when the session sent past it.
+    * `None` is a page that applied everything sent, so an ordinary pull.
     */
-  case Resume(holds: Map[Ix, Held], forgotten: BitSet)
+  case Resume(lost: Option[Long])
   case Repaint(reason: RepaintReason)
 }
 
@@ -37,8 +32,8 @@ private[runtime] enum RepaintReason {
     */
   case HeldElsewhere
 
-  /** An echo of no send this painting's holds build on: one before the
-    * painting, which describes a DOM it replaced, or one never sent.
+  /** An echo from before the painting, which describes a DOM it replaced, or of
+    * a number never sent.
     */
   case UnknownSend
 }
@@ -59,15 +54,7 @@ private[runtime] object Opening {
             case Painter.By(p, painted) if p eq r =>
               if (c.send < painted || c.send > s.sent)
                 Repaint(RepaintReason.UnknownSend)
-              else {
-                val kept = Held.upTo(s.holds, c.send)
-                Resume(
-                  kept,
-                  s.holds.keysIterator
-                    .collect { case ix if !kept.contains(ix) => ix.toInt }
-                    .to(BitSet)
-                )
-              }
+              else Resume(Option.when(c.send < s.sent)(c.send))
             case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
             case _                => Repaint(RepaintReason.Unpainted)
     }

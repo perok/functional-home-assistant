@@ -591,7 +591,6 @@ class RenderBench {
         popups,
         popupCache,
         List(SourceKey.Var(PopupsKey)),
-        scala.collection.immutable.BitSet.empty,
         holds,
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
@@ -599,7 +598,7 @@ class RenderBench {
         env
       )
       .unsafeRunSync()
-      .foldLeft(holds)(Patches.applied(popups.index, 1L))
+      .foldLeft(holds)(Patches.applied(popups.index))
   }
 
   /** One viewer opening a more-info over a page that holds [[Leaves]] of them:
@@ -657,7 +656,7 @@ class RenderBench {
   }
 
   /** One state change of a light in panel `a` ([[ViewerPanelLeaves]] of them,
-    * in turn), through the dashboard step, then each session's `Server.resumed`
+    * in turn), through the dashboard step, then each session's `Server.changed`
     * against its own holds and screen. Holds stay as the page left them, so
     * every op prices the same work (see [[pull]]).
     */
@@ -710,7 +709,6 @@ class RenderBench {
           viewers,
           viewerCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           s.holds,
           next,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1405,7 +1403,7 @@ class RenderBench {
     encodeFlip(bh, pullFlip(1))
   }
 
-  /** As `Server.resumed` sends a non-empty pull: the cursor last. */
+  /** As `Server.pull` sends a non-empty pull: the cursor last. */
   private def encodeFlip(bh: Blackhole, pulls: List[List[Addressed]]): Unit =
     pulls.foreach(patches =>
       Patches
@@ -1457,7 +1455,6 @@ class RenderBench {
           flipped,
           flipCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           Map.empty,
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1565,7 +1562,6 @@ class RenderBench {
           setOrdered,
           liveCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           holds,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1574,7 +1570,7 @@ class RenderBench {
         )
         .unsafeRunSync()
       bh.consume(patches)
-      patches.foldLeft(holds)(Patches.applied(setOrdered.index, 1L))
+      patches.foldLeft(holds)(Patches.applied(setOrdered.index))
     }
   }
 
@@ -1645,7 +1641,6 @@ class RenderBench {
             StateStore.moved(signalled.watched, previous, current, None)
           case _: StateChange.Removed => Nil
         },
-        scala.collection.immutable.BitSet.empty,
         houseHolds,
         Shared.of(frame.states),
         _ => IO.pure(FetchSnapshot.empty),
@@ -1653,8 +1648,7 @@ class RenderBench {
         Map.empty
       )
       .unsafeRunSync()
-    houseHolds =
-      patches.foldLeft(houseHolds)(Patches.applied(signalled.index, 1L))
+    houseHolds = patches.foldLeft(houseHolds)(Patches.applied(signalled.index))
     val sent = patches.collect { case Addressed(Patch.Signals(v), _, _) => v }
     val values = sent.flatten
     val repeats = values.count((k, j) =>
@@ -2039,7 +2033,6 @@ class RenderBench {
           renderer,
           liveCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           held,
           shared,
           _ => IO.pure(FetchSnapshot.empty),

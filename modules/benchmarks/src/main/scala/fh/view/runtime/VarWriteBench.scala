@@ -114,7 +114,6 @@ class VarWriteBench {
         renderer,
         cache,
         List(SourceKey.Var(key)),
-        scala.collection.immutable.BitSet.empty,
         Map.empty,
         st,
         _ => IO.pure(FetchSnapshot.empty),
@@ -130,7 +129,7 @@ class VarWriteBench {
   ): List[SseFrame] =
     Server.commitFrames(
       patches,
-      Option.when(patches.nonEmpty)(rot.toLong),
+      rot.toLong,
       renderer.vars.committed(Map(key -> value))
     )
 

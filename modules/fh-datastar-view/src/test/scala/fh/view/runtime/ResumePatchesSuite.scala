@@ -24,8 +24,6 @@ import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import io.circe.Json
 
-import scala.collection.immutable.BitSet
-
 /** [[Patches.resume]]: where a resuming client's members get their position
   * back. The ordering argument (ADR 0011) is the whole of the correctness, so
   * these test which anchor each insert names, against the list a viewer holds
@@ -81,15 +79,15 @@ class ResumePatchesSuite extends munit.FunSuite {
 
   private val all = List("light.a", "light.b", "light.c", "light.d")
 
-  /** What a client holding `holds` is owed for the entities `changed`, and for
-    * the `forgotten` places its echoed send dropped.
+  /** What a client holding `holds` is owed for the entities `changed`, some of
+    * which it was sent and `lost`.
     */
   private def resume(
       changed: List[String],
       holds: Map[Ix, Held],
       now: Map[String, EntityState] = states,
       by: Renderer = renderer,
-      forgotten: BitSet = BitSet.empty
+      lost: Boolean = false
   ): List[String] =
     // A fresh cache per call, so no test depends on what another rendered.
     RenderCache.create
@@ -99,12 +97,12 @@ class ResumePatchesSuite extends munit.FunSuite {
             by,
             _,
             changed.map(SourceKey.Entity(_)),
-            forgotten,
             holds,
             Shared.of(now),
             noDecisionFetches,
             _ => IO.pure(FetchSnapshot.empty),
-            Map.empty
+            Map.empty,
+            lost
           )
       )
       .unsafeRunSync()
@@ -121,9 +119,8 @@ class ResumePatchesSuite extends munit.FunSuite {
   test("a reorder leaves and places the member outside the longest run") {
     // The leave first, so the place is idempotent in any client DOM.
     val out = resume(
-      Nil,
-      showing("light.b", "light.a", "light.c", "light.d"),
-      forgotten = BitSet(host.toInt)
+      List("light.b"),
+      showing("light.b", "light.a", "light.c", "light.d")
     )
     assertEquals(out.size, 2, clue = out)
     assert(out(0).contains("mode remove"), clue = out(0))
@@ -178,22 +175,22 @@ class ResumePatchesSuite extends munit.FunSuite {
     assert(out(0).contains("mode before"), clue = out)
   }
 
-  test("a forgotten place the renderer does not show emits nothing") {
-    // A place nothing shows can never be sent, so it is dropped, not a crash.
-    // A place naming no node at all is not representable as an `Ix`.
+  test("after a lost send a host is filled with what it shows now") {
+    // The list says what was sent, not what arrived: it already lacks light.b,
+    // which the page may still show.
     val gone =
       states.updated("light.b", EntityState("light.b", "off", Map.empty))
-    val out = resume(
-      Nil,
-      showing(all*),
-      gone,
-      forgotten = BitSet(key("light.b").toInt)
-    )
-    assertEquals(out, Nil)
+    val held = showing("light.a", "light.c", "light.d")
+    assertEquals(resume(List("light.b"), held, gone), Nil)
+    val out = resume(List("light.b"), held, gone, lost = true)
+    assertEquals(out.size, 1, clue = out)
+    assert(out(0).contains("mode inner"), clue = out)
+    assert(!out(0).contains(s"""id="${cid("light.b")}""""), clue = out)
+    assert(out(0).contains(s"""id="${cid("light.a")}""""), clue = out)
   }
 
   /** One member of two clauses, which mint the same ids: `light.a` on is the
-    * first, off the second.
+    * first, reading sensor.x, off the second, reading sensor.y.
     */
   private object TwoClauses {
     val r: Renderer = Renderer.create(
@@ -206,38 +203,42 @@ class ResumePatchesSuite extends munit.FunSuite {
               List(
                 Sets.Clause(
                   Some(Conds.cmp("state", Op.Eq, Json.fromString("on"))),
-                  dot
+                  dot("sensor.x")
                 ),
-                Sets.Clause(None, dot)
+                Sets.Clause(None, dot("sensor.y"))
               )
             )
           )
         )
       )
     )
-    private def dot = LayoutNode.Component(
+    private def dot(reads: String) = LayoutNode.Component(
       "dot",
       Slots.values(
         Map(
           "entity_id" -> TemplateSlot(ValueExpr.literal("light.a")),
-          "state" -> TemplateSlot(ValueExpr(Value.Entity(None)))
+          "state" -> TemplateSlot(ValueExpr(Value.Entity(Some(reads))))
         )
       )
     )
     val member: NodeId = r.members.memberIdOf(setId("c"), "light.a")
     val offStates: Map[String, EntityState] =
-      Map("light.a" -> EntityState("light.a", "off", Map.empty))
+      List("light.a", "sensor.x", "sensor.y")
+        .map(id => id -> EntityState(id, "off", Map.empty))
+        .toMap
     val shown: Ix = r.nodeAt(member, Shared.of(offStates)).map(_.ix).get
-    val other: Ix = r.index.ixsOf(member).filterNot(_ == shown).head
+    val holds: Map[Ix, Held] = Map(
+      r.hostIx(setId("c"), Shared.of(offStates)) ->
+        Held(shows = Some(IArray(shown)))
+    )
   }
 
   test("a change in one clause sends nothing to a viewer shown the other") {
     import TwoClauses.*
-    def sent(at: Ix) =
-      resume(Nil, Map.empty, offStates, r, forgotten = BitSet(at.toInt))
-    assertEquals(sent(other), Nil)
+    def sent(id: String) = resume(List(id), holds, offStates, r)
+    assertEquals(sent("sensor.x"), Nil)
     // The control: the same change in the clause shown is sent.
-    assertEquals(sent(shown).size, 1, clue = sent(shown))
+    assertEquals(sent("sensor.y").size, 1, clue = sent("sensor.y"))
   }
 
   test("a departed member is a removal, not a group repaint") {

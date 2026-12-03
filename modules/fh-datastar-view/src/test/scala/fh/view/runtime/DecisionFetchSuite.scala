@@ -15,7 +15,7 @@ import fh.view.history.Windows
 import fh.view.model.*
 import fh.view.testkit.Conds
 
-import scala.collection.immutable.{BitSet, ListMap}
+import scala.collection.immutable.ListMap
 import scala.collection.mutable.ListBuffer
 
 /** A decision made outside a render reads a fetch: a set's clause and order, a
@@ -378,7 +378,6 @@ class DecisionFetchSuite extends munit.FunSuite {
           r,
           _,
           List(SourceKey.Entity(moved)),
-          BitSet.empty,
           Map.empty,
           after,
           answer,

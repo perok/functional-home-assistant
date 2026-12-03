@@ -1143,10 +1143,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       case Some(setId) => List(setId)
       case None        => picks.picksAt(id).filter(picks.groupShown(_, shared))
 
-  /** A key's root is patched by its own bytes, or only ever sent whole. */
-  private[runtime] def hasOwnRendering(key: Ix): Boolean =
-    !dashboard.cards.get(index.node(key).card).exists(_.isStructure)
-
   /** Case `i` of the pick `gid`, under its node id, as the host's walk would
     * place it.
     */
@@ -1868,10 +1864,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       signalReads = named.flatMap { case (slot, _, signal) =>
         slots.get(slot).collect { case l: Planned.Live =>
           val src = l.source.bound
-          // A fetch or a variable moves it without a key, so it is not matched.
-          val unkeyed = src.shape match
-            case SlotShape.Fetch(_) => true
-            case _                  => src.variables.nonEmpty
+          // A fetch's answer moves it without a key, so it is not matched.
+          val unkeyed =
+            (src :: src.valueWhile.toList).exists(_.fetches.nonEmpty)
           signal ->
             (if unkeyed then Array.empty[EntityRead]
              else (src.ownFields ++ src.valueFields).distinct.toArray)
