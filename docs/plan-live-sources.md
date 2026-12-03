@@ -12,8 +12,9 @@ per change is small; the shape is what costs.
 stacked on #759 (`ring-relevant`). Stage 2 built and CI green (`live-sources-index`, draft #762, step 2:
 one index). Stage 3 built (`live-sources-log`, draft #763, steps 5 and 6: the source log, choices as
 sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI green. Stage 4 in
-progress: step 3 built (`live-sources-fields`, field keys: an attribute nothing reads wakes no
-session); next step 4 (`live-sources-cel`), then step 7 (`live-sources-signals`).
+progress: step 3 built (`live-sources-fields`, draft #764, field keys: an attribute nothing reads
+wakes no session); step 4 built (`live-sources-cel`, a CEL over `value` keys the fields it names:
+182 of the house's 204 whole-entity CEL reads); next step 7 (`live-sources-signals`).
 
 The long-term aim is a core that is generic over sources: HA state, a session's choices, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main

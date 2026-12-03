@@ -44,7 +44,10 @@ class FieldKeysSuite extends munit.FunSuite {
   private val byAttr =
     leaf(ValueExpr(Value.Entity(light, Part.Attr("brightness"))))
   private val byWhole = leaf(
-    ValueExpr(Value.Entity(light, Part.Whole), List(Step.Cel("value.state")))
+    ValueExpr(
+      Value.Entity(light, Part.Whole),
+      List(Step.Cel("str(value.attr)"))
+    )
   )
 
   private def rendererOf(leaves: LayoutNode*): Renderer =
