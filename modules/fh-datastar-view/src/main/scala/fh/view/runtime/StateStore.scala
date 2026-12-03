@@ -181,11 +181,52 @@ enum StateChange {
   case Removed(entityId: String, previous: EntityState)
 }
 
-/** One version and the changes that made it. */
+/** One version and the changes that made it. `keys` are what the store logged
+  * for it, so the dashboard step reads the keys the log got.
+  */
 private[runtime] final case class Frame(
     changes: List[StateChange],
-    state: StoreState
+    state: StoreState,
+    keys: List[SourceKey]
 )
+
+/** What the live renderers read, per entity: every field, or some. The store
+  * compares only these, so a field nothing reads logs no key.
+  */
+private[runtime] final case class Watched(byEntity: Map[String, Watched.Of]) {
+
+  def ++(o: Watched): Watched =
+    Watched(o.byEntity.foldLeft(byEntity) { case (m, (id, of)) =>
+      m.updated(id, m.get(id).fold(of)(_ ++ of))
+    })
+
+  /** The entities this reads that `earlier` did not, or not in every field. */
+  def beyond(earlier: Watched): List[SourceKey] =
+    byEntity.iterator.collect {
+      case (id, of) if !earlier.byEntity.get(id).exists(_.covers(of)) =>
+        SourceKey.Entity(id)
+    }.toList
+}
+
+private[runtime] object Watched {
+  val none: Watched = Watched(Map.empty)
+
+  def union(all: Iterable[Watched]): Watched = all.foldLeft(none)(_ ++ _)
+
+  enum Of derives CanEqual {
+    case All
+    case Fields(of: Set[Field])
+
+    def ++(o: Of): Of = (this, o) match
+      case (Fields(a), Fields(b)) => Fields(a ++ b)
+      case _                      => All
+
+    def covers(o: Of): Boolean = (this, o) match
+      case (All, _)               => true
+      case (Fields(a), Fields(b)) => b.subsetOf(a)
+      case (Fields(_), All)       => false
+  }
+}
 
 /** How incoming state combines with what is stored: HA's compressed feed sends
   * whole states (`a`), deltas (`c`) and removals (`r`).
@@ -196,14 +237,17 @@ private[runtime] enum Ingest(val entityId: String) {
   case Remove(id: String) extends Ingest(id)
 }
 
-/** One value, so state, version and log cannot be read torn. `version` bumps
-  * once per batch that changed anything — one coalesced HA frame (ADR 0011) —
-  * and `log` names each entity that batch changed, at it.
+/** One value, so state, version, log and what is watched cannot be read torn.
+  * `version` bumps once per batch that changed anything — one coalesced HA
+  * frame (ADR 0011) — and `log` names each watched field that batch moved, at
+  * it. `watching` is what each slug's renderer reads, `watched` their union.
   */
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
     version: Long,
-    log: SourceLog = SourceLog.empty
+    log: SourceLog = SourceLog.empty,
+    watching: Map[String, Watched] = Map.empty,
+    watched: Watched = Watched.none
 )
 
 /** All entity state, driven by [[HaFeed]]; each version is published as a
@@ -233,7 +277,7 @@ class StateStore private (
     Stream.resource(topic.subscribeAwaitUnbounded).flatMap { later =>
       Stream.eval(ref.get).flatMap { now =>
         Stream.bracket(seeded.update(_ + 1))(_ => seeded.update(_ - 1)) >>
-          Stream.emit(Frame(Nil, now)) ++
+          Stream.emit(Frame(Nil, now, Nil)) ++
           later.filter(_.state.version > now.version)
       }
     }
@@ -249,6 +293,11 @@ class StateStore private (
     * resent full set costs no version, no publish and no dashboard step. Most
     * of that set never reaches `put`: HA resends the same `last_updated`, which
     * [[EntityState.stale]] drops.
+    *
+    * A change is stored, versioned and published whatever it moved; only the
+    * fields [[watched]] names are compared and logged, so one nothing reads
+    * wakes no session. Calls, fetches and first paints read the map, not the
+    * log.
     */
   private[runtime] def update(ingests: Iterable[Ingest]): IO[Unit] =
     // Uncancelable: the feed is interrupted on every narrowing and reconnect,
@@ -257,56 +306,101 @@ class StateStore private (
     ref
       .modify { state =>
         val batch = state.version + 1
-        val (updated, changes) =
-          ingests.foldLeft((state.entities, List.empty[StateChange])) {
-            case ((m, changes), ingest) =>
-              def put(
-                  value: EntityState,
-                  previous: Option[EntityState]
-              ) =
-                if (previous.exists(EntityState.sameContent(_, value)))
-                  (m.updated(value.entityId, value), changes)
-                else
+        val (updated, changes, keys) =
+          ingests.foldLeft(
+            (state.entities, List.empty[StateChange], List.empty[SourceKey])
+          ) { case ((m, changes, keys), ingest) =>
+            def put(
+                value: EntityState,
+                previous: Option[EntityState],
+                candidates: Option[Iterable[String]]
+            ) =
+              if (previous.exists(EntityState.sameContent(_, value)))
+                (m.updated(value.entityId, value), changes, keys)
+              else
+                (
+                  m.updated(value.entityId, value),
+                  StateChange.Moved(value.entityId, previous, value) ::
+                    changes,
+                  StateStore.moved(
+                    state.watched,
+                    previous,
+                    value,
+                    candidates
+                  ) ++
+                    keys
+                )
+
+            val previous = m.get(ingest.entityId)
+            ingest match {
+              case Ingest.Remove(id) =>
+                previous.fold((m, changes, keys))(p =>
                   (
-                    m.updated(value.entityId, value),
-                    StateChange.Moved(value.entityId, previous, value) ::
-                      changes
+                    m - id,
+                    StateChange.Removed(id, p) :: changes,
+                    (if (state.watched.byEntity.contains(id))
+                       List(SourceKey.Entity(id))
+                     else Nil) ++ keys
                   )
+                )
 
-              val previous = m.get(ingest.entityId)
-              ingest match {
-                case Ingest.Remove(id) =>
-                  previous.fold((m, changes))(p =>
-                    (m - id, StateChange.Removed(id, p) :: changes)
+              case Ingest.Replace(value) =>
+                if (previous.exists(EntityState.stale(value, _)))
+                  (m, changes, keys)
+                else put(value, previous, None)
+
+              // Always newer than what we hold.
+              case Ingest.Merge(_, delta) =>
+                previous.fold((m, changes, keys))(prev =>
+                  put(
+                    StateStore.merge(prev, delta),
+                    previous,
+                    Some(StateStore.named(delta))
                   )
-
-                case Ingest.Replace(value) =>
-                  if (previous.exists(EntityState.stale(value, _)))
-                    (m, changes)
-                  else put(value, previous)
-
-                // Always newer than what we hold.
-                case Ingest.Merge(_, delta) =>
-                  previous.fold((m, changes))(prev =>
-                    put(StateStore.merge(prev, delta), previous)
-                  )
-              }
+                )
+            }
           }
         // Still stored: a newer `lastUpdated` is what keeps a stale resend out.
         if (changes.isEmpty) (state.copy(entities = updated), None)
         else {
-          val ordered = changes.reverse
-          val next = StoreState(
-            updated,
-            batch,
-            state.log
-              .written(ordered.map(c => SourceKey.Entity(c.entityId)), batch)
+          val next = state.copy(
+            entities = updated,
+            version = batch,
+            log = state.log.written(keys, batch)
           )
-          (next, Some(Frame(ordered, next)))
+          (next, Some(Frame(changes.reverse, next, keys.distinct)))
         }
       }
       .flatMap(_.fold(IO.unit)(topic.publish1(_).void))
       .uncancelable
+
+  /** `slug`'s renderer reads `reads` from now on, in place of what it read. A
+    * renderer is `Ready` before its step gets here, so a change landing between
+    * logged only what the old reads named: whatever the new ones add is logged
+    * as moved at the current version, which every session positioned before it
+    * reads. `true` when something was, and a ring is owed.
+    */
+  private[runtime] def watch(slug: String, reads: Watched): IO[Boolean] =
+    ref.modify { s =>
+      val watching = s.watching.updated(slug, reads)
+      val union = Watched.union(watching.values)
+      val owed = if (s.version == 0L) Nil else union.beyond(s.watched)
+      (
+        s.copy(
+          watching = watching,
+          watched = union,
+          log = s.log.written(owed, s.version)
+        ),
+        owed.nonEmpty
+      )
+    }
+
+  /** `slug` is gone or failed: nothing it read is owed any more. */
+  private[runtime] def unwatch(slug: String): IO[Unit] =
+    ref.update { s =>
+      val watching = s.watching - slug
+      s.copy(watching = watching, watched = Watched.union(watching.values))
+    }
 
   // Test seam: an update reaches a subscriber as a change only once it holds
   // its seed; counting at the topic, an update could land in the seed instead.
@@ -332,6 +426,48 @@ object StateStore {
     } ++
       event.changed.toList.map(Ingest.Merge(_, _)) ++
       event.removed.map(Ingest.Remove(_))
+
+  /** The keys a change of `previous` to `current` logs: none for an entity
+    * nothing reads, the entity for one that appeared, else each watched field
+    * that differs. `candidates` are the attributes a delta names, so a `Merge`
+    * is not diffed whole.
+    */
+  private[runtime] def moved(
+      watched: Watched,
+      previous: Option[EntityState],
+      current: EntityState,
+      candidates: Option[Iterable[String]]
+  ): List[SourceKey] = {
+    val id = current.entityId
+    watched.byEntity.get(id) match
+      case None     => Nil
+      case Some(of) =>
+        previous match
+          case None      => List(SourceKey.Entity(id))
+          case Some(was) =>
+            def attrMoved(n: String): Boolean =
+              was.attributes.get(n) != current.attributes.get(n)
+            val fields: List[Field] = of match
+              case Watched.Of.All =>
+                val names = candidates.getOrElse(
+                  was.attributes.keySet ++ current.attributes.keySet
+                )
+                (if (was.state != current.state) List(Field.State) else Nil) ++
+                  names.iterator.distinct
+                    .filter(attrMoved)
+                    .map(Field.Attr(_))
+              case Watched.Of.Fields(fs) =>
+                fs.toList.filter {
+                  case Field.State   => was.state != current.state
+                  case Field.Attr(n) => attrMoved(n)
+                }
+            fields.map(SourceKey.Field(id, _))
+  }
+
+  /** The attributes a delta adds, changes or drops. */
+  private[runtime] def named(delta: EntitiesEvent.Delta): List[String] =
+    delta.plus.fold(List.empty[String])(_.attributes.keys.toList) ++
+      delta.minus.fold(List.empty[String])(_.attributes)
 
   private[runtime] def merge(
       prev: EntityState,

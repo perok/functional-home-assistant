@@ -74,8 +74,8 @@ flowchart TB
   subgraph GLOBAL["GLOBAL — exactly one per process, for ALL dashboards"]
     direction TB
     PUMP["HaFeed.pump<br/>ONE HA WebSocket, one subscribe_entities<br/>re-opened when the wanted set moves<br/>one HA frame = one fs2 chunk"]
-    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>version++ only if content really moved<br/>each moved entity's key logged at it"]
-    CH["frames topic · Frame(changes, state)<br/>a subscriber starts from the current state<br/>unbounded — the feed must never backpressure"]
+    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>version++ only if content really moved<br/>each moved WATCHED field's key logged at it"]
+    CH["frames topic · Frame(changes, state, keys)<br/>a subscriber starts from the current state<br/>unbounded — the feed must never backpressure"]
   end
 
   subgraph SHARED["PER SLUG — one step fiber each, however many viewers"]
@@ -536,16 +536,21 @@ client-only feedback around the `@post` — see `docs/adr/0019-an-action-in-flig
 ```
 StateStore.update(frame)                    // ONE Ref.modify for the whole frame
   version++ ONLY if some entity's content really moved
-  the source log: each moved entity's key -> this version, latest wins (a key
+  the source log: each moved FIELD's key -> this version, latest wins (a key
     leaves its old version's bucket), in the SAME modify as the values, so a
-    snapshot always carries a log complete up to its own version
-  publish Frame(changes, state) on `frames`  // a change is Moved or Removed;
-                                             // only when something changed
+    snapshot always carries a log complete up to its own version. A field is the
+    state or one attribute (`Field`); a Replace is diffed whole, a Merge over the
+    attributes its delta names; an entity appearing or leaving is its `Entity` key.
+    Only fields some live index reads are compared (`StoreState.watched`, below):
+    a change nothing reads is still stored, versioned and published, and writes no key
+  publish Frame(changes, state, keys) on `frames`  // a change is Moved or Removed;
+                                             // `keys` are what the log was given
 
 every slug's step wakes (Renderer.step)     // its stream began with the state
                                             // current when it subscribed: that
                                             // first frame seeds its fold
-  each changed key looked up ONCE in the source index
+  each key the frame logged looked up ONCE in the source index (`frame.keys`);
+      a frame whose keys nothing here reads wakes nobody
   the next Shared: the previous one's decisions minus those the frame's keys
       DIRTY (no cascade: a decision reads states and answers, never another
       decision), at the values the sessions hold (`Sessions.watching`): values
@@ -602,6 +607,17 @@ pick the same. Becoming shown is a host's fill or place, which sends the subtree
 ```
 the store's: source key -> the version it last changed at   // no content, no
                                                              // dashboard, no screen
+  a key is a field of an entity (its state, or one attribute), or the entity
+    itself when it appeared or left; a variable is the session's own and never here
+  what is logged is what some renderer reads: `StoreState.watched`, per entity,
+    every field or a set of them, the union of each slug's renderer's reads
+    (`Renderer.watched`, from the index). A step registers its renderer's reads
+    (`StateStore.watch`) BEFORE it subscribes to the frames, replacing the slug's
+    old ones, and drops them when the slug fails or goes (`unwatch`). A renderer
+    is `Ready` before its step gets there, so a watch that widens writes the
+    `Entity` key of whatever it adds at the version it found, which every session
+    positioned before it reads, and rings the doorbell: a superset is always safe,
+    a subset for one moment loses a change for good
   a later change overwrites — latest wins; a key moving leaves its old bucket,
   so the log is bounded by the keys and `since(v)` costs what changed
   shared sources only: a session's choice is its own key and never enters it
@@ -642,7 +658,14 @@ meanwhile, so a reconnect resumes; nothing about who was watching enters it.
 ## 3. How a key reaches a session — the source index
 
 Nothing here renders, and nothing here is per frame. The source index (`SourceIndex`, one per
-renderer) maps each source key to its `Readers`, built from the tree and the graphs at index time:
+renderer) maps each source key to its `Readers`, built from the tree and the graphs at index time.
+A key is a **field** (`SourceKey.Field`: an entity's state or one attribute) wherever the build
+knows the field a derivation reads (`Part.State`, `Part.Attr`; `ValueExpr.fields`, `liveFields`),
+and the **entity** (`SourceKey.Entity`) where it does not (a whole read, a CEL input that is a whole
+entity, `dependsOn`, a candidate's own reads, a set's presence): over-approximating is always
+correct, under-approximating never is. A lookup is one map get: `Field(id, f)` answers `f`'s readers
+joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
+index is built.
 
 | `Readers` field | what it holds | read by |
 |---|---|---|
@@ -1293,7 +1316,7 @@ so an HA recorder that is down costs a render its error label rather than a fres
 render after that window waits on the retry.
 
 One thing is still missing, and it is deliberate. **Nothing wakes a node because a fetch's
-version moved**: the source log holds entity keys, and a bucket rolling is not a state change, so
+version moved**: the source log holds entity and field keys, and a bucket rolling is not a state change, so
 a chart on an open page goes stale until something else that node reads happens to move. The key
 is correct — a render at the new bucket gets new bytes — but nothing asks for that render. The
 shape of the fix is decided and unbuilt (ADR 0031, open questions): the provider says which
@@ -1516,7 +1539,8 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | feed → store | `runtime/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
 | the source log | `runtime/SourceLog.scala` · `written`, `since`; held in `runtime/StateStore.scala` · `StoreState.log` |
-| the source index | `runtime/SourceIndex.scala` · `SourceKey`, `Readers`, `SourceIndex`; built in `runtime/Renderer.scala` · `sourceIndex` |
+| the source index | `runtime/SourceIndex.scala` · `SourceKey`, `Field`, `Readers`, `SourceIndex`; built in `runtime/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
+| what the store logs | `runtime/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/Server.scala` · `stepFor` |
 | per-slug step | `runtime/Server.scala` · `stepFor`, `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `keepWarm` |
 | per-slug live state | `runtime/Server.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
 | which slugs exist, where each came from, and which is `/` | `runtime/Server.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |

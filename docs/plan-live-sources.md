@@ -11,8 +11,9 @@ per change is small; the shape is what costs.
 **State:** stage 1 built and CI green (`live-sources-cursor`, draft #761, step 1: one cursor),
 stacked on #759 (`ring-relevant`). Stage 2 built and CI green (`live-sources-index`, draft #762, step 2:
 one index). Stage 3 built (`live-sources-log`, draft #763, steps 5 and 6: the source log, choices as
-sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), awaiting CI. Next:
-stage 4.
+sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI green. Stage 4 in
+progress: step 3 built (`live-sources-fields`, field keys: an attribute nothing reads wakes no
+session); next step 4 (`live-sources-cel`), then step 7 (`live-sources-signals`).
 
 The long-term aim is a core that is generic over sources: HA state, a session's choices, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -128,7 +129,7 @@ filter; the session's pull reads keys instead of places and keeps its planning.
 
 | source | key | scope | "is different" | versioned by | in the shared log |
 |---|---|---|---|---|---|
-| HA entity | the entity; a field from step 3 | shared | the store compares content (`sameContent`; per field from 3) | the store's version | yes |
+| HA entity | a field (the state, or one attribute); the entity when it appeared, left, or is read whole | shared | the store compares content (`sameContent`), then only the fields some renderer reads | the store's version | yes |
 | HA health | — | shared | a `healthy` flip | — | no: its own signal, restated on every opening (step 1) |
 | choice | the variable (`VarKey`) | the session's | a write that changes the value | the session's send number | no: the session's own path (step 6) |
 | fetch answer, fixed request | the request | shared | the answer against the cached one (step 8) | the store's version | yes (step 8) |
