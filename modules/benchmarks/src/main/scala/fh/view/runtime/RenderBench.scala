@@ -515,6 +515,7 @@ class RenderBench {
       sys.error("publishSetIfsFlip flips no member's If")
     checkFillShape()
     checkPublishShape()
+    reportHouseBytes()
     heldAfterSetPaint = set.renderPageTraced(st).claims
     // After `checkPublishShape`, whose frame left `set`'s membership held.
     tickMemberIds = tickEntities.flatMap(
@@ -800,8 +801,9 @@ class RenderBench {
     */
   private def checkFillShape(): Unit = {
     val one = pullFlip(1).head
-    val filled = one.collect { case Addressed(Patch.Fill(_, _, html, _), _) =>
-      html
+    val filled = one.collect {
+      case Addressed(Patch.Fill(_, _, html, _), _, _) =>
+        html
     }
     if (filled.sizeIs != 1)
       sys.error(s"resumeFlip must emit exactly one host fill; got $one")
@@ -1613,6 +1615,75 @@ class RenderBench {
   def publishHouse(bh: Blackhole): Unit = {
     pubRot += 1
     bh.consume(publishPass(signalled, houseFrames(pubRot % 4)))
+  }
+
+  /** One session's pull of [[publishHouse]]'s frame, in SSE bytes: what a house
+    * frame costs on the wire. The session keeps what its pulls sent
+    * (`houseHolds`) and the signal values its client therefore has
+    * (`houseClient`), so the frames alternate as live ones do.
+    */
+  @Benchmark
+  def houseFrameBytes(bh: Blackhole): Unit =
+    bh.consume(housePull().bytes)
+
+  private final case class HousePull(bytes: Int, sent: Int, repeats: Int)
+
+  private var houseHolds: Map[Ix, Held] = Map.empty
+  private var houseClient: Map[SignalId, Json] = Map.empty
+  private var houseRot = 0
+
+  private def housePull(): HousePull = {
+    houseRot += 1
+    val frame = houseFrames(houseRot % 4)
+    val patches = Patches
+      .resume(
+        signalled,
+        liveCache,
+        // The keys the store logs for what this dashboard reads.
+        frame.changes.flatMap {
+          case StateChange.Moved(_, previous, current) =>
+            StateStore.moved(signalled.watched, previous, current, None)
+          case _: StateChange.Removed => Nil
+        },
+        scala.collection.immutable.BitSet.empty,
+        houseHolds,
+        Shared.of(frame.states),
+        _ => IO.pure(FetchSnapshot.empty),
+        _ => IO.pure(FetchSnapshot.empty),
+        Map.empty
+      )
+      .unsafeRunSync()
+    houseHolds =
+      patches.foldLeft(houseHolds)(Patches.applied(signalled.index, 1L))
+    val sent = patches.collect { case Addressed(Patch.Signals(v), _, _) => v }
+    val values = sent.flatten
+    val repeats = values.count((k, j) =>
+      houseClient.get(k).exists(h => Json.eqJson.eqv(h, j))
+    )
+    houseClient = sent.foldLeft(houseClient)(_ ++ _)
+    HousePull(
+      Patches.encode(patches).foldLeft(0)(_ + _.bytes.size),
+      values.size,
+      repeats
+    )
+  }
+
+  /** Setup's one report of [[houseFrameBytes]]: bytes, signals sent, and how
+    * many of those repeat a value the client already had, over two cycles of
+    * the frames.
+    */
+  private def reportHouseBytes(): Unit = {
+    val page = signalled.renderPageTraced(st)
+    houseHolds = heldAfterPaint
+    houseClient = (page.painted.values.map(_.signals) ++ page.seededAt.values)
+      .flatMap(_.iterator)
+      .map((k, v) => k -> fh.view.model.SlotValue.json(v))
+      .toMap
+    val pulls = List.fill(8)(housePull())
+    System.err.println(
+      s"houseFrameBytes: bytes=${pulls.map(_.bytes)} " +
+        s"signalsSent=${pulls.map(_.sent)} repeats=${pulls.map(_.repeats)}"
+    )
   }
 
   /** [[publishHouse]]'s shape, its changes attributes nothing reads: one read

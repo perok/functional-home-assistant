@@ -237,7 +237,7 @@ class LiveStreamSuite extends ServerHarness {
         _ => cats.effect.IO.pure(FetchSnapshot.empty),
         Map.empty
       )
-    } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _) =>
+    } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _, _) =>
       a
     }.get).unsafeRunSync()
 

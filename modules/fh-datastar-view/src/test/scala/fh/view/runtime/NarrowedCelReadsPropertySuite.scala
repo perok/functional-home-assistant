@@ -29,7 +29,11 @@ class NarrowedCelReadsPropertySuite extends HedgehogSuite {
         Piece(s"str(value.attr[?'$n'])", Some(Set(attr(n)))),
         Piece("value.entity_id", Some(Set.empty)),
         Piece("str(value.attr)", None),
-        Piece(s"str('$n' in value.attr)", None),
+        Piece(s"str('$n' in value.attr)", Some(Set(attr(n)))),
+        Piece(
+          s"str('$n' in value.attr ? value.attr['$n'] : '')",
+          Some(Set(attr(n)))
+        ),
         Piece("str(value.attr[value.state])", None),
         Piece("string(size(value.attr))", None),
         Piece("str(value.attr.a) + str(value)", None)

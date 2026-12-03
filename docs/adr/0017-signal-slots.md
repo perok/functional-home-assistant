@@ -432,22 +432,31 @@ where the thumb is. That is the drift `data-bind` already has on the thumb, kept
 not a new one. `UiSmokeSuite`'s two mid-drag tests hold the mouse DOWN across the assertion, which
 is the only window in which any of this is observable.
 
-### One record, not two
+### Signal values are not held
 
-`Session.holds` is `Map[Ix, Held]`, where `Held(values: Option[ByteValues],
-signals: Map[SignalId, SlotValue])`. Both halves answer "is this worth sending?" about one node.
+`Session.holds` is `Map[Ix, Held]`, where `Held` carries a node's byte-slot values, a host's
+shown list and a send stamp, and no signal values. A pull sends a candidate node's signal, as
+computed now and with no comparison against what the client has, when a key the pull got names
+one of that signal's own reads (a field key: that field's or the whole entity's; an entity key:
+any field). Each signal's reads are fixed in the node's plan. The exceptions send every signal of
+the node: one owed because a reconnect forgot it, a member placed in this pull (its patch-form
+bytes carry no seed), and a signal whose slot reads a fetch or a variable, which moves without a
+key. So a repeat is rare and cheaper to send than the per-session map and the per-signal compare
+that would stop it; a signal reading its entity whole, or a transform mapping two inputs to one
+output, may resend its value.
 
-Sharing the map is not tidiness. A host fill makes everything under it unknown, and with a
-separate signal map keyed by signal *name* that invalidation could only be expressed by
-mapping the name back to a node. Keyed by node, it is the subtree test `Patches.applied` already
-runs (`TreeIndex.contains`).
+A frame still **stamps** each node it carried signals for (`Held.Stamp`, an entry with no facts,
+only the send number). That is what a reconnect echoing an older send forgets, and so owes again:
+without it a signal-only frame lost in flight is never resent, since the session's log position
+already moved past the change (`OracleSuite`: "a tick lost in flight converges").
 
-A signal name is no longer node-scoped, so one value can sit in TWO nodes' `Held.signals`. That is
-fine and stays fine: the frame is a map keyed by name, so duplicates collapse, and a node dropped by
-a fill merely re-sends a value another node still holds — a redundant frame entry, never a wrong
-one. It is why keying signals by value did NOT need the second invalidation mechanism this section
-exists to avoid; splitting `holds` to hold them per PATH would only remove that redundancy, which is
-an optimisation nobody has measured a need for.
+What a fill or a repaint seeds still reaches the client as a frame entry: the morph re-applies a
+seed only where its text changed, so a value that moved and came back would otherwise stay where
+the missed frames left it. The walk returns those seeds beside its claims (`Traced.seeds`,
+`HostContent.seeds`, `Addressed.seeds`); nothing keeps them.
+
+A signal name is not node-scoped, so one value can reach the frame from two nodes: the frame is a
+map keyed by name, so duplicates collapse.
 
 `values` is optional because a patch can establish one half alone: a patch-form morph carries bytes
 and says nothing about the signal values bound inside them, and a `Patch.Signals` frame is the mirror
@@ -486,8 +495,8 @@ Together those took the signal-slot premium on a 200-leaf page from ~2.5x a sign
 
 ## Consequences
 
-- A frame is diffed against what this viewer holds, exactly as bytes are — a node is a candidate
-  because an entity it binds moved, which is not the same as its signal slots having moved.
+- A frame is not diffed against what this viewer holds, as bytes are: a node is a candidate
+  because a field it reads moved, and each of its signals that reads a moved field is sent.
 - **One frame per batch**, merged across every node it touched — not one per node. It goes **first**:
   a signal set before the element binding it is simply the value that element paints with when it
   arrives, and Datastar re-evaluates a binding on morph either way. That ordering is what makes a

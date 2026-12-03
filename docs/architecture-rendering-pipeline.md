@@ -105,7 +105,7 @@ flowchart TB
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
   VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source key: Patches.resume, unpaced,<br/>never in the source log; commits LAST"]
-  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>holds (what this DOM has: byte-slot values, signals,<br/>each host's shown roots in order; each entry<br/>stamped with the send that last touched it),<br/>position, sent (the newest send number), vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
+  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>holds (what this DOM has: byte-slot values,<br/>each host's shown roots in order; each entry<br/>stamped with the send that last touched it),<br/>position, sent (the newest send number), vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
   HA --> PUMP --> STORE --> CH --> SYNC --> BELL
@@ -334,8 +334,7 @@ GET /d/:slug
   render the WHOLE page from the current snapshot
   mint conn; create Session{slug, vars, initialValues, holds, position} and its owner
   holds = the byte-slot values of every node this render painted   // what THIS client's DOM has
-          + every seeded signal, structure's included (no values: it has no bytes
-          of its own), so the first frame after a load sends only what moved
+          (signals are not held: a pull sends each candidate signal a key of the pull names)
   sent  = the next send number, which also names the painting — the page renders
           it into itself, so the document is the first send, and a reconnect
           echoing it holds everything the page painted
@@ -665,10 +664,12 @@ and the **entity** (`SourceKey.Entity`) where it does not (a whole read, a CEL i
 entity, `dependsOn`, a candidate's own reads, a set's presence): over-approximating is always
 correct, under-approximating never is. A whole entity handed to CEL as `value` is narrowed at
 build (`ValueExpr.sourceReads`, `Cel.valueFields`): when every use of `value` in the first CEL
-step is `value.state`, `value.attr.k`, `has(value.attr.k)` or `value.attr[?'k']`, the read keys
-exactly those fields (`entity_id` and `domain` name nothing); any other use (`value` passed
-whole, `value.attr` alone, a computed key, `'k' in value.attr`) leaves it whole. A CEL's named
-whole-entity inputs are not narrowed. A lookup is one map get: `Field(id, f)` answers `f`'s readers
+step is `value.state`, `value.attr.k`, `has(value.attr.k)`, `value.attr[?'k']`, `value.attr['k']`
+or `'k' in value.attr`, the read keys exactly those fields (`entity_id` and `domain` name
+nothing); any other use (`value` passed whole, `value.attr` alone, a computed key) leaves it whole. A CEL's named
+whole-entity inputs are not narrowed. A `present()` or count input reads, per candidate, the
+fields its guard reads (`ValueExpr.fields`), or its state where the guard names none, so a candidate
+that appears or leaves is still heard. A lookup is one map get: `Field(id, f)` answers `f`'s readers
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 
@@ -731,7 +732,7 @@ flowchart LR
   STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
   STRUCT --> S2["never a log key, never cached"]
   STRUCT --> S3["a live BYTES slot on it is a BUILD ERROR;<br/>a SIGNAL slot is fine — it never becomes bytes here"]
-  STRUCT --> S4["its seeded signals, no values, in a page load's holds"]
+  STRUCT --> S4["its seeded signals are held by nothing: a fill or repaint sends them"]
 
   classDef leaf fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef struct fill:#fee2e2,stroke:#b91c1c,color:#0f172a
@@ -946,7 +947,7 @@ building one (`RenderBench.memberClauseFlip`), and the plans an id holds are bou
 | Runs on | one step fiber per slug | that connection's own SSE fiber |
 | Sees | the frame's changed keys and the source index; the values sessions hold, for the cache only | one session's values and its own screen |
 | Renders | **nothing** | everything: opening paint, live pulls, resume |
-| Writes | the decision cache, and a ring | that session's `holds` (byte-slot values, signals, and each host's shown roots) and `position` |
+| Writes | the decision cache, and a ring | that session's `holds` (byte-slot values and each host's shown roots) and `position` |
 | Cost of N viewers | ×1 | ×1 per node, via the per-slug render cache |
 
 The last row is about the PULL path, and only the pull path. **A document render and a body repaint
@@ -997,11 +998,11 @@ flowchart LR
   SINCE --> N["nodes reading a key, or forgotten:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
   SINCE --> M["hosts a key decides, or forgotten: keys decided now,<br/>planned against the held list:<br/>a fill, or leaves then places"]
   N --> HOLD{"are its byte-slot values<br/>what the client holds?<br/>(a signal slot's value<br/>is not among them)"}
-  HOLD -->|yes| SIG{"did a SIGNAL SLOT move?"}
+  HOLD -->|yes| SIG{"does it have signal slots?"}
   HOLD -->|no| SEND["Morph, establishing its values"]
   SEND --> SIG
   SIG -->|no| DROP["send nothing"]
-  SIG -->|yes| FRAME["one datastar-patch-signals frame<br/>for the whole batch — no element patch"]
+  SIG -->|yes| FRAME["one datastar-patch-signals frame<br/>for the whole batch: the candidates' signals a pull key<br/>names, as computed now (not diffed) — no element patch"]
 
   classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef bad fill:#fee2e2,stroke:#b91c1c,color:#0f172a
@@ -1551,7 +1552,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | which slugs exist, where each came from, and which is `/` | `runtime/Server.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/Server.scala` · `LiveSlug.doorbell` |
 | a session's pull | `runtime/Server.scala` · `pull`, `owed`, `resumed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `planHost`, `applied`, `encode` |
-| what a client holds | `runtime/Sessions.scala` · `SessionState.holds` (a `Held`: byte-slot values, signals, a host's list, the send that stamped it) / `position` / `sent` |
+| what a client holds | `runtime/Sessions.scala` · `SessionState.holds` (a `Held`: byte-slot values, a host's list, the send that stamped it) / `position` / `sent` |
 | the send number, and what a reconnect forgets | `runtime/Sessions.scala` · `Send`; `runtime/Held.scala` · `Held.upTo`; `runtime/Opening.scala` · `of` |
 | the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `Traced.own` (the byte-slot values, only for a node with a rendering of its own), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` and `renderNodeById` both go through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
@@ -1705,15 +1706,14 @@ Live list — delete an entry when it is answered, and say where the answer land
   On a byte tick the cache is a memo (ADR 0012): ten clients' `resumeMorphsFanout` 1,055,833 B/op,
   no cache 1,628,427.
   What remains is
-  unprofiled: the source log read, the visibility narrowing, the values compare, the signal diff
-  against `Held.signals`.
+  unprofiled: the source log read, the visibility narrowing and the values compare.
 
   Encoding the frame is **~5% of that time and ~9% of those bytes**. Sharing it across clients
   measures 10x in isolation (`wireCommon` vs `wireCommonShared`) and that number should not be
   quoted at tick level — it is what PR #265 aimed at, attaching the memo to `Addressed`, which is
   per-session, so it shared nothing. If it is ever done it is **not** the `RenderCache`: that is
   keyed per NODE, and the common tick is signals-only and has no node. Frames are also not
-  unconditionally identical (`Held.signals` is per-client, different tabs see different cases),
+  unconditionally identical (a frame is per-client: different tabs see different cases),
   so it must be a lookup, never an assumption. Low priority; the other 95% is the target.
 
 - ~~**A signals tick costs MORE than a bytes tick.**~~ *Closed.* The suppressed morph was still

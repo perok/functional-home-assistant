@@ -140,14 +140,26 @@ trait ServerHarness extends munit.CatsEffectSuite {
       states: Map[String, EntityState],
       env: VarEnv = Map.empty,
       forgotten: scala.collection.immutable.BitSet =
-        scala.collection.immutable.BitSet.empty
+        scala.collection.immutable.BitSet.empty,
+      // The states before: keys are then what the store logs for the move
+      // (`StateStore.moved`). Without them, each changed entity as a whole.
+      was: Map[String, EntityState] = Map.empty
   ): List[Addressed] =
     RenderCache.create
       .flatMap(
         Patches.resume(
           renderer,
           _,
-          changed.map(SourceKey.Entity(_)),
+          if (was.isEmpty) changed.map(SourceKey.Entity(_))
+          else
+            changed.distinct.flatMap(id =>
+              states
+                .get(id)
+                .toList
+                .flatMap(
+                  StateStore.moved(renderer.watched, was.get(id), _, None)
+                )
+            ),
           forgotten,
           holds,
           Shared.of(states),
