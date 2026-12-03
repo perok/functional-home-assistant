@@ -434,21 +434,18 @@ is the only window in which any of this is observable.
 
 ### Signal values are not held
 
-`Session.holds` is `Map[Ix, Held]`, where `Held` carries a node's byte-slot values, a host's
-shown list and a send stamp, and no signal values. A pull sends a candidate node's signal, as
+`Session.holds` is `Map[Ix, Held]`, where `Held` carries a node's byte-slot values and a host's
+shown list, and no signal values. A pull sends a candidate node's signal, as
 computed now and with no comparison against what the client has, when a key the pull got names
 one of that signal's own reads (a field key: that field's or the whole entity's; an entity key:
-any field). Each signal's reads are fixed in the node's plan. The exceptions send every signal of
-the node: one owed because a reconnect forgot it, a member placed in this pull (its patch-form
-bytes carry no seed), and a signal whose slot reads a fetch or a variable, which moves without a
-key. So a repeat is rare and cheaper to send than the per-session map and the per-signal compare
+any field). Each signal's reads are fixed in the node's plan. Two are sent without a key naming
+them: every signal of a member placed in this pull (its patch-form bytes carry no seed), and one
+whose slot reads a fetch, which moves without a key. So a repeat is rare and cheaper to send than the per-session map and the per-signal compare
 that would stop it; a signal reading its entity whole, or a transform mapping two inputs to one
 output, may resend its value.
 
-A frame still **stamps** each node it carried signals for (`Held.Stamp`, an entry with no facts,
-only the send number). That is what a reconnect echoing an older send forgets, and so owes again:
-without it a signal-only frame lost in flight is never resent, since the session's log position
-already moved past the change (`OracleSuite`: "a tick lost in flight converges").
+A signal frame lost in flight is owed again by the logs: a reconnect reads the keys from the number
+the page did reach (ADR 0011), and they name the signals the frame carried.
 
 What a fill or a repaint seeds still reaches the client as a frame entry: the morph re-applies a
 seed only where its text changed, so a value that moved and came back would otherwise stay where

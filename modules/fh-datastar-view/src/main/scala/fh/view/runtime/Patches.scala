@@ -18,7 +18,7 @@ import fh.view.model.{
 import fh.view.model.DomId.selector
 import io.circe.Json
 
-import scala.collection.immutable.{BitSet, HashMap}
+import scala.collection.immutable.HashMap
 
 /** One DOM patch, rendered to SSE only at the edge. A `Morph` carries its
   * target's id inside `html`; `Signals` touches no element (ADR 0017). Targets
@@ -149,24 +149,21 @@ private[runtime] object Patches {
   }
 
   /** The steps that turn a host whose client shows `held` into one showing
-    * `decided`. `None` is a page nobody knows, where only a fill is safe. A
-    * kept key is held, decided and not `again`; the rest of `held` leaves, so a
-    * key sent `again` is taken out and put back whole, and the placing runs
+    * `decided`. `None` is a page nobody knows, where only a fill is safe. A key
+    * held and decided is kept, the rest of `held` leaves, and the placing runs
     * back to front so each anchor is on the page when its turn comes.
     */
   private[runtime] def planHost(
       held: Option[IArray[Ix]],
-      decided: IArray[Ix],
-      again: Ix => Boolean
+      decided: IArray[Ix]
   ): List[HostStep] = held match
     case None                         => List(HostStep.Fill(decided))
     case Some(was) if decided.isEmpty => was.toList.map(HostStep.Leave(_))
     // Most hosts on a pull, where the search below builds its maps to say so.
-    case Some(was) if was.sameElements(decided) && !decided.exists(again) =>
-      Nil
-    case Some(was) =>
+    case Some(was) if was.sameElements(decided) => Nil
+    case Some(was)                              =>
       val heldAt = was.indices.map(i => was(i) -> i).toMap
-      val keepable = decided.toList.filter(k => heldAt.contains(k) && !again(k))
+      val keepable = decided.toList.filter(heldAt.contains)
       if keepable.isEmpty then List(HostStep.Fill(decided))
       else {
         val run = longestRun(keepable.map(heldAt).toArray)
@@ -185,32 +182,34 @@ private[runtime] object Patches {
       }
 
   /** Everything a client is owed for `keys`, the source keys changed since its
-    * position, and for the `forgotten` places a reconnect's echoed send dropped
-    * ([[Held.upTo]]). One call for a live pull and a reconnect (ADR 0011).
+    * position: a live pull, a variable's change and a reconnect alike (ADR
+    * 0011).
     *
     * Candidates are what `keys` reach on this viewer's screen
-    * ([[Renderer.owedBy]]) and each forgotten place. A node is sent when its
-    * byte-slot values differ from what this viewer holds. A host's keys are
-    * decided now and planned against the list it holds ([[planHost]]); a
-    * forgotten key with no rendering of its own is sent whole again. Nothing
-    * inside a range sent whole or leaving is patched as well.
+    * ([[Renderer.owedBy]]). A node is sent when its byte-slot values differ
+    * from what this viewer holds. A host's keys are decided now and planned
+    * against the list it holds ([[planHost]]). Nothing inside a range sent
+    * whole or leaving is patched as well.
+    *
+    * `lost`: some of what was sent for `keys` never arrived, so what `holds`
+    * says of the candidates is dropped and each goes whole.
     */
   def resume(
       renderer: Renderer,
       cache: RenderCache,
       keys: List[SourceKey],
-      forgotten: BitSet,
       holds: Map[Ix, Held],
       shared: Shared,
       // The decisions' fetches, then this pull's reads; most ask none.
       decisions: Set[SlotRead] => IO[FetchSnapshot],
       answers: List[SlotRead] => IO[FetchSnapshot],
-      env: VarEnv
+      env: VarEnv,
+      lost: Boolean = false
   ): IO[List[Addressed]] =
     renderer
       .decide(decisions) { run =>
         val at = shared.asking(run).viewing(env)
-        val o = owing(renderer, keys, forgotten, holds, at)
+        val o = owing(renderer, keys, holds, at, lost)
         (
           at,
           o,
@@ -219,7 +218,7 @@ private[runtime] object Patches {
       }
       .flatMap { (at, o, reads) =>
         answers(reads).flatMap(snapshot =>
-          patches(renderer, cache, holds, at, Viewing(snapshot), o)
+          patches(renderer, cache, at, Viewing(snapshot), o)
         )
       }
 
@@ -239,64 +238,42 @@ private[runtime] object Patches {
       filled: List[NodeId],
       // Members placed this pull: their patch-form bytes carry no seed.
       placed: List[NodeId],
-      // What the pull was woken by, and what a reconnect dropped: a signal is
-      // sent when a key names a read of its own, and all of a forgotten or
-      // placed node's are.
-      keys: List[SourceKey] = Nil,
-      forgotten: BitSet = BitSet.empty
+      // What the pull was woken by: a signal is sent when a key names a read of
+      // its own, and all of a placed node's are.
+      keys: List[SourceKey],
+      // What the candidates are compared with.
+      holds: Map[Ix, Held]
   )
 
   private def owing(
       renderer: Renderer,
       keys: List[SourceKey],
-      forgotten: BitSet,
-      holds: Map[Ix, Held],
-      shared: Shared
+      held: Map[Ix, Held],
+      shared: Shared,
+      lost: Boolean
   ): Owing = {
     val index = renderer.index
     val open = renderer.picks.chosen(shared)
-    // A forgotten place of another clause is not what this viewer is shown;
-    // an id with one place needs no decision.
-    val owed = renderer.owedBy(keys, open, shared)
-    if (forgotten.nonEmpty)
-      owed ++= forgotten.iterator
-        .filter { i =>
-          val id = index.id(Ix(i))
-          index.ixsOf(id).sizeIs == 1 ||
-          renderer.ixAt(id, shared).exists(_.toInt == i)
-        }
-        .map(i => index.id(Ix(i)))
-    val candidates = owed.iterator.distinct
+    val candidates = renderer
+      .owedBy(keys, open, shared)
+      .iterator
+      .distinct
       .filter(renderer.picks.visibleNode(_, open, shared))
       .toList
       // Document order among siblings, since ids are location-derived.
       .sorted
-    owe(
-      renderer,
-      holds,
-      shared,
-      candidates,
-      candidates.flatMap(renderer.hostsAt(_, shared)).distinct,
-      k => forgotten(k.toInt) && !renderer.hasOwnRendering(k)
-    ).copy(keys = keys, forgotten = forgotten)
-  }
-
-  private def owe(
-      renderer: Renderer,
-      holds: Map[Ix, Held],
-      shared: Shared,
-      candidates: List[NodeId],
-      hosts: List[NodeId],
-      again: Ix => Boolean
-  ): Owing = {
-    val index = renderer.index
+    val hosts = candidates.flatMap(renderer.hostsAt(_, shared)).distinct
+    val holds =
+      if (!lost) held
+      else
+        held -- candidates.flatMap(renderer.ixAt(_, shared)) --
+          hosts.map(renderer.hostIx(_, shared))
     val planned = hosts
       .flatMap { gid =>
         val host = renderer.hostIx(gid, shared)
         planHost(
           holds.get(host).flatMap(_.shows),
-          renderer.decidedKeys(gid, shared),
-          again
+          renderer.decidedKeys(gid, shared)
         ) match
           case Nil   => None
           case steps => Some(HostPlan(gid, host, steps))
@@ -331,7 +308,9 @@ private[runtime] object Patches {
             } =>
           p.gid
       },
-      placed
+      placed,
+      keys,
+      holds
     )
   }
 
@@ -341,7 +320,6 @@ private[runtime] object Patches {
   private def patches(
       renderer: Renderer,
       cache: RenderCache,
-      holds: Map[Ix, Held],
       shared: Shared,
       viewing: Viewing,
       o: Owing
@@ -398,7 +376,7 @@ private[runtime] object Patches {
     )
     for {
       morphs <- o.morphs.traverseFilter(
-        morph(renderer, cache, holds, shared, viewing, _)
+        morph(renderer, cache, o.holds, shared, viewing, _)
       )
       placing <- o.plans.flatTraverse(structural)
     } yield {
@@ -412,11 +390,11 @@ private[runtime] object Patches {
 
   /** The batch's one signal frame (ADR 0017): each signal of the candidate
     * nodes whose own reads a key of the pull names, as computed now, plus the
-    * `fills`' seeds. Nothing is compared with what the client has. A forgotten
-    * or placed node sends all of its signals: a lost frame owes its node, and a
-    * placed member's patch-form bytes carry no seed. Seeds because a fill
-    * morphs onto what the page has, and the morph re-applies a seed only where
-    * its text changed. First, since the frame is a placed member's only value.
+    * `fills`' seeds. Nothing is compared with what the client has. A placed
+    * node sends all of its signals: its patch-form bytes carry no seed. Seeds
+    * because a fill morphs onto what the page has, and the morph re-applies a
+    * seed only where its text changed. First, since the frame is a placed
+    * member's only value.
     */
   private def signalFrame(
       renderer: Renderer,
@@ -430,25 +408,19 @@ private[runtime] object Patches {
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
-    val stamps = HashMap.newBuilder[Ix, Held]
     var any = false
     o.touched.foreach { id =>
       renderer.nodeAt(id, shared) match
         case Some(node) =>
           val now = renderer.signalsOf(id, node, shared, fragments)
           if (now.nonEmpty) {
-            val all = o.forgotten(node.ix.toInt) || o.placed.contains(id)
+            val all = o.placed.contains(id)
             val reads = renderer.signalReadsOf(id, node, shared)
-            var sent = false
             now.foreachEntry { (name, value) =>
               if (all || named(o.keys, reads.getOrElse(name, null))) {
                 payload.addOne(name, SlotValue.json(value))
-                sent = true
+                any = true
               }
-            }
-            if (sent) {
-              stamps.addOne(node.ix, Held.Stamp)
-              any = true
             }
           }
         case None => ()
@@ -458,7 +430,7 @@ private[runtime] object Patches {
       any = true
     })
     if (!any) Nil
-    else List(Addressed(Patch.Signals(payload.result()), stamps.result()))
+    else List(Addressed(Patch.Signals(payload.result())))
   }
 
   /** Whether a key names one of `reads`: a field key one of that field's or of
@@ -605,11 +577,8 @@ private[runtime] object Patches {
     *
     * A host with no entry has no list to move, and a `Place` into one leaves it
     * so: its next fill sets one.
-    *
-    * Every entry `patch` touches, the host's included, is stamped with `send`,
-    * the batch carrying it ([[Held.sent]]).
     */
-  def applied(index: TreeIndex, send: Long)(
+  def applied(index: TreeIndex)(
       holds: Map[Ix, Held],
       patch: Addressed
   ): Map[Ix, Held] = {
@@ -617,22 +586,20 @@ private[runtime] object Patches {
       case Patch.Fill(host, _, _, shows) =>
         showing(
           holds.filterNot((ix, _) => ix != host && index.contains(host, ix)),
-          host,
-          send
+          host
         )(_ => shows)
       case Patch.Place(host, _, _, shown, before) =>
-        showing(holds, host, send)(_.flatMap(placedIn(_, shown, before)))
+        showing(holds, host)(_.flatMap(placedIn(_, shown, before)))
       case Patch.Leave(host, key) =>
         val keys = index.ixsOf(key)
         // A member's range, not a scan of every hold: a reorder sends one
         // leave per moved member.
-        showing(holds -- keys.iterator.flatMap(index.subtree), host, send)(
+        showing(holds -- keys.iterator.flatMap(index.subtree), host)(
           _.map(_.filterNot(ix => keys.contains(ix)))
         )
       case _ => holds
     // Merged per node: a morph says nothing about a host's list ([[Held.merge]]).
-    patch.establishes.foldLeft(structural) { case (acc, (ix, established)) =>
-      val later = established.copy(sent = send)
+    patch.establishes.foldLeft(structural) { case (acc, (ix, later)) =>
       acc.updated(ix, acc.get(ix).fold(later)(_.merge(later)))
     }
   }
@@ -640,15 +607,15 @@ private[runtime] object Patches {
   /** `host`'s list through `change`; a host with no entry keeps none unless
     * `change` makes a list from nothing, as a fill does.
     */
-  private def showing(holds: Map[Ix, Held], host: Ix, send: Long)(
+  private def showing(holds: Map[Ix, Held], host: Ix)(
       change: Option[IArray[Ix]] => Option[IArray[Ix]]
   ): Map[Ix, Held] =
     holds.get(host) match
       case Some(held) =>
-        holds.updated(host, held.copy(shows = change(held.shows), sent = send))
+        holds.updated(host, held.copy(shows = change(held.shows)))
       case None =>
         change(None).fold(holds)(list =>
-          holds.updated(host, Held(shows = Some(list), sent = send))
+          holds.updated(host, Held(shows = Some(list)))
         )
 
   private def placedIn(

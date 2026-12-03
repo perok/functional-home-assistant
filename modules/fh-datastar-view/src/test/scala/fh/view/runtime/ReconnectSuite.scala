@@ -87,8 +87,8 @@ class ReconnectSuite extends munit.CatsEffectSuite {
     }
   }
 
-  // `holds` is what was sent; what the lost batch stamped is forgotten, so the
-  // opening sends it again instead of repainting the body.
+  // `holds` is what was sent; the log names what changed since the number the
+  // page reached, so the opening sends that again instead of repainting.
   test("a tick lost in flight resumes") {
     served(FixtureEntries.sets).use { (ts, a) =>
       for {
@@ -184,6 +184,61 @@ class ReconnectSuite extends munit.CatsEffectSuite {
         r <- a.check
       } yield {
         assert(!repainted(a), a.lastOpening)
+        assert(r == hedgehog.Result.Success, r)
+      }
+    }
+  }
+
+  test("a choice that arrived is not sent again") {
+    served(FixtureEntries.branches).use { (ts, a) =>
+      for {
+        tab <- tabOf(ts)
+        _ <- a.choose(tab, Some("1"))
+        _ <- a.deliver
+        _ <- a.drop
+        _ <- a.connect *> a.deliver
+        r <- a.check
+      } yield {
+        assertEquals(elements(a), 0, a.lastOpening)
+        assert(r == hedgehog.Result.Success, r)
+      }
+    }
+  }
+
+  // An edit changes no HA state: without a number of its own, the page would
+  // echo the newest one as if the repaint had arrived.
+  test("a repaint lost in flight repaints") {
+    served(FixtureEntries.branches).use { (ts, a) =>
+      for {
+        live <- ts.server.liveSlug(ts.slug)
+        now <- live.renderer.get.map(_.rendererOf.get)
+        _ <- live.install(
+          Server.RendererState.Ready(Renderer(now.validated))
+        )
+        _ <- lostInFlight(a)
+        _ <- a.connect
+        r <- a.check
+      } yield {
+        assert(repainted(a), a.lastOpening)
+        assert(r == hedgehog.Result.Success, r)
+      }
+    }
+  }
+
+  test("a choice sends the HA changes already waiting") {
+    served(FixtureEntries.branches).use { (ts, a) =>
+      for {
+        tab <- tabOf(ts)
+        _ <- a.deliver
+        session <- ts.sessions.get(a.conn).map(_.get)
+        _ <- ts.record(FixtureEntity("light.kitchen", "off"))
+        _ <- a.choose(tab, Some("1"))
+        position <- session.state.map(_.position)
+        waiting <- ts.store.current.map(_.log.since(position + 1).toList)
+        _ <- a.deliver
+        r <- a.check
+      } yield {
+        assertEquals(waiting, Nil)
         assert(r == hedgehog.Result.Success, r)
       }
     }

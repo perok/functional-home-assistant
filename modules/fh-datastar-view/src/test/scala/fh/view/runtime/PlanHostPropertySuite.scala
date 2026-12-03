@@ -28,18 +28,8 @@ class PlanHostPropertySuite extends HedgehogSuite {
       s"Place(${name(k)}, ${before.fold("end")(name)})"
   }
 
-  private def plan(
-      held: Option[String],
-      decided: String,
-      again: String = ""
-  ): List[String] =
-    show(
-      Patches.planHost(
-        held.map(keys),
-        keys(decided),
-        k => again.contains(name(k))
-      )
-    )
+  private def plan(held: Option[String], decided: String): List[String] =
+    show(Patches.planHost(held.map(keys), keys(decided)))
 
   test("a page that already shows what was decided plans nothing") {
     same(plan(Some("a b c"), "a b c"), Nil)
@@ -61,13 +51,6 @@ class PlanHostPropertySuite extends HedgehogSuite {
     same(plan(Some("a b c"), "c b a").count(_.startsWith("Leave")), 2)
   }
 
-  test("a key sent again leaves and is placed whole") {
-    same(
-      plan(Some("a b c"), "a b c", again = "b"),
-      List("Leave(b)", "Place(b, c)")
-    )
-  }
-
   test("a page nobody knows is filled, even with nothing") {
     same(plan(None, "a b"), List("Fill(a b)"))
     same(plan(None, ""), List("Fill()"))
@@ -79,7 +62,6 @@ class PlanHostPropertySuite extends HedgehogSuite {
 
   test("nothing kept is a fill") {
     same(plan(Some("a"), "b"), List("Fill(b)"))
-    same(plan(Some("a"), "a", again = "a"), List("Fill(a)"))
   }
 
   test("a key arriving between two held ones is placed before the later") {
@@ -91,22 +73,18 @@ class PlanHostPropertySuite extends HedgehogSuite {
   private final case class Case(
       held: Option[List[Int]],
       decided: List[Int],
-      again: Set[Int],
       // What the client really shows when `held` is unknown.
       page: List[Int]
   ) {
     def steps: List[HostStep] = Patches.planHost(
       held.map(ks => IArray.from(ks.map(Ix(_)))),
-      IArray.from(decided.map(Ix(_))),
-      k => again(k.toInt)
+      IArray.from(decided.map(Ix(_)))
     )
 
     def start: List[Int] = held.getOrElse(page)
 
     def kept: List[Int] =
-      held.fold(List.empty[Int])(h =>
-        decided.filter(k => h.contains(k) && !again(k))
-      )
+      held.fold(List.empty[Int])(h => decided.filter(h.contains))
 
     def keptPositions: List[Int] =
       held.fold(List.empty[Int])(h => kept.map(k => h.indexOf(k)))
@@ -118,11 +96,11 @@ class PlanHostPropertySuite extends HedgehogSuite {
       .list(Range.singleton(xs.size))
       .map(ks => xs.zip(ks).sortBy(_._2).map(_._1))
 
-  private def distinct(m: Int, in: Int = 3, out: Int = 1): Gen[List[Int]] = {
+  private def distinct(m: Int): Gen[List[Int]] = {
     val pool = List.range(0, m)
     for {
       picks <- Gen
-        .frequency1(in -> Gen.constant(true), out -> Gen.constant(false))
+        .frequency1(3 -> Gen.constant(true), 1 -> Gen.constant(false))
         .list(Range.singleton(m))
       out <- shuffled(pool.zip(picks).collect { case (k, true) => k })
     } yield out
@@ -139,12 +117,8 @@ class PlanHostPropertySuite extends HedgehogSuite {
       1 -> Gen.constant(held.getOrElse(Nil)),
       1 -> shuffled(held.getOrElse(Nil))
     )
-    again <- Gen.frequency1[Set[Int]](
-      3 -> Gen.constant(Set.empty[Int]),
-      2 -> distinct(m, in = 1, out = 3).map(_.toSet)
-    )
     page <- distinct(m)
-  } yield Case(held, decided, again, page)
+  } yield Case(held, decided, page)
 
   private def isFill(step: HostStep): Boolean = step match
     case HostStep.Fill(_) => true
@@ -216,18 +190,6 @@ class PlanHostPropertySuite extends HedgehogSuite {
     }
   }
 
-  check("a key sent again is never kept") { c =>
-    val resent =
-      c.decided.filter(k => c.again(k) && c.held.exists(_.contains(k)))
-    val left = c.steps.collect { case HostStep.Leave(k) => k.toInt }
-    val placed = c.steps.collect { case HostStep.Place(k, _) => k.toInt }
-    if c.steps.exists(isFill) then Result.success
-    else
-      Result
-        .assert(resent.forall(k => left.contains(k) && placed.contains(k)))
-        .log(s"again: $resent, left: $left, placed: $placed")
-  }
-
   property(
     "a page already showing what was decided plans nothing",
     _.copy(testLimit = SuccessCount(300))
@@ -235,13 +197,7 @@ class PlanHostPropertySuite extends HedgehogSuite {
     (for {
       m <- Gen.int(Range.linear(0, 9))
       shown <- distinct(m)
-      again <- distinct(m, in = 1, out = 1)
-    } yield Case(
-      Some(shown),
-      shown,
-      again.filterNot(shown.contains(_)).toSet,
-      shown
-    )).forAll
+    } yield Case(Some(shown), shown, shown)).forAll
       .map(c => show(c.steps) ==== Nil)
   }
 }

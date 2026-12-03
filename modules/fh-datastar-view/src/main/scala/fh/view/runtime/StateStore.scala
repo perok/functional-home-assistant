@@ -238,9 +238,11 @@ private[runtime] enum Ingest(val entityId: String) {
 }
 
 /** One value, so state, version, log and what is watched cannot be read torn.
-  * `version` bumps once per batch that changed anything — one coalesced HA
-  * frame (ADR 0011) — and `log` names each watched field that batch moved, at
-  * it. `watching` is what each slug's renderer reads, `watched` their union.
+  * `version` is the one numbering of every change (ADR 0011): a batch that
+  * changed anything — one coalesced HA frame — takes the next, and so does a
+  * session's own change or repaint ([[StateStore.next]]). `log` names each
+  * watched field a batch moved, at its number. `watching` is what each slug's
+  * renderer reads, `watched` their union.
   */
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
@@ -250,13 +252,15 @@ private[runtime] case class StoreState(
     watched: Watched = Watched.none
 )
 
-/** All entity state, driven by [[HaFeed]]; each version is published as a
-  * [[Frame]] for each dashboard's step ([[Server]]'s `stepperFor`).
+/** All entity state, driven by [[HaFeed]]; each change is published as a
+  * [[Frame]] for each dashboard's step ([[Server]]'s `stepFor`). `start` is the
+  * number it began at: at it, nothing has changed.
   */
 class StateStore private (
     ref: Ref[IO, StoreState],
     topic: Topic[IO, Frame],
-    seeded: SignallingRef[IO, Int]
+    seeded: SignallingRef[IO, Int],
+    start: Long
 ) {
 
   def snapshot: IO[Map[String, EntityState]] = ref.get.map(_.entities)
@@ -264,6 +268,14 @@ class StateStore private (
   private[runtime] def current: IO[StoreState] = ref.get
 
   private[runtime] def version: IO[Long] = ref.get.map(_.version)
+
+  /** The next number, for a change no entity made, with the snapshot complete
+    * up to it: a send claiming the number must render from that snapshot, or an
+    * HA change landing in between is counted as sent. No frame is published, so
+    * no other session wakes.
+    */
+  private[runtime] def next: IO[StoreState] =
+    ref.updateAndGet(s => s.copy(version = s.version + 1))
 
   /** The current version, then every one after it. Subscribed BEFORE the
     * current one is read: read apart, a version published between the two would
@@ -377,19 +389,21 @@ class StateStore private (
   /** `slug`'s renderer reads `reads` from now on, in place of what it read. A
     * renderer is `Ready` before its step gets here, so a change landing between
     * logged only what the old reads named: whatever the new ones add is logged
-    * as moved at the current version, which every session positioned before it
-    * reads. `true` when something was, and a ring is owed.
+    * as moved, at a number of its own, since a session's own change may have
+    * put it at the current one. `true` when something was, and a ring is owed.
     */
   private[runtime] def watch(slug: String, reads: Watched): IO[Boolean] =
     ref.modify { s =>
       val watching = s.watching.updated(slug, reads)
       val union = Watched.union(watching.values)
-      val owed = if (s.version == 0L) Nil else union.beyond(s.watched)
+      val owed = if (s.version == start) Nil else union.beyond(s.watched)
+      val at = if (owed.isEmpty) s.version else s.version + 1
       (
         s.copy(
+          version = at,
           watching = watching,
           watched = union,
-          log = s.log.written(owed, s.version)
+          log = s.log.written(owed, at)
         ),
         owed.nonEmpty
       )
@@ -487,17 +501,20 @@ object StateStore {
   }
 
   /** A passive sink: [[HaFeed]] is its one driver, which keeps it to exactly
-    * one state subscription to HA.
+    * one state subscription to HA. Numbered from the clock, so a number a page
+    * kept from before a restart is older than any of this process's.
     */
-  def empty: IO[StateStore] = inMemory(Map.empty)
+  def empty: IO[StateStore] =
+    IO.realTime.flatMap(now => inMemory(Map.empty, now.toMillis))
 
   private[runtime] def inMemory(
-      initial: Map[String, EntityState]
+      initial: Map[String, EntityState],
+      start: Long = 0L
   ): IO[StateStore] =
     for {
-      ref <- Ref[IO].of(StoreState(initial, 0L))
+      ref <- Ref[IO].of(StoreState(initial, start))
       topic <- Topic[IO, Frame]
       seeded <- SignallingRef[IO].of(0)
-    } yield new StateStore(ref, topic, seeded)
+    } yield new StateStore(ref, topic, seeded, start)
 
 }

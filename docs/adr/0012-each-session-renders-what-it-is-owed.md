@@ -25,8 +25,8 @@ logged once, as a source key in the store's source log, with nothing planned, re
 pushed. Each connection wakes on a doorbell, reads the keys after its own position, asks
 what they reach on its own screen, and runs `Patches.resume` against its own `holds` and its
 own values. "Shown" is asked by the session when it reads, never decided for it when the
-change lands. A live tick and a
-reconnect are the same operation; a reconnect also owes what its cursor forgot (ADR 0011).
+change lands. A live tick, a variable's change and a
+reconnect are the same operation; a reconnect that lost a send reads from its cursor (ADR 0011).
 
 So there is no audience tag on a patch and no per-client filter at the wire edge: a
 patch exists only because the session that will send it asked for it.
@@ -166,9 +166,9 @@ patch an id its DOM lacks.
 both decide a host's keys and plan them against the list the session holds
 (`Patches.planHost`). What differs is who decides (a viewer's node variable vs `by` over
 entity state, ADR 0007) and which key reaches the planner: a flip's is an entity the pick's
-`by` reads, in the source log, which every session's pull reads; a variable write's is the
-session's own variable key, run through the same `Patches.resume` at once and never logged,
-because one client switching a tab says nothing about anyone else's DOM. A popup is such a write, of the page's `popups` variable (ADR 0002).
+`by` reads, in the store's log, which every session's pull reads; a variable write's is the
+variable, in the session's own log, which only its own pull reads, because one client switching
+a tab says nothing about anyone else's DOM. A popup is such a write, of the page's `popups` variable (ADR 0002).
 
 ## Consequences
 

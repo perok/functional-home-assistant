@@ -58,7 +58,6 @@ import org.typelevel.otel4s.Attribute
 import org.typelevel.otel4s.trace.Tracer
 
 import java.nio.charset.StandardCharsets.UTF_8
-import scala.collection.immutable.BitSet
 
 import scala.concurrent.duration.*
 
@@ -736,20 +735,37 @@ class Server(
       .semiflatMap { (renderer, s, store) =>
         s.painter match
           case Painter.By(p, _) if p eq renderer.generation =>
-            resumed(live, renderer, s, store)
+            changed(live, renderer, s, store).map {
+              case (Nil, next)     => Session.Step(next, Nil, Nil)
+              case (patches, next) =>
+                // The number rides LAST, which makes it an ack: a client
+                // echoing it applied what came before. Through `encode`, so it
+                // merges with a trailing signal frame and stays a separate
+                // event after an element one.
+                val frames = Patches.encode(
+                  patches :+ Addressed(Server.cursorPatch(store.version))
+                )
+                Session.Step(next, frames, frames)
+            }
           case _ =>
             repaint(session, renderer.generation, renderer)(was)
               .map(st => Session.Step(st.next, st.frames, st.frames))
       }
       .getOrElse(Session.Step(was, Nil, Nil))
 
-  private def resumed(
+  /** What `s` is owed for every key either log names after its position, its
+    * own sources' and the store's, at `store`; `s` then has processed up to it.
+    * After a `lost` send, everything since the number the page did reach.
+    */
+  private def changed(
       live: Server.LiveSlug,
       renderer: Renderer,
       s: SessionState,
-      store: StoreState
-  ): IO[Session.Step[List[SseFrame]]] = {
-    val keys = store.log.since(s.position + 1).toList
+      store: StoreState,
+      lost: Option[Long] = None
+  ): IO[(List[Addressed], SessionState)] = {
+    val from = lost.getOrElse(s.position) + 1
+    val keys = (store.log.since(from) ++ s.log.since(from)).toList
     val env = renderer.vars.env(s.values)
     val read =
       if (!renderer.reads(keys)) IO.pure(Nil)
@@ -758,44 +774,27 @@ class Server(
           renderer,
           live.cache,
           keys,
-          BitSet.empty,
           s.holds,
           renderer.shared(store),
           decisionAnswers,
           answer(_, env),
-          env
+          env,
+          lost = lost.isDefined
         )
-    read.flatMap { patches =>
-      if (patches.isEmpty)
-        IO.pure(Session.Step(s.copy(position = store.version), Nil, Nil))
-      else
-        // The send number rides LAST, which makes it an ack: a client
-        // echoing it applied what came before.
-        Send.next.map { n =>
-          // Through `encode`, so it merges with a trailing signal frame and
-          // stays a separate event after an element one.
-          val frames =
-            Patches.encode(patches :+ Addressed(Server.cursorPatch(n)))
-          Session.Step(
-            s.copy(
-              holds = patches.foldLeft(s.holds)(
-                Patches.applied(renderer.index, n)
-              ),
-              position = store.version,
-              sent = n
-            ),
-            frames,
-            frames
-          )
-        }
-    }
+    read.map(patches =>
+      patches -> s.copy(
+        holds = patches.foldLeft(s.holds)(Patches.applied(renderer.index)),
+        position = store.version,
+        sent = if (patches.isEmpty) s.sent else store.version
+      )
+    )
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
-    * resume or a repaint ([[headPatches]]), and either takes the next send
-    * number and ends with the session-wide signals ([[Server.openingSignals]]):
-    * a banner frame lost in flight is restated there too. Either claims the
-    * snapshot it read, whose log is complete up to it.
+    * resume or a repaint ([[headPatches]]), and either ends with the number of
+    * the snapshot it read and the session-wide signals
+    * ([[Server.openingSignals]]): a banner frame lost in flight is restated
+    * there too.
     */
   private def openingPatches(
       slug: String,
@@ -804,77 +803,66 @@ class Server(
       req: Request[IO],
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
-    (
-      live.renderer.get,
-      stateStore.current,
-      healthy.get
-    ).flatMapN { (installed, store, up) =>
+    (live.renderer.get, healthy.get).flatMapN { (installed, up) =>
       val cursor = Server.cursorOf(req)
       val opening = Opening.of(
         serving = installed.rendererOf.map(_.generation),
         cursor = cursor,
         s = s
       )
-      def opened(renderer: Renderer, n: Long, claim: Long, painter: Painter)(
-          sentIO: IO[(List[SseFrame], Map[Ix, Held])]
+      def opened(
+          renderer: Renderer,
+          next: SessionState,
+          frames: List[SseFrame]
       ): IO[Session.Step[Unit]] =
         val head =
           if (cursor.exists(_.styleHash != renderer.styleHash))
             Server.headPatches(renderer, slug)
           else Nil
-        (sentIO <* session.haDown.set(Some(!up))).map { (sent, held) =>
-          Session.Step(
-            s.copy(holds = held, position = claim, sent = n, painter = painter),
-            head ++ sent :+
-              // With the variables: a stream that died between a press's
-              // patch and its commit left them disagreeing.
-              Server.openingSignals(renderer, s.values, n, haDown = !up),
-            ()
-          )
-        }
-      ((installed.rendererOf, opening) match
-        case (Some(renderer), Opening.Resume(holds, forgotten)) =>
-          // The values are the session's NOW: a choice whose batch was lost
-          // left its host forgotten, so it is planned here as a swept panel,
-          // and the opening's signals restate its commit.
-          val env = renderer.vars.env(s.values)
-          Send.next.flatMap(n =>
-            opened(renderer, n, store.version, s.painter)(
-              Patches
-                .resume(
+        session.haDown
+          .set(Some(!up))
+          .as(
+            Session.Step(
+              next,
+              head ++ frames :+
+                // With the variables: a stream that died between a press's
+                // patch and its commit left them disagreeing.
+                Server.openingSignals(
                   renderer,
-                  live.cache,
-                  store.log.since(s.position + 1).toList,
-                  forgotten,
-                  holds,
-                  renderer.shared(store),
-                  decisionAnswers,
-                  answer(_, env),
-                  env
-                )
-                .map(patches =>
-                  patches.map(_.patch.toSse) ->
-                    patches.foldLeft(holds)(Patches.applied(renderer.index, n))
-                )
+                  next.values,
+                  next.sent,
+                  haDown = !up
+                ),
+              ()
             )
           )
-        case (Some(renderer), Opening.Repaint(reason)) =>
-          val env = renderer.vars.env(s.values)
-          // Traced, so the repaint claims what it painted; clearing `holds`
-          // instead would re-send the whole page on the next pull.
-          logger.debug(s"$slug: the opening repaints ($reason)") *>
-            Send.next.flatMap(n =>
-              opened(
-                renderer,
-                n,
-                store.version,
-                Painter.By(renderer.generation, n)
-              )(
-                pageAnswers(renderer, store, env).map((fragments, at) =>
-                  Patches.repaint(renderer, at, Viewing(fragments))
-                )
-              )
+      ((installed.rendererOf, opening) match
+        case (Some(renderer), Opening.Resume(lost)) =>
+          for {
+            store <- stateStore.current
+            read <- changed(live, renderer, s, store, lost)
+            (patches, next) = read
+            step <- opened(
+              renderer,
+              next.copy(sent = store.version),
+              patches.map(_.patch.toSse)
             )
+          } yield step
+        case (Some(renderer), Opening.Repaint(reason)) =>
+          for {
+            _ <- logger.debug(s"$slug: the opening repaints ($reason)")
+            store <- stateStore.next
+            page <- pageAnswers(renderer, store, renderer.vars.env(s.values))
+            (fragments, at) = page
+            // Traced, so the repaint claims what it painted; clearing `holds`
+            // instead would re-send the whole page on the next pull.
+            (frames, held) = Patches.repaint(renderer, at, Viewing(fragments))
+            step <- opened(
+              renderer,
+              s.painted(renderer.generation, store.version, held),
+              frames
+            )
+          } yield step
         // A failed slug: the error page is a reload away.
         case _ =>
           IO.pure(
@@ -941,38 +929,31 @@ class Server(
     // What is chosen NOW, not what this stream connected with: presses since
     // have moved the session's variables.
     val env = r.vars.env(s.values)
-    session.reveal(s.values) *> stateStore.current
+    session.reveal(s.values) *> stateStore.next
       .flatMap { store =>
-        (pageAnswers(r, store, env), Send.next).mapN {
-          case ((fragments, shared), n) =>
-            val head =
-              if (prev.styleHash != r.styleHash)
-                Server.headPatches(r, session.slug)
-              else Nil
-            // Claimed as in [[openingPatches]].
-            val (painted, held) =
-              Patches.repaint(r, shared, Viewing(fragments))
-            Session.Step(
-              s.copy(
-                holds = held,
-                position = store.version,
-                sent = n,
-                painter = Painter.By(r.generation, n)
-              ),
-              head ++ painted ++
-                // A value the edit refused is the declared one again, which the
-                // page's committed signal and its URL mirror must follow.
-                Option
-                  .when(s.values != was.values)(
-                    Datastar.patchSignals(
-                      VarKey.committedSignals(r.vars.committed(s.values))
-                    )
+        pageAnswers(r, store, env).map { (fragments, shared) =>
+          val head =
+            if (prev.styleHash != r.styleHash)
+              Server.headPatches(r, session.slug)
+            else Nil
+          val (painted, held) =
+            Patches.repaint(r, shared, Viewing(fragments))
+          Session.Step(
+            s.painted(r.generation, store.version, held),
+            head ++ painted ++
+              // A value the edit refused is the declared one again, which the
+              // page's committed signal and its URL mirror must follow.
+              Option
+                .when(s.values != was.values)(
+                  Datastar.patchSignals(
+                    VarKey.committedSignals(r.vars.committed(s.values))
                   )
-                  .toList :+
-                // The hashes as well: a swap can move them.
-                Server.cursorSignals(r, n),
-              ()
-            )
+                )
+                .toList :+
+              // The hashes as well: a swap can move them.
+              Server.cursorSignals(r, store.version),
+            ()
+          )
         }
       }
   }
@@ -986,9 +967,8 @@ class Server(
     decidedFor(renderer, store, env)(renderer.fetchesForPage(_, env))
       .flatMap((reads, shared) => answer(reads, env).map(_ -> shared))
 
-  /** Set a node variable for this viewer and send what it moves (issue #209):
-    * the variable is this session's own source key, run through the path a pull
-    * takes ([[commitVars]]). Never in the store's log.
+  /** Set a node variable for this viewer and send what it moves (issue #209,
+    * [[commitVars]]).
     *
     * The untrusted value is checked ([[Renderer.refusals]]) before it is kept.
     * `None` drops the choice, so the variable holds what it opened at again.
@@ -1018,7 +998,7 @@ class Server(
         case refused =>
           IO.raiseError(FHError.badCondition(refused.mkString("; ")))
       }
-      step <- commitVars(session, renderer, store, s, proposed, List(key))
+      step <- commitVars(session, renderer, s, proposed, List(key))
     } yield step
   }
 
@@ -1048,8 +1028,7 @@ class Server(
           s"a history entry carried choices no reader takes, ignored: ${refused.mkString("; ")}"
         )
       )
-      store <- stateStore.current
-      step <- commitVars(session, renderer, store, s, proposed, moved)
+      step <- commitVars(session, renderer, s, proposed, moved)
     } yield step
   }
 
@@ -1067,49 +1046,45 @@ class Server(
       keys.filter(k => renderer.picks.visibleNode(k.declarer, open, at)).toSet
     }.map(_._1)
 
-  /** Keep `proposed`, already checked, and send what the moved `keys` reach at
-    * the new values ([[Patches.resume]]), planned against what this session's
-    * hosts hold. Unpaced, and the position stays: the store's log is not read.
-    * Committed last even when no bytes moved: the commit ends the pending ask
-    * (ADR 0025).
+  /** Keep `proposed`, already checked: `keys` are changes to this session's own
+    * sources, logged at the next number and sent as any change is
+    * ([[changed]]), with the HA changes already waiting. Unpaced. Committed
+    * last even when no bytes moved: the commit ends the pending ask (ADR 0025).
     */
   private def commitVars(
       session: Session,
       renderer: Renderer,
-      store: StoreState,
       s: SessionState,
       proposed: Map[VarKey, String],
       keys: List[VarKey]
   ): IO[Session.Step[Unit]] = {
-    val values = s.initialValues ++ proposed
-    val env = renderer.vars.env(values)
+    val before = renderer.vars.committed(s.values)
+    val after = renderer.vars.committed(s.initialValues ++ proposed)
+    val moved = keys.filter(k => before.get(k) != after.get(k))
     for {
-      _ <- session.reveal(values)
-      live <- liveFor(session.slug)
-      patches <- live.toList.flatTraverse(l =>
-        Patches.resume(
-          renderer,
-          l.cache,
-          keys.map(SourceKey.Var(_)),
-          BitSet.empty,
-          s.holds,
-          renderer.shared(store),
-          decisionAnswers,
-          answer(_, env),
-          env
-        )
+      _ <- session.reveal(s.initialValues ++ proposed)
+      live <- liveFor(session.slug).flatMap(
+        _.liftTo[IO](Server.notServed(session.slug))
       )
-      signals = renderer.vars.committed(values).view.filterKeys(keys.toSet)
-      send <- Option.when(patches.nonEmpty)(Send.next).sequence
-    } yield Session.Step(
-      s.copy(
-        vars = proposed,
-        holds = send.fold(s.holds)(n =>
-          patches.foldLeft(s.holds)(Patches.applied(renderer.index, n))
+      // A press of what is already chosen is no change.
+      store <- if (moved.isEmpty) stateStore.current else stateStore.next
+      read <- changed(
+        live,
+        renderer,
+        s.copy(
+          vars = proposed,
+          log = s.log.written(moved.map(SourceKey.Var(_)), store.version)
         ),
-        sent = send.getOrElse(s.sent)
+        store
+      )
+      (patches, next) = read
+    } yield Session.Step(
+      next,
+      Server.commitFrames(
+        patches,
+        store.version,
+        after.view.filterKeys(keys.toSet).toMap
       ),
-      Server.commitFrames(patches, send, signals.toMap),
       ()
     )
   }
@@ -1205,11 +1180,7 @@ class Server(
           gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
             inSession(
               slug,
-              rendererFor(slug).flatMap(
-                _.liftTo[IO](
-                  FHError.notFound(s"no dashboard '$slug' is being served")
-                )
-              ),
+              rendererFor(slug).flatMap(_.liftTo[IO](Server.notServed(slug))),
               conn,
               lost,
               lost
@@ -1571,28 +1542,27 @@ class Server(
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
-      // The document carries the cursor, so it is the first send.
-      send <- Send.next
+      store <- tracer
+        .span("dashboard.page.store", Attribute("fh.slug", slug))
+        .surround(stateStore.current)
       session <- Session
         .create(
           slug,
           supervisor,
           logger,
+          // The document is the first send. No number of its own: no page under
+          // this `conn` had an earlier one to echo.
           SessionState.initial
             .copy(
               vars = choices,
               initialValues = initialValues,
-              sent = send,
-              checkedBy = Some(renderer.generation),
-              painter = Painter.By(renderer.generation, send)
+              checkedBy = Some(renderer.generation)
             )
+            .painted(renderer.generation, store.version, Map.empty)
         )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- reapAfter(conn, session, Tenure.Fresh, windows.adoption)
-      store <- tracer
-        .span("dashboard.page.store", Attribute("fh.slug", slug))
-        .surround(stateStore.current)
       // Decided before the head: the walk reaches decisions at once, where a
       // slot's answers it waits for below.
       decidedPage <- decidedFor(renderer, store, env)(
@@ -1605,11 +1575,12 @@ class Server(
       // Filled by the walk; `holds` is committed in the finalizer, once the
       // bytes are out.
       ownRef <- IO.ref(Map.empty[Ix, Held])
-      _ <- session.update(_.copy(position = store.version))
       _ <- warnAnomalies(renderer, env)
       restore = Server.Restore(
         conn,
-        Some(Server.Cursor(renderer.headHash, renderer.styleHash, send))
+        Some(
+          Server.Cursor(renderer.headHash, renderer.styleHash, store.version)
+        )
       )
       // Answered while the head goes out, so a cold chart's fetch overlaps
       // the browser fetching stylesheets (architecture §0). A
@@ -2478,6 +2449,9 @@ object Server {
   private[runtime] val BackReloadedNotice: String =
     "The page was reloaded to follow Back"
 
+  private def notServed(slug: String): FHError =
+    FHError.notFound(s"no dashboard '$slug' is being served")
+
   /** A press on a page a dashboard edit has since replaced ([[swapAnswer]]). */
   private[runtime] val DashboardChangedMessage: String =
     "The dashboard changed — press again"
@@ -2543,8 +2517,8 @@ object Server {
   val StreamEvent: String = "fh-stream"
 
   /** The resume fields under [[CursorSignal]] (ADR 0011). A mismatched
-    * `headHash` reloads, `styleHash` patches the head, and `send`, the last
-    * batch applied ([[Send]]), decides what is owed again ([[Opening.of]]).
+    * `headHash` reloads, `styleHash` patches the head, and `send`, the number
+    * the last send applied ended with, decides what is owed ([[Opening.of]]).
     */
   val HeadHashSignal: String = "headHash"
   val StyleHashSignal: String = "styleHash"
@@ -2645,7 +2619,7 @@ object Server {
   ) {
     def attributes: List[Attribute[?]] =
       val how = sent match
-        case Opening.Resume(_, _)    => List(Attribute("fh.opening", "resume"))
+        case Opening.Resume(_)       => List(Attribute("fh.opening", "resume"))
         case Opening.Repaint(reason) =>
           List(
             Attribute("fh.opening", "repaint"),
@@ -2785,18 +2759,17 @@ object Server {
       Map(CursorSignal -> Json.obj(SendSignal -> Json.fromLong(send)))
     )
 
-  /** A choice's batch: its patches, then the commit, which carries the batch's
-    * send number when it patched, last so an echo of it says the panel applied.
+  /** A variable change's send: its patches, then the commit, which carries the
+    * send's number when it patched, last so an echo of it says the panel
+    * applied.
     */
   private[runtime] def commitFrames(
       patches: List[Addressed],
-      send: Option[Long],
+      send: Long,
       committed: Map[VarKey, String]
   ): List[SseFrame] = {
-    val last: Map[SignalId, Json] =
-      send.map(n => SendId -> Json.fromLong(n)).toMap ++ committed.map((k, v) =>
-        k.committedSignal -> Json.fromString(v)
-      )
+    val last = VarKey.committedSignals(committed) ++
+      Option.when(patches.nonEmpty)(SendId -> Json.fromLong(send))
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))
   }
