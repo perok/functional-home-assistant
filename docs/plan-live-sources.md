@@ -43,6 +43,10 @@ State line above says so.
 - **Built steps are not rewritten.** A new step may redo what an earlier one built. The earlier
   step's text stays as built and names the step that redoes it; the principles, the diagram and
   the sources table always say where we are going.
+- **Differing from the diagram or a principle is a stop.** Each stage checks the code and its own
+  design against them, at its start and before it ends. If they agree, nothing is reported. If
+  something differs, or a workaround has lost its reason, the lead stops and discusses it with the
+  maintainer before building on. What the steps still to come will change is not a difference.
 - **A stage ends by starting the next.** Its lead's last act is the start instructions for the
   next stage, at the end of its final message, ready to paste into a fresh session: the branch
   to stack on and the new branch, what to read, who does what, the gate, and whatever this stage
