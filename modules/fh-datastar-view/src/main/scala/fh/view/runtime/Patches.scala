@@ -91,13 +91,14 @@ private[runtime] enum HostStep:
   * `establishes` is what its bytes put in the DOM, so that after applying any
   * patch, `holds` describes it.
   *
-  * `seeds` is, for a fill, the signals its bytes seed: the signal frame sends
-  * them, since a morph re-applies a seed only where its text changed.
+  * `seeds` is, for a fill, the signals its bytes seed, a map per node: the
+  * signal frame sends them, since a morph re-applies a seed only where its text
+  * changed.
   */
 private[runtime] case class Addressed(
     patch: Patch,
     establishes: Map[Ix, Held] = Map.empty,
-    seeds: Map[SignalId, SlotValue] = Map.empty
+    seeds: List[Map[SignalId, SlotValue]] = Nil
 )
 
 /** The pure core of the live path, apart from [[Server]]'s `Ref`s and `IO`:
@@ -380,11 +381,13 @@ private[runtime] object Patches {
       )
       placing <- o.plans.flatTraverse(structural)
     } yield {
-      val fills = placing.collect { case Addressed(_: Patch.Fill, _, seeds) =>
-        seeds
-      }
-      signalFrame(renderer, shared, viewing.fragments, o, fills)
-        ++ morphs ++ leaves ++ placing
+      signalFrame(
+        renderer,
+        shared,
+        viewing.fragments,
+        o,
+        placing.flatMap(_.seeds)
+      ) ++ morphs ++ leaves ++ placing
     }
   }
 
@@ -408,6 +411,7 @@ private[runtime] object Patches {
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
+    val moved = byEntity(o.keys)
     var any = false
     o.touched.foreach { id =>
       renderer.nodeAt(id, shared) match
@@ -417,7 +421,7 @@ private[runtime] object Patches {
             val all = o.placed.contains(id)
             val reads = renderer.signalReadsOf(id, node, shared)
             now.foreachEntry { (name, value) =>
-              if (all || named(o.keys, reads.getOrElse(name, null))) {
+              if (all || named(moved, reads.getOrElse(name, null))) {
                 payload.addOne(name, SlotValue.json(value))
                 any = true
               }
@@ -433,43 +437,52 @@ private[runtime] object Patches {
     else List(Addressed(Patch.Signals(payload.result())))
   }
 
+  /** A pull's keys by the entity they name, so a signal's reads are looked up:
+    * a scan of every key per signal was a quarter of an extra client's cost
+    * (`RenderBench.resumeSignalsFanout`).
+    */
+  private def byEntity(
+      keys: List[SourceKey]
+  ): java.util.HashMap[String, List[SourceKey]] = {
+    val by = java.util.HashMap[String, List[SourceKey]]()
+    def add(id: String, k: SourceKey): Unit = {
+      val _ = by.put(id, k :: by.getOrDefault(id, Nil))
+    }
+    keys.foreach {
+      case k @ SourceKey.Entity(id)   => add(id, k)
+      case k @ SourceKey.Field(id, _) => add(id, k)
+      case SourceKey.Var(_)           => ()
+    }
+    by
+  }
+
   /** Whether a key names one of `reads`: a field key one of that field's or of
     * the whole entity, an entity key any read of it. No read to match (`null`
-    * or empty) is not a miss: its signal moves without a key. A loop, not an
-    * iterator chain: per signal, per pull.
+    * or empty) is not a miss: its signal moves without a key.
     */
   private def named(
-      keys: List[SourceKey],
+      moved: java.util.HashMap[String, List[SourceKey]],
       reads: Array[EntityRead] | Null
   ): Boolean =
     if (reads == null || reads.nn.isEmpty) true
     else {
       val rs = reads.nn
-      var ks = keys
+      var i = 0
       var hit = false
-      while (!hit && ks.nonEmpty) {
-        ks.head match
-          case SourceKey.Entity(id) =>
-            var i = 0
-            while (!hit && i < rs.length) { hit = rs(i)._1 == id; i += 1 }
-          case SourceKey.Field(id, f) =>
-            var i = 0
-            while (!hit && i < rs.length) {
-              val (rid, part) = rs(i)
-              hit = rid == id && (part match
-                case Part.Whole      => true
-                case Part.State      => f == Field.State
-                case Part.Attr(name) =>
-                  f match
-                    case Field.Attr(n) => n == name
-                    case Field.State   => false)
-              i += 1
-            }
-          case SourceKey.Var(_) => ()
-        ks = ks.tail
+      while (!hit && i < rs.length) {
+        val ks = moved.get(rs(i)._1)
+        if (ks != null) hit = ks.nn.exists(touches(_, rs(i)._2))
+        i += 1
       }
       hit
     }
+
+  /** Whether `key`, of the entity `part` is read off, moves that read. */
+  private def touches(key: SourceKey, part: Part): Boolean = (key, part) match
+    case (SourceKey.Field(_, Field.State), Part.Attr(_))      => false
+    case (SourceKey.Field(_, Field.Attr(_)), Part.State)      => false
+    case (SourceKey.Field(_, Field.Attr(n)), Part.Attr(name)) => n == name
+    case _                                                    => true
 
   /** The whole suppression rule, against this viewer's `holds`. */
   private[runtime] def morph(
@@ -557,7 +570,8 @@ private[runtime] object Patches {
     // its text changed, so on a page that missed frames (a forgotten session,
     // a restart) a value that moved and came back stayed where the frames
     // left it.
-    val values = seeds.map((name, v) => name -> SlotValue.json(v))
+    val values =
+      seeds.iterator.flatten.map((name, v) => name -> SlotValue.json(v)).toMap
     (
       morph ::
         Option.when(values.nonEmpty)(Patch.Signals(values).toSse).toList,
