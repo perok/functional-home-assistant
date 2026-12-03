@@ -199,6 +199,22 @@ final case class BoundSlot(
     ) ++ inputs.values.toList.flatMap(_.entities) ++
       valueWhile.toList.flatMap(w => w.entityId.toList ++ w.valueEntities)
 
+  /** [[entityId]] as the read it is: the part it takes of its entity. */
+  def ownFields: List[EntityRead] = expr.source match
+    case e: Value.Entity                            => Value.readsOf(e)
+    case _: Value.Cel                               => Nil
+    case _ if typed.exists(_.out == ValueType.Bool) =>
+      subject.toList.map(_ -> Part.Whole)
+    case _ => Nil
+
+  /** [[valueEntities]] with the part each read takes. */
+  def valueFields: List[EntityRead] =
+    (expr.source match
+      case _: Value.Entity => expr.partFields
+      case _               => expr.fields
+    ) ++ inputs.values.toList.flatMap(_.fields) ++
+      valueWhile.toList.flatMap(w => w.ownFields ++ w.valueFields)
+
   /** The node variables it reads, its inputs' and `valueWhile`'s included. */
   def variables: List[String] =
     (expr.variables ++ inputs.values.flatMap(_.variables) ++
@@ -256,6 +272,12 @@ object BoundSlot:
   def liveEntities(slots: Iterable[BoundSlot]): List[String] =
     (entitiesOf(stateSlots(slots).filter(isLive)) ++ choosing(slots)).distinct
 
+  /** [[liveEntities]] with the part each read takes. */
+  def liveFields(slots: Iterable[BoundSlot]): List[EntityRead] =
+    (fieldsOf(stateSlots(slots).filter(isLive)) ++ choosingFields(
+      slots
+    )).distinct
+
   /** Minus entities reached only through signal slots: what the render key and
     * the structure rule use. The two fail in opposite directions if swapped —
     * this list in the reverse index silently stops signal frames.
@@ -269,6 +291,9 @@ object BoundSlot:
   private def choosing(slots: Iterable[BoundSlot]): List[String] =
     slots.toList.flatMap(_.fetch.toList.flatMap(_.window.entities))
 
+  private def choosingFields(slots: Iterable[BoundSlot]): List[EntityRead] =
+    slots.toList.flatMap(_.fetch.toList.flatMap(_.window.fields))
+
   private def stateSlots(slots: Iterable[BoundSlot]): List[BoundSlot] =
     slots.toList.flatMap(_.shape match
       case SlotShape.State(src) => Some(src)
@@ -276,6 +301,9 @@ object BoundSlot:
 
   private def isLive(s: BoundSlot): Boolean =
     s.reads == Reads.Live && s.constant.isEmpty
+
+  private def fieldsOf(slots: List[BoundSlot]): List[EntityRead] =
+    slots.flatMap(s => s.ownFields ++ s.valueFields).distinct
 
   private def entitiesOf(slots: List[BoundSlot]): List[String] =
     slots.flatMap(s => s.entityId.toList ++ s.valueEntities).distinct
@@ -325,6 +353,11 @@ enum Choice[+A] derives CanEqual:
   def entities: List[String] = this match
     case Fixed(_)         => Nil
     case Chosen(by, _, _) => by.entities
+
+  /** [[entities]] with the part each read takes. */
+  def fields: List[EntityRead] = this match
+    case Fixed(_)         => Nil
+    case Chosen(by, _, _) => by.fields
 
   /** Whether the viewer's variables alone decide `by` (it reads no entity and
     * no fetch) with no `otherwise` to fall back on: then a value no case

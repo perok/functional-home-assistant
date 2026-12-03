@@ -7,6 +7,9 @@ import scala.collection.immutable.ListMap
 import io.circe.{ACursor, Decoder, DecodingFailure, JsonObject, KeyDecoder}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
 
+/** An entity id and the part of it a read takes: [[Part.Whole]] is any. */
+type EntityRead = (String, Part)
+
 /** What a slot shows: a value read from its [[source]], then each step run on
   * it in order (ADR 0035, the value language). On the wire a bare JSON
   * primitive is a literal, and every other shape an object whose `kind` names
@@ -322,6 +325,31 @@ final case class ValueExpr(
         Nil
     ) ++ partEntities
 
+  /** [[partEntities]] with the part each read takes, so the index can key a
+    * reader by field. Walked beside it, which the fixture property pins: the
+    * entity ids of one are the other's.
+    */
+  def partFields: List[EntityRead] = parts.flatMap {
+    case ValueExpr.Inner.Operand(v)   => Value.Operand.fields(v)
+    case ValueExpr.Inner.Item(e)      => e.fields
+    case ValueExpr.Inner.PerMember(e) => e.fields
+    case ValueExpr.Inner.Input(e)     => e.fields
+  } ++ dependsOn.map(_ -> Part.Whole)
+
+  /** [[entities]] with the part each read takes. What the build cannot pin to a
+    * field (a presence, a dependency) reads the whole entity.
+    */
+  def fields: List[EntityRead] =
+    (source match
+      case e: Value.Entity          => Value.readsOf(e)
+      case Value.Present(cs, _, of) =>
+        if (of == IdKind.Entity) cs.map(_ -> Part.Whole) else Nil
+      case Value.Fetch(f) => f.window.fields
+      case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
+          Value.Var(_) | Value.Posted(_, _) =>
+        Nil
+    ) ++ partFields
+
   /** Every node variable it reads, at any depth: what makes it per viewer. */
   def variables: List[String] =
     all.map(_.source).collect { case Value.Var(n) => n }.distinct
@@ -606,6 +634,10 @@ object Value:
       case e: Entity  => e.of.toList
       case _: Literal => Nil
 
+    def fields(v: Operand): scala.List[EntityRead] = v match
+      case e: Entity  => readsOf(e)
+      case _: Literal => Nil
+
     def unnamed(v: Operand): Boolean = v match
       case e: Entity  => e.of.isEmpty
       case _: Literal => false
@@ -615,6 +647,16 @@ object Value:
     case e: Entity  => Right(e)
     case _          => Left("a step's operand is a literal or an entity read")
   }
+
+  /** What an entity read takes of its entity: its part, and the state too where
+    * it may show the state's word in place of a reading.
+    */
+  def readsOf(e: Entity): scala.List[EntityRead] =
+    e.of.toList.flatMap(id =>
+      if (e.bypassUnavailable && e.part != Part.State)
+        scala.List(id -> e.part, id -> Part.State)
+      else scala.List(id -> e.part)
+    )
 
   def about(subject: Option[String])(v: Value): Value = v match
     case e: Entity      => named(subject)(e)
@@ -982,6 +1024,8 @@ case class SortTerm(
 
   /** What it names besides the member it is read for. */
   def entities: List[String] = by.entities
+
+  def fields: List[EntityRead] = by.fields
 
 object SortTerm:
   enum Dir(val wire: String) derives CanEqual:

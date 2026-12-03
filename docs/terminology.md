@@ -400,7 +400,7 @@ the node `root` declares. Library-written, so `root` and `popups` are not an aut
 
 **Index** — what a renderer knows from the tree alone, built once when it is created: ids,
 parents, each node's fetching slots, every member a candidate can be, and the **source index**
-(`SourceIndex`): one map from a source key (an entity, a variable) to what reads it — static nodes
+(`SourceIndex`): one map from a source key (an entity's field, an entity, a variable) to what reads it — static nodes
 by container, gates, the sets, members and picks it dirties, a variable's readers and hosts.
 The second of three layers (build, index, decisions; the pipeline doc's §1a). Not the build's
 **bind** pass, which runs before any renderer exists.
@@ -445,12 +445,16 @@ before it.
 state rather than swapping the node out.
 
 **Source** — what can change a page: an HA entity, a session's choice of a node variable (and, in
-the value model, a fetch). A **source key** (`SourceKey`) names one; the **source index**
+the value model, a fetch). A **source key** (`SourceKey`) names one: a **field key** (`SourceKey.Field`: an entity's state,
+or one attribute) where the build knows which field a read takes, the **entity key** where it
+does not, which also means the entity appeared or left; a read of the whole entity hears every
+field. The **source index**
 (`SourceIndex`, one per renderer) maps it to everything derived from it. A **derivation** is
 anything computed from sources: a slot's value, a decision, a render, a host's keys.
 
 **Source log** — the store's `source key -> the version it last changed at`, latest wins, written
-in the same update as the values (`StoreState.log`). Blind to dashboards and screens, and it holds
+in the same update as the values (`StoreState.log`), for the fields some live renderer reads
+(`StoreState.watched`) and no others. Blind to dashboards and screens, and it holds
 no values: it says what changed, and a session works out what that owes its own screen when it
 reads. A choice never enters it; it is the session's own key.
 

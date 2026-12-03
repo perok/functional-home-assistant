@@ -333,6 +333,8 @@ class RenderBench {
   private var idleFrames: Vector[Frame] = null
   // [[publishHouse]]: one entity the page reads among the house's others.
   private var houseFrames: Vector[Frame] = null
+  // [[publishUnreadAttr]]: [[houseFrames]]' shape, moving an attribute.
+  private var unreadAttrFrames: Vector[Frame] = null
   private var pubIngests: Vector[List[Ingest]] = null
   private var dedupBatch: List[Ingest] = null
   // [[publishSetIfs]]: every member holds an If on its own window.
@@ -487,6 +489,7 @@ class RenderBench {
       val idle = idleFrame(read.states, i % 2)
       Frame(read.changes ++ idle.changes, idle.states)
     }
+    unreadAttrFrames = Vector.tabulate(4)(i => unreadAttrFrame(st, i))
     pubIngests = flipFrames.map(f =>
       f.changes.map(c => Ingest.Replace(f.states(c.entityId)): Ingest)
     )
@@ -689,7 +692,11 @@ class RenderBench {
       viewers
         .step(
           viewerShared,
-          fh.view.runtime.Frame(changes, StoreState(states, version)),
+          fh.view.runtime.Frame(
+            changes,
+            StoreState(states, version),
+            changes.map(c => SourceKey.Entity(c.entityId))
+          ),
           viewerSessions.map(s => Map(ViewerMode -> s.tab)).toSet
         )
         .next
@@ -1608,6 +1615,17 @@ class RenderBench {
     bh.consume(publishPass(signalled, houseFrames(pubRot % 4)))
   }
 
+  /** [[publishHouse]]'s shape, its changes attributes nothing reads: one read
+    * entity's `last_seen` among entities no dashboard names. Its keys are what
+    * the store logs for this dashboard's reads, so a field nothing reads costs
+    * the step no more than the unread entities do.
+    */
+  @Benchmark
+  def publishUnreadAttr(bh: Blackhole): Unit = {
+    pubRot += 1
+    bh.consume(publishPass(signalled, unreadAttrFrames(pubRot % 4)))
+  }
+
   /** The same idle frame against the candidate-set dashboard, where no set is
     * touched.
     */
@@ -1645,7 +1663,8 @@ class RenderBench {
         flipped,
         Frame(
           StateChange.Moved(FlipEntity, Some(was), now) :: frame.changes,
-          frame.states.updated(FlipEntity, now)
+          frame.states.updated(FlipEntity, now),
+          Some(SourceKey.Entity(FlipEntity) :: frame.logged)
         )
       )
     )
@@ -1762,6 +1781,31 @@ class RenderBench {
     )
   }
 
+  /** The first tick entity's `last_seen` moves, with the idle entities: the
+    * keys are the store's own for what `signalled` reads.
+    *
+    * Setup-only: see [[pubFrames]].
+    */
+  private def unreadAttrFrame(
+      base: Map[String, EntityState],
+      rot: Int
+  ): Frame = {
+    val id = tickEntities.head
+    val prev = base(id)
+    val next = prev.copy(attributes =
+      prev.attributes.updated("last_seen", Json.fromInt(rot + 1))
+    )
+    val read = StateChange.Moved(id, Some(prev), next)
+    val idle = idleFrame(base, rot)
+    val moved = read :: idle.changes
+    val logged = moved.flatMap {
+      case StateChange.Moved(_, previous, current) =>
+        StateStore.moved(signalled.watched, previous, current, None)
+      case _: StateChange.Removed => Nil
+    }
+    Frame(moved, applied(base, moved), Some(logged))
+  }
+
   private def applied(
       base: Map[String, EntityState],
       changes: List[StateChange]
@@ -1792,7 +1836,7 @@ class RenderBench {
     * first materialisation.
     */
   private def publishPass(renderer: Renderer, frame: Frame): Int = {
-    val Frame(changes, states) = frame
+    val Frame(changes, states, _) = frame
     val prev = heldBy.getOrElse(
       renderer,
       renderer.shared(
@@ -1801,7 +1845,11 @@ class RenderBench {
     )
     val stepped = renderer.step(
       prev,
-      fh.view.runtime.Frame(changes, StoreState(states, pubRot.toLong))
+      fh.view.runtime.Frame(
+        changes,
+        StoreState(states, pubRot.toLong),
+        frame.logged
+      )
     )
     val next = stepped.next
     heldBy(renderer) = next
@@ -2151,8 +2199,15 @@ object RenderBench {
     */
   final case class Frame(
       changes: List[StateChange],
-      states: Map[String, EntityState]
-  )
+      states: Map[String, EntityState],
+      // What the store would have logged; none: every changed entity.
+      keys: Option[List[SourceKey]] = None
+  ) {
+    // Once per frame, not in the measured call: built per pass it was ~850
+    // B/op of the bench's own.
+    lazy val logged: List[SourceKey] =
+      keys.getOrElse(changes.map(c => SourceKey.Entity(c.entityId)))
+  }
 
   /** A discard that still counts, so the walk's bytes cannot be optimised away.
     *

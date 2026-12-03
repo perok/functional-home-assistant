@@ -15,6 +15,7 @@ import fh.view.model.{
   ChromeColors,
   Dashboard,
   DomId,
+  EntityRead,
   FetchTemplate,
   Fetching,
   IdKind,
@@ -178,10 +179,10 @@ class Renderer(val validated: Dashboard.Validated) {
         .mapValues(_.sorted)
         .toMap
 
-    val byEntity: Map[Ix, Map[String, Set[NodeId]]] =
+    val byRead: Map[Ix, Map[EntityRead, Set[NodeId]]] =
       walked
         .collect { case (id, c: Ready.Component, _, in) =>
-          c.liveEntities.map(e => (in, e, id))
+          c.liveFields.map(e => (in, e, id))
         }
         .flatten
         .groupMap(_._1)(t => t._2 -> t._3)
@@ -237,8 +238,8 @@ class Renderer(val validated: Dashboard.Validated) {
     val memberIds = Set.newBuilder[NodeId]
     val branches = Set.newBuilder[NodeId]
     val gates = Set.newBuilder[String]
-    frame.changes.foreach { c =>
-      sourceIndex.entityOrNull(c.entityId) match
+    frame.keys.foreach { k =>
+      sourceIndex.readersOrNull(k) match
         case null       => ()
         case r: Readers =>
           read = true
@@ -265,6 +266,9 @@ class Renderer(val validated: Dashboard.Validated) {
       frame: Frame,
       live: Set[Map[VarKey, String]] = Set.empty
   ): Shared = step(prev, frame, live).next
+
+  /** What the store must compare for this dashboard to be woken. */
+  private[runtime] def watched: Watched = sourceIndex.watched
 
   /** Whether anything on this dashboard reads one of `keys`. */
   def reads(keys: Iterable[SourceKey]): Boolean =
@@ -310,17 +314,25 @@ class Renderer(val validated: Dashboard.Validated) {
       if (sets.nonEmpty) out ++= members.setsShownWithin(sets, shown, shared)
     def pickHosts(gids: List[NodeId]): Unit =
       gids.foreach(g => if (picks.groupShown(g, shared)) out += picks.hostOf(g))
+    def entityKey(id: String, r: Readers): Unit = {
+      r.components.foreachEntry((c, ids) => if (shown(c)) out ++= ids)
+      // The members' own narrowing is by entity, so a field key may bring a
+      // member's node that reads another field; the pull compares bytes.
+      if (r.readingSets.nonEmpty)
+        out ++= members.binding(id, shown, shared)
+      setsShown(r.dirtiedSets)
+      pickHosts(r.statePicks)
+      pickHosts(r.viewerPicks)
+    }
     keys.foreach {
-      case SourceKey.Entity(id) =>
-        sourceIndex.entityOrNull(id) match
+      case k @ SourceKey.Entity(id) =>
+        sourceIndex.readersOrNull(k) match
           case null       => ()
-          case r: Readers =>
-            r.components.foreachEntry((c, ids) => if (shown(c)) out ++= ids)
-            if (r.readingSets.nonEmpty)
-              out ++= members.binding(id, shown, shared)
-            setsShown(r.dirtiedSets)
-            pickHosts(r.statePicks)
-            pickHosts(r.viewerPicks)
+          case r: Readers => entityKey(id, r)
+      case k @ SourceKey.Field(id, _) =>
+        sourceIndex.readersOrNull(k) match
+          case null       => ()
+          case r: Readers => entityKey(id, r)
       case SourceKey.Var(k) =>
         val r = sourceIndex.variable(k)
         out ++= r.varReaders
@@ -341,11 +353,12 @@ class Renderer(val validated: Dashboard.Validated) {
             s.members.values.iterator.flatMap(_.nodes)
           case _ => c.allChildren.iterator
         ).flatMap(components)
-    SourceIndex.entities(
+    SourceIndex.reads(
       components(dashboard.card)
         .flatMap(_.slots.values.flatMap(_.gate))
         .flatMap(g =>
-          (g.entity.toList ++ g.valueWhile.bound.valueEntities).map(_ -> g.key)
+          (g.valueWhile.bound.ownFields ++ g.valueWhile.bound.valueFields)
+            .map(_ -> g.key)
         )
         .toList
         .groupMap(_._1)(_._2)
@@ -377,10 +390,10 @@ class Renderer(val validated: Dashboard.Validated) {
 
   private def componentsByEntity: List[(SourceKey, Readers)] =
     indexes
-      .flatMap(_.byEntity)
-      .flatMap((container, byEntity) =>
-        byEntity.map((e, ids) =>
-          SourceKey.Entity(e) -> Readers(components = Map(container -> ids))
+      .flatMap(_.byRead)
+      .flatMap((container, byRead) =>
+        byRead.map((e, ids) =>
+          SourceKey.of(e) -> Readers(components = Map(container -> ids))
         )
       )
 
@@ -848,8 +861,8 @@ class Renderer(val validated: Dashboard.Validated) {
     )).filter(_._2.nonEmpty).toMap
 
   /** The bound a variable write is held to (ADR 0023). The model's static walk,
-    * not [[Index.byEntity]], which stops at a set: this must answer for
-    * entities nothing renders yet.
+    * not [[Index.byRead]], which stops at a set: this must answer for entities
+    * nothing renders yet.
     */
   def references(entityId: String): Boolean =
     dashboard.referencedEntities.contains(entityId)

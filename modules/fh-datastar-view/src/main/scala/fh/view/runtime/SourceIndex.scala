@@ -1,13 +1,34 @@
 package fh.view.runtime
 
-import fh.view.model.{Ix, NodeId, SetId}
+import fh.view.model.{EntityRead, Ix, NodeId, Part, SetId}
 
-/** What a source can be asked about. Fields and fetches join it when they are
-  * sources of their own.
+import scala.jdk.CollectionConverters.*
+
+/** What of an entity a source key names: its state, or one attribute. */
+enum Field derives CanEqual:
+  case State
+  case Attr(name: String)
+
+/** What a source can be asked about. An [[Entity]] key means the entity as a
+  * whole moved (it appeared or was removed), which every reader of it hears; a
+  * [[Field]] key means one field did, which that field's readers and the
+  * entity's whole readers hear. Fetches join it when they are sources of their
+  * own.
   */
 enum SourceKey derives CanEqual:
   case Entity(id: String)
+  case Field(id: String, field: fh.view.runtime.Field)
   case Var(key: VarKey)
+
+object SourceKey:
+
+  /** The key a read is indexed under: a field where the build knows it, the
+    * entity where it does not.
+    */
+  def of(read: EntityRead): SourceKey = read match
+    case (id, Part.State)      => Field(id, fh.view.runtime.Field.State)
+    case (id, Part.Attr(name)) => Field(id, fh.view.runtime.Field.Attr(name))
+    case (id, Part.Whole)      => Entity(id)
 
 /** What reads one source, a field per kind of derivation; each keeps its own
   * meaning and order, and none stands in for another.
@@ -43,19 +64,26 @@ private[runtime] final case class Readers(
     varHosts: List[NodeId] = Nil
 ) derives CanEqual:
 
-  /** Each field is filled by one graph, so this only joins the parts. */
+  /** Joins the parts, a reader held by both once: an entity's field readers and
+    * its whole readers are two parts of one answer.
+    */
   def ++(o: Readers): Readers =
     Readers(
-      components ++ o.components,
+      components.foldLeft(o.components) { case (acc, (c, ids)) =>
+        acc.updated(c, acc.get(c).fold(ids)(_ ++ ids))
+      },
       gates ++ o.gates,
-      dirtiedSets ++ o.dirtiedSets,
+      joined(dirtiedSets, o.dirtiedSets),
       dirtiedMembers ++ o.dirtiedMembers,
-      readingSets ++ o.readingSets,
-      statePicks ++ o.statePicks,
-      viewerPicks ++ o.viewerPicks,
-      varReaders ++ o.varReaders,
-      varHosts ++ o.varHosts
+      joined(readingSets, o.readingSets),
+      joined(statePicks, o.statePicks),
+      joined(viewerPicks, o.viewerPicks),
+      joined(varReaders, o.varReaders),
+      joined(varHosts, o.varHosts)
     )
+
+  private def joined[A](a: List[A], b: List[A]): List[A] =
+    if (b.isEmpty) a else if (a.isEmpty) b else (a ++ b).distinct
 
 private[runtime] object Readers:
   val empty: Readers = Readers()
@@ -63,39 +91,87 @@ private[runtime] object Readers:
 /** Source key -> everything derived from it, built once per renderer and static
   * as the dashboard is: no presence, visibility or session is in it, so each
   * reader narrows what it finds.
+  *
+  * A lookup is one map get, so what a key answers is joined here, once:
+  * `Field(id, f)` answers `f`'s readers with `id`'s whole readers, and
+  * `Entity(id)` every reader of `id`. A reader is reachable from every field it
+  * can read; a field nothing reads answers the whole readers, or nothing.
   */
 private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
 
-  // Every changed entity is looked up, and most miss. Keyed by a
-  // `SourceKey.Entity`, each lookup allocated a key (+2.6 KB on an idle frame);
-  // an immutable HashMap's miss walking its trie cost +0.9 µs over this one.
-  // Never written after this.
-  private val entities: java.util.HashMap[String, Readers] =
-    val m = java.util.HashMap[String, Readers]()
-    byKey.foreach {
-      case (SourceKey.Entity(id), r) => val _ = m.put(id, r)
-      case _                         => ()
+  private final class OfEntity(
+      val all: Readers,
+      val whole: Readers | Null,
+      val fields: java.util.HashMap[Field, Readers]
+  )
+
+  // Every changed key is looked up, and most miss. Keyed by a `SourceKey`, each
+  // lookup allocated a key (+2.6 KB on an idle frame); an immutable HashMap's
+  // miss walking its trie cost +0.9 µs over this one. The id is the one get, and
+  // a field key's own object is allocated once, by the store. Never written
+  // after this.
+  private val entities: java.util.HashMap[String, OfEntity] =
+    val fieldsOf: Map[String, Map[Field, Readers]] =
+      byKey.toList
+        .collect { case (SourceKey.Field(id, f), r) => id -> (f -> r) }
+        .groupMap(_._1)(_._2)
+        .view
+        .mapValues(_.toMap)
+        .toMap
+    val ids = fieldsOf.keySet ++ byKey.keysIterator.collect {
+      case SourceKey.Entity(id) => id
+    }
+    val m = java.util.HashMap[String, OfEntity]()
+    ids.foreach { id =>
+      val whole = byKey.get(SourceKey.Entity(id))
+      val own = fieldsOf.getOrElse(id, Map.empty)
+      val fields = java.util.HashMap[Field, Readers]()
+      own.foreach((f, r) => fields.put(f, whole.fold(r)(r ++ _)))
+      val all =
+        own.valuesIterator.foldLeft(whole.getOrElse(Readers.empty))(_ ++ _)
+      m.put(id, OfEntity(all, whole.orNull, fields))
     }
     m
+
   private val variables: Map[VarKey, Readers] =
     byKey.collect { case (SourceKey.Var(k), r) => k -> r }
 
-  def apply(key: SourceKey): Readers = key match
-    case SourceKey.Entity(id) => entity(id)
-    case SourceKey.Var(k)     => variable(k)
+  /** `null` when nothing reads `key`, so a miss allocates nothing. */
+  def readersOrNull(key: SourceKey): Readers | Null = key match
+    case SourceKey.Entity(id)   => entityOrNull(id)
+    case SourceKey.Field(id, f) =>
+      entities.get(id) match
+        case null        => null
+        case e: OfEntity =>
+          e.fields.get(f) match
+            case null       => e.whole
+            case r: Readers => r
+    case SourceKey.Var(k) => variables.getOrElse(k, null)
 
-  def entity(id: String): Readers = entities.getOrDefault(id, Readers.empty)
+  /** Everything that reads any of `id`. */
+  def entity(id: String): Readers = entityOrNull(id) match
+    case null       => Readers.empty
+    case r: Readers => r
 
-  /** `null` when nothing reads `id`, so a miss allocates nothing. */
-  def entityOrNull(id: String): Readers | Null = entities.get(id)
+  /** [[entity]], `null` when nothing reads `id`. */
+  def entityOrNull(id: String): Readers | Null = entities.get(id) match
+    case null        => null
+    case e: OfEntity => e.all
 
-  def reads(key: SourceKey): Boolean = key match
-    case SourceKey.Entity(id) => entities.containsKey(id)
-    case SourceKey.Var(k)     => variables.contains(k)
+  def reads(key: SourceKey): Boolean = readersOrNull(key) != null
 
   def variable(key: VarKey): Readers = variables.getOrElse(key, Readers.empty)
 
   def all: Iterable[Readers] = byKey.values
+
+  /** What the store compares to log only what this index reads. */
+  lazy val watched: Watched = Watched(
+    entities.asScala.iterator.map { (id, e) =>
+      id ->
+        (if (e.whole != null) Watched.Of.All
+         else Watched.Of.Fields(e.fields.keySet.asScala.toSet))
+    }.toMap
+  )
 
 private[runtime] object SourceIndex:
 
@@ -105,8 +181,9 @@ private[runtime] object SourceIndex:
   def of(parts: Iterable[(SourceKey, Readers)]): SourceIndex =
     SourceIndex(parts.groupMapReduce(_._1)(_._2)(_ ++ _))
 
-  /** One graph's facts about entities, each as the `Readers` that holds it. */
-  def entities[A](by: Map[String, A])(
+  /** One graph's facts about entity reads, each as the `Readers` that holds it.
+    */
+  def reads[A](by: Map[EntityRead, A])(
       held: A => Readers
   ): List[(SourceKey, Readers)] =
-    by.toList.map((id, a) => SourceKey.Entity(id) -> held(a))
+    by.toList.map((read, a) => SourceKey.of(read) -> held(a))

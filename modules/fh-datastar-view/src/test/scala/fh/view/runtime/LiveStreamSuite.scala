@@ -135,6 +135,43 @@ class LiveStreamSuite extends ServerHarness {
     "sensor.b" -> es("sensor.b", "B0")
   )
 
+  test("an attribute nothing reads wakes no session; the state does") {
+    val dash = Dashboard(
+      Map("leaf" -> TestCard("<b>{{state}}</b>")),
+      LayoutNode.Component(
+        "leaf",
+        slots = Slots.values(
+          Map(
+            "state" -> TemplateSlot(ValueExpr(Value.Entity(Some("sensor.a"))))
+          )
+        )
+      )
+    )
+    live(dash, Map("sensor.a" -> es("sensor.a", "A0"))) { ts =>
+      for {
+        v <- ts.viewer()
+        before <- ts.store.version
+        attr <- v.step(
+          FixtureEntity("sensor.a", "A0", Map("last_seen" -> Json.fromInt(1)))
+        )
+        afterAttr <- ts.store.current
+        moved <- v.step(
+          FixtureEntity("sensor.a", "A1", Map("last_seen" -> Json.fromInt(1)))
+        )
+        afterState <- ts.store.current
+      } yield {
+        assertEquals(attr, Nil)
+        assertEquals(afterAttr.version, before + 1, clue = "still a version")
+        assertEquals(afterAttr.log.since(before + 1).toList, Nil)
+        assert(moved.nonEmpty, clue = moved)
+        assertEquals(
+          afterState.log.since(afterAttr.version + 1).toList,
+          List(SourceKey.Field("sensor.a", Field.State))
+        )
+      }
+    }
+  }
+
   test("a queued flip that a later one superseded is dropped, not sent") {
     // Both frames land before the one pull: the case decided now is the one
     // the page holds, and nothing in it moved, so nothing is sent, the

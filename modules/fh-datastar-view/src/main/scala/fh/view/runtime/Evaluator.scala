@@ -5,6 +5,7 @@ import scala.jdk.CollectionConverters.*
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.{
+  EntityRead,
   FetchTemplate,
   IdKind,
   Lit,
@@ -257,7 +258,7 @@ private[view] object Evaluator {
       bool: Array[Boolean],
       descending: Array[Boolean],
       // Beyond the member's own: what dirties the whole ordering.
-      val entities: List[String],
+      val fields: List[EntityRead],
       val reads: Set[SlotRead],
       val variables: List[String]
   ) {
@@ -345,7 +346,7 @@ private[view] object Evaluator {
             cs.map(_.run).toArray,
             cs.map(_.out == ValueType.Bool).toArray,
             terms.map(_.descending).toArray,
-            terms.flatMap(_.entities).distinct,
+            terms.flatMap(_.fields).distinct,
             SlotAsk.decision(terms.flatMap(_.by.fetches)),
             terms.flatMap(_.by.variables).distinct
           )

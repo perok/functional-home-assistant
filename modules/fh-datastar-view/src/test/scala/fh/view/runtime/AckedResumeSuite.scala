@@ -1,8 +1,8 @@
 package fh.view.runtime
 
 import cats.effect.IO
+import fh.view.model.Dashboard
 import fh.view.testkit.FixtureEntity
-import io.circe.Json
 import org.http4s.*
 
 import scala.concurrent.duration.*
@@ -67,7 +67,13 @@ class AckedResumeSuite extends ServerHarness {
     * renders a cursor into itself.
     */
   private def withTab(f: (Tab, TestServer) => IO[Unit]): IO[Unit] =
-    live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "cold"))) { ts =>
+    withTabOn(liveLeafDash, Map("sensor.a" -> es("sensor.a", "cold")))(f)
+
+  private def withTabOn(
+      dash: Dashboard,
+      states: Map[String, EntityState]
+  )(f: (Tab, TestServer) => IO[Unit]): IO[Unit] =
+    live(dash, states) { ts =>
       ts.load().flatMap(doc => f(new Tab(ts, doc), ts))
     }
 
@@ -136,17 +142,22 @@ class AckedResumeSuite extends ServerHarness {
     * switch of every real dashboard.
     */
   test("a silent frame moves the position, not the send: still resumes") {
-    withTab { (tab, ts) =>
+    withTabOn(
+      twoTabsDash,
+      Map(
+        "sensor.a" -> es("sensor.a", "cold"),
+        "sensor.b" -> es("sensor.b", "cold")
+      )
+    ) { (tab, ts) =>
       for {
         release <- tab.held(tab.documentSend)
         session <- ts.sessions
           .get(tab.document.conn)
           .map(_.getOrElse(fail(s"no session for ${tab.document.conn}")))
         before <- session.state
-        // An attribute the card does not read: pulled, and owed nothing.
-        _ <- ts.record(
-          FixtureEntity("sensor.a", "cold", Map("noise" -> Json.fromInt(1)))
-        )
+        // Read by the tab this viewer is not shown: rung, pulled, and owed
+        // nothing. (An attribute nothing reads wakes no session at all.)
+        _ <- ts.record(FixtureEntity("sensor.b", "hot"))
         // Its pull still ran and claimed the version.
         _ <- fs2.Stream
           .repeatEval(session.state.map(_.position) <* IO.sleep(10.millis))

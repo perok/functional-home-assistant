@@ -49,6 +49,10 @@ object Ready:
     lazy val liveEntities: List[String] =
       BoundSlot.liveEntities(slots.values.map(_.bound))
 
+    /** [[liveEntities]] with the part each read takes: what the index keys. */
+    lazy val liveFields: List[EntityRead] =
+      BoundSlot.liveFields(slots.values.map(_.bound))
+
     /** [[liveEntities]] without signal slots: those that can move its bytes. */
     lazy val liveEntitiesAsBytes: List[String] =
       BoundSlot.liveEntitiesAsBytes(slots.values.map(_.bound))
@@ -143,6 +147,7 @@ object Ready:
   final case class Condition(
       run: Evaluator.Run,
       entities: List[String],
+      fields: List[EntityRead],
       reads: Set[SlotRead],
       variables: List[String]
   )
@@ -451,7 +456,13 @@ object Ready:
       Evaluator
         .compile(e, scope)
         .map(c =>
-          Condition(c.run, e.entities, SlotAsk.decision(e.fetches), e.variables)
+          Condition(
+            c.run,
+            e.entities,
+            e.fields,
+            SlotAsk.decision(e.fetches),
+            e.variables
+          )
         )
 
   /** The wire's whole-dashboard facts, read off it once by the walk. */

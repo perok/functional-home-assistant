@@ -14,7 +14,10 @@ private[runtime] final case class SourceLog(
     byVersion: TreeMap[Long, List[SourceKey]]
 ) {
 
-  /** `keys` changed at `version`, newer than every version already here. */
+  /** `keys` changed at `version`, which is the newest here: a store's own
+    * write, or the keys a widened watch owes at the version it found
+    * ([[Watched]]).
+    */
   def written(keys: Iterable[SourceKey], version: Long): SourceLog =
     if (keys.isEmpty) this
     else {
@@ -30,7 +33,7 @@ private[runtime] final case class SourceLog(
       }
       SourceLog(
         distinct.foldLeft(at)(_.updated(_, version)),
-        left.updated(version, distinct)
+        left.updated(version, left.getOrElse(version, Nil) ++ distinct)
       )
     }
 

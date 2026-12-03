@@ -1,11 +1,13 @@
 package fh.view.runtime
 
 import fh.view.model.{
+  EntityRead,
   Fetching,
   IdKind,
   LayoutNode,
   MemberId,
   NodeId,
+  Part,
   Ready,
   SetId,
   Ix,
@@ -23,10 +25,13 @@ private[runtime] object Member {
     * set's members patch themselves, so its root has none of theirs: descending
     * would wake the whole tile on any bulb inside it.
     */
-  def entitiesOf(node: Ready.Node): List[String] = node match {
+  def fieldsOf(node: Ready.Node): List[EntityRead] = node match {
     case c: Ready.Component =>
-      (c.liveEntities ++ c.allChildren.flatMap(entitiesOf)).distinct
+      (c.liveFields ++ c.allChildren.flatMap(fieldsOf)).distinct
   }
+
+  def entitiesOf(node: Ready.Node): List[String] =
+    fieldsOf(node).map(_._1).distinct
 
   /** A member's components, each with its parent. Not a nested set's root, nor
     * its members, which are its own.
@@ -156,24 +161,34 @@ private[runtime] final class MemberGraph(
     /** entity -> the candidates it can decide, so a frame costs its changes,
       * not the candidate list.
       */
+    private val movedByRead: List[(EntityRead, String)] =
+      s.candidates.flatMap { cid =>
+        val named = s.members
+          .get(cid)
+          .toList
+          .flatMap(_.guard)
+          .flatMap(_.fields)
+        // An area or a floor has no state, so only its guard moves it. A
+        // candidate's own reads are its guard's unnamed ones and its order's,
+        // which `fields` leaves out, so it is read whole.
+        val own =
+          if (s.of == IdKind.Entity) List(cid -> Part.Whole) else Nil
+        (own ++ named).distinct.map(_ -> cid)
+      }
+
+    val movedReads: Map[EntityRead, List[String]] =
+      movedByRead.groupMap(_._1)(_._2)
+
     val movedBy: Map[String, List[String]] =
-      s.candidates
-        .flatMap { cid =>
-          val named = s.members
-            .get(cid)
-            .toList
-            .flatMap(_.guard)
-            .flatMap(_.entities)
-          // An area or a floor has no state, so only its guard moves it.
-          val own = if (s.of == IdKind.Entity) List(cid) else Nil
-          (own ++ named).distinct.map(_ -> cid)
-        }
+      movedByRead
+        .map((read, cid) => read._1 -> cid)
+        .distinct
         .groupMap(_._1)(_._2)
 
     val candidates: Vector[String] = s.candidates.toVector
 
     /** What dirties the ordering as a whole, beyond each member's own. */
-    val orderEntities: List[String] = s.order.toList.flatMap(_.entities)
+    val orderFields: List[EntityRead] = s.order.toList.flatMap(_.fields)
 
     def setId(at: NodeId): SetId = SetId.of(at, s)
 
@@ -397,44 +412,44 @@ private[runtime] final class MemberGraph(
     * presence narrows it.
     */
   private[runtime] def readersByEntity: List[(SourceKey, Readers)] = {
-    val dirtiesSets: Map[String, List[SetId]] =
+    val dirtiesSets: Map[EntityRead, List[SetId]] =
       sourcesWithOwner
-        .flatMap(s => (s.src.movedBy.keys ++ s.src.orderEntities).map(_ -> s))
+        .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
         .groupMap(_._1)(_._2)
         .view
         .mapValues(_.distinct.map(_.gid))
         .toMap
     def all(s: Source): List[NodeId] =
       s.src.candidates.toList.map(s.idOf)
-    val dirtiesMembers: Map[String, Set[NodeId]] =
+    val dirtiesMembers: Map[EntityRead, Set[NodeId]] =
       sourcesWithOwner
         .flatMap { s =>
           val limited = s.src.s.limit.isDefined
-          s.src.movedBy.toList.flatMap { (e, cids) =>
+          s.src.movedReads.toList.flatMap { (e, cids) =>
             (if (limited) all(s)
              else cids.map(s.idOf))
               .map(e -> _)
           } ++ (if (limited)
-                  s.src.orderEntities.flatMap(e => all(s).map(e -> _))
+                  s.src.orderFields.flatMap(e => all(s).map(e -> _))
                 else Nil)
         }
         .groupMap(_._1)(_._2)
         .view
         .mapValues(_.toSet)
         .toMap
-    val readingSets: Map[String, List[SetId]] =
+    val readingSets: Map[EntityRead, List[SetId]] =
       sourcesWithOwner
         .flatMap(s =>
           s.src.candidates
             .flatMap(s.clauseMembers)
-            .flatMap(m => Member.entitiesOf(m.node))
+            .flatMap(m => Member.fieldsOf(m.node))
             .distinct
             .map(_ -> s.gid)
         )
         .groupMap(_._1)(_._2)
-    SourceIndex.entities(dirtiesSets)(g => Readers(dirtiedSets = g)) ++
-      SourceIndex.entities(dirtiesMembers)(m => Readers(dirtiedMembers = m)) ++
-      SourceIndex.entities(readingSets)(g => Readers(readingSets = g))
+    SourceIndex.reads(dirtiesSets)(g => Readers(dirtiedSets = g)) ++
+      SourceIndex.reads(dirtiesMembers)(m => Readers(dirtiedMembers = m)) ++
+      SourceIndex.reads(readingSets)(g => Readers(readingSets = g))
   }
 
   /** The nodes inside present members under a root `within` holds that bind
