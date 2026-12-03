@@ -192,7 +192,7 @@ two, never logged: logged steps would all have to be kept, in order, and replaye
 | HA health | — | shared | a `healthy` flip | none: its own signal, restated on every opening (step 1) |
 | node variable | the variable (`VarKey`) | the session's | a write that changes the value | the session's own (step 10) |
 | global variable (not planned) | the variable | shared | the same | shared |
-| dashboard edit | the dashboard | shared | a new renderer | shared, as a repaint marker (step 10) |
+| dashboard edit | the dashboard | shared | a new renderer | shared, as a repaint marker (step 12); until then the session knows what painted its page |
 | fetch answer, fixed request | the request | shared | the answer against the cached one (step 8) | shared (step 8) |
 | fetch answer, a variable picks the window | the request at the variable's value | the session's | the same | the session's own (step 8) |
 | clock, calendar, … (later) | e.g. the minute | shared | a tick | shared |
@@ -436,9 +436,12 @@ watched screens showed. Since step 5 the log names every change and can answer a
 
 **Shape.**
 - **One counter, the store's version.** An HA batch takes the next number as today; a variable
-  change, a dashboard edit and a repaint take one too. It is taken in the store's own `Ref.modify`,
-  which returns a snapshot complete up to it; a counter of its own could pass an HA write in
-  flight. It publishes no frame, so it wakes no other session, and the decision cache finds its
+  change and a repaint take one too. It is taken in the store's own `Ref.modify`, which returns a
+  snapshot complete up to it, and **the send is rendered from that snapshot**. `commitVars` today
+  renders from a state read earlier and takes its number afterwards: an HA change landing between
+  the two would be counted as sent and never be. The counter starts from the clock, so a number
+  from before a restart is older than any of this process's (`StateStore.watch` reads version 0 as
+  "not seeded", which needs another sign). Taking a number publishes no frame, so it wakes no other session, and the decision cache finds its
   tables by the entities (`Decided.at`), which a variable change leaves alone.
 - **The session's own log** is a `SourceLog` on `SessionState`.
 - **One path.** A variable change writes the own log and then is an ordinary pull over both logs,
@@ -449,15 +452,13 @@ watched screens showed. Since step 5 the log names every change and can answer a
 - **A reconnect** as in the table under Architecture. When `e` is older than `sent`, the session
   drops its `holds` entries for what both logs name after `e` and then pulls as usual, so those
   parts go whole. `shows` cannot be trusted there: it says what was sent, not what arrived.
-- **A repaint is a marker with a number.** In a quiet house an edit changes no HA state, so without
-  a number of its own a lost repaint would leave the page echoing the newest number, as if it had
-  arrived. A dashboard edit writes a marker for its dashboard in the shared log; a session's own
-  repaint (an opening's) takes a number, and an older echo repaints.
-- **To settle while building:** the marker is best written with the new renderer's reads
-  (`StateStore.watch`), which may make that method's catch-up keys unnecessary; without it `watch`
-  needs a number of its own when it owes keys, or a variable change landing just before it moves a
-  session past them. A session that pulls between the new renderer and its marker must not repaint
-  twice.
+- **Every repaint takes a number**, an edit's and an opening's, and an older echo repaints. In a
+  quiet house an edit changes no HA state, so without one a lost repaint would leave the page
+  echoing the newest number, as if it had arrived. Whether an edit owes a repaint stays the
+  session's own check of what painted its page (`Painter`, `Server.swapAnswer`).
+- **`StateStore.watch` takes a number when it owes keys** (an edit that reads new fields). Logged at
+  the current number, they would be missed by a session that a variable change had just moved
+  there.
 
 Deleted: `Held.sent`, `Held.upTo`, `Held.Stamp`, `Patches.resume`'s `forgotten`, and the `Send`
 counter.
@@ -488,12 +489,12 @@ waking) could be sent only what changed. Today it repaints, because its session 
 
 **Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
 it names goes whole and a host is filled the first time it is touched. A number the log cannot
-reach, or one before the dashboard's marker, repaints. It needs three things first:
-- fetches in the log (8), or a chart stays as old as the page;
-- every variable value from the page, the initial values included, which a reconnect does not carry
-  today;
-- numbers that survive a restart (for instance a counter started from the clock), or an old
-  process's number would pass for one of this one's.
+reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8), or a
+chart stays as old as the page, and the counter started from the clock (10). This step adds:
+- **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
+  session is left that knows what painted the page;
+- **every variable value from the page**, the initial values included, which a reconnect does not
+  carry today.
 
 **Gate.** `OracleSuite` with reconnects after the session is dropped; the bytes against a repaint's.
 
