@@ -478,9 +478,10 @@ outside a longest increasing run of held positions. A key held and decided is se
 whole, when a reconnect forgot its root and it has no rendering of its own.
 
 **Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
-the node's bytes were rendered from, and its signal values (`Held`). The answer to "does this
-client already have this?", asked per session and nowhere else: equal values, equal bytes, so
-"unchanged" is decided without rendering or keeping the bytes. Each entry is **stamped** with the
+the node's bytes were rendered from, and a host's shown roots (`Held`); signal values are not
+held, a pull sends them whole. The answer to "does this client already have these bytes?", asked
+per session and nowhere else: equal values, equal bytes, so "unchanged" is decided without
+rendering or keeping the bytes. Each entry is **stamped** with the
 send that last touched it (`Held.sent`).
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form

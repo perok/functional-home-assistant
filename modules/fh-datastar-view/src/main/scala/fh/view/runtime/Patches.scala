@@ -6,8 +6,10 @@ import cats.syntax.traverseFilter.*
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{
   DomId,
+  EntityRead,
   Ix,
   NodeId,
+  Part,
   SignalId,
   SlotRead,
   SlotValue,
@@ -88,10 +90,14 @@ private[runtime] enum HostStep:
   *
   * `establishes` is what its bytes put in the DOM, so that after applying any
   * patch, `holds` describes it.
+  *
+  * `seeds` is, for a fill, the signals its bytes seed: the signal frame sends
+  * them, since a morph re-applies a seed only where its text changed.
   */
 private[runtime] case class Addressed(
     patch: Patch,
-    establishes: Map[Ix, Held] = Map.empty
+    establishes: Map[Ix, Held] = Map.empty,
+    seeds: Map[SignalId, SlotValue] = Map.empty
 )
 
 /** The pure core of the live path, apart from [[Server]]'s `Ref`s and `IO`:
@@ -230,7 +236,14 @@ private[runtime] object Patches {
       plans: List[HostPlan],
       // From the candidates, not the patches: a signal-only change emits none.
       touched: List[NodeId],
-      filled: List[NodeId]
+      filled: List[NodeId],
+      // Members placed this pull: their patch-form bytes carry no seed.
+      placed: List[NodeId],
+      // What the pull was woken by, and what a reconnect dropped: a signal is
+      // sent when a key names a read of its own, and all of a forgotten or
+      // placed node's are.
+      keys: List[SourceKey] = Nil,
+      forgotten: BitSet = BitSet.empty
   )
 
   private def owing(
@@ -265,7 +278,7 @@ private[runtime] object Patches {
       candidates,
       candidates.flatMap(renderer.hostsAt(_, shared)).distinct,
       k => forgotten(k.toInt) && !renderer.hasOwnRendering(k)
-    )
+    ).copy(keys = keys, forgotten = forgotten)
   }
 
   private def owe(
@@ -317,7 +330,8 @@ private[runtime] object Patches {
               case HostStep.Fill(_) => true; case _ => false
             } =>
           p.gid
-      }
+      },
+      placed
     )
   }
 
@@ -355,7 +369,8 @@ private[runtime] object Patches {
                   content.html,
                   Some(content.shown)
                 ),
-                content.claims
+                content.claims,
+                content.seeds
               )
             )
           }
@@ -387,78 +402,102 @@ private[runtime] object Patches {
       )
       placing <- o.plans.flatTraverse(structural)
     } yield {
-      val fills = placing.collect { case Addressed(_: Patch.Fill, claims) =>
-        claims
+      val fills = placing.collect { case Addressed(_: Patch.Fill, _, seeds) =>
+        seeds
       }
-      signalFrame(renderer, holds, shared, viewing.fragments, o.touched, fills)
+      signalFrame(renderer, shared, viewing.fragments, o, fills)
         ++ morphs ++ leaves ++ placing
     }
   }
 
-  /** The batch's one signal frame (ADR 0017), diffed against `holds`, plus
-    * every signal the `fills` claim, held or not: a fill morphs onto what the
-    * page has, and the morph re-applies a seed only where its text changed.
-    * First, because an inserted member's patch-form bytes carry no seed, so the
-    * frame is its only value.
+  /** The batch's one signal frame (ADR 0017): each signal of the candidate
+    * nodes whose own reads a key of the pull names, as computed now, plus the
+    * `fills`' seeds. Nothing is compared with what the client has. A forgotten
+    * or placed node sends all of its signals: a lost frame owes its node, and a
+    * placed member's patch-form bytes carry no seed. Seeds because a fill
+    * morphs onto what the page has, and the morph re-applies a seed only where
+    * its text changed. First, since the frame is a placed member's only value.
     */
   private def signalFrame(
       renderer: Renderer,
-      holds: Map[Ix, Held],
       shared: Shared,
       fragments: FetchSnapshot,
-      ids: List[NodeId],
-      fills: List[Map[Ix, Held]]
+      o: Owing,
+      fills: List[Map[SignalId, SlotValue]]
   ): List[Addressed] = {
     // Per session and per signal, so no tuple, `Some` or builder that a
     // lookup or a pair-taking `+=` would allocate: this was most of an extra
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
-    val heldB = HashMap.newBuilder[Ix, Held]
-    var anyMoved = false
-    ids.foreach { id =>
+    val stamps = HashMap.newBuilder[Ix, Held]
+    var any = false
+    o.touched.foreach { id =>
       renderer.nodeAt(id, shared) match
         case Some(node) =>
-          val held = holds.get(node.ix) match
-            case Some(h) => h.signals
-            case None    => Map.empty[SignalId, SlotValue]
           val now = renderer.signalsOf(id, node, shared, fragments)
-          var moved = 0
-          now.foreachEntry { (name, value) =>
-            if (!holdsValue(held, name, value)) {
-              payload.addOne(name, SlotValue.json(value))
-              moved += 1
+          if (now.nonEmpty) {
+            val all = o.forgotten(node.ix.toInt) || o.placed.contains(id)
+            val reads = renderer.signalReadsOf(id, node, shared)
+            var sent = false
+            now.foreachEntry { (name, value) =>
+              if (all || named(o.keys, reads.getOrElse(name, null))) {
+                payload.addOne(name, SlotValue.json(value))
+                sent = true
+              }
             }
-          }
-          if (moved > 0) {
-            // Usually every one moved, and then the node's map is the held one.
-            val nodeHeld =
-              if (moved == now.size) now
-              else now.filter((name, value) => !holdsValue(held, name, value))
-            heldB.addOne(node.ix, Held(signals = nodeHeld))
-            anyMoved = true
+            if (sent) {
+              stamps.addOne(node.ix, Held.Stamp)
+              any = true
+            }
           }
         case None => ()
     }
-    var seeded = false
-    fills.foreach(_.foreachEntry { (_, h) =>
-      h.signals.foreachEntry { (name, value) =>
-        payload.addOne(name, SlotValue.json(value))
-        seeded = true
-      }
+    fills.foreach(_.foreachEntry { (name, value) =>
+      payload.addOne(name, SlotValue.json(value))
+      any = true
     })
-    if (!anyMoved && !seeded) Nil
-    else List(Addressed(Patch.Signals(payload.result()), heldB.result()))
+    if (!any) Nil
+    else List(Addressed(Patch.Signals(payload.result()), stamps.result()))
   }
 
-  private def holdsValue(
-      held: Map[SignalId, SlotValue],
-      name: SignalId,
-      value: SlotValue
-  ): Boolean = {
-    val h = held.getOrElse(name, null)
-    h != null && h == value
-  }
+  /** Whether a key names one of `reads`: a field key one of that field's or of
+    * the whole entity, an entity key any read of it. No read to match (`null`
+    * or empty) is not a miss: its signal moves without a key. A loop, not an
+    * iterator chain: per signal, per pull.
+    */
+  private def named(
+      keys: List[SourceKey],
+      reads: Array[EntityRead] | Null
+  ): Boolean =
+    if (reads == null || reads.nn.isEmpty) true
+    else {
+      val rs = reads.nn
+      var ks = keys
+      var hit = false
+      while (!hit && ks.nonEmpty) {
+        ks.head match
+          case SourceKey.Entity(id) =>
+            var i = 0
+            while (!hit && i < rs.length) { hit = rs(i)._1 == id; i += 1 }
+          case SourceKey.Field(id, f) =>
+            var i = 0
+            while (!hit && i < rs.length) {
+              val (rid, part) = rs(i)
+              hit = rid == id && (part match
+                case Part.Whole      => true
+                case Part.State      => f == Field.State
+                case Part.Attr(name) =>
+                  f match
+                    case Field.Attr(n) => n == name
+                    case Field.State   => false)
+              i += 1
+            }
+          case SourceKey.Var(_) => ()
+        ks = ks.tail
+      }
+      hit
+    }
 
   /** The whole suppression rule, against this viewer's `holds`. */
   private[runtime] def morph(
@@ -538,7 +577,7 @@ private[runtime] object Patches {
       shared: Shared,
       viewing: Viewing
   ): (List[SseFrame], Map[Ix, Held]) = {
-    val (morph, held) =
+    val (morph, (held, seeds)) =
       Datastar.patchWritten(s"#${renderer.rootId}")(
         renderer.renderBodyInto(_, shared, viewing)
       )
@@ -546,10 +585,7 @@ private[runtime] object Patches {
     // its text changed, so on a page that missed frames (a forgotten session,
     // a restart) a value that moved and came back stayed where the frames
     // left it.
-    val values = held.valuesIterator
-      .flatMap(_.signals)
-      .map((name, v) => name -> SlotValue.json(v))
-      .toMap
+    val values = seeds.map((name, v) => name -> SlotValue.json(v))
     (
       morph ::
         Option.when(values.nonEmpty)(Patch.Signals(values).toSse).toList,
@@ -594,8 +630,7 @@ private[runtime] object Patches {
           _.map(_.filterNot(ix => keys.contains(ix)))
         )
       case _ => holds
-    // Merged per node: a morph says nothing about signals and a signal frame
-    // nothing about bytes ([[Held.merge]]).
+    // Merged per node: a morph says nothing about a host's list ([[Held.merge]]).
     patch.establishes.foldLeft(structural) { case (acc, (ix, established)) =>
       val later = established.copy(sent = send)
       acc.updated(ix, acc.get(ix).fold(later)(_.merge(later)))

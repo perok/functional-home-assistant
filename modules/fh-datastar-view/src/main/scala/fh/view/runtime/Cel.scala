@@ -343,12 +343,12 @@ object Cel {
   private val names = Lru[String, Set[String]](1024)
 
   /** The fields of an entity `src` reads as `value`, when every use of `value`
-    * is `value.state`, `value.attr.k`, `has(value.attr.k)` or
-    * `value.attr[?'k']` (`entity_id` and `domain` are fixed for an entity id
-    * and name nothing); `None` when any other use could read more: `value`
-    * passed whole, `value.attr` alone, a computed key, `'k' in value.attr`.
-    * Also `None` when it names no field, so a reader still hears the entity
-    * appear and go. From the parse alone, as [[identifiers]].
+    * is `value.state`, `value.attr.k`, `has(value.attr.k)`, `value.attr[?'k']`,
+    * `value.attr['k']` or `'k' in value.attr` (`entity_id` and `domain` are
+    * fixed for an entity id and name nothing); `None` when any other use could
+    * read more: `value` passed whole, `value.attr` alone, a computed key. Also
+    * `None` when it names no field, so a reader still hears the entity appear
+    * and go. From the parse alone, as [[identifiers]].
     */
   def valueFields(src: String): Option[Set[Field]] =
     narrowed.getOrElseUpdate(
@@ -400,13 +400,23 @@ object Cel {
       case Kind.CALL =>
         val c = e.call()
         val args = c.args()
-        if (
-          c.function() == "_[?_]" && args.size == 2 && isValueAttr(args.get(0))
-          && args.get(1).exprKind().getKind() == Kind.CONSTANT
-          && args.get(1).constant().getKind() ==
+        def literalKey(k: CelExpr): Boolean =
+          k.exprKind().getKind() == Kind.CONSTANT &&
+            k.constant().getKind() ==
             dev.cel.common.ast.CelConstant.Kind.STRING_VALUE
-        ) { out += Field.Attr(args.get(1).constant().stringValue()); true }
-        else
+        // `value.attr[?'k']`, `value.attr['k']` and `'k' in value.attr` each
+        // depend on attribute k alone.
+        if (
+          args.size == 2 && (
+            ((c.function() == "_[?_]" || c.function() == "_[_]") &&
+              isValueAttr(args.get(0)) && literalKey(args.get(1))) ||
+              (c.function() == "@in" && literalKey(args.get(0)) &&
+                isValueAttr(args.get(1)))
+          )
+        ) {
+          val key = if (c.function() == "@in") args.get(0) else args.get(1)
+          out += Field.Attr(key.constant().stringValue()); true
+        } else
           (!c.target().isPresent || narrows(c.target().get(), out)) && all(args)
       case Kind.LIST   => all(e.list().elements())
       case Kind.STRUCT =>

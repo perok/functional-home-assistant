@@ -268,7 +268,7 @@ attribute's frame.
 159, each reading one attribute by a fixed key.
 
 **Shape.** A build step walks each CEL step's syntax tree (as `Cel.identifiers` does) for
-`value.state`, `value.attr.k` and `value.attr[?'k']`. When every use of `value` is one of those,
+`value.state`, `value.attr.k`, `value.attr[?'k']`, `value.attr['k']` and `'k' in value.attr`. When every use of `value` is one of those,
 the read narrows to those fields; anything else (`value` passed whole, a computed key) stays
 whole. Opt-in by construction: narrowable CEL narrows, nothing else changes.
 
@@ -344,6 +344,9 @@ proof of principle 1.
 **Shape.** To design in a round of its own first: a fetch key (its request), the answer cache's
 "is different" on a refetch trigger (a key it reads, its bucket rolling), into the source log
 when shared, into the session's path when a variable chooses it.
+
+**Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again: until a fetch answer is a source,
+step 7 lets its cached answer repeat, because the signal reads the entity its window names.
 
 ### 9. Send pacing
 

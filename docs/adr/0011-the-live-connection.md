@@ -347,7 +347,7 @@ it. A number, not the version: a choice moves no version, so a version alone cou
 tell a choice applied from one lost.
 
 **What was sent after the echo is forgotten, and owed again.** Every entry of `holds`
-carries the newest send that touched any of its facts (`Held.sent`: bytes, a signal, a
+carries the newest send that touched any of its facts (`Held.sent`: bytes, a
 host's list; `Held.merge` takes the max). A reconnect echoing `n` forgets every entry
 stamped after `n` (`Held.upTo`) and owes those places again beside what the source log names
 after `position`: a forgotten node is morphed, a forgotten host filled, under the session's

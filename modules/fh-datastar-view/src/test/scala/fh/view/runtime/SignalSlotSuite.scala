@@ -215,7 +215,7 @@ class SignalSlotSuite extends ServerHarness {
       was: Map[String, EntityState],
       now: Map[String, EntityState]
   ): List[Addressed] = {
-    resumeNow(r, List("sensor.a"), documentHolds(r, was), now)
+    resumeNow(r, List("sensor.a"), documentHolds(r, was), now, was = was)
   }
 
   test("a signal-only change sends a frame and NO element patch") {
@@ -241,6 +241,23 @@ class SignalSlotSuite extends ServerHarness {
   test("a frame is not re-sent for a value the client already holds") {
     val r = renderer
     assertEquals(resumeFrom(r, at("21.4"), at("21.4")), Nil)
+  }
+
+  test("a value that moved and came back is current after a resume") {
+    // A -> B -> A over frames the client missed: the server keeps no signal
+    // value to compare, so the frame carries today's whatever the client has.
+    val r = renderer
+    val viaB = resumeFrom(r, at("21.5"), at("21.4"))
+    // The entity as a whole moved (it left and came back): every read hears it.
+    val fromA = resumeNow(
+      r,
+      List("sensor.a"),
+      documentHolds(r, at("21.4")),
+      at("21.4")
+    )
+    val expected = List(frame(sig("sensor.a") -> "21.4"))
+    assertEquals(viaB.map(_.patch), expected)
+    assertEquals(fromA.map(_.patch), expected)
   }
 
   test("the document's holds suppress the first tick's morph") {
@@ -614,7 +631,8 @@ class SignalSlotSuite extends ServerHarness {
       r,
       List("light.a"),
       holds,
-      lit(41)
+      lit(41),
+      was = lit(40)
     )
     assertEquals(
       out.map(_.patch),
@@ -630,7 +648,8 @@ class SignalSlotSuite extends ServerHarness {
       r.renderPageTraced(lit(40)).painted.map { case (ix, p) =>
         ix -> p.held
       },
-      lit(41)
+      lit(41),
+      was = lit(40)
     )
     assertEquals(
       out.map(_.patch),
@@ -734,7 +753,8 @@ class SignalSlotSuite extends ServerHarness {
       r.renderPageTraced(lock("locked")).painted.map { case (ix, p) =>
         ix -> p.held
       },
-      lock("unlocked")
+      lock("unlocked"),
+      was = lock("locked")
     )
     assertEquals(
       out.map(_.patch),
@@ -782,7 +802,13 @@ class SignalSlotSuite extends ServerHarness {
     // frame twice.
     val r = Renderer.create(twiceOver)
     val out =
-      resumeNow(r, List("sensor.a"), documentHolds(r, at("21.4")), at("21.5"))
+      resumeNow(
+        r,
+        List("sensor.a"),
+        documentHolds(r, at("21.4")),
+        at("21.5"),
+        was = at("21.4")
+      )
     assertEquals(
       out.map(_.patch),
       List(frame(sig("sensor.a") -> "21.5")),
@@ -862,7 +888,8 @@ class SignalSlotSuite extends ServerHarness {
       r,
       List("light.a"),
       documentHolds(r, lightAt(40, "on", "warm")),
-      lightAt(41, "dim", "cool")
+      lightAt(41, "dim", "cool"),
+      was = lightAt(40, "on", "warm")
     )
     val entries = out.map(_.patch).collect { case s: Patch.Signals => s.values }
     assertEquals(entries.map(_.size), List(3), clue = entries)
@@ -922,7 +949,13 @@ class SignalSlotSuite extends ServerHarness {
       ix -> p.held
     }
     val out =
-      resumeNow(r, List("sensor.a", "sensor.b"), held, both("9", "8"))
+      resumeNow(
+        r,
+        List("sensor.a", "sensor.b"),
+        held,
+        both("9", "8"),
+        was = both("1", "2")
+      )
     assertEquals(
       out.map(_.patch),
       List(
@@ -944,7 +977,8 @@ class SignalSlotSuite extends ServerHarness {
       r,
       List("sensor.a", "sensor.a"),
       documentHolds(r, at("21.4")),
-      at("21.6") // where it ended up, two moves later
+      at("21.6"), // where it ended up, two moves later
+      was = at("21.4")
     )
     assertEquals(
       out.map(_.patch),
@@ -1055,7 +1089,7 @@ class SignalSlotSuite extends ServerHarness {
       Map("light.a" -> st("light.a", "on"), "light.b" -> st("light.b", "on"))
     val gone = on.updated("light.a", st("light.a", "off"))
     val held = r.renderPageTraced(on).claims
-    val out = resumeNow(r, List("light.a"), held, gone)
+    val out = resumeNow(r, List("light.a"), held, gone, was = on)
     assertEquals(
       out.map(_.patch.toSse),
       List(Datastar.remove(r.elementId("c_light_a").selector)),
@@ -1316,7 +1350,7 @@ class SignalSlotSuite extends ServerHarness {
     val r = Renderer.create(structural)
     val holds = documentHolds(r, tinted("red"))
     val out =
-      resumeNow(r, List("sensor.a"), holds, tinted("blue"))
+      resumeNow(r, List("sensor.a"), holds, tinted("blue"), was = tinted("red"))
     assertEquals(
       out.map(_.patch),
       List(frame(sig("sensor.a", tintRead) -> "blue")),
