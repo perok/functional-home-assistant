@@ -74,7 +74,7 @@ private[runtime] final class Trace {
   // Each live hole's host, with the root of what the walk put in it.
   val shown = new java.util.HashMap[Ix, IArray[Ix]]()
   def holds: Map[Ix, Held] = Trace.held(own.asScala, shown.asScala)
-  def seeds: Map[SignalId, SlotValue] =
+  def seeds: List[Map[SignalId, SlotValue]] =
     Trace.seeds(own.asScala, seeded.asScala)
 }
 
@@ -92,13 +92,15 @@ private[runtime] object Trace {
 
   /** Every signal the walk's bytes seeded, held by nothing: a fill or repaint
     * sends them, since a morph re-applies a seed only where its text changed.
+    * Per node, unmerged: the frame's own map is the only one built.
     */
   def seeds(
       painted: collection.Map[Ix, Painted],
       seeded: collection.Map[Ix, Map[SignalId, SlotValue]]
-  ): Map[SignalId, SlotValue] =
+  ): List[Map[SignalId, SlotValue]] =
     (painted.valuesIterator.map(_.signals) ++ seeded.valuesIterator)
-      .foldLeft(Map.empty[SignalId, SlotValue])(_ ++ _)
+      .filter(_.nonEmpty)
+      .toList
 }
 
 /** A host's rendering, the root of each part, and what each node inside them
@@ -110,7 +112,7 @@ private[runtime] case class HostContent(
     html: String,
     shown: IArray[Ix],
     claims: Map[Ix, Held],
-    seeds: Map[SignalId, SlotValue]
+    seeds: List[Map[SignalId, SlotValue]]
 )
 
 /** A node with a rendering of its own, as `shared` has it: where it is in the
@@ -950,7 +952,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): (Map[Ix, Held], Map[SignalId, SlotValue]) = {
+  ): (Map[Ix, Held], List[Map[SignalId, SlotValue]]) = {
     val trace = new Trace
     tracedInto(out, dashboard.card, shared, viewing, trace)
     (trace.holds, trace.seeds)
@@ -1101,12 +1103,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
           traced.map(_.html).mkString,
           IArray.from(traced.map(_.root)),
           traced.flatMap(_.claims).toMap,
-          traced.foldLeft(Map.empty[SignalId, SlotValue])(_ ++ _.seeds)
+          traced.flatMap(_.seeds)
         )
       case None =>
         pickedCase(container, shared)
           .flatMap(renderCaseTraced(container, _, shared, viewing))
-          .fold(HostContent("", IArray.empty, Map.empty, Map.empty))((_, t) =>
+          .fold(HostContent("", IArray.empty, Map.empty, Nil))((_, t) =>
             HostContent(t.html, IArray(t.root), t.claims, t.seeds)
           )
     }
@@ -1320,7 +1322,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
     def claims: Map[Ix, Held] = Trace.held(painted, shownAt)
 
-    def seeds: Map[SignalId, SlotValue] = Trace.seeds(painted, seededAt)
+    def seeds: List[Map[SignalId, SlotValue]] =
+      Trace.seeds(painted, seededAt)
 
     /** The tree its [[Ix]] keys are in. */
     private[runtime] def index: TreeIndex = Renderer.this.index
