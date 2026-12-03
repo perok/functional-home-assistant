@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.model.{Dashboard, Ix, NodeId, Ready, TreeIndex}
+import fh.view.model.{Dashboard, EntityRead, Ix, NodeId, Ready, TreeIndex}
 
 import scala.annotation.tailrec
 import scala.collection.immutable.BitSet
@@ -255,14 +255,14 @@ private[runtime] final class PickGraph(
   /** The inverse of what each of `gids`' `by` reads. Exact, because `by` is
     * subject-free: nothing outside it can move a pick.
     */
-  private def reading(gids: Set[NodeId]): Map[String, List[NodeId]] =
+  private def reading(gids: Set[NodeId]): Map[EntityRead, List[NodeId]] =
     gids.toList.sorted
-      .flatMap(gid => picks(gid).by.entities.distinct.map(_ -> gid))
+      .flatMap(gid => picks(gid).by.fields.distinct.map(_ -> gid))
       .groupMap(_._1)(_._2)
 
   private[runtime] def readersByEntity: List[(SourceKey, Readers)] =
-    SourceIndex.entities(reading(statePicks))(g => Readers(statePicks = g)) ++
-      SourceIndex.entities(reading(viewerPicks))(g => Readers(viewerPicks = g))
+    SourceIndex.reads(reading(statePicks))(g => Readers(statePicks = g)) ++
+      SourceIndex.reads(reading(viewerPicks))(g => Readers(viewerPicks = g))
 
   /** The picks some entity can mark dirty; any other is dirty at every version,
     * so it is never carried. A viewer pick reading no entity reads its

@@ -445,22 +445,33 @@ class Server(
       slug: String,
       live: Server.LiveSlug
   ): Stream[IO, Nothing] =
-    live.renderer.discrete.switchMap {
-      case Server.RendererState.Failed(_)       => Stream.empty
-      case Server.RendererState.Ready(renderer) =>
-        // Restarts per renderer: a `Shared` is one renderer's decisions.
-        stateStore.frames
-          .evalMapAccumulate(Option.empty[Shared]) {
-            case (None, seed) =>
-              IO(Some(renderer.shared(seed.state)) -> false)
-            case (Some(prev), frame) =>
-              sessions
-                .watching(slug)
-                .map(live => renderer.step(prev, frame, live.toSet))
-                .map(stepped => Some(stepped.next) -> stepped.read)
-          }
-          .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
-    }.drain
+    live.renderer.discrete
+      .switchMap {
+        case Server.RendererState.Failed(_) =>
+          Stream.eval(stateStore.unwatch(slug)).drain
+        case Server.RendererState.Ready(renderer) =>
+          // Watched before the frames are subscribed, so a frame this step sees
+          // is one the store logged for these reads.
+          Stream.eval(
+            stateStore
+              .watch(slug, renderer.watched)
+              .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
+          ) >>
+            // Restarts per renderer: a `Shared` is one renderer's decisions.
+            stateStore.frames
+              .evalMapAccumulate(Option.empty[Shared]) {
+                case (None, seed) =>
+                  IO(Some(renderer.shared(seed.state)) -> false)
+                case (Some(prev), frame) =>
+                  sessions
+                    .watching(slug)
+                    .map(live => renderer.step(prev, frame, live.toSet))
+                    .map(stepped => Some(stepped.next) -> stepped.read)
+              }
+              .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
+      }
+      .drain
+      .onFinalize(stateStore.unwatch(slug))
 
   /** The one place a dashboard's step starts or stops: one per registered slug,
     * reconciled against the live registry.

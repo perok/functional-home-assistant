@@ -132,7 +132,10 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
         if (st.ahead != Read.Nothing) {
           val _ = view(f, f.r.shared(state), st.ahead)
         }
-        prev = f.r.advance(prev, Frame(List(c), state))
+        prev = f.r.advance(
+          prev,
+          Frame(List(c), state, List(SourceKey.Entity(c.entityId)))
+        )
         if (st.after == Read.Everything) check()
         else { val _ = view(f, prev, st.after) }
       }

@@ -168,7 +168,11 @@ class DecisionFetchSuite extends munit.FunSuite {
       val moved = StoreState(states() + ("sensor.left" -> left), 2L)
       val after = r.advance(
         before,
-        Frame(List(StateChange.Moved("sensor.left", None, left)), moved)
+        Frame(
+          List(StateChange.Moved("sensor.left", None, left)),
+          moved,
+          List(SourceKey.Entity("sensor.left"))
+        )
       )
       body(r, answering(empty), after)
     }
@@ -364,7 +368,8 @@ class DecisionFetchSuite extends munit.FunSuite {
     val st = EntityState(moved, "3", Map.empty)
     val frame = Frame(
       List(StateChange.Moved(moved, None, st)),
-      StoreState(states() + (moved -> st), before.version + 1)
+      StoreState(states() + (moved -> st), before.version + 1),
+      List(SourceKey.Entity(moved))
     )
     val after = r.advance(before, frame)
     val _ = RenderCache.create

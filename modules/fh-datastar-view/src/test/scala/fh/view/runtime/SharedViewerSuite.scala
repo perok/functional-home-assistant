@@ -43,7 +43,7 @@ class SharedViewerSuite extends ServerHarness {
   )
 
   private def frame(states: Map[String, EntityState], version: Long) =
-    Frame(Nil, StoreState(states, version))
+    Frame(Nil, StoreState(states, version), Nil)
 
   private val dirtyHere =
     Shared.Dirty(Set.empty, Set.empty, Set(gid), Set.empty)
