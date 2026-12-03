@@ -60,8 +60,9 @@ State line above says so.
   replacements), plus the bytes a house frame sends. The numbers go in the docs-section commit,
   with every regression accepted along the way listed with its reason.
   It also prices the decision cache's upkeep for a change nothing reads: every dashboard still
-  carries its decisions (who is in a set, which case shows) over to the new state, part of the
-  ~1.3 µs a frame. Correctness does not need it.
+  carries its decisions (who is in a set, which case shows) over to the new state, 0.45 µs and
+  1.4 kB a frame (`publishUnreadAttr`, step 3). Correctness does not need it. To investigate then:
+  one cache instead of one per version, a decision kept until a key it reads changes.
 - **Tools:** Metals MCP first for Scala lookups, compiles and single suites; sbt for whole-module
   runs and benches.
 
