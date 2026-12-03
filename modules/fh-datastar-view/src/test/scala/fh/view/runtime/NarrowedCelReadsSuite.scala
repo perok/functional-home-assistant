@@ -13,8 +13,8 @@ import fh.view.model.{
 import fh.view.testkit.{Slots, TestCard}
 
 /** A whole entity handed to CEL keys only the fields the CEL names as `value`
-  * (plan: live sources, step 4). Narrowing is opt-in by construction: any use of
-  * `value` the analysis does not know reads the whole entity, which is the
+  * (plan: live sources, step 4). Narrowing is opt-in by construction: any use
+  * of `value` the analysis does not know reads the whole entity, which is the
   * answer that cannot drop a reader.
   */
 class NarrowedCelReadsSuite extends munit.FunSuite {
@@ -116,7 +116,9 @@ class NarrowedCelReadsSuite extends munit.FunSuite {
     )
   }
 
-  test("a whole entity with no CEL step, or a step that is not CEL, stays whole") {
+  test(
+    "a whole entity with no CEL step, or a step that is not CEL, stays whole"
+  ) {
     assertEquals(whole().fields, List("light.a" -> Part.Whole))
     assertEquals(whole(Step.Json).fields, List("light.a" -> Part.Whole))
   }
