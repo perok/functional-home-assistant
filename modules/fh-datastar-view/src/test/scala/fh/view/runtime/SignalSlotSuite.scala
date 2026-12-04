@@ -5,11 +5,15 @@ import fh.view.testkit.Sets
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
-import fh.view.fetch.FetchSnapshot
+import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.history.Windows
 import fh.view.runtime.RendererTestOps.*
 
 import fh.view.model.{
+  Choice,
+  FetchTemplate,
   Part,
+  SlotRead,
   SlotType,
   CardDef,
   Dashboard,
@@ -663,6 +667,79 @@ class SignalSlotSuite extends ServerHarness {
       clue = events(out).map(_.render)
     )
     assertEquals(elementPatches(events(out)), Nil)
+  }
+
+  /** The signal values sent when `moved` goes from 1 to 2, on one card with
+    * three signals: sensor.a's state, a CEL over the input sensor.b, and a CEL
+    * over the inputs sensor.c and a fetch of two points.
+    */
+  private def sentByInputs(moved: String): Set[String] = {
+    val history = FetchTemplate("sensor.a", Choice.Fixed(Windows.day))
+    def state(id: String) = ValueExpr(Value.Entity(Some(id)))
+    def text(value: ValueExpr) =
+      TemplateSlot(value, signal = Some(SignalBind.Text))
+    val r = Renderer.create(
+      Dashboard(
+        Map(
+          "three" -> TestCard(
+            List("own", "input", "fetched")
+              .map(s => s"<i {{{$s.bind}}}>{{$s}}</i>")
+              .mkString
+          )
+        ),
+        LayoutNode.Component(
+          "three",
+          Slots.values(
+            Map(
+              "entity_id" -> TemplateSlot(ValueExpr.literal("sensor.a")),
+              "own" -> text(state("sensor.a")),
+              "input" -> text(
+                ValueExpr(Value.Cel("'b=' + b", Map("b" -> state("sensor.b"))))
+              ),
+              "fetched" -> text(
+                ValueExpr(
+                  Value.Cel(
+                    "'c=' + c + ' of ' + string(size(past))",
+                    Map(
+                      "c" -> state("sensor.c"),
+                      "past" -> ValueExpr(Value.Fetch(history))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    val was = List("sensor.a", "sensor.b", "sensor.c")
+      .map(id => id -> st(id, "1"))
+      .toMap
+    resumeNow(
+      r,
+      List(moved),
+      Map.empty,
+      was.updated(moved, st(moved, "2")),
+      was = was,
+      fetched = FetchSnapshot.of(
+        Map(
+          SlotRead(FetchRequest.History("sensor.a", Windows.day), Step.Json) ->
+            Staged(1L, """{"points":[[0,0.0],[60000,1.0]]}""")
+        )
+      )
+    ).map(_.patch)
+      .collect { case Patch.Signals(values) => values.values }
+      .flatten
+      .flatMap(_.asString)
+      .toSet
+  }
+
+  test("a CEL signal is sent when an input of its own moves, or may have") {
+    // No key names a fetch's answer, so the signal reading one goes whenever
+    // its card is reached.
+    assertEquals(sentByInputs("sensor.a"), Set("2", "c=1 of 2"))
+    assertEquals(sentByInputs("sensor.b"), Set("b=2", "c=1 of 2"))
+    assertEquals(sentByInputs("sensor.c"), Set("c=2 of 2"))
   }
 
   /** Nothing on the card paints it; only the click expression reads it (ADR
