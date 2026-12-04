@@ -142,7 +142,8 @@ trait ServerHarness extends munit.CatsEffectSuite {
       // The states before: keys are then what the store logs for the move
       // (`StateStore.moved`). Without them, each changed entity as a whole.
       was: Map[String, EntityState] = Map.empty,
-      vars: List[VarKey] = Nil
+      vars: List[VarKey] = Nil,
+      fetched: FetchSnapshot = FetchSnapshot.empty
   ): List[Addressed] =
     RenderCache.create
       .flatMap(
@@ -163,7 +164,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
           holds,
           Shared.of(states),
           noDecisionFetches,
-          _ => IO.pure(FetchSnapshot.empty),
+          _ => IO.pure(fetched),
           env
         )
       )
