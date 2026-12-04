@@ -67,16 +67,20 @@ server's frames to the client's requests.
 
 Each form is load-bearing:
 
-- **The morph disappears.** In patch form the value is not in the node's bytes, so its byte-slot
-  values (what a session holds, ADR 0012) do not move when only a signal slot does; `Patches.morph` suppresses the element patch and the frame
-  carries the value instead. That suppression *is* the feature, and it is why the tests here assert
+- **The morph disappears.** The build knows which slots are signals and what every slot reads, so
+  **the slots decide what a change sends**: a key only signal slots read sends those signals, and the
+  node's HTML is neither worked out nor compared; a key a byte slot reads makes it a morph
+  (`Component.liveFieldsAsBytes`, `Patches.bytesNamed`). No record of what the page holds is needed
+  for that, so it is as true after a lost send (ADR 0011). A node whose HTML reads a fetch or a
+  variable is the exception, since no entity key names those: its values are compared on every wake.
+  That silence *is* the feature, and it is why the tests here assert
   what is **not** on the wire — a broken implementation still updates the card, because the morph it
   was meant to replace is still being sent.
 
-  **The saving is on the wire AND on the server.** A session compares the byte-slot values
-  before rendering (ADR 0012), so a suppressed morph is never rendered: `RenderBench.resumeSignals`
-  measured **101.7 µs / 151 kB against `resumeMorphs`' 255 µs / 439 kB** when this landed, where a
-  key of entity versions had re-rendered the node on every brightness tick.
+  **The saving is on the wire AND on the server.** A brightness tick of twenty cards costs a session
+  47.7 µs / 60.6 kB, against 53.2 µs / 67.0 kB when each card's byte-slot values were worked out to
+  learn that they had not moved (`RenderBench.resumeSignalFields`). Rendering to learn it had cost
+  more still.
 
   Worth stating plainly because the obvious reading of "the morph disappears" is that the work
   disappeared with it. On a first paint signal slots are a straight cost with no suppression to

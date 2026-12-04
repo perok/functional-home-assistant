@@ -401,8 +401,10 @@ only for the write's "nothing you are shown reads it" refusal.
 stops a repeat.
 
 **Shape.** A signal on screen is sent when a key of the pull names a field it reads
-(`NodePlan.signalReads`), and is compared with nothing. `Held` keeps `shows` and the byte values
-(morphs are large; dropping those is a measurement of its own). The caches-off run uses
+(`NodePlan.signalReads`), and is compared with nothing. A card's HTML goes the same way: it is worked
+out when a key names a field its HTML slots read (`liveFieldsAsBytes`), so a change only its signals
+read never reaches it. `Held` keeps `shows` and the byte values, which then only stop a morph that
+came out the same. The caches-off run uses
 `Renderer(caches = false)`, the one runtime parameter allowed to exist for a test.
 
 **Gate.** The caches-off `OracleSuite`; `resumeSignalsFanout`; the bytes a house frame sends.

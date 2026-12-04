@@ -10,6 +10,7 @@ import fh.view.model.{
   Ix,
   NodeId,
   Part,
+  Ready,
   SignalId,
   SlotRead,
   SlotValue,
@@ -187,13 +188,15 @@ private[runtime] object Patches {
     * 0011).
     *
     * Candidates are what `keys` reach on this viewer's screen
-    * ([[Renderer.owedBy]]). A node is sent when its byte-slot values differ
-    * from what this viewer holds. A host's keys are decided now and planned
-    * against the list it holds ([[planHost]]). Nothing inside a range sent
-    * whole or leaving is patched as well.
+    * ([[Renderer.owedBy]]). A signal is sent when a key names a read of its
+    * own, a node's HTML when one names a read of its byte slots and their
+    * values differ from what this viewer holds. A host's keys are decided now
+    * and planned against the list it holds ([[planHost]]). Nothing inside a
+    * range sent whole or leaving is patched as well.
     *
     * `lost`: some of what was sent for `keys` never arrived, so what `holds`
-    * says of the candidates is dropped and each goes whole.
+    * says of the candidates is dropped: the HTML a key moved is sent
+    * uncompared, and a host is filled.
     */
   def resume(
       renderer: Renderer,
@@ -375,8 +378,11 @@ private[runtime] object Patches {
         Addressed(Patch.Leave(p.host, index.id(k)))
       }
     )
+    val moved = byEntity(o.keys)
+    val rendering =
+      o.morphs.filter(renderer.nodeAt(_, shared).exists(bytesNamed(moved, _)))
     for {
-      morphs <- o.morphs.traverseFilter(
+      morphs <- rendering.traverseFilter(
         morph(renderer, cache, o.holds, shared, viewing, _)
       )
       placing <- o.plans.flatTraverse(structural)
@@ -386,10 +392,21 @@ private[runtime] object Patches {
         shared,
         viewing.fragments,
         o,
+        moved,
         placing.flatMap(_.seeds)
       ) ++ morphs ++ leaves ++ placing
     }
   }
+
+  /** Whether a key can have moved `node`'s HTML. One that only its signals read
+    * cannot, whatever this viewer holds (ADR 0017).
+    */
+  private def bytesNamed(
+      moved: java.util.HashMap[String, List[SourceKey]],
+      node: Ready.Node
+  ): Boolean = node match
+    case c: Ready.Component =>
+      c.liveFieldsAsBytes.forall(rs => rs.nonEmpty && named(moved, rs))
 
   /** The batch's one signal frame (ADR 0017): each signal of the candidate
     * nodes whose own reads a key of the pull names, as computed now, plus the
@@ -404,6 +421,7 @@ private[runtime] object Patches {
       shared: Shared,
       fragments: FetchSnapshot,
       o: Owing,
+      moved: java.util.HashMap[String, List[SourceKey]],
       fills: List[Map[SignalId, SlotValue]]
   ): List[Addressed] = {
     // Per session and per signal, so no tuple, `Some` or builder that a
@@ -411,7 +429,6 @@ private[runtime] object Patches {
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
-    val moved = byEntity(o.keys)
     var any = false
     o.touched.foreach { id =>
       renderer.nodeAt(id, shared) match
@@ -484,7 +501,9 @@ private[runtime] object Patches {
     case (SourceKey.Field(_, Field.Attr(n)), Part.Attr(name)) => n == name
     case _                                                    => true
 
-  /** The whole suppression rule, against this viewer's `holds`. */
+  /** A node a key may have moved the HTML of ([[bytesNamed]]), unless its
+    * values came out as this viewer holds them.
+    */
   private[runtime] def morph(
       renderer: Renderer,
       cache: RenderCache,

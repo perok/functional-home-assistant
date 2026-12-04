@@ -570,12 +570,12 @@ each connection wakes and PULLS (Server.pull, one owner step)
       each set whose decision a key dirties      (on the page: owner present)
       the host of each pick a key decides
   resume(keys, holds, snapshot, its values)
-      -> send the candidates whose byte-slot values are not what it holds,
-         rendered IN THE PATCH FORM
+      -> send the candidates a key names a BYTE slot's read of, unless their
+         byte-slot values are what it holds, rendered IN THE PATCH FORM
       -> and ONE datastar-patch-signals frame for the signal slots a key names a
          read of, compared with nothing. A node whose only movement was
-         a signal slot therefore emits no element patch at all — that silence is
-         the feature (ADR 0017), which is why the frame is collected from the
+         a signal slot therefore works out no HTML and emits no element patch at
+         all — that silence is the feature (ADR 0017), which is why the frame is collected from the
          CANDIDATES rather than from the patches. A fill's subtree signals ride
          it too: the fill morphs onto what the page has, and the
          morph re-applies a seed only where its text changed
@@ -1003,7 +1003,9 @@ flowchart LR
   Q -->|yes, or a live pull| SINCE["both logs' keys after position<br/>(after the echo, if a send was lost),<br/>through the source index,<br/>to what is on THIS screen (Renderer.owedBy)"]
   SINCE --> N["nodes reading a key:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
   SINCE --> M["hosts a key decides: keys decided now,<br/>planned against the held list:<br/>a fill, or leaves then places"]
-  N --> HOLD{"are its byte-slot values<br/>what the client holds?<br/>(a signal slot's value<br/>is not among them)"}
+  N --> BYTES{"does a key name a read<br/>of its byte slots?"}
+  BYTES -->|"no: only its signals moved"| SIG
+  BYTES -->|yes| HOLD{"are its byte-slot values<br/>what the client holds?"}
   HOLD -->|yes| SIG{"does it have signal slots?"}
   HOLD -->|no| SEND["Morph, establishing its values"]
   SEND --> SIG
@@ -1349,10 +1351,10 @@ are byte-identical, so that is duplicated work: measured at 10x in both time and
 clients. It is NOT the `RenderCache` that would fix it, though that is the obvious guess: the cache
 is keyed per node, and the common tick is signals-only and has no node. See "Known open questions".
 
-**A session compares the PATCH FORM's inputs**, its byte-slot values, and that is what puts a moving
-value on the cheap side of it. A signal slot's value is not in those bytes at all (ADR 0017) — the
-element carries only its binding, or for a `handler` slot not even that — so the node's byte-slot
-values stand still while the value moves, the morph is suppressed, and one `datastar-patch-signals` frame carries the values for the whole batch. The
+**A moving value stays off the HTML's side.** A signal slot's value is not in the patch form's bytes
+at all (ADR 0017) — the element carries only its binding, or for a `handler` slot not even that — so
+a key only signal slots read works out no HTML (`Patches.bytesNamed`), and one
+`datastar-patch-signals` frame carries the values for the whole batch. The
 wholesale renders (page, repaint, fill, the document a JS-less browser gets) use the DOCUMENT form
 instead: value inline, plus a `data-signals` seed on the node's root (its `.fh-cell`), so an element
 arriving that way is correct before any frame reaches it. That seed is why a fill can introduce an

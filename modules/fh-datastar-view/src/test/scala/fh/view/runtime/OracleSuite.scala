@@ -556,6 +556,28 @@ class OracleSuite extends HedgehogSuite {
     }
   }
 
+  /** Part of a batch applied, then the change undone: the page has what the
+    * server's record says left again, so a member placed over it would double.
+    */
+  test("there and back over a half-applied batch converges") {
+    for
+      e <- List(FixtureEntries.branches, FixtureEntries.sets)
+      applied <- 1 to 2
+      entity <- 0 to 1
+    do
+      run(
+        unswapped(e),
+        e,
+        List(
+          Step.Lose(0, applied),
+          Step.Change(entity, 1),
+          Step.Change(entity, 0)
+        )
+      ) match
+        case Result.Success => ()
+        case failure        => throw AssertionError(failure.toString)
+  }
+
   /** Back on a page whose session is forgotten: the browser has moved the URL
     * off the popup, so the page reloads there; refused, it kept the popup, and
     * the reconnect adopted it from the page's committed choices.
