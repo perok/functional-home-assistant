@@ -459,9 +459,8 @@ the missed frames left it. The walk returns those seeds beside its claims (`Trac
 A signal name is not node-scoped, so one value can reach the frame from two nodes: the frame is a
 map keyed by name, so duplicates collapse.
 
-`values` is optional because a patch can establish one half alone: a patch-form morph carries bytes
-and says nothing about the signal values bound inside them, and a `Patch.Signals` frame is the mirror
-image. So `Held` doubles as the delta a patch reports and the record a session keeps, with
+`values` and `shows` are each optional because a patch can establish one alone: a morph says nothing
+about a host's list, and a list change nothing about bytes. So `Held` doubles as the delta a patch reports and the record a session keeps, with
 `Held.merge` as the single rule for combining them — `applied` merges per node rather than
 replacing, or each patch would forget the half it was silent about.
 
@@ -471,33 +470,15 @@ The document renders document-form; the patch path renders patch-form. What `hol
 patch form's inputs, its byte-slot values, which leave the signal slots out, so a page load and a
 morph record the same thing for the same state.
 
-So `Renderer.Traced` carries both: `html` (document form, to the browser) and per-node `own` (what
-seeds `holds`), as `Painted(values, signals)` — a product, because a node has bytes *and* signals
-and one render establishes both.
-
-The cost is a second `tpl.execute` on the same compiled template, and only that. It is paid exactly
-where there is an `own` to fingerprint — a node with its own rendering whose slots carry a signal —
-because nothing else ever reads a patch form. Structure therefore renders once, and cannot do
-otherwise: `Traced` has no `patch` field for it to render into.
-
-Two things this deliberately does NOT do, both measured rather than assumed
-(`benchmarks/RenderBench`, `pageSignals` against `page`):
-
-- **It does not resolve the slots twice.** The forms differ in one step — a signal slot's value is
-  withheld — so `resolveTemplate` runs once and `executeResolved` runs per form. Resolving per form
-  meant re-running every transform and re-deriving every signal name to arrive at the same
-  map and blank two entries in it, and that duplication, not the `execute`, was most of what a
-  signal slot cost a first paint.
-- **It does not re-derive the seed.** The `data-signals` values come off that same `Resolved`, so
-  the seeded value and the painted value are one computation rather than two that agree.
-
-Together those took the signal-slot premium on a 200-leaf page from ~2.5x a signal-free render to
-~1.5x.
+So the page walk renders each node once, in document form, and keeps its byte-slot values and the
+signals it seeded off that same paint (`Painted`). The slots are resolved once (`resolvePlanned`),
+so the painted value, the seed and what `holds` records are one computation rather than three that
+agree. The values seed `holds`; the signals are kept by nothing (above).
 
 ## Consequences
 
-- A frame is not diffed against what this viewer holds, as bytes are: a node is a candidate
-  because a field it reads moved, and each of its signals that reads a moved field is sent.
+- A node is a candidate because a field it reads moved. Each of its signals that reads a moved field
+  is sent, compared with nothing, and its HTML only where a byte slot reads one.
 - **One frame per batch**, merged across every node it touched — not one per node. It goes **first**:
   a signal set before the element binding it is simply the value that element paints with when it
   arrives, and Datastar re-evaluates a binding on morph either way. That ordering is what makes a
@@ -508,8 +489,8 @@ Together those took the signal-slot premium on a 200-leaf page from ~2.5x a sign
   followed by a cursor frame. *Adjacent* is the whole rule, and it is what keeps the cursor honest:
   put an element patch between them and they stay two events, which echoing-as-ack requires
   (ADR 0011).
-- **A departing node's signal is not sent, and not cleared.** A `Gone` is not a candidate, so
-  nothing is emitted for a value that has left the DOM. Safe rather than merely cheap, because
+- **A departing node's signal is not sent, and not cleared.** A member that left is not a candidate,
+  so nothing is emitted for a value that has left the DOM. Safe rather than merely cheap, because
   signals outlive the elements bound to them: if the member returns with the same value, its
   re-inserted (patch-form, seedless) element reads a store that is still correct. What leaks is one
   entry per departed member on each side, bounded by the dashboard — a set's candidates are static

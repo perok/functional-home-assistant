@@ -49,18 +49,17 @@ to ADR 0008; the other two are this ADR's.
 > **1. A node's patch carries its own rendering and never the contents of a
 > *region*.** A region is filled by other nodes, each addressable on its own.
 
-> **2. Everything that changes a client's DOM goes through the log.** Every path:
-> the live diff, a host fill, a flip, a resume, a repaint.
+> **2. Every change to a source goes through a log, and a page is sent what its logs
+> name.** A live change, a variable's change and a reconnect are one pull from the
+> number the page reached. (A fetch's answer is in no log yet, ADR 0031.)
 
-> **3. The log records WHEN each node last changed, never WHAT it contains.**
-> Content is always rendered now.
+> **3. The log records WHEN each source last changed, never WHAT it was** nor who was
+> shown it. Content is always rendered now.
 
 (1) is what makes a container patchable at all: a tabs host can tick its header
 without touching the panel, because the fragment structurally cannot contain it.
-(2) is the safety property — a path that puts HTML on screen without telling the
-log leaves a stale baseline, and the next genuine change is silently suppressed
-against it. (3) is what makes (2) cheap enough to honour everywhere, since a path
-unsure of its own bytes can drop the entry instead of recording a wrong one.
+(2) is the safety property: a change no log names is sent to nobody. (3) is what lets
+one log answer every page, whatever it shows and however long it was away.
 
 The standing constraint over all three: **a complete update is a fallback, never
 a design choice.** Deltas first; wholesale re-send only where the delta genuinely
@@ -158,8 +157,9 @@ value: "what changed", never "what it was" or "who was shown it".
 A pull reads the keys after its `position`, from both logs, and asks the renderer's source index what they
 reach on ITS screen (`Renderer.owedBy`): the static nodes reading one in a container shown,
 the present members' nodes binding one, the sets whose decision one dirties, the hosts of the
-picks one decides. It renders every such node from the CURRENT snapshot and morphs it where
-its values differ from what the client holds; for every host among them it decides the keys
+picks one decides. The slots that read a key pick the patch, from the CURRENT snapshot: a signal
+slot's value is sent as a signal, a byte slot's node is morphed unless its values came out as the
+client holds them (ADR 0017). For every host among them it decides the keys
 now and plans them against the held list (`Patches.planHost`): a fill when no list is held or
 no key can be kept, else a leave per key gone and a place per key arriving or moved, back to
 front so each anchor is on the page. The moves are everything outside a longest increasing run
@@ -404,10 +404,9 @@ the keys after the session's position reach on its screen, or after the echo whe
 lost. Nothing sweeps the screen: the log names every change since the
 position, and a tab press or a popup renders what arrives itself. A set whose guard or order
 reads a viewer's variable is decided at the pulling session's values; `OracleSuite` covers a
-guard and an order with `viewer-decisions`, in its property and in directed tests. Each
-candidate is rendered once from the current snapshot and sent unless
-this SESSION's `holds` already names those exact bytes, with a missing entry counting as
-"send" — and after a lost send with none of `holds` trusted for them (above). Nothing is special-cased by kind. This is the same call a live
+guard and an order with `viewer-decisions`, in its property and in directed tests. What each
+candidate is sent follows from its slots, as in any pull; a missing `holds` entry counts as
+"send", and after a lost send none of `holds` is trusted for them (above). This is the same call a live
 tick makes, and a choice too (its key is the session's own), so there is one path to be right
 about rather than several that must agree.
 
@@ -685,6 +684,10 @@ chose, which closes the race between a tab click and a patch already in flight.
   last touched it. The number said nothing about what changed, so what a lost send carried had to
   be remembered on every node. The stamps stood in for a log that kept only what watched screens
   showed; the source log names every change and answers it alone.
+- **A whole send as one event**, so that none of it applies unless all does. Datastar's events have
+  one kind and one mode each, so it needs an event of our own. It works, and buys little: the
+  number is last already, and the server would still not know which list an older page shows, so
+  that list is filled either way (`docs/experiments.md`).
 - **A per-dashboard changelog of places, recorded against the screens being watched.** It
   logged what each frame touched for the union of the watched viewers' screens, so every
   gap in it needed a rule of its own (a stretch nobody watched, a log not yet seeded, a

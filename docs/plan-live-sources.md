@@ -170,7 +170,7 @@ BROWSER            applies it, remembers the number, echoes it on a reconnect
 | | sent |
 |---|---|
 | `e` is the last number sent | a normal pull: nothing was lost |
-| `e` is older | everything on screen that both logs name after `e`, whole, at its current value |
+| `e` is older | the same pull from `e`: what both logs name after it, at its current value, by the kind of slot (7). What the session remembers of the page is not trusted, so HTML goes uncompared and a list whole |
 | the dashboard was edited after `e`, or the session is gone | a repaint, or a reload when the head moved |
 
 **A candidate set** has three parts, none of them in a log (which only says that lamp 3 changed):

@@ -81,7 +81,8 @@ path renders from the values it compared: `Renderer.renderPatch` paints the patc
 `ByteValues` alone, so a miss resolves nothing twice and the bytes are a function of the key by
 construction. So one value answers both questions:
 
-- **A session asks its own `holds` first.** `Patches.morph` returns nothing when the live values
+- **A session asks its own `holds` before rendering.** For a node whose byte slots read a changed
+  key, `Patches.morph` returns nothing when the live values
   equal the held ones, before any render or cache lookup; otherwise it sends, and records the new
   values. The page walk records each node's values off the same paint (`ByteValuesPropertySuite`
   pins the walk and the live path to the same values, and equal values to equal bytes; the
@@ -163,7 +164,7 @@ patched (ADR 0017).
 **Visibility is a chain, not a membership test.** A client can see a node when every pick
 above it holds the case it sits in, whether a viewer's value or state decides that pick. The
 case a value picks alone is not that: a tab panel inside a hidden `If` is picked and not shown.
-The chain gates what is recorded at all, and prunes what a resume owes — including
+The chain is asked when a session pulls, never when a change is logged, and prunes what it is owed — including
 the hosts it plans, since a leave or a place inside a case a client is not shown would
 patch an id its DOM lacks.
 
@@ -211,16 +212,15 @@ the measurements taken while designing it found no CPU or RAM problem to solve. 
 
 | | Before | After |
 |---|---|---|
-| a slug nobody is watching | rendered every affected node, every frame | records a few map writes, or nothing at all |
-| a slug with N viewers | one shared render pass + one shared log write | one record pass + N pulls, whose RENDERS are shared through the cache |
+| a slug nobody is watching | rendered every affected node, every frame | looks up the changed keys and carries its decisions |
+| a slug with N viewers | one shared render pass + one shared log write | one key lookup + N pulls, whose RENDERS are shared through the cache |
 | sharing a render | within one batch | across batches — a laggard shares with a current session |
-| knowing a render is unnecessary | render, then compare digests | compare the byte-slot values; no render |
+| knowing a render is unnecessary | render, then compare digests | no byte slot reads the change, or its values came out the same; no render |
 
 So the shape of the cost moves from *constant regardless of viewers* to *proportional to viewers*
 in the pull, while the renders behind those pulls stay shared. For a household that is a clear win,
 because the idle case dominates; for fifty simultaneous tabs it would be a loss, and that is worth
-stating rather than discovering. Only the client's own `holds` can say whether bytes are worth
-sending, and it answers from values, without the bytes.
+stating rather than discovering.
 
 RAM: the source log is one per process and bounded by the house's keys, `holds` duplicates per
 session (tens of KB, now O(sessions), though immutable `Map`s applying the same updates from a
