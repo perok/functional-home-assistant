@@ -275,6 +275,23 @@ class FieldKeysSuite extends munit.FunSuite {
           .fold(e => fail(s"${p.last}: $e"), identity)
       }
 
+  test("the fields that can move a card's HTML name every entity that can") {
+    val cards = snapshots.flatMap((_, d) =>
+      components(
+        d.validated().fold(e => fail(e.mkString("; ")), identity).ready.card
+      )
+    )
+    val keyed = cards.flatMap(c => c.liveFieldsAsBytes.map(c -> _))
+    assert(keyed.exists(_._2.nonEmpty))
+    keyed.foreach((c, reads) =>
+      assertEquals(
+        reads.map(_._1).toSet,
+        c.liveEntitiesAsBytes.toSet,
+        clue = c.id
+      )
+    )
+  }
+
   test("every reader's field reads name the entities its entity reads did") {
     val all = snapshots
     assert(all.nonEmpty)

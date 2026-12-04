@@ -40,6 +40,11 @@ are SENT to this client, never from what another client was told and never from 
 shared structure believes. The source log holds no content at all: a source key to the
 version it last changed at (ADR 0011).
 
+**For a node's bytes that record is a cache.** It is asked only about a node whose HTML a key can
+have moved (ADR 0017), and answers one thing: the values came out the same, because a transform
+gives the same text or the value moved and came back. Without it such a morph is sent once more and
+changes nothing. What a host shows (below) is no cache: "add this member" is worked out from it.
+
 A set's or a pick's host also keeps what it shows: the `Ix` of each root it holds, in the
 order sent (`Held.shows`, one int per member, a case and a clause each their own `Ix`). The
 structural patches carry what that list needs: `Patch.Fill` (inner, sets it), `Place`

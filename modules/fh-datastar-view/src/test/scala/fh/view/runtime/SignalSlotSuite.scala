@@ -1100,6 +1100,26 @@ class SignalSlotSuite extends ServerHarness {
     }
   }
 
+  test("a signal-only change in a send the page missed sends no HTML") {
+    live(twoNodes, both("21.4", "44")) { ts =>
+      for {
+        // A page loaded before the dashboard's step watches its fields is owed
+        // all of them again, HTML included.
+        _ <- ts.awaitChangeSubscribers(1)
+        doc <- ts.load()
+        // Always echoing the document's number: what it is sent never arrives.
+        connect = ts.get(doc.stream).flatMap(sseFrom(_)(isCursor))
+        _ <- connect
+        _ <- ts.record(fixture(both("21.5", "44"))("sensor.a"))
+        _ <- connect
+        back <- connect
+      } yield {
+        assertEquals(back.flatMap(_.elements), Nil)
+        assert(back.flatMap(_.signals).exists(_.contains("21.5")), clue = back)
+      }
+    }
+  }
+
   test("the cursor merges into a signals-only batch, and not past a morph") {
     // `encode` merges adjacent signal patches, and the cursor rides as a patch,
     // so a value tick is one event.

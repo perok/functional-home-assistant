@@ -347,11 +347,18 @@ The number is the ack, and it needs no new channel: it is server-set, but it rid
 **last** in its send, so a client echoing it demonstrably applied everything in front of
 it.
 
-**What changed after the echo is sent again, whole.** Whatever a lost send carried, some key
+**A send counts as one update, however many events it is.** Signals, morphs and list changes are
+separate events, and a stream that breaks between two leaves the first applied. The page still
+echoes the older number, so all of it is sent again, which is safe because nothing sent again can
+double: a signal, a morph, a fill and a leave end the same however often they are applied. Only
+placing a member does not, and after a lost send no member is placed: its host is filled.
+
+**What changed after the echo is sent again.** Whatever a lost send carried, some key
 after the echo caused, and the logs keep the newest number of every key, so they name it. The
 keys both logs name after the echo are read as a pull's are, under the session's CURRENT
-values, with nothing of `holds` trusted for what they reach (`Patches.resume`'s `lost`): a node
-is morphed, a host filled, since its list says what was sent and not what arrived. A variable's
+values, with nothing of `holds` trusted for what they reach (`Patches.resume`'s `lost`): a signal a
+key names is sent, as ever; a node whose HTML one can have moved is morphed uncompared; a host one
+decides is filled, since its list says what was sent and not what arrived. A variable's
 change lost in flight is so a filled panel, and the opening's signals restate its commit.
 Nothing is snapshotted or stamped per send, so any number since the painting resumes; one
 before it describes a DOM the painting replaced, and one past `sent` was never sent: both

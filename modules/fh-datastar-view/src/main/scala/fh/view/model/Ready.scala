@@ -57,6 +57,14 @@ object Ready:
     lazy val liveEntitiesAsBytes: List[String] =
       BoundSlot.liveEntitiesAsBytes(slots.values.map(_.bound))
 
+    /** The only reads that can move its bytes. `None` where a fetch or a
+      * variable can too, which no entity key names.
+      */
+    lazy val liveFieldsAsBytes: Option[Array[EntityRead]] =
+      Option.when(fetching.isEmpty && variables.isEmpty)(
+        BoundSlot.liveFieldsAsBytes(slots.values.map(_.bound)).toArray
+      )
+
     /** Per slot, each with the `valueWhile` it waits for. Not in
       * [[liveEntities]]: otherwise a sensor ticking every second would refetch
       * its history every second. Ungated without an entity or a variable to

@@ -1304,6 +1304,27 @@ class RenderBench {
     )
   }
 
+  /** [[resumeSignals]] with the keys the store logs for that tick, the fields
+    * that moved: no byte slot reads one, so no node's HTML is worked out.
+    */
+  @Benchmark
+  def resumeSignalFields(bh: Blackhole): Unit = {
+    wireRot += 1
+    bh.consume(
+      pull(
+        signalled,
+        heldAfterPaint,
+        signalTick(wireRot),
+        1,
+        keyed = id =>
+          List(
+            SourceKey.Field(id, Field.State),
+            SourceKey.Field(id, Field.Attr("brightness"))
+          )
+      )
+    )
+  }
+
   /** [[resumeSignals]] with each ticked light reporting what a Hue colour bulb
     * does ([[LightAttributes]]): a new state converts what CEL reads of `attr`.
     */
@@ -2022,9 +2043,10 @@ class RenderBench {
       held: Map[Ix, Held],
       moved: Map[String, EntityState],
       clients: Int,
-      changed: Vector[String] = tickEntities
+      changed: Vector[String] = tickEntities,
+      keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id))
   ): List[List[Addressed]] = {
-    val keys = changed.toList.map(SourceKey.Entity(_))
+    val keys = changed.toList.flatMap(keyed)
     // One per version, as `Renderer.shared` hands every session.
     val shared = Shared.of(moved)
     (1 to clients).toList

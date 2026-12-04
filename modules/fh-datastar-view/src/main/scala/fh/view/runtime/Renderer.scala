@@ -328,7 +328,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     def entityKey(id: String, r: Readers): Unit = {
       r.components.foreachEntry((c, ids) => if (shown(c)) out ++= ids)
       // The members' own narrowing is by entity, so a field key may bring a
-      // member's node that reads another field; the pull compares bytes.
+      // member's node that reads another field; the pull matches its slots'
+      // own reads.
       if (r.readingSets.nonEmpty)
         out ++= members.binding(id, shown, shared)
       setsShown(r.dirtiedSets)
