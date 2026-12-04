@@ -250,13 +250,11 @@ committed value to catch up to and the other does not.
 
 ## The deeper reason only the server may write a committed signal
 
-The URL is the visible half, but not the load-bearing one. A session's `holds`
-records what THIS client's DOM has — byte-slot values and signal values — and every later
-diff is computed against it. **A client that writes a server-owned signal makes
-`holds` false**, and the server then computes "nothing owed" and never corrects
-it. That is why the rule is "only the server writes", not "the client should
-avoid writing": the alternative is not a cosmetic disagreement, it is a
-connection whose future diffs are all wrong.
+The URL is the visible half, but not the load-bearing one. The server sends a
+signal when something it reads CHANGED (ADR 0017), and is never told what a page
+wrote into it. **A client that writes a server-owned signal is not corrected**
+until the source moves, which may be never. That is why the rule is "only the
+server writes", not "the client should avoid writing".
 
 It is also why the slider below is not optional cleanup.
 
@@ -284,10 +282,9 @@ server's write from its own drag on ONE signal. "Where the device is" and
 "where the control is" need two names to be distinguishable at all.
 
 The consequence is that the old slider was broken rather than merely
-optimistic. Its drag wrote the server's own `value`/`fill`/`state` slots, so the
-session's `holds` — what the server believes that DOM has — went stale. A commit
+optimistic. Its drag wrote the server's own `value`/`fill`/`state` slots. A commit
 that FAILED then produced no correcting frame, because the device never moved
-and the server's diff therefore said "nothing owed". The thumb stayed where the
+and the server had nothing to send. The thumb stayed where the
 finger left it, indefinitely.
 
 Reconciliation is two imperative handlers rather than effects, so no
@@ -307,7 +304,7 @@ transport counter (`core/shell.pkl`'s `streamDown`). A dead-stream rollback ran
 the same JS recomputation over the server's display signals while nothing could
 correct it, and the JS is a second copy of the server's formula: for a light
 that had left HA it painted a colour where the server says `transparent`, and
-the reconnect sent nothing back because `holds` matched. What is left uncovered
+the reconnect sent nothing back because nothing had changed. What is left uncovered
 is a drag released while the stream is down whose commit HA answers with no
 change: the thumb stays where the finger left it until the light next moves.
 
@@ -322,9 +319,9 @@ two-way to ONE signal — so `_slide` holds the display value and the handlers C
 into it, where a selection's pending merely clears.
 
 **`fill` and `state` are still written by the drag**, and only `value` moved.
-They are server-owned signal slots, so the staleness described above is real for
-them: while a gesture is in flight the server's `holds` disagrees with the DOM on
-both. What repairs it is not ownership but `rollbackToCommitted`, which
+They are server-owned signal slots, so the rule above is broken for them: while a
+gesture is in flight the page shows values the server did not send, and will not
+correct. What repairs it is not ownership but `rollbackToCommitted`, which
 RECOMPUTES both from the restored position on a refusal — which is why
 that handler recomputes rather than merely restoring `_slide`, and why deleting
 it does not just leave the thumb wrong, it leaves the fill wrong too. Giving them
@@ -361,9 +358,8 @@ mid-gesture does not fight the finger. ADR 0006 asks for browser sign-off on
 visual changes; this one has not had it (`sbt dashboardServe`).
 
 **`fill` and `state` are still drag-written server slots.** See the slider
-section: `value` moved to a client-owned half and they did not, so `holds` still
-goes stale for them mid-gesture and it is `rollbackToCommitted`'s recomputation
-that repairs it. Finishing the split is the consistent end of this ADR.
+section: `value` moved to a client-owned half and they did not, so after a refused
+drag it is `rollbackToCommitted`'s recomputation that repairs them. Finishing the split is the consistent end of this ADR.
 
 **ADR 0017 has no way to say "this signal has no DOM home".** The slider's
 committed `value` is read only by expressions, and the requirement that every

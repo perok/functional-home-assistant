@@ -372,8 +372,8 @@ GET /sse/dashboard/:slug/patch
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the session was painted under the serving renderer and the
                echoed number `e` is in the painting's..`sent`: an ordinary pull
-               when `e` is `sent`, else every place both logs name after `e`
-               whole (§2, Reconnect). However long no stream was attached, the
+               when `e` is `sent`, else the same pull from `e`, with `holds`
+               not trusted (§2, Reconnect). However long no stream was attached, the
                logs name it all
       repaint  if it does not, with its `RepaintReason` (logged at debug)
                                    // claims what it painted, same as the document:
@@ -648,8 +648,8 @@ client sends back its stored signals: headHash, styleHash, send, beside conn
     painting or past `sent` -> full repaint (`Opening.of`, one `RepaintReason` each)
   the echo is `sent` -> an ordinary pull: nothing was lost
   the echo is older  -> the keys both logs name after it, as a pull's, with nothing
-                        of `holds` trusted for the candidates they reach: a node is
-                        morphed, a host filled
+                        of `holds` trusted for the candidates they reach: signals go as
+                        ever, HTML a key moved is morphed uncompared, a host is filled
 ```
 
 What a lost send carried, some key after the echo caused, so the logs name it, and it goes again
@@ -1404,7 +1404,7 @@ a stream that broke mid-batch — or a tab frozen while its socket kept filling 
 bytes that DOM never got, after which every resume computes "nothing owed" and the tab is stale
 until its user reloads. So every send ends with the number of the snapshot it was rendered from,
 LAST, in its own trailing signal frame. A reconnect echoing an older number than `sent` is sent
-every place both logs name after it, whole, and what `holds` says of them is not trusted; one
+what both logs name after it again, and what `holds` says of it is not trusted; one
 before its painting or past `sent` repaints. An ordinary tab switch loses nothing (a closed stream
 sends nothing, so no number moves), and a pull owing this client nothing sends no number while it
 advances the position — see ADR 0011.

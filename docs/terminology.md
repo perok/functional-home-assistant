@@ -500,7 +500,7 @@ runs ahead of **sent**, the last number it put on its wire, when a processed cha
 
 **Cursor** — the number a client echoes on reconnect, the last one it applied, beside the head and
 style hashes. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
-whole.
+with nothing the session holds trusted for it (ADR 0011).
 
 **Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame
 changed a key the dashboard reads or a renderer swapped. Every connected session wakes on a ring

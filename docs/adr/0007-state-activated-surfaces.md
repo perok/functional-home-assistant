@@ -68,14 +68,14 @@ on" was always a circumlocution for "`light.x` is on", and "any light is on" was
 never expressible at all without meaning *every* light HA knows about. See
 ADR 0003.
 
-### Shared-pass placement (the cache consequence)
+### Who decides a pick
 
 Because a state selection is server truth, a pick over state is identical for
 every viewer. `PickGraph` splits its picks three ways: `statePicks` (state
 alone), `varPicks` (the plain variable, a lookup of the viewer's value) and
 `viewerPicks` (anything else reading a variable, alone or with state). A
-state pick's liveness is the shared pass's job, a variable pick's the viewer's
-values (`PickGraph.chosen`).
+state pick is decided once per state version for every viewer, a variable pick
+by the viewer's values (`PickGraph.chosen`).
 
 A viewer pick is the one place a pick is both: its `by` reads state and the
 viewer's variables, so the case is made per viewer, at that viewer's values
@@ -84,11 +84,9 @@ and the `If` is a flip for exactly the viewers whose case it moves. A value no
 case takes, with no `else`, shows nothing: only the plain variable's declared
 value is held to a case, since a computed `by` has no such value to check.
 
-That distinction outlived the split it was written for. Everything now rides one
-shared per-slug pass (ADR 0002), so the question is no longer *which pass* but
-**who a patch is addressed to**: a state pick's case is a container like any
-other, shown to everyone while its pick holds it, so the per-connection filter
-asks the visibility chain (below) of it as of a tab panel.
+The split is about who decides, not about how a case is sent: each session plans
+its own picks when it pulls (ADR 0012), and a state pick's case is a container
+like any other, so the visibility chain (below) is asked of it as of a tab panel.
 
 A state change reaches a pick through the source index (what each pick's `by`
 reads), so a frame that touches no condition costs a lookup per entity however
