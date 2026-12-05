@@ -126,6 +126,7 @@ class CursorSuite extends munit.FunSuite {
       Server.cursorParam(Server.StyleHashSignal),
       Server.cursorParam(Server.SendSignal),
       Server.ConnSignal,
+      Server.QuerySignal,
       popupsSignal
     ).foreach(n =>
       assert(include.findFirstIn(n).isDefined, clue = (n, Server.SseInclude))

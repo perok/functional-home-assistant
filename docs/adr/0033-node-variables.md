@@ -171,9 +171,11 @@ against a different environment is not representable.
 **It arrives three ways and passes one check.** A press of a declared choice while the page is
 live (`CallDecl.SetVar`, through the call route, below), and `v.<declarer>.<name>` on the page URL, which survives a refresh and is
 recorded on the session because a pull has no request to read it off again. The third is a
-reconnect: the SSE GET carries the committed values (not their pending asks), and a session this
-process forgot (a restart, a reap) adopts them, where it would otherwise reset every bar to its
-declared value. Each is adopted on its own, so one stale value costs only its own variable. A live
+reconnect: the SSE GET carries the committed values (not their pending asks) and the page's URL
+query (`_query`, which `datastar.ts` keeps current), and a session this process forgot (a restart,
+a reap) adopts them, where it would otherwise reset every bar to its declared value. A variable the
+URL names is taken from the URL: after Back the URL leads its committed value, whose commit may
+have been lost with the stream, and the session that made it forgotten. Each is adopted on its own, so one stale value costs only its own variable. A live
 session's own choices win over them, since a commit can be lost with its stream. They are read by exact signal name per declaration (`Server.carriedVars`), never by
 parsing `_var_<declarer>__<name>`: a declarer's id can itself contain `__` (`s_<sid>__c`). All go through
 `Renderer.refusals`: every declared reader must still take it — a fetch with no `otherwise` must

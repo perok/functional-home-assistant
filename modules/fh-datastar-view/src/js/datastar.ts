@@ -10,7 +10,7 @@
 // the document: the bundle queues every registration and applies them in one
 // pass after a `setTimeout`.
 
-import { attribute, effect } from "./vendor/datastar/datastar.js"
+import { attribute, effect, mergePatch } from "./vendor/datastar/datastar.js"
 
 /**
  * `data-fh-url="['<param>', $signal, '<declared>']"` (or `data-fh-url:<name>`): mirror one piece of view
@@ -74,6 +74,17 @@ attribute({
 const mirrors = new Map<string, number>()
 const historyKeys = new Set<string>()
 
+/** `_query` (`Server.QuerySignal`) is the URL's query, carried on the stream so a
+ * session the server forgot takes its URL variables from the URL. A committed
+ * signal cannot stand in: after Back the URL leads it until the server's commit
+ * lands, and a commit lost with a dropped stream never does.
+ */
+function syncQuery() {
+  mergePatch({ _query: location.search })
+}
+
+window.addEventListener("popstate", syncQuery)
+
 function release(key: string) {
   const left = (mirrors.get(key) ?? 1) - 1
   if (left > 0) {
@@ -96,6 +107,7 @@ function withParam(key: string, value: string): URL {
 function setParam(key: string, value: string) {
   firstPush.delete(key)
   history.replaceState(history.state, "", withParam(key, value))
+  syncQuery()
 }
 
 /** On an entry `pushParam` made, naming this value. A page that LOADS with a
@@ -122,6 +134,7 @@ function shown(key: string, value: string): boolean {
 function pushParam(key: string, value: string) {
   if (history.state?.fhPushed === true) {
     history.pushState({ fhPushed: true }, "", withParam(key, value))
+    syncQuery()
     return
   }
   if (firstPush.size === 0) void Promise.resolve().then(flushFirstPush)
@@ -138,4 +151,5 @@ function flushFirstPush() {
   firstPush.clear()
   history.replaceState(history.state, "", under)
   history.pushState({ fhPushed: true }, "", next)
+  syncQuery()
 }
