@@ -621,6 +621,13 @@ Follow-ups outside this plan's steps. The last stage files each as an issue when
   viewer and over a variable; `set`/`setAt`, `holds`/`holdsAt`). Rebuilt on resolved keys, each
   decision would take its scope from its keys, as step 11's sources name theirs. Goes with a fetch
   reading a variable, above.
+- **A card sent whole carries its own values.** A placed member is sent in the patch form, with no
+  signal values in it, and leans on the batch's signal frame for them (`Patches.signalFrame`'s
+  every-signal rule for a placed node); a fill sends its seeds there too. The maintainer expects a
+  card sent whole to hold its values, as the document form does with its seed (raised 2026-12-05).
+  Against it: `RenderCache` keeps one copy of a card a frame for every viewer, reused for a morph
+  and a place because it carries no signal values, and Datastar re-applies a seed on a morph only
+  where its text changed.
 - **One guard over many candidates.** A set's `where` is one expression in Pkl, but the wire
   carries it once per candidate, and the runtime holds, compiles and decides it once per candidate:
   a thousand candidates, a thousand copies. Equal guards can be found when the wire is parsed into
