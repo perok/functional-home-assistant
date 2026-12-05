@@ -16,9 +16,10 @@ and CI green: step 3 (`live-sources-fields`, draft #764, field keys: an attribut
 wakes no session); step 4 (`live-sources-cel`, draft #765, a CEL over `value` keys the fields it
 names: 182 of the house's 204 whole-entity CEL reads); steps 7 and 10 (`live-sources-signals`, draft
 #766, held signals go, and one numbering with the cursor a number in it). Stage 5
-(`live-sources-slots`, draft #767): step 11's design agreed and reviewed, not built; first on the
-branch, a forgotten session takes its URL variables from the page's URL, and Back with no session
-repaints there instead of reloading.
+built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that read it, a set's
+nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
+-10%, `publish` -49%, resume benches within error); first on the branch, a forgotten session takes
+its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -38,7 +39,7 @@ State line above says so.
 | 2 | 2, one index | `live-sources-index` (#762) | built |
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
-| 5 | 11, slots and scopes in the index | `live-sources-slots` (#767), after a design round with the maintainer | designed |
+| 5 | 11, slots and scopes in the index | `live-sources-slots` (#767), after a design round with the maintainer | built |
 | 6 | 8, fetch as a source; then 12 | after a design round with the maintainer | — |
 | 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
