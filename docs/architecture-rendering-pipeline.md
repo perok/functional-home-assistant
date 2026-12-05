@@ -1332,8 +1332,8 @@ One thing is still missing, and it is deliberate. **Nothing wakes a node because
 version moved**: the source log holds entity and field keys, and a bucket rolling is not a state change, so
 a chart on an open page goes stale until something else that node reads happens to move. The key
 is correct — a render at the new bucket gets new bytes — but nothing asks for that render. The
-shape of the fix is decided and unbuilt (ADR 0031, open questions): the provider says which
-questions moved, and their keys enter the source log at a version the store mints for them.
+direction is decided and unbuilt (ADR 0031, open questions): the provider reports a moved answer as
+a change to its question's key, which takes the path every source takes, log and number included.
 
 **All of this section is the PATCH path.** The document path is a different shape and is described
 in §6a: it consults no cache, shares nothing, and streams straight to the client.
@@ -1393,18 +1393,23 @@ The frame goes FIRST in a batch, which is what makes a member insert correct: it
 patch-form and carry no seed, so the frame is the only thing that gives it a value. Measured at
 paint level in `DatastarMorphContractSuite` — the other order paints a blank first.
 
-The second question — *does this client already have these bytes?* — is answered by the **session's
-own `holds`**, and only ever by that. It is seeded by the document that created the session (and by
-a repaint, which paints the same thing), and updated wherever bytes are sent to this client:
-`Patches.applied` for a pull or a variable write. Never from what another
-client was told.
+The second question — *does this client already have these bytes?* — is asked only of a node whose
+HTML a key can have moved, and is answered by the **session's own `holds`**, and only ever by that.
+For a node's bytes it is a cache: it only skips a morph that came out the same. What a host shows
+(`Held.shows`) is not a cache, since a host's leaves and places are planned from it. It is seeded by
+the document that created the session (and by a repaint, which paints the same thing), and updated
+wherever bytes are sent to this client: `Patches.applied` for a pull or a variable write. Never
+from what another client was told.
 
 **`holds` is trusted only as far as the client has ACKNOWLEDGED.** It records what was *sent*, and
 a stream that broke mid-batch — or a tab frozen while its socket kept filling — leaves it claiming
 bytes that DOM never got, after which every resume computes "nothing owed" and the tab is stale
 until its user reloads. So every send ends with the number of the snapshot it was rendered from,
-LAST, in its own trailing signal frame. A reconnect echoing an older number than `sent` is sent
-what both logs name after it again, and what `holds` says of it is not trusted; one
+LAST, in its own trailing signal frame, and a send counts as one update: a page echoing `n` has every
+send up to `n` whole. A reconnect echoing an older number than `sent` is sent
+what both logs name after it again, and what `holds` says of it is not trusted. That is safe because
+every part of a send ends the same however often it is applied, except placing a member, and after a
+lost send no member is placed: its host is filled. One
 before its painting or past `sent` repaints. An ordinary tab switch loses nothing (a closed stream
 sends nothing, so no number moves), and a pull owing this client nothing sends no number while it
 advances the position — see ADR 0011.
@@ -1590,8 +1595,8 @@ Live list — delete an entry when it is answered, and say where the answer land
 
 - **A decision nothing marks dirty is never revisited.** A decision over a fetch
   whose answer moves with no entity change (and no `updateOnEntityChange()`) is carried as made,
-  so a viewer's page can disagree with a fresh decision until a page load. Accepted until fetches
-  push dirty marks of their own (a fetch store that detects a change, or a `staleAfter`).
+  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a moved
+  answer is a change in the log, which dirties what reads it like any key (ADR 0031).
 
 - **Should the walk resolve fetches itself, asynchronously?** Possible, and not needed yet: the
   pre-walk set is decided per render (§6, checked by `FetchDriftSuite`) and answered while the head

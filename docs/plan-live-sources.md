@@ -141,6 +141,12 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
    session, not the log. A page that comes back later repaints, until step 12.
 10. **The first paint is complete** (architecture §0). Unchanged; restated because a log redesign
     is where a hole-then-patch would get in.
+11. **A send is one update.** A pull's patches, read at one snapshot, go out as several events and
+    end with its number, so a page echoing `n` has every send up to `n` whole, and maybe part of a
+    later one. What the logs name after `n` is sent again, so every part of a send must end the
+    same however often it is applied: a signal, a morph, a fill and a leave do. Placing a member
+    does not, so after a lost send a host is filled and a card's HTML goes uncompared: what the
+    session remembers says what was sent, not what arrived (ADR 0011, statement 4).
 
 ## Architecture (target)
 
@@ -417,7 +423,9 @@ proof of principle 1.
 
 **Shape.** To design in a round of its own first: a fetch key (its request), the answer cache's
 "is different" on a refetch trigger (a key it reads, its bucket rolling), into the log its scope
-picks.
+picks. A provider's moved answer goes through the log like any change, never by a wake of its own
+(the maintainer's call, 2026-12-05; ADR 0031 rejects its earlier predicate shape). No provider
+reports one today; the path has to be there for those that will.
 
 **Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again: until a fetch answer is a source,
 step 7 lets its cached answer repeat, because a signal reading a fetch is sent whenever its node is.
@@ -512,21 +520,12 @@ Each step changes the docs its code changes; this is where they stray from the p
 
 | Doc | Says today | Against |
 |---|---|---|
-| architecture §1, §2 | the recorder plans against watched screens; no session → `skipped` | 2, 3 |
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
-| architecture §1a | "work happens only where a dirty mark meets something shown": right, but "shown" must be the reading session's, at read time | 3 |
-| architecture §2 (log, reconnect), §3, §4 | places by `Ix`, arriving roots, `Coverage.Logged` ("a miss is a recorder bug"), `Swept` | 2, 3 |
-| architecture scopes table, §5 | per slug: recorder, `FragmentLog`, `Decided`; "per connection/client/tab" | 2 |
-| architecture §8 | a moved fetch answer wakes no node | 1 |
-| ADR 0011, change ledger | place → version per renderer, three kinds of place | 2 |
-| ADR 0011, rejected | "an entity-level cursor + re-render on resume", for departing members a predicate cannot see; `Held.shows` answers that now, so the rejection is rewritten, not left to be cited against this | 2 |
-| ADR 0011, cursor | `told`, `Kept`, the backlog | 9 |
-| ADR 0011, ADR 0017, terminology (holds) | the send number and a stamp per entry, as step 1 built them | 2, 9 |
-| ADR 0012 | "the publisher records what moved"; "already has these bytes?" as the per-session question | 6, 8 |
-| ADR 0033 | "a write is its trigger, as a state change is an entity's": right; the runtime follows in 6 | 4 |
-| ADR 0031 | "a fetch is a source", in the value model only | 1 |
-| terminology | Decisions "ask rather than decide again"; the changelog; the doorbell's `covered`; holds | 2, 8, 9 |
+| architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
+| architecture §8, ADR 0031 | a moved fetch answer wakes no node; the direction (a change to its key, through the log) is decided and unbuilt (8) | 1, 4 |
+| ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
+| terminology | Decisions "ask rather than decide again" | 8 |
 
 The last step adds the principles as a section of `docs/architecture-rendering-pipeline.md`
-beside §0, points ADRs 0011, 0012, 0031 and 0033 at it, adds the vocabulary to
+beside §0, points ADRs 0011, 0012, 0017, 0031 and 0033 at it, adds the vocabulary to
 `docs/terminology.md`, and deletes this plan.
