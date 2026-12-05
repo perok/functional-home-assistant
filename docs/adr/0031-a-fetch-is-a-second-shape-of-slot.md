@@ -205,22 +205,23 @@ any span, and statistics at `5minute` up to `year`.
   **The direction is decided; nothing of it is built.** A provider is a source like HA's state,
   and only it knows when its answer moves: a bucket rolling, a push arriving, or never. So a moved
   answer is a change to the fetch's key, and the change takes the path every source takes
-  (ADR 0011): a number from the one counter, an entry in the shared log, the slots the index says
-  read the key, and each session's pull for its own screen. A static provider reports nothing.
+  (ADR 0011): a number from the one counter, an entry in the log its scope picks, the slots the
+  index says read the key, and each session's pull for its own screen. A static provider reports nothing.
   Nothing is woken by a path of the provider's own, so a new provider touches only itself and its
   keys. The change is the DATA's, not the drawing's: a `json` read of the same fetch is reached too,
   and no stage is involved. The live-sources plan's step 8 builds it:
 
-  - **The key is the fetch as the build graph knows it**, its variables unresolved. Each distinct
-    fetch is one key, however many cards, viewer values or sessions read it, so it takes one place
-    in the log. The answer cache stays keyed by the resolved question, so equal questions still
-    share one answer.
-  - **A tick logs the key when a bucket rolls**, at every boundary of every window the fetch can
-    use, without fetching. A session renders the chart only if it shows it, and one whose bucket did
-    not move hits the caches. One tick per key, never one per fetch. Comparing answers before
-    logging would be exact, and is later.
-  - **The tick logs only once the clock a render takes its bucket from has passed the boundary**:
-    logged early, a session renders the old bucket at the tick's number and stays a bucket behind.
+  - **The key is the fetch as the build graph knows it.** Each distinct fetch is one key, however
+    many cards or sessions read it, so it takes one place in the log. Its scope is what it reads: a
+    fetch reading only shared sources is shared; one reading a variable is one per session, in the
+    session's own log, which is not supported yet and which the setup must allow. The answer cache
+    stays keyed by the resolved question, so equal questions still share one answer.
+  - **A tick logs the key when its window's bucket rolls**, without fetching. A session renders the
+    chart only if it shows it, and one whose bucket did not move hits the caches. One tick per key,
+    never one per fetch. The tick only bounds how stale a chart gets; when exactly it fires is the
+    provider's own detail. Comparing answers before logging would be exact, and is later.
+  - **The ticks live with the dashboard**, cats-effect fibers sleeping to the next boundary,
+    started with the dashboard's step and restarted by an edit.
   - A provider watching its own data (a push arriving) is not built; it would log the same key.
   - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
     since the chart did change, and it is new load on a house where nothing is happening.

@@ -199,7 +199,8 @@ two, never logged: logged steps would all have to be kept, in order, and replaye
 | node variable | the variable (`VarKey`) | the session's | a write that changes the value | the session's own (step 10) |
 | global variable (not planned) | the variable | shared | the same | shared |
 | dashboard edit | the dashboard | shared | a new renderer | shared, as a repaint marker (step 12); until then the session knows what painted its page |
-| fetch answer | the fetch as the build graph knows it, variables unresolved: one key however many cards, values or sessions read it | shared | its window's bucket rolling, logged without fetching (step 8); a provider watching its data is later | shared (step 8) |
+| fetch answer, reading only shared sources | the fetch as the build graph knows it: one key however many cards or sessions read it | shared | its window's bucket rolling, logged without fetching (step 8); a provider watching its data is later | shared (step 8) |
+| fetch answer, a variable picks the window | the same fetch, one per session | the session's | the same | the session's own (not supported now; step 8's setup must allow it) |
 | clock, calendar, … (later) | e.g. the minute | shared | a tick | shared |
 
 All are numbered by the one counter, and reach the same index and the same patching.
@@ -423,23 +424,28 @@ proof of principle 1.
 **Shape.** To design in a round of its own first. Decided by the maintainer (2026-12-05):
 - **A moved answer goes through the log** like any change, never by a wake of its own (ADR 0031
   rejects its earlier predicate shape).
-- **The key is the fetch as the build graph knows it**, its variables unresolved: each distinct
-  fetch is one key in the shared log, however many cards, viewer values or sessions read it, so it
-  takes one place in the log. The answer cache stays keyed by the resolved request, so equal
+- **The key is the fetch as the build graph knows it**: each distinct fetch is one key, however
+  many cards or sessions read it, so it takes one place in the log. Its scope is what it reads
+  (principle 5): a fetch reading only shared sources is shared, in the shared log; one reading a
+  variable is one per session, in the session's own log. The second is not supported now, but the
+  key and the ticks must allow it. The answer cache stays keyed by the resolved request, so equal
   requests still share one answer.
-- **A tick logs the key when a bucket rolls**, from the window alone and without fetching: at every
-  boundary of every window the fetch can use (a chosen window's cases are known at build). A
-  session renders the chart only if it shows it; one whose bucket did not move hits the caches.
-  Comparing answers before logging is later.
+- **A tick logs the key when its window's bucket rolls**, without fetching. A session renders the
+  chart only if it shows it, and one whose bucket did not move hits the caches. The tick only
+  bounds how stale a chart gets, so when exactly it fires is the provider's own detail. Comparing
+  answers before logging is later.
 - **One tick per key**, never one per fetch or per session.
-- **The tick logs only once the clock a render takes its bucket from has passed the boundary.**
-  Logged a moment early, a session would render the old bucket at the tick's number, echo past it,
-  and stay a bucket behind until the next tick.
+- **The ticks live with the dashboard**: they start with its step, and an edit restarts them all,
+  as `Server.stepFor` already restarts per renderer. Each is a cats-effect fiber sleeping to the
+  next boundary, so a tick costs a timer, not a thread.
 - The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
 - Not built now: a provider watching its own data (a push arriving). It would log the same key.
 
-To settle in the round: whether the ticks start with the dashboard, from the build graph, or on a
-fetch's first read.
+To settle in the round: nothing hands a provider a dashboard's fetches today. A provider sees one
+resolved request at a time, when a render asks. The model can list every fetch, and the step has the
+lifecycle; what is missing is the provider saying when an answer moves. Either step 8 adds that, so
+the provider's ticks start with the dashboard, or the ticks start on a fetch's first read and that
+hand-over is a later design.
 
 **Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again outside a tick: until a fetch
 answer is a source, step 7 lets its cached answer repeat, because a signal reading a fetch is sent
@@ -515,8 +521,9 @@ waking) could be sent only what changed. Today it repaints, because its session 
 **Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
 it names goes whole and a host is filled the first time it is touched. A number the log cannot
 reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8): a
-bucket that rolled while the page was away is a tick after its number, so the chart is sent. And
-the counter started from the clock (10). This step adds:
+bucket that rolled while the page was away is a tick after its number, so the chart is sent. A
+chart whose window a variable picks has no tick until per-session fetch keys are supported, so it
+stays as old as the page. And the counter started from the clock (10). This step adds:
 - **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
   session is left that knows what painted the page;
 - **every variable value from the page**, the initial values included, which a reconnect does not
