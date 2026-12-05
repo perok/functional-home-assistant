@@ -18,7 +18,7 @@ names: 182 of the house's 204 whole-entity CEL reads); steps 7 and 10 (`live-sou
 #766, held signals go, and one numbering with the cursor a number in it). Stage 5
 built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that read it, a set's
 nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
--10%, `publish` -49%, resume benches within error); first on the branch, a forgotten session takes
+-10%, `publish` -49%, resume benches within error), CI green; first on the branch, a forgotten session takes
 its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
