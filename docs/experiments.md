@@ -711,3 +711,28 @@ was removed rather than kept behind an off-by-default flag.
 
 **Worth asking again if** the evaluator stops pinning in process (then a worker has nothing to
 isolate), or on a host where the burst cost is irrelevant and only the idle figure is metered.
+
+## A whole send as one event, and "add this member" after a lost send
+
+2026-12-04, `live-sources-signals` at 1a85ecdc. **Not built.**
+
+**Question.** After a send the page missed, a list a change decides is sent whole (ADR 0011,
+statement 4: a send is one update, and every part of it must survive being sent again). Could it be
+the usual leaves and places instead? The decision is ADR 0011's; this entry keeps the spike.
+
+**How.** "Add this member" is right only if the server plans from the list the page has, so it needs
+two things. (a) A send applied whole or not at all: one event of our own, unpacked by a small
+handler on the bundle's exported `watcher`, run on the vendored Datastar over a stream that dies
+mid-send. (b) The session's `holds` as each recent send left it, in `OracleSuite`.
+
+**Numbers.** A three-part send cut short: 2 of 3 parts applied as separate events, 0 of 3 as one
+event, 3 of 3 when it arrived. With (b) alone, a lamp that changed and changed back over a half-applied
+send left a member on the page twice. With both, two runs of the suite found no wrong page.
+
+**Verdict.** It works, for bytes on a rare path: a tab switch loses no send, so only a stream that
+broke unnoticed pays, and only for lists a change since decides. The price is an event format and
+page code of our own, and the per-send records step 1 of the live-sources plan deleted (`Kept`). A
+position on every `holds` entry was tried too; it also passes, still fills the list, and is the
+stamp step 10 deleted.
+
+**Worth asking again if** streams are seen to break often on real tablets, with large lists in them.

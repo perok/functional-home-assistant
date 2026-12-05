@@ -80,8 +80,8 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** The batch that took the member out was lost, so the set's list it stamped
-    * is forgotten and the host filled without the departed member: one host,
+  /** The batch that took the member out was lost, so the list the session holds
+    * is not trusted and the host filled without the departed member: one host,
     * not the body. A page whose list is held gets the remove alone ("a
     * returning page, its position ahead of its cursor included, ...").
     */

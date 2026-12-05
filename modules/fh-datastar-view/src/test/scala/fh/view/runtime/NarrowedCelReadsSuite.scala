@@ -30,6 +30,12 @@ class NarrowedCelReadsSuite extends munit.FunSuite {
       Cel.valueFields("value.attr[?'k'].orValue(0)"),
       Some(Set(attr("k")))
     )
+    assertEquals(Cel.valueFields("value.attr['k']"), Some(Set(attr("k"))))
+    assertEquals(Cel.valueFields("'k' in value.attr"), Some(Set(attr("k"))))
+    assertEquals(
+      Cel.valueFields("'k' in value.attr ? value.attr['k'] : 0"),
+      Some(Set(attr("k")))
+    )
     assertEquals(
       Cel.valueFields("value.attr.a > 1 && value.state == 'on'"),
       Some(Set(attr("a"), State))
@@ -63,8 +69,8 @@ class NarrowedCelReadsSuite extends munit.FunSuite {
       "str(value.attr)",
       "value.attr.size()",
       "value.attr[value.state]",
-      "value.attr['k']",
-      "'k' in value.attr",
+      "value.attr[value.attr.k]",
+      "value.state in value.attr",
       "value.last_changed",
       "value.state + str(value.attr)",
       "has(value.attr)",

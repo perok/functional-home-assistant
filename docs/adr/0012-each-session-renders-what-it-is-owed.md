@@ -25,8 +25,8 @@ logged once, as a source key in the store's source log, with nothing planned, re
 pushed. Each connection wakes on a doorbell, reads the keys after its own position, asks
 what they reach on its own screen, and runs `Patches.resume` against its own `holds` and its
 own values. "Shown" is asked by the session when it reads, never decided for it when the
-change lands. A live tick and a
-reconnect are the same operation; a reconnect also owes what its cursor forgot (ADR 0011).
+change lands. A live tick, a variable's change and a
+reconnect are the same operation; a reconnect that lost a send reads from its cursor (ADR 0011).
 
 So there is no audience tag on a patch and no per-client filter at the wire edge: a
 patch exists only because the session that will send it asked for it.
@@ -39,6 +39,11 @@ client's DOM, and the only place that knows what they were. It is written where 
 are SENT to this client, never from what another client was told and never from what a
 shared structure believes. The source log holds no content at all: a source key to the
 version it last changed at (ADR 0011).
+
+**For a node's bytes that record is a cache.** It is asked only about a node whose HTML a key can
+have moved (ADR 0017), and answers one thing: the values came out the same, because a transform
+gives the same text or the value moved and came back. Without it such a morph is sent once more and
+changes nothing. What a host shows (below) is no cache: "add this member" is worked out from it.
 
 A set's or a pick's host also keeps what it shows: the `Ix` of each root it holds, in the
 order sent (`Held.shows`, one int per member, a case and a clause each their own `Ix`). The
@@ -76,7 +81,8 @@ path renders from the values it compared: `Renderer.renderPatch` paints the patc
 `ByteValues` alone, so a miss resolves nothing twice and the bytes are a function of the key by
 construction. So one value answers both questions:
 
-- **A session asks its own `holds` first.** `Patches.morph` returns nothing when the live values
+- **A session asks its own `holds` before rendering.** For a node whose byte slots read a changed
+  key, `Patches.morph` returns nothing when the live values
   equal the held ones, before any render or cache lookup; otherwise it sends, and records the new
   values. The page walk records each node's values off the same paint (`ByteValuesPropertySuite`
   pins the walk and the live path to the same values, and equal values to equal bytes; the
@@ -158,7 +164,7 @@ patched (ADR 0017).
 **Visibility is a chain, not a membership test.** A client can see a node when every pick
 above it holds the case it sits in, whether a viewer's value or state decides that pick. The
 case a value picks alone is not that: a tab panel inside a hidden `If` is picked and not shown.
-The chain gates what is recorded at all, and prunes what a resume owes — including
+The chain is asked when a session pulls, never when a change is logged, and prunes what it is owed — including
 the hosts it plans, since a leave or a place inside a case a client is not shown would
 patch an id its DOM lacks.
 
@@ -166,9 +172,9 @@ patch an id its DOM lacks.
 both decide a host's keys and plan them against the list the session holds
 (`Patches.planHost`). What differs is who decides (a viewer's node variable vs `by` over
 entity state, ADR 0007) and which key reaches the planner: a flip's is an entity the pick's
-`by` reads, in the source log, which every session's pull reads; a variable write's is the
-session's own variable key, run through the same `Patches.resume` at once and never logged,
-because one client switching a tab says nothing about anyone else's DOM. A popup is such a write, of the page's `popups` variable (ADR 0002).
+`by` reads, in the store's log, which every session's pull reads; a variable write's is the
+variable, in the session's own log, which only its own pull reads, because one client switching
+a tab says nothing about anyone else's DOM. A popup is such a write, of the page's `popups` variable (ADR 0002).
 
 ## Consequences
 
@@ -206,16 +212,15 @@ the measurements taken while designing it found no CPU or RAM problem to solve. 
 
 | | Before | After |
 |---|---|---|
-| a slug nobody is watching | rendered every affected node, every frame | records a few map writes, or nothing at all |
-| a slug with N viewers | one shared render pass + one shared log write | one record pass + N pulls, whose RENDERS are shared through the cache |
+| a slug nobody is watching | rendered every affected node, every frame | looks up the changed keys and carries its decisions |
+| a slug with N viewers | one shared render pass + one shared log write | one key lookup + N pulls, whose RENDERS are shared through the cache |
 | sharing a render | within one batch | across batches — a laggard shares with a current session |
-| knowing a render is unnecessary | render, then compare digests | compare the byte-slot values; no render |
+| knowing a render is unnecessary | render, then compare digests | no byte slot reads the change, or its values came out the same; no render |
 
 So the shape of the cost moves from *constant regardless of viewers* to *proportional to viewers*
 in the pull, while the renders behind those pulls stay shared. For a household that is a clear win,
 because the idle case dominates; for fifty simultaneous tabs it would be a loss, and that is worth
-stating rather than discovering. Only the client's own `holds` can say whether bytes are worth
-sending, and it answers from values, without the bytes.
+stating rather than discovering.
 
 RAM: the source log is one per process and bounded by the house's keys, `holds` duplicates per
 session (tens of KB, now O(sessions), though immutable `Map`s applying the same updates from a

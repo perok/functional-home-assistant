@@ -444,7 +444,7 @@ before it.
 **Morph** — Datastar replacing an element's content in place, keeping focus, scroll and any DOM
 state rather than swapping the node out.
 
-**Source** — what can change a page: an HA entity, a session's choice of a node variable (and, in
+**Source** — what can change a page: an HA entity, a session's node variable (and, in
 the value model, a fetch). A **source key** (`SourceKey`) names one: a **field key** (`SourceKey.Field`: an entity's state,
 or one attribute) where the build knows which field a read takes, the **entity key** where it
 does not, which also means the entity appeared or left; a read of the whole entity hears every
@@ -452,11 +452,16 @@ field, except a CEL over `value` that names only fixed fields (`value.attr.k`), 
 (`SourceIndex`, one per renderer) maps it to everything derived from it. A **derivation** is
 anything computed from sources: a slot's value, a decision, a render, a host's keys.
 
-**Source log** — the store's `source key -> the version it last changed at`, latest wins, written
-in the same update as the values (`StoreState.log`), for the fields some live renderer reads
-(`StoreState.watched`) and no others. Blind to dashboards and screens, and it holds
-no values: it says what changed, and a session works out what that owes its own screen when it
-reads. A choice never enters it; it is the session's own key.
+**Source log** — `source key -> the number it last changed at`, latest wins. Blind to dashboards
+and screens, and it holds no values: it says what changed, and a session works out what that owes
+its own screen when it reads. A source every session shares is logged in the **store's**, written in
+the same update as the values (`StoreState.log`) for the fields some live renderer reads
+(`StoreState.watched`) and no others; a session's variables in its **own** (`SessionState.log`),
+which goes with it.
+
+**Number** — where a change stands among all changes: the store's version, the one counter every
+change takes the next from, whichever log it lands in (an HA frame, a variable's change, a repaint).
+A send ends with the number of the snapshot it was rendered from.
 
 **Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it
 carries the decision cache to the new version and rings the doorbell when the frame changed a key
@@ -474,14 +479,15 @@ case, so a clause switch is another key. A host's **decided keys** are what it m
 
 **Planner** — `Patches.planHost`: turns a host's held list into its decided keys, as a fill (no
 list held, or nothing kept) or as leaves then places back to front, the moves being everything
-outside a longest increasing run of held positions. A key held and decided is sent **again**,
-whole, when a reconnect forgot its root and it has no rendering of its own.
+outside a longest increasing run of held positions.
 
 **Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
-the node's bytes were rendered from, and its signal values (`Held`). The answer to "does this
-client already have this?", asked per session and nowhere else: equal values, equal bytes, so
-"unchanged" is decided without rendering or keeping the bytes. Each entry is **stamped** with the
-send that last touched it (`Held.sent`).
+the node's bytes were rendered from, and a host's shown roots (`Held`); signal values are not
+held, a pull sends the signals its keys name. The answer to "does this client already have these
+bytes?", asked per session and nowhere else: equal values, equal bytes, so "unchanged" is decided
+without rendering or keeping the bytes. For bytes that is a cache, which only skips a morph that
+came out the same; the shown roots are not, since a host's leaves and places are planned from them.
+It says what was sent, not what arrived.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
 is rendered from, so, beside the node's `Ix`, both what a session holds and the render cache's
@@ -491,28 +497,26 @@ key (`Renderer.byteSlotValues`, ADR 0012).
 can record them (`Addressed.establishes`). What it displaced needs no report: applying a fill or a
 leave drops every record below what it replaced (`Patches.applied`).
 
-**Position** — how far a session has read the source log: the store version of the last snapshot
-it read. The server's alone: no client names a version.
+**Position** — the last number a session processed: the version of the last snapshot it read. It
+runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
 
-**Send (send number)** — the number every batch that changes a session's holds takes (the
-document, an opening, a pull or a choice that sent patches, a repaint) and carries last, one counter
-for the process (`Send`). The **cursor** is the send a client echoes on reconnect: the last batch it
-applied, beside the head and style hashes. Holds stamped after it are **forgotten** (`Held.upTo`) and
-sent again.
+**Cursor** — the number a client echoes on reconnect, the last one it applied, beside the head and
+style hashes. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
+with nothing the session holds trusted for it (ADR 0011).
 
 **Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame
 changed a key the dashboard reads or a renderer swapped. Every connected session wakes on a ring
 and pulls for itself, so a frame the dashboard reads none of wakes nobody. Coalescing is free —
 two rings before anyone wakes are one wake.
 
-**Pull** — a session computing its own updates: the keys the source log names after its position,
-through the source index, to what is on its own screen. A live tick and a reconnect are the same
-call; a reconnect also owes what its cursor forgot.
+**Pull** — a session computing its own updates: the keys both source logs name after its position,
+through the source index, to what is on its own screen. A live tick, a variable's change and a
+reconnect are the same call.
 
 **Resume** — the reconnect path: given a cursor, work out what this client missed.
 
 **Repaint** — giving up on deltas and re-sending the whole page. What happens when the session is
-gone, its cursor names no send it built on, or the dashboard itself changed.
+gone, its cursor is from before the page was painted, or the dashboard itself changed.
 
 **Linger** — the grace period a session stays alive after its stream drops, so a reconnecting tab
 resumes instead of starting over.

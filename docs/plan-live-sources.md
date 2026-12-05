@@ -11,12 +11,14 @@ per change is small; the shape is what costs.
 **State:** stage 1 built and CI green (`live-sources-cursor`, draft #761, step 1: one cursor),
 stacked on #759 (`ring-relevant`). Stage 2 built and CI green (`live-sources-index`, draft #762, step 2:
 one index). Stage 3 built (`live-sources-log`, draft #763, steps 5 and 6: the source log, choices as
-sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI green. Stage 4 in
-progress: step 3 built (`live-sources-fields`, draft #764, field keys: an attribute nothing reads
-wakes no session); step 4 built (`live-sources-cel`, a CEL over `value` keys the fields it names:
-182 of the house's 204 whole-entity CEL reads); next step 7 (`live-sources-signals`).
+sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI green. Stage 4 built
+and CI green: step 3 (`live-sources-fields`, draft #764, field keys: an attribute nothing reads
+wakes no session); step 4 (`live-sources-cel`, draft #765, a CEL over `value` keys the fields it
+names: 182 of the house's 204 whole-entity CEL reads); steps 7 and 10 (`live-sources-signals`, draft
+#766, held signals go, and one numbering with the cursor a number in it). Next: stage 5, step 11,
+starting with its design round.
 
-The long-term aim is a core that is generic over sources: HA state, a session's choices, fetch
+The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
 source; nothing here removes it from the model, but no new code reads an entity id where a source
 key would do.
@@ -33,10 +35,18 @@ State line above says so.
 | 1 | 1, one cursor | `live-sources-cursor` (#761) | built |
 | 2 | 2, one index | `live-sources-index` (#762) | built |
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
-| 4 | 3, 4, 7 | `live-sources-fields`, `-cel`, `-signals` | a worker per step; the lead gates each |
-| 5 | 8, fetch as a source | after a design round with the maintainer | — |
-| 6 | 9, pacing; then the whole-plan bench sweep, the docs section, and this plan deleted | `live-sources-pacing` | the lead |
+| 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
+| 5 | 11, slots and scopes in the index | `live-sources-slots`, after a design round with the maintainer | — |
+| 6 | 8, fetch as a source; then 12 | after a design round with the maintainer | — |
+| 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
+- **Built steps are not rewritten.** A new step may redo what an earlier one built. The earlier
+  step's text stays as built and names the step that redoes it; the principles, the diagram and
+  the sources table always say where we are going.
+- **Differing from the diagram or a principle is a stop.** Each stage checks the code and its own
+  design against them, at its start and before it ends. If they agree, nothing is reported. If
+  something differs, or a workaround has lost its reason, the lead stops and discusses it with the
+  maintainer before building on. What the steps still to come will change is not a difference.
 - **A stage ends by starting the next.** Its lead's last act is the start instructions for the
   next stage, at the end of its final message, ready to paste into a fresh session: the branch
   to stack on and the new branch, what to read, who does what, the gate, and whatever this stage
@@ -53,34 +63,65 @@ State line above says so.
   `SessionStepBench` and `FetchBench` (benches renamed or retired along the way mapped to their
   replacements), plus the bytes a house frame sends. The numbers go in the docs-section commit,
   with every regression accepted along the way listed with its reason.
+  It also prices the decision cache's upkeep for a change nothing reads: every dashboard still
+  carries its decisions (who is in a set, which case shows) over to the new state, 0.45 µs and
+  1.4 kB a frame (`publishUnreadAttr`, step 3). Correctness does not need it. To investigate then:
+  one cache instead of one per version, a decision kept until a key it reads changes.
 - **Tools:** Metals MCP first for Scala lookups, compiles and single suites; sbt for whole-module
   runs and benches.
+
+## The direction, and what it is not
+
+Chosen (2026-12-02): **a log of what changed, which each session looks up**, where **only what
+reads a change reruns, and a result is shared when everything it reads is shared**. The others
+weighed, so that no part of one slips back in:
+
+| direction | why not |
+|---|---|
+| a log of touched places, filtered by watched screens (the design before stage 3) | incomplete for every screen nobody watched; most special cases covered for that |
+| a log of computed outputs | tied to one renderer's numbering, and computes what nobody shows. Its per-node stamps were carried into step 1 by mistake; step 10 removes them |
+| the whole page morphed on every change | hundreds of kB a change; kept for repaints |
+| each session re-rendering on its own | the same work once per session, and every reconnect a full render |
 
 ## Principles
 
 A change that breaks one of these is going astray. They move into the architecture doc as a
 section of its own when the last step lands (§ Docs), and the ADRs point to it.
 
-1. **Sources drive everything.** A source gives keys, a scope (shared, or per session), its
-   current value, and reports only real changes: it owns its "is different". Adding a source
-   touches the source and the index, nothing in the core.
-2. **The log is on the source side and blind to screens.** One per process: a source key → the
-   version it last changed at, latest wins, no values (they stay in the source). Nothing about a
-   dashboard, a node, a session or a screen is in it. Shared sources share one version counter.
-   Per dashboard, a change costs a key filter and the decision cache's upkeep, nothing more.
-3. **"Shown" is asked when a session reads, for that session.** Keys since its position → index →
-   derivations → those on its own screen (a `TreeIndex` range check). Nothing decides visibility
-   for sessions at write time. Hidden work is never done; becoming shown sends the subtree whole.
-4. **One path for every source.** A state change, a choice and a fetch answer go the same way:
-   key → index → derivations → screen → patch.
+**Two layers, in this order.**
+- **Correctness:** what changed (each source's own "is different"), what reads it (the index), the
+  logs and the cursor, and what a session's page shows. It is right with every cache off.
+- **Performance:** the caches. They decide how often something is worked out, never what a page
+  ends up showing.
+
+1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
+   current value, and reports only real changes: it owns its "is different". It is told which of
+   its keys each dashboard reads, and nothing else about a dashboard. Adding a source touches the
+   source and the index, nothing in the core. The core asks for a key's scope, never
+   its kind: a node variable is one session's today, and a global one would be a shared source.
+2. **The logs are on the source side and blind to screens.** A source key → the number it last
+   changed at, latest wins, no values (they stay in the source). Nothing about a node or a screen
+   is in them. **Scope picks the log:** a shared source writes the shared log, one per process; a
+   session's source writes that session's own log, which goes with the session. **One numbering:**
+   every change takes the next number from one counter, whichever log it lands in. Nothing is
+   pruned and nothing has a time limit: a log is bounded by its keys. Per dashboard, a change
+   costs a key filter and the decision cache's upkeep, nothing more.
+3. **"Shown" is asked when a session reads, for that session.** Keys since its position, from both
+   logs → index → derivations → those on its own screen (a `TreeIndex` range check). Nothing
+   decides visibility for sessions at write time. Hidden work is never done; becoming shown sends
+   the subtree whole.
+4. **One path for every source.** A state change, a variable change and a fetch answer go the same
+   way: key → index → derivations → screen → patch.
 5. **Scope comes from what a derivation reads**, per derivation (ADR 0033's "decided where its
    most local source lives", made general): a set, a pick, a gate or a slot reading only shared
-   sources is made once per version for every session; one reading a variable is made per viewer
-   values, shared by sessions on equal values; a plain variable is a lookup. Known at build,
-   never from who is watching.
+   sources has one result for every session; one reading a session's source has one result per
+   value of it, shared by sessions on equal values (two tablets sorting by name share one order);
+   a plain variable is a lookup. Known at build, never from who is watching.
 6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
    changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
-   nothing. A repeated value is acceptable only where a transform maps two inputs to one output.
+   nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or
+   where a source's "is different" is coarser than its value (a fetch's bucket rolling, logged
+   without fetching, step 8).
 7. **The output kind picks the patch.** A signal value → a signal patch; a node's render → a
    morph; a host's decided keys → host steps against what the session shows; newly shown → whole,
    signals included. Nothing is patched inside a range another patch of the same send sends whole
@@ -91,55 +132,81 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
    than single-flight unless measured otherwise (ADR 0012). Turning one off must not change what
    a browser ends up showing. A send is consistent because it reads ONE snapshot (the store's
    version and its answers), not because a memo decided once.
-9. **A session keeps three things.** Its choices (a source; the URL's `v.` params mirror them).
-   Its cursor: the send number, the one id a reconnect echoes; `position` is how far it has read
-   the log. And what its browser shows of the structure: each host's shown roots, in order
-   (`shows`), each entry stamped with the send that set it, which host steps are planned
-   against. The byte values and signals it was sent are a cache (8). A reaped session repaints.
+9. **A session keeps its own sources, its cursor, and what its page shows.**
+   - Its variables' values (the URL's `v.` params mirror them) and its own log.
+   - Its cursor, in the one numbering: `position`, the last number it processed, and `sent`, the
+     last it put on the wire. They differ when a processed change sent nothing. The page
+     remembers the number that came last and echoes it on a reconnect.
+   - Each host's shown roots, in order (`shows`), which host steps are planned against. No entry
+     is stamped. The byte values it was sent are a cache (8).
+
+   The session is dropped two minutes after its stream ends (`LingerWindow`). That bounds the
+   session, not the log. A page that comes back later repaints, until step 12.
 10. **The first paint is complete** (architecture §0). Unchanged; restated because a log redesign
     is where a hole-then-patch would get in.
+11. **A send is one update.** A pull's patches, read at one snapshot, go out as several events and
+    end with its number, so a page echoing `n` has every send up to `n` whole, and maybe part of a
+    later one. What the logs name after `n` is sent again, so every part of a send must end the
+    same however often it is applied: a signal, a morph, a fill and a leave do. Placing a member
+    does not, so after a lost send a host is filled and a card's HTML goes uncompared: what the
+    session remembers says what was sent, not what arrived (ADR 0011, statement 4).
 
 ## Architecture (target)
 
 ```
-GLOBAL (one per process)
-  HA feed ─► store (current values) ─┐
-  fetch provider (answer caches) ────┤  each source says "is different" itself
-  clock, … ──────────────────────────┤
-                                     ▼
-  SOURCE LOG  key ─► version   latest wins · no values · one counter for shared sources
-                                     │ each new version
-PER DASHBOARD (static after build)   ▼
-  index: key ─► derivations (slot value · decision · render · host), each with its scope
-  changed keys ∩ index? ─► advance the decision cache, ring the doorbell (coalescing)
-  caches (performance only): RenderCache · decisions · signals
-                                     │ a ring, or the session's own choice
-PER SESSION                          ▼
-  keys since position ─► index ─► derivations on MY screen
-    ─► evaluate at one snapshot (shared through the caches) ─► patch by kind:
-       signal ─► signal patch · render ─► morph · host ─► steps vs shows · shown ─► whole
-  holds: shows (+ cached values sent), each stamped with its send number · position
-  a choice is a per-session source: same index, same path, not paced
+HA                 sends only the entities some dashboard reads
+  ▼
+STORE (one)        did a field some dashboard reads change?  no ─► log nothing
+  ▼ yes            every change takes the next number from ONE counter
+SHARED LOG (one)   source key ─► number      latest wins · no values · no time limit
+  ▼                fetch answers (step 8) and a clock write here too
+DASHBOARD          index: key ─► what reads it, each with its scope
+  ▼                nothing ─► stop           something ─► ring its sessions (coalescing)
+SESSION (one tab)  own log: the session's source key ─► number      the same counter
+                   (node variables today; a change to one starts here, unpaced)
+                   1. both logs since the last number processed
+                   2. index ─► what reads those keys, on MY screen
+                   3. work it out, at one snapshot
+                        reads only shared sources  ─► one result for every session
+                        reads a session's source   ─► one result per value of it
+                   4. patch by kind: signal · morph · host steps · newly shown whole
+  ▼                the send ends with its number
+BROWSER            applies it, remembers the number, echoes it on a reconnect
 ```
 
-What moves against today's map (architecture §1): the `FragmentLog` leaves the slug for the
-global scope and holds source keys, not places; the recorder's plan and record go, leaving a key
-filter; the session's pull reads keys instead of places and keeps its planning.
+**A reconnect** echoing `e`:
+
+| | sent |
+|---|---|
+| `e` is the last number sent | a normal pull: nothing was lost |
+| `e` is older | the same pull from `e`: what both logs name after it, at its current value, by the kind of slot (7). What the session remembers of the page is not trusted, so HTML goes uncompared and a list whole |
+| the dashboard was edited after `e`, or the session is gone | a repaint, or a reload when the head moved |
+
+**A candidate set** has three parts, none of them in a log (which only says that lamp 3 changed):
+
+| | where |
+|---|---|
+| the rule: who qualifies, the order, the limit | the dashboard, fixed at build |
+| the result: who is in now, in order | worked out from the sources and cached (performance) |
+| what this page was last sent, in order | the session's `shows` (correctness) |
+
+An order the viewer picks is a node variable. Adds, removes and moves are worked out from the last
+two, never logged: logged steps would all have to be kept, in order, and replayed when outdated.
 
 ## Sources: where each lives
 
-| source | key | scope | "is different" | versioned by | in the shared log |
-|---|---|---|---|---|---|
-| HA entity | a field (the state, or one attribute); the entity when it appeared, left, or is read whole | shared | the store compares content (`sameContent`), then only the fields some renderer reads | the store's version | yes |
-| HA health | — | shared | a `healthy` flip | — | no: its own signal, restated on every opening (step 1) |
-| choice | the variable (`VarKey`) | the session's | a write that changes the value | the session's send number | no: the session's own path (step 6) |
-| fetch answer, fixed request | the request | shared | the answer against the cached one (step 8) | the store's version | yes (step 8) |
-| fetch answer, a variable picks the window | the request at the viewer's values | per viewer values | the same | the send number | no: the session's path (step 8) |
-| clock, calendar, … (later) | e.g. the minute | shared | a tick | the store's version | yes |
+| source | key | scope | "is different" | log |
+|---|---|---|---|---|
+| HA entity | a field (the state, or one attribute); the entity when it appeared, left, or is read whole | shared | the store compares content (`sameContent`), then only the fields some renderer reads | shared |
+| HA health | — | shared | a `healthy` flip | none: its own signal, restated on every opening (step 1) |
+| node variable | the variable (`VarKey`) | the session's | a write that changes the value | the session's own (step 10) |
+| global variable (not planned) | the variable | shared | the same | shared |
+| dashboard edit | the dashboard | shared | a new renderer | shared, as a repaint marker (step 12); until then the session knows what painted its page |
+| fetch answer, reading only shared sources | the fetch as the build graph knows it: one key however many cards or sessions read it | shared | its window's bucket rolling, logged without fetching (step 8); a provider watching its data is later | shared (step 8) |
+| fetch answer, a variable picks the window | the same fetch, one per session | the session's | the same | the session's own (not supported now; step 8's setup must allow it) |
+| clock, calendar, … (later) | e.g. the minute | shared | a tick | shared |
 
-A source shared by every session writes the shared log under the one version counter; a source
-of one session's never does, and its change runs on that session's owner. Both reach the same
-index and the same patching.
+All are numbered by the one counter, and reach the same index and the same patching.
 
 ## Vocabulary
 
@@ -148,8 +215,11 @@ index and the same patching.
 - **derivation**: anything computed from sources: a slot's value, a decision, a render, a
   host's keys. Not "cell" (ADR 0008: a card's root element) and not "input" (a node's CEL
   inputs).
-- **session**: the server's record of one tab. **Viewer values**: the choices a derivation is
-  kept per. The runtime docs stop saying "per connection", "per client" and "per tab".
+- **variable**: a node variable (`docs/terminology.md`), the source. A **choice** is only the value
+  a viewer picked for one, and a tap is one of the ways to pick it. Steps 1 to 6 say "choice" for
+  the source.
+- **session**: the server's record of one tab. **Viewer values**: the variable values a derivation
+  is kept per. The runtime docs stop saying "per connection", "per client" and "per tab".
 
 ## Tests: how to tell we are on course
 
@@ -166,12 +236,15 @@ index and the same patching.
 **Intended behaviour changes**, so they are not mistaken for straying:
 - A reconnect after a stretch nobody watched resumes instead of repainting (`BeforeGap` goes).
 - A reconnect whose session was reaped repaints, even while another viewer kept the slug
-  recording (step 1: the resume needs the session's position and stamps).
+  recording (step 1), until step 12.
 - Every opening carries `_haDown` (step 1).
+- A variable change also sends the HA changes waiting for that session (step 10).
 - A member that left and came back between two pulls sends its changed nodes, not itself whole;
   so does a pick's case flipped away and back (A → B → A), which a host held and decided both
   plans as nothing (agreed 2026-12-02: `LiveStreamSuite`'s superseded flip sends nothing).
 - A transform mapping two inputs to one output may resend its signal.
+- A chart on an open page moves when its bucket rolls, with no HA change, and a bucket that rolled
+  over unchanged data re-renders it and may resend a signal reading it (step 8).
 
 **Rewritten or deleted**, since they assert mechanism:
 - `FragmentLogSuite`, `SharedPassSuite`, the `Server.Recorded` assertions (#759), `Coverage` and
@@ -188,12 +261,16 @@ index and the same patching.
 - `OracleSuite` steps that change a screen while a hidden change lands, reconnect after nobody
   watched, and take a member out and back: each converges without a repaint (2, 3).
 - `OracleSuite` with the caches off ends at the same pages (8).
+- With no HA change in between, a variable change lost in flight is sent again, one that arrived is
+  not, and a lost repaint repaints (9, step 10).
 
 ## Steps
 
 1, 2 and 9 stand on today's design; the rest build on what comes before them.
 
 ### 1. One cursor: the send number (replaces `Kept`, #756)
+
+*Built as below. Step 10 redoes the cursor and removes the stamps.*
 
 **Why.** A reconnect's cursor is `(version, batch)`, and a frame lost in flight resumes over a
 snapshot of `holds` kept per batch (`Kept`, ~390 B an entry, up to 256), beside a backlog for a
@@ -268,13 +345,15 @@ attribute's frame.
 159, each reading one attribute by a fixed key.
 
 **Shape.** A build step walks each CEL step's syntax tree (as `Cel.identifiers` does) for
-`value.state`, `value.attr.k` and `value.attr[?'k']`. When every use of `value` is one of those,
+`value.state`, `value.attr.k`, `value.attr[?'k']`, `value.attr['k']` and `'k' in value.attr`. When every use of `value` is one of those,
 the read narrows to those fields; anything else (`value` passed whole, a computed key) stays
 whole. Opt-in by construction: narrowable CEL narrows, nothing else changes.
 
 **Gate.** The narrowing property test; the build's timing on the house dashboards.
 
 ### 5. The source log, read by each session
+
+*Built as below. Step 10 redoes what a reconnect reads.*
 
 **Why.** The recorder decides "shown" for every session at write time and logs only that. Its
 gaps are covered by `skipped`/`seeded`/`BeforeGap`, `Coverage.Swept`, the A → B → A rule and a
@@ -313,6 +392,8 @@ per-dashboard step on a house frame.
 
 ### 6. A choice is a source
 
+*Built as below. Step 10 gives the variable a log entry and a number.*
+
 **Why.** A write has a path of its own: `VarGraph.readersOf`, `picksDecidedBy`,
 `Patches.written`.
 
@@ -330,8 +411,12 @@ only for the write's "nothing you are shown reads it" refusal.
 **Why.** After 3 and 4, a signal reruns only when a field it reads moved; the held copy only
 stops a repeat.
 
-**Shape.** Every relevant signal on screen is sent; `Held` keeps `shows` and the byte values
-(morphs are large; dropping those is a measurement of its own).
+**Shape.** A signal on screen is sent when a key of the pull names a field it reads
+(`NodePlan.signalReads`), and is compared with nothing. A card's HTML goes the same way: it is worked
+out when a key names a field its HTML slots read (`liveFieldsAsBytes`), so a change only its signals
+read never reaches it. `Held` keeps `shows` and the byte values, which then only stop a morph that
+came out the same. The caches-off run uses
+`Renderer(caches = false)`, the one runtime parameter allowed to exist for a test.
 
 **Gate.** The caches-off `OracleSuite`; `resumeSignalsFanout`; the bytes a house frame sends.
 
@@ -341,20 +426,139 @@ stops a repeat.
 wakes no node (architecture §8). It is the first source besides HA's and the variables, and the
 proof of principle 1.
 
-**Shape.** To design in a round of its own first: a fetch key (its request), the answer cache's
-"is different" on a refetch trigger (a key it reads, its bucket rolling), into the source log
-when shared, into the session's path when a variable chooses it.
+**Shape.** To design in a round of its own first. Decided by the maintainer (2026-12-05):
+- **A moved answer goes through the log** like any change, never by a wake of its own (ADR 0031
+  rejects its earlier predicate shape).
+- **The key is the fetch as the build graph knows it**: each distinct fetch is one key, however
+  many cards or sessions read it, so it takes one place in the log. Its scope is what it reads
+  (principle 5): a fetch reading only shared sources is shared, in the shared log; one reading a
+  variable is one per session, in the session's own log. The second is not supported now (see
+  Later), but the key and the `watch` call must allow it. The answer cache stays keyed by the resolved
+  request, so equal requests still share one answer.
+- **Every source is told which of its keys each dashboard reads**, the way the store is today:
+  `watch(slug, keys)` when a renderer starts, `unwatch(slug)` when the dashboard goes, both in
+  `Server.stepFor`. The store's `watch`/`unwatch` become that one generic call, and the index
+  hands each source the keys that are its own (it already derives the store's, `SourceIndex.watched`).
+  A source keeps what it was told last, so it has the old and the new list for smarter clearing.
+- **Providers are global**: each is one cats-effect `Resource` for the whole server, owning its
+  answer cache (shared by every dashboard) and its fibers, all cancelled at shutdown. Today
+  `History.create` is a plain `IO`. The fetch side is history-shaped (`FetchTemplate` is an entity
+  and a window, `FetchRequest` a closed sum, ADR 0031), so the fetch keys go to `FetchResolver`,
+  which hands each provider its own by the arm that answers it. A new provider adds an arm, as
+  today, and nothing in the core.
+- **The ticks are the history provider's own**: a tick logs a fetch's key when its window's bucket
+  rolls, without fetching. For now `watch` cancels that dashboard's ticks and starts one per fetch
+  key in the new list, each a fiber sleeping to its next boundary (a timer, not a thread); a read
+  never starts one. When exactly
+  one fires is the provider's detail: it only bounds how stale a chart gets. A session renders the
+  chart only if it shows it, and one whose bucket did not move hits the caches.
+- The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
+- Not built now: a provider watching its own data (a push arriving). It would log the same key.
+
+**Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again outside a tick: until a fetch
+answer is a source, step 7 lets its cached answer repeat, because a signal reading a fetch is sent
+whenever its node is. A chart shown on an open page moves when its bucket rolls, with no HA change.
 
 ### 9. Send pacing
 
 A minimum gap per session after each pull (`pull *> outlet.drained *> IO.sleep(gap)`) folds
-whatever lands in it into the next pull. A choice is not paced. Configurable per session later;
-where the value comes from is to decide.
+whatever lands in it into the next pull. A variable change is not paced, and takes whatever was
+waiting with it. Configurable per session later; where the value comes from is to decide.
 
-**Order:** 1, 2, then 5 and 6 on one branch, then 3, 4, 7, then 8 and 9. 5 and 6 rewrite the
-same suites (the session path, `Patches.written`), so they are rewritten once. 3 comes after 5 so
-field keys go into the source log directly rather than into the recorder that 5 deletes. 3 and 4
-come before 7 (principle 6). 1, 2 and 9 touch no suite another step rewrites.
+### 10. One numbering, and the cursor is a number in it (redoes 1 and 6)
+
+*Built as below.*
+
+**Why.** The cursor is a send number, which says nothing about what changed, so what a lost send
+carried is remembered by a stamp on every node. The stamps stood in for a log that kept only what
+watched screens showed. Since step 5 the log names every change and can answer a reconnect itself.
+
+**Shape.**
+- **One counter, the store's version.** An HA batch takes the next number as today; a variable
+  change and a repaint take one too. It is taken in the store's own `Ref.modify`, which returns a
+  snapshot complete up to it, and **the send is rendered from that snapshot**: from a state read
+  earlier, an HA change landing between the two would be counted as sent and never be. The counter
+  starts from the clock, so a number from before a restart is older than any of this process's.
+  Taking a number publishes no frame, so it wakes no other session, and the decision cache finds its
+  tables by the entities (`Decided.at`), which a variable change leaves alone. A press of what is
+  already chosen is no change and takes none.
+- **The session's own log** is a `SourceLog` on `SessionState`.
+- **One path.** A variable change writes the own log and then is an ordinary pull over both logs,
+  so it lands behind the HA changes already waiting and sends them along (`Server.changed`, which an
+  opening runs too); the commit signal still rides last.
+- **The cursor.** A send ends with the number of the snapshot it read. `sent` is the last one on
+  the wire, `position` the last processed.
+- **A reconnect** as in the table under Architecture. When `e` is older than `sent`, the session
+  drops its `holds` entries for what both logs name after `e` and then pulls as usual, so those
+  parts go whole. `shows` cannot be trusted there: it says what was sent, not what arrived.
+- **Every repaint takes a number**, an edit's and an opening's, and an older echo repaints. In a
+  quiet house an edit changes no HA state, so without one a lost repaint would leave the page
+  echoing the newest number, as if it had arrived. Whether an edit owes a repaint stays the
+  session's own check of what painted its page (`Painter`, `Server.swapAnswer`).
+- **`StateStore.watch` takes a number when it owes keys** (an edit that reads new fields). Logged at
+  the current number, they would be missed by a session that a variable change had just moved
+  there.
+
+Deleted: `Held.sent`, `Held.upTo`, `Held.Stamp`, `Patches.resume`'s `forgotten`, and the `Send`
+counter.
+
+**Gate.** The must-hold list, `OracleSuite`'s lost frames above all; the added tests; `tabFlip`,
+`selectChange`, `ownerStep`, `resumeFlipOne`, `resumeSignals` within error. ADR 0011, ADR 0017, the
+architecture doc and terminology change in the same commit as the code, not before.
+
+### 11. Slots and scopes in the index
+
+**Why.** The path is one, but it still knows its kinds. The index keeps nine lists per key, one per
+kind of reader (`Readers`). `SourceKey.Var` is matched on to mean "this session's". A set member's
+node is found by entity, not by field, and a card's HTML slots rerun together. A new kind of slot,
+or a global variable, would touch the core (principles 1 and 5). The gain is that, not speed.
+
+**Shape.** To design in a round of its own first. One entry per slot: the key → the slots that read
+it. A slot's kind picks the patch (7): a signal, the card's HTML, or the cards it holds. Its scope
+comes from the scopes of the keys it reads, so nothing outside a source asks whether a key is a
+variable. Set members narrow by field like any other card.
+
+**Gate.** The must-hold list, goldens unmoved; `publish*`, `resumeSignals`, `viewerPull` within
+error. Only a source and the index match on a key's kind.
+
+### 12. Resume after the session is gone
+
+**Why.** The shared log has no time limit, so a page back after more than two minutes (a phone
+waking) could be sent only what changed. Today it repaints, because its session is gone.
+
+**Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
+it names goes whole and a host is filled the first time it is touched. A number the log cannot
+reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8): a
+bucket that rolled while the page was away is a tick after its number, so the chart is sent. A
+chart whose window a variable picks has no tick until per-session fetch keys are supported, so it
+stays as old as the page. And the counter started from the clock (10). This step adds:
+- **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
+  session is left that knows what painted the page;
+- **every variable value from the page**, the initial values included, which a reconnect does not
+  carry today.
+
+**Gate.** `OracleSuite` with reconnects after the session is dropped; the bytes against a repaint's.
+
+**Order:** 1, 2, then 5 and 6 on one branch, then 3, 4, 7, 10, then 11, 8, 12 and 9. 5 and 6 rewrite
+the same suites (the session path, `Patches.written`), so they are rewritten once. 3 comes after 5
+so field keys go into the source log directly rather than into the recorder that 5 deletes. 3 and 4
+come before 7 (principle 6). 10 shares 7's branch, since it removes 7's stamp. 11 comes before 8, so
+a fetch does not add a tenth list. 1, 2 and 9 touch no suite another step rewrites.
+
+## Later
+
+Follow-ups outside this plan's steps. The last stage files each as an issue when it deletes the plan.
+
+- **A fetch reading a variable, per session.** Its key is one per session, in the session's own log
+  (principle 5), which step 10 built (`SessionState.log`); step 8 builds only shared fetch keys, in
+  the shared log. What is left is its tick: the provider told per session as it is per dashboard,
+  following the window the variable picks and writing the session's own log. Until then such a
+  chart gets no tick, and step 12 resumes it as old as the page.
+- **Smarter clearing when a dashboard changes.** A provider's `watch` restarts all of that
+  dashboard's ticks. It could keep those for unchanged fetches, compare answers before logging, and
+  drop what only the old dashboard asked for: a drawn chart stays in `FetchResolver`'s cache until
+  the same request and style comes at a newer version, so an edit that changes a chart's size
+  leaves the old drawing until a restart.
 
 ## Docs this plan rewrites
 
@@ -362,20 +566,12 @@ Each step changes the docs its code changes; this is where they stray from the p
 
 | Doc | Says today | Against |
 |---|---|---|
-| architecture §1, §2 | the recorder plans against watched screens; no session → `skipped` | 2, 3 |
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
-| architecture §1a | "work happens only where a dirty mark meets something shown": right, but "shown" must be the reading session's, at read time | 3 |
-| architecture §2 (log, reconnect), §3, §4 | places by `Ix`, arriving roots, `Coverage.Logged` ("a miss is a recorder bug"), `Swept` | 2, 3 |
-| architecture scopes table, §5 | per slug: recorder, `FragmentLog`, `Decided`; "per connection/client/tab" | 2 |
-| architecture §8 | a moved fetch answer wakes no node | 1 |
-| ADR 0011, change ledger | place → version per renderer, three kinds of place | 2 |
-| ADR 0011, rejected | "an entity-level cursor + re-render on resume", for departing members a predicate cannot see; `Held.shows` answers that now, so the rejection is rewritten, not left to be cited against this | 2 |
-| ADR 0011, cursor | `told`, `Kept`, the backlog | 9 |
-| ADR 0012 | "the publisher records what moved"; "already has these bytes?" as the per-session question | 6, 8 |
-| ADR 0033 | "a write is its trigger, as a state change is an entity's": right; the runtime follows in 6 | 4 |
-| ADR 0031 | "a fetch is a source", in the value model only | 1 |
-| terminology | Decisions "ask rather than decide again"; the changelog; the doorbell's `covered`; holds | 2, 8, 9 |
+| architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
+| architecture §6, §8; ADR 0031, ADR 0034 | a moved fetch answer wakes nothing; the direction (one key per fetch, a tick when its bucket rolls, through the log) is decided and unbuilt (8) | 1, 4 |
+| ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
+| terminology | Decisions "ask rather than decide again" | 8 |
 
 The last step adds the principles as a section of `docs/architecture-rendering-pipeline.md`
-beside §0, points ADRs 0011, 0012, 0031 and 0033 at it, adds the vocabulary to
+beside §0, points ADRs 0011, 0012, 0017, 0031 and 0033 at it, adds the vocabulary to
 `docs/terminology.md`, and deletes this plan.

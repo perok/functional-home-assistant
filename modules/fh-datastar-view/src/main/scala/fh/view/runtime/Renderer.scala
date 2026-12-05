@@ -61,48 +61,58 @@ private[runtime] case class Painted(
     values: ByteValues,
     signals: Map[SignalId, SlotValue]
 ) {
-  def held: Held = Held(Some(values), signals)
+  def held: Held = Held(Some(values))
 }
 
 /** A walk's accumulator: what each own-rendering node painted, and the signals
-  * a structural node's root seeded. Structure has no bytes of its own, but the
-  * client holds its seed all the same; left out, a node's first frame after a
-  * page load re-sent every value it already had.
+  * a structural node's root seeded, which a fill or repaint then sends as a
+  * frame ([[Trace.seeds]]).
   */
 private[runtime] final class Trace {
   val own = new java.util.HashMap[Ix, Painted]()
   val seeded = new java.util.HashMap[Ix, Map[SignalId, SlotValue]]()
   // Each live hole's host, with the root of what the walk put in it.
   val shown = new java.util.HashMap[Ix, IArray[Ix]]()
-  def holds: Map[Ix, Held] =
-    Trace.held(own.asScala, seeded.asScala, shown.asScala)
+  def holds: Map[Ix, Held] = Trace.held(own.asScala, shown.asScala)
+  def seeds: List[Map[SignalId, SlotValue]] =
+    Trace.seeds(own.asScala, seeded.asScala)
 }
 
 private[runtime] object Trace {
 
-  /** A host seeds signals and shows roots in one entry. */
+  /** A host holds its shown roots beside its own bytes, in one entry. */
   def held(
       painted: collection.Map[Ix, Painted],
-      seeded: collection.Map[Ix, Map[SignalId, SlotValue]],
       shown: collection.Map[Ix, IArray[Ix]]
-  ): Map[Ix, Held] = {
-    val nodes =
-      painted.view.map { case (ix, p) => ix -> p.held }.toMap ++
-        seeded.view.map { case (ix, s) => ix -> Held(signals = s) }
-    shown.foldLeft(nodes) { case (acc, (ix, roots)) =>
-      acc.updated(ix, acc.getOrElse(ix, Held()).copy(shows = Some(roots)))
+  ): Map[Ix, Held] =
+    shown.foldLeft(painted.view.map { case (ix, p) => ix -> p.held }.toMap) {
+      case (acc, (ix, roots)) =>
+        acc.updated(ix, acc.getOrElse(ix, Held()).copy(shows = Some(roots)))
     }
-  }
+
+  /** Every signal the walk's bytes seeded, held by nothing: a fill or repaint
+    * sends them, since a morph re-applies a seed only where its text changed.
+    * Per node, unmerged: the frame's own map is the only one built.
+    */
+  def seeds(
+      painted: collection.Map[Ix, Painted],
+      seeded: collection.Map[Ix, Map[SignalId, SlotValue]]
+  ): List[Map[SignalId, SlotValue]] =
+    (painted.valuesIterator.map(_.signals) ++ seeded.valuesIterator)
+      .filter(_.nonEmpty)
+      .toList
 }
 
 /** A host's rendering, the root of each part, and what each node inside them
   * now holds: a part per set member, or a state group's branch as one walk
-  * under a root with no rendering of its own ([[Renderer.Traced]]).
+  * under a root with no rendering of its own ([[Renderer.Traced]]), and the
+  * signals its bytes seeded.
   */
 private[runtime] case class HostContent(
     html: String,
     shown: IArray[Ix],
-    claims: Map[Ix, Held]
+    claims: Map[Ix, Held],
+    seeds: List[Map[SignalId, SlotValue]]
 )
 
 /** A node with a rendering of its own, as `shared` has it: where it is in the
@@ -131,7 +141,8 @@ type VarEnv = Map[NodeId, Map[String, String]]
 /** Container kinds are templates splicing `children`, not cases here; a
   * choice's case, a popup among them, is a node of the tree holding it.
   */
-class Renderer(val validated: Dashboard.Validated) {
+// `caches = false` exists for the caches-off oracle run (plan principle 8).
+class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private val dashboard = validated.ready
   private val templates = validated.templates
@@ -317,7 +328,8 @@ class Renderer(val validated: Dashboard.Validated) {
     def entityKey(id: String, r: Readers): Unit = {
       r.components.foreachEntry((c, ids) => if (shown(c)) out ++= ids)
       // The members' own narrowing is by entity, so a field key may bring a
-      // member's node that reads another field; the pull compares bytes.
+      // member's node that reads another field; the pull matches its slots'
+      // own reads.
       if (r.readingSets.nonEmpty)
         out ++= members.binding(id, shown, shared)
       setsShown(r.dirtiedSets)
@@ -934,15 +946,17 @@ class Renderer(val validated: Dashboard.Validated) {
   ): Traced =
     traced(dashboard.card, shared, viewing)
 
-  /** [[renderBodyTraced]] walked into `out`, answering what it claims. */
+  /** [[renderBodyTraced]] walked into `out`, answering what it claims and the
+    * signals it seeded.
+    */
   private[runtime] def renderBodyInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): Map[Ix, Held] = {
+  ): (Map[Ix, Held], List[Map[SignalId, SlotValue]]) = {
     val trace = new Trace
     tracedInto(out, dashboard.card, shared, viewing, trace)
-    trace.holds
+    (trace.holds, trace.seeds)
   }
 
   private[runtime] def pageBytesHint: Int =
@@ -1089,13 +1103,14 @@ class Renderer(val validated: Dashboard.Validated) {
         HostContent(
           traced.map(_.html).mkString,
           IArray.from(traced.map(_.root)),
-          traced.flatMap(_.claims).toMap
+          traced.flatMap(_.claims).toMap,
+          traced.flatMap(_.seeds)
         )
       case None =>
         pickedCase(container, shared)
           .flatMap(renderCaseTraced(container, _, shared, viewing))
-          .fold(HostContent("", IArray.empty, Map.empty))((_, t) =>
-            HostContent(t.html, IArray(t.root), t.claims)
+          .fold(HostContent("", IArray.empty, Map.empty, Nil))((_, t) =>
+            HostContent(t.html, IArray(t.root), t.claims, t.seeds)
           )
     }
 
@@ -1130,10 +1145,6 @@ class Renderer(val validated: Dashboard.Validated) {
     members.setContainer(id) match
       case Some(setId) => List(setId)
       case None        => picks.picksAt(id).filter(picks.groupShown(_, shared))
-
-  /** A key's root is patched by its own bytes, or only ever sent whole. */
-  private[runtime] def hasOwnRendering(key: Ix): Boolean =
-    !dashboard.cards.get(index.node(key).card).exists(_.isStructure)
 
   /** Case `i` of the pick `gid`, under its node id, as the host's walk would
     * place it.
@@ -1310,7 +1321,10 @@ class Renderer(val validated: Dashboard.Validated) {
       shownAt: Map[Ix, IArray[Ix]] = Map.empty
   ) {
 
-    def claims: Map[Ix, Held] = Trace.held(painted, seededAt, shownAt)
+    def claims: Map[Ix, Held] = Trace.held(painted, shownAt)
+
+    def seeds: List[Map[SignalId, SlotValue]] =
+      Trace.seeds(painted, seededAt)
 
     /** The tree its [[Ix]] keys are in. */
     private[runtime] def index: TreeIndex = Renderer.this.index
@@ -1694,6 +1708,8 @@ class Renderer(val validated: Dashboard.Validated) {
       slots: Map[SlotKey, Planned],
       signalled: Map[SlotKey, Signalled],
       signalNameBySlot: Map[SlotKey, SignalId],
+      // What each signal's slot reads; empty = no read to match, always sent.
+      signalReads: Map[SignalId, Array[EntityRead]],
       // The address variables are looked up by, never their values: a plan is
       // shared across sessions.
       id: NodeId,
@@ -1849,6 +1865,17 @@ class Renderer(val validated: Dashboard.Validated) {
       signalNameBySlot = named.map { case (slot, _, signal) =>
         slot -> signal
       }.toMap,
+      signalReads = named.flatMap { case (slot, _, signal) =>
+        slots.get(slot).collect { case l: Planned.Live =>
+          val src = l.source.bound
+          // A fetch's answer moves it without a key, so it is not matched.
+          val unkeyed =
+            (src :: src.valueWhile.toList).exists(_.fetches.nonEmpty)
+          signal ->
+            (if unkeyed then Array.empty[EntityRead]
+             else (src.ownFields ++ src.valueFields).distinct.toArray)
+        }
+      }.toMap,
       id = id,
       signalSeed = Datastar.seedFor(named.map(_._3)),
       ownRendering = ownRenderingOf(c),
@@ -1935,6 +1962,17 @@ class Renderer(val validated: Dashboard.Validated) {
       .map(signalsOf(id, _, shared, fragments))
       .getOrElse(Map.empty)
 
+  /** What each of `node`'s signals reads, from its plan (built once). An empty
+    * array means a read no key names: always sent.
+    */
+  private[runtime] def signalReadsOf(
+      id: NodeId,
+      node: Ready.Node,
+      shared: Shared
+  ): Map[SignalId, Array[EntityRead]] = node match {
+    case c: Ready.Component => planOf(id, c, shared).signalReads
+  }
+
   /** [[signalsFor]] for a node [[nodeAt]] already found. */
   private[runtime] def signalsOf(
       id: NodeId,
@@ -1947,7 +1985,7 @@ class Renderer(val validated: Dashboard.Validated) {
     node match {
       // A fetch's answer is the viewer's; a variable cannot reach a signal
       // (validate refuses it).
-      case c: Ready.Component if c.fetching.isEmpty =>
+      case c: Ready.Component if c.fetching.isEmpty && caches =>
         shared.signals(id)(signalsOfSlots(id, c, shared, fragments))
       case node => signalsOfSlots(id, node, shared, fragments)
     }
@@ -2159,9 +2197,9 @@ object Renderer {
   }
 
   /** For tests and benchmarks: a dashboard the build would refuse throws. */
-  def create(dashboard: Dashboard): Renderer =
+  def create(dashboard: Dashboard, caches: Boolean = true): Renderer =
     dashboard.validated() match
-      case Right(v)   => Renderer(v)
+      case Right(v)   => Renderer(v, caches)
       case Left(errs) =>
         throw IllegalArgumentException(
           errs.mkString("invalid dashboard:\n", "\n", "")

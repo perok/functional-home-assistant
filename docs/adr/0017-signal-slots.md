@@ -67,16 +67,20 @@ server's frames to the client's requests.
 
 Each form is load-bearing:
 
-- **The morph disappears.** In patch form the value is not in the node's bytes, so its byte-slot
-  values (what a session holds, ADR 0012) do not move when only a signal slot does; `Patches.morph` suppresses the element patch and the frame
-  carries the value instead. That suppression *is* the feature, and it is why the tests here assert
+- **The morph disappears.** The build knows which slots are signals and what every slot reads, so
+  **the slots decide what a change sends**: a key only signal slots read sends those signals, and the
+  node's HTML is neither worked out nor compared; a key a byte slot reads makes it a morph
+  (`Component.liveFieldsAsBytes`, `Patches.bytesNamed`). No record of what the page holds is needed
+  for that, so it is as true after a lost send (ADR 0011). A node whose HTML reads a fetch or a
+  variable is the exception, since no entity key names those: its values are compared on every wake.
+  That silence *is* the feature, and it is why the tests here assert
   what is **not** on the wire — a broken implementation still updates the card, because the morph it
   was meant to replace is still being sent.
 
-  **The saving is on the wire AND on the server.** A session compares the byte-slot values
-  before rendering (ADR 0012), so a suppressed morph is never rendered: `RenderBench.resumeSignals`
-  measured **101.7 µs / 151 kB against `resumeMorphs`' 255 µs / 439 kB** when this landed, where a
-  key of entity versions had re-rendered the node on every brightness tick.
+  **The saving is on the wire AND on the server.** A brightness tick of twenty cards costs a session
+  47.7 µs / 60.6 kB, against 53.2 µs / 67.0 kB when each card's byte-slot values were worked out to
+  learn that they had not moved (`RenderBench.resumeSignalFields`). Rendering to learn it had cost
+  more still.
 
   Worth stating plainly because the obvious reading of "the morph disappears" is that the work
   disappeared with it. On a first paint signal slots are a straight cost with no suppression to
@@ -432,26 +436,31 @@ where the thumb is. That is the drift `data-bind` already has on the thumb, kept
 not a new one. `UiSmokeSuite`'s two mid-drag tests hold the mouse DOWN across the assertion, which
 is the only window in which any of this is observable.
 
-### One record, not two
+### Signal values are not held
 
-`Session.holds` is `Map[Ix, Held]`, where `Held(values: Option[ByteValues],
-signals: Map[SignalId, SlotValue])`. Both halves answer "is this worth sending?" about one node.
+`Session.holds` is `Map[Ix, Held]`, where `Held` carries a node's byte-slot values and a host's
+shown list, and no signal values. A pull sends a candidate node's signal, as
+computed now and with no comparison against what the client has, when a key the pull got names
+one of that signal's own reads (a field key: that field's or the whole entity's; an entity key:
+any field). Each signal's reads are fixed in the node's plan. Two are sent without a key naming
+them: every signal of a member placed in this pull (its patch-form bytes carry no seed), and one
+whose slot reads a fetch, which moves without a key. So a repeat is rare and cheaper to send than the per-session map and the per-signal compare
+that would stop it; a signal reading its entity whole, or a transform mapping two inputs to one
+output, may resend its value.
 
-Sharing the map is not tidiness. A host fill makes everything under it unknown, and with a
-separate signal map keyed by signal *name* that invalidation could only be expressed by
-mapping the name back to a node. Keyed by node, it is the subtree test `Patches.applied` already
-runs (`TreeIndex.contains`).
+A signal frame lost in flight is owed again by the logs: a reconnect reads the keys from the number
+the page did reach (ADR 0011), and they name the signals the frame carried.
 
-A signal name is no longer node-scoped, so one value can sit in TWO nodes' `Held.signals`. That is
-fine and stays fine: the frame is a map keyed by name, so duplicates collapse, and a node dropped by
-a fill merely re-sends a value another node still holds — a redundant frame entry, never a wrong
-one. It is why keying signals by value did NOT need the second invalidation mechanism this section
-exists to avoid; splitting `holds` to hold them per PATH would only remove that redundancy, which is
-an optimisation nobody has measured a need for.
+What a fill or a repaint seeds still reaches the client as a frame entry: the morph re-applies a
+seed only where its text changed, so a value that moved and came back would otherwise stay where
+the missed frames left it. The walk returns those seeds beside its claims (`Traced.seeds`,
+`HostContent.seeds`, `Addressed.seeds`); nothing keeps them.
 
-`values` is optional because a patch can establish one half alone: a patch-form morph carries bytes
-and says nothing about the signal values bound inside them, and a `Patch.Signals` frame is the mirror
-image. So `Held` doubles as the delta a patch reports and the record a session keeps, with
+A signal name is not node-scoped, so one value can reach the frame from two nodes: the frame is a
+map keyed by name, so duplicates collapse.
+
+`values` and `shows` are each optional because a patch can establish one alone: a morph says nothing
+about a host's list, and a list change nothing about bytes. So `Held` doubles as the delta a patch reports and the record a session keeps, with
 `Held.merge` as the single rule for combining them — `applied` merges per node rather than
 replacing, or each patch would forget the half it was silent about.
 
@@ -461,33 +470,15 @@ The document renders document-form; the patch path renders patch-form. What `hol
 patch form's inputs, its byte-slot values, which leave the signal slots out, so a page load and a
 morph record the same thing for the same state.
 
-So `Renderer.Traced` carries both: `html` (document form, to the browser) and per-node `own` (what
-seeds `holds`), as `Painted(values, signals)` — a product, because a node has bytes *and* signals
-and one render establishes both.
-
-The cost is a second `tpl.execute` on the same compiled template, and only that. It is paid exactly
-where there is an `own` to fingerprint — a node with its own rendering whose slots carry a signal —
-because nothing else ever reads a patch form. Structure therefore renders once, and cannot do
-otherwise: `Traced` has no `patch` field for it to render into.
-
-Two things this deliberately does NOT do, both measured rather than assumed
-(`benchmarks/RenderBench`, `pageSignals` against `page`):
-
-- **It does not resolve the slots twice.** The forms differ in one step — a signal slot's value is
-  withheld — so `resolveTemplate` runs once and `executeResolved` runs per form. Resolving per form
-  meant re-running every transform and re-deriving every signal name to arrive at the same
-  map and blank two entries in it, and that duplication, not the `execute`, was most of what a
-  signal slot cost a first paint.
-- **It does not re-derive the seed.** The `data-signals` values come off that same `Resolved`, so
-  the seeded value and the painted value are one computation rather than two that agree.
-
-Together those took the signal-slot premium on a 200-leaf page from ~2.5x a signal-free render to
-~1.5x.
+So the page walk renders each node once, in document form, and keeps its byte-slot values and the
+signals it seeded off that same paint (`Painted`). The slots are resolved once (`resolvePlanned`),
+so the painted value, the seed and what `holds` records are one computation rather than three that
+agree. The values seed `holds`; the signals are kept by nothing (above).
 
 ## Consequences
 
-- A frame is diffed against what this viewer holds, exactly as bytes are — a node is a candidate
-  because an entity it binds moved, which is not the same as its signal slots having moved.
+- A node is a candidate because a field it reads moved. Each of its signals that reads a moved field
+  is sent, compared with nothing, and its HTML only where a byte slot reads one.
 - **One frame per batch**, merged across every node it touched — not one per node. It goes **first**:
   a signal set before the element binding it is simply the value that element paints with when it
   arrives, and Datastar re-evaluates a binding on morph either way. That ordering is what makes a
@@ -498,8 +489,8 @@ Together those took the signal-slot premium on a 200-leaf page from ~2.5x a sign
   followed by a cursor frame. *Adjacent* is the whole rule, and it is what keeps the cursor honest:
   put an element patch between them and they stay two events, which echoing-as-ack requires
   (ADR 0011).
-- **A departing node's signal is not sent, and not cleared.** A `Gone` is not a candidate, so
-  nothing is emitted for a value that has left the DOM. Safe rather than merely cheap, because
+- **A departing node's signal is not sent, and not cleared.** A member that left is not a candidate,
+  so nothing is emitted for a value that has left the DOM. Safe rather than merely cheap, because
   signals outlive the elements bound to them: if the member returns with the same value, its
   re-inserted (patch-form, seedless) element reads a store that is still correct. What leaks is one
   entry per departed member on each side, bounded by the dashboard — a set's candidates are static

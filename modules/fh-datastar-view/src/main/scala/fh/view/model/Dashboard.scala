@@ -283,8 +283,14 @@ object BoundSlot:
     * this list in the reverse index silently stops signal frames.
     */
   def liveEntitiesAsBytes(slots: Iterable[BoundSlot]): List[String] =
-    (entitiesOf(stateSlots(slots).filter(s => isLive(s) && s.signal.isEmpty)) ++
-      choosing(slots)).distinct
+    (entitiesOf(byteSlots(slots)) ++ choosing(slots)).distinct
+
+  /** What the live slots that are not signals read, without a fetch's. */
+  def liveFieldsAsBytes(slots: Iterable[BoundSlot]): List[EntityRead] =
+    fieldsOf(byteSlots(slots))
+
+  private def byteSlots(slots: Iterable[BoundSlot]): List[BoundSlot] =
+    stateSlots(slots).filter(s => isLive(s) && s.signal.isEmpty)
 
   // A fetch slot's own entity is no wake (its answer is never pushed), but
   // what picks its window is.
