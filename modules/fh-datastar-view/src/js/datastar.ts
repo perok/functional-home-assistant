@@ -10,7 +10,13 @@
 // the document: the bundle queues every registration and applies them in one
 // pass after a `setTimeout`.
 
-import { attribute, effect, mergePatch } from "./vendor/datastar/datastar.js"
+import {
+  attribute,
+  effect,
+  mergePatch,
+  startPeeking,
+  stopPeeking,
+} from "./vendor/datastar/datastar.js"
 
 /**
  * `data-fh-url="['<param>', $signal, '<declared>']"` (or `data-fh-url:<name>`): mirror one piece of view
@@ -80,7 +86,14 @@ const historyKeys = new Set<string>()
  * lands, and a commit lost with a dropped stream never does.
  */
 function syncQuery() {
-  mergePatch({ _query: location.search })
+  // Untracked: a mirror's effect calls this, and `mergePatch` reads the old
+  // value, so each mirror would re-run on Back and push its stale value again.
+  startPeeking()
+  try {
+    mergePatch({ _query: location.search })
+  } finally {
+    stopPeeking()
+  }
 }
 
 window.addEventListener("popstate", syncQuery)
