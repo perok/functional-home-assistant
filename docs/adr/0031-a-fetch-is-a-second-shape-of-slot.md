@@ -220,9 +220,10 @@ any span, and statistics at `5minute` up to `year`.
     chart only if it shows it, and one whose bucket did not move hits the caches. One tick per key,
     never one per fetch. The tick only bounds how stale a chart gets; when exactly it fires is the
     provider's own detail. Comparing answers before logging would be exact, and is later.
-  - **A provider's part in a dashboard is a cats-effect `Resource`**, acquired inside the
-    dashboard's, which is a `Resource` too, so an edit releases and reacquires both. Handed the
-    dashboard's fetches, it starts its ticks there as fibers sleeping to their next boundary.
+  - **A provider is global**, one cats-effect `Resource` for the server, and is told which of its
+    fetches each dashboard reads the way the store is told its fields: `watch(slug, keys)` when a
+    renderer starts, `unwatch(slug)` when the dashboard goes. Its ticks are its own fibers, and for
+    now a dashboard's `watch` restarts that dashboard's.
   - A provider watching its own data (a push arriving) is not built; it would log the same key.
   - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
     since the chart did change, and it is new load on a house where nothing is happening.
@@ -232,7 +233,7 @@ any span, and statistics at `5minute` up to `year`.
   session — a session's reads change while it lives (a tab closed, a variable set), and two
   sessions on one question share one subscription. It is derived, not stored: a session's held
   nodes, their asks, and its own values give its questions. A count per question acquires the
-  provider's `watch(question): Resource` on 0 → 1 and releases it one session-linger after
+  provider's `subscribe(question): Resource` on 0 → 1 and releases it one session-linger after
   1 → 0, so a reconnect or a tab flicker does not churn it. **A first answer is awaited**, bounded
   by `SharedCache.Timeout` and answered by the error label after it, like any answer — not a
   placeholder filled in later, which would break §0's complete render (a subscription typically
