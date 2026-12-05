@@ -64,11 +64,11 @@ class FieldKeysSuite extends munit.FunSuite {
   private val onState = field("light.a", Field.State)
 
   private def owed(r: Renderer, key: SourceKey): Set[NodeId] =
-    r.owedBy(
+    r.owedNodes(
       List(key),
       BitSet.empty,
       Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty)))
-    ).toSet
+    )
 
   test("a field key reaches that field's readers and the whole readers") {
     val r = rendererOf(byState, byAttr, byWhole)
@@ -281,14 +281,18 @@ class FieldKeysSuite extends munit.FunSuite {
         d.validated().fold(e => fail(e.mkString("; ")), identity).ready.card
       )
     )
-    val keyed = cards.flatMap(c => c.liveFieldsAsBytes.map(c -> _))
+    // A fetch or a variable moves the HTML without an entity key.
+    val keyed = cards
+      .filter(c => c.fetching.isEmpty && c.variables.isEmpty)
+      .map(c =>
+        c -> SlotReads.of(c, _ => None).collect {
+          case (k: SourceKey.Entity, Out.Html) => k.id
+          case (k: SourceKey.Field, Out.Html)  => k.id
+        }
+      )
     assert(keyed.exists(_._2.nonEmpty))
     keyed.foreach((c, reads) =>
-      assertEquals(
-        reads.map(_._1).toSet,
-        c.liveEntitiesAsBytes.toSet,
-        clue = c.id
-      )
+      assertEquals(reads.toSet, c.liveEntitiesAsBytes.toSet, clue = c.id)
     )
   }
 

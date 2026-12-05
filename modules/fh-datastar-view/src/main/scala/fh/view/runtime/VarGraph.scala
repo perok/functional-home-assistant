@@ -91,15 +91,11 @@ object VarKey:
   * @param viewerReads
   *   each pick computing over variables (and state), and each set whose guards
   *   or order read them, by the variables it reads.
-  * @param readsAt
-  *   the variables a node reads, by its fetches or its slots, a member's whole
-  *   subtree included.
   */
 private[runtime] final class VarGraph(
     scopes: Map[NodeId, Map[String, Dashboard.InScope]],
     panelsSelected: Map[NodeId, String],
     viewerReads: Map[NodeId, Set[String]],
-    readsAt: NodeId => Set[String],
     sourceIndex: => SourceIndex
 ):
 
@@ -175,20 +171,30 @@ private[runtime] final class VarGraph(
   def keyAt(node: NodeId, name: String): Option[VarKey] =
     scopes.get(node).flatMap(_.get(name)).map(in => VarKey(in.declarer, name))
 
-  /** Exact: a write both checks every reader and re-renders them. */
-  def readersOf(key: VarKey): List[NodeId] =
-    sourceIndex.variable(key).varReaders
+  private def readersAt(key: VarKey): List[Reader] =
+    sourceIndex.readersOrNull(SourceKey.Var(key)) match
+      case null       => Nil
+      case r: Readers => r.all
 
-  /** Each variable's readers and the hosts a write moves, for the
-    * [[SourceIndex]].
+  /** Exact: a write both checks every reader and re-renders them. The cards
+    * whose slots read it, off the index.
     */
-  private[runtime] def readersByVariable: List[(SourceKey, Readers)] = {
-    val reading: Map[VarKey, List[NodeId]] =
-      scopes.toList
-        .flatMap((id, _) =>
-          readsAt(id).toList.flatMap(name => keyAt(id, name).map(_ -> id))
-        )
-        .groupMap(_._1)(_._2)
+  def readersOf(key: VarKey): List[NodeId] =
+    readersAt(key).flatMap { r =>
+      r.out match
+        case Out.Nodes(_) => None
+        case _            =>
+          r.at match
+            case Place.Tree(_, card)         => Some(card)
+            case Place.Member(_, _, _, card) => Some(card)
+            case _: Place.Members            => None
+    }.distinct
+
+  /** The hosts a write moves, each a nodes slot reading it: the panels it
+    * selects, the picks computing over it and the sets whose guards or order
+    * read it.
+    */
+  private[runtime] def hostsByVariable: List[(VarKey, NodeId)] = {
     val byPanel = panelsSelected.toList
       .sortBy(_._1)
       .flatMap((gid, name) => keyAt(gid, name).map(_ -> gid))
@@ -197,12 +203,7 @@ private[runtime] final class VarGraph(
       .flatMap((gid, names) =>
         names.toList.flatMap(name => keyAt(gid, name).map(_ -> gid))
       )
-    reading.toList.map((k, ids) =>
-      SourceKey.Var(k) -> Readers(varReaders = ids)
-    ) ++ (byPanel ++ byViewer)
-      .groupMap(_._1)(_._2)
-      .toList
-      .map((k, gids) => SourceKey.Var(k) -> Readers(varHosts = gids.distinct))
+    (byPanel ++ byViewer).distinct
   }
 
   private def declaredAt(gid: NodeId, key: VarKey): Boolean =
@@ -225,7 +226,11 @@ private[runtime] final class VarGraph(
     * lacking a fetch.
     */
   def picksDecidedBy(key: VarKey): List[NodeId] =
-    sourceIndex.variable(key).varHosts
+    readersAt(key).flatMap { r =>
+      r.out match
+        case Out.Nodes(gid) => Some(gid)
+        case _              => None
+    }.distinct
 
 private[runtime] object VarGraph {
 

@@ -256,6 +256,11 @@ class RenderBench {
   private var narrow: Renderer = null
   private var flat: Renderer = null
   private var set: Renderer = null
+  // [[set]] with every member's name gated on one shared entity, and what a
+  // client holds after its page: [[resumeEveryMember]].
+  private var setShared: Renderer = null
+  private var heldSetShared: Map[Ix, Held] = null
+  private var stSun: Map[String, EntityState] = null
   private var setOrdered: Renderer = null
   private var heldOrdered: Vector[Map[Ix, Held]] = null
   private var setPlain: Renderer = null
@@ -389,6 +394,17 @@ class RenderBench {
     flat =
       Renderer.create(Dashboard(cards, tree(Leaves, Leaves, signals = true)))
     set = Renderer.create(Dashboard(cards, setTree(Leaves)))
+    setShared = Renderer.create(
+      Dashboard(
+        cards,
+        setTree(Leaves, nameWhile = Some(availableGuard(Some(SharedEntity))))
+      )
+    )
+    stSun = st.updated(
+      SharedEntity,
+      EntityState(SharedEntity, "above_horizon", Map.empty)
+    )
+    heldSetShared = setShared.renderPageTraced(stSun).claims
     setOrdered =
       Renderer.create(Dashboard(cards, setTree(Leaves, orderBy = LitBrightest)))
     heldOrdered =
@@ -518,9 +534,16 @@ class RenderBench {
     reportHouseBytes()
     heldAfterSetPaint = set.renderPageTraced(st).claims
     // After `checkPublishShape`, whose frame left `set`'s membership held.
-    tickMemberIds = tickEntities.flatMap(
-      set.members
-        .binding(_, _ == set.picks.pageRoot, heldBy(set))
+    tickMemberIds = tickEntities.flatMap(e =>
+      set
+        .owedBy(
+          List(SourceKey.Entity(e)),
+          scala.collection.immutable.BitSet.empty,
+          heldBy(set)
+        )
+        .cards
+        .keySet
+        .toArray(Array.empty[NodeId])
         .toList
         .sorted
     )
@@ -1296,6 +1319,31 @@ class RenderBench {
     * which a real tick receives. Subtract it before taking any percentage here
     * as a share of a real tick.
     */
+  /** A key every member of a [[Leaves]]-member set reads alike (each name is
+    * gated on [[SharedEntity]]), whose move leaves every name as it was: one
+    * index entry for the whole set, checked against each present member, and
+    * every morph suppressed against what the client holds (plan step 11).
+    */
+  @Benchmark
+  def resumeEveryMember(bh: Blackhole): Unit = {
+    wireRot += 1
+    val sun = EntityState(
+      SharedEntity,
+      if (wireRot % 2 == 0) "above_horizon" else "below_horizon",
+      Map.empty
+    )
+    bh.consume(
+      pull(
+        setShared,
+        heldSetShared,
+        stSun.updated(SharedEntity, sun),
+        1,
+        changed = Vector(SharedEntity),
+        keyed = id => List(SourceKey.Field(id, Field.State))
+      )
+    )
+  }
+
   @Benchmark
   def resumeSignals(bh: Blackhole): Unit = {
     wireRot += 1
@@ -2312,6 +2360,9 @@ object RenderBench {
     */
   final val Leaves = 200
 
+  /** What every member of [[resumeEveryMember]]'s set reads alike. */
+  final val SharedEntity = "sun.sun"
+
   /** Open connections the [[RenderBench.wire]] tick fans to — a house with ten
     * tabs open. The per-client cost multiplies by exactly this.
     */
@@ -2658,7 +2709,8 @@ object RenderBench {
       leaves: Int,
       signals: Boolean = true,
       orderBy: List[SortTerm] = Nil,
-      guard: Option[ValueExpr] = None
+      guard: Option[ValueExpr] = None,
+      nameWhile: Option[ValueExpr] = None
   ): LayoutNode =
     LayoutNode.Component(
       "col",
@@ -2669,7 +2721,9 @@ object RenderBench {
           members = List
             .tabulate(leaves)(i =>
               entityId(i) -> Sets.Member(
-                List(Sets.Clause(guard, leaf(signals)(i)))
+                List(
+                  Sets.Clause(guard, leaf(signals, nameWhile = nameWhile)(i))
+                )
               )
             )
             .toMap
