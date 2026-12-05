@@ -282,6 +282,9 @@ private[runtime] object Shared {
         branches ++ o.branches,
         gates ++ o.gates
       )
+
+    def nonEmpty: Boolean =
+      sets.nonEmpty || members.nonEmpty || branches.nonEmpty || gates.nonEmpty
   }
 
   object Dirty {
@@ -501,25 +504,22 @@ private[runtime] final class Decided(
     */
   def dirtiedBy(keys: Iterable[SourceKey]): Shared.Dirty = {
     val index = stale
-    val sets = Set.newBuilder[SetId]
-    val members = Set.newBuilder[NodeId]
-    val branches = Set.newBuilder[NodeId]
-    val gates = Set.newBuilder[String]
+    // Most frames dirty nothing, and many one entry: that is taken as it is,
+    // and builders are made only for a second.
+    var first: Shared.Dirty | Null = null
+    var joined: Decided.Joined | Null = null
     keys.foreach { k =>
       val r = index.readersOrNull(k)
-      if (r != null) {
-        sets ++= r.sets
-        members ++= r.members
-        branches ++= r.branches
-        gates ++= r.gates
-      }
+      if (r != null)
+        if (first == null) first = r
+        else {
+          if (joined == null) joined = Decided.Joined(first.nn)
+          joined.nn.add(r.nn)
+        }
     }
-    Shared.Dirty(
-      sets.result(),
-      members.result(),
-      branches.result(),
-      gates.result()
-    )
+    if (first == null) Shared.Dirty.none
+    else if (joined == null) first.nn
+    else joined.nn.result
   }
 
   private val kept = new AtomicReference[List[Shared]](Nil)
@@ -572,6 +572,34 @@ private[runtime] final class Decided(
     val next = at(frame.state)
     if (carry) prev.carryInto(next, dirty, marked, live)
     next
+  }
+}
+
+private[runtime] object Decided {
+
+  /** Entries of several keys joined once each, rather than a new set per key.
+    */
+  final class Joined(first: Shared.Dirty) {
+    private val sets = Set.newBuilder[SetId]
+    private val members = Set.newBuilder[NodeId]
+    private val branches = Set.newBuilder[NodeId]
+    private val gates = Set.newBuilder[String]
+    add(first)
+
+    def add(r: Shared.Dirty): Unit = {
+      sets ++= r.sets
+      members ++= r.members
+      branches ++= r.branches
+      gates ++= r.gates
+    }
+
+    def result: Shared.Dirty =
+      Shared.Dirty(
+        sets.result(),
+        members.result(),
+        branches.result(),
+        gates.result()
+      )
   }
 }
 
