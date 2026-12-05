@@ -95,8 +95,9 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
   ends up showing.
 
 1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
-   current value, and reports only real changes: it owns its "is different". Adding a source
-   touches the source and the index, nothing in the core. The core asks for a key's scope, never
+   current value, and reports only real changes: it owns its "is different". It is told which of
+   its keys each dashboard reads, and nothing else about a dashboard. Adding a source touches the
+   source and the index, nothing in the core. The core asks for a key's scope, never
    its kind: a node variable is one session's today, and a global one would be a shared source.
 2. **The logs are on the source side and blind to screens.** A source key → the number it last
    changed at, latest wins, no values (they stay in the source). Nothing about a node or a screen
@@ -430,20 +431,22 @@ proof of principle 1.
   variable is one per session, in the session's own log. The second is not supported now (see
   Later), but the key and the ticks must allow it. The answer cache stays keyed by the resolved
   request, so equal requests still share one answer.
-- **A tick logs the key when its window's bucket rolls**, without fetching. A session renders the
-  chart only if it shows it, and one whose bucket did not move hits the caches. The tick only
-  bounds how stale a chart gets, so when exactly it fires is the provider's own detail. Comparing
-  answers before logging is later.
-- **One tick per key**, never one per fetch or per session.
-- **Lifecycles are cats-effect `Resource`s.** A live dashboard is one: acquired with its renderer,
-  released by an edit or its removal, so an edit restarts everything in it. A provider's part in a
-  dashboard is a `Resource` acquired inside it: handed the dashboard's fetches from the build
-  graph, it starts its own lifecycle things there (the ticks now, a push subscription later) as
-  fibers, each sleeping to its next boundary, so a tick costs a timer, not a thread. The answer
-  cache stays the provider's own, shared across dashboards. Today a provider is made once
-  (`History.create` is an `IO`) and sees one resolved request at a time, and a dashboard's
-  lifecycle is a stream (`Server.stepFor`, which `unwatch`es the store in an `onFinalize`); step 8
-  builds both `Resource`s.
+- **Every source is told which of its keys each dashboard reads**, the way the store is today:
+  `watch(slug, keys)` when a renderer starts, `unwatch(slug)` when the dashboard goes, both in
+  `Server.stepFor`. The store's `watch`/`unwatch` become that one generic call, and the index
+  hands each source the keys that are its own (it already derives the store's, `SourceIndex.watched`).
+  A source keeps what it was told last, so it has the old and the new list for smarter clearing.
+- **Providers are global**: each is one cats-effect `Resource` for the whole server, owning its
+  answer cache (shared by every dashboard) and its fibers, all cancelled at shutdown. Today
+  `History.create` is a plain `IO`. The fetch side is history-shaped (`FetchTemplate` is an entity
+  and a window, `FetchRequest` a closed sum, ADR 0031), so the fetch keys go to `FetchResolver`,
+  which hands each provider its own by the arm that answers it. A new provider adds an arm, as
+  today, and nothing in the core.
+- **The ticks are the history provider's own**: a tick logs a fetch's key when its window's bucket
+  rolls, without fetching. For now `watch` cancels that dashboard's ticks and starts one per fetch
+  in the new list, each a fiber sleeping to its next boundary (a timer, not a thread). When exactly
+  one fires is the provider's detail: it only bounds how stale a chart gets. A session renders the
+  chart only if it shows it, and one whose bucket did not move hits the caches.
 - The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
 - Not built now: a provider watching its own data (a push arriving). It would log the same key.
 
@@ -543,9 +546,14 @@ Follow-ups outside this plan's steps. The last stage files each as an issue when
 
 - **A fetch reading a variable, per session.** Its key is one per session, in the session's own log
   (principle 5), which step 10 built (`SessionState.log`); step 8 builds only shared fetch keys, in
-  the shared log. What is left is its tick: run for the session's lifetime as a `Resource`, as a
-  dashboard's run for the dashboard's, following the window the variable picks. Until then such a
+  the shared log. What is left is its tick: the provider told per session as it is per dashboard,
+  following the window the variable picks and writing the session's own log. Until then such a
   chart gets no tick, and step 12 resumes it as old as the page.
+- **Smarter clearing when a dashboard changes.** A provider's `watch` restarts all of that
+  dashboard's ticks. It could keep those for unchanged fetches, compare answers before logging, and
+  drop what only the old dashboard asked for: a drawn chart stays in `FetchResolver`'s cache until
+  the same request and style comes at a newer version, so an edit that changes a chart's size
+  leaves the old drawing until a restart.
 
 ## Docs this plan rewrites
 
