@@ -127,8 +127,7 @@ class StateFlipIndexSuite extends munit.FunSuite {
             visible
           )
           val owed = r
-            .owedBy(moved.map(SourceKey.Entity(_)), visible, Shared.of(now))
-            .toSet
+            .owedNodes(moved.map(SourceKey.Entity(_)), visible, Shared.of(now))
           assertEquals(
             flips.filterNot(gid => owed(g.hostOf(gid))),
             Nil,

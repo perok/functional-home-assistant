@@ -518,9 +518,16 @@ class RenderBench {
     reportHouseBytes()
     heldAfterSetPaint = set.renderPageTraced(st).claims
     // After `checkPublishShape`, whose frame left `set`'s membership held.
-    tickMemberIds = tickEntities.flatMap(
-      set.members
-        .binding(_, _ == set.picks.pageRoot, heldBy(set))
+    tickMemberIds = tickEntities.flatMap(e =>
+      set
+        .owedBy(
+          List(SourceKey.Entity(e)),
+          scala.collection.immutable.BitSet.empty,
+          heldBy(set)
+        )
+        .cards
+        .keySet
+        .toArray(Array.empty[NodeId])
         .toList
         .sorted
     )

@@ -533,7 +533,9 @@ variable would touch the core (principles 1 and 5). The gain is that, not speed.
 
 **Shape.** Decided with the maintainer on 2026-12-05.
 - **An entry is a slot.** Key → the slots that read it, each with where its card sits:
-  `Reader(at, card, slot)`. Every live read the server follows is a slot's: a value or cell slot, a
+  `Reader(at, out)`, the card in `at` (`Place.Tree(container, card)`, `Member(set, clause,
+  candidate, card)`, `Members(set, clause, at)`) and the slot's output in `out` (`Html`,
+  `Signal(slot)`, `Nodes(gid)`). Every live read the server follows is a slot's: a value or cell slot, a
   node's inputs through the slots bound to them, `dependsOn` and `valueWhile` inside a slot's
   expression (a fetch slot's own included), a fetch's window and the variable choosing it, a set's or
   a pick's nodes slot on its host card, a tap's `seen`. Not in it: a slot bound to a variable's own

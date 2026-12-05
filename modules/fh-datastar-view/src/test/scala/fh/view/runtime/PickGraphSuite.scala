@@ -209,7 +209,7 @@ class PickGraphSuite extends munit.FunSuite {
     val g = r.picks
     val now = Shared.of(snapshot(st("light.a", "on"), st("sensor.z", "2")))
     def owed(e: String) =
-      r.owedBy(List(SourceKey.Entity(e)), BitSet.empty, now).toList
+      r.owedNodes(List(SourceKey.Entity(e)), BitSet.empty, now).toList
     assertEquals(owed("sensor.z"), Nil)
     assert(owed("light.a").contains(g.hostOf(g.gid)), clue = owed("light.a"))
   }

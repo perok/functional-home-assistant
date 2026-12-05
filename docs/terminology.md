@@ -400,8 +400,10 @@ the node `root` declares. Library-written, so `root` and `popups` are not an aut
 
 **Index** — what a renderer knows from the tree alone, built once when it is created: ids,
 parents, each node's fetching slots, every member a candidate can be, and the **source index**
-(`SourceIndex`): one map from a source key (an entity's field, an entity, a variable) to what reads it — static nodes
-by container, gates, the sets, members and picks it dirties, a variable's readers and hosts.
+(`SourceIndex`): one map from a source key (an entity's field, an entity, a variable) to the slots
+that read it, each with where its card sits (in the tree, in one member, or alike in every member
+of a set) and what it moves (the card's HTML, a signal, a host's nodes). The decision cache keeps
+its own map of the decisions a key makes stale.
 The second of three layers (build, index, decisions; the pipeline doc's §1a). Not the build's
 **bind** pass, which runs before any renderer exists.
 
@@ -449,7 +451,7 @@ the value model, a fetch). A **source key** (`SourceKey`) names one: a **field k
 or one attribute) where the build knows which field a read takes, the **entity key** where it
 does not, which also means the entity appeared or left; a read of the whole entity hears every
 field, except a CEL over `value` that names only fixed fields (`value.attr.k`), which keys those. The **source index**
-(`SourceIndex`, one per renderer) maps it to everything derived from it. A **derivation** is
+(`SourceIndex`, one per renderer) maps it to the slots that read it. A **derivation** is
 anything computed from sources: a slot's value, a decision, a render, a host's keys.
 
 **Source log** — `source key -> the number it last changed at`, latest wins. Blind to dashboards

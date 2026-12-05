@@ -279,7 +279,7 @@ viewer's value. Computing over a variable, alone or with state (`c.iff(v.valueIs
 viewer's values and its case looked up, kept per values in the version's `Shared`
 (`PickGraph.decideByViewer`, `Shared.branchAt`) and carried by the dirty rule of the entities
 it reads; one reading no entity is never dirtied. A write re-plans each pick reading the key at
-the writer's host (the index's `varHosts`), and a state change moving a viewer pick's case
+the writer's host (the pick's nodes slot, under the variable's key in the index), and a state change moving a viewer pick's case
 for some viewers is planned as a flip by those sessions alone (ADR 0007).
 
 A candidate set whose guards or order read a variable is decided per viewer the same way: its

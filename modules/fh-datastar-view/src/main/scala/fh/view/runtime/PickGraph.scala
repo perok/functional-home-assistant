@@ -259,9 +259,17 @@ private[runtime] final class PickGraph(
       .flatMap(gid => picks(gid).by.fields.distinct.map(_ -> gid))
       .groupMap(_._1)(_._2)
 
-  private[runtime] def readersByEntity: List[(SourceKey, Readers)] =
-    SourceIndex.reads(reading(statePicks))(g => Readers(statePicks = g)) ++
-      SourceIndex.reads(reading(viewerPicks))(g => Readers(viewerPicks = g))
+  /** Each pick over state or per viewer as the nodes slot on its host, under
+    * what its `by` reads; `placed` says where a host sits.
+    */
+  private[runtime] def readersByEntity(
+      placed: NodeId => List[Place]
+  ): List[(SourceKey, Readers)] =
+    KeyIndex.reads(reading(statePicks ++ viewerPicks))(gids =>
+      Readers(
+        gids.distinct.flatMap(g => placed(g).map(Reader(_, Out.Nodes(g))))
+      )
+    )
 
   /** What each entity makes stale in the decision cache: the picks it decides.
     */

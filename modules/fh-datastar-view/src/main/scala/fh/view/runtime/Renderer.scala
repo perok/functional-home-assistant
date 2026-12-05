@@ -190,16 +190,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         .mapValues(_.sorted)
         .toMap
 
-    val byRead: Map[Ix, Map[EntityRead, Set[NodeId]]] =
-      walked
-        .collect { case (id, c: Ready.Component, _, in) =>
-          c.liveFields.map(e => (in, e, id))
-        }
-        .flatten
-        .groupMap(_._1)(t => t._2 -> t._3)
-        .view
-        .mapValues(_.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap)
-        .toMap
+    /** Each card, with the container it sits in. */
+    val cards: List[(NodeId, Ready.Component, Ix)] =
+      walked.collect { case (id, c: Ready.Component, _, in) => (id, c, in) }
   }
 
   private val mainIndex = new Index(dashboard.card)
@@ -227,15 +220,16 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** What each key makes stale in the decision cache, built from what each
     * decision reads. A decision no key reaches is dirty at every version.
     */
-  private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(
+  private lazy val staleParts: List[(SourceKey, Shared.Dirty)] =
     members.staleByEntity ++ picks.staleByEntity ++ gatesByEntity
-  )
+
+  private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
   private lazy val markedBranches: Set[NodeId] =
-    staleIndex.all.flatMap(_.branches).toSet ++ picks.readingNoEntity
+    staleParts.flatMap(_._2.branches).toSet ++ picks.readingNoEntity
 
   private lazy val markedGates: Set[String] =
-    staleIndex.all.flatMap(_.gates).toSet
+    staleParts.flatMap(_._2.gates).toSet
 
   // Its marks and table are read only once the graphs are built. Caches off,
   // nothing is carried, so every version decides afresh.
@@ -297,22 +291,18 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       Shared.Live.Now(live.toList.map(vars.env))
     }
 
-  /** What `keys` can owe a viewer whose values pick `open`, as `shared`
-    * decides: each static node reading one in a container on its screen, each
-    * present member's node binding one, each set whose decision one dirties,
-    * and the host of each pick one decides. A variable is one viewer's key: its
-    * readers, and the sets and picks it decides. Hosts are then planned against
-    * what the session holds, so one whose keys did not move costs a comparison.
+  /** What `keys` owe a viewer whose values pick `open`, as `shared` decides:
+    * each slot reading one whose card is on its screen, by what it moves (the
+    * card's HTML, a signal, a host's nodes). Whatever kind a key is, it is
+    * looked up the same way. Hosts are then planned against what the session
+    * shows, so one whose keys did not move costs a comparison.
     */
   def owedBy(
       keys: List[SourceKey],
       open: BitSet,
       shared: Shared
-  ): scala.collection.mutable.ArrayBuffer[NodeId] = {
-    // Every pull runs this per key, mostly with one field filled: an
-    // iterator chain over the empty ones was +7 kB a pull
-    // (RenderBench.resumeSignals).
-    val out = scala.collection.mutable.ArrayBuffer.empty[NodeId]
+  ): Renderer.Owed = {
+    val owed = new Renderer.Owed
     // A key's readers often share a case, and each asking walks its chain.
     lazy val asked = scala.collection.mutable.BitSet.empty
     lazy val reached = scala.collection.mutable.BitSet.empty
@@ -323,37 +313,21 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         if (r) reached += c.toInt
         r
       } else reached(c.toInt)
-    def setsShown(sets: List[SetId]): Unit =
-      if (sets.nonEmpty) out ++= members.setsShownWithin(sets, shown, shared)
-    def pickHosts(gids: List[NodeId]): Unit =
-      gids.foreach(g => if (picks.groupShown(g, shared)) out += picks.hostOf(g))
-    def entityKey(id: String, r: Readers): Unit = {
-      r.components.foreachEntry((c, ids) => if (shown(c)) out ++= ids)
-      // The members' own narrowing is by entity, so a field key may bring a
-      // member's node that reads another field; the pull matches its slots'
-      // own reads.
-      if (r.readingSets.nonEmpty)
-        out ++= members.binding(id, shown, shared)
-      setsShown(r.dirtiedSets)
-      pickHosts(r.statePicks)
-      pickHosts(r.viewerPicks)
+    keys.foreach { k =>
+      sourceIndex.readersOrNull(k) match
+        case null       => ()
+        case r: Readers =>
+          r.all.foreach { reader =>
+            reader.at match
+              case Place.Tree(c, card) =>
+                if (shown(c)) owed.add(card, reader.out)
+              case p: Place.Member =>
+                members.reach(p, shown, shared)(owed.add(_, reader.out))
+              case p: Place.Members =>
+                members.reach(p, shown, shared)(owed.add(_, reader.out))
+          }
     }
-    keys.foreach {
-      case k @ SourceKey.Entity(id) =>
-        sourceIndex.readersOrNull(k) match
-          case null       => ()
-          case r: Readers => entityKey(id, r)
-      case k @ SourceKey.Field(id, _) =>
-        sourceIndex.readersOrNull(k) match
-          case null       => ()
-          case r: Readers => entityKey(id, r)
-      case SourceKey.Var(k) =>
-        val r = sourceIndex.variable(k)
-        out ++= r.varReaders
-        setsShown(r.varHosts.flatMap(members.setContainer))
-        pickHosts(r.varHosts.filter(members.setContainer(_).isEmpty))
-    }
-    out
+    owed
   }
 
   /** The `valueWhile`s each entity marks dirty: one decided over it, or reading
@@ -382,11 +356,33 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     )(g => Shared.Dirty(gates = g))
   }
 
-  /** Built once, from what each graph and the tree say reads each source. */
+  /** Built once, from what each slot reads: the tree's cards, the members', and
+    * each host's nodes slot.
+    */
   private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
-    componentsByEntity ++ members.readersByEntity ++ picks.readersByEntity ++
-      vars.readersByVariable
+    treeReaders ++ members.readersByKey(vars.keyAt) ++
+      picks.readersByEntity(hostPlaces) ++ varHosts
   )
+
+  /** Where the host of a set or a pick sits, once per clause it can be in. */
+  private def hostPlaces(gid: NodeId): List[Place] =
+    members.hostPlace(gid) match
+      case Some(p) => List(p)
+      case None    =>
+        val host = picks.hostOf(gid)
+        allIndexed.get(host) match
+          case Some(n) =>
+            List(Place.Tree(dashboard.index.container(n.ix), host))
+          case None =>
+            val clause = dashboard.picks.get(gid).flatMap(_.clause)
+            members.placesOf(host).filter(p => clause.forall(_ == p.clause))
+
+  private def varHosts: List[(SourceKey, Readers)] =
+    vars.hostsByVariable.flatMap((key, gid) =>
+      hostPlaces(gid).map(p =>
+        SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid))
+      )
+    )
 
   private val indexes: List[Index] = List(mainIndex)
 
@@ -399,13 +395,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private val containerNodes: Map[Ix, List[NodeId]] =
     indexes.flatMap(_.inContainer).toMap
 
-  private def componentsByEntity: List[(SourceKey, Readers)] =
+  private def treeReaders: List[(SourceKey, Readers)] =
     indexes
-      .flatMap(_.byRead)
-      .flatMap((container, byRead) =>
-        byRead.map((e, ids) =>
-          SourceKey.of(e) -> Readers(components = Map(container -> ids))
-        )
+      .flatMap(_.cards)
+      .flatMap((id, c, container) =>
+        SlotReads
+          .of(c, vars.keyAt(id, _))
+          .map((k, out) => k -> Readers.one(Place.Tree(container, id), out))
       )
 
   /** Lazy: the member graph and the pick graph are built below. */
@@ -425,9 +421,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       viewerReads = picks.viewerPicks
         .map(gid => gid -> picks.viewerVariables(gid).toSet)
         .toMap ++ members.viewerSets,
-      readsAt = id =>
-        fetchesForNode(id).flatMap(_.fetch.variables).toSet ++
-          variablesForNode(id),
       sourceIndex
     )
 
@@ -806,8 +799,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         case Ready.Content.Live(_, Ready.LiveFill.Set(s)) => Some(id -> s)
         case _                                            => None
     }),
-    dashboard.index,
-    sourceIndex
+    dashboard.index
   )
 
   /** Selection and visibility, exposed on the same terms as [[members]]. */
@@ -852,23 +844,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       val asks = members.clauseNodesAt(id).flatMap(_.fetches).distinct
       Option.when(asks.nonEmpty)(id -> asks)
     }.toMap
-
-  /** The variables a node's own slots read, a member's whole subtree's in every
-    * clause, as [[fetchesForNode]] asks.
-    */
-  private def variablesForNode(id: NodeId): Set[String] =
-    allIndexed.get(id) match {
-      case Some(c: Ready.Component) => c.variables
-      case _                        =>
-        variablesBelow.getOrElse(id, Set.empty)
-    }
-
-  private lazy val variablesBelow: Map[NodeId, Set[String]] =
-    (members.memberIds.toList.map(m =>
-      m -> members.clauseNodesOf(m).flatMap(Renderer.subtreeVariables).toSet
-    ) ++ members.memberIdsBelow.map(id =>
-      id -> members.clauseNodesAt(id).flatMap(_.variables).toSet
-    )).filter(_._2.nonEmpty).toMap
 
   /** The bound a variable write is held to (ADR 0023). The model's static walk,
     * not [[Index.byRead]], which stops at a set: this must answer for entities
@@ -1706,8 +1681,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       slots: Map[SlotKey, Planned],
       signalled: Map[SlotKey, Signalled],
       signalNameBySlot: Map[SlotKey, SignalId],
-      // What each signal's slot reads; empty = no read to match, always sent.
-      signalReads: Map[SignalId, Array[EntityRead]],
       // The address variables are looked up by, never their values: a plan is
       // shared across sessions.
       id: NodeId,
@@ -1863,17 +1836,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       signalNameBySlot = named.map { case (slot, _, signal) =>
         slot -> signal
       }.toMap,
-      signalReads = named.flatMap { case (slot, _, signal) =>
-        slots.get(slot).collect { case l: Planned.Live =>
-          val src = l.source.bound
-          // A fetch's answer moves it without a key, so it is not matched.
-          val unkeyed =
-            (src :: src.valueWhile.toList).exists(_.fetches.nonEmpty)
-          signal ->
-            (if unkeyed then Array.empty[EntityRead]
-             else (src.ownFields ++ src.valueFields).distinct.toArray)
-        }
-      }.toMap,
       id = id,
       signalSeed = Datastar.seedFor(named.map(_._3)),
       ownRendering = ownRenderingOf(c),
@@ -1960,15 +1922,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       .map(signalsOf(id, _, shared, fragments))
       .getOrElse(Map.empty)
 
-  /** What each of `node`'s signals reads, from its plan (built once). An empty
-    * array means a read no key names: always sent.
+  /** The signal `slot` of `node` is sent as, from its plan (built once): a
+    * member's is its candidate's. `null` for a slot with none.
     */
-  private[runtime] def signalReadsOf(
+  private[runtime] def signalNameOf(
       id: NodeId,
       node: Ready.Node,
-      shared: Shared
-  ): Map[SignalId, Array[EntityRead]] = node match {
-    case c: Ready.Component => planOf(id, c, shared).signalReads
+      shared: Shared,
+      slot: SlotKey
+  ): SignalId | Null = node match {
+    case c: Ready.Component =>
+      planOf(id, c, shared).signalNameBySlot.getOrElse(slot, null)
   }
 
   /** [[signalsFor]] for a node [[nodeAt]] already found. */
@@ -2137,6 +2101,41 @@ object Renderer {
     */
   final case class Stepped(next: Shared, read: Boolean)
 
+  /** What a pull's keys reach on one screen ([[Renderer.owedBy]]): per card,
+    * whether a slot in its HTML read one and which signal slots did, in the
+    * order first reached; and the hosts whose nodes slot read one. Mutable, as
+    * the pull is per key and per reader.
+    */
+  final class Owed {
+    val cards =
+      new java.util.LinkedHashMap[NodeId, Owed.Card]()
+    val hosts = scala.collection.mutable.LinkedHashSet.empty[NodeId]
+
+    def add(card: NodeId, out: Out): Unit = out match
+      case Out.Nodes(gid) => hosts += gid
+      case Out.Html       => at(card).html = true
+      case Out.Signal(s)  =>
+        val c = at(card)
+        if (!c.signals.contains(s)) c.signals = s :: c.signals
+
+    private def at(card: NodeId): Owed.Card = {
+      val c = cards.get(card)
+      if (c != null) c
+      else {
+        val n = new Owed.Card
+        cards.put(card, n)
+        n
+      }
+    }
+  }
+
+  object Owed {
+    final class Card {
+      var html: Boolean = false
+      var signals: List[SlotKey] = Nil
+    }
+  }
+
   /** What painted a session's `holds`, compared by reference: they are read
     * only under it ([[Painter]]). It keeps what a swap's answer reads of the
     * renderer it replaces: whether the head moved.
@@ -2180,13 +2179,6 @@ object Renderer {
     node match {
       case c: Ready.Component =>
         c.fetches ++ c.allChildren.flatMap(subtreeAsks)
-    }
-
-  /** [[subtreeAsks]]' twin for the variables its slots read. */
-  private def subtreeVariables(node: Ready.Node): Set[String] =
-    node match {
-      case c: Ready.Component =>
-        c.variables ++ c.allChildren.flatMap(subtreeVariables)
     }
 
   private final class FailedLabelScope(values: Map[String, String])

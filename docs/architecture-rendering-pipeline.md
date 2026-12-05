@@ -567,16 +567,16 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
 each connection wakes and PULLS (Server.pull, one owner step)
   read the store: ONE snapshot, its values and its log
   keys = both logs' keys after `position`       // none this dashboard reads -> done
-  candidates (Renderer.owedBy), for THIS session's screen, at its values:
-      each static node reading a key, in a container on its screen
-      each present member's node binding one     (MemberGraph.binding)
-      each set whose decision a key dirties      (on the page: owner present)
-      the host of each pick a key decides
+  what the keys reach (Renderer.owedBy), for THIS session's screen, at its
+  values: each slot reading a key whose card is on its screen
+      a static card in a container on its screen
+      a member's card while the member is present (MemberGraph.reach)
+      a set's or a pick's nodes slot on its host
   resume(keys, holds, snapshot, its values)
-      -> send the candidates a key names a BYTE slot's read of, unless their
+      -> send each card a key reached a slot in the HTML of, unless its
          byte-slot values are what it holds, rendered IN THE PATCH FORM
-      -> and ONE datastar-patch-signals frame for the signal slots a key names a
-         read of, compared with nothing. A node whose only movement was
+      -> and ONE datastar-patch-signals frame for the signal slots a key
+         reached, compared with nothing. A node whose only movement was
          a signal slot therefore works out no HTML and emits no element patch at
          all — that silence is the feature (ADR 0017), which is why the frame is collected from the
          CANDIDATES rather than from the patches. A fill's subtree signals ride
@@ -666,7 +666,8 @@ meanwhile, so a reconnect resumes; nothing about who was watching enters them.
 ## 3. How a key reaches a session — the source index
 
 Nothing here renders, and nothing here is per frame. The source index (`SourceIndex`, one per
-renderer) maps each source key to its `Readers`, built from the tree and the graphs at index time.
+renderer) maps each source key to the slots that read it (`Readers`, each a `Reader(at, out)`),
+built from each card's slots (`SlotReads`) and the graphs at index time.
 A key is a **field** (`SourceKey.Field`: an entity's state or one attribute) wherever the build
 knows the field a derivation reads (`Part.State`, `Part.Attr`; `ValueExpr.fields`, `liveFields`),
 and the **entity** (`SourceKey.Entity`) where it does not (a whole read, a CEL input that is a whole
@@ -682,12 +683,24 @@ that appears or leaves is still heard. A lookup is one map get: `Field(id, f)` a
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 
-| `Readers` field | what it holds | read by |
+A slot's output (`Out`) picks its patch (the plan's principle 7): `Html`, a slot in its card's
+HTML, morphs the card once however many of its slots the keys reach, unless its values equal what
+the session holds; `Signal(slot)` goes in the signal frame, named from the card's plan at the pull
+(a member's names are its candidate's); `Nodes(gid)` plans that set's or pick's host against what
+the session shows. Where the card sits (`Place`) decides whether the session shows it:
+
+| `Place` | the card | on this screen when |
 |---|---|---|
-| `components` | per container, the static nodes binding the entity | a pull's candidates, filtered to containers on its screen |
-| `readingSets` | the sets whose members' nodes can read it | `MemberGraph.binding`, which narrows by presence |
-| `dirtiedSets`, `statePicks`, `viewerPicks` | the sets it moves and the picks it decides | a pull: a set it moves and the host of a pick it decides are candidates |
-| `varReaders`, `varHosts` | a variable's readers, and the sets and picks it decides | the pull of the session whose variable it is |
+| `Tree(container, card)` | a static card, or one in a case | its container is shown |
+| `Member(set, clause, candidate, card)` | the card in one candidate's member | the member is present in `clause`, its set is shown (a nested set's owner present), and a card in a case below the member has that case shown (`MemberGraph.reach`) |
+| `Members(set, clause, at)` | the card at `at` in every member (`Member.ordered`) | the same, for each member present: one entry for a key every candidate's card reads alike, whatever the set's size |
+
+Every live read the server follows belongs to a slot: a value or cell slot, the inputs bound to
+it, `dependsOn` and `valueWhile` inside it, a fetch's window and the variable choosing it, a tap's
+`seen`. Not a slot bound to a variable's own signals (`chosenSignal`), which the browser follows,
+nor a read made once at render. Until fetches are sources (the live-sources plan's step 8), a slot
+reading a fetch is reached by every key that reaches its card, since a moved answer has no key. A
+variable key is looked up like any other; the session's own log holds only its own.
 
 The decision cache keeps its own table of the same shape (`Decided`, a `KeyIndex[Shared.Dirty]`):
 per key, the sets, member decisions, picks and `valueWhile`s it makes stale, built from what each
@@ -907,9 +920,9 @@ finds it from the changed entities, not by walking every group (ADR 0007).
 
 Three properties hold it up, and each fails silently if broken:
 
-- **A member is selected like any other node.** A pull (`Renderer.owedBy`) adds the nodes inside members that
-  bind the entity (`MemberGraph.binding`: a static entity-to-sets index, then each shown set's
-  decision in `Shared`; a nested set only while its owner is present) to the static nodes the source index names, so a member's node re-renders because something it binds moved — the group's query is asked
+- **A member is selected like any other node.** A pull (`Renderer.owedBy`) reaches the cards inside members whose
+  slots read a key (the source index's member entries, checked by `MemberGraph.reach` against each
+  shown set's decision in `Shared`; a nested set only while its owner is present), as it reaches the static cards, so a member's node re-renders because something it binds moved — the group's query is asked
   about MEMBERSHIP alone. Two consequences: a case slot naming a second entity ticks (it never
   did, silently), and a member's container must be placed through the index or a member inside a
   case reaches clients who are not shown it. A switch to a card binding nothing live has
@@ -1362,7 +1375,7 @@ is keyed per node, and the common tick is signals-only and has no node. See "Kno
 
 **A moving value stays off the HTML's side.** A signal slot's value is not in the patch form's bytes
 at all (ADR 0017) — the element carries only its binding, or for a `handler` slot not even that — so
-a key only signal slots read works out no HTML (`Patches.bytesNamed`), and one
+a key only signal slots read works out no HTML (it reaches no `Html` slot), and one
 `datastar-patch-signals` frame carries the values for the whole batch. The
 wholesale renders (page, repaint, fill, the document a JS-less browser gets) use the DOCUMENT form
 instead: value inline, plus a `data-signals` seed on the node's root (its `.fh-cell`), so an element
@@ -1589,7 +1602,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` · the `Writer` the whole document goes through — `Streaming` for a page, `Buffer` for a patch; `runtime/Server.scala` · `renderPage`, `pageInto` (the shell, around a writer hole). Streamed to the client as it is walked — §6a |
 | what a page open COST | `telemetry/Telemetry.scala` · the three providers, no-op together unless an OTLP endpoint is configured; `telemetry/Logging.scala` · the loggers every file takes, each line carrying the span it was written inside; `telemetry/Meters.scala` · the `fh.*` instruments; `runtime/Server.scala` · the `dashboard.page` / `.store` / `.walk` spans. Because the document is walked as the body is pulled, the walk outlives the handler — so its span is started inside the body and re-parented with `childOrContinue`, and a span that merely wrapped `renderPage` would time the setup and miss the render (issue #75) |
 | what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |
-| the member graph | `runtime/MemberGraph.scala` · `Member`, `binding`, `keepWarm`, `setsShownWithin`, `membersOf`, `setsIn`, `setContainer` |
+| the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `keepWarm`, `membersOf`, `setsIn`, `setContainer` |
 | what a version decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; carried + fills; signal values, fills only), `Shared.viewing` (the viewer's values), `branchAt` / `ByValues` (a decision per values), `Shared.Run` (one decide run's answers and needs), `Decided` (the two newest versions, `advance`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `gateHolds`, `withheld` |
 | what a render reads before its walk | `runtime/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
 | which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decideByVariable` (a lookup in the viewer's values) / `decideByViewer` (per values) / `decideByState` (per version), `chosen` (the cases a viewer's values pick; its open set), `visibleNode`, `visibleContainer` (the one test of shown, by `Ix`: a pull, a write and page open), `shownCases`, `pageRoot` |
