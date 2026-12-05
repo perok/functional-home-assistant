@@ -217,9 +217,10 @@ any span, and statistics at `5minute` up to `year`.
     session's own log, which is not supported yet and which the setup must allow. The answer cache
     stays keyed by the resolved question, so equal questions still share one answer.
   - **A tick logs the key when its window's bucket rolls**, without fetching. A session renders the
-    chart only if it shows it, and one whose bucket did not move hits the caches. One tick per key,
-    never one per fetch. The tick only bounds how stale a chart gets; when exactly it fires is the
-    provider's own detail. Comparing answers before logging would be exact, and is later.
+    chart only if it shows it, and one whose bucket did not move hits the caches. The ticks are the
+    provider's own business, and a read never starts one. A tick only bounds how stale a chart
+    gets, so when exactly it fires is the provider's detail. Comparing answers before logging would
+    be exact, and is later.
   - **A provider is global**, one cats-effect `Resource` for the server, and is told which of its
     fetches each dashboard reads the way the store is told its fields: `watch(slug, keys)` when a
     renderer starts, `unwatch(slug)` when the dashboard goes. Its ticks are its own fibers, and for
@@ -229,7 +230,10 @@ any span, and statistics at `5minute` up to `year`.
     since the chart did change, and it is new load on a house where nothing is happening.
 
   **A pushed provider also needs INTEREST**, which history does not: a subscription costs an open
-  HA stream, so it must end when nobody reads its question. Interest is per question, not per
+  HA stream, so it must end when nobody reads its question. Where interest comes from is open: a
+  provider is told only which fetches each dashboard reads (above), which would hold a subscription
+  as long as its dashboard exists; the count below, from what sessions hold, is narrower and needs
+  more than that, and is for when push is built. Interest is per question, not per
   session — a session's reads change while it lives (a tab closed, a variable set), and two
   sessions on one question share one subscription. It is derived, not stored: a session's held
   nodes, their asks, and its own values give its questions. A count per question acquires the
