@@ -579,10 +579,10 @@ class OracleSuite extends HedgehogSuite {
   }
 
   /** Back on a page whose session is forgotten: the browser has moved the URL
-    * off the popup, so the page reloads there; refused, it kept the popup, and
-    * the reconnect adopted it from the page's committed choices.
+    * off the popup, and the session the reconnect makes takes the URL, not the
+    * page's committed choices, which still name the popup.
     */
-  test("taps: Back on a forgotten page reloads at its URL") {
+  test("taps: Back on a forgotten page ends at its URL") {
     val e = FixtureEntries.taps
     run(
       unswapped(e),
