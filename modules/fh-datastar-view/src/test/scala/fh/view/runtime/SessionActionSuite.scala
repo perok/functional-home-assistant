@@ -22,7 +22,7 @@ class SessionActionSuite extends ServerHarness {
   private val tab = VarKey(NodeId.derived("c"), "tab")
 
   /** The two session actions under `conn`: a tap, told what failed, and Back,
-    * whose URL has already moved, reloaded there.
+    * whose URL has already moved, reloaded there when refused.
     */
   private val actions
       : List[(String, (TestServer, String) => IO[(Status, String)], String)] =
@@ -46,11 +46,12 @@ class SessionActionSuite extends ServerHarness {
       }
 
     test(
-      s"$name on a connection the server has forgotten is refused, not minted"
+      s"$name on a connection the server has forgotten is not minted"
     ) {
       // An idle page outlives its session while looking alive. An action
-      // carries too little of the page to rebuild the session, so it says so,
-      // and the reconnecting stream, which carries the rest, rebuilds it.
+      // carries too little of the page to rebuild the session, and the
+      // reconnecting stream, which carries the rest, rebuilds it. A tap is told
+      // so; Back needs nothing, since that session takes the URL Back moved.
       live(
         tabsDash,
         states,
@@ -65,8 +66,10 @@ class SessionActionSuite extends ServerHarness {
           revived <- ts.sessions.get(conn)
         } yield {
           val (status, body) = result
-          assertEquals(status, Status.Ok)
-          answered(body, Server.NotConnectedMessage)
+          if (reloadNotice.isEmpty) {
+            assertEquals(status, Status.Ok)
+            answered(body, Server.NotConnectedMessage)
+          } else assertEquals(status, Status.NoContent, clue = body)
           assertEquals(revived, None)
         }
       }

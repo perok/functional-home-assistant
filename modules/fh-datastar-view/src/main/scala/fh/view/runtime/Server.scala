@@ -299,6 +299,11 @@ class Server(
           slug,
           IO.pure(renderer),
           conn,
+          actionRefused(
+            req,
+            Server.NotConnectedMessage,
+            Some(key.pendingSignal)
+          ),
           actionRefused(req, _, Some(key.pendingSignal)),
           actionRefused(req, _, Some(key.pendingSignal))
         )((session, renderer) => setVar(session, renderer, key, d.value))
@@ -1155,10 +1160,13 @@ class Server(
     }
 
   /** Back or Forward under `conn`, as one step of its session; success is
-    * NoContent. Not run, with no session or on a page a dashboard edit replaced
-    * ([[swapAnswer]]), the page reloads at its URL with a notice (ADR 0024):
-    * the browser has already moved the URL, and a refusal leaves the session's
-    * choices disagreeing with it, so a popup Back closed came back open.
+    * NoContent. With no session it is NoContent too: the stream is down, and
+    * the session its reconnect makes takes the URL's variables
+    * ([[carriedVars]]), so the repaint shows what Back moved to. Refused
+    * otherwise (no `conn`, another dashboard's, a page a dashboard edit
+    * replaced: [[swapAnswer]]), the page reloads at its URL with a notice (ADR
+    * 0024): the browser has already moved the URL, and the session's choices
+    * disagree with it, so a popup Back closed would stay open.
     */
   private def withSession(
       req: Request[IO],
@@ -1183,6 +1191,7 @@ class Server(
               slug,
               rendererFor(slug).flatMap(_.liftTo[IO](Server.notServed(slug))),
               conn,
+              gone = NoContent(),
               lost,
               lost
             )(f)
@@ -1191,13 +1200,14 @@ class Server(
   }
 
   /** `f` as one step of `conn`'s session, once the request is admitted. No
-    * session for `conn` on this slug is `lost`; any other refusal is `refuse`,
-    * each with its message.
+    * session for `conn` is `gone`; one on another slug is `lost`; any other
+    * refusal is `refuse`, each with its message.
     */
   private def inSession(
       slug: String,
       served: IO[Renderer],
       conn: String,
+      gone: IO[Response[IO]],
       lost: String => IO[Response[IO]],
       refuse: String => IO[Response[IO]]
   )(
@@ -1208,7 +1218,7 @@ class Server(
         // Only the stream makes a session: a press carries too little of the
         // page to rebuild one (ADR 0024).
         sessions.get(conn).flatMap {
-          case None => lost(Server.NotConnectedMessage)
+          case None                                  => gone
           case Some(session) if session.slug != slug =>
             lost(Server.WrongSlugMessage)
           case Some(session) =>
