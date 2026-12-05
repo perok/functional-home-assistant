@@ -6,10 +6,8 @@ import cats.syntax.traverseFilter.*
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{
   DomId,
-  EntityRead,
   Ix,
   NodeId,
-  Part,
   Ready,
   SignalId,
   SlotRead,
@@ -20,6 +18,7 @@ import fh.view.model.DomId.selector
 import io.circe.Json
 
 import scala.collection.immutable.HashMap
+import scala.jdk.CollectionConverters.*
 
 /** One DOM patch, rendered to SSE only at the edge. A `Morph` carries its
   * target's id inside `html`; `Signals` touches no element (ADR 0017). Targets
@@ -235,6 +234,7 @@ private[runtime] object Patches {
 
   /** What a resume owes one client, as `shared` decides it. */
   private final case class Owing(
+      // The cards whose HTML a key reached, compared with what is held.
       morphs: List[NodeId],
       plans: List[HostPlan],
       // From the candidates, not the patches: a signal-only change emits none.
@@ -242,9 +242,8 @@ private[runtime] object Patches {
       filled: List[NodeId],
       // Members placed this pull: their patch-form bytes carry no seed.
       placed: List[NodeId],
-      // What the pull was woken by: a signal is sent when a key names a read of
-      // its own, and all of a placed node's are.
-      keys: List[SourceKey],
+      // Which signal slots of each card a key reached; a placed node sends all.
+      owed: Renderer.Owed,
       // What the candidates are compared with.
       holds: Map[Ix, Held]
   )
@@ -258,15 +257,19 @@ private[runtime] object Patches {
   ): Owing = {
     val index = renderer.index
     val open = renderer.picks.chosen(shared)
-    val candidates = renderer
-      .owedBy(keys, open, shared)
-      .iterator
-      .distinct
-      .filter(renderer.picks.visibleNode(_, open, shared))
+    val owed = renderer.owedBy(keys, open, shared)
+    val shown = (id: NodeId) => renderer.picks.visibleNode(id, open, shared)
+    val candidates = owed.cards.keySet.asScala.iterator
+      .filter(shown)
       .toList
       // Document order among siblings, since ids are location-derived.
       .sorted
-    val hosts = candidates.flatMap(renderer.hostsAt(_, shared)).distinct
+    val hosts = owed.hosts.iterator
+      .map(g => renderer.picks.hostOf(g) -> g)
+      .filter((host, _) => shown(host))
+      .toList
+      .sorted
+      .map(_._2)
     val holds =
       if (!lost) held
       else
@@ -296,16 +299,16 @@ private[runtime] object Patches {
         index.contains(root, ix) && (itself || root != ix)
       )
     val plans = planned.filterNot(p => covered(p.host))
-    val morphs = candidates.filterNot(
+    val reached = candidates.filterNot(
       renderer.nodeAt(_, shared).exists(n => covered(n.ix))
     )
     val placed = plans.flatMap(_.steps.collect { case HostStep.Place(k, _) =>
       index.id(k)
     })
     Owing(
-      morphs,
+      reached.filter(owed.cards.get(_).nn.html),
       plans,
-      (morphs ++ placed).distinct,
+      (reached ++ placed).distinct,
       plans.collect {
         case p if p.steps.exists {
               case HostStep.Fill(_) => true; case _ => false
@@ -313,7 +316,7 @@ private[runtime] object Patches {
           p.gid
       },
       placed,
-      keys,
+      owed,
       holds
     )
   }
@@ -378,11 +381,8 @@ private[runtime] object Patches {
         Addressed(Patch.Leave(p.host, index.id(k)))
       }
     )
-    val moved = byEntity(o.keys)
-    val rendering =
-      o.morphs.filter(renderer.nodeAt(_, shared).exists(bytesNamed(moved, _)))
     for {
-      morphs <- rendering.traverseFilter(
+      morphs <- o.morphs.traverseFilter(
         morph(renderer, cache, o.holds, shared, viewing, _)
       )
       placing <- o.plans.flatTraverse(structural)
@@ -392,36 +392,23 @@ private[runtime] object Patches {
         shared,
         viewing.fragments,
         o,
-        moved,
         placing.flatMap(_.seeds)
       ) ++ morphs ++ leaves ++ placing
     }
   }
 
-  /** Whether a key can have moved `node`'s HTML. One that only its signals read
-    * cannot, whatever this viewer holds (ADR 0017).
-    */
-  private def bytesNamed(
-      moved: java.util.HashMap[String, List[SourceKey]],
-      node: Ready.Node
-  ): Boolean = node match
-    case c: Ready.Component =>
-      c.liveFieldsAsBytes.forall(rs => rs.nonEmpty && named(moved, rs))
-
-  /** The batch's one signal frame (ADR 0017): each signal of the candidate
-    * nodes whose own reads a key of the pull names, as computed now, plus the
-    * `fills`' seeds. Nothing is compared with what the client has. A placed
-    * node sends all of its signals: its patch-form bytes carry no seed. Seeds
-    * because a fill morphs onto what the page has, and the morph re-applies a
-    * seed only where its text changed. First, since the frame is a placed
-    * member's only value.
+  /** The batch's one signal frame (ADR 0017): each signal slot a key of the
+    * pull reached, as computed now, plus the `fills`' seeds. Nothing is
+    * compared with what the client has. A placed node sends all of its signals:
+    * its patch-form bytes carry no seed. Seeds because a fill morphs onto what
+    * the page has, and the morph re-applies a seed only where its text changed.
+    * First, since the frame is a placed member's only value.
     */
   private def signalFrame(
       renderer: Renderer,
       shared: Shared,
       fragments: FetchSnapshot,
       o: Owing,
-      moved: java.util.HashMap[String, List[SourceKey]],
       fills: List[Map[SignalId, SlotValue]]
   ): List[Addressed] = {
     // Per session and per signal, so no tuple, `Some` or builder that a
@@ -431,20 +418,28 @@ private[runtime] object Patches {
     val payload = HashMap.newBuilder[SignalId, Json]
     var any = false
     o.touched.foreach { id =>
-      renderer.nodeAt(id, shared) match
-        case Some(node) =>
-          val now = renderer.signalsOf(id, node, shared, fragments)
-          if (now.nonEmpty) {
-            val all = o.placed.contains(id)
-            val reads = renderer.signalReadsOf(id, node, shared)
-            now.foreachEntry { (name, value) =>
-              if (all || named(moved, reads.getOrElse(name, null))) {
+      val all = o.placed.contains(id)
+      val card = o.owed.cards.get(id)
+      val slots = if (card == null) Nil else card.signals
+      if (all || slots.nonEmpty)
+        renderer.nodeAt(id, shared) match
+          case Some(node) =>
+            val now = renderer.signalsOf(id, node, shared, fragments)
+            if (all)
+              now.foreachEntry { (name, value) =>
                 payload.addOne(name, SlotValue.json(value))
                 any = true
               }
-            }
-          }
-        case None => ()
+            else
+              slots.foreach { slot =>
+                val name = renderer.signalNameOf(id, node, shared, slot)
+                if (name != null)
+                  now.get(name.nn).foreach { value =>
+                    payload.addOne(name.nn, SlotValue.json(value))
+                    any = true
+                  }
+              }
+          case None => ()
     }
     fills.foreach(_.foreachEntry { (name, value) =>
       payload.addOne(name, SlotValue.json(value))
@@ -454,55 +449,8 @@ private[runtime] object Patches {
     else List(Addressed(Patch.Signals(payload.result())))
   }
 
-  /** A pull's keys by the entity they name, so a signal's reads are looked up:
-    * a scan of every key per signal was a quarter of an extra client's cost
-    * (`RenderBench.resumeSignalsFanout`).
-    */
-  private def byEntity(
-      keys: List[SourceKey]
-  ): java.util.HashMap[String, List[SourceKey]] = {
-    val by = java.util.HashMap[String, List[SourceKey]]()
-    def add(id: String, k: SourceKey): Unit = {
-      val _ = by.put(id, k :: by.getOrDefault(id, Nil))
-    }
-    keys.foreach {
-      case k @ SourceKey.Entity(id)   => add(id, k)
-      case k @ SourceKey.Field(id, _) => add(id, k)
-      case SourceKey.Var(_)           => ()
-    }
-    by
-  }
-
-  /** Whether a key names one of `reads`: a field key one of that field's or of
-    * the whole entity, an entity key any read of it. No read to match (`null`
-    * or empty) is not a miss: its signal moves without a key.
-    */
-  private def named(
-      moved: java.util.HashMap[String, List[SourceKey]],
-      reads: Array[EntityRead] | Null
-  ): Boolean =
-    if (reads == null || reads.nn.isEmpty) true
-    else {
-      val rs = reads.nn
-      var i = 0
-      var hit = false
-      while (!hit && i < rs.length) {
-        val ks = moved.get(rs(i)._1)
-        if (ks != null) hit = ks.nn.exists(touches(_, rs(i)._2))
-        i += 1
-      }
-      hit
-    }
-
-  /** Whether `key`, of the entity `part` is read off, moves that read. */
-  private def touches(key: SourceKey, part: Part): Boolean = (key, part) match
-    case (SourceKey.Field(_, Field.State), Part.Attr(_))      => false
-    case (SourceKey.Field(_, Field.Attr(_)), Part.State)      => false
-    case (SourceKey.Field(_, Field.Attr(n)), Part.Attr(name)) => n == name
-    case _                                                    => true
-
-  /** A node a key may have moved the HTML of ([[bytesNamed]]), unless its
-    * values came out as this viewer holds them.
+  /** A node a key's slot in its HTML reached, unless its values came out as
+    * this viewer holds them.
     */
   private[runtime] def morph(
       renderer: Renderer,
