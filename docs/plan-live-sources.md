@@ -424,8 +424,12 @@ proof of principle 1.
 **Shape.** To design in a round of its own first: a fetch key (its request), the answer cache's
 "is different" on a refetch trigger (a key it reads, its bucket rolling), into the log its scope
 picks. A provider's moved answer goes through the log like any change, never by a wake of its own
-(the maintainer's call, 2026-12-05; ADR 0031 rejects its earlier predicate shape). No provider
-reports one today; the path has to be there for those that will.
+(the maintainer's call, 2026-12-05; ADR 0031 rejects its earlier predicate shape).
+
+Built here: the key and its path, with the refetch triggers a fetch has today (the entities it
+depends on, `updateOnEntityChange()` included). Not built now: a provider detecting that its own
+answer moved (a bucket rolling, a push arriving). When one does, it writes the same key and nothing
+else changes; the design must leave that open.
 
 **Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again: until a fetch answer is a source,
 step 7 lets its cached answer repeat, because a signal reading a fetch is sent whenever its node is.
@@ -499,8 +503,10 @@ waking) could be sent only what changed. Today it repaints, because its session 
 
 **Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
 it names goes whole and a host is filled the first time it is touched. A number the log cannot
-reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8), or a
-chart stays as old as the page, and the counter started from the clock (10). This step adds:
+reach, or one before the dashboard's marker, repaints. It needs the counter started from the clock
+(10). A chart is open: with fetches in the log (8) but no provider detecting its moved answers, the
+log cannot say a bucket rolled while the page was away, so a resumed chart stays as old as the page
+where a repaint today sends a fresh one. To settle in this step's design round. This step adds:
 - **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
   session is left that knows what painted the page;
 - **every variable value from the page**, the initial values included, which a reconnect does not
@@ -522,7 +528,7 @@ Each step changes the docs its code changes; this is where they stray from the p
 |---|---|---|
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
 | architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
-| architecture §8, ADR 0031 | a moved fetch answer wakes no node; the direction (a change to its key, through the log) is decided and unbuilt (8) | 1, 4 |
+| architecture §8, ADR 0031 | a moved fetch answer wakes no node; the direction (a change to its key, through the log) is decided and unbuilt (8 builds the key and path; a provider's own detection is later) | 1, 4 |
 | ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
 | terminology | Decisions "ask rather than decide again" | 8 |
 

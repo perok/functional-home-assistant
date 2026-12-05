@@ -1595,8 +1595,8 @@ Live list — delete an entry when it is answered, and say where the answer land
 
 - **A decision nothing marks dirty is never revisited.** A decision over a fetch
   whose answer moves with no entity change (and no `updateOnEntityChange()`) is carried as made,
-  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a moved
-  answer is a change in the log, which dirties what reads it like any key (ADR 0031).
+  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a provider
+  detects its own moved answers, which then go through the log like any change (ADR 0031).
 
 - **Should the walk resolve fetches itself, asynchronously?** Possible, and not needed yet: the
   pre-walk set is decided per render (§6, checked by `FetchDriftSuite`) and answered while the head

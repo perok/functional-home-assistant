@@ -211,13 +211,15 @@ any span, and statistics at `5minute` up to `year`.
   itself and its keys. The change is the DATA's, not the drawing's: a `json` read of the same
   question is reached too, and no stage is involved.
 
-  No provider reports a moved answer today, and the runtime has no fetch key yet. The live-sources
-  plan's step 8 designs both, and has to settle:
+  The runtime has no fetch key yet, and no provider detects that its answer moved. The live-sources
+  plan's step 8 builds the key and its path, with the triggers a fetch has today: the entities it
+  depends on, `updateOnEntityChange()` included, after which the answer cache compares the refetch
+  with the answer it holds. A provider detecting its own moved answer (a bucket rolling, a push
+  arriving) is not built then; when it is, it writes the same key and nothing else changes. Step 8
+  has to settle:
 
   - **The key.** A fixed request is one shared key. A window a variable picks makes the request one
     per value of it: a shared key per value, or the session's own.
-  - **Who decides "is different"**: the provider alone, or the answer cache comparing a refetch
-    with the cached answer when a trigger fires (a key the request reads, its bucket rolling).
   - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
     since the chart did change, and it is new load on a house where nothing is happening.
 
