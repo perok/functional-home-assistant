@@ -1332,8 +1332,9 @@ One thing is still missing, and it is deliberate. **Nothing wakes a node because
 version moved**: the source log holds entity and field keys, and a bucket rolling is not a state change, so
 a chart on an open page goes stale until something else that node reads happens to move. The key
 is correct — a render at the new bucket gets new bytes — but nothing asks for that render. The
-direction is decided and unbuilt (ADR 0031, open questions): the provider reports a moved answer as
-a change to its question's key, which takes the path every source takes, log and number included.
+direction is decided and unbuilt (ADR 0031, open questions): each distinct fetch in the build graph
+is one key, and a tick logs it when its window's bucket rolls, so it takes the path every source
+takes, log and number included.
 
 **All of this section is the PATCH path.** The document path is a different shape and is described
 in §6a: it consults no cache, shares nothing, and streams straight to the client.
@@ -1595,8 +1596,8 @@ Live list — delete an entry when it is answered, and say where the answer land
 
 - **A decision nothing marks dirty is never revisited.** A decision over a fetch
   whose answer moves with no entity change (and no `updateOnEntityChange()`) is carried as made,
-  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a provider
-  detects its own moved answers, which then go through the log like any change (ADR 0031).
+  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a fetch's
+  key is logged when its bucket rolls, which dirties what reads it like any key (ADR 0031).
 
 - **Should the walk resolve fetches itself, asynchronously?** Possible, and not needed yet: the
   pre-walk set is decided per render (§6, checked by `FetchDriftSuite`) and answered while the head

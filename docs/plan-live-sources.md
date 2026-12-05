@@ -199,8 +199,7 @@ two, never logged: logged steps would all have to be kept, in order, and replaye
 | node variable | the variable (`VarKey`) | the session's | a write that changes the value | the session's own (step 10) |
 | global variable (not planned) | the variable | shared | the same | shared |
 | dashboard edit | the dashboard | shared | a new renderer | shared, as a repaint marker (step 12); until then the session knows what painted its page |
-| fetch answer, fixed request | the request | shared | the answer against the cached one (step 8) | shared (step 8) |
-| fetch answer, a variable picks the window | the request at the variable's value | the session's | the same | the session's own (step 8) |
+| fetch answer | the fetch as the build graph knows it, variables unresolved: one key however many cards, values or sessions read it | shared | its window's bucket rolling, logged without fetching (step 8); a provider watching its data is later | shared (step 8) |
 | clock, calendar, … (later) | e.g. the minute | shared | a tick | shared |
 
 All are numbered by the one counter, and reach the same index and the same patching.
@@ -421,18 +420,30 @@ came out the same. The caches-off run uses
 wakes no node (architecture §8). It is the first source besides HA's and the variables, and the
 proof of principle 1.
 
-**Shape.** To design in a round of its own first: a fetch key (its request), the answer cache's
-"is different" on a refetch trigger (a key it reads, its bucket rolling), into the log its scope
-picks. A provider's moved answer goes through the log like any change, never by a wake of its own
-(the maintainer's call, 2026-12-05; ADR 0031 rejects its earlier predicate shape).
+**Shape.** To design in a round of its own first. Decided by the maintainer (2026-12-05):
+- **A moved answer goes through the log** like any change, never by a wake of its own (ADR 0031
+  rejects its earlier predicate shape).
+- **The key is the fetch as the build graph knows it**, its variables unresolved: each distinct
+  fetch is one key in the shared log, however many cards, viewer values or sessions read it, so it
+  takes one place in the log. The answer cache stays keyed by the resolved request, so equal
+  requests still share one answer.
+- **A tick logs the key when a bucket rolls**, from the window alone and without fetching: at every
+  boundary of every window the fetch can use (a chosen window's cases are known at build). A
+  session renders the chart only if it shows it; one whose bucket did not move hits the caches.
+  Comparing answers before logging is later.
+- **One tick per key**, never one per fetch or per session.
+- **The tick logs only once the clock a render takes its bucket from has passed the boundary.**
+  Logged a moment early, a session would render the old bucket at the tick's number, echo past it,
+  and stay a bucket behind until the next tick.
+- The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
+- Not built now: a provider watching its own data (a push arriving). It would log the same key.
 
-Built here: the key and its path, with the refetch triggers a fetch has today (the entities it
-depends on, `updateOnEntityChange()` included). Not built now: a provider detecting that its own
-answer moved (a bucket rolling, a push arriving). When one does, it writes the same key and nothing
-else changes; the design must leave that open.
+To settle in the round: whether the ticks start with the dashboard, from the build graph, or on a
+fetch's first read.
 
-**Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again: until a fetch answer is a source,
-step 7 lets its cached answer repeat, because a signal reading a fetch is sent whenever its node is.
+**Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again outside a tick: until a fetch
+answer is a source, step 7 lets its cached answer repeat, because a signal reading a fetch is sent
+whenever its node is. A chart shown on an open page moves when its bucket rolls, with no HA change.
 
 ### 9. Send pacing
 
@@ -503,10 +514,9 @@ waking) could be sent only what changed. Today it repaints, because its session 
 
 **Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
 it names goes whole and a host is filled the first time it is touched. A number the log cannot
-reach, or one before the dashboard's marker, repaints. It needs the counter started from the clock
-(10). A chart is open: with fetches in the log (8) but no provider detecting its moved answers, the
-log cannot say a bucket rolled while the page was away, so a resumed chart stays as old as the page
-where a repaint today sends a fresh one. To settle in this step's design round. This step adds:
+reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8): a
+bucket that rolled while the page was away is a tick after its number, so the chart is sent. And
+the counter started from the clock (10). This step adds:
 - **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
   session is left that knows what painted the page;
 - **every variable value from the page**, the initial values included, which a reconnect does not
@@ -528,7 +538,7 @@ Each step changes the docs its code changes; this is where they stray from the p
 |---|---|---|
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
 | architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
-| architecture §8, ADR 0031 | a moved fetch answer wakes no node; the direction (a change to its key, through the log) is decided and unbuilt (8 builds the key and path; a provider's own detection is later) | 1, 4 |
+| architecture §8, ADR 0031 | a moved fetch answer wakes no node; the direction (one key per fetch, a tick when its bucket rolls, through the log) is decided and unbuilt (8) | 1, 4 |
 | ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
 | terminology | Decisions "ask rather than decide again" | 8 |
 
