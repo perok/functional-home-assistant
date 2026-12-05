@@ -224,9 +224,27 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private val identityCache =
     new java.util.concurrent.ConcurrentHashMap[(String, String), SlotValue]()
 
-  // Its marks are read only once the graphs are built.
+  /** What each key makes stale in the decision cache, built from what each
+    * decision reads. A decision no key reaches is dirty at every version.
+    */
+  private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(
+    members.staleByEntity ++ picks.staleByEntity ++ gatesByEntity
+  )
+
+  private lazy val markedBranches: Set[NodeId] =
+    staleIndex.all.flatMap(_.branches).toSet ++ picks.readingNoEntity
+
+  private lazy val markedGates: Set[String] =
+    staleIndex.all.flatMap(_.gates).toSet
+
+  // Its marks and table are read only once the graphs are built. Caches off,
+  // nothing is carried, so every version decides afresh.
   private val decided =
-    Decided(Shared.Marked(gid => picks.marked(gid), g => markedGates(g)))
+    Decided(
+      Shared.Marked(gid => markedBranches(gid), g => markedGates(g)),
+      staleIndex,
+      carry = caches
+    )
 
   /** `store`'s version: what every reader of it decides from. */
   def shared(store: StoreState): Shared = decided.at(store)
@@ -244,32 +262,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       frame: Frame,
       live: Set[Map[VarKey, String]] = Set.empty
   ): Renderer.Stepped = {
-    var read = false
-    val sets = Set.newBuilder[SetId]
-    val memberIds = Set.newBuilder[NodeId]
-    val branches = Set.newBuilder[NodeId]
-    val gates = Set.newBuilder[String]
-    frame.keys.foreach { k =>
-      sourceIndex.readersOrNull(k) match
-        case null       => ()
-        case r: Readers =>
-          read = true
-          sets ++= r.dirtiedSets
-          memberIds ++= r.dirtiedMembers
-          branches ++= r.statePicks
-          branches ++= r.viewerPicks
-          gates ++= r.gates
-    }
-    val dirty = Shared.Dirty(
-      sets.result(),
-      memberIds.result(),
-      branches.result(),
-      gates.result()
-    )
+    val dirty = decided.dirtiedBy(frame.keys)
     val next = decided.advance(prev, frame, dirty, liveChange(live))
-    if (dirty.sets.nonEmpty)
+    if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
-    Renderer.Stepped(next, read)
+    Renderer.Stepped(next, frame.keys.exists(readsKey))
   }
 
   def advance(
@@ -279,11 +276,16 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   ): Shared = step(prev, frame, live).next
 
   /** What the store must compare for this dashboard to be woken. */
-  private[runtime] def watched: Watched = sourceIndex.watched
+  private[runtime] lazy val watched: Watched =
+    sourceIndex.watched ++ staleIndex.watched
+
+  // A key only a decision reads (a fetch slot's `valueWhile`) is still read.
+  private def readsKey(k: SourceKey): Boolean =
+    sourceIndex.reads(k) || staleIndex.reads(k)
 
   /** Whether anything on this dashboard reads one of `keys`. */
   def reads(keys: Iterable[SourceKey]): Boolean =
-    keys.exists(sourceIndex.reads)
+    keys.exists(readsKey)
 
   // The last live values carried at: an unchanged set prunes nothing.
   @volatile private var lastLive: Set[Map[VarKey, String]] = Set.empty
@@ -357,7 +359,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** The `valueWhile`s each entity marks dirty: one decided over it, or reading
     * it.
     */
-  private def gatesByEntity: List[(SourceKey, Readers)] = {
+  private def gatesByEntity: List[(SourceKey, Shared.Dirty)] = {
     def components(n: Ready.Node): Iterator[Ready.Component] = n match
       case c: Ready.Component =>
         Iterator(c) ++ (c.content match
@@ -365,7 +367,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             s.members.values.iterator.flatMap(_.nodes)
           case _ => c.allChildren.iterator
         ).flatMap(components)
-    SourceIndex.reads(
+    KeyIndex.reads(
       components(dashboard.card)
         .flatMap(_.slots.values.flatMap(_.gate))
         .flatMap(g =>
@@ -377,16 +379,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         .view
         .mapValues(_.toSet)
         .toMap
-    )(g => Readers(gates = g))
+    )(g => Shared.Dirty(gates = g))
   }
-
-  private lazy val markedGates: Set[String] =
-    sourceIndex.all.flatMap(_.gates).toSet
 
   /** Built once, from what each graph and the tree say reads each source. */
   private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
-    componentsByEntity ++ gatesByEntity ++ members.readersByEntity ++
-      picks.readersByEntity ++ vars.readersByVariable
+    componentsByEntity ++ members.readersByEntity ++ picks.readersByEntity ++
+      vars.readersByVariable
   )
 
   private val indexes: List[Index] = List(mainIndex)
@@ -816,8 +815,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     new PickGraph(
       dashboard.index,
       dashboard.picks,
-      members,
-      sourceIndex
+      members
     )
 
   /** This renderer's identity, which a session's `holds` and a [[RenderCache]]

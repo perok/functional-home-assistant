@@ -218,8 +218,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     val g = new PickGraph(
       ready.index,
       ready.picks,
-      new MemberGraph(Map.empty, ready.index, SourceIndex.empty),
-      SourceIndex.empty
+      new MemberGraph(Map.empty, ready.index, SourceIndex.empty)
     )
     val gid = NodeId.derived("c")
     val read = SlotAsk(history, Step.Json).fixed

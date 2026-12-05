@@ -202,7 +202,9 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   and not for the dashboard.
 - **The step and the readers share one versioned cache.** The step folds the frames into a
   chain of `Shared`, each the last one's decisions minus what its frame dirtied
-  (`Renderer.step`); a reader takes its version's from `Decided` and fills in what it reaches.
+  (`Renderer.step`), read off `Decided`'s own table of what each key makes stale (§3); a reader
+  takes its version's from `Decided` and fills in what it reaches. With `Renderer(caches =
+  false)` nothing is carried, so the caches-off oracle decides every version afresh.
   A stable set the last version held is made at the new one from the changed entities alone
   (`MemberGraph.keepWarm`), which is upkeep: left dirty, its first reader rebuilds it whole.
   A reader reuses only a decision made at its own version, or carried to it; one it makes after
@@ -684,12 +686,15 @@ index is built.
 |---|---|---|
 | `components` | per container, the static nodes binding the entity | a pull's candidates, filtered to containers on its screen |
 | `readingSets` | the sets whose members' nodes can read it | `MemberGraph.binding`, which narrows by presence |
-| `dirtiedSets`, `dirtiedMembers`, `statePicks`, `viewerPicks`, `gates` | the decisions it dirties | the step (the carry), and a pull: a set it dirties and the host of a pick it decides are candidates |
+| `dirtiedSets`, `statePicks`, `viewerPicks` | the sets it moves and the picks it decides | a pull: a set it moves and the host of a pick it decides are candidates |
 | `varReaders`, `varHosts` | a variable's readers, and the sets and picks it decides | the pull of the session whose variable it is |
 
-The step asks one question of it per changed key: does anything read it (and what does it dirty).
-A session asks the rest at its own pull, for its own screen (`Renderer.owedBy`), so the index stays
-static and the visibility a pull uses is the reading session's alone.
+The decision cache keeps its own table of the same shape (`Decided`, a `KeyIndex[Shared.Dirty]`):
+per key, the sets, member decisions, picks and `valueWhile`s it makes stale, built from what each
+decision reads (a limited set's every member; a viewer pick reading no entity is always carried).
+The step reads only that table, to carry the rest (§1a); the pull never does. A session asks the pull's index at its
+own pull, for its own screen (`Renderer.owedBy`), so the index stays static and the visibility a
+pull uses is the reading session's alone.
 
 ---
 
