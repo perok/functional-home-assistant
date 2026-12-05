@@ -404,21 +404,41 @@ private[runtime] final class MemberGraph(
       )
       .groupMap(_._1)(_._2)
 
-  /** What each entity dirties and what reads it, for the [[SourceIndex]]:
-    * `dirtiedSets` a candidate, a name a guard reads, a name an order term
-    * reads; `dirtiedMembers` its own candidates', and under a `limit` every
-    * member's, since one arrival can cut another; `readingSets` the sets whose
-    * members' nodes can read it, in any clause, where [[binding]] looks before
-    * presence narrows it.
+  /** The sets each read moves: a candidate, a name a guard reads, a name an
+    * order term reads.
+    */
+  private lazy val dirtiesSets: Map[EntityRead, List[SetId]] =
+    sourcesWithOwner
+      .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
+      .groupMap(_._1)(_._2)
+      .view
+      .mapValues(_.distinct.map(_.gid))
+      .toMap
+
+  /** What each entity reaches, for the [[SourceIndex]]: `dirtiedSets` the sets
+    * it moves; `readingSets` the sets whose members' nodes can read it, in any
+    * clause, where [[binding]] looks before presence narrows it.
     */
   private[runtime] def readersByEntity: List[(SourceKey, Readers)] = {
-    val dirtiesSets: Map[EntityRead, List[SetId]] =
+    val readingSets: Map[EntityRead, List[SetId]] =
       sourcesWithOwner
-        .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
+        .flatMap(s =>
+          s.src.candidates
+            .flatMap(s.clauseMembers)
+            .flatMap(m => Member.fieldsOf(m.node))
+            .distinct
+            .map(_ -> s.gid)
+        )
         .groupMap(_._1)(_._2)
-        .view
-        .mapValues(_.distinct.map(_.gid))
-        .toMap
+    SourceIndex.reads(dirtiesSets)(g => Readers(dirtiedSets = g)) ++
+      SourceIndex.reads(readingSets)(g => Readers(readingSets = g))
+  }
+
+  /** What each entity makes stale in the decision cache: the sets it moves, and
+    * its own candidates' member decisions, under a `limit` every member's,
+    * since one arrival can cut another.
+    */
+  private[runtime] def staleByEntity: List[(SourceKey, Shared.Dirty)] = {
     def all(s: Source): List[NodeId] =
       s.src.candidates.toList.map(s.idOf)
     val dirtiesMembers: Map[EntityRead, Set[NodeId]] =
@@ -437,19 +457,8 @@ private[runtime] final class MemberGraph(
         .view
         .mapValues(_.toSet)
         .toMap
-    val readingSets: Map[EntityRead, List[SetId]] =
-      sourcesWithOwner
-        .flatMap(s =>
-          s.src.candidates
-            .flatMap(s.clauseMembers)
-            .flatMap(m => Member.fieldsOf(m.node))
-            .distinct
-            .map(_ -> s.gid)
-        )
-        .groupMap(_._1)(_._2)
-    SourceIndex.reads(dirtiesSets)(g => Readers(dirtiedSets = g)) ++
-      SourceIndex.reads(dirtiesMembers)(m => Readers(dirtiedMembers = m)) ++
-      SourceIndex.reads(readingSets)(g => Readers(readingSets = g))
+    KeyIndex.reads(dirtiesSets)(g => Shared.Dirty(sets = g.toSet)) ++
+      KeyIndex.reads(dirtiesMembers)(m => Shared.Dirty(members = m))
   }
 
   /** The nodes inside present members under a root `within` holds that bind
