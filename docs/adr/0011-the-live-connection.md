@@ -43,8 +43,8 @@ mobile/slow-link optimisation plus a DOM-stability improvement, not a bug fix.
 
 ## The design
 
-Three statements everything below rests on. The first is structural and belongs
-to ADR 0008; the other two are this ADR's.
+Four statements everything below rests on. The first is structural and belongs
+to ADR 0008; the other three are this ADR's.
 
 > **1. A node's patch carries its own rendering and never the contents of a
 > *region*.** A region is filled by other nodes, each addressable on its own.
@@ -56,10 +56,15 @@ to ADR 0008; the other two are this ADR's.
 > **3. The log records WHEN each source last changed, never WHAT it was** nor who was
 > shown it. Content is always rendered now.
 
+> **4. A send is one update.** It ends with its number, so a page that echoes `n` has every
+> send up to `n` whole. Whatever came after is sent again, so every part of a send must end
+> the same however often it is applied.
+
 (1) is what makes a container patchable at all: a tabs host can tick its header
 without touching the panel, because the fragment structurally cannot contain it.
 (2) is the safety property: a change no log names is sent to nobody. (3) is what lets
-one log answer every page, whatever it shows and however long it was away.
+one log answer every page, whatever it shows and however long it was away. (4) is what lets a
+send be several Datastar events, which cannot be grouped, and still be lost safely midway.
 
 The standing constraint over all three: **a complete update is a fallback, never
 a design choice.** Deltas first; wholesale re-send only where the delta genuinely
@@ -347,7 +352,7 @@ The number is the ack, and it needs no new channel: it is server-set, but it rid
 **last** in its send, so a client echoing it demonstrably applied everything in front of
 it.
 
-**A send counts as one update, however many events it is.** Signals, morphs and list changes are
+**A send of several events is lost safely (statement 4).** Signals, morphs and list changes are
 separate events, and a stream that breaks between two leaves the first applied. The page still
 echoes the older number, so all of it is sent again, which is safe because nothing sent again can
 double: a signal, a morph, a fill and a leave end the same however often they are applied. Only
@@ -687,7 +692,7 @@ chose, which closes the race between a tab click and a patch already in flight.
 - **A whole send as one event**, so that none of it applies unless all does. Datastar's events have
   one kind and one mode each, so it needs an event of our own. It works, and buys little: the
   number is last already, and the server would still not know which list an older page shows, so
-  that list is filled either way (`docs/experiments.md`).
+  that list is filled either way. The spike and its numbers are in `docs/experiments.md`.
 - **A per-dashboard changelog of places, recorded against the screens being watched.** It
   logged what each frame touched for the union of the watched viewers' screens, so every
   gap in it needed a rule of its own (a stretch nobody watched, a log not yet seeded, a

@@ -483,9 +483,11 @@ outside a longest increasing run of held positions.
 
 **Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
 the node's bytes were rendered from, and a host's shown roots (`Held`); signal values are not
-held, a pull sends them whole. The answer to "does this client already have these bytes?", asked
-per session and nowhere else: equal values, equal bytes, so "unchanged" is decided without
-rendering or keeping the bytes. It says what was sent, not what arrived.
+held, a pull sends the signals its keys name. The answer to "does this client already have these
+bytes?", asked per session and nowhere else: equal values, equal bytes, so "unchanged" is decided
+without rendering or keeping the bytes. For bytes that is a cache, which only skips a morph that
+came out the same; the shown roots are not, since a host's leaves and places are planned from them.
+It says what was sent, not what arrived.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
 is rendered from, so, beside the node's `Ix`, both what a session holds and the render cache's

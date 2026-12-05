@@ -202,33 +202,22 @@ any span, and statistics at `5minute` up to `year`.
   frontend exists for — that is indefinitely. The key is already correct: a render at the new
   bucket produces new bytes. Nothing asks for that render.
 
-  **The shape is decided; nothing of it is built.** The PROVIDER rings, because only it knows when
-  its answer moves — a bucket rolling, a push arriving, or never — and the runtime knows a version
-  only as "same data, never goes back". So a provider gains one member beside `answer`:
+  **The direction is decided; nothing of it is built.** A provider is a source like HA's state,
+  and only it knows when its answer moves: a bucket rolling, a push arriving, or never. So it
+  reports a moved answer as a change to that question's key, and the change takes the path every
+  source takes (ADR 0011): a number from the one counter, an entry in the log its scope picks, the
+  slots the index says read the key, and each session's pull for its own screen. A static provider
+  reports nothing. Nothing is woken by a path of the provider's own, so a new provider touches only
+  itself and its keys. The change is the DATA's, not the drawing's: a `json` read of the same
+  question is reached too, and no stage is involved.
 
-  ```scala
-  def moved: Stream[IO, Question => Boolean] // the questions whose answer just moved
-  ```
+  No provider reports a moved answer today, and the runtime has no fetch key yet. The live-sources
+  plan's step 8 designs both, and has to settle:
 
-  A predicate rather than a list of questions, so history needs no idea who is watching: at a
-  window's bucket boundary it emits `{ case (_, History(_, w)) => w == rolled }`, and a node
-  nobody can see costs nothing, since a pull renders only what its session can see. It fires AFTER the
-  answer has moved — for history, at the boundary by the clock `answer` reads — for the same reason
-  the state doorbell rings after the store has written the change. A static provider's stream is empty. The wake
-  is the DATA's, not the drawing's: a `json` read of the same question wakes too, and no stage
-  is involved.
-
-  What the dashboard step does with it, and the one piece of real work:
-
-  - **It needs a version of its own.** The source log and every session position count in
-    `StateStore` versions, and a bucket rolling mints none, so a session already at the current
-    version would never pull. The store mints one — a batch with no entity in it, publishing no
-    `StateChange` — and logs the moved questions' keys at it. "One version per HA event-loop tick"
-    becomes "one version per logged change", which is what the version was for.
-  - **It touches every node whose ask CAN resolve to a moved question**, not the exact set: with a
-    window chosen by a variable (#209) the exact set is per session. Over-touching is the safe
-    direction — a session whose values resolve elsewhere re-renders to the same key, hits the
-    render cache, and sends nothing.
+  - **The key.** A fixed request is one shared key. A window a variable picks makes the request one
+    per value of it: a shared key per value, or the session's own.
+  - **Who decides "is different"**: the provider alone, or the answer cache comparing a refetch
+    with the cached answer when a trigger fires (a key the request reads, its bucket rolling).
   - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
     since the chart did change, and it is new load on a house where nothing is happening.
 
@@ -243,13 +232,17 @@ any span, and statistics at `5minute` up to `year`.
   placeholder filled in later, which would break §0's complete render (a subscription typically
   sends its current value first).
 
-  Two alternatives were rejected. **Piggybacking the state tick** is nearly free and does not fix
-  the motivating case: a quiet house never ticks. **Letting the browser ask**
+  Three alternatives were rejected. **The provider ringing the dashboards with a predicate** over
+  its questions (`moved: Stream[IO, Question => Boolean]`), touching every node whose ask could
+  resolve to a moved one, was the first shape here. It works, and it is a second way to wake a page
+  beside the log, with its own rule for who is reached; through the log a fetch is one more source,
+  and the core does not change for it. **Piggybacking the state tick** is nearly free and does not
+  fix the motivating case: a quiet house never ticks. **Letting the browser ask**
   (`data-on-interval` on chart nodes) moves a server-truth decision into the page, costs a request
   per chart per interval, and contradicts §0, where the server decides what a client is owed.
 
   One consequence to carry: a failed chart recovers only when something next renders it. Its
-  failure is remembered for `FailureTtl` and then retried, but no ring says the retry is due, so
+  failure is remembered for `FailureTtl` and then retried, but no change says the retry is due, so
   on a quiet page it waits for its next bucket.
 
 - **A failure is the chart's, not the page's.** A fetch or drawing that fails, or takes longer

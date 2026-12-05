@@ -716,8 +716,9 @@ isolate), or on a host where the burst cost is irrelevant and only the idle figu
 
 2026-12-04, `live-sources-signals` at 1a85ecdc. **Not built.**
 
-**Question.** After a send the page missed, a list a change decides is sent whole (ADR 0011). Could
-it be the usual leaves and places instead?
+**Question.** After a send the page missed, a list a change decides is sent whole (ADR 0011,
+statement 4: a send is one update, and every part of it must survive being sent again). Could it be
+the usual leaves and places instead? The decision is ADR 0011's; this entry keeps the spike.
 
 **How.** "Add this member" is right only if the server plans from the list the page has, so it needs
 two things. (a) A send applied whole or not at all: one event of our own, unpacked by a small
