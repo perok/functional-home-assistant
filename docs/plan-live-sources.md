@@ -119,7 +119,9 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
    a plain variable is a lookup. Known at build, never from who is watching.
 6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
    changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
-   nothing. A repeated value is acceptable only where a transform maps two inputs to one output.
+   nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or
+   where a source's "is different" is coarser than its value (a fetch's bucket rolling, logged
+   without fetching, step 8).
 7. **The output kind picks the patch.** A signal value → a signal patch; a node's render → a
    morph; a host's decided keys → host steps against what the session shows; newly shown → whole,
    signals included. Nothing is patched inside a range another patch of the same send sends whole
@@ -241,6 +243,8 @@ All are numbered by the one counter, and reach the same index and the same patch
   so does a pick's case flipped away and back (A → B → A), which a host held and decided both
   plans as nothing (agreed 2026-12-02: `LiveStreamSuite`'s superseded flip sends nothing).
 - A transform mapping two inputs to one output may resend its signal.
+- A chart on an open page moves when its bucket rolls, with no HA change, and a bucket that rolled
+  over unchanged data re-renders it and may resend a signal reading it (step 8).
 
 **Rewritten or deleted**, since they assert mechanism:
 - `FragmentLogSuite`, `SharedPassSuite`, the `Server.Recorded` assertions (#759), `Coverage` and
@@ -429,7 +433,7 @@ proof of principle 1.
   many cards or sessions read it, so it takes one place in the log. Its scope is what it reads
   (principle 5): a fetch reading only shared sources is shared, in the shared log; one reading a
   variable is one per session, in the session's own log. The second is not supported now (see
-  Later), but the key and the ticks must allow it. The answer cache stays keyed by the resolved
+  Later), but the key and the `watch` call must allow it. The answer cache stays keyed by the resolved
   request, so equal requests still share one answer.
 - **Every source is told which of its keys each dashboard reads**, the way the store is today:
   `watch(slug, keys)` when a renderer starts, `unwatch(slug)` when the dashboard goes, both in
@@ -444,7 +448,8 @@ proof of principle 1.
   today, and nothing in the core.
 - **The ticks are the history provider's own**: a tick logs a fetch's key when its window's bucket
   rolls, without fetching. For now `watch` cancels that dashboard's ticks and starts one per fetch
-  in the new list, each a fiber sleeping to its next boundary (a timer, not a thread). When exactly
+  key in the new list, each a fiber sleeping to its next boundary (a timer, not a thread); a read
+  never starts one. When exactly
   one fires is the provider's detail: it only bounds how stale a chart gets. A session renders the
   chart only if it shows it, and one whose bucket did not move hits the caches.
 - The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
@@ -563,7 +568,7 @@ Each step changes the docs its code changes; this is where they stray from the p
 |---|---|---|
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
 | architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
-| architecture §8, ADR 0031 | a moved fetch answer wakes no node; the direction (one key per fetch, a tick when its bucket rolls, through the log) is decided and unbuilt (8) | 1, 4 |
+| architecture §6, §8; ADR 0031, ADR 0034 | a moved fetch answer wakes nothing; the direction (one key per fetch, a tick when its bucket rolls, through the log) is decided and unbuilt (8) | 1, 4 |
 | ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
 | terminology | Decisions "ask rather than decide again" | 8 |
 
