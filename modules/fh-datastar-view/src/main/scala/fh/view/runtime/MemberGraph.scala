@@ -176,6 +176,28 @@ private[runtime] final class MemberGraph(
     val movedReads: Map[EntityRead, List[String]] =
       movedByRead.groupMap(_._1)(_._2)
 
+    /** What the set's nodes slot reads of each candidate: the fields its guard
+      * reads of it and of what it names, or its state where the guard names no
+      * field of it, so a candidate appearing or leaving is still heard (an
+      * entity key reaches every read of the entity). An attribute nothing reads
+      * plans no host. An ordered set's order reads its members unnamed, which
+      * no field list says, so each is read whole, as are an area's or a
+      * floor's, which have no state of their own.
+      */
+    val presenceReads: Map[EntityRead, List[String]] =
+      if (s.of != IdKind.Entity || s.order.nonEmpty) movedReads
+      else
+        s.candidates
+          .flatMap { cid =>
+            val own = s.members.get(cid).flatMap(_.guard) match
+              case None    => Nil
+              case Some(g) => g.readsFor(cid)
+            val reads =
+              if (own.exists(_._1 == cid)) own else (cid -> Part.State) :: own
+            reads.distinct.map(_ -> cid)
+          }
+          .groupMap(_._1)(_._2)
+
     val movedBy: Map[String, List[String]] =
       movedByRead
         .map((read, cid) => read._1 -> cid)
@@ -462,13 +484,13 @@ private[runtime] final class MemberGraph(
           )
       }
     }
-    val hosts = dirtiesSets.toList.flatMap((read, gids) =>
-      gids.flatMap(g =>
-        hostPlace(g).map(p =>
-          SourceKey.of(read) -> Readers.one(p, Out.Nodes(g))
-        )
+    val hosts = sourcesWithOwner.flatMap { s =>
+      val reads =
+        (s.src.presenceReads.keys ++ s.src.orderFields).toList.distinct
+      hostPlace(s.gid).toList.flatMap(p =>
+        reads.map(r => SourceKey.of(r) -> Readers.one(p, Out.Nodes(s.gid)))
       )
-    )
+    }
     slots ++ hosts
   }
 

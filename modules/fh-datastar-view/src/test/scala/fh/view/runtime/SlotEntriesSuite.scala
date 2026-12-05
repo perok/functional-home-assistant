@@ -1,0 +1,118 @@
+package fh.view.runtime
+
+import fh.view.history.Windows
+import fh.view.model.*
+import fh.view.testkit.DashboardBuilders.declared
+import fh.view.testkit.{Conds, Sets, Slots, TestCard}
+import io.circe.Json
+
+import scala.collection.immutable.BitSet
+import scala.jdk.CollectionConverters.*
+
+/** The source index holds slots (plan step 11): a key reaches each slot that
+  * reads it, by what the slot moves. One test per behaviour that moved with it.
+  */
+class SlotEntriesSuite extends munit.FunSuite {
+
+  private val cards = Sets.cards ++ Map(
+    "leaf" -> TestCard("<b>{{state}}</b>"),
+    "both" -> TestCard("<span>{{name}}</span><b {{{level.bind}}}>{{level}}</b>"),
+    "box" -> TestCard("<div>{{{children}}}</div>", regions = Set("children"))
+  )
+
+  private def box(id: String, kids: LayoutNode*) =
+    LayoutNode.Component("box", slots = Slots.kids(kids*), id = Some(id))
+
+  private def firstChild(parent: String, child: LayoutNode): NodeId =
+    LayoutNode.childId(
+      NodeId.derived(parent),
+      LayoutNode.Step(LayoutNode.DefaultRegion, 0),
+      child
+    )
+
+  private def owe(r: Renderer, key: SourceKey): Renderer.Owed =
+    r.owedBy(List(key), BitSet.empty, Shared.of(Map.empty))
+
+  private def state(id: String) = SourceKey.Field(id, Field.State)
+
+  test("a fetch slot's own valueWhile wakes its card") {
+    val history = FetchTemplate("sensor.t", Choice.Fixed(Windows.day))
+    val chart = LayoutNode.Component(
+      "leaf",
+      slots = Slots.values(
+        Map(
+          "state" -> TemplateSlot(
+            ValueExpr(Value.Fetch(history), List(Step.Json, Step.JsonText)),
+            valueWhile =
+              Some(Conds.cmp("state", Op.Eq, Json.fromString("on"), Some("switch.g")))
+          )
+        )
+      )
+    )
+    val root = box("root", chart)
+    val r = Renderer.create(Dashboard(cards, root))
+    val owed = owe(r, state("switch.g"))
+    val card = owed.cards.get(firstChild("root", chart))
+    assert(card != null && card.nn.html, clue = owed.cards.asScala.keys)
+  }
+
+  test("an attribute no guard reads plans no set's host") {
+    val member = LayoutNode.Component(
+      "leaf",
+      slots = Slots.values(
+        Map("state" -> TemplateSlot(ValueExpr(Value.Entity(Some("light.a")))))
+      )
+    )
+    val set = Sets.node(
+      candidates = List("light.a"),
+      members = Map(
+        "light.a" -> Sets.Member(
+          List(
+            Sets.Clause(
+              Some(Conds.cmp("state", Op.Eq, Json.fromString("on"))),
+              member
+            )
+          )
+        )
+      )
+    )
+    val r = Renderer.create(Dashboard(cards, box("root", set)))
+    assertEquals(
+      owe(r, SourceKey.Field("light.a", Field.Attr("linkquality"))).hosts.toList,
+      Nil
+    )
+    assert(owe(r, state("light.a")).hosts.nonEmpty)
+    assert(owe(r, SourceKey.Entity("light.a")).hosts.nonEmpty)
+  }
+
+  test("a card whose HTML reads a variable is matched by key") {
+    val both = LayoutNode.Component(
+      "both",
+      slots = Slots.values(
+        Map(
+          "name" -> TemplateSlot(ValueExpr(Value.Var("window"))),
+          "level" -> TemplateSlot(
+            ValueExpr(Value.Entity(Some("sensor.x"))),
+            signal = Some(SignalBind.Text)
+          )
+        )
+      )
+    )
+    val panel = LayoutNode.Component(
+      "box",
+      slots = Slots.kids(both),
+      vars = declared("window" -> "24h"),
+      id = Some("panel")
+    )
+    val r = Renderer.create(Dashboard(cards, panel))
+    val id = firstChild("panel", both)
+    val byEntity = owe(r, state("sensor.x")).cards.get(id)
+    assert(byEntity != null, "the signal slot reads it")
+    assert(!byEntity.nn.html, "no slot in its HTML reads sensor.x")
+    assertEquals(byEntity.nn.signals, List("level"))
+    val byVar =
+      owe(r, SourceKey.Var(VarKey(NodeId.derived("panel"), "window"))).cards
+        .get(id)
+    assert(byVar != null && byVar.nn.html)
+  }
+}

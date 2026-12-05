@@ -149,7 +149,10 @@ object Ready:
       entities: List[String],
       fields: List[EntityRead],
       reads: Set[SlotRead],
-      variables: List[String]
+      variables: List[String],
+      // What it reads run for a candidate, the candidate's own fields included,
+      // which `fields` (named entities only) leaves out.
+      readsFor: String => List[EntityRead]
   )
 
   /** A slot's run, and its bind pass's facts, each read once: a paint reads
@@ -461,7 +464,8 @@ object Ready:
             e.entities,
             e.fields,
             SlotAsk.decision(e.fetches),
-            e.variables
+            e.variables,
+            id => e.about(Some(id)).fields
           )
         )
 
