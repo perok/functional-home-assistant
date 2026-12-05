@@ -66,7 +66,19 @@ State line above says so.
   It also prices the decision cache's upkeep for a change nothing reads: every dashboard still
   carries its decisions (who is in a set, which case shows) over to the new state, 0.45 µs and
   1.4 kB a frame (`publishUnreadAttr`, step 3). Correctness does not need it. To investigate then:
-  one cache instead of one per version, a decision kept until a key it reads changes.
+  one cache instead of one per version, a decision kept until a key it reads changes. Two readings
+  of a set's changes as entries in the log, raised with the maintainer on 2026-12-05 and to revisit
+  with them there, since reading 2 may have been misunderstood:
+  1. **A key per set, no values**: logged when its members or their order moved, so a change that
+     leaves the list alone stops at the set, and the pull reaches its host by that key alone.
+     Decided at write time it is hidden work (3) and cannot hold a set a variable orders; decided by
+     its first reader it is the decision kept above. The pull still plans against `shows`.
+  2. **The steps themselves** ("X entered at 3", "Y left"), replayed from the session's number
+     instead of planned against `shows`: one history for a set every session shares, against one
+     `shows` per session. Against it, as read so far: the steps kept in order and trimmed, a session
+     behind the trim filled, a variable-ordered set's steps in each session's own log, and a replay
+     after a partial send placing a member twice (11). The direction table and the candidate set
+     table rule it out today; revisiting it may change both.
 - **Tools:** Metals MCP first for Scala lookups, compiles and single suites; sbt for whole-module
   runs and benches.
 
