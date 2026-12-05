@@ -220,8 +220,9 @@ any span, and statistics at `5minute` up to `year`.
     chart only if it shows it, and one whose bucket did not move hits the caches. One tick per key,
     never one per fetch. The tick only bounds how stale a chart gets; when exactly it fires is the
     provider's own detail. Comparing answers before logging would be exact, and is later.
-  - **The ticks live with the dashboard**, cats-effect fibers sleeping to the next boundary,
-    started with the dashboard's step and restarted by an edit.
+  - **A provider's part in a dashboard is a cats-effect `Resource`**, acquired inside the
+    dashboard's, which is a `Resource` too, so an edit releases and reacquires both. Handed the
+    dashboard's fetches, it starts its ticks there as fibers sleeping to their next boundary.
   - A provider watching its own data (a push arriving) is not built; it would log the same key.
   - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
     since the chart did change, and it is new load on a house where nothing is happening.

@@ -38,7 +38,7 @@ State line above says so.
 | 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
 | 5 | 11, slots and scopes in the index | `live-sources-slots`, after a design round with the maintainer | — |
 | 6 | 8, fetch as a source; then 12 | after a design round with the maintainer | — |
-| 7 | 9, pacing; then the whole-plan bench sweep, the docs section, and this plan deleted | `live-sources-pacing` | the lead |
+| 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
 - **Built steps are not rewritten.** A new step may redo what an earlier one built. The earlier
   step's text stays as built and names the step that redoes it; the principles, the diagram and
@@ -427,25 +427,25 @@ proof of principle 1.
 - **The key is the fetch as the build graph knows it**: each distinct fetch is one key, however
   many cards or sessions read it, so it takes one place in the log. Its scope is what it reads
   (principle 5): a fetch reading only shared sources is shared, in the shared log; one reading a
-  variable is one per session, in the session's own log. The second is not supported now, but the
-  key and the ticks must allow it. The answer cache stays keyed by the resolved request, so equal
-  requests still share one answer.
+  variable is one per session, in the session's own log. The second is not supported now (see
+  Later), but the key and the ticks must allow it. The answer cache stays keyed by the resolved
+  request, so equal requests still share one answer.
 - **A tick logs the key when its window's bucket rolls**, without fetching. A session renders the
   chart only if it shows it, and one whose bucket did not move hits the caches. The tick only
   bounds how stale a chart gets, so when exactly it fires is the provider's own detail. Comparing
   answers before logging is later.
 - **One tick per key**, never one per fetch or per session.
-- **The ticks live with the dashboard**: they start with its step, and an edit restarts them all,
-  as `Server.stepFor` already restarts per renderer. Each is a cats-effect fiber sleeping to the
-  next boundary, so a tick costs a timer, not a thread.
+- **Lifecycles are cats-effect `Resource`s.** A live dashboard is one: acquired with its renderer,
+  released by an edit or its removal, so an edit restarts everything in it. A provider's part in a
+  dashboard is a `Resource` acquired inside it: handed the dashboard's fetches from the build
+  graph, it starts its own lifecycle things there (the ticks now, a push subscription later) as
+  fibers, each sleeping to its next boundary, so a tick costs a timer, not a thread. The answer
+  cache stays the provider's own, shared across dashboards. Today a provider is made once
+  (`History.create` is an `IO`) and sees one resolved request at a time, and a dashboard's
+  lifecycle is a stream (`Server.stepFor`, which `unwatch`es the store in an `onFinalize`); step 8
+  builds both `Resource`s.
 - The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
 - Not built now: a provider watching its own data (a push arriving). It would log the same key.
-
-To settle in the round: nothing hands a provider a dashboard's fetches today. A provider sees one
-resolved request at a time, when a render asks. The model can list every fetch, and the step has the
-lifecycle; what is missing is the provider saying when an answer moves. Either step 8 adds that, so
-the provider's ticks start with the dashboard, or the ticks start on a fetch's first read and that
-hand-over is a later design.
 
 **Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again outside a tick: until a fetch
 answer is a source, step 7 lets its cached answer repeat, because a signal reading a fetch is sent
@@ -536,6 +536,16 @@ the same suites (the session path, `Patches.written`), so they are rewritten onc
 so field keys go into the source log directly rather than into the recorder that 5 deletes. 3 and 4
 come before 7 (principle 6). 10 shares 7's branch, since it removes 7's stamp. 11 comes before 8, so
 a fetch does not add a tenth list. 1, 2 and 9 touch no suite another step rewrites.
+
+## Later
+
+Follow-ups outside this plan's steps. The last stage files each as an issue when it deletes the plan.
+
+- **A fetch reading a variable, per session.** Its key is one per session, in the session's own log
+  (principle 5), which step 10 built (`SessionState.log`); step 8 builds only shared fetch keys, in
+  the shared log. What is left is its tick: run for the session's lifetime as a `Resource`, as a
+  dashboard's run for the dashboard's, following the window the variable picks. Until then such a
+  chart gets no tick, and step 12 resumes it as old as the page.
 
 ## Docs this plan rewrites
 
