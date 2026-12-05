@@ -368,7 +368,8 @@ GET /sse/dashboard/:slug/patch
   adopt the session that URL's conn names (epoch++); mint one under the same id
     if it is gone — a reap, a bookmark, a restart: it painted nothing, so it
     repaints; costs bytes, not correctness. Only such a session adopts the
-    choices the reconnect carries: a live one's own are all of them
+    choices the reconnect carries (a variable the URL names from the URL's
+    query, `_query`; the rest committed): a live one's own are all of them
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the session was painted under the serving renderer and the
                echoed number `e` is in the painting's..`sent`: an ordinary pull
@@ -1251,7 +1252,9 @@ ahead of the body, and ride the opening frame again — both TOTAL over the buil
 this viewer's values (`VarGraph.committed`), so a stale control is corrected and a control never
 seeds the declared value over a linked choice. The committed values also ride the SSE GET
 (`Server.SseInclude`), so a session this process forgot (a restart, a reap) adopts them through
-`Renderer.refusals` instead of resetting the bar (`Server.carriedVars`). The control
+`Renderer.refusals` instead of resetting the bar (`Server.carriedVars`); a variable the URL names
+it takes from the page's query, which rides beside them as `_query`, since after Back the URL
+leads the committed value. The control
 mirrors the committed value into the `v.` param with `data-fh-url`, so
 the URL follows what the server did rather than what was pressed.
 

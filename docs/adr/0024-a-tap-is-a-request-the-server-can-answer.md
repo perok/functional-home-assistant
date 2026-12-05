@@ -52,7 +52,8 @@ was necessarily un-gated.
 A session is forgotten when its stream has been gone for `LingerWindow` (a phone
 asleep, a laptop shut) or the process restarted. The page keeps retrying its
 stream, and the stream route rebuilds the session from what its request carries
-(`adoptOrMint`): the same `conn`, the viewer's committed choices (ADR 0033), and
+(`adoptOrMint`): the same `conn`, the viewer's committed choices (ADR 0033) and
+the page's URL query, from which it takes every variable the URL names, and
 the cursor that decides a resume or a repaint (a rebuilt session repaints). A tap carries only its `conn`, never the
 viewer's choices or the tab panels the DOM shows,
 so a session minted from a tap rendered its write against declared values, and
@@ -63,9 +64,8 @@ after the reconnect lands. A tap racing a wake or a restart has to be repeated,
 but it is told so, and silence was the bug.
 
 Back is the exception. The browser has moved the URL before the post is sent, a
-refusal cannot move it back, and the reconnect would rebuild the session from
-the page's committed choices, which no longer agree with the URL: a popup closed
-by Back came back open. So a history post the server does not run answers
+refusal cannot move it back, and the page goes on showing what the URL no longer
+names: a popup closed by Back stays open. So a history post the server does not run answers
 `_reload` with the reason (`Server.BackReloadedNotice`): no session on its slug,
 or a page a dashboard edit has since replaced (ADR 0012), whose repaint would
 show the session's choices rather than the URL's. The page reloads at the URL it

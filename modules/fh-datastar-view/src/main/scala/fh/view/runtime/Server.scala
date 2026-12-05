@@ -1107,12 +1107,13 @@ class Server(
 
   /** A session this process forgot (a restart, a reap) would start at the
     * declared values and reset every bar on the opening frame. The reconnect
-    * still carries what the server last committed, so it is adopted, each value
-    * under the check every other entry passes: one stale value costs only its
-    * own variable. Only into a session that painted nothing: a live session's
-    * choices are all of them, since a commit can be lost with the stream it
-    * rode, and a choice cleared while down is an absent key the page still
-    * carries (OracleSuite: Press, Drop, Back reopened the popup).
+    * still carries what the server last committed and the page's URL, so they
+    * are adopted ([[carriedVars]]), each value under the check every other
+    * entry passes: one stale value costs only its own variable. Only into a
+    * session that painted nothing: a live session's choices are all of them,
+    * since a commit can be lost with the stream it rode, and a choice cleared
+    * while down is an absent key the page still carries (OracleSuite: Press,
+    * Drop, Back reopened the popup).
     */
   private def adoptCarriedVars(
       s: SessionState,
@@ -2370,18 +2371,32 @@ object Server {
       renderer: Renderer
   ): Map[VarKey, String] =
     signalsOf(req).fold(Map.empty) { c =>
-      renderer.vars.defaults.keys.toList.flatMap { key =>
+      val committed = renderer.vars.defaults.keys.toList.flatMap { key =>
         c.downField(key.committedSignal)
           .as[String]
           .toOption
           .filter(_.nonEmpty)
           .map(key -> _)
       }.toMap
+      // A variable the URL names is read from the URL, as a load reads it:
+      // after Back it leads the committed value, whose commit may have been
+      // lost with the stream (OracleSuite: Press, Drop, Back, Forget).
+      c.get[String](QuerySignal)
+        .toOption
+        .fold(committed) { q =>
+          val inUrl = renderer.vars.inUrl
+          committed.filterNot((k, _) => inUrl(k)) ++
+            varChoicesOf(Query.unsafeFromString(q.stripPrefix("?"))).view
+              .filterKeys(inUrl)
+        }
     }
 
   /** Untrusted and not narrowed; the caller narrows to declarations. */
   def varChoicesOf(req: Request[IO]): Map[VarKey, String] =
-    req.uri.query.params.toList
+    varChoicesOf(req.uri.query)
+
+  private def varChoicesOf(query: Query): Map[VarKey, String] =
+    query.params.toList
       .flatMap((k, v) => VarKey.fromParam(k).map(_ -> v))
       .toMap
 
@@ -2505,6 +2520,10 @@ object Server {
   val CursorSignal: SignalId = SignalId.derived("_cursor")
 
   val HaDownSignal: SignalId = SignalId.derived("_haDown")
+
+  /** The page's URL query, which `datastar.ts` keeps current ([[carriedVars]]).
+    */
+  val QuerySignal: SignalId = SignalId.derived("_query")
 
   /** The stream's state as the client sees it: 0 fine, 1 retrying, 2 gave up.
     * The offline banners (`theme.pkl`) and the slider and wheel read it.
@@ -2795,10 +2814,11 @@ object Server {
     * served page.
     *
     * A committed node variable rides it, its pending ask does not: a session
-    * this process forgot adopts the choices from it ([[carriedVars]]).
+    * this process forgot adopts the choices from it and from the URL's query
+    * ([[carriedVars]]).
     */
   private[runtime] val SseInclude: String =
-    s"^($ConnSignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
+    s"^($ConnSignal$$|$QuerySignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
 
   /** `always`: the pinned bundle's default retries a dropped connection but not
     * a completed 200, and this stream should never end. A deleted slug's

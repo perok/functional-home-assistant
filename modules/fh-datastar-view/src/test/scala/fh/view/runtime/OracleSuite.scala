@@ -593,6 +593,22 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
+  /** Back while the stream is down: the server commits the closed popup, the
+    * commit waits for the stream, and the session is forgotten before it comes.
+    * The page's committed signal still names the popup; its URL does not, and
+    * the reconnect adopted the signal.
+    */
+  test("taps: Back while down, then forgotten, keeps the popup closed") {
+    val e = FixtureEntries.taps
+    run(
+      unswapped(e),
+      e,
+      List(Step.Press(0, 2), Step.Drop(0), Step.Back(0), Step.Forget)
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
   /** A tab pressed while the stream is down commits into a session that is then
     * forgotten, so the reconnect carries the old tab: an ask nothing would ever
     * answer stayed lit over the panel the page showed.
