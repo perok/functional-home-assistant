@@ -260,7 +260,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     val next = decided.advance(prev, frame, dirty, liveChange(live))
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
-    Renderer.Stepped(next, frame.keys.exists(readsKey))
+    // A key the table dirtied was read; only an idle frame asks the pull's
+    // index as well.
+    Renderer.Stepped(
+      next,
+      dirty.nonEmpty || frame.keys.exists(sourceIndex.reads)
+    )
   }
 
   def advance(

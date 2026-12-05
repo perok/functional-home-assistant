@@ -36,26 +36,33 @@ extension (r: Renderer)
       changes: List[StateChange],
       within: Ix => Boolean,
       shared: Shared = Shared.of(Map.empty)
-  ): List[SetId] =
-    changes
-      .flatMap(c => readersOf(c.entityId))
-      .flatMap { reader =>
+  ): List[SetId] = {
+    // A loop that allocates only for a set it finds: the publish benches
+    // call this per frame, and a frame mostly reaches cards.
+    var found: List[SetId] = Nil
+    changes.foreach { c =>
+      var rs = readersOf(c.entityId)
+      while (rs.nonEmpty) {
+        val reader = rs.head
         reader.out match
           case Out.Nodes(gid) =>
-            r.members.setContainer(gid).filter { _ =>
-              var on = false
-              reader.at match
-                case Place.Tree(c, _) => on = within(c)
-                case p: Place.Member  =>
-                  r.members.reach(p, within, shared)(_ => on = true)
-                case p: Place.Members =>
-                  r.members.reach(p, within, shared)(_ => on = true)
-              on
-            }
-          case _ => None
+            r.members.setContainer(gid) match
+              case Some(set) if !found.contains(set) =>
+                var on = false
+                reader.at match
+                  case Place.Tree(c, _) => on = within(c)
+                  case p: Place.Member  =>
+                    r.members.reach(p, within, shared)(_ => on = true)
+                  case p: Place.Members =>
+                    r.members.reach(p, within, shared)(_ => on = true)
+                if (on) found = set :: found
+              case _ => ()
+          case _ => ()
+        rs = rs.tail
       }
-      .distinct
-      .sortBy(id => id: String)
+    }
+    if (found.isEmpty) Nil else found.sortBy(id => id: String)
+  }
 
   /** Every card and host card `keys` reach on a screen showing `open`. */
   def owedNodes(

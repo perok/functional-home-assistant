@@ -16,7 +16,9 @@ class SlotEntriesSuite extends munit.FunSuite {
 
   private val cards = Sets.cards ++ Map(
     "leaf" -> TestCard("<b>{{state}}</b>"),
-    "both" -> TestCard("<span>{{name}}</span><b {{{level.bind}}}>{{level}}</b>"),
+    "both" -> TestCard(
+      "<span>{{name}}</span><b {{{level.bind}}}>{{level}}</b>"
+    ),
     "box" -> TestCard("<div>{{{children}}}</div>", regions = Set("children"))
   )
 
@@ -43,8 +45,9 @@ class SlotEntriesSuite extends munit.FunSuite {
         Map(
           "state" -> TemplateSlot(
             ValueExpr(Value.Fetch(history), List(Step.Json, Step.JsonText)),
-            valueWhile =
-              Some(Conds.cmp("state", Op.Eq, Json.fromString("on"), Some("switch.g")))
+            valueWhile = Some(
+              Conds.cmp("state", Op.Eq, Json.fromString("on"), Some("switch.g"))
+            )
           )
         )
       )
@@ -78,7 +81,10 @@ class SlotEntriesSuite extends munit.FunSuite {
     )
     val r = Renderer.create(Dashboard(cards, box("root", set)))
     assertEquals(
-      owe(r, SourceKey.Field("light.a", Field.Attr("linkquality"))).hosts.toList,
+      owe(
+        r,
+        SourceKey.Field("light.a", Field.Attr("linkquality"))
+      ).hosts.toList,
       Nil
     )
     assert(owe(r, state("light.a")).hosts.nonEmpty)
