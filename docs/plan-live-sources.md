@@ -20,7 +20,7 @@ built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that r
 nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
 -10%, `publish` -49%, resume benches within error), CI green; first on the branch, a forgotten session takes
 its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
-Stage 6 built (`live-sources-fetch`, draft #768): step 8 (a fetch's key is its declaration, a request
+Stage 6 built and CI green (`live-sources-fetch`, draft #768): step 8 (a fetch's key is its declaration, a request
 starts its ticks; benches within error, `pagePrepass` +3%) and step 12 (a forgotten session resumes
 from the shared log, a marker per renderer install).
 
