@@ -57,11 +57,20 @@ final class History private (
   // Read first, so an ask that changes nothing wakes no ticker.
   private def ask(keys: Iterable[FetchKey], rolls: Instant): IO[Unit] =
     asked.get.flatMap { m =>
-      val later = keys.filterNot(k => m.get(k).exists(!_.isAfter(rolls)))
-      IO.whenA(later.nonEmpty)(
-        asked.update(m => later.foldLeft(m)(earliest(rolls)))
+      IO.whenA(keys.exists(k => !rollsBy(m, k, rolls)))(
+        asked.update(m => keys.foldLeft(m)(earliest(rolls)))
       )
     }
+
+  // Every chart pull asks, and almost always for a key already held.
+  private def rollsBy(
+      m: Map[FetchKey, Instant],
+      k: FetchKey,
+      rolls: Instant
+  ): Boolean = {
+    val r = m.getOrElse(k, null)
+    r != null && !r.isAfter(rolls)
+  }
 
   private def earliest(rolls: Instant)(
       m: Map[FetchKey, Instant],

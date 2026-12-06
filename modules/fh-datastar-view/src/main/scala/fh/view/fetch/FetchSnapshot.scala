@@ -68,11 +68,13 @@ object FetchSnapshot {
   private def byRequest(
       answers: Iterable[(SlotRead, Staged)]
   ): Map[FetchRequest, Map[Step.FetchStage, Staged]] =
-    answers
-      .groupMap(_._1.fetch)((read, s) => read.stage -> s)
-      .view
-      .mapValues(_.toMap)
-      .toMap
+    answers.foldLeft(Map.empty[FetchRequest, Map[Step.FetchStage, Staged]]) {
+      case (m, (read, s)) =>
+        m.updated(
+          read.fetch,
+          m.getOrElse(read.fetch, Map.empty).updated(read.stage, s)
+        )
+    }
 
   /** Answer every fetch a render needs, in parallel. A failure is that read's,
     * not the render's; the caches bound each wait.
@@ -93,7 +95,8 @@ object FetchSnapshot {
           resolver.answer(identity, q, keys.distinct).attempt.map(q -> _)
         )
         .map(_.toMap)
-      staged <- wanted.distinctBy(r => (r.fetch, r.stage)).parTraverse { read =>
+      // Two reads differing by key alone are staged twice, from the cache.
+      staged <- wanted.parTraverse { read =>
         answers(read.fetch)
           .liftTo[IO]
           .flatMap(resolver.stage(identity, read.fetch, read.stage, _))
