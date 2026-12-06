@@ -4,6 +4,10 @@
 - **Date:** 2026-07-27
 - **Scope:** `modules/fh-datastar-view` (the SSE runtime) and `modules/ha-api`
   (the HA WebSocket transport)
+- **Principles:** one numbering, a session's cursor and "a send is one update" are the
+  architecture doc's
+  [§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (2, 9, 11); this
+  ADR owns how a connection keeps them.
 
 ## Context
 

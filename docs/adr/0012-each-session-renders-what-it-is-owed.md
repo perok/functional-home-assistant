@@ -3,6 +3,10 @@
 - **Status:** Accepted
 - **Date:** 2026-08-04
 - **Scope:** `modules/fh-datastar-view` (the SSE runtime)
+- **Principles:** "shown" asked when a session reads, scope from what a derivation reads, and
+  caches as performance only are the architecture doc's
+  [§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (3, 5, 8); this ADR
+  owns why each session renders for itself.
 
 ## Context
 
@@ -22,13 +26,13 @@ per-variant log entries — to describe what one sentence describes instead.
 
 **The store logs what changed; each session renders what it is owed.** A state change is
 logged once, as a source key in the store's source log, with nothing planned, rendered or
-pushed. Each connection wakes on a doorbell, reads the keys after its own position, asks
+pushed. Each session wakes on a doorbell, reads the keys after its own position, asks
 what they reach on its own screen, and runs `Patches.resume` against its own `holds` and its
 own values. "Shown" is asked by the session when it reads, never decided for it when the
 change lands. A live tick, a variable's change and a
 reconnect are the same operation; a reconnect that lost a send reads from its cursor (ADR 0011).
 
-So there is no audience tag on a patch and no per-client filter at the wire edge: a
+So there is no audience tag on a patch and no per-session filter at the wire edge: a
 patch exists only because the session that will send it asked for it.
 
 **"Does this client already have these bytes?" is a per-session question, and only
@@ -254,7 +258,7 @@ Cheapest first:
 3. **Baseline plus overlay**, if `holds` memory is ever the problem. Keep one per-slug map as "what
    a typical client has" and give each session only its DIVERGENCE from it — usually empty, and
    non-empty exactly where a shared answer would have been wrong. Recovers O(1)-in-viewers memory
-   while keeping the per-client correctness that motivates this ADR.
+   while keeping the per-session correctness that motivates this ADR.
 
 ## Deferred — what `conn` becomes when there is auth
 

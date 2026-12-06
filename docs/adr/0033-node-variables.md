@@ -4,6 +4,9 @@ A node **declares** a named value, a descendant's fetch **reads** it by name, an
 choice **writes** it for that viewer's session. Resolution is up the ancestor chain, at build time.
 Issue [#209](https://github.com/perok/functional-home-assistant/issues/209); it replaces the
 `settable` draft of [#210](https://github.com/perok/functional-home-assistant/issues/210).
+On the live path a variable is the session's own source, and a result reading one is kept per
+value of it: the architecture doc's
+[§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (5, 9).
 
 Two users: a chart's window — `c.history.chooser` declares `window`, and every
 `c.history.chart(s).fromChooser()` beneath it reads it, so pressing `7d` redraws them all — and a tab

@@ -1,5 +1,10 @@
 # 0017 — Signal slots: a value that changes without re-rendering its card
 
+The rule that the output kind picks the patch, and that a signal reruns only when a field it
+reads changed, is the architecture doc's
+[§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (6, 7); this ADR owns
+the signal slot itself.
+
 ## Context
 
 Every value that can move cost its whole card. A thermometer ticking from `21.4` to `21.5`

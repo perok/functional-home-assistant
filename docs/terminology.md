@@ -415,8 +415,9 @@ page's root, in no pick, is never in it, so a walk over a screen's nodes adds it
 
 **Decisions** — what one state version decides: which members a set holds and in which clause,
 which branch a state group shows, whether each `valueWhile` holds. Held in that version's
-**`Shared`**, so the pre-read, the walk and the paint ask rather than decide again, and every
-viewer of that version shares them. A decision may read a fetch; it is then made in **rounds**: a
+**`Shared`**, which every viewer of that version shares. Keeping them is performance only: the
+pre-read, the walk and the paint agree because they read one snapshot, and decided afresh they
+come out the same. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
 reads a variable is made at the viewer's values and kept per values (`Shared.branchAt`, `setAt`, `holdsAt`); a
 viewer's open popup is one such, a lookup of its `popups`.
@@ -479,7 +480,12 @@ Home Assistant has a component called the recorder — the database behind chart
 means only **HA's recorder**.
 
 **Session** — one browser tab's server-side record: what it holds, how far it has read, the values
-it has chosen.
+it has chosen. The runtime docs say "per session" for what is one tab's, not "per connection" or
+"per client": a session outlives its stream (linger) and is resumed by the next one.
+
+**Viewer values** — a session's node-variable values, its choices over the initial values
+(`SessionState.values`): what a derivation reading a variable is worked out and kept per, so
+sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
 case, so a clause switch is another key. A host's **decided keys** are what it must show now; its

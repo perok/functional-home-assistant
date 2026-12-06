@@ -4,6 +4,10 @@ A slot whose value comes from a provider is a different SHAPE from a slot that r
 not a state slot with extra fields. And a provider FETCHES: how its answer becomes what the
 card puts in the hole is the slot's step, not the provider's business.
 
+A fetch is a source like any other on the live path: its key in the shared log, one path for
+every source, a tick coarser than its answer. Those rules are the architecture doc's
+[§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles) (1, 4, 6).
+
 ## Context
 
 Every slot value was a transform over one entity's current state, held in the `StateStore` and

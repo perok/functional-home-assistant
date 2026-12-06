@@ -1,8 +1,8 @@
 # fh-datastar-view — the rendering pipeline
 
 How a Home Assistant state change becomes bytes in a browser: what runs **once per slug** (shared,
-whatever the viewer count) and what runs **once per connection** (because only that connection knows
-what its viewer has selected).
+whatever the viewer count) and what runs **once per session** (because only that session knows what
+its viewer has selected). The rules every update follows are §0a.
 
 > **This is a current-state document, and it is the map we plan changes against.**
 >
@@ -65,6 +65,76 @@ is the pattern.
 
 ---
 
+## 0a. The live path's principles
+
+§0 governs the first paint; these govern every update after it. The live path is **a log of what
+changed, which each session looks up**: only what reads a change reruns, and a result is shared when
+everything it reads is shared. A change that breaks one of these is going astray, even when it
+passes the suites.
+
+**Two layers, in this order.**
+- **Correctness:** what changed (each source's own "is different"), what reads it (the source
+  index, §3), the logs and the cursor, and what a session's page shows. It is right with every
+  cache off (`Renderer(caches = false)`, which the oracle runs).
+- **Performance:** the caches. They decide how often something is worked out, never what a page
+  ends up showing.
+
+1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
+   current value, and reports only real changes: it owns its "is different". It knows which of its
+   keys are read and nothing else about a dashboard (the store is told by each dashboard,
+   `StateStore.watch`; a fetch provider learns its keys from the requests it answers). Adding a
+   source touches the source and the index, nothing in the core. The core asks a key for its scope,
+   never its kind.
+2. **The logs are on the source side and blind to screens.** A source key → the number it last
+   changed at, latest wins, no values. **Scope picks the log:** a shared source writes the store's
+   log, one per process; a session's source writes that session's own, which goes with it. **One
+   numbering:** every change takes the next number from one counter, the store's version, whichever
+   log it lands in. Nothing is pruned and nothing has a time limit: a log is bounded by its keys.
+   Per dashboard, a change costs a key filter and the decision cache's upkeep.
+3. **"Shown" is asked when a session reads, for that session.** Keys since its position, from both
+   logs → index → derivations → those on its own screen. Nothing decides visibility at write time.
+   Hidden work is never done; becoming shown sends the subtree whole.
+4. **One path for every source.** A state change, a variable change and a fetch's tick go the same
+   way: key → index → derivations → screen → patch.
+5. **Scope comes from what a derivation reads**, known at build, never from who is watching: one
+   reading only shared sources has one result for every session; one reading a session's source has
+   one result per value of it, shared by sessions on equal values; a plain variable is a lookup.
+6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
+   changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
+   nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or
+   where a source's "is different" is coarser than its value (a fetch's key ticks when a bucket
+   rolls, which reruns its readers whether or not the answer moved).
+7. **The output kind picks the patch.** A signal value → a signal patch; a node's render → a morph;
+   a host's decided keys → host steps against what the session shows; newly shown → whole, signals
+   included. Nothing is patched inside a range the same send sends whole. Morphs never nest: a morph
+   is a node's own html, and structure is never a morph target (§4a).
+8. **Caches are performance only.** `RenderCache`, the decision tables, the signal memo, the fetch
+   caches: keyed by what they read, a memo rather than single-flight unless measured otherwise (ADR
+   0012). A send is consistent because it reads ONE snapshot (the store's version and its answers),
+   not because a memo decided once.
+9. **A session keeps its own sources, its cursor, and what its page shows**: its variables' values
+   (mirrored by the URL's `v.` params) and its own log; `position`, the last number it processed,
+   and `sent`, the last it put on the wire; each host's shown roots in order (`shows`), which host
+   steps are planned against. The byte values it was sent are a cache (8). A page back after its
+   session was dropped resumes from the number it echoes (ADR 0011).
+10. **The first paint is complete** (§0).
+11. **A send is one update.** A pull's patches, read at one snapshot, end with its number, so a page
+    echoing `n` has every send up to `n` whole, and maybe part of a later one. What the logs name
+    after `n` is sent again, so every part of a send must end the same however often it is applied:
+    a signal, a morph, a fill and a leave do; placing a member does not, so after a lost send a host
+    is filled and a card's HTML goes uncompared (ADR 0011).
+
+**Directions not taken**, so that no part of one slips back in:
+
+| direction | why not |
+|---|---|
+| a log of touched places, filtered by watched screens | incomplete for every screen nobody watched, and most of the special cases existed to cover that |
+| a log of computed outputs | tied to one renderer's numbering, and computes what nobody shows |
+| the whole page morphed on every change | hundreds of kB a change; kept for repaints |
+| each session re-rendering on its own | the same work once per session, and every reconnect a full render |
+
+---
+
 ## 1. End to end
 
 ```mermaid
@@ -84,7 +154,7 @@ flowchart TB
     BELL["doorbell · SignallingRef of a ring count<br/>rings when the frame changed a key this dashboard reads, or a swap<br/>discrete coalesces: rings landing while a<br/>session renders collapse into one pull"]
   end
 
-  subgraph CLIENT["PER CLIENT — one SSE stream per browser tab"]
+  subgraph CLIENT["PER SESSION — one browser tab, one SSE stream"]
     direction TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>narrowest that is still correct"]
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
@@ -158,7 +228,7 @@ the candidate LIST does not. See ADR 0023.
 **Nothing is pushed.** A change is logged once, in the store, as a source key; every byte is
 produced by the session that will receive it, from the same `Patches.resume` a reconnect runs. A
 live tick reads the keys after its `position` — one mechanism, not two — which is why there is no
-audience tag on a patch and no per-client filter at the wire edge: a patch exists only because the
+audience tag on a patch and no per-session filter at the wire edge: a patch exists only because the
 session that will send it asked for it, against its own values and its own record of its own DOM.
 **"Shown" is asked when a session reads, for that session**: the source log knows nothing of a
 dashboard or a screen, so nothing decides visibility for sessions at write time, a change on
@@ -175,7 +245,7 @@ because its `holds` is in the old renderer's numbering (`Server.swapAnswer`).
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache and its one ticking fiber, the one `ChartRenderer` |
 | Per slug | dashboard | the step fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer, its source index and the member graph inside it**, the step's `Shared` (held in its fold, reset per renderer) and the renderer's `Decided` (the two newest versions' `Shared`, which every viewer reads), the doorbell, the `RenderCache` |
-| Per connection | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`sent`/`log` — what THIS client's DOM has, the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number `holds` was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
+| Per session | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`sent`/`log` — what THIS client's DOM has, the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number `holds` was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
 
 There is exactly ONE store and ONE upstream subscription for every dashboard — `HaFeed.resource`
 creates the store, `Server.fromFeed` takes `feed.store`. Dashboards are views over one shared state,
@@ -200,7 +270,8 @@ Three rules keep the layers apart, and building on them is how new work stays ch
 - **Nothing after the index walks the tree.** A new static fact (what a node asks, what a slot
   is gated on) belongs in the index, keyed by node id, so a render pays for the nodes it reaches
   and not for the dashboard.
-- **The step and the readers share one versioned cache.** The step folds the frames into a
+- **The step and the readers share one versioned cache**, which is performance only (§0a, 8).
+  The step folds the frames into a
   chain of `Shared`, each the last one's decisions minus what its frame dirtied
   (`Renderer.step`), read off `Decided`'s own table of what each key makes stale (§3); a reader
   takes its version's from `Decided` and fills in what it reaches. With `Renderer(caches =
@@ -217,11 +288,12 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   viewer's pull or document, a press, the debug route. One nobody shows stays dirty and costs
   nothing. A removal (`StateChange.Removed`) is a change like any other, so a decision that read
   the entity goes dirty.
-- **A version decides each thing once**, and the pre-read, the walk, the render key and the
-  paint agree because they ask the same `Shared`. A decision derived twice could come out
-  differently between the pre-read and the walk, which is a fetch the walk needs and was not
-  asked (§6). A new per-update decision joins `Shared`, with its dirty edges; it does not get a
-  record of its own.
+- **A send reads one snapshot**, the store's version and its answers, and the pre-read, the walk,
+  the render key and the paint agree because of that (§0a, 8): read at two versions, a decision
+  could differ between the pre-read and the walk, which is a fetch the walk needs and was not
+  asked (§6). That `Shared` decides each thing once per version is what makes it cheap, and the
+  caches-off oracle, deciding afresh, ends at the same pages. A new per-update decision joins
+  `Shared`, with its dirty edges; it does not get a record of its own.
 - **A decision that reads a fetch is made in rounds** (`Renderer.decide`): a walk that reaches
   one it lacks the answers for notes them, reads it as not shown, and walks again once they are
   answered in one batch. Siblings share a round, so the rounds are the nesting depth of such
@@ -988,9 +1060,9 @@ building one (`RenderBench.memberClauseFlip`), and the plans an id holds are bou
 
 ## 5. What each scope renders
 
-| | Per slug (the step) | Per client (the pull) |
+| | Per slug (the step) | Per session (the pull) |
 |---|---|---|
-| Runs on | one step fiber per slug | that connection's own SSE fiber |
+| Runs on | one step fiber per slug | that session's own SSE fiber |
 | Sees | the frame's changed keys and the source index; the values sessions hold, for the cache only | one session's values and its own screen |
 | Renders | **nothing** | everything: opening paint, live pulls, resume |
 | Writes | the decision cache, and a ring | that session's `holds` (byte-slot values and each host's shown roots) and `position` |
@@ -1407,9 +1479,9 @@ encoded whole as a piece of it, a repaint's folded as the walk writes it (`Sink.
 signals frame's JSON printed from its sorted paths with no `Json` built — served by `SseFrame.frameStreamEncoder` instead of http4s's
 `ServerSentEvent.encoder`. That moves the encode from the socket to where the event is built, which
 makes the process-wide constants (keepalive, recover marker, reload patch) encode once instead of
-once per emission per connection — but it shares nothing on the live path, because `Patches.resume`
+once per emission per session — but it shares nothing on the live path, because `Patches.resume`
 runs per session: what a client is owed depends on its own `holds`, permissions and selections, so a
-value tick still costs one encode per client, exactly as the http4s encoder did — and the frames
+value tick still costs one encode per session, exactly as the http4s encoder did — and the frames
 are byte-identical, so that is duplicated work: measured at 10x in both time and allocation for ten
 clients. It is NOT the `RenderCache` that would fix it, though that is the obvious guess: the cache
 is keyed per node, and the common tick is signals-only and has no node. See "Known open questions".
@@ -1492,7 +1564,7 @@ thing wall time still decides is how long a session lingers.
 ## 6a. The document path — streamed to the client as it is walked
 
 A page open is the other half of the system and it shares nothing with §6. It consults no
-`RenderCache` (by construction — see the open question on issue #130) and it holds no per-client
+`RenderCache` (by construction — see the open question on issue #130) and it holds no per-session
 record to diff against. What it does do is **write the document at the client**: the walk runs on a
 blocking thread whose writes are the response body, so the browser has the `<head>` before the body
 has finished rendering, and no copy of the page exists on this machine.
@@ -1628,7 +1700,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `Traced.own` (the byte-slot values, only for a node with a rendering of its own), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` and `renderNodeById` both go through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
 | the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `textBinding` |
-| SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-connection `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
+| SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
 | the wire bytes | `runtime/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/Patches.scala` · `encode` (merge adjacent, then render) |
 | opening paint | `runtime/Server.scala` · `openingPatches` |
 | sessions + session actions | `runtime/Sessions.scala`; `runtime/Server.scala` · `withSession`, `inSession`, `fromHistory`; `Server.commitVars` (a variable's change, into the session's own log and then a pull) |
@@ -1779,7 +1851,7 @@ Live list — delete an entry when it is answered, and say where the answer land
   quoted at tick level — it is what PR #265 aimed at, attaching the memo to `Addressed`, which is
   per-session, so it shared nothing. If it is ever done it is **not** the `RenderCache`: that is
   keyed per NODE, and the common tick is signals-only and has no node. Frames are also not
-  unconditionally identical (a frame is per-client: different tabs see different cases),
+  unconditionally identical (a frame is per-session: different tabs see different cases),
   so it must be a lookup, never an assumption. Low priority; the other 95% is the target.
 
 - ~~**A signals tick costs MORE than a bytes tick.**~~ *Closed.* The suppressed morph was still

@@ -23,8 +23,8 @@ its URL variables from the page's URL, and Back with no session repaints there i
 Stage 6 built and CI green (`live-sources-fetch`, draft #768): step 8 (a fetch's key is its declaration, a request
 starts its ticks; benches within error, `pagePrepass` +3%) and step 12 (a forgotten session resumes
 from the shared log, a marker per renderer install). Stage 7 (`live-sources-pacing`): step 9 built
-(send pacing, the gap 0 until measured); the sweep, the docs section, Later and this plan's
-deletion follow.
+(send pacing, the gap 0 until measured) and the docs section (architecture §0a); the sweep,
+Later and this plan's deletion follow.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -689,14 +689,6 @@ Follow-ups outside this plan's steps. The last stage files each as an issue when
 
 ## Docs this plan rewrites
 
-Each step changes the docs its code changes; this is where they stray from the principles today.
-
-| Doc | Says today | Against |
-|---|---|---|
-| architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
-| architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
-| terminology | Decisions "ask rather than decide again" | 8 |
-
-The last step adds the principles as a section of `docs/architecture-rendering-pipeline.md`
-beside §0, points ADRs 0011, 0012, 0017, 0031 and 0033 at it, adds the vocabulary to
-`docs/terminology.md`, and deletes this plan.
+None left: the principles are the architecture doc's §0a, ADRs 0011, 0012, 0017, 0031 and 0033
+point at it, and the vocabulary is in `docs/terminology.md`. What remains is the sweep, Later
+filed as issues, and deleting this plan.
