@@ -20,7 +20,8 @@ built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that r
 nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
 -10%, `publish` -49%, resume benches within error), CI green; first on the branch, a forgotten session takes
 its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
-Stage 6 started (`live-sources-fetch`): step 8 designed with the maintainer (2026-12-06), not built.
+Stage 6 under way (`live-sources-fetch`, draft #768): step 8 built (a fetch's key is its declaration, a
+request starts its ticks; benches within error, `pagePrepass` +3%); step 12 awaits its design check.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -41,7 +42,7 @@ State line above says so.
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
 | 5 | 11, slots and scopes in the index | `live-sources-slots` (#767), after a design round with the maintainer | built |
-| 6 | 8, fetch as a source; then 12 | `live-sources-fetch`, after a design round with the maintainer | 8 designed |
+| 6 | 8, fetch as a source; then 12 | `live-sources-fetch`, after a design round with the maintainer | 8 built; 12 at its design check |
 | 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
 - **Built steps are not rewritten.** A new step may redo what an earlier one built. The earlier
