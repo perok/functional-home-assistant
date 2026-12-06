@@ -1,7 +1,8 @@
 package fh.view.runtime
 
-import fh.view.testkit.TestCard
+import fh.view.testkit.{FakePage, TestCard}
 import cats.effect.IO
+import cats.syntax.all.*
 import fh.view.model.{CardDef, Dashboard, LayoutNode}
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
@@ -170,6 +171,34 @@ class VarStartSuite extends CatsEffectSuite {
         )
       }
     }
+  }
+
+  test("a forgotten page keeps where it opened, so its URL stays clean") {
+    // The store moves after the page opened: a session minted now would open
+    // on temperature, and the URL mirror would then name the head the page
+    // shows as a choice.
+    FakePage.runtime
+      .flatMap(loader =>
+        TestServer
+          .fromWorkspace("lamp", entry(byMode), List(lamp("hs")))
+          .flatMap(ts => FakeBrowser.open(ts, loader).map(ts -> _))
+      )
+      .use { (ts, v) =>
+        for {
+          _ <- ts.record(lamp("color_temp"))
+          _ <- v.deliver
+          _ <- FakeBrowser.forgetAll(ts, List(v))
+          _ <- v.connect *> v.deliver
+          state <- ts.sessions.get(v.conn).flatMap(_.traverse(_.state))
+        } yield {
+          assertEquals(
+            state.map(_.initialValues.values.toList),
+            Some(List("colour"))
+          )
+          assertEquals(v.page.query, "")
+        }
+      }
+      .timeout(60.seconds)
   }
 
   test("an open page keeps its head when the light changes mode") {

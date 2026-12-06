@@ -232,7 +232,9 @@ class ResumeSuite extends ServerHarness {
         future <- v.reconnectAt(Long.MaxValue)
       } yield {
         assert(none.contains(BodyRepaint), clue = none)
-        assert(forgotten.contains(BodyRepaint), clue = forgotten)
+        // A forgotten session is no doubt: the shared log still reaches the
+        // echo, so it resumes (ADR 0011).
+        assert(!forgotten.contains(BodyRepaint), clue = forgotten)
         assert(before.contains(BodyRepaint), clue = before)
         assert(future.contains(BodyRepaint), clue = future)
       }

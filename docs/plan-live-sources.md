@@ -20,8 +20,9 @@ built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that r
 nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
 -10%, `publish` -49%, resume benches within error), CI green; first on the branch, a forgotten session takes
 its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
-Stage 6 under way (`live-sources-fetch`, draft #768): step 8 built (a fetch's key is its declaration, a
-request starts its ticks; benches within error, `pagePrepass` +3%); step 12 awaits its design check.
+Stage 6 built (`live-sources-fetch`, draft #768): step 8 (a fetch's key is its declaration, a request
+starts its ticks; benches within error, `pagePrepass` +3%) and step 12 (a forgotten session resumes
+from the shared log, a marker per renderer install).
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -42,7 +43,7 @@ State line above says so.
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
 | 5 | 11, slots and scopes in the index | `live-sources-slots` (#767), after a design round with the maintainer | built |
-| 6 | 8, fetch as a source; then 12 | `live-sources-fetch`, after a design round with the maintainer | 8 built; 12 at its design check |
+| 6 | 8, fetch as a source; then 12 | `live-sources-fetch`, after a design round with the maintainer | built |
 | 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
 - **Built steps are not rewritten.** A new step may redo what an earlier one built. The earlier
@@ -610,18 +611,26 @@ member of a large set reads. Only a source and the index match on a key's kind.
 **Why.** The shared log has no time limit, so a page back after more than two minutes (a phone
 waking) could be sent only what changed. Today it repaints, because its session is gone.
 
-**Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
-it names goes whole and a host is filled the first time it is touched. A number the log cannot
-reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8): a
-page's request is either still followed by the provider or its key was logged after the page's
-number, so a bucket that rolled while the page was away is sent, whichever window a variable picked.
-And the counter started from the clock (10). This step adds:
-- **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
-  session is left that knows what painted the page;
-- **every variable value from the page**, the initial values included; a reconnect carries only
-  the committed values and the URL's query (`_query`) today.
+**Shape.** Decided with the maintainer on 2026-12-06. A session minted for a forgotten `conn`
+resumes from the echoed number with empty `holds`, so what the logs name after it goes whole and a
+host is filled the first time a pull touches it (`planHost` with no list). It repaints when the echo
+is before the serving renderer's marker or past the head; a number from before a restart is before
+every marker. It needs fetches in the log first (8): a page's request is either still followed by
+the provider or its key was logged after the page's number. And the counter started from the clock
+(10). Built:
+- **the marker**: `SourceKey.Dashboard(slug)`, logged by the dashboard's step after each renderer
+  install and kept beside that renderer (`LiveSlug.marked`), so an opening between the swap and the
+  marker repaints. A page load reads the store before the renderer, so a page the old renderer
+  painted never echoes a number after the new one's marker.
+- **every variable value from the page**: the committed values and `_query` as before, and the
+  initial values the URL mirror compares to (`Server.carriedInitials`), each through `adopt`.
+- A variable the session took otherwise than the page's committed signal shows (the URL's after a
+  Back, a refused value's default) is logged in its own log before the resume reads, since no
+  shared key names it.
 
-**Gate.** `OracleSuite` with reconnects after the session is dropped; the bytes against a repaint's.
+**Gate.** `OracleSuite` with reconnects after the session is dropped (its property generates
+`Forget`; two tests pin resume and the repaint under a new renderer); `OpeningSuite`; `VarStartSuite`
+for the initial values. `ResumeSuite`'s forgotten echo resumes now.
 
 **Order:** 1, 2, then 5 and 6 on one branch, then 3, 4, 7, 10, then 11, 8, 12 and 9. 5 and 6 rewrite
 the same suites (the session path, `Patches.written`), so they are rewritten once. 3 comes after 5

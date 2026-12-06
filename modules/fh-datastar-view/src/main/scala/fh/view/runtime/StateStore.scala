@@ -387,9 +387,9 @@ class StateStore private (
       .uncancelable
 
   /** A source outside the store moved `keys`: logged at a number of their own
-    * and stepped like any change, with no entity moved.
+    * and stepped like any change, with no entity moved. Their number.
     */
-  private[runtime] def changed(keys: List[SourceKey]): IO[Unit] =
+  private[runtime] def changed(keys: List[SourceKey]): IO[Long] =
     ref
       .modify { s =>
         val n = s.copy(
@@ -398,7 +398,7 @@ class StateStore private (
         )
         (n, Frame(Nil, n, keys))
       }
-      .flatMap(topic.publish1(_).void)
+      .flatMap(f => topic.publish1(f).as(f.state.version))
       .uncancelable
 
   /** `slug`'s renderer reads `reads` from now on, in place of what it read. A

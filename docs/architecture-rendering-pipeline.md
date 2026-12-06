@@ -369,15 +369,20 @@ GET /sse/dashboard/:slug/patch
     // inherits sessionStorage and would otherwise evict a live viewer
   adopt the session that URL's conn names (epoch++); mint one under the same id
     if it is gone — a reap, a bookmark, a restart: it painted nothing, so it
-    repaints; costs bytes, not correctness. Only such a session adopts the
-    choices the reconnect carries (a variable the URL names from the URL's
-    query, `_query`; the rest committed): a live one's own are all of them
+    resumes from the shared log or repaints (below); costs bytes, not
+    correctness. Only such a session adopts the choices the reconnect carries
+    (a variable the URL names from the URL's query, `_query`; the rest
+    committed) and where the page opened each one a URL mirror compares to
+    (`Server.carriedInitials`): a live one's own are all of them
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the session was painted under the serving renderer and the
                echoed number `e` is in the painting's..`sent`: an ordinary pull
                when `e` is `sent`, else the same pull from `e`, with `holds`
                not trusted (§2, Reconnect). However long no stream was attached, the
-               logs name it all
+               logs name it all. A session that painted nothing resumes too, from
+               `e` and with empty `holds`, when `e` is at or after the serving
+               renderer's marker (`LiveSlug.marked`) and not past the head; it
+               becomes that renderer's painting at `e`
       repaint  if it does not, with its `RepaintReason` (logged at debug)
                                    // claims what it painted, same as the document:
                                    // one morph of the root, the open popup
@@ -633,8 +638,12 @@ source key -> the number it last changed at                  // no content, no
   so a log is bounded by its keys and `since(v)` costs what changed
   the numbers start from the clock, so one from before a restart is older than any
     of this process's
-  it knows no renderer: a session painted under another one repaints by its
-    painter (`Server.swapAnswer`), not the log
+  it knows no renderer, beyond one MARKER per dashboard, `SourceKey.Dashboard(slug)`,
+    which the dashboard's step logs when a renderer is installed (`stepFor`, after the
+    swap, beside the renderer in `LiveSlug.marked`): a page echoing a number before it
+    was painted by another. A live session painted under another one repaints by its
+    painter (`Server.swapAnswer`); a forgotten one by the marker. A page load reads the
+    store before the renderer, so its number never claims a later renderer's marker
 absence means "unchanged since the process started", which the client's page
   already shows
 ```
@@ -646,9 +655,15 @@ Same call as a live pull; only where it reads from, and what it trusts, differs.
 ```
 client sends back its stored signals: headHash, styleHash, send, beside conn
   head moved -> reload
-  no cursor, a session that painted nothing (an unknown conn: a restart, a
-    reap), `holds` painted under another renderer, or an echoed number before the
-    painting or past `sent` -> full repaint (`Opening.of`, one `RepaintReason` each)
+  no cursor, `holds` painted under another renderer, an echoed number before the
+    painting or past `sent`, or a session that painted nothing (an unknown conn: a
+    restart, a reap) whose echo is before the marker or past the head -> full repaint
+    (`Opening.of`, one `RepaintReason` each)
+  a session that painted nothing, echoing a number the marker allows -> the pull
+                        below from the echo, `holds` empty: a card a key reaches is
+                        morphed, a host filled, and a variable the session took
+                        otherwise than the page's committed signal is logged in its
+                        own log first, so its readers go too
   the echo is `sent` -> an ordinary pull: nothing was lost
   the echo is older  -> the keys both logs name after it, as a pull's, with nothing
                         of `holds` trusted for the candidates they reach: signals go as

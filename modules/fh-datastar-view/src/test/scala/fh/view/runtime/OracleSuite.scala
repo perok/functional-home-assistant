@@ -786,6 +786,64 @@ class OracleSuite extends HedgehogSuite {
     )
   }
 
+  /** Whether `v`'s page was painted at or before `n`: a resume keeps the page's
+    * own number, a repaint takes the head's.
+    */
+  private def paintedBy(ts: TestServer, v: FakeBrowser, n: Long): IO[Result] =
+    painter(ts, v).map { p =>
+      Result
+        .assert(p.exists {
+          case Painter.By(_, at) => at <= n
+          case _                 => false
+        })
+        .log(s"painter $p, against $n")
+    }
+
+  test("a page whose session was forgotten resumes from the shared log") {
+    val e = FixtureEntries.sets
+    holds(
+      served(build(e), e, 2)
+        .use { (ts, viewers) =>
+          for {
+            _ <- FakeBrowser.forgetAll(ts, viewers.toList)
+            before <- ts.store.current.map(_.version)
+            _ <- ts.record(HouseFixture.kitchenLight.copy(state = "off"))
+            _ <- ts.record(HouseFixture.livingRoomLight.copy(state = "on"))
+            _ <- viewers.traverse_(v => v.connect *> v.deliver)
+            resumed <- viewers.traverse(paintedBy(ts, _, before))
+            pages <- viewers.traverse(_.check)
+          } yield Result.all((resumed ++ pages).toList)
+        }
+        .timeout(1.minute)
+        .unsafeRunSync()
+    )
+  }
+
+  test("a page whose session was forgotten repaints under a new renderer") {
+    val e = FixtureEntries.sets
+    holds(
+      served(build(e), e, 1)
+        .use { (ts, viewers) =>
+          val v = viewers(0)
+          for {
+            _ <- FakeBrowser.forgetAll(ts, viewers.toList)
+            live <- ts.server.liveSlug(ts.slug)
+            _ <- live.install(
+              Server.RendererState.Ready(Renderer.create(build(e)))
+            )
+            before <- ts.store.current.map(_.version)
+            _ <- v.connect *> v.deliver
+            painted <- paintedBy(ts, v, before)
+            page <- v.check
+          } yield page.and(
+            Result.assert(painted != Result.Success).log("resumed")
+          )
+        }
+        .timeout(1.minute)
+        .unsafeRunSync()
+    )
+  }
+
   test("a member that leaves and comes back between two pulls converges") {
     val kitchen = HouseFixture.kitchenLight
     holds(

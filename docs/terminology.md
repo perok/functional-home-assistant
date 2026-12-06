@@ -452,7 +452,8 @@ or one attribute) where the build knows which field a read takes, the **entity k
 does not, which also means the entity appeared or left; a read of the whole entity hears every
 field, except a CEL over `value` that names only fixed fields (`value.attr.k`), which keys those.
 A fetch's key is the fetch as the dashboard declares it (`SourceKey.Fetch`), logged by its
-provider when an answer may have moved. A key is **open** when it holds a variable reference,
+provider when an answer may have moved. A dashboard's **marker** (`SourceKey.Dashboard`) is logged
+each time its renderer is installed, so a page echoing an older number repaints. A key is **open** when it holds a variable reference,
 resolved at compile to its declaration (dashboard, declaring node, name) with the value left free;
 a reader's values **close** it into what the source is asked (a fetch's `FetchRequest`). A key
 with no reference is closed already. The **source index**

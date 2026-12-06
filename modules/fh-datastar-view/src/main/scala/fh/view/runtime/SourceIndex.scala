@@ -22,6 +22,11 @@ enum SourceKey derives CanEqual:
   case Var(key: VarKey)
   case Fetch(key: fh.view.fetch.FetchKey)
 
+  /** A new renderer for the dashboard `slug`: a page painted before it is
+    * repainted, since nothing in the log says what painted it.
+    */
+  case Dashboard(slug: String)
+
 object SourceKey:
 
   /** The key a read is indexed under: a field where the build knows it, the

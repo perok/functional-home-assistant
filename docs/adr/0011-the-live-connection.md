@@ -82,8 +82,15 @@ The client carries three values, beside the `conn` that names its session:
 | `send` | up to which change is this DOM current? | what changed after it is **sent again**; a number from before the painting, or never sent, **repaints** |
 
 Everything else is the server's: the session knows which renderer painted its `holds`
-and how far it has read the logs (`position`), and a `conn` it does not know (a restart,
-a reap) repaints, since nothing is left to resume against.
+and how far it has read the logs (`position`). A `conn` it does not know (a reap) is
+resumed from the shared log alone: a session minted for it takes the page's values, and
+what the logs name after its echo is sent whole, a host filled the first time a pull
+touches it, since nothing says what the page shows. It repaints when the echo is before the
+serving renderer's **marker**, `SourceKey.Dashboard(slug)`, which the dashboard's step logs
+each time a renderer is installed (nothing else says what painted the page), or past the
+head. A number from before a restart is before every marker of this process. A page load
+reads the store before the renderer, so its number is never after the marker of a renderer
+that did not paint it.
 
 **One numbering orders every change**, and the cursor is a number in it. An HA frame that
 changed anything, a viewer's variable and a repaint each take the next number from one
@@ -252,10 +259,12 @@ One wall clock decides what a returning client is answered with.
 | Away for | What is still true | The answer it gets |
 |---|---|---|
 | **< `LingerWindow` (2 min)** | its session survives (`holds`, `sent`, `position`, its own log) | targeted resume — what both logs name after its position, or after its echo when a send was lost |
-| **beyond that** | session reaped; a fresh one is minted with empty `holds`, painted by nothing | body repaint |
+| **beyond that, same renderer** | session reaped; a fresh one is minted with empty `holds`, taking the page's committed and initial values and its URL | resume from the shared log: what it names after the echo, whole; a variable the session took otherwise than the page shows is logged in its own log first |
+| **past an edit or a restart** | the echo is before the marker | body repaint |
 
-Both are correct; the second is merely expensive. A session is what a resume is computed
-from, so a reaped one repaints whatever else is connected.
+All are correct; each is more expensive than the one before. A reaped session's resume
+compares nothing, so it sends a card whole where a live one would compare, and each host
+once.
 
 **Why 2 minutes and not 10.** A lingering session costs its `holds` and keeps its values in
 every decision cache kept per values (`Sessions.watching`), per absent viewer per slug; it
@@ -619,8 +628,8 @@ is why they are hardening rather than gates:
 2. **A parent and a child changing at different versions resume in the right order.**
    The silent failure is a stale container reverting a fresh child; only ordering
    prevents it. Unit-covered by the resume suites.
-3. **A reconnect the server cannot resume repaints** — a forgotten session, or a number it
-   never sent. Unit-covered via `Opening.of`; what a browser adds is that the repaint restores a correct
+3. **A reconnect the server cannot resume repaints** — a number before the marker, or one
+   it never sent; a forgotten session resumes (`OracleSuite`). Unit-covered via `Opening.of`; what a browser adds is that the repaint restores a correct
    DOM from an arbitrarily stale one.
 
 ## Deferred
@@ -671,9 +680,9 @@ chose, which closes the race between a tab click and a patch already in flight.
 - **A server-side mirror of each client's DOM that must survive.** A session does keep a
   record of what its client holds, and a resume is computed from it and the echoed send.
   What stays rejected is a record the design could not lose: one that would have to be
-  durable, reconciled, and correct across a server restart. Losing a session costs one
-  repaint, which is always correct, so the record is in memory, dies with the linger, and
-  costs nothing to be wrong about beyond bytes.
+  durable, reconciled, and correct across a server restart. Losing a session costs a
+  resume that compares nothing, or across a restart or an edit a repaint, so the record is
+  in memory, dies with the linger, and costs nothing to be wrong about beyond bytes.
 - ~~**Persisting the session id across the reconnect.**~~ **Adopted**, once there was
   something worth carrying. The original rejection was about a per-session *cache* whose
   grace window/reaper/cap were most of the work — and it was written when a `Session`
@@ -720,11 +729,11 @@ chose, which closes the race between a tab click and a patch already in flight.
   `retry` mode's post-body semantics, `ifmissing`, `datastar-fetch` detail types,
   patching elements inside `<head>` by id) are pinned to **v1.0.4** and were read off
   the bundle rather than the docs. Re-verify on upgrade.
-- A resume is bounded by its session: a reaped one repaints. The source log reaches every
-  position this process handed out.
+- The source log reaches every position this process handed out, so a reaped session
+  resumes too; an edit or a restart repaints.
 - The server holds per-client state — `holds`, `position`, `sent`, its own log, the
   viewer's values — for as long as a session lives, which is its stream plus a linger.
-  Losing it costs a repaint, never correctness (see the rejection above), and none of it
+  Losing it costs bytes, never correctness (see the rejection above), and none of it
   survives a restart.
 - Scaling viewers costs one pull each per frame; the renders behind those pulls are
   shared through the per-slug render cache, so N viewers of one dashboard still cost one
