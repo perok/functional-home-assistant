@@ -20,6 +20,7 @@ built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that r
 nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
 -10%, `publish` -49%, resume benches within error), CI green; first on the branch, a forgotten session takes
 its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
+Stage 6 started (`live-sources-fetch`): step 8 designed with the maintainer (2026-12-06), not built.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -40,7 +41,7 @@ State line above says so.
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
 | 5 | 11, slots and scopes in the index | `live-sources-slots` (#767), after a design round with the maintainer | built |
-| 6 | 8, fetch as a source; then 12 | after a design round with the maintainer | — |
+| 6 | 8, fetch as a source; then 12 | `live-sources-fetch`, after a design round with the maintainer | 8 designed |
 | 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
 - **Built steps are not rewritten.** A new step may redo what an earlier one built. The earlier
@@ -110,8 +111,9 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
   ends up showing.
 
 1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
-   current value, and reports only real changes: it owns its "is different". It is told which of
-   its keys each dashboard reads, and nothing else about a dashboard. Adding a source touches the
+   current value, and reports only real changes: it owns its "is different". It knows which of its
+   keys are read and nothing else about a dashboard: the store is told by each dashboard (`watch`),
+   a fetch provider learns them from the requests it answers (step 8). Adding a source touches the
    source and the index, nothing in the core. The core asks for a key's scope, never
    its kind: a node variable is one session's today, and a global one would be a shared source.
 2. **The logs are on the source side and blind to screens.** A source key → the number it last
@@ -135,8 +137,9 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
 6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
    changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
    nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or
-   where a source's "is different" is coarser than its value (a fetch's bucket rolling, logged
-   without fetching, step 8).
+   where a source's "is different" is coarser than its value (a fetch's key, logged without
+   fetching when a bucket asked under it rolls, which reruns the readers of its other windows too,
+   step 8).
 7. **The output kind picks the patch.** A signal value → a signal patch; a node's render → a
    morph; a host's decided keys → host steps against what the session shows; newly shown → whole,
    signals included. Nothing is patched inside a range another patch of the same send sends whole
@@ -218,8 +221,7 @@ two, never logged: logged steps would all have to be kept, in order, and replaye
 | node variable | the variable (`VarKey`) | the session's | a write that changes the value | the session's own (step 10) |
 | global variable (not planned) | the variable | shared | the same | shared |
 | dashboard edit | the dashboard | shared | a new renderer | shared, as a repaint marker (step 12); until then the session knows what painted its page |
-| fetch answer, reading only shared sources | the fetch as the build graph knows it: one key however many cards or sessions read it | shared | its window's bucket rolling, logged without fetching (step 8); a provider watching its data is later | shared (step 8) |
-| fetch answer, a variable picks the window | the same fetch, one per session | the session's | the same | the session's own (not supported now; step 8's setup must allow it) |
+| fetch answer | the fetch as the dashboard declares it, resolved at compile: a variable it reads stays open, named by its declaration; one key however many cards, sessions or dashboards read it | shared, also when a variable picks the window (the variable is the slot's read) | a bucket of a window asked under it rolling, logged without fetching (step 8); a provider watching its data is later | shared (step 8) |
 | clock, calendar, … (later) | e.g. the minute | shared | a tick | shared |
 
 All are numbered by the one counter, and reach the same index and the same patching.
@@ -228,6 +230,10 @@ All are numbered by the one counter, and reach the same index and the same patch
 
 - **source**, as the value model already uses it (`Value.Entity`, `Var`, `Fetch`), now also the
   runtime thing that changes and is logged. **Source key**, **source log**.
+- **open** and **closed** source keys: a key holding a variable reference, resolved at compile to
+  its declaration with the value left free, is open; a reader's values close it into what the
+  source is asked (a fetch's `FetchRequest`). A key with no reference (an entity's) is closed
+  already. Generic over sources: a later source with parameters follows it.
 - **derivation**: anything computed from sources: a slot's value, a decision, a render, a
   host's keys. Not "cell" (ADR 0008: a card's root element) and not "input" (a node's CEL
   inputs).
@@ -259,8 +265,9 @@ All are numbered by the one counter, and reach the same index and the same patch
   so does a pick's case flipped away and back (A → B → A), which a host held and decided both
   plans as nothing (agreed 2026-12-02: `LiveStreamSuite`'s superseded flip sends nothing).
 - A transform mapping two inputs to one output may resend its signal.
-- A chart on an open page moves when its bucket rolls, with no HA change, and a bucket that rolled
-  over unchanged data re-renders it and may resend a signal reading it (step 8).
+- A chart on an open page moves when its bucket rolls, with no HA change, and a tick that moved
+  nothing for it (a bucket that rolled over unchanged data, or another window's of the same fetch)
+  re-renders it and may resend a signal reading it (step 8).
 
 **Rewritten or deleted**, since they assert mechanism:
 - `FragmentLogSuite`, `SharedPassSuite`, the `Server.Recorded` assertions (#759), `Coverage` and
@@ -442,38 +449,48 @@ came out the same. The caches-off run uses
 wakes no node (architecture §8). It is the first source besides HA's and the variables, and the
 proof of principle 1.
 
-**Shape.** To design in a round of its own first. Decided by the maintainer (2026-12-05):
+**Shape.** Decided with the maintainer (2026-12-05 and 2026-12-06):
 - **A moved answer goes through the log** like any change, never by a wake of its own (ADR 0031
   rejects its earlier predicate shape).
-- **The key is the fetch as the build graph knows it**: each distinct fetch is one key, however
-  many cards or sessions read it, so it takes one place in the log. Its scope is what it reads
-  (principle 5): a fetch reading only shared sources is shared, in the shared log; one reading a
-  variable is one per session, in the session's own log. The second is not supported now (see
-  Later), but the key and the `watch` call must allow it. The answer cache stays keyed by the resolved
-  request, so equal requests still share one answer.
-- **Every source is told which of its keys each dashboard reads**, the way the store is today:
-  `watch(slug, keys)` when a renderer starts, `unwatch(slug)` when the dashboard goes, both in
-  `Server.stepFor`. The store's `watch`/`unwatch` become that one generic call, and the index
-  hands each source the keys that are its own (it already derives the store's, `SourceIndex.watched`).
-  A source keeps what it was told last, so it has the old and the new list for smarter clearing.
-- **Providers are global**: each is one cats-effect `Resource` for the whole server, owning its
-  answer cache (shared by every dashboard) and its fibers, all cancelled at shutdown. Today
-  `History.create` is a plain `IO`. The fetch side is history-shaped (`FetchTemplate` is an entity
-  and a window, `FetchRequest` a closed sum, ADR 0031), so the fetch keys go to `FetchResolver`,
-  which hands each provider its own by the arm that answers it. A new provider adds an arm, as
-  today, and nothing in the core.
-- **The ticks are the history provider's own**: a tick logs a fetch's key when its window's bucket
-  rolls, without fetching. For now `watch` cancels that dashboard's ticks and starts one per fetch
-  key in the new list, each a fiber sleeping to its next boundary (a timer, not a thread); a read
-  never starts one. When exactly
-  one fires is the provider's detail: it only bounds how stale a chart gets. A session renders the
-  chart only if it shows it, and one whose bucket did not move hits the caches.
+- **The key is the fetch as the dashboard declares it** (`SourceKey.Fetch`), worked out at compile.
+  A variable reference in it is resolved by the scoping rules (ADR 0033) to its declaration: the
+  dashboard, the declaring node and the name. The value stays free, so the key is open; a reader's
+  values close it into the request it asks (`FetchRequest`). Equal declarations are one key however
+  many cards, sessions or dashboards read them, and a fetch reading no variable is the same key in
+  every dashboard. The answer cache stays keyed by the request, so equal requests share one answer.
+- **The key is shared, in the shared log**, also when a variable picks the window: the variable is
+  the slot's own read (its `Var` key, in the session's log), not the key's. A tick for one window
+  reruns the readers of the key's other windows too; their answer has not moved, so they send nothing.
+- **A request starts the ticks.** `FetchResolver`'s history arm hands the provider the key with each
+  request. The provider ticks a key when the bucket of any window asked under it rolls: it logs the
+  key without fetching, every key due at that instant in one `StateStore.changed(keys)` (the next
+  number, a frame like any other). A tick forgets the key's requests; the readers it dirtied ask
+  again, so a window still read keeps ticking and one nobody asks for stops. A dashboard edit, a
+  variable switch and a closed dashboard need no telling: a window nobody reads any more ticks at
+  most once more. Before any request there is nothing to tick.
+- **The provider is told nothing about dashboards.** The store keeps its `watch`; one watch for
+  every source is Later.
+- **Providers are global**: one cats-effect `Resource` each for the whole server
+  (`Server.historyFetches` already lifts `History` to one), owning its answer cache, shared by every
+  dashboard, and one ticking fiber, cancelled at shutdown. A new provider adds an arm to
+  `FetchResolver`, as today, and nothing in the core.
+- When exactly a tick fires is the provider's detail: it only bounds how stale a chart gets. A
+  session renders the chart only if it shows it, and one whose bucket did not move hits the caches.
+- **It redoes two parts of 11:** a slot reading a fetch is reached by the fetch's key, no longer by
+  every key of its card (`SlotReads`' unkeyed slots go); and the decision cache's stale table takes
+  the fetch keys a decision reads, so a decision over a fetch is no longer carried as made
+  (architecture §8's first question goes).
+- `docs/terminology.md` gets the open and closed source key, and a fetch's key as one.
 - The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
 - Not built now: a provider watching its own data (a push arriving). It would log the same key.
 
 **Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again outside a tick: until a fetch
 answer is a source, step 7 lets its cached answer repeat, because a signal reading a fetch is sent
 whenever its node is. A chart shown on an open page moves when its bucket rolls, with no HA change.
+On a fake clock: a chart whose window a variable picks ticks at its viewer's window; a switch ticks
+the new window at once and the old one stops after one more tick; a key nobody asks for stops
+ticking. A decision over a fetch is decided afresh after its key's tick. `FetchBench` and the
+`RenderBench` set within error.
 
 ### 9. Send pacing
 
@@ -594,9 +611,9 @@ waking) could be sent only what changed. Today it repaints, because its session 
 **Shape.** A new session reads the shared log from the echoed number with `shows` unknown, so what
 it names goes whole and a host is filled the first time it is touched. A number the log cannot
 reach, or one before the dashboard's marker, repaints. It needs fetches in the log first (8): a
-bucket that rolled while the page was away is a tick after its number, so the chart is sent. A
-chart whose window a variable picks has no tick until per-session fetch keys are supported, so it
-stays as old as the page. And the counter started from the clock (10). This step adds:
+page's request is either still followed by the provider or its key was logged after the page's
+number, so a bucket that rolled while the page was away is sent, whichever window a variable picked.
+And the counter started from the clock (10). This step adds:
 - **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
   session is left that knows what painted the page;
 - **every variable value from the page**, the initial values included; a reconnect carries only
@@ -614,16 +631,10 @@ a fetch does not add a tenth list. 1, 2 and 9 touch no suite another step rewrit
 
 Follow-ups outside this plan's steps. The last stage files each as an issue when it deletes the plan.
 
-- **A fetch reading a variable, per session.** Its key is one per session, in the session's own log
-  (principle 5), which step 10 built (`SessionState.log`); step 8 builds only shared fetch keys, in
-  the shared log. What is left is its tick: the provider told per session as it is per dashboard,
-  following the window the variable picks and writing the session's own log. Until then such a
-  chart gets no tick, and step 12 resumes it as old as the page.
 - **Scope per derivation.** Scope should be the one way a result is known to be per viewer.
   `PickGraph` still works it out per kind of decision, from variable names (picks over state, per
   viewer and over a variable; `set`/`setAt`, `holds`/`holdsAt`). Rebuilt on resolved keys, each
-  decision would take its scope from its keys, as step 11's sources name theirs. Goes with a fetch
-  reading a variable, above.
+  decision would take its scope from its keys, as step 11's sources name theirs.
 - **A card sent whole carries its own values.** A placed member is sent in the patch form, with no
   signal values in it, and leans on the batch's signal frame for them (`Patches.signalFrame`'s
   every-signal rule for a placed node); a fill sends its seeds there too. The maintainer expects a
@@ -639,11 +650,20 @@ Follow-ups outside this plan's steps. The last stage files each as an issue when
   reads would then make one result stale, not one per candidate, as step 11's every-member entry
   does for cards. #708 measured sharing the compile as no gain (`docs/experiments.md`); the
   maintainer wants that revisited against a large set (2026-12-05).
-- **Smarter clearing when a dashboard changes.** A provider's `watch` restarts all of that
-  dashboard's ticks. It could keep those for unchanged fetches, compare answers before logging, and
-  drop what only the old dashboard asked for: a drawn chart stays in `FetchResolver`'s cache until
-  the same request and style comes at a newer version, so an edit that changes a chart's size
-  leaves the old drawing until a restart.
+- **One watch for every source.** Only the store is told, by each dashboard, which of its keys it
+  reads (`StateStore.watch`); a fetch provider learns its keys from the requests it answers (step
+  8). A source that must stop without time passing, such as a provider waiting on pushes, needs
+  telling: the core would keep what each dashboard reads and give every source what was added,
+  what was removed and the whole set, delivered in order (one `AtomicCell`), and the store's own
+  list per dashboard would go.
+- **A cap per fetch key.** A variable that may hold any string gives one key any number of requests.
+  The history cache drops a series once its bucket ends, so what is unbounded is the distinct
+  values asked within one bucket; a cap per key bounds the requests its ticks follow and the
+  answers cached.
+- **Smarter ticks and clearing.** A tick logs without fetching, so a bucket that rolled over
+  unchanged data reruns its readers; it could fetch and compare first. And a drawn chart stays in
+  `FetchResolver`'s cache until the same request and style comes at a newer version, so an edit
+  that changes a chart's size leaves the old drawing until a restart.
 
 ## Docs this plan rewrites
 
@@ -653,7 +673,7 @@ Each step changes the docs its code changes; this is where they stray from the p
 |---|---|---|
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
 | architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
-| architecture §6, §8; ADR 0031, ADR 0034 | a moved fetch answer wakes nothing; the direction (one key per fetch, a tick when its bucket rolls, through the log) is decided and unbuilt (8) | 1, 4 |
+| architecture §6, §8; ADR 0031, ADR 0034 | a moved fetch answer wakes nothing; the direction (one shared key per fetch declaration, resolved at compile; a request starts its ticks; a tick when a bucket asked under it rolls, through the log) is decided and unbuilt (8) | 1, 4 |
 | ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
 | terminology | Decisions "ask rather than decide again" | 8 |
 
