@@ -684,8 +684,6 @@ Each step changes the docs its code changes; this is where they stray from the p
 |---|---|---|
 | architecture §1a | "one versioned cache", "a version decides each thing once" so the pre-read and walk agree | 8 |
 | architecture scopes table, §5; ADR 0012 | "per connection", "per client" for the session | vocabulary |
-| architecture §6, §8; ADR 0031, ADR 0034 | a moved fetch answer wakes nothing; the direction (one shared key per fetch declaration, resolved at compile; a request starts its ticks; a tick when a bucket asked under it rolls, through the log) is decided and unbuilt (8) | 1, 4 |
-| ADR 0017 | a node whose HTML reads a variable or a fetch is compared on every wake, since only entity keys are matched to HTML (11 for a variable, 8 for a fetch) | 6 |
 | terminology | Decisions "ask rather than decide again" | 8 |
 
 The last step adds the principles as a section of `docs/architecture-rendering-pipeline.md`
