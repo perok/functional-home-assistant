@@ -22,7 +22,9 @@ nodes slot reads what its guard reads, the decision cache keeps its own stale ta
 its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
 Stage 6 built and CI green (`live-sources-fetch`, draft #768): step 8 (a fetch's key is its declaration, a request
 starts its ticks; benches within error, `pagePrepass` +3%) and step 12 (a forgotten session resumes
-from the shared log, a marker per renderer install).
+from the shared log, a marker per renderer install). Stage 7 (`live-sources-pacing`): step 9 built
+(send pacing, the gap 0 until measured); the sweep, the docs section, Later and this plan's
+deletion follow.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -497,9 +499,13 @@ ticking. A decision over a fetch is decided afresh after its key's tick. `FetchB
 
 ### 9. Send pacing
 
-A minimum gap per session after each pull (`pull *> outlet.drained *> IO.sleep(gap)`) folds
-whatever lands in it into the next pull. A variable change is not paced, and takes whatever was
-waiting with it. Configurable per session later; where the value comes from is to decide.
+*Built as below.*
+
+Decided with the maintainer on 2026-12-06. A minimum gap per session after each doorbell pull that
+sent something (`Server.paced`: pull, then `outlet.drained`, then `IO.sleep(gap)` only when the
+pull sent frames) folds whatever lands in it into the next pull. A variable change is not paced,
+and takes whatever was waiting with it. The gap is an in-code parameter, `SessionWindows.gap`,
+0 (off) until a value is chosen from measurement; a per-session value from the page is Later.
 
 ### 10. One numbering, and the cursor is a number in it (redoes 1 and 6)
 
@@ -675,6 +681,11 @@ Follow-ups outside this plan's steps. The last stage files each as an issue when
   unchanged data reruns its readers; it could fetch and compare first. And a drawn chart stays in
   `FetchResolver`'s cache until the same request and style comes at a newer version, so an edit
   that changes a chart's size leaves the old drawing until a restart.
+
+- **A send gap per session, and its default.** Step 9's gap is one in-code value, 0. A page could
+  ask for its own (a kiosk tablet's bookmarked URL slower than a phone's), clamped to a server
+  floor so a page can only slow itself; the default wants a measurement of how many pulls a busy
+  house's frames fold at a few gaps, on the Pi.
 
 ## Docs this plan rewrites
 

@@ -582,8 +582,6 @@ class Server(
           case _            => (Some(down), Some(healthPatch(h)))
         }
       }
-      // `drained` keeps the coalescing: versions landing while a slow client
-      // reads collapse into one pull.
       live = Stream
         .emits(liveOpt.toList)
         .flatMap { l =>
@@ -600,8 +598,10 @@ class Server(
           ) ++
             outlet.frames
               .concurrently(
-                l.doorbell.discrete.changes
-                  .evalMap(_ => pull(l, session) *> outlet.drained)
+                Server.paced(l.doorbell.discrete.changes, windows.gap)(
+                  pull(l, session),
+                  outlet.drained
+                )
               )
               .merge(haDown)
               .merge(keepAliveComments)
@@ -712,7 +712,8 @@ class Server(
     * position, which then moves to the snapshot it read: that snapshot's log is
     * complete up to its own version.
     *
-    * Answers the frames it queued, which only a hand-pulled test reads.
+    * Answers the frames it queued: [[Server.paced]] waits after a pull that
+    * sent something.
     */
   private[runtime] def pull(
       live: Server.LiveSlug,
@@ -2951,16 +2952,42 @@ object Server {
     */
   val LingerWindow: FiniteDuration = 2.minutes
 
+  /** The least time between a pull that sent something and the session's next
+    * doorbell pull ([[paced]]). Off until a value is chosen from measurement.
+    */
+  val SendGap: FiniteDuration = Duration.Zero
+
   /** A parameter so a suite can watch a reap without waiting out the real
     * windows.
     */
   final case class SessionWindows(
       adoption: FiniteDuration,
-      linger: FiniteDuration
+      linger: FiniteDuration,
+      gap: FiniteDuration
   )
   object SessionWindows {
-    val default: SessionWindows = SessionWindows(AdoptionWindow, LingerWindow)
+    val default: SessionWindows =
+      SessionWindows(AdoptionWindow, LingerWindow, SendGap)
   }
+
+  /** A session's doorbell pulls: one per ring, waiting for the client to take
+    * what the last one sent (`drained`), then `gap` after one that sent
+    * something, so whatever rings in between folds into the next pull. A
+    * variable change runs outside it, unpaced, and takes what waits with it.
+    */
+  private[runtime] def paced(
+      rings: Stream[IO, ?],
+      gap: FiniteDuration
+  )(pull: IO[List[SseFrame]], drained: IO[Unit]): Stream[IO, Nothing] =
+    rings
+      .evalMap(_ =>
+        pull.flatMap(sent =>
+          drained *> IO.whenA(sent.nonEmpty && gap > Duration.Zero)(
+            IO.sleep(gap)
+          )
+        )
+      )
+      .drain
 
   private[runtime] val keepAliveComment: SseFrame =
     SseFrame.comment("keepalive")

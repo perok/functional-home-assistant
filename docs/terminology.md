@@ -515,7 +515,8 @@ with nothing the session holds trusted for it (ADR 0011).
 **Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame
 changed a key the dashboard reads or a renderer swapped. Every connected session wakes on a ring
 and pulls for itself, so a frame the dashboard reads none of wakes nobody. Coalescing is free —
-two rings before anyone wakes are one wake.
+two rings before anyone wakes are one wake. A session's **send gap** widens that: after a pull
+that sent something, it waits the gap before pulling on the next ring.
 
 **Pull** — a session computing its own updates: the keys both source logs name after its position,
 through the source index, to what is on its own screen. A live tick, a variable's change and a

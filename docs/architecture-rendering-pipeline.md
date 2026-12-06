@@ -397,8 +397,10 @@ GET /sse/dashboard/:slug/patch
       log is complete up to it, and a repaint painted all of it. A repaint TAKES
       that number, or a lost one would look applied in a quiet house
   then stream: the outlet (pulls, writes, reloads — one step at a time, in
-    step order; a pull waits for the outlet to drain, so versions landing while
-    a slow client reads coalesce) ▸ merged with haDown and the keepalive comment
+    step order; a pull waits for the outlet to drain, and then the send gap if
+    it sent something (Server.paced), so versions landing while a slow client
+    reads, or within the gap, coalesce; a variable change is not paced)
+    ▸ merged with haDown and the keepalive comment
     // PULLS have no window to nest around: the doorbell hands a new watcher
     // its current value, so it pulls once at once, and the pull reads the
     // store, so a frame logged before this stream existed is in it.
@@ -1066,6 +1068,9 @@ skipped ones: the pull reads the keys after its `position` rather than the ring 
 no candidate is dropped, and it renders them from the current snapshot, so no intermediate
 value exists to be served by mistake. A slow client gets one frame with the newest value, not a
 backlog — and that falls out of the two rules above rather than being a rule of its own.
+The send gap (`SessionWindows.gap`, 0 until a value is measured) widens the same fold on
+purpose: after a pull that sent something the session waits the gap before its next doorbell
+pull. A variable change runs outside that loop, unpaced, and takes what was waiting with it.
 
 "Rendered now" goes through the slug's `RenderCache` (`Patches.cached`), which is what keeps N
 sessions woken by one ring of the doorbell from rendering the same node N times. It changes no
