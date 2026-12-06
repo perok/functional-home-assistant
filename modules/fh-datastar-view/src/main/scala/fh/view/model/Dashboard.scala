@@ -2,7 +2,7 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.fetch.FetchRequest
+import fh.view.fetch.{FetchKey, FetchRequest}
 import fh.view.history.Window
 import fh.view.runtime.{Cel, Evaluator, Templates}
 import io.circe.{Decoder, DecodingFailure, HCursor}
@@ -460,7 +460,7 @@ case class FetchTemplate(entity: String, window: Choice[Window])
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] =
     window.decide(answer).map(FetchRequest.History(entity, _))
 
-  def key: String =
+  lazy val key: String =
     s"${FetchTemplate.Provider}($entity,${window.key(_.key)})"
 
 object FetchTemplate:
@@ -511,10 +511,10 @@ case class SlotAsk(fetch: FetchTemplate, stage: Step.FetchStage)
     derives CanEqual:
 
   /** `answer` is what its window's `by` reads now; none where the choice
-    * decides no case, which asks nothing.
+    * decides no case, which asks nothing. `key` is the declaration's.
     */
-  def resolve(answer: ValueExpr => Any): Option[SlotRead] =
-    fetch.resolve(answer).map(SlotRead(_, stage))
+  def resolve(answer: ValueExpr => Any, key: FetchKey): Option[SlotRead] =
+    fetch.resolve(answer).map(SlotRead(_, stage, key))
 
   /** A window written down: what a decision reads, the same for every viewer,
     * where `validate` refuses a chosen one.
@@ -549,9 +549,19 @@ object Fetching:
     /** By content, so two slots gated alike share one decision. */
     lazy val key: String = s"${entity.getOrElse("")}|${valueWhile.valueKey}"
 
-/** Fetch and stage: two sizes of one chart share a fetch, not bytes. */
-case class SlotRead(fetch: FetchRequest, stage: Step.FetchStage)
-    derives CanEqual
+/** Fetch and stage: two sizes of one chart share a fetch, not bytes. `key` is
+  * the declaration it was closed from, which its provider ticks (ADR 0031).
+  */
+case class SlotRead(
+    fetch: FetchRequest,
+    stage: Step.FetchStage,
+    key: FetchKey
+) derives CanEqual
+
+object SlotRead:
+  /** A window written down: its request is its key. */
+  def apply(fetch: FetchRequest, stage: Step.FetchStage): SlotRead =
+    SlotRead(fetch, stage, FetchKey.Closed(fetch))
 
 /** When a slot is read, and whether that is a reason to re-render:
   *
@@ -1226,7 +1236,11 @@ case class Dashboard(
       start: Dashboard.Declared = Map.empty
   ): List[SlotRead] =
     scopedSlots(n, start).flatMap { case (s, scope) =>
-      s.fetches.flatMap(_.resolve(FetchTemplate.atDeclared(scope)))
+      s.fetches.flatMap(a =>
+        a.fetch
+          .resolve(FetchTemplate.atDeclared(scope))
+          .map(SlotRead(_, a.stage))
+      )
     }.distinct
 
   /** Every chosen window's `by`, each compiled once ([[Ready.Compile]]). A

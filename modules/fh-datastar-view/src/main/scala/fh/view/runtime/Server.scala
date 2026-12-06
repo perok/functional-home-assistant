@@ -2268,8 +2268,8 @@ object Server {
       minifier: Minifier,
       historyClock: IO[java.time.Instant]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, chart, loggerFactory, historyClock).flatMap(
-      fetches =>
+    historyFetches(feed.api, feed.store, chart, loggerFactory, historyClock)
+      .flatMap(fetches =>
         withSite(
           actions(feed.api),
           feed.store,
@@ -2287,10 +2287,11 @@ object Server {
           fetches = Some(fetches),
           minifier = minifier
         )
-    )
+      )
 
   private def historyFetches(
       api: HomeAssistantApi[IO],
+      store: StateStore,
       charts: Resource[IO, IO[ChartRenderer]],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
@@ -2309,6 +2310,9 @@ object Server {
           now = clock
         )
         .toResource
+      _ <- history
+        .ticks(keys => store.changed(keys.map(SourceKey.Fetch(_))))
+        .background
       resolver <- FetchResolver
         .create(
           history,

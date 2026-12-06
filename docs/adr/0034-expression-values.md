@@ -124,11 +124,10 @@ its fetches: one it lacks the answers for reads as not shown, and the walk runs 
 has answered them (`Renderer.decide`), so a hidden branch's fetch is never asked, and a decision
 inside another costs a round. A decision may read a viewer's variable (ADR 0033), and is then made
 per viewer's values; a call's is made for the press, so a call refuses one. Every decision
-refuses a fetch whose window a variable chooses, since it asks its fetches every version. As in a slot, a moved answer wakes nothing: the decision is made again when its
-entities change, or an entity its fetch names with `updateOnEntityChange()` (a value's
-`dependsOn`, an edge like an entity read). Without it, a decision over a fetch alone is carried as
-made; an author who wants the history to count opts in, since it costs a re-decision on every
-change of that entity.
+refuses a fetch whose window a variable chooses, since it asks its fetches every version. As in a slot, a moved answer is its fetch's key (ADR 0031): the decision is made again when the
+key ticks, when its entities change, or when an entity its fetch names with
+`updateOnEntityChange()` changes (a value's `dependsOn`, an edge like an entity read), for an
+author who wants every change of that entity to count before the bucket rolls.
 
 Resuming a blocked walk (Haxl-style continuations) was weighed against walking again: it walks
 once, but needs a second description of what is shown, the chain of decisions the build would

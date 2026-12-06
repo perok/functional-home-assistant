@@ -304,6 +304,9 @@ Each is a *variable*:
   shows its colour, or its brightness, greyed, if it has none.
   `.defaultingTo("7d")` picks where a chooser starts.
 
+  A chart on an open page moves on by itself: over an hour, every minute; over a
+  week of hourly averages, every hour.
+
   On its own, `c.history.chart(s)` draws the last 24 hours. `.over(…)` picks
   another window, from the providers (`import "@fh-dashboard/providers.pkl" as
   p`), or handed them with no import: `.over((p) -> p.history.raw(1.h))`.

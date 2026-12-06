@@ -71,9 +71,8 @@ Each form is load-bearing:
   **the slots decide what a change sends**: a key only signal slots read sends those signals, and the
   node's HTML is neither worked out nor compared; a key a byte slot reads makes it a morph (the
   source index holds each slot with what it moves, `Out.Html` or `Out.Signal`). No record of what
-  the page holds is needed for that, so it is as true after a lost send (ADR 0011). A slot reading a
-  fetch is the exception until a fetch has keys of its own: every key that reaches its card reaches
-  it.
+  the page holds is needed for that, so it is as true after a lost send (ADR 0011). A fetch a slot
+  reads is a key like any other (ADR 0031).
   That silence *is* the feature, and it is why the tests here assert
   what is **not** on the wire — a broken implementation still updates the card, because the morph it
   was meant to replace is still being sent.
@@ -443,9 +442,9 @@ is the only window in which any of this is observable.
 shown list, and no signal values. A pull sends a candidate node's signal, as
 computed now and with no comparison against what the client has, when a key the pull got names
 one of that signal's own reads (a field key: that field's or the whole entity's; an entity key:
-any field). Each signal's reads are fixed in the node's plan. Two are sent without a key naming
-them: every signal of a member placed in this pull (its patch-form bytes carry no seed), and one
-whose slot reads a fetch, which moves without a key. So a repeat is rare and cheaper to send than the per-session map and the per-signal compare
+any field; a fetch's key: every signal reading the fetch). Each signal's reads are fixed in the
+node's plan. One kind is sent without a key naming it: every signal of a member placed in this
+pull (its patch-form bytes carry no seed). So a repeat is rare and cheaper to send than the per-session map and the per-signal compare
 that would stop it; a signal reading its entity whole, or a transform mapping two inputs to one
 output, may resend its value.
 

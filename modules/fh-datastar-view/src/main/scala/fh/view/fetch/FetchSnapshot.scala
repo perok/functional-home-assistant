@@ -3,7 +3,7 @@ package fh.view.fetch
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{NodeId, SlotRead}
+import fh.view.model.{NodeId, SlotRead, Step}
 
 /** Every fetch a render reads, answered — a second snapshot beside the
   * `Map[String, EntityState]` one, resolved BEFORE the walk because a render is
@@ -18,29 +18,38 @@ import fh.view.model.{NodeId, SlotRead}
   * which is shared across sessions.
   */
 final class FetchSnapshot private (
-    private val answers: Map[SlotRead, Staged],
+    // By request and stage: a read's key names who asked, not the answer.
+    private val answers: Map[FetchRequest, Map[Step.FetchStage, Staged]],
     private val vars: Map[NodeId, Map[String, String]]
 ) {
 
   def varsAt(node: NodeId): Map[String, String] =
     vars.getOrElse(node, Map.empty)
 
-  def has(read: SlotRead): Boolean = answers.contains(read)
+  def has(read: SlotRead): Boolean =
+    answers.getOrElse(read.fetch, Map.empty).contains(read.stage)
 
   /** A decision run's rounds so far: its answers grow, its vars are none. */
   def ++(more: FetchSnapshot): FetchSnapshot =
-    new FetchSnapshot(answers ++ more.answers, vars)
+    new FetchSnapshot(
+      more.answers.foldLeft(answers) { case (m, (q, byStage)) =>
+        m.updated(q, m.getOrElse(q, Map.empty) ++ byStage)
+      },
+      vars
+    )
 
   def staged(read: SlotRead): Staged =
-    answers.getOrElse(
-      read,
-      // A wiring bug (the caller resolved a different set), so loud.
-      throw FHError.internal(
-        s"render reads ${FetchSnapshot.describe(read)} but it was " +
-          "not resolved for this render — the caller resolved a different " +
-          "set, or none at all"
+    answers
+      .getOrElse(read.fetch, Map.empty)
+      .getOrElse(
+        read.stage,
+        // A wiring bug (the caller resolved a different set), so loud.
+        throw FHError.internal(
+          s"render reads ${FetchSnapshot.describe(read)} but it was " +
+            "not resolved for this render — the caller resolved a different " +
+            "set, or none at all"
+        )
       )
-    )
 }
 
 object FetchSnapshot {
@@ -54,7 +63,16 @@ object FetchSnapshot {
   def of(
       answers: Map[SlotRead, Staged],
       vars: Map[NodeId, Map[String, String]] = Map.empty
-  ): FetchSnapshot = new FetchSnapshot(answers, vars)
+  ): FetchSnapshot = new FetchSnapshot(byRequest(answers), vars)
+
+  private def byRequest(
+      answers: Iterable[(SlotRead, Staged)]
+  ): Map[FetchRequest, Map[Step.FetchStage, Staged]] =
+    answers
+      .groupMap(_._1.fetch)((read, s) => read.stage -> s)
+      .view
+      .mapValues(_.toMap)
+      .toMap
 
   /** Answer every fetch a render needs, in parallel. A failure is that read's,
     * not the render's; the caches bound each wait.
@@ -69,18 +87,20 @@ object FetchSnapshot {
     // Two levels: one call per FETCH, one drawing per (fetch, stage).
     for {
       answers <- wanted
-        .map(_.fetch)
-        .distinct
-        .parTraverse(q => resolver.answer(identity, q).attempt.map(q -> _))
+        .groupMap(_.fetch)(_.key)
+        .toList
+        .parTraverse((q, keys) =>
+          resolver.answer(identity, q, keys.distinct).attempt.map(q -> _)
+        )
         .map(_.toMap)
-      staged <- wanted.parTraverse { read =>
+      staged <- wanted.distinctBy(r => (r.fetch, r.stage)).parTraverse { read =>
         answers(read.fetch)
           .liftTo[IO]
           .flatMap(resolver.stage(identity, read.fetch, read.stage, _))
           .attempt
           .map(s => read -> s.getOrElse(Staged.failed(read.stage)))
       }
-    } yield new FetchSnapshot(staged.toMap, vars)
+    } yield new FetchSnapshot(byRequest(staged), vars)
   }
 
   private def describe(read: SlotRead): String = s"fetch '${read.fetch}'"

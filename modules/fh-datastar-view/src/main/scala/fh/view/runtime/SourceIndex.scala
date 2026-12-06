@@ -13,13 +13,14 @@ enum Field derives CanEqual:
 /** What a source can be asked about. An [[Entity]] key means the entity as a
   * whole moved (it appeared or was removed), which every reader of it hears; a
   * [[Field]] key means one field did, which that field's readers and the
-  * entity's whole readers hear. Fetches join it when they are sources of their
-  * own.
+  * entity's whole readers hear. A [[Fetch]] key means an answer to the fetch
+  * may have moved: its provider logs it without fetching.
   */
 enum SourceKey derives CanEqual:
   case Entity(id: String)
   case Field(id: String, field: fh.view.runtime.Field)
   case Var(key: VarKey)
+  case Fetch(key: fh.view.fetch.FetchKey)
 
 object SourceKey:
 
@@ -189,34 +190,29 @@ private[runtime] object KeyIndex:
 
 /** What each slot of a card reads, as the key it is indexed under and the
   * output it moves. A slot bound to a variable's own signals (`chosenSignal`)
-  * is the browser's, and one read once at render is never followed. Until
-  * fetches are sources (plan step 8), a slot reading a fetch is reached by
-  * every key that reaches its card, since a moved answer has no key of its own.
+  * is the browser's, and one read once at render is never followed.
   */
 private[runtime] object SlotReads:
 
   def of(
       c: fh.view.model.Ready.Component,
-      varKey: String => Option[VarKey]
-  ): List[(SourceKey, Out)] = {
-    val perSlot = c.slots.toList.flatMap { (k, s) =>
+      varKey: String => Option[VarKey],
+      fetchKey: fh.view.model.FetchTemplate => fh.view.fetch.FetchKey
+  ): List[(SourceKey, Out)] =
+    c.slots.toList.flatMap { (k, s) =>
       val b = s.bound
       val followed = s.chosenSignal.isEmpty && (s.fetch.isDefined ||
         (s.reads == fh.view.model.Reads.Live && s.constant.isEmpty))
-      Option.when(followed) {
+      if (!followed) Nil
+      else {
         val out =
           if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
-        val asks = b.fetches ++ b.valueWhile.toList.flatMap(_.fetches)
-        val vars = (b.variables ++ asks.flatMap(_.fetch.variables)).distinct
-        val keys = (b.ownFields ++ b.valueFields).distinct.map(SourceKey.of) ++
-          vars.flatMap(varKey).map(SourceKey.Var(_))
-        (keys, out, asks.nonEmpty)
+        val asks = (b.fetches ++ b.valueWhile.toList.flatMap(_.fetches))
+          .map(_.fetch)
+          .distinct
+        val vars = (b.variables ++ asks.flatMap(_.variables)).distinct
+        ((b.ownFields ++ b.valueFields).distinct.map(SourceKey.of) ++
+          vars.flatMap(varKey).map(SourceKey.Var(_)) ++
+          asks.map(f => SourceKey.Fetch(fetchKey(f)))).map(_ -> out)
       }
-    }
-    val cardKeys = perSlot.flatMap(_._1).distinct
-    perSlot
-      .flatMap((keys, out, unkeyed) =>
-        (if (unkeyed) cardKeys else keys).map(_ -> out)
-      )
-      .distinct
-  }
+    }.distinct

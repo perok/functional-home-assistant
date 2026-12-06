@@ -484,9 +484,10 @@ proof of principle 1.
 - The entity triggers a fetch has today (`updateOnEntityChange()`) stay: they name its nodes already.
 - Not built now: a provider watching its own data (a push arriving). It would log the same key.
 
-**Gate.** `SinceStartBarSuite`'s unmoved bar is not resent again outside a tick: until a fetch
-answer is a source, step 7 lets its cached answer repeat, because a signal reading a fetch is sent
-whenever its node is. A chart shown on an open page moves when its bucket rolls, with no HA change.
+**Gate.** A signal reading a fetch is no longer sent whenever its card is reached, only for its own
+inputs or its fetch's tick (`SignalSlotSuite`). `SinceStartBarSuite`'s bar whole still repeats on a
+countdown tick: its peak reads the countdown's state as well as the fetch (principle 6). A chart
+shown on an open page moves when its bucket rolls, with no HA change (`ChartTickSuite`).
 On a fake clock: a chart whose window a variable picks ticks at its viewer's window; a switch ticks
 the new window at once and the old one stops after one more tick; a key nobody asks for stops
 ticking. A decision over a fetch is decided afresh after its key's tick. `FetchBench` and the

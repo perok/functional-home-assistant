@@ -265,18 +265,26 @@ private[runtime] final class PickGraph(
   private[runtime] def readersByEntity(
       placed: NodeId => List[Place]
   ): List[(SourceKey, Readers)] =
-    KeyIndex.reads(reading(statePicks ++ viewerPicks))(gids =>
-      Readers(
+    (KeyIndex.reads(reading(statePicks ++ viewerPicks))(identity) ++
+      readingFetches).map((key, gids) =>
+      key -> Readers(
         gids.distinct.flatMap(g => placed(g).map(Reader(_, Out.Nodes(g))))
       )
     )
 
-  /** What each entity makes stale in the decision cache: the picks it decides.
+  /** What each key makes stale in the decision cache: the picks it decides.
     */
   private[runtime] def staleByEntity: List[(SourceKey, Shared.Dirty)] =
-    KeyIndex.reads(reading(statePicks ++ viewerPicks))(g =>
-      Shared.Dirty(branches = g.toSet)
-    )
+    (KeyIndex.reads(reading(statePicks ++ viewerPicks))(identity) ++
+      readingFetches).map((key, g) => key -> Shared.Dirty(branches = g.toSet))
+
+  private def readingFetches: List[(SourceKey, List[NodeId])] =
+    (statePicks ++ viewerPicks).toList.sorted
+      .flatMap(gid =>
+        picks(gid).by.reads.toList.map(r => SourceKey.Fetch(r.key) -> gid)
+      )
+      .groupMap(_._1)(_._2)
+      .toList
 
   /** The viewer picks reading no entity: their variables and literals alone,
     * which their memo is keyed by, so no frame can stale one and it is always

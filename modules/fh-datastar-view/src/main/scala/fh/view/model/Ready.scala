@@ -1,6 +1,7 @@
 package fh.view.model
 
 import cats.syntax.all.*
+import fh.view.fetch.FetchKey
 import fh.view.runtime.{Cel, EntityState, Evaluator}
 
 import scala.collection.immutable.ListMap
@@ -237,6 +238,17 @@ object Ready:
     */
   final case class Placed(id: CallId, seen: List[(CallField, String)])
 
+  /** Every component under `n`: each case of a pick, and each node a set's
+    * members can render.
+    */
+  def components(n: Node): Iterator[Component] = n match
+    case c: Component =>
+      Iterator(c) ++ (c.content match
+        case Content.Live(_, LiveFill.Set(s)) =>
+          s.members.values.iterator.flatMap(_.nodes)
+        case _ => c.allChildren.iterator
+      ).flatMap(components)
+
   /** A seen field's slot: a name no Pkl slot can have, holding a `.`. */
   def seenSlot(call: String, field: CallField): String =
     s"$call.seen.${field.name}"
@@ -277,9 +289,41 @@ object Ready:
           calls.toMap,
           initials.toMap,
           choices.toMap,
-          d.varScopes
+          d.varScopes,
+          openFetches(card, d.varScopes, d.slug)
         )
       )
+
+    /** Each chosen fetch a node reads, keyed by its declaration: every variable
+      * its window reads resolved where the node reads it.
+      */
+    private def openFetches(
+        card: Node,
+        scopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]],
+        slug: String
+    ): Map[NodeId, Map[String, FetchKey]] =
+      components(card)
+        .map { c =>
+          val scope = scopes.getOrElse(c.id, Map.empty)
+          c.id -> c.slots.values
+            .flatMap(_.bound.fetches)
+            .collect {
+              case SlotAsk(f @ FetchTemplate(_, _: Choice.Chosen[?]), _) => f
+            }
+            .map(f =>
+              f.key -> FetchKey.Open(
+                f.key,
+                f.variables.distinct.sorted.flatMap(name =>
+                  scope
+                    .get(name)
+                    .map(in => FetchKey.Declared(slug, in.declarer, name))
+                )
+              )
+            )
+            .toMap
+        }
+        .filter(_._2.nonEmpty)
+        .toMap
 
     def node(i: TreeIndex, at: Ix): Built[Component] =
       val c = i.node(at)
@@ -488,8 +532,24 @@ object Ready:
       initials: Map[Cel.Key, Cel.Program],
       // Each chosen window's `by`, by its `inputKey`.
       choices: Map[String, Evaluator.Run],
-      varScopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]]
+      varScopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]],
+      // Each chosen fetch's key, by the node reading it and its content.
+      openFetches: Map[NodeId, Map[String, FetchKey]]
   ):
+    /** The key of the fetch `f` read at `node`. */
+    def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.window match
+      case Choice.Fixed(w) =>
+        FetchKey.Closed(fh.view.fetch.FetchRequest.History(f.entity, w))
+      case _ =>
+        openFetches
+          .getOrElse(node, Map.empty)
+          .getOrElse(
+            f.key,
+            throw fh.view.FHError.internal(
+              s"${f.key} at $node, which the compile did not see"
+            )
+          )
+
     /** What a chosen window's `by` reads over `states` and `in`. */
     def answer(
         states: Map[String, EntityState],

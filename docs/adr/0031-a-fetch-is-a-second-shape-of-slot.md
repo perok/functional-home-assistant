@@ -161,6 +161,52 @@ any span, and statistics at `5minute` up to `year`.
 - **A period no shorter than the span is a build error.** HA answers `hour` over one hour with
   nothing (measured), so the chart would be blank forever.
 
+## Decision 5 — a moved answer is a change to the fetch's key
+
+A provider is a source like HA's state, and only it knows when its answer moves: a bucket rolling,
+a push arriving, or never. So a moved answer is a change to the fetch's key, and it takes the path
+every source takes (ADR 0011): a number from the one counter, an entry in the shared log, the slots
+the index says read the key, and each session's pull for its own screen. Nothing is woken by a path
+of the provider's own, so a new provider touches only itself and its keys. The change is the
+DATA's, not the drawing's: a `json` read of the same fetch is reached too.
+
+- **The key is the fetch as the dashboard declares it** (`SourceKey.Fetch(FetchKey)`), worked out
+  at compile (`Ready.Dashboard.fetchKey`). A window written down is **closed**: its key is its one
+  request (`FetchKey.Closed`). A chosen window is **open** (`FetchKey.Open`): the declaration's
+  content, and each variable its `by` reads resolved by the scoping rules (ADR 0033) to the
+  dashboard, the declaring node and the name, its value left free. A reader's values close it into
+  the request it asks; a `SlotRead` carries the key it was closed from. Equal declarations are one
+  key however many cards, sessions or dashboards read them. The answer cache stays keyed by the
+  request, so equal requests share one answer, and a `FetchSnapshot` holds answers by request and
+  stage alone.
+- **The key is shared, in the shared log**, also when a variable picks the window: the variable is
+  the slot's own read (its `Var` key, in the session's log), not the key's. A tick for one window
+  reruns the readers of the key's other windows too; their answer has not moved, so they send
+  nothing.
+- **A request starts the ticks.** `FetchResolver` hands the provider the keys closed into each
+  request. History keeps, per key, the first roll of a bucket asked under it, and one fiber for the
+  server's life (`History.ticks`, started in `Server.historyFetches`) sleeps to the earliest, logs
+  every key due at that instant in one `StateStore.changed`, and forgets their requests. The
+  readers it dirtied ask again, so a window still read keeps ticking and one nobody asks for stops:
+  a dashboard edit, a variable switch and a closed dashboard need no telling, since a window
+  nobody reads ticks at most once more. The provider is told nothing about dashboards.
+- **A decision over a fetch is decided afresh after its key's tick**: the decision cache's table
+  takes the fetch keys a set's guards and order, a pick's `by` and a `valueWhile` read.
+- A tick logs without fetching. A session renders the chart only if it shows it, and one whose
+  bucket did not move hits the caches. When exactly a tick fires is the provider's detail: it only
+  bounds how stale a chart gets. Comparing answers before logging would be exact, and is later.
+- The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
+  since the chart did change, and it is new load on a house where nothing is happening.
+
+Three alternatives were rejected. **The provider ringing the dashboards with a predicate** over
+its questions (`moved: Stream[IO, Question => Boolean]`), touching every node whose ask could
+resolve to a moved one. It works, and it is a second way to wake a page beside the log, with its
+own rule for who is reached; through the log a fetch is one more source, and the core does not
+change for it. **Piggybacking the state tick** is nearly free and does not fix the motivating case:
+a quiet house never ticks. **Letting the browser ask** (`data-on-interval` on chart nodes) moves a
+server-truth decision into the page, costs a request per chart per interval, and contradicts §0,
+where the server decides what a client is owed.
+
 ## Consequences
 
 - **A provider is a case in a closed sum**, not a registration: `FetchRequest`, `FetchTemplate`'s
@@ -196,65 +242,19 @@ any span, and statistics at `5minute` up to `year`.
 
 ## Open questions
 
-- **Nothing wakes a node because a fetch's VERSION moved.** The live path is driven by
-  `stateStore.changes`; a bucket rolling is not a state change, so a chart on an open page goes
-  stale until something else that node reads happens to move. On a wall tablet — the case this
-  frontend exists for — that is indefinitely. The key is already correct: a render at the new
-  bucket produces new bytes. Nothing asks for that render.
+- **A pushed provider also needs INTEREST**, which history does not: a subscription costs an open
+  HA stream, so it must end when nobody reads its question. History's ticks need none, since a
+  tick forgets its requests (Decision 5). Interest is per question, not per session — a session's
+  reads change while it lives (a tab closed, a variable set), and two sessions on one question
+  share one subscription. It is derived, not stored: a session's held nodes, their asks, and its
+  own values give its questions. A count per question acquires the provider's
+  `subscribe(question): Resource` on 0 → 1 and releases it one session-linger after 1 → 0, so a
+  reconnect or a tab flicker does not churn it. **A first answer is awaited**, bounded by
+  `SharedCache.Timeout` and answered by the error label after it, like any answer — not a
+  placeholder filled in later, which would break §0's complete render.
 
-  **The direction is decided; nothing of it is built.** A provider is a source like HA's state,
-  and only it knows when its answer moves: a bucket rolling, a push arriving, or never. So a moved
-  answer is a change to the fetch's key, and the change takes the path every source takes
-  (ADR 0011): a number from the one counter, an entry in the log its scope picks, the slots the
-  index says read the key, and each session's pull for its own screen. A static provider reports nothing.
-  Nothing is woken by a path of the provider's own, so a new provider touches only itself and its
-  keys. The change is the DATA's, not the drawing's: a `json` read of the same fetch is reached too,
-  and no stage is involved. The live-sources plan's step 8 builds it:
-
-  - **The key is the fetch as the build graph knows it.** Each distinct fetch is one key, however
-    many cards or sessions read it, so it takes one place in the log. Its scope is what it reads: a
-    fetch reading only shared sources is shared; one reading a variable is one per session, in the
-    session's own log, which is not supported yet and which the setup must allow. The answer cache
-    stays keyed by the resolved question, so equal questions still share one answer.
-  - **A tick logs the key when its window's bucket rolls**, without fetching. A session renders the
-    chart only if it shows it, and one whose bucket did not move hits the caches. The ticks are the
-    provider's own business, and a read never starts one. A tick only bounds how stale a chart
-    gets, so when exactly it fires is the provider's detail. Comparing answers before logging would
-    be exact, and is later.
-  - **A provider is global**, one cats-effect `Resource` for the server, and is told which of its
-    fetches each dashboard reads the way the store is told its fields: `watch(slug, keys)` when a
-    renderer starts, `unwatch(slug)` when the dashboard goes. Its ticks are its own fibers, and for
-    now a dashboard's `watch` restarts that dashboard's.
-  - A provider watching its own data (a push arriving) is not built; it would log the same key.
-  - The standing cost: every open dashboard holding a 1 h chart re-renders once a minute. Correct,
-    since the chart did change, and it is new load on a house where nothing is happening.
-
-  **A pushed provider also needs INTEREST**, which history does not: a subscription costs an open
-  HA stream, so it must end when nobody reads its question. Where interest comes from is open: a
-  provider is told only which fetches each dashboard reads (above), which would hold a subscription
-  as long as its dashboard exists; the count below, from what sessions hold, is narrower and needs
-  more than that, and is for when push is built. Interest is per question, not per
-  session — a session's reads change while it lives (a tab closed, a variable set), and two
-  sessions on one question share one subscription. It is derived, not stored: a session's held
-  nodes, their asks, and its own values give its questions. A count per question acquires the
-  provider's `subscribe(question): Resource` on 0 → 1 and releases it one session-linger after
-  1 → 0, so a reconnect or a tab flicker does not churn it. **A first answer is awaited**, bounded
-  by `SharedCache.Timeout` and answered by the error label after it, like any answer — not a
-  placeholder filled in later, which would break §0's complete render (a subscription typically
-  sends its current value first).
-
-  Three alternatives were rejected. **The provider ringing the dashboards with a predicate** over
-  its questions (`moved: Stream[IO, Question => Boolean]`), touching every node whose ask could
-  resolve to a moved one, was the first shape here. It works, and it is a second way to wake a page
-  beside the log, with its own rule for who is reached; through the log a fetch is one more source,
-  and the core does not change for it. **Piggybacking the state tick** is nearly free and does not
-  fix the motivating case: a quiet house never ticks. **Letting the browser ask**
-  (`data-on-interval` on chart nodes) moves a server-truth decision into the page, costs a request
-  per chart per interval, and contradicts §0, where the server decides what a client is owed.
-
-  One consequence to carry: a failed chart recovers only when something next renders it. Its
-  failure is remembered for `FailureTtl` and then retried, but no change says the retry is due, so
-  on a quiet page it waits for its next bucket.
+- **A failed chart recovers at its next tick.** Its failure is remembered for `FailureTtl` and
+  then retried, but no change says the retry is due, so it waits for its key's next roll.
 
 - **A failure is the chart's, not the page's.** A fetch or drawing that fails, or takes longer
   than `SharedCache.Timeout`, is answered with `Staged.failed` and a version below any real one,

@@ -348,6 +348,23 @@ class DecisionFetchSuite extends munit.FunSuite {
     assertEquals(asked.toList, List(Set(left)))
   }
 
+  test("a decision over a fetch is decided afresh after its key's tick") {
+    // The same entities: a tick moves the version and nothing else.
+    val s = states()
+    val r = Renderer.create(dashboard(set(Some(hasPast))))
+    val before = r.shared(StoreState(s, 1L))
+    assert(body(r, answering(some), before).contains("member-b"))
+    val after = r.advance(
+      before,
+      Frame(
+        Nil,
+        StoreState(s, 2L),
+        List(SourceKey.Fetch(SlotAsk(history, Step.Json).fixed.key))
+      )
+    )
+    assert(!body(r, answering(empty), after).contains("member-b"))
+  }
+
   test("a second viewer reuses the first one's decisions") {
     val r = Renderer.create(nested)
     val shared = Shared.of(states())
