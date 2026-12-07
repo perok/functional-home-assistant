@@ -354,7 +354,9 @@ class FieldKeysSuite extends munit.FunSuite {
       reads: List[EntityRead]
   )
 
-  /** A node's slots, a pick's condition, and a set's guard per candidate. */
+  /** A node's slots, a pick's condition, and a set's guard and order keys per
+    * candidate.
+    */
   private def declared(
       nodes: List[Ready.Component],
       picks: List[Ready.Pick]
@@ -382,7 +384,75 @@ class FieldKeysSuite extends munit.FunSuite {
             )
         )
       case _ => Nil)
-    slots ++ conditions ++ guards
+    val orders = nodes.flatMap(_.content match
+      case Ready.Content.Live(_, Ready.LiveFill.Set(s))
+          if s.of == IdKind.Entity =>
+        s.order
+          .filter(_.variables.isEmpty)
+          .toList
+          .flatMap(k =>
+            s.candidates.map(cid =>
+              Declared(
+                s"order $cid",
+                Some(cid),
+                (_, w, l) => k.of(cid, w, l).toList,
+                k.readsFor(cid) ++ k.fields
+              )
+            )
+          )
+      case _ => Nil)
+    slots ++ conditions ++ guards ++ orders
+  }
+
+  /** The other half: a change no value declares it reads logs nothing, so the
+    * store compares no field beyond what a slot, a pick, or a set's guard and
+    * order read (a candidate nothing reads is read for its state).
+    */
+  test("the store watches no field no value declares") {
+    val checked = snapshots.map { (name, d) =>
+      val ready =
+        d.validated().fold(e => fail(e.mkString("; ")), identity).ready
+      val nodes = components(ready.card)
+      val setReads = nodes.flatMap(_.content match
+        case Ready.Content.Live(_, Ready.LiveFill.Set(s)) =>
+          s.candidates.flatMap { cid =>
+            val guard = s.members.get(cid).flatMap(_.guard).toList
+            if (s.of != IdKind.Entity) guard.flatMap(_.fields)
+            else
+              ValueExpr.candidateReads(
+                cid,
+                guard.flatMap(_.readsFor(cid)) ++
+                  s.order.toList.flatMap(k => k.readsFor(cid) ++ k.fields)
+              )
+          }
+        case _ => Nil)
+      val declared = (nodes
+        .flatMap(_.slots.values)
+        .flatMap(s => BoundSlot.liveFields(List(s.bound)))
+        ++ ready.picks.values.flatMap(_.by.fields) ++ setReads)
+        .groupMap(_._1)(_._2)
+        .view
+        .mapValues(_.toSet)
+        .toMap
+      val watched = Renderer.create(d).watched.byEntity
+      watched.size -> watched.toList.flatMap { (id, of) =>
+        val parts = declared.getOrElse(id, Set.empty)
+        val beyond =
+          if (parts(Part.Whole)) Nil
+          else
+            of match
+              case Watched.Of.All        => List("every field")
+              case Watched.Of.Fields(fs) =>
+                fs.toList.collect {
+                  case Field.State if !parts(Part.State)     => "state"
+                  case Field.Attr(n) if !parts(Part.Attr(n)) => n
+                }
+        beyond.map(f => s"$name: $id $f")
+      }
+    }
+    assert(checked.map(_._1).sum > 0, "no dashboard watches anything")
+    val failures = checked.flatMap(_._2)
+    assert(failures.isEmpty, failures.take(15).mkString("\n"))
   }
 
   private def attrsNamed(e: ValueExpr): List[String] =

@@ -102,7 +102,8 @@ Three more things fell out of the same change:
 ### The runtime's remaining job
 
 - **Presence** — per candidate, the first clause whose guard holds; none means
-  absent. Absent means **absent from the DOM**, not present-and-hidden: a hidden
+  absent, and so does an entity HA does not know (no guard runs over it, as in
+  `.present()`). Absent means **absent from the DOM**, not present-and-hidden: a hidden
   wrapper ships the bytes anyway and still costs layout and morph work.
   A `where` lands as one guard per candidate, on the wire and in the compile,
   and each candidate runs its own, even one that reads no member and so answers

@@ -386,18 +386,17 @@ final case class ValueExpr(
 
   /** What deciding `id`'s presence and its place under a [[Step.First]]'s
     * `order` read of it: its guard's and the order terms' own reads, each run
-    * with `id` as its subject and narrowed as any read is. Its state when they
-    * name no field of it (or there are none), so a candidate that appears or
-    * leaves is still heard: an entity key hits every read of the entity.
+    * with `id` as its subject and narrowed as any read is.
     */
   private def presenceReads(
       id: String,
       when: Map[String, ValueExpr],
       order: List[ValueExpr]
   ): List[EntityRead] =
-    val own =
-      (when.get(id).toList ++ order).flatMap(_.about(Some(id)).fields).distinct
-    if (own.exists(_._1 == id)) own else (id -> Part.State) :: own
+    ValueExpr.candidateReads(
+      id,
+      (when.get(id).toList ++ order).flatMap(_.about(Some(id)).fields)
+    )
 
   /** Every node variable it reads, at any depth: what makes it per viewer. */
   def variables: List[String] =
@@ -409,6 +408,14 @@ final case class ValueExpr(
     case _               => false)
 
 object ValueExpr:
+
+  /** A candidate's reads, in `.present()` and a set alike: what its guard and
+    * order read, or its state where they read nothing of it, so its appearing
+    * or leaving is heard (an entity key reaches every read of the entity).
+    */
+  def candidateReads(id: String, own: List[EntityRead]): List[EntityRead] =
+    val reads = own.distinct
+    if (reads.exists(_._1 == id)) reads else (id -> Part.State) :: reads
 
   val MisplacedBypass: String =
     "bypassUnavailable shows an unavailable entity's word in place of a " +

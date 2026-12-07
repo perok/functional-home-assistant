@@ -792,11 +792,11 @@ it, `dependsOn` and `valueWhile` inside it, a fetch's window and the variable ch
 `seen`. Not a slot bound to a variable's own signals (`chosenSignal`), which the browser follows,
 nor a read made once at render. A fetch the slot reads is its own key (§6, a fetch). A
 variable key is looked up like any other; the session's own log holds only its own. A set's
-nodes slot reads what deciding it reads (`MemberSource.presenceReads`): per candidate, the fields
-its guard reads, or its state where the guard names none of it (an entity key, a candidate
-appearing or leaving, reaches every read), and its order's; so an attribute nothing reads plans no
-host. An ordered set, and one of areas or floors, still reads each candidate whole. The decision
-cache keeps the wider reads.
+nodes slot and its decision read the same (`MemberSource.movedReads`): per candidate, what its
+guard reads of it and of what it names and what the order's terms read of it, or its state where
+none reads it (an entity key, a candidate appearing or leaving, reaches every read); the order's
+reads of other entities move the whole ordering. So an attribute nothing reads plans no host and
+logs no key. A set of areas or floors reads what its guards name.
 
 The decision cache keeps its own table of the same shape (`Decided`, a `KeyIndex[Shared.Dirty]`):
 per key (a fetch's included), the sets, member decisions, picks and `valueWhile`s it makes stale, built from what each

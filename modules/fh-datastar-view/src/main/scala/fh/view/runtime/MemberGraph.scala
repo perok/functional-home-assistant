@@ -9,12 +9,12 @@ import fh.view.model.{
   LayoutNode,
   MemberId,
   NodeId,
-  Part,
   Ready,
   SetId,
   Ix,
   SlotRead,
-  TreeIndex
+  TreeIndex,
+  ValueExpr
 }
 
 /** A candidate set member materialised as an ordinary node. Its node is
@@ -157,48 +157,28 @@ private[runtime] final class MemberGraph(
       (s.members.toList.sortBy(_._1).flatMap(_._2.guard).flatMap(_.variables)
         ++ s.order.toList.flatMap(_.variables)).distinct
 
-    /** entity -> the candidates it can decide, so a frame costs its changes,
-      * not the candidate list.
+    /** Each candidate's reads: what its guard reads of it and of what it names,
+      * and what the order's terms read of it (their other reads are
+      * [[orderFields]]). An area or a floor has no state: only what its guard
+      * names moves it.
       */
     private val movedByRead: List[(EntityRead, String)] =
       s.candidates.flatMap { cid =>
-        val named = s.members
-          .get(cid)
-          .toList
-          .flatMap(_.guard)
-          .flatMap(_.fields)
-        // An area or a floor has no state, so only its guard moves it. A
-        // candidate's own reads are its guard's unnamed ones and its order's,
-        // which `fields` leaves out, so it is read whole.
-        val own =
-          if (s.of == IdKind.Entity) List(cid -> Part.Whole) else Nil
-        (own ++ named).distinct.map(_ -> cid)
+        val guard = s.members.get(cid).flatMap(_.guard)
+        val reads =
+          if (s.of != IdKind.Entity) guard.toList.flatMap(_.fields).distinct
+          else
+            ValueExpr.candidateReads(
+              cid,
+              guard.toList.flatMap(_.readsFor(cid)) ++
+                s.order.toList.flatMap(_.readsFor(cid)).filter(_._1 == cid)
+            )
+        reads.map(_ -> cid)
       }
 
+    /** What the set's host and its decision read of each candidate. */
     val movedReads: Map[EntityRead, List[String]] =
       movedByRead.groupMap(_._1)(_._2)
-
-    /** What the set's nodes slot reads of each candidate: the fields its guard
-      * reads of it and of what it names, or its state where the guard names no
-      * field of it, so a candidate appearing or leaving is still heard (an
-      * entity key reaches every read of the entity). An attribute nothing reads
-      * plans no host. An ordered set's order reads its members unnamed, which
-      * no field list says, so each is read whole, as are an area's or a
-      * floor's, which have no state of their own.
-      */
-    val presenceReads: Map[EntityRead, List[String]] =
-      if (s.of != IdKind.Entity || s.order.nonEmpty) movedReads
-      else
-        s.candidates
-          .flatMap { cid =>
-            val own = s.members.get(cid).flatMap(_.guard) match
-              case None    => Nil
-              case Some(g) => g.readsFor(cid)
-            val reads =
-              if (own.exists(_._1 == cid)) own else (cid -> Part.State) :: own
-            reads.distinct.map(_ -> cid)
-          }
-          .groupMap(_._1)(_._2)
 
     val movedBy: Map[String, List[String]] =
       movedByRead
@@ -273,20 +253,20 @@ private[runtime] final class MemberGraph(
     def clauseMembers(entityId: String): List[Member] =
       cases.get(entityId).toList.flatMap(_._2)
 
-    /** An entity HA does not know is evaluated against an empty state, so a
-      * guard on another entity alone still decides.
-      */
+    /** An entity HA does not know is no member, as in `.present()`. */
     def memberOf(
         entityId: String,
         states: Map[String, EntityState],
         fetched: Shared.Fetched
     ): Option[Member] = {
       val subject = states.getOrElse(entityId, null)
-      cases.get(entityId).flatMap { (m, members) =>
-        val picked =
-          m.guard.fold(0)(g => m.pick(g.run(subject, states, fetched)))
-        Option.when(picked >= 0)(members(picked))
-      }
+      if (subject == null && src.s.of == IdKind.Entity) None
+      else
+        cases.get(entityId).flatMap { (m, members) =>
+          val picked =
+            m.guard.fold(0)(g => m.pick(g.run(subject, states, fetched)))
+          Option.when(picked >= 0)(members(picked))
+        }
     }
 
     /** `was`'s presence kept when the same members are present: a limit cuts by
@@ -489,7 +469,7 @@ private[runtime] final class MemberGraph(
     }
     val hosts = sourcesWithOwner.flatMap { s =>
       val reads =
-        (s.src.presenceReads.keys ++ s.src.orderFields).toList.distinct
+        (s.src.movedReads.keys ++ s.src.orderFields).toList.distinct
           .map(SourceKey.of) ++ fetchKeys(s)
       hostPlace(s.gid).toList.flatMap(p =>
         reads.map(_ -> Readers.one(p, Out.Nodes(s.gid)))
