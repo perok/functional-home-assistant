@@ -365,29 +365,38 @@ final case class ValueExpr(
     of(steps)
 
   /** [[entities]] with the part each read takes. What the build cannot pin to a
-    * field (a presence, a dependency) reads the whole entity.
+    * field (a dependency) reads the whole entity.
     */
   def fields: List[EntityRead] =
     (source match
       case e: Value.Entity             => sourceReads(e)
       case Value.Present(cs, when, of) =>
-        if (of == IdKind.Entity) cs.flatMap(presenceReads(_, when)) else Nil
+        if (of == IdKind.Entity) {
+          val order = steps.flatMap {
+            case Step.First(orderBy) => orderBy.map(_.by)
+            case _                   => Nil
+          }
+          cs.flatMap(presenceReads(_, when, order))
+        } else Nil
       case Value.Fetch(f) => f.window.fields
       case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
           Value.Var(_) | Value.Posted(_, _) =>
         Nil
     ) ++ partFields
 
-  /** What deciding `id`'s presence reads of it: its guard's own reads, narrowed
-    * as any read is. Its state when the guard names no field of it (or there is
-    * none), so a candidate that appears or leaves is still heard: an entity key
-    * hits every read of the entity.
+  /** What deciding `id`'s presence and its place under a [[Step.First]]'s
+    * `order` read of it: its guard's and the order terms' own reads, each run
+    * with `id` as its subject and narrowed as any read is. Its state when they
+    * name no field of it (or there are none), so a candidate that appears or
+    * leaves is still heard: an entity key hits every read of the entity.
     */
   private def presenceReads(
       id: String,
-      when: Map[String, ValueExpr]
+      when: Map[String, ValueExpr],
+      order: List[ValueExpr]
   ): List[EntityRead] =
-    val own = when.get(id).toList.flatMap(_.about(Some(id)).fields)
+    val own =
+      (when.get(id).toList ++ order).flatMap(_.about(Some(id)).fields).distinct
     if (own.exists(_._1 == id)) own else (id -> Part.State) :: own
 
   /** Every node variable it reads, at any depth: what makes it per viewer. */

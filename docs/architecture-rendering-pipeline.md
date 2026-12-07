@@ -769,8 +769,9 @@ step is `value.state`, `value.attr.k`, `has(value.attr.k)`, `value.attr[?'k']`, 
 or `'k' in value.attr`, the read keys exactly those fields (`entity_id` and `domain` name
 nothing); any other use (`value` passed whole, `value.attr` alone, a computed key) leaves it whole. A CEL's named
 whole-entity inputs are not narrowed. A `present()` or count input reads, per candidate, the
-fields its guard reads (`ValueExpr.fields`), or its state where the guard names none, so a candidate
-that appears or leaves is still heard. A lookup is one map get: `Field(id, f)` answers `f`'s readers
+fields its guard and a `first()`'s order terms read of it (`ValueExpr.fields`), or its state where
+they name none, so a candidate that appears or leaves is still heard. `FieldKeysSuite` holds every
+slot, pick and guard to it: a field outside what it declares never moves its value. A lookup is one map get: `Field(id, f)` answers `f`'s readers
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 

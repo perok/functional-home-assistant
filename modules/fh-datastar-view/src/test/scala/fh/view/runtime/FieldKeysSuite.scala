@@ -3,7 +3,10 @@ package fh.view.runtime
 import api.homeassistant.ws.domain.EntitiesEvent
 import cats.effect.unsafe.implicits.global
 import fh.view.model.{
+  BoundSlot,
   Dashboard,
+  EntityRead,
+  IdKind,
   LayoutNode,
   NodeId,
   Part,
@@ -339,5 +342,156 @@ class FieldKeysSuite extends munit.FunSuite {
           )
         )
     }
+  }
+
+  // ---- what a value depends on, it declares ----
+
+  /** One way a value is run, and the reads that wake it. */
+  private final case class Declared(
+      what: String,
+      subject: Option[String],
+      run: Evaluator.Run,
+      reads: List[EntityRead]
+  )
+
+  /** A node's slots, a pick's condition, and a set's guard per candidate. */
+  private def declared(
+      nodes: List[Ready.Component],
+      picks: List[Ready.Pick]
+  ): List[Declared] = {
+    val slots = for {
+      c <- nodes if c.fetching.isEmpty && c.variables.isEmpty
+      (name, s) <- c.slots.toList
+    } yield Declared(
+      s"${c.id} $name",
+      s.entityId,
+      s.run,
+      BoundSlot.liveFields(List(s.bound))
+    )
+    val conditions = picks
+      .filter(_.by.variables.isEmpty)
+      .map(p => Declared(s"pick ${p.host}", None, p.by.run, p.by.fields))
+    val guards = nodes.flatMap(_.content match
+      case Ready.Content.Live(_, Ready.LiveFill.Set(s))
+          if s.of == IdKind.Entity =>
+        s.members.toList.flatMap((cid, m) =>
+          m.guard
+            .filter(_.variables.isEmpty)
+            .map(g =>
+              Declared(s"guard $cid", Some(cid), g.run, g.readsFor(cid))
+            )
+        )
+      case _ => Nil)
+    slots ++ conditions ++ guards
+  }
+
+  private def attrsNamed(e: ValueExpr): List[String] =
+    e.all.flatMap(x =>
+      (x.source :: x.parts.collect { case ValueExpr.Inner.Operand(v) => v })
+        .collect { case Value.Entity(_, Part.Attr(n), _, _) => n }
+    )
+
+  private def candidatesNamed(e: ValueExpr): List[String] =
+    e.all.map(_.source).collect { case Value.Present(cs, _, _) => cs }.flatten
+
+  private val statePool = Vector(
+    "on",
+    "off",
+    "unknown",
+    "unavailable",
+    "3",
+    "12.5",
+    "2026-10-12T05:30:00+00:00",
+    "2026-10-12T19:00:00+00:00"
+  )
+
+  /** The property behind "an attribute nothing reads wakes nothing": a field
+    * outside a value's declared reads, or an entity it reads nothing of
+    * appearing or leaving, never moves the value, so no frame it sleeps through
+    * owed it anything.
+    */
+  test("a field outside a value's declared reads never moves it") {
+    val rnd = new scala.util.Random(20261207L)
+    val lookup = Evaluator.Lookup.answering(f => fail(s"reads a fetch: $f"))
+    val failures = snapshots.flatMap { (name, d) =>
+      val ready =
+        d.validated().fold(e => fail(e.mkString("; ")), identity).ready
+      val nodes = components(ready.card)
+      val runs = declared(nodes, ready.picks.values.toList)
+      val exprs = nodes
+        .flatMap(_.slots.values)
+        .flatMap(s => s.bound.expr :: s.bound.inputs.values.toList)
+      val sets = nodes.flatMap(_.content match
+        case Ready.Content.Live(_, Ready.LiveFill.Set(s)) => s.candidates
+        case _                                            => Nil)
+      val ids = (runs.flatMap(r => r.subject.toList ++ r.reads.map(_._1)) ++
+        sets ++ exprs.flatMap(candidatesNamed)).distinct
+      val attrs = (runs.flatMap(_.reads).collect { case (_, Part.Attr(n)) =>
+        n
+      } ++ exprs.flatMap(attrsNamed) ++ List(
+        "brightness",
+        "friendly_name"
+      )).distinct
+      def world(): Map[String, EntityState] =
+        ids.flatMap { id =>
+          Option.when(rnd.nextInt(6) != 0)(
+            id -> EntityState(
+              id,
+              statePool(rnd.nextInt(statePool.size)),
+              attrs
+                .flatMap(a =>
+                  Option.when(rnd.nextBoolean())(
+                    a -> Json.fromInt(rnd.nextInt(256))
+                  )
+                )
+                .toMap
+            )
+          )
+        }.toMap
+      def moves(
+          w: Map[String, EntityState],
+          id: String
+      ): List[(Option[Part], Map[String, EntityState])] = w.get(id) match
+        case None => List(None -> w.updated(id, EntityState(id, "on", Map())))
+        case Some(st) =>
+          val other = statePool.filterNot(_ == st.state)
+          (None -> (w - id)) ::
+            (Some(Part.State) -> w.updated(
+              id,
+              st.copy(state = other(rnd.nextInt(other.size)))
+            )) ::
+            attrs.map(a =>
+              Some(Part.Attr(a)) -> w.updated(
+                id,
+                st.copy(attributes =
+                  st.attributes.updated(a, Json.fromInt(256 + rnd.nextInt(9)))
+                )
+              )
+            )
+      def heard(r: Declared, id: String, part: Option[Part]): Boolean =
+        r.reads.exists((rid, p) =>
+          rid == id && (part.isEmpty || p == Part.Whole || part.contains(p))
+        )
+      def value(r: Declared, w: Map[String, EntityState]): Any =
+        scala.util
+          .Try(r.run(r.subject.flatMap(w.get).orNull, w, lookup))
+          .fold(e => s"threw ${e.getClass.getName}", identity)
+      assert(runs.nonEmpty, clue = name)
+      for {
+        _ <- (1 to 6).toList
+        w = world()
+        r <- runs
+        base = value(r, w)
+        if java.util.Objects.equals(base, value(r, w))
+        id <- ids
+        (part, moved) <- moves(w, id)
+        if !heard(r, id, part)
+        now = value(r, moved)
+        if !java.util.Objects.equals(now, base)
+      } yield s"$name ${r.what}: ${part.fold(s"$id appearing or leaving")(
+          p => s"$id $p"
+        )} moved $base to $now; it declares ${r.reads.filter(_._1 == id)}"
+    }
+    assert(failures.isEmpty, failures.distinct.take(15).mkString("\n"))
   }
 }
