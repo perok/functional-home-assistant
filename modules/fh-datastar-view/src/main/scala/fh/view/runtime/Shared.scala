@@ -195,21 +195,24 @@ private[runtime] final class Shared private (
   ): Unit = {
     val (from, to) = (tables, next.tables)
     if (to.kept != null) to.kept.nn.carriedFrom = version
-    from.sets.carryInto(to.sets, dirty.sets, _ => true)
-    from.members.carryInto(to.members, dirty.members, _ => true)
-    from.branches.carryInto(to.branches, dirty.branches, marked.branch)
-    from.gates.carryInto(to.gates, dirty.gates, marked.gate)
+    val branchDropped =
+      (k: NodeId) => dirty.branches(k) || !marked.branch(k)
+    val gateDropped = (k: String) => dirty.gates(k) || !marked.gate(k)
+    from.sets.carryInto(to.sets, dirty.sets, dirty.sets)
+    from.members.carryInto(to.members, dirty.members, dirty.members)
+    from.branches.carryInto(to.branches, dirty.branches, branchDropped)
+    from.gates.carryInto(to.gates, dirty.gates, gateDropped)
     from.viewerBranches.carryInto(
       to.viewerBranches,
       dirty.branches,
-      marked.branch,
+      branchDropped,
       live
     )
-    from.viewerSets.carryInto(to.viewerSets, dirty.sets, _ => true, live)
+    from.viewerSets.carryInto(to.viewerSets, dirty.sets, dirty.sets, live)
     from.viewerGates.carryInto(
       to.viewerGates,
       dirty.gates,
-      marked.gate,
+      gateDropped,
       live
     )
   }
@@ -359,6 +362,10 @@ private[runtime] object Shared {
       _.viewerGates.table
   }
 
+  private object Table {
+    val everything: Any => Boolean = _ => true
+  }
+
   /** `in`'s table, `same` its counterpart in another version's. */
   private[runtime] final class Table[K, V](
       in: Tables,
@@ -370,7 +377,7 @@ private[runtime] object Shared {
     @volatile private var fills: ConcurrentHashMap[K, V] | Null = null
     // What this version's frame dirtied, or left unmarked: a late fill of the
     // version before is not taken. Everything, until it is carried into.
-    @volatile private var refused: K => Boolean = _ => true
+    @volatile private var refused: K => Boolean = Table.everything
 
     def get(k: K): Option[V] = {
       val f = fills
@@ -421,9 +428,8 @@ private[runtime] object Shared {
     def carryInto(
         to: Table[K, V],
         dirty: Set[K],
-        marked: K => Boolean
+        dropped: K => Boolean
     ): Unit = {
-      val dropped = (k: K) => dirty(k) || !marked(k)
       to.refused = dropped
       // Read after `refused` is set: a fill that makes the map later is
       // offered on.
@@ -467,10 +473,10 @@ private[runtime] final class ByValues[K, V](
   def carryInto(
       to: ByValues[K, V],
       dirty: Set[K],
-      marked: K => Boolean,
+      dropped: K => Boolean,
       live: Shared.Live
   ): Unit = {
-    table.carryInto(to.table, dirty, marked)
+    table.carryInto(to.table, dirty, dropped)
     live match
       case Shared.Live.Unchanged => ()
       case Shared.Live.Now(envs) =>
@@ -547,7 +553,7 @@ private[runtime] final class Decided(
         case Some(s) => s
         case None
             if held.sizeIs < 2 || held.exists(_.version < store.version) =>
-          val now = (made :: held).sortBy(-_.version).take(2)
+          val now = Decided.newestTwo(made, held)
           if (kept.compareAndSet(held, now)) made else keep()
         case None => made
     }
@@ -580,6 +586,17 @@ private[runtime] final class Decided(
 }
 
 private[runtime] object Decided {
+
+  /** `made` among `held` (newest first, at most two), the newest two. */
+  private def newestTwo(made: Shared, held: List[Shared]): List[Shared] =
+    held match
+      case a :: b :: _ =>
+        if (made.version >= a.version) made :: a :: Nil
+        else if (made.version >= b.version) a :: made :: Nil
+        else held
+      case a :: Nil =>
+        if (made.version >= a.version) made :: held else a :: made :: Nil
+      case Nil => made :: Nil
 
   /** Entries of several keys joined once each, rather than a new set per key.
     */
