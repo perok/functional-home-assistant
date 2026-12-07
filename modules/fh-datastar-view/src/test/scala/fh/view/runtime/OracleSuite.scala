@@ -582,6 +582,22 @@ class OracleSuite extends HedgehogSuite {
     * off the popup, and the session the reconnect makes takes the URL, not the
     * page's committed choices, which still name the popup.
     */
+  /** The run CI found: a popup's fill reaches the page, the stream dies before
+    * the commit behind it, and the session is forgotten. The page echoes no
+    * popup and an old number, so only resending what each variable decides
+    * closes the dialog on screen.
+    */
+  test("taps: a press's fill without its commit, then forgotten, converges") {
+    val e = FixtureEntries.taps
+    run(
+      variants(e),
+      e,
+      List(Step.Lose(1, 1), Step.Press(1, 4), Step.Forget)
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
   test("taps: Back on a forgotten page ends at its URL") {
     val e = FixtureEntries.taps
     run(

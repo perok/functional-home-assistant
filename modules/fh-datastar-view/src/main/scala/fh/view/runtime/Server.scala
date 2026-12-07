@@ -857,17 +857,13 @@ class Server(
           )
       ((installed.rendererOf, opening) match
         case (Some(renderer), Opening.Resume(lost)) =>
-          // A forgotten session's page shows the values it committed; what the
-          // session adopted otherwise (the URL's, a refused one's default) no
-          // log names, so its own log takes it.
+          // No log names a forgotten session's choices, and its page's DOM can
+          // be ahead of the values it echoes: a press's fill lands, the stream
+          // dies before its commit (OracleSuite: Lose, Press, Forget). So every
+          // variable is logged, and what each decides is sent again.
           val moved = s.painter match
-            case Painter.Unpainted =>
-              val shown = Server.pageCommitted(req, renderer)
-              renderer.vars
-                .committed(s.values)
-                .collect { case (k, v) if !shown.get(k).contains(v) => k }
-                .toList
-            case _ => Nil
+            case Painter.Unpainted => renderer.vars.defaults.keys.toList
+            case _                 => Nil
           for {
             store <-
               if (moved.isEmpty) stateStore.current else stateStore.next

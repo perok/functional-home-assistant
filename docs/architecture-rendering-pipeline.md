@@ -454,7 +454,9 @@ GET /sse/dashboard/:slug/patch
                logs name it all. A session that painted nothing resumes too, from
                `e` and with empty `holds`, when `e` is at or after the serving
                renderer's marker (`LiveSlug.marked`) and not past the head; it
-               becomes that renderer's painting at `e`
+               becomes that renderer's painting at `e`, every variable logged
+               in its own log first so what each decides is sent again (no
+               log names its choices, and a fill can land without its commit)
       repaint  if it does not, with its `RepaintReason` (logged at debug)
                                    // claims what it painted, same as the document:
                                    // one morph of the root, the open popup

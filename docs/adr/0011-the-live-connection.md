@@ -263,7 +263,7 @@ One wall clock decides what a returning client is answered with.
 | Away for | What is still true | The answer it gets |
 |---|---|---|
 | **< `LingerWindow` (2 min)** | its session survives (`holds`, `sent`, `position`, its own log) | targeted resume — what both logs name after its position, or after its echo when a send was lost |
-| **beyond that, same renderer** | session reaped; a fresh one is minted with empty `holds`, taking the page's committed and initial values and its URL | resume from the shared log: what it names after the echo, whole; a variable the session took otherwise than the page shows is logged in its own log first |
+| **beyond that, same renderer** | session reaped; a fresh one is minted with empty `holds`, taking the page's committed and initial values and its URL | resume from the shared log: what it names after the echo, whole; every variable is logged in its own log first, so what each decides is sent again (the page's DOM can be ahead of the values it echoes: a fill landed, its commit did not) |
 | **past an edit or a restart** | the echo is before the marker | body repaint |
 
 All are correct; each is more expensive than the one before. A reaped session's resume
