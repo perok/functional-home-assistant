@@ -87,8 +87,8 @@ property("a leaf's recorded values are the live path's") {
 3. **Do not read `.values.head` of a multi-entry map.** Iteration order is an
    implementation detail (and changed when the trace became a
    `java.util.HashMap` accumulator). Look the key up.
-4. **A passing property does not make the design right.** The ADR-0029
-   (digest render inputs) properties all passed — and the bench still
+4. **A passing property does not make the design right.** The
+   digest-render-inputs properties (`docs/experiments.md`) all passed — and the bench still
    rejected the idea by +12-18% allocation. Properties verify CORRECTNESS;
    the bench verifies the point.
 5. **Gen.string with a fixed pool is not a string generator.** Use

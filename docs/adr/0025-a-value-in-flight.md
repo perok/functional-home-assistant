@@ -99,8 +99,6 @@ nothing back; it shows the banner.
 
 ## Open questions
 
-- **The drag gesture has not had a browser sign-off** for smoothness and for a server correction
-  arriving mid-gesture.
 - **`fill` and `state` are still drag-written server slots**, repaired by the rollback's
   recomputation; giving them client halves as `value` has is the consistent finish.
 - **ADR 0017 has no way to say "this signal has no DOM home"**: the slider's committed `value` is
