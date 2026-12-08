@@ -169,7 +169,7 @@ class RendererSuite extends munit.FunSuite {
     "entity-bound component is wrapped in the id'd morph target; slots escaped"
   ) {
     val html = renderer(card)
-      .renderNodeById(
+      .renderIndependently(
         "c",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -205,7 +205,7 @@ class RendererSuite extends munit.FunSuite {
     )
     val r = renderer(node)
     assert(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(Map("sensor.t" -> st("sensor.t", "21.46"))),
         Viewing(FetchSnapshot.empty)
@@ -214,7 +214,7 @@ class RendererSuite extends munit.FunSuite {
     )
     // "unavailable" never enters CEL, which would error.
     assert(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(Map("sensor.t" -> st("sensor.t", "unavailable"))),
         Viewing(FetchSnapshot.empty)
@@ -244,7 +244,7 @@ class RendererSuite extends munit.FunSuite {
     )
     val r = renderer(node)
     assert(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(Map("sensor.t" -> st("sensor.t", "unavailable"))),
         Viewing(FetchSnapshot.empty)
@@ -273,7 +273,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     def shown(state: String) =
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(Map("switch.x" -> st("switch.x", state))),
         Viewing(FetchSnapshot.empty)
@@ -303,7 +303,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     def shown(a: Int, b: Int) =
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(
           Map(
@@ -340,7 +340,7 @@ class RendererSuite extends munit.FunSuite {
       )
     assert(
       renderer(actionNode("scene.movie"))
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map.empty),
           Viewing(FetchSnapshot.empty)
@@ -351,7 +351,7 @@ class RendererSuite extends munit.FunSuite {
     )
     assert(
       renderer(actionNode("light.x"))
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map.empty),
           Viewing(FetchSnapshot.empty)
@@ -391,7 +391,7 @@ class RendererSuite extends munit.FunSuite {
     val frozen = renderer(node(Reads.Once))
     val a =
       frozen
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map("sensor.t" -> st("sensor.t", "one"))),
           Viewing(FetchSnapshot.empty)
@@ -399,7 +399,7 @@ class RendererSuite extends munit.FunSuite {
         .get
     val b =
       frozen
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map("sensor.t" -> st("sensor.t", "two"))),
           Viewing(FetchSnapshot.empty)
@@ -411,7 +411,7 @@ class RendererSuite extends munit.FunSuite {
     val live = renderer(node(Reads.Live))
     val c1 =
       live
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map("sensor.t" -> st("sensor.t", "one"))),
           Viewing(FetchSnapshot.empty)
@@ -419,7 +419,7 @@ class RendererSuite extends munit.FunSuite {
         .get
     val c2 =
       live
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map("sensor.t" -> st("sensor.t", "two"))),
           Viewing(FetchSnapshot.empty)
@@ -431,7 +431,7 @@ class RendererSuite extends munit.FunSuite {
     val onRender = renderer(node(Reads.OnRender))
     val d1 =
       onRender
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map("sensor.t" -> st("sensor.t", "one"))),
           Viewing(FetchSnapshot.empty)
@@ -439,7 +439,7 @@ class RendererSuite extends munit.FunSuite {
         .get
     val d2 =
       onRender
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map("sensor.t" -> st("sensor.t", "two"))),
           Viewing(FetchSnapshot.empty)
@@ -457,7 +457,7 @@ class RendererSuite extends munit.FunSuite {
 
   test("missing entity renders empty slots rather than throwing") {
     val html = renderer(card)
-      .renderNodeById(
+      .renderIndependently(
         "c",
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.empty)
@@ -488,7 +488,7 @@ class RendererSuite extends munit.FunSuite {
     // A container is structure: addressable as an element for remove/insert,
     // but not rendered by id, since its bytes hold its children.
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c_0",
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.empty)
@@ -496,7 +496,7 @@ class RendererSuite extends munit.FunSuite {
       None
     )
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c_0_0",
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.empty)
@@ -526,7 +526,7 @@ class RendererSuite extends munit.FunSuite {
     assertEquals(d.validate(), Nil)
     val r = Renderer.create(d)
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.empty)
@@ -598,7 +598,7 @@ class RendererSuite extends munit.FunSuite {
     )
     assertEquals(
       renderer(sized)
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(Map.empty),
           Viewing(FetchSnapshot.empty)
@@ -674,7 +674,7 @@ class RendererSuite extends munit.FunSuite {
     val wrap =
       (inner: String) => s"""<div class="fh-cell" id="c">$inner</div>"""
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.empty)
@@ -683,7 +683,7 @@ class RendererSuite extends munit.FunSuite {
     )
     val off = Map("light.x" -> st("light.x", "off", "brightness" -> Json.Null))
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(off),
         Viewing(FetchSnapshot.empty)
@@ -693,7 +693,7 @@ class RendererSuite extends munit.FunSuite {
     val on =
       Map("light.x" -> st("light.x", "on", "brightness" -> Json.fromInt(200)))
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(on),
         Viewing(FetchSnapshot.empty)
@@ -889,7 +889,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     val html = renderer(node)
-      .renderNodeById(
+      .renderIndependently(
         "c",
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.empty)
@@ -1483,7 +1483,7 @@ class RendererSuite extends munit.FunSuite {
     // The header is where the entity is read; the host holds regions.
     assertEquals(rr.componentsFor("sensor.title"), Set("c_2"))
     assertEquals(
-      rr.renderNodeById(
+      rr.renderIndependently(
         "c",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -1494,7 +1494,7 @@ class RendererSuite extends munit.FunSuite {
     // The contract: a live tick patches the header and carries nothing of the
     // panel.
     val patch =
-      rr.renderNodeById(
+      rr.renderIndependently(
         "c_2",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -1632,7 +1632,7 @@ class RendererSuite extends munit.FunSuite {
     assertEquals(r.picks.decideByState("c", Shared.of(states)), None)
     // The host still renders, empty, so a branch matching later has its patch
     // target in the DOM. Through the document path: an If is structure, so
-    // `renderNodeById` refuses it.
+    // `renderIndependently` refuses it.
     assert(
       r.renderBody(states)
         .contains(
@@ -1641,7 +1641,7 @@ class RendererSuite extends munit.FunSuite {
       clue = r.renderBody(states)
     )
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -1776,7 +1776,7 @@ class RendererSuite extends munit.FunSuite {
     assertEquals(
       Renderer
         .create(declared)
-        .renderNodeById(
+        .renderIndependently(
           "c",
           Shared.of(states),
           Viewing(FetchSnapshot.empty)
@@ -1786,7 +1786,7 @@ class RendererSuite extends munit.FunSuite {
     assert(
       Renderer
         .create(declared)
-        .renderNodeById(
+        .renderIndependently(
           "c_0",
           Shared.of(states),
           Viewing(FetchSnapshot.empty)
@@ -1841,7 +1841,7 @@ class RendererSuite extends munit.FunSuite {
     )
     val states = Map("sensor.a" -> st("sensor.a", "A0"))
     val head =
-      r.renderNodeById(
+      r.renderIndependently(
         "c_head_0",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -1849,7 +1849,7 @@ class RendererSuite extends munit.FunSuite {
     assert(head.exists(_.contains("A0")), clue = head)
     assert(!head.exists(_.contains("m")), clue = head)
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -2004,7 +2004,7 @@ class RendererSuite extends munit.FunSuite {
     val r = splitRenderer
     val states = Map("sensor.t" -> st("sensor.t", "21"))
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         "c",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
@@ -2012,7 +2012,7 @@ class RendererSuite extends munit.FunSuite {
       None
     )
     val patch =
-      r.renderNodeById(
+      r.renderIndependently(
         "c_bar_0",
         Shared.of(states),
         Viewing(FetchSnapshot.empty)

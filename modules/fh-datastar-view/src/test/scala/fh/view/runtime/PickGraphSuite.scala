@@ -233,7 +233,7 @@ class PickGraphSuite extends munit.FunSuite {
   }
 
   test("a STATE pick is visible on state alone — `open` says nothing") {
-    // Its liveness belongs to the shared pass, so it never enters an open set.
+    // State decides it for every viewer alike, so it never enters an open set.
     val g = graphOf(chain(false, isOn("light.a")))
     val t0 = g.ix(g.cases(g.gid)(0))
     assert(

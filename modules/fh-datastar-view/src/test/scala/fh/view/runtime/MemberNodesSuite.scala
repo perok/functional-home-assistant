@@ -89,7 +89,7 @@ class MemberNodesSuite extends ServerHarness {
     val painted =
       """id="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
     val leaves = painted.filter(id =>
-      r.renderNodeById(
+      r.renderIndependently(
         id,
         Shared.of(allOn),
         Viewing(FetchSnapshot.empty)

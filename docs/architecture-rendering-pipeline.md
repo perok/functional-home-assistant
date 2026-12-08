@@ -847,11 +847,11 @@ flowchart LR
   CARD -->|no| STRUCT["STRUCTURE<br/>its element contains what it holds"]
 
   LEAF --> L1["a patch target · elementId = the node's .fh-cell"]
-  LEAF --> L2["a log key · its byte-slot values in every session's holds"]
+  LEAF --> L2["its byte-slot values in every session's holds"]
   LEAF --> L3["cacheable · byteSlotValues is Some"]
 
   STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
-  STRUCT --> S2["never a log key, never cached"]
+  STRUCT --> S2["never cached"]
   STRUCT --> S3["a live BYTES slot on it is a BUILD ERROR;<br/>a SIGNAL slot is fine — it never becomes bytes here"]
   STRUCT --> S4["its seeded signals are held by nothing: a fill or repaint sends them"]
 
@@ -1700,7 +1700,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a session's pull | `runtime/Server.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `planHost`, `applied`, `encode` |
 | what a client holds | `runtime/Sessions.scala` · `SessionState.holds` (a `Held`: byte-slot values, a host's list) / `position` / `sent` |
 | what a reconnect lost | `runtime/Opening.scala` · `of`; `runtime/Patches.scala` · `resume`'s `lost` |
-| the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `Traced.own` (the byte-slot values, only for a node with a rendering of its own), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` and `renderNodeById` both go through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
+| the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `Traced.own` (the byte-slot values, only for a node with a rendering of its own), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` goes through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
 | the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `textBinding` |
 | SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
@@ -1714,7 +1714,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `headFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so an aborted stream cannot paint an outage on the page being left |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets` (the icon font); `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair. In `headFingerprint` like any other `<link>`, and prefetched by `AssetCache` like any other theme URL |
-| the actual rendering | `runtime/Renderer.scala` · `renderNodeById`, `renderHost` |
+| the actual rendering | `runtime/Renderer.scala` · `renderHost` |
 | the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` · the `Writer` the whole document goes through — `Streaming` for a page, `Buffer` for a patch; `runtime/Server.scala` · `renderPage`, `pageInto` (the shell, around a writer hole). Streamed to the client as it is walked — §6a |
 | what a page open COST | `telemetry/Telemetry.scala` · the three providers, no-op together unless an OTLP endpoint is configured; `telemetry/Logging.scala` · the loggers every file takes, each line carrying the span it was written inside; `telemetry/Meters.scala` · the `fh.*` instruments; `runtime/Server.scala` · the `dashboard.page` / `.store` / `.walk` spans. Because the document is walked as the body is pulled, the walk outlives the handler — so its span is started inside the body and re-parented with `childOrContinue`, and a span that merely wrapped `renderPage` would time the setup and miss the render (issue #75) |
 | what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |

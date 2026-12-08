@@ -45,8 +45,7 @@ object MemberId {
   private[view] def of(id: NodeId): MemberId = id
 }
 
-/** A patch target: a node's `.fh-cell` or a pick's host. Never a log key.
-  */
+/** A patch target: a node's `.fh-cell` or a pick's host. */
 opaque type DomId <: String = String
 
 object DomId {
@@ -58,8 +57,8 @@ object DomId {
   }
 }
 
-/** A Datastar signal name (ADR 0017): neither an element nor a log key, and as
-  * a bare `String` it reads like the node id it derives from.
+/** A Datastar signal name (ADR 0017): not an element, and as a bare `String` it
+  * reads like the node id it derives from.
   */
 opaque type SignalId <: String = String
 

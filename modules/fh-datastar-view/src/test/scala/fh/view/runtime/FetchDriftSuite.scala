@@ -233,7 +233,7 @@ class FetchDriftSuite extends munit.FunSuite {
           val f = asked(List(id), Nil)
           val _ = (
             r.byteSlotValues(id, states, f),
-            r.renderNodeById(id, states, Viewing(f))
+            r.renderIndependently(id, states, Viewing(f))
           )
         }
         hosts.foreach(h =>

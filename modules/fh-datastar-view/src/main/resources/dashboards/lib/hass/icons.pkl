@@ -104,7 +104,7 @@ const domainIcons: Mapping<String, String> = new {
   ["alarm_control_panel"] = "mdi:shield-home"
 }
 
-/// Domains whose glyph follows the STATE, as a [[simpleMod.SimpleMatch]] on the
+/// Domains whose glyph follows the STATE, as a `Match` step (`core/simple.pkl`) on the
 /// fast tier, one shared display signal per entity (ADR 0017). A domain earns a
 /// row when HA draws it differently per state AND the difference is what you
 /// look at the tile to learn.

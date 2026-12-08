@@ -201,7 +201,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
   def get(params: (String, String)*): Request[IO] =
     Request[IO](Method.GET, uri"/".withQueryParams(params.toMap))
 
-  // No picks, so its live patches belong entirely to the shared pass. Under
+  // No picks, so every session is owed the same live patches. Under
   // the page card, as a built dashboard is, so its repaint is [[BodyRepaint]].
   def liveLeafDash = TestPage.around(
     Dashboard(

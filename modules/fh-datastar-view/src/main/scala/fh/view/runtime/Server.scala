@@ -2571,8 +2571,8 @@ object Server {
   private[runtime] val DashboardChangedMessage: String =
     "The dashboard changed — press again"
 
-  /** What an action says about itself: the pressed control, filled at click
-    * time (`core/tap.pkl`).
+  /** What an action says about itself: the pressed control, written into the
+    * action's URL when the page is rendered ([[Renderer]]'s `?node=`).
     */
   val NodeParam: String = "node"
 

@@ -134,7 +134,7 @@ private[runtime] final class PickGraph(
     }.toMap
 
   /** Tabs, decided by a viewer's variable: the chosen case lives in the host,
-    * which a patch never carries; planning it is per client
+    * which a patch never carries; planning it is per session
     * ([[Patches.resume]]).
     */
   val varPicks: Set[NodeId] =

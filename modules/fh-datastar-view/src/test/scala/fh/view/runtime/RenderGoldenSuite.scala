@@ -84,7 +84,7 @@ class RenderGoldenSuite extends munit.FunSuite {
           .foreach((_, t) => section(houseName, s"case $id", t.html))
       }
       nodes.foreach { id =>
-        r.renderNodeById(
+        r.renderIndependently(
           id,
           shared,
           Viewing(f),

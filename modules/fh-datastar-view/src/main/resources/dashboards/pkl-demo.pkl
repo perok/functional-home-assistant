@@ -68,7 +68,7 @@ card = (c.grid) {
     // A QUERY with per-domain DISPATCH: a card per entity that is on, the card
     // chosen by the first matching case (author order = match order). The light
     // case is a bare `c.entitySlider` value (its action/key/min/max/position resolve
-    // per light at BUILD time, now that the candidate is a known entity);
+    // per light at BUILD time, the candidate being a known entity);
     // `else` is the fallback for every other one, toggled on tap.
     //
     // The candidates are static — every entity in the house, decided when the

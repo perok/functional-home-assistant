@@ -285,7 +285,7 @@ object ByteValuesShapePropertySuite {
     def values(w: World): Option[(Ix, ByteValues)] =
       r.keyOf(id, w.shared, w.fragments(r))
     def bytes(w: World): Option[String] =
-      r.renderNodeById(id, w.shared, w.viewing(r))
+      r.renderIndependently(id, w.shared, w.viewing(r))
     def walked(w: World): Option[(Ix, ByteValues)] =
       r.renderBodyTraced(w.shared, w.viewing(r)).painted.collectFirst {
         case (ix, p) if r.index.id(ix) == id => (ix, p.values)
