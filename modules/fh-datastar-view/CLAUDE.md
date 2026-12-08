@@ -241,7 +241,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   `conn` on another slug — patching `_<node>__error` on the control that was pressed,
   clearing a refused choice's pending ask (the server's own lookup of its declaration), and
   setting `_toast` to HA's own message. The node rides in the action's query string (`?node=`),
-  read off `data-fh-node` at click time. The bundle parses
+  written into the URL when the page is rendered; `data-fh-node` is how `shell.ts` finds the
+  pressed control. The bundle parses
   a response body only on exactly 200, so a 4xx could never carry any of it; the client-side
   `failedOn` handler remains for the genuine non-200 remainder. The other way an ask ends — a
   non-200 whose body is dropped unread — is a page-wide fact and lives as ONE rule on the shell (`Server.PendingSweep`, an `@setAll` over `/__pending$/`), not as a copy on
@@ -267,7 +268,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   another's readout (ADR 0025). TWO render forms: the DOCUMENT form
   (value inline + a node-level `data-signals` seed on the `.fh-cell` wrapper; what a page load,
   repaint or fill sends, and all a JS-less browser ever gets) and the PATCH form (neither; what
-  `renderNodeById` sends, which is why a node's byte-slot values stand still and the morph is
+  a morph sends, `Renderer.renderPatch`, which is why a node's byte-slot values stand still and the morph is
   suppressed).
   The slot's `signal` names the BINDING KIND (`SignalBind`, an object on the wire): `Text`
   (`data-text`), `Style(property)` (`data-style:<prop>`, custom properties included), `Attr(name)`,
