@@ -174,7 +174,7 @@ class VarTapSuite extends ServerHarness {
     * and an accepted one always commits (ADR 0025).
     */
   private def drain(session: Option[Session]): IO[List[SseFrame]] =
-    session.fold(IO.pure(List.empty[SseFrame]))(s => s.takeBacklog)
+    session.fold(IO.pure(List.empty[SseFrame]))(s => s.takeSent)
 
   /** What the control's highlight falls back to once its pending value clears
     * (ADR 0025).
@@ -748,15 +748,15 @@ class VarTapSuite extends ServerHarness {
       dash.validated().fold(e => sys.error(e.mkString("; ")), identity)
     )
     val declared = Server
-      .openingSignals(renderer, Map.empty, "log", Told(0L, 0L))
+      .openingSignals(renderer, Map.empty, 0L, haDown = false)
       .data
       .getOrElse("")
     val chosen = Server
       .openingSignals(
         renderer,
         Map(VarKey(NodeId.derived("panel"), "window") -> "7d"),
-        "log",
-        Told(0L, 0L)
+        0L,
+        haDown = false
       )
       .data
       .getOrElse("")

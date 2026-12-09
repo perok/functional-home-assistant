@@ -10,8 +10,6 @@ import fh.view.model.Ix
 import fs2.concurrent.SignallingRef
 import org.typelevel.log4cats.Logger
 
-import scala.concurrent.duration.FiniteDuration
-
 /** `Fresh -> Held(1) -> Lingering(1) -> Held(2) -> ... -> Reaped`, one value so
   * "reaped but held" is unrepresentable. Every transition is guarded by the
   * tenure it replaces, so the reaper cannot race a stream.
@@ -40,34 +38,27 @@ enum Tenure derives CanEqual {
   *   - `initialValues`: where the document opened a variable that has an
   *     initial transform, decided once from the state it was rendered on. Not a
   *     choice: no `v.` param, and a reconnect does not carry it.
-  *   - `holds`: per node's `Ix`, what this DOM was last sent; a member's
+  *   - `holds`: per node's `Ix`, what this DOM was last sent, each entry
+  *     stamped with the send that last touched it ([[Held.sent]]); a member's
   *     clauses share DOM ids, not an entry.
-  *   - `position`: how far this session has been served; its pull resumes from
-  *     here.
-  *   - `told`: the newest cursor put on its wire, the most it could echo back
-  *     ([[Told]]). A site that emits one without recording it leaves this low,
-  *     which loses the check rather than breaking anything.
+  *   - `position`: how far this session has read the log; its pull resumes from
+  *     here. Never rolled back: a reconnect owes what it lost through the
+  *     stamps instead.
+  *   - `sent`: the newest send number this session put on its wire ([[Send]]),
+  *     the most its client can echo.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
-  *   - `painter`: what `holds` was painted under ([[Painter]]).
-  *   - `kept`: what `holds` was after each recent batch ([[Kept]]), so a batch
-  *     lost in flight resumes from the last one the client applied.
-  *
-  * '''`position` may run ahead of the client's cursor''' (the signal can ride
-  * the keepalive). Safe because the client's cursor is the authority at
-  * reconnect (ADR 0011), and the log keeps every place's latest version: a
-  * cursor behind the position still finds what moved, and `skipped` needs zero
-  * sessions.
+  *   - `painter`: what `holds` was painted under, and by which send
+  *     ([[Painter]]).
   */
 final case class SessionState(
     vars: Map[VarKey, String],
     holds: Map[Ix, Held],
     position: Long,
-    told: Told,
+    sent: Long,
     initialValues: Map[VarKey, String] = Map.empty,
     checkedBy: Option[AnyRef] = None,
-    painter: Painter = Painter.Unpainted,
-    kept: Kept = Kept.empty
+    painter: Painter = Painter.Unpainted
 ) {
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
@@ -84,7 +75,11 @@ enum Painter {
 
   /** Nothing yet: `holds` is empty. */
   case Unpainted
-  case By(stamp: Renderer.Stamp)
+
+  /** `send`: the send that painted it, the oldest a reconnect may echo; one
+    * before it describes a DOM the painting replaced.
+    */
+  case By(stamp: Renderer.Stamp, send: Long)
 
   /** Told to reload while `installed` was (a renderer's stamp or a failure);
     * `holds` is empty, and nothing more is sent until that changes.
@@ -94,90 +89,26 @@ enum Painter {
 
 object SessionState {
   val initial: SessionState =
-    SessionState(Map.empty, Map.empty, 0L, Told.nothing)
+    SessionState(Map.empty, Map.empty, 0L, Send.Nothing)
 }
 
-/** The cursor last put on a session's wire. `batch` numbers each batch that
-  * moved what `holds` says the DOM has (the document, an opening or a pull that
-  * sent patches, a repaint, a choice that sent patches) and rides last in it,
-  * so an echo below it means claimed bytes were lost ([[Opening.of]]). The
-  * keepalive moves `version` alone: losing it loses nothing held.
+/** The send number: the one cursor a client echoes (ADR 0011). Every batch that
+  * changes `holds` (the document, an opening, a pull that sent patches, a
+  * repaint, a choice that sent patches) takes the next one and ends with a
+  * frame carrying it, so a client echoing `n` applied every batch up to `n` and
+  * none after.
   */
-final case class Told(version: Long, batch: Long)
+object Send {
 
-object Told {
-  // -1: 0 is a real version a client could hold.
-  val nothing: Told = Told(-1L, -1L)
+  /** Below every number taken. */
+  val Nothing: Long = -1L
 
-  /** For the process, not per session: a session minted under the same `conn`
-    * after a reap would restart a per-session count, and an old cursor would
-    * read as ahead of a lost opening.
+  /** One counter for the process, so a number names one send wherever it is
+    * quoted.
     */
-  private val batches = new java.util.concurrent.atomic.AtomicLong
+  private val counter = new java.util.concurrent.atomic.AtomicLong
 
-  def nextBatch: IO[Long] = IO(batches.incrementAndGet())
-}
-
-/** The `holds` each batch before `told`'s left, by its number: a cursor echoing
-  * one resumes over what that batch left instead of repainting
-  * ([[Opening.of]]). Exact because a batch's number rides last in it.
-  *
-  * Written by [[Session]]'s owner after every step, never by a step: the
-  * document commits its `holds` in a later step under the same number, so the
-  * entry is taken when the NEXT number replaces it. Kept for `window` after it
-  * was replaced (the linger: a wifi drop can leave the server writing into the
-  * socket buffer for minutes), at most [[Kept.Cap]]; a cursor past either
-  * repaints. Under another painter they are dropped: an `Ix` is one renderer's.
-  * The maps share structure, so an entry costs what its batch changed.
-  *
-  * '''A backlog voids them''' ([[Kept.voidedThrough]]): it reaches the page
-  * ahead of the opening, on top of whatever the dead stream lost, so neither an
-  * earlier batch nor one it carried describes that DOM. OracleSuite's taps
-  * found it (Press, Drop, Back: Back's batch waited in the backlog).
-  */
-final case class Kept private (entries: Vector[Kept.Entry], floor: Long) {
-  def holdsOf(batch: Long): Option[Map[Ix, Held]] =
-    entries.find(_.batch == batch).map(_.holds)
-}
-
-object Kept {
-
-  // -1: nothing was told, so no cursor can echo it.
-  val empty: Kept = Kept(Vector.empty, -1L)
-
-  /** Nothing up to `batch` is kept, now or when a later number replaces it. */
-  def voidedThrough(batch: Long): Kept = Kept(Vector.empty, batch)
-
-  /** A fast-ticking house within the linger. */
-  val Cap = 256
-
-  final case class Entry(
-      batch: Long,
-      holds: Map[Ix, Held],
-      replacedAt: FiniteDuration
-  )
-
-  /** `next.kept` once the step from `was` to `next` ran at `now`; the same
-    * instance when nothing moved.
-    */
-  def after(
-      was: SessionState,
-      next: SessionState,
-      now: FiniteDuration,
-      window: FiniteDuration
-  ): Kept =
-    val floor = next.kept.floor
-    val entries =
-      if (next.painter != was.painter) Vector.empty
-      else if (next.told.batch == was.told.batch || was.told.batch <= floor)
-        next.kept.entries
-      else next.kept.entries :+ Entry(was.told.batch, was.holds, now)
-    val stale = entries.indexWhere(_.replacedAt >= now - window) match
-      case -1    => entries.size
-      case fresh => fresh
-    val drop = math.max(stale, entries.size - Cap)
-    if (drop == 0 && (entries eq next.kept.entries)) next.kept
-    else Kept(entries.drop(drop), floor)
+  def next: IO[Long] = IO(counter.incrementAndGet())
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes
@@ -216,11 +147,12 @@ object Outlet {
   * '''One owner.''' Its [[SessionState]] is a value only the owner fiber moves,
   * one [[Session.run]] at a time, and a step's frames reach the client in the
   * order the steps ran: a pull, a selection write, the opening, a repaint and
-  * the keepalive all go through it. A step that raises leaves the state as it
-  * was and sends nothing. Frames for a client with no stream (a write landing
-  * while it reconnects) wait as a backlog and go out first when one attaches.
-  * The owner ends when the session is reaped, or the server shuts down; a step
-  * asked of it after that is refused with [[Session.ended]].
+  * the repaint all go through it. A step that raises leaves the state as it was
+  * and sends nothing. A step with no stream attached (a write landing while it
+  * reconnects) sends nothing: its batch's number never reaches the client, so
+  * the next opening owes what it changed ([[Held.upTo]]). The owner ends when
+  * the session is reaped, or the server shuts down; a step asked of it after
+  * that is refused with [[Session.ended]].
   *
   * '''What others read''' ([[state]]) is the last state a step left, with one
   * exception that runs ahead: [[reveal]].
@@ -234,8 +166,7 @@ final class Session private (
     val tenure: SignallingRef[IO, Tenure],
     inbox: Queue[IO, Session.Command],
     published: Ref[IO, Session.Published],
-    stopped: Deferred[IO, Unit],
-    keptFor: FiniteDuration
+    stopped: Deferred[IO, Unit]
 ) {
   import Session.{Command, Step}
 
@@ -282,31 +213,16 @@ final class Session private (
   def reveal(values: Map[VarKey, String]): IO[Unit] =
     published.update(p => p.copy(revealed = values :: p.revealed))
 
-  /** Deliver to `outlet` from now on, the backlog first. */
+  /** Deliver to `outlet` from now on. */
   def attach(outlet: Outlet): IO[Unit] =
     Deferred[IO, Unit].flatMap(reply =>
       submit(Command.Attach(outlet, reply)) *> reply.get
     )
 
   /** A no-op unless `outlet` is still the one attached, so a displaced stream's
-    * end does not detach its successor. What it never took goes back to the
-    * backlog.
+    * end does not detach its successor. What it never took is lost with it.
     */
   def detach(outlet: Outlet): IO[Unit] = submit(Command.Detach(outlet))
-
-  /** Test seam: how many frames a stream attaching now gets ahead of its
-    * opening.
-    */
-  private[runtime] def backlogSize: IO[Int] =
-    Deferred[IO, Int].flatMap(reply =>
-      submit(Command.BacklogSize(reply)) *> reply.get
-    )
-
-  /** Test seam: what a session with no stream has queued for one. */
-  private[runtime] def takeBacklog: IO[List[SseFrame]] =
-    Deferred[IO, List[SseFrame]].flatMap(reply =>
-      submit(Command.TakeBacklog(reply)) *> reply.get
-    )
 
   /** The new epoch, or `None` if reaped. Every earlier epoch must stop: two
     * streams on one `holds` suppress what the other was owed.
@@ -347,75 +263,44 @@ final class Session private (
       case t                  => (t, false)
     }
 
-  private def own(
-      current: SessionState,
-      backlog: Vector[SseFrame],
-      outlet: Option[Outlet]
-  ): IO[Unit] =
+  private def own(current: SessionState, outlet: Option[Outlet]): IO[Unit] =
     // Cancellable only while waiting and while handling, and a command taken
     // is refused if the handling is cancelled. A cancel landing between the
     // take and the handler lost the command, and its caller waited forever.
     IO.uncancelable(poll =>
       poll(inbox.take).flatMap(command =>
-        poll(handle(current, backlog, outlet, command)).onCancel(command.refuse)
+        poll(handle(current, outlet, command)).onCancel(command.refuse)
       )
-    ).flatMap(own(_, _, _))
+    ).flatMap(own(_, _))
 
   private def handle(
       current: SessionState,
-      backlog: Vector[SseFrame],
       outlet: Option[Outlet],
       command: Command
-  ): IO[(SessionState, Vector[SseFrame], Option[Outlet])] =
+  ): IO[(SessionState, Option[Outlet])] =
     command match {
       case run: Command.Run[?] =>
-        step(current, backlog, outlet, run).map((s, b) => (s, b, outlet))
+        step(current, outlet, run).tupleRight(outlet)
       case Command.Attach(next, reply) =>
-        outlet
-          .foldMapM(_.takeAll)
-          .map(_ ++ backlog)
-          .flatMap { ahead =>
-            val s =
-              if (ahead.isEmpty) current
-              else current.copy(kept = Kept.voidedThrough(current.told.batch))
-            next.put(ahead) *>
-              IO.whenA(ahead.nonEmpty)(
-                published.update(_.copy(state = s))
-              ) *> reply.complete(()).as((s, Vector.empty, Some(next)))
-          }
+        reply.complete(()).as((current, Some(next)))
       case Command.Detach(gone) if outlet.exists(_ eq gone) =>
-        gone.takeAll.map(left => (current, left ++ backlog, None))
-      case Command.Detach(_)          => IO.pure((current, backlog, outlet))
-      case Command.TakeBacklog(reply) =>
-        reply.complete(backlog.toList).as((current, Vector.empty, outlet))
-      case Command.BacklogSize(reply) =>
-        reply.complete(backlog.size).as((current, backlog, outlet))
+        IO.pure((current, None))
+      case Command.Detach(_) => IO.pure((current, outlet))
     }
 
   private def step[A](
       current: SessionState,
-      backlog: Vector[SseFrame],
       outlet: Option[Outlet],
       run: Command.Run[A]
-  ): IO[(SessionState, Vector[SseFrame])] =
+  ): IO[SessionState] =
     run.step(current).attempt.flatMap {
       case Right(done) =>
-        val frames = done.frames.toVector
-        IO.monotonic.flatMap { now =>
-          val kept = Kept.after(current, done.next, now, keptFor)
-          val next =
-            if (kept eq done.next.kept) done.next
-            else done.next.copy(kept = kept)
-          outlet
-            .fold(IO.pure(backlog ++ frames))(_.put(frames).as(backlog))
-            .flatTap(_ => published.set(Session.Published(next, Nil)))
-            .flatTap(_ => run.reply.complete(Right(done.answer)))
-            .tupleLeft(next)
-        }
+        outlet.traverse_(_.put(done.frames.toVector)) *>
+          published.set(Session.Published(done.next, Nil)) *>
+          run.reply.complete(Right(done.answer)).as(done.next)
       case Left(e) =>
         (published.set(Session.Published(current, Nil)) *>
-          run.reply.complete(Left(e)))
-          .as(current -> backlog)
+          run.reply.complete(Left(e))).as(current)
     }
 }
 
@@ -443,16 +328,12 @@ object Session {
     )
     case Attach(outlet: Outlet, reply: Deferred[IO, Unit])
     case Detach(outlet: Outlet)
-    case TakeBacklog(reply: Deferred[IO, List[SseFrame]])
-    case BacklogSize(reply: Deferred[IO, Int])
 
     /** Answer it as an owner that has stopped would; a no-op once answered. */
     def refuse: IO[Unit] = this match {
-      case run: Run[?]        => run.reply.complete(Left(ended)).void
-      case TakeBacklog(reply) => reply.complete(Nil).void
-      case BacklogSize(reply) => reply.complete(0).void
-      case Attach(_, reply)   => reply.complete(()).void
-      case Detach(_)          => IO.unit
+      case run: Run[?]      => run.reply.complete(Left(ended)).void
+      case Attach(_, reply) => reply.complete(()).void
+      case Detach(_)        => IO.unit
     }
   }
 
@@ -476,8 +357,7 @@ object Session {
       slug: String,
       supervisor: Supervisor[IO],
       logger: Logger[IO],
-      initial: SessionState = SessionState.initial,
-      keptFor: FiniteDuration = Server.LingerWindow
+      initial: SessionState = SessionState.initial
   ): IO[Session] =
     for {
       published <- Ref[IO].of(Session.Published(initial, Nil))
@@ -492,13 +372,12 @@ object Session {
         tenure,
         inbox,
         published,
-        stopped,
-        keptFor
+        stopped
       )
       owner <- supervisor.supervise(
         IO.race(
           tenure.waitUntil(_ == Tenure.Reaped),
-          session.own(initial, Vector.empty, None)
+          session.own(initial, None)
         ).void
       )
       // Watched from outside, not a `guarantee` inside: a supervisor shutting

@@ -646,10 +646,11 @@ class Server(
     }
 
   /** The per-connection stream: [[opening]], then what this session pulls off
-    * the doorbell ([[pull]]), reload repaints, HA health and a heartbeat. All
-    * but health are session steps, delivered through one [[Outlet]] in the
-    * order they ran: frames returned to separate branches of a merge reach the
-    * client in whichever order the merge takes them.
+    * the doorbell ([[pull]]), reload repaints, HA health and a keepalive
+    * comment. All but health and the comment are session steps, delivered
+    * through one [[Outlet]] in the order they ran: frames returned to separate
+    * branches of a merge reach the client in whichever order the merge takes
+    * them.
     */
   private def sseStream(
       slug: String,
@@ -689,25 +690,6 @@ class Server(
           case _            => (Some(down), Some(healthPatch(h)))
         }
       }
-      // Also where the cursor catches up, since a pull that owed nothing sends
-      // nothing. A quiet house costs only the comment.
-      keepAlive = Stream
-        .awakeEvery[IO](Server.KeepAliveInterval)
-        .evalMap(_ =>
-          session.run { s =>
-            IO.pure(
-              if (s.position == s.told.version)
-                Session.Step(s, List(Server.keepAliveComment), ())
-              else
-                // The batch stays: this frame moves nothing `holds` claims.
-                Session.Step(
-                  s.copy(told = s.told.copy(version = s.position)),
-                  List(Server.versionSignal(s.position)),
-                  ()
-                )
-            )
-          }
-        )
       // `drained` keeps the coalescing: versions landing while a slow client
       // reads collapse into one pull.
       live = Stream
@@ -729,9 +711,9 @@ class Server(
                 l.doorbell.discrete
                   .changesBy(_.rings)
                   .evalMap(d => pull(l, session, d.covered) *> outlet.drained)
-                  .merge(keepAlive)
               )
               .merge(haDown)
+              .merge(keepAliveComments)
         }
         // Reaped under it (a shutdown, a test's reap): the tenure ends the
         // stream as well, whichever is seen first.
@@ -835,11 +817,8 @@ class Server(
   private val keepAliveComments: Stream[IO, SseFrame] =
     Stream.awakeEvery[IO](Server.KeepAliveInterval).as(Server.keepAliveComment)
 
-  /** What this client is owed from `position + 1`.
-    *
-    * `+ 1` exactly, where a client's cursor gets `>=` ([[resumeFrom]]): a
-    * client can hold part of version V, but a position is what this server last
-    * sent, so V is complete.
+  /** What this client is owed from `position + 1`: a position is how far this
+    * session has read the log, so V is complete.
     *
     * The position advances to the doorbell's version, not the store's: the
     * snapshot can be ahead of the log, and claiming it would skip what the next
@@ -855,7 +834,7 @@ class Server(
     session.run { was =>
       live.renderer.get.flatMap(installed =>
         // First, and before the version: `install` rings at the same one.
-        swapAnswer(live, session, installed, was) match
+        swapAnswer(session, installed, was) match
           case Some(swap) =>
             swap.map(st => Session.Step(st.next, st.frames, st.frames))
           case None => owed(live, session, version, installed, was)
@@ -888,7 +867,7 @@ class Server(
             case Some(watched) =>
               resumed(live, renderer, s, log, store, version, watched)
             case None =>
-              repaint(live, session, renderer.generation, renderer)(was)
+              repaint(session, renderer.generation, renderer)(was)
                 .map(st => Session.Step(st.next, st.frames, st.frames))
         }
         .getOrElse(Session.Step(was, Nil, Nil))
@@ -916,37 +895,35 @@ class Server(
         Patches.Coverage.Logged(watched)
       )
       .flatMap { patches =>
-        // The cursor rides LAST, which makes it an ack: a client echoing it
-        // applied what came before. A silent frame announces nothing, so
-        // `told` does not move for it; the keepalive carries the cursor
-        // instead ([[SessionState]]).
-        val told =
-          if (patches.isEmpty) IO.pure(s.told)
-          else Told.nextBatch.map(Told(version, _))
-        told.map { t =>
-          val frames =
-            if (patches.isEmpty) Nil
-            else
-              // Through `encode`, so it merges with a trailing signal frame and
-              // stays a separate event after an element one.
-              Patches.encode(patches :+ Addressed(Server.cursorPatch(t)))
-          Session.Step(
-            s.copy(
-              holds = patches.foldLeft(s.holds)(
-                Patches.applied(renderer.index, _, _)
+        if (patches.isEmpty)
+          IO.pure(Session.Step(s.copy(position = version), Nil, Nil))
+        else
+          // The send number rides LAST, which makes it an ack: a client
+          // echoing it applied what came before.
+          Send.next.map { n =>
+            // Through `encode`, so it merges with a trailing signal frame and
+            // stays a separate event after an element one.
+            val frames =
+              Patches.encode(patches :+ Addressed(Server.cursorPatch(n)))
+            Session.Step(
+              s.copy(
+                holds = patches.foldLeft(s.holds)(
+                  Patches.applied(renderer.index, n)
+                ),
+                position = version,
+                sent = n
               ),
-              position = version,
-              told = t
-            ),
-            frames,
-            frames
-          )
-        }
+              frames,
+              frames
+            )
+          }
       }
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
-    * resume or a repaint ([[headPatches]]).
+    * resume or a repaint ([[headPatches]]), and either takes the next send
+    * number and ends with the session-wide signals ([[Server.openingSignals]]):
+    * a banner frame lost in flight is restated there too.
     *
     * '''The doorbell is read BEFORE the log.''' The store runs ahead of the
     * log, so a resume claiming `store.version` would claim a change nobody
@@ -956,6 +933,7 @@ class Server(
   private def openingPatches(
       slug: String,
       live: Server.LiveSlug,
+      session: Session,
       req: Request[IO],
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
@@ -963,84 +941,74 @@ class Server(
       live.doorbell.get.map(_.covered),
       live.renderer.get,
       live.log.get,
-      stateStore.current
-    ).flatMapN { (covered, installed, log, store) =>
+      stateStore.current,
+      healthy.get
+    ).flatMapN { (covered, installed, log, store, up) =>
       val cursor = Server.cursorOf(req)
       val opening = Opening.of(
         serving = installed.rendererOf.map(_.generation),
         cursor = cursor,
-        reconnect = Server.isReconnect(req),
         log = log,
-        storeVersion = store.version,
         s = s
       )
-      def opened(renderer: Renderer, claim: Long)(
+      def opened(renderer: Renderer, n: Long, claim: Long, painter: Painter)(
           sentIO: IO[(List[SseFrame], Map[Ix, Held])]
       ): IO[Session.Step[Unit]] =
         val head =
           if (cursor.exists(_.styleHash != renderer.styleHash))
             Server.headPatches(renderer, slug)
           else Nil
-        sentIO
-          .flatMap { (sent, held) =>
-            // A resume that sent nothing moved nothing `holds` claims.
-            (if (sent.isEmpty) IO.pure(s.told.batch) else Told.nextBatch)
-              .map(batch => (sent, held, Told(claim, batch)))
-          }
-          .map { (sent, held, told) =>
-            Session.Step(
-              s.copy(
-                holds = held,
-                position = claim,
-                told = told,
-                painter = Painter.By(renderer.generation)
-              ),
-              head ++ sent :+
-                // With the variables: a stream that died between a press's
-                // patch and its commit left them disagreeing.
-                Server.openingSignals(
-                  renderer,
-                  s.values,
-                  log.idUnder(renderer.generation),
-                  told
-                ),
-              ()
-            )
-          }
+        (sentIO <* session.haDown.set(Some(!up))).map { (sent, held) =>
+          Session.Step(
+            s.copy(holds = held, position = claim, sent = n, painter = painter),
+            head ++ sent :+
+              // With the variables: a stream that died between a press's
+              // patch and its commit left them disagreeing.
+              Server.openingSignals(renderer, s.values, n, haDown = !up),
+            ()
+          )
+        }
       ((installed.rendererOf, opening) match
-        case (Some(renderer), Opening.Resume(from, holds)) =>
-          // The values are the session's NOW, over a kept batch's holds too: a
-          // choice lost after that batch is planned here, as a swept panel,
+        case (Some(renderer), Opening.Resume(holds, forgotten)) =>
+          // The values are the session's NOW: a choice whose batch was lost
+          // left its host forgotten, so it is planned here as a swept panel,
           // and the opening's signals restate its commit.
           val env = renderer.vars.env(s.values)
-          opened(renderer, covered)(
-            Patches
-              .resume(
-                renderer,
-                live.cache,
-                log,
-                holds,
-                renderer.shared(store),
-                decisionAnswers,
-                answer(_, env),
-                env,
-                Patches.Coverage.Swept(from)
-              )
-              .map(patches =>
-                patches.map(_.patch.toSse) ->
-                  patches.foldLeft(holds)(
-                    Patches.applied(renderer.index, _, _)
-                  )
-              )
+          Send.next.flatMap(n =>
+            opened(renderer, n, s.position max covered, s.painter)(
+              Patches
+                .resume(
+                  renderer,
+                  live.cache,
+                  log,
+                  holds,
+                  renderer.shared(store),
+                  decisionAnswers,
+                  answer(_, env),
+                  env,
+                  Patches.Coverage.Swept(s.position + 1, forgotten)
+                )
+                .map(patches =>
+                  patches.map(_.patch.toSse) ->
+                    patches.foldLeft(holds)(Patches.applied(renderer.index, n))
+                )
+            )
           )
         case (Some(renderer), Opening.Repaint(reason)) =>
           val env = renderer.vars.env(s.values)
           // Traced, so the repaint claims what it painted; clearing `holds`
           // instead would re-send the whole page on the next pull.
           logger.debug(s"$slug: the opening repaints ($reason)") *>
-            opened(renderer, store.version)(
-              pageAnswers(renderer, store, env).map((fragments, at) =>
-                Patches.repaint(renderer, at, Viewing(fragments))
+            Send.next.flatMap(n =>
+              opened(
+                renderer,
+                n,
+                store.version,
+                Painter.By(renderer.generation, n)
+              )(
+                pageAnswers(renderer, store, env).map((fragments, at) =>
+                  Patches.repaint(renderer, at, Viewing(fragments))
+                )
               )
             )
         // A failed slug: the error page is a reload away.
@@ -1078,7 +1046,7 @@ class Server(
             .as(adopted)
         }
       }
-      .flatMap(openingPatches(slug, live, req, _))
+      .flatMap(openingPatches(slug, live, session, req, _))
 
   /** A step under a renderer other than the one `s.holds` was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
@@ -1087,7 +1055,6 @@ class Server(
     * `None` when `holds` is this renderer's, or empty.
     */
   private def swapAnswer(
-      live: Server.LiveSlug,
       session: Session,
       installed: Server.RendererState,
       s: SessionState
@@ -1095,15 +1062,14 @@ class Server(
     val stamp: AnyRef = installed.rendererOf.fold(installed)(_.generation)
     (s.painter, installed.rendererOf) match
       case (Painter.Unpainted, _)                  => None
-      case (Painter.By(p), _) if p eq stamp        => None
+      case (Painter.By(p, _), _) if p eq stamp     => None
       case (Painter.Reloading(i), _) if i eq stamp =>
         Some(IO.pure(Session.Step(s, Nil, ())))
-      case (Painter.By(p), Some(r)) if p.headHash == r.headHash =>
-        Some(repaint(live, session, p, r)(s))
+      case (Painter.By(p, _), Some(r)) if p.headHash == r.headHash =>
+        Some(repaint(session, p, r)(s))
       case _ => Some(IO.pure(Server.reloaded(s, stamp)))
 
   private def repaint(
-      live: Server.LiveSlug,
       session: Session,
       prev: Renderer.Stamp,
       r: Renderer
@@ -1111,25 +1077,23 @@ class Server(
     // What is chosen NOW, not what this stream connected with: presses since
     // have moved the session's variables.
     val env = r.vars.env(s.values)
-    session.reveal(s.values) *> (stateStore.current, live.log.get)
-      .flatMapN { (store, log) =>
-        (pageAnswers(r, store, env), Told.nextBatch).mapN {
-          case ((fragments, shared), batch) =>
+    session.reveal(s.values) *> stateStore.current
+      .flatMap { store =>
+        (pageAnswers(r, store, env), Send.next).mapN {
+          case ((fragments, shared), n) =>
             val head =
               if (prev.styleHash != r.styleHash)
                 Server.headPatches(r, session.slug)
               else Nil
-            // Claimed as in [[openingPatches]]. `told` too, or the keepalive
-            // announces a lower version than the swap did.
+            // Claimed as in [[openingPatches]].
             val (painted, held) =
               Patches.repaint(r, shared, Viewing(fragments))
-            val told = Told(store.version, batch)
             Session.Step(
               s.copy(
                 holds = held,
                 position = store.version,
-                told = told,
-                painter = Painter.By(r.generation)
+                sent = n,
+                painter = Painter.By(r.generation, n)
               ),
               head ++ painted ++
                 // A value the edit refused is the declared one again, which the
@@ -1141,9 +1105,8 @@ class Server(
                     )
                   )
                   .toList :+
-                // A swap rotates the log id; without this a reconnect quotes a
-                // dead log and repaints.
-                Server.cursorSignals(r, log.idUnder(r.generation), told),
+                // The hashes as well: a swap can move them.
+                Server.cursorSignals(r, n),
               ()
             )
         }
@@ -1296,15 +1259,16 @@ class Server(
         )
       )
       signals = renderer.vars.committed(values).view.filterKeys(keys.toSet)
-      batch <- Option.when(patches.nonEmpty)(Told.nextBatch).sequence
+      send <- Option.when(patches.nonEmpty)(Send.next).sequence
     } yield Session.Step(
       s.copy(
         vars = proposed,
-        holds =
-          patches.foldLeft(s.holds)(Patches.applied(renderer.index, _, _)),
-        told = batch.fold(s.told)(b => s.told.copy(batch = b))
+        holds = send.fold(s.holds)(n =>
+          patches.foldLeft(s.holds)(Patches.applied(renderer.index, n))
+        ),
+        sent = send.getOrElse(s.sent)
       ),
-      Server.commitFrames(patches, batch, signals.toMap),
+      Server.commitFrames(patches, send, signals.toMap),
       ()
     )
   }
@@ -1329,25 +1293,29 @@ class Server(
     * declared values and reset every bar on the opening frame. The reconnect
     * still carries what the server last committed, so it is adopted, each value
     * under the check every other entry passes: one stale value costs only its
-    * own variable. A live session's own choices win, since a commit can be lost
-    * with the stream it rode.
+    * own variable. Only into a session that painted nothing: a live session's
+    * choices are all of them, since a commit can be lost with the stream it
+    * rode, and a choice cleared while down is an absent key the page still
+    * carries (OracleSuite: Press, Drop, Back reopened the popup).
     */
   private def adoptCarriedVars(
       s: SessionState,
       renderer: Renderer,
       req: Request[IO]
-  ): IO[SessionState] = {
-    val (kept, refused) = renderer.adopt(
-      s.initialValues,
-      s.vars,
-      Server.carriedVars(req, renderer).removedAll(s.vars.keys)
-    )
-    IO.whenA(refused.nonEmpty)(
-      logger.warn(
-        s"a reconnect carried choices no reader takes, ignored: ${refused.mkString("; ")}"
-      )
-    ).as(s.copy(vars = kept))
-  }
+  ): IO[SessionState] =
+    s.painter match
+      case Painter.Unpainted =>
+        val (kept, refused) = renderer.adopt(
+          s.initialValues,
+          s.vars,
+          Server.carriedVars(req, renderer).removedAll(s.vars.keys)
+        )
+        IO.whenA(refused.nonEmpty)(
+          logger.warn(
+            s"a reconnect carried choices no reader takes, ignored: ${refused.mkString("; ")}"
+          )
+        ).as(s.copy(vars = kept))
+      case _ => IO.pure(s)
 
   /** With no resolver wired only a render that reads a fetch raises, so a
     * dashboard without charts still works.
@@ -1433,16 +1401,13 @@ class Server(
           case Some(session) =>
             session
               .run(was =>
-                (checked(renderer, was), liveFor(slug)).flatMapN { (s, live) =>
+                checked(renderer, was).flatMap { s =>
                   // Pressed on the page the old renderer painted, which may
                   // have meant something else by it: repainted, not run.
-                  live.flatMap(
-                    swapAnswer(
-                      _,
-                      session,
-                      Server.RendererState.Ready(renderer),
-                      s
-                    )
+                  swapAnswer(
+                    session,
+                    Server.RendererState.Ready(renderer),
+                    s
                   ) match
                     case Some(swap) =>
                       swap.map(st => Session.Step(st.next, st.frames, false))
@@ -1466,9 +1431,9 @@ class Server(
   private def connOf(body: Json): Option[String] =
     body.hcursor.get[String](Server.ConnSignal).toOption
 
-  /** Adopt `conn`'s session, or mint one under the same id: the client loses
-    * only its `holds` suppression (bytes, never staleness). The reaper may win
-    * the race with the adopt for the same reason.
+  /** Adopt `conn`'s session, or mint one under the same id: it painted nothing,
+    * so its opening repaints (bytes, never staleness). The reaper may win the
+    * race with the adopt for the same reason.
     */
   private def adoptOrMint(slug: String, conn: String): IO[(Session, Int)] =
     sessions
@@ -1480,7 +1445,7 @@ class Server(
         // A session minted by its own stream is Held(1) from birth.
         case None =>
           Session
-            .create(slug, supervisor, logger, keptFor = windows.linger)
+            .create(slug, supervisor, logger)
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
@@ -1703,20 +1668,18 @@ class Server(
   ): IO[Response[IO]] =
     (
       live.renderer.get,
-      live.log.get,
       IO.randomUUID.map(_.toString)
-    ).flatMapN { (state, log, conn) =>
+    ).flatMapN { (state, conn) =>
       state match
         case Server.RendererState.Failed(message) =>
           errorPage(slug, message, req)
         case Server.RendererState.Ready(renderer) =>
-          stateStore.current.flatMap(pageOn(slug, renderer, log, conn, req))
+          stateStore.current.flatMap(pageOn(slug, renderer, conn, req))
     }
 
   private def pageOn(
       slug: String,
       renderer: Renderer,
-      log: FragmentLog,
       conn: String,
       req: Request[IO]
   )(store: StoreState): IO[Response[IO]] = {
@@ -1742,7 +1705,6 @@ class Server(
     ) *> renderPage(
       slug,
       renderer,
-      log,
       conn,
       req,
       choices,
@@ -1757,7 +1719,6 @@ class Server(
   private def renderPage(
       slug: String,
       renderer: Renderer,
-      log: FragmentLog,
       conn: String,
       req: Request[IO],
       choices: Map[VarKey, String],
@@ -1769,6 +1730,8 @@ class Server(
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
+      // The document carries the cursor, so it is the first send.
+      send <- Send.next
       session <- Session
         .create(
           slug,
@@ -1778,10 +1741,10 @@ class Server(
             .copy(
               vars = choices,
               initialValues = initialValues,
+              sent = send,
               checkedBy = Some(renderer.generation),
-              painter = Painter.By(renderer.generation)
-            ),
-          windows.linger
+              painter = Painter.By(renderer.generation, send)
+            )
         )
         .flatTap(_.haDown.set(Some(!live)))
       // REGISTERED BEFORE THE SNAPSHOT IS READ — see [[recordFrame]].
@@ -1802,23 +1765,11 @@ class Server(
       // Filled by the walk; `holds` is committed in the finalizer, once the
       // bytes are out.
       ownRef <- IO.ref(Map.empty[Ix, Held])
-      // The document carries the cursor, so it is the first announcement.
-      batch <- Told.nextBatch
-      _ <- session.update(
-        _.copy(position = store.version, told = Told(store.version, batch))
-      )
+      _ <- session.update(_.copy(position = store.version))
       _ <- warnAnomalies(renderer, env)
       restore = Server.Restore(
         conn,
-        Some(
-          Server.Cursor(
-            renderer.headHash,
-            renderer.styleHash,
-            log.idUnder(renderer.generation),
-            store.version,
-            batch
-          )
-        )
+        Some(Server.Cursor(renderer.headHash, renderer.styleHash, send))
       )
       // Answered while the head goes out, so a cold chart's fetch overlaps
       // the browser fetching stylesheets (architecture §0). A
@@ -2128,12 +2079,13 @@ object Server {
       * bytes, not the renderer ([[Renderer.generation]]). Then rings, at the
       * same version, so an idle session steps and meets the swap
       * ([[swapAnswer]]). A log already numbered by this state's renderer is
-      * kept: [[applySite]] publishes a new slug, whose pages may already quote
-      * that log, before installing the state it was made with.
+      * kept: [[applySite]] publishes a new slug, whose sessions may already
+      * read that log, before installing the state it was made with.
       */
     def install(state: RendererState): IO[Unit] =
-      freshLog(state).flatMap(f =>
-        log.update(l => if (sameStamp(l.stamp, f.stamp)) l else f)
+      log.update(l =>
+        if (sameStamp(l.stamp, state.rendererOf.map(_.generation))) l
+        else freshLog(state)
       ) *> renderer.set(state) *> cache.clear *> doorbell.update(_.rung)
 
     private def sameStamp(
@@ -2159,7 +2111,7 @@ object Server {
 
     def create(renderer: SignallingRef[IO, RendererState]): IO[LiveSlug] =
       (
-        renderer.get.flatMap(freshLog).flatMap(Ref[IO].of),
+        renderer.get.map(freshLog).flatMap(Ref[IO].of),
         RenderCache.create,
         SignallingRef[IO].of(Doorbell(covered = 0L, rings = 0L))
       ).mapN(LiveSlug(renderer, _, _, _))
@@ -2183,10 +2135,8 @@ object Server {
     case Elsewhere, Covered, Logged
   }
 
-  private def freshLog(state: RendererState): IO[FragmentLog] =
-    IO.randomUUID.map(id =>
-      FragmentLog.fresh(id.toString, state.rendererOf.map(_.generation))
-    )
+  private def freshLog(state: RendererState): FragmentLog =
+    FragmentLog.fresh(state.rendererOf.map(_.generation))
 
   /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
     * whose content is unchanged is not re-installed: a write rotates the log
@@ -2635,9 +2585,7 @@ object Server {
         List(
           s"${cursorParam(HeadHashSignal)}=${encode(c.headHash)}",
           s"${cursorParam(StyleHashSignal)}=${encode(c.styleHash)}",
-          s"${cursorParam(LogIdSignal)}=${encode(c.logId)}",
-          s"${cursorParam(StoreVersionSignal)}=${c.version}",
-          s"${cursorParam(BatchSignal)}=${c.batch}"
+          s"${cursorParam(SendSignal)}=${c.send}"
         )
       ) :+ s"$ConnSignal=${encode(conn)}"
       params.mkString("?", "&amp;", "")
@@ -2784,8 +2732,7 @@ object Server {
 
   /** `_`-prefixed so the default filter keeps the cursor out of every request
     * but the SSE GET, which includes it back ([[SseInclude]]). Nested because
-    * Datastar merges nested objects, so a live batch can patch only
-    * `storeVersion`.
+    * Datastar merges nested objects, so a live batch can patch only `send`.
     */
   val CursorSignal: SignalId = SignalId.derived("_cursor")
 
@@ -2802,14 +2749,12 @@ object Server {
   val StreamEvent: String = "fh-stream"
 
   /** The resume fields under [[CursorSignal]] (ADR 0011). A mismatched
-    * `headHash` reloads, `styleHash` patches the head, `logId` repaints, a
-    * `batch` behind [[Told]]'s repaints.
+    * `headHash` reloads, `styleHash` patches the head, and `send`, the last
+    * batch applied ([[Send]]), decides what is owed again ([[Opening.of]]).
     */
   val HeadHashSignal: String = "headHash"
   val StyleHashSignal: String = "styleHash"
-  val LogIdSignal: String = "logId"
-  val StoreVersionSignal: String = "storeVersion"
-  val BatchSignal: String = "batch"
+  val SendSignal: String = "send"
 
   val PrevConnParam: String = "prev"
 
@@ -2934,28 +2879,24 @@ object Server {
   private[runtime] case class Cursor(
       headHash: String,
       styleHash: String,
-      logId: String,
-      version: Long,
-      batch: Long
+      send: Long
   )
 
-  /** One shape, not five lookups: a partial payload is a `Left` that
+  /** One shape, not three lookups: a partial payload is a `Left` that
     * [[cursorAnomaly]] reports, rather than a silent fall-through to the
     * document's frozen params.
     */
   private val cursorDecoder: Decoder[Cursor] =
-    Decoder.forProduct5[Cursor, String, String, String, Long, Long](
+    Decoder.forProduct3[Cursor, String, String, Long](
       HeadHashSignal,
       StyleHashSignal,
-      LogIdSignal,
-      StoreVersionSignal,
-      BatchSignal
+      SendSignal
     )(Cursor.apply)
 
   /** A cursor that does not decode (a filter that dropped one of its fields, an
     * old page): the only symptom is a resume quietly larger than it should be,
-    * forever. One dropped whole reads as a first connect ([[isReconnect]]),
-    * which this cannot see.
+    * forever. One dropped whole falls back to the document's params, which this
+    * cannot see.
     */
   private[runtime] def cursorAnomaly(req: Request[IO]): Option[String] =
     signalsOf(req)
@@ -2965,7 +2906,7 @@ object Server {
       .map(f =>
         "reconnect carried a cursor that does not decode " +
           s"(${f.getMessage}) — resuming from the document's frozen params " +
-          "instead. Check the client's filterSignals: the five cursor signals " +
+          "instead. Check the client's filterSignals: the three cursor signals " +
           "must reach the SSE GET."
       )
 
@@ -2982,25 +2923,12 @@ object Server {
     for {
       hash <- p.get(cursorParam(HeadHashSignal))
       styleHash <- p.get(cursorParam(StyleHashSignal))
-      logId <- p.get(cursorParam(LogIdSignal))
-      version <- p.get(cursorParam(StoreVersionSignal)).flatMap(_.toLongOption)
-      batch <- p.get(cursorParam(BatchSignal)).flatMap(_.toLongOption)
-    } yield Cursor(hash, styleHash, logId, version, batch)
+      send <- p.get(cursorParam(SendSignal)).flatMap(_.toLongOption)
+    } yield Cursor(hash, styleHash, send)
   }
 
   private[runtime] def cursorParam(field: String): String =
     s"$CursorSignal.$field"
-
-  /** A reconnect, not a first connect: the document carries its cursor in the
-    * stream URL's params and the opening frame first sets [[CursorSignal]], so
-    * a store holding it is a page this server already streamed to. Emptiness is
-    * no test: a first connect's store carries `conn`.
-    */
-  private[runtime] def isReconnect(req: Request[IO]): Boolean =
-    signalsOf(req).exists(_.downField(CursorSignal).succeeded)
-
-  private[runtime] def resumeFrom(req: Request[IO], c: Cursor): Long =
-    Opening.resumeFrom(c, isReconnect(req))
 
   /** Signals first, as in [[cursorOf]]. */
   private[runtime] def connOf(req: Request[IO]): Option[String] =
@@ -3015,86 +2943,72 @@ object Server {
       .flatMap(io.circe.parser.parse(_).toOption)
       .map(_.hcursor)
 
-  /** Sent on connect and on a swap, where the hashes and log id can change;
-    * live batches send [[cursorPatch]] alone.
+  /** Sent on connect and on a swap, where the hashes can change; live batches
+    * send [[cursorPatch]] alone.
     */
   private def cursorValues(
       renderer: Renderer,
-      logId: String,
-      told: Told
+      send: Long
   ): Map[SignalId, Json] =
     Map(
       CursorSignal -> Json.obj(
         HeadHashSignal -> Json.fromString(renderer.headHash),
         StyleHashSignal -> Json.fromString(renderer.styleHash),
-        LogIdSignal -> Json.fromString(logId),
-        StoreVersionSignal -> Json.fromLong(told.version),
-        BatchSignal -> Json.fromLong(told.batch)
+        SendSignal -> Json.fromLong(send)
       )
     )
 
-  private[runtime] def cursorSignals(
-      renderer: Renderer,
-      logId: String,
-      told: Told
-  ): SseFrame =
-    Datastar.patchSignals(cursorValues(renderer, logId, told))
+  private[runtime] def cursorSignals(renderer: Renderer, send: Long): SseFrame =
+    Datastar.patchSignals(cursorValues(renderer, send))
 
   /** A connect's last event: the cursor plus what only the server may assert
-    * (ADR 0025) — the node variables, total so a choice this session does not
-    * hold resets to the declared value — and every ask ended. What a connect
-    * does not commit never will: a dead stream leaves an ask standing, and its
-    * commit is in this event or was lost with a forgotten session.
+    * (ADR 0025) — HA's health, and the node variables, total so a choice this
+    * session does not hold resets to the declared value — and every ask ended.
+    * What a connect does not commit never will: a dead stream leaves an ask
+    * standing, and its commit is in this event or was lost with a forgotten
+    * session.
     */
   private[runtime] def openingSignals(
       renderer: Renderer,
       chosen: Map[VarKey, String],
-      logId: String,
-      told: Told
+      send: Long,
+      haDown: Boolean
   ): SseFrame = {
     val committed = renderer.vars.committed(chosen)
     Datastar.patchSignals(
-      cursorValues(renderer, logId, told) ++
+      cursorValues(renderer, send) ++
+        Map(HaDownSignal -> Json.fromBoolean(haDown)) ++
         VarKey.committedSignals(committed) ++
         committed.keys.map(k => k.pendingSignal -> Json.fromString(""))
     )
   }
 
-  /** The keepalive's: it moves no batch ([[Told]]). */
-  private[runtime] def versionSignal(version: Long): SseFrame =
-    cursorFields(StoreVersionSignal -> Json.fromLong(version)).toSse
-
   /** A patch, so [[Patches.encode]] can merge it into the batch's own signal
     * frame.
     */
-  private[runtime] def cursorPatch(told: Told): Patch =
-    cursorFields(
-      StoreVersionSignal -> Json.fromLong(told.version),
-      BatchSignal -> Json.fromLong(told.batch)
+  private[runtime] def cursorPatch(send: Long): Patch =
+    Patch.Signals(
+      Map(CursorSignal -> Json.obj(SendSignal -> Json.fromLong(send)))
     )
 
-  private def cursorFields(fields: (String, Json)*): Patch =
-    Patch.Signals(Map(CursorSignal -> Json.obj(fields*)))
-
   /** A choice's batch: its patches, then the commit, which carries the batch's
-    * number when it patched, last so an echo of it says the panel applied. A
-    * choice moves no version, so the number rides alone.
+    * send number when it patched, last so an echo of it says the panel applied.
     */
   private[runtime] def commitFrames(
       patches: List[Addressed],
-      batch: Option[Long],
+      send: Option[Long],
       committed: Map[VarKey, String]
   ): List[SseFrame] = {
     val last: Map[SignalId, Json] =
-      batch.map(b => BatchId -> Json.fromLong(b)).toMap ++ committed.map(
-        (k, v) => k.committedSignal -> Json.fromString(v)
+      send.map(n => SendId -> Json.fromLong(n)).toMap ++ committed.map((k, v) =>
+        k.committedSignal -> Json.fromString(v)
       )
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))
   }
 
-  private val BatchId: SignalId =
-    SignalId.derived(cursorParam(BatchSignal))
+  private val SendId: SignalId =
+    SignalId.derived(cursorParam(SendSignal))
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs
@@ -3131,8 +3045,7 @@ object Server {
 
   /** Ingress (nginx) and remote hops close a connection quiet for a minute, and
     * a reconnect costs 30-60x the ~15-byte comment. A comment never reaches
-    * Datastar. The cursor rides it only when the position moved (see
-    * [[sseStream]]). Sent to LAN connections too (TODO2.md).
+    * Datastar. Sent to LAN connections too (TODO2.md).
     */
   val KeepAliveInterval: FiniteDuration = 25.seconds
 

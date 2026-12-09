@@ -13,11 +13,18 @@ import scala.collection.immutable.BitSet
   * `shows`, on a host (a set or a pick): the root of each thing it shows, in
   * the order sent. `None` is unknown, never empty; arrays compare by reference,
   * so read it through `toList`.
+  *
+  * `sent`: the newest send that touched any of it ([[Patches.applied]]), or
+  * [[Held.Painted]] for what the session's painting left. A reconnect echoing
+  * send `n` forgets every entry sent after it ([[Held.upTo]]): one stamp, not
+  * one per fact, since forgetting costs only a resend, and a removal always
+  * moves its host's list, so the host's stamp covers what went (ADR 0011).
   */
 private[runtime] case class Held(
     values: Option[ByteValues] = None,
     signals: Map[SignalId, SlotValue] = Map.empty,
-    shows: Option[IArray[Ix]] = None
+    shows: Option[IArray[Ix]] = None,
+    sent: Long = Held.Painted
 ) {
 
   /** `later` says nothing by being absent, so re-sending one of two signals
@@ -28,8 +35,21 @@ private[runtime] case class Held(
     Held(
       later.values.orElse(values),
       signals ++ later.signals,
-      later.shows.orElse(shows)
+      later.shows.orElse(shows),
+      math.max(sent, later.sent)
     )
+}
+
+private[runtime] object Held {
+
+  /** Below any send a resume accepts: an echo older than the painting repaints
+    * ([[Opening.of]]).
+    */
+  val Painted: Long = -1L
+
+  /** What a page that applied send `n` and nothing after still holds. */
+  def upTo(holds: Map[Ix, Held], n: Long): Map[Ix, Held] =
+    holds.filter((_, h) => h.sent <= n)
 }
 
 /** Which node or host changed at which version: a node whose bytes moved, a
@@ -39,16 +59,12 @@ private[runtime] case class Held(
   * is its session's `holds`, so the log says only where to look, and it is
   * bounded by the index: nothing in it needs pruning.
   *
-  * A cursor minted against another `id` (restart, renderer swap) is refused:
-  * versions mean nothing across logs.
-  *
   * `stamp` is the renderer whose recorder writes it, `None` under `Failed`. A
   * swap sets the renderer after the log, so a reader can meet a log another
   * renderer numbers; it takes one only under its own ([[numberedBy]]). No clock
   * is read: versions order everything (ADR 0011).
   */
 private[runtime] case class FragmentLog(
-    id: String,
     stamp: Option[Renderer.Stamp] = None,
     // A missing entry reads "unchanged since the log began", which the
     // client's own page already shows ([[completeFrom]]).
@@ -63,7 +79,7 @@ private[runtime] case class FragmentLog(
     */
   def skipped(version: Long): FragmentLog =
     if (completeFrom > version) this
-    else FragmentLog(id = id, stamp = stamp, completeFrom = version + 1)
+    else FragmentLog(stamp = stamp, completeFrom = version + 1)
 
   /** The recorder's first frame is the state it subscribed at, recorded
     * nowhere, so the log describes only what comes after it.
@@ -72,14 +88,9 @@ private[runtime] case class FragmentLog(
 
   def numberedBy(r: Renderer.Stamp): Boolean = stamp.exists(_ eq r)
 
-  /** The id a cursor minted under `r` may quote: a log `r` does not number must
-    * not let that page resume against it later.
-    */
-  def idUnder(r: Renderer.Stamp): String =
-    if (numberedBy(r)) id else FragmentLog.NoLog
-
-  /** `v + 1`: a document at V holds all of V, so it needs only `(V, now]`;
-    * reading `v` would repaint every first connect to an idle dashboard.
+  /** `v + 1`: a session at position V was served all of V, so it needs only
+    * `(V, now]`; reading `v` would repaint every first connect to an idle
+    * dashboard.
     */
   def reaches(v: Long): Boolean = completeFrom <= v + 1
 
@@ -109,12 +120,9 @@ private[runtime] case class FragmentLog(
 
 private[runtime] object FragmentLog {
 
-  /** No log has it, so a cursor quoting it always repaints. */
-  val NoLog: String = ""
-
-  /** Reaches no cursor until its recorder [[FragmentLog.seeded]] it: a page
+  /** Reaches no position until its recorder [[FragmentLog.seeded]] it: a page
     * served before that holds a version nothing recorded the way to.
     */
-  def fresh(id: String, stamp: Option[Renderer.Stamp]): FragmentLog =
-    FragmentLog(id, stamp, completeFrom = Long.MaxValue)
+  def fresh(stamp: Option[Renderer.Stamp]): FragmentLog =
+    FragmentLog(stamp, completeFrom = Long.MaxValue)
 }

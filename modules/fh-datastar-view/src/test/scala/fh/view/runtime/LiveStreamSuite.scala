@@ -244,7 +244,7 @@ class LiveStreamSuite extends ServerHarness {
     val host: NodeId = "c_0_2"
     val mine = r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
     // Recorded as holding what a tab-0 connect left behind.
-    val log = FragmentLog("w23").touched(r.ixOf(host), 5L)
+    val log = FragmentLog().touched(r.ixOf(host), 5L)
     val holds: Map[Ix, Held] =
       Map(
         r.ixOf(host) -> Held(
@@ -293,7 +293,7 @@ class LiveStreamSuite extends ServerHarness {
       (r.containerNodeIds(r.picks.pageRoot) ++ r.caseNodeIds(
         "c_0_panel_0_1"
       )).toList.sorted
-    val seeded = FragmentLog("w18")
+    val seeded = FragmentLog()
     val held = ids.flatMap { id =>
       r.byteSlotValues(id, Shared.of(before), FetchSnapshot.empty)
         .map(v => r.ixOf(id) -> Held(Some(v)))
@@ -419,7 +419,7 @@ class LiveStreamSuite extends ServerHarness {
     val tab0 = "c_1_branch_0_0_panel_0"
     val log = r.index.all
       .filter(ix => (r.index.id(ix): String).startsWith(tab0))
-      .foldLeft(FragmentLog("w13"))(_.touched(_, 5L))
+      .foldLeft(FragmentLog())(_.touched(_, 5L))
     def owedWith(tab: String) =
       resumeNow(
         r,

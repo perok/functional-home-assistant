@@ -43,7 +43,7 @@ class TabVariableSuite extends ServerHarness {
 
   private def drain(session: Option[Session]): IO[String] =
     session
-      .fold(IO.pure(List.empty[SseFrame]))(_.takeBacklog)
+      .fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
       .map(_.flatMap(_.data).mkString("\n"))
 
   test("a tab press swaps the panel and commits the variable, not ui_") {
@@ -82,7 +82,7 @@ class TabVariableSuite extends ServerHarness {
       for {
         conn <- ts.load().map(_.conn)
         session <- ts.sessions.get(conn)
-        _ <- session.traverse(_.takeBacklog)
+        _ <- session.traverse(_.takeSent)
         _ <- press(ts, conn, "0")
         before <- session.traverse(_.state.map(_.holds))
         _ <- press(ts, conn, "1")

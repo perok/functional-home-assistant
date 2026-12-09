@@ -88,7 +88,12 @@ class SessionSwapSuite extends CatsEffectSuite {
         assert(sent.contains(key.committedSignal), sent)
         assertEquals(state.vars, Map.empty)
         assert(state.checkedBy.exists(_ eq after.generation), state.checkedBy)
-        assertEquals(state.painter, Painter.By(after.generation))
+        assert(
+          state.painter match {
+            case Painter.By(p, _) => p eq after.generation; case _ => false
+          },
+          state.painter
+        )
         assertEquals(again, Nil)
       }
     }

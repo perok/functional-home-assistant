@@ -69,10 +69,10 @@ class PopupVariableSuite extends munit.CatsEffectSuite {
       for {
         v <- ts.viewer()
         opened <- ts.choose(v.document.conn, popups, Some("help"))
-        afterOpen <- v.session.takeBacklog.map(_.map(_.render).mkString("\n"))
+        afterOpen <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         held <- v.session.state.map(_.vars.get(popups))
         closed <- back(ts, v.document.conn)
-        afterClose <- v.session.takeBacklog.map(_.map(_.render).mkString("\n"))
+        afterClose <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         gone <- v.session.state.map(_.vars.get(popups))
       } yield {
         assertEquals(opened._1, Status.NoContent, clue = opened)

@@ -595,7 +595,7 @@ class RenderBench {
         owing
       )
       .unsafeRunSync()
-      .foldLeft(holds)(Patches.applied(popups.index, _, _))
+      .foldLeft(holds)(Patches.applied(popups.index, 1L))
   }
 
   /** One viewer opening a more-info over a page that holds [[Leaves]] of them:
@@ -1435,7 +1435,7 @@ class RenderBench {
       Patches
         .encode(
           patches :+ Addressed(
-            Server.cursorPatch(Told(flipRot.toLong, flipRot.toLong))
+            Server.cursorPatch(flipRot.toLong)
           )
         )
         .foreach(f => bh.consume(f.bytes))
@@ -1604,7 +1604,7 @@ class RenderBench {
         )
         .unsafeRunSync()
       bh.consume(patches)
-      patches.foldLeft(holds)(Patches.applied(setOrdered.index, _, _))
+      patches.foldLeft(holds)(Patches.applied(setOrdered.index, 1L))
     }
   }
 
