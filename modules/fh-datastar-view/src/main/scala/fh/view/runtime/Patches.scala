@@ -417,8 +417,9 @@ private[runtime] object Patches {
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
     var any = false
+    val placed = o.placed.toSet
     o.touched.foreach { id =>
-      val all = o.placed.contains(id)
+      val all = placed.contains(id)
       val card = o.owed.cards.get(id)
       val slots = if (card == null) Nil else card.signals
       if (all || slots.nonEmpty)

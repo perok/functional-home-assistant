@@ -2113,10 +2113,10 @@ object Renderer {
     */
   final case class Stepped(next: Shared, read: Boolean)
 
-  /** What a pull's keys reach on one screen ([[Renderer.owedBy]]): per card,
-    * whether a slot in its HTML read one and which signal slots did, in the
-    * order first reached; and the hosts whose nodes slot read one. Mutable, as
-    * the pull is per key and per reader.
+  /** What a pull's keys reach on one screen ([[Renderer.owedBy]]): per card, in
+    * the order first reached, whether a slot in its HTML read one and which
+    * signal slots did; and the hosts whose nodes slot read one. Mutable, as the
+    * pull is per key and per reader.
     */
   final class Owed {
     val cards =
