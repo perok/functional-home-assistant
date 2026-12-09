@@ -21,8 +21,8 @@ So that this plan does not drift back into it. Quotes are from `docs/plan-live-s
    outputs" for the faults of one implementation ("tied to one renderer's numbering, and computes
    what nobody shows"), not for the idea.
 2. **Keeping a set's steps was ruled out as unbounded:** "logged steps would all have to be kept,
-   in order, and replayed when outdated". The linger window already bounds how far behind a live
-   session can be, and a session further behind is filled (step 12 of that plan).
+   in order, and replayed when outdated". Logged under each member's key, latest number only, a
+   set's changes are bounded by its members, not by time, and need no order.
 3. **Caches were stored per version.** Every frame copied the decision tables forward on every
    dashboard, 0.45 µs and 1.4 kB for a change nothing reads (`publishUnreadAttr`). Principle 2
    listed it as an accepted cost ("a change costs a key filter and the decision cache's upkeep")
@@ -47,37 +47,52 @@ SESSION        replays both from its number             ─► patches
 A derived structure is caught up from the log by its first reader; nothing is worked out for what
 nobody shows.
 
-- **A set records its changes as numbered steps.** "light.b entered before light.c at 412",
-  "light.a left at 412". A session that has seen up to 405 replays 406–412. Steps are kept back to
-  the oldest live session's position, which linger bounds; a session further behind has its host
-  filled, as after a lost send. Goes: `shows`, and planning each host per session
-  (`Patches.planHost` against the held list).
+- **A set logs its member keys.** A member that entered, left or moved (is outside the longest
+  run the old and new lists keep in order) is logged under its own key in the one log, which keeps
+  only the latest number per key. A session that has seen up to 405 reads the member keys logged
+  after 405 and sends each one's current place in the set's current list. No ordered steps, no
+  trimming, and no fill for being "too far behind": the log is bounded by the keys. Goes: `shows`,
+  and planning each host per session (`Patches.planHost` against the held list).
+- **A lost send fills the hosts the log names after `n`.** A page echoing `n` has every send up to
+  `n` (statement 4); the hosts whose member keys were logged after `n` are filled, and a fill is a
+  morph, which keeps the elements already there.
+- **The step publishes a snapshot.** Each step publishes one immutable `(n, derived state)`, and a
+  pull reads that rather than the store's newest. A doorbell at `n` with `n+1` arriving meanwhile
+  pulls `n`; `n+1` is the next step. A session keeps only its number, and a snapshot links to no
+  older one, so an old store state is collectable as soon as no pull is reading it.
 - **A pick and a value while hold one value: the latest.** Each has its current value and the
   number it changed at. A session that is behind needs no history, only the latest, sent as a fill,
-  which is safe to repeat. A set needs steps because its changes are moves inside a list; a pick is
-  replaced whole.
-- **Scope comes from the keys a structure reads.** One reading only shared keys is shared by every
-  session. One reading any key of a session (a node variable) lives in that session, fed by both
-  logs, and goes when the session goes. Two tablets on the same sort each work it out once. Goes:
+  which is safe to repeat. A set is the same per member: each member key's latest number, and its
+  current place sent.
+- **Scope comes from the keys a structure reads.** The step keeps its two stages: shared work,
+  once per frame, and per-session work. One reading only shared keys is in the shared stage. One
+  reading any key of a session (a node variable) lives in that session, fed by both logs, and goes
+  when the session goes. Two tablets on the same sort each work it out once; that per-value sharing
+  is all that is lost. Goes:
   per-value sharing and its pruning (`Shared.Live`), and the split by kind of decision
   (`PickGraph.decideByState`/`decideByViewer`/`decideByVariable`, `Shared.set`/`setAt`,
   `holds`/`holdsAt`). A new source (a global variable, a calendar) then needs no new kind.
 - **A kept decision is checked when read.** It keeps the number it was made at and the keys it
   read; a reader reuses it when the logs name none of those keys after that number. Goes: the
   per-version tables and their carry (`Decided`).
-- **A member moves by reference.** A script patch (Datastar `append` to `body`) calls one
-  `fhMove(host, key, before)` in `shell.ts`. Datastar's own morph moves the same way
-  (`moveBefore`, else `insertBefore`), so the DOM operation is no different. It sends a line
-  instead of the member's HTML, and it ends the same however often it is applied, so a lost send no
-  longer needs a fill for a moved member (ADR 0011 statement 4 loses its exception).
-- **A move keeps the member's signals.** Datastar's MutationObserver treats a move as a removal
-  plus an addition: it cleans up and re-applies every `data-*` on the element and its children, so
-  the plain `data-signals` seed the first paint wrote (`Datastar.signalsAttr`) resets the member's
-  signals to their paint-time values. Today a moved member is sent as new HTML in the patch form
-  (no seed), and a fill carries every signal value in its frame, so nothing stays reset. With the
-  script move one of: the move's send carries the member's current signals, or the seed becomes
-  `__ifmissing` (which reopens ADR 0017's "re-seeding is correct"). This also settles "a card sent
-  whole carries its own signal values", which was Later in plan-live-sources.
+- **A member moves as today: leave, then place (a).** The member is removed and its HTML inserted
+  at its new place, in the patch form, so it carries no seed and no client script is involved.
+  Sent as a pair, remove before place, it ends the same however often it is applied.
+
+  Two other ways, not taken now (to ADR 0011 when this plan is deleted):
+
+  - **(b) `fhMove`.** A script patch (Datastar `append` to `body`) calls
+    `fhMove(host, key, before)` in `shell.ts`: one line instead of the member's HTML. The element
+    is kept, but Datastar's MutationObserver treats a move as a removal plus an addition: it
+    cleans up and re-applies every `data-*` on it and its children, so the `data-signals` seed of
+    the first paint (`Datastar.signalsAttr`) resets the member's signals. It needs the move's send
+    to carry the current signals, or the seed as `__ifmissing` (which reopens ADR 0017's
+    "re-seeding is correct"). `moveBefore` keeps focus and animations only on newer browsers;
+    iPadOS 15 falls back to `insertBefore`.
+  - **(c) CSS `order` from a per-member signal.** No DOM move at all: a member's place is a signal,
+    latest wins, so it is safe to repeat and needs no fill. Works only for flex or grid hosts,
+    which `group.pkl` does not guarantee, and DOM order (tab order, screen readers) then differs
+    from what is shown. A candidate as an opt-in for newer clients later.
 
 Unchanged: the sources, their keys and the two logs; the cursor and its number; a lost send
 (statement 4: a page echoing `n` has every send up to `n`); the first paint (§0).
@@ -87,15 +102,16 @@ Unchanged: the sources, their keys and the two logs; the cursor and its number; 
 Each lands in the step that first relies on it.
 
 - **Caches off equals caches on** (the oracle, `Renderer(caches = false)`), as today.
-- **Replay:** for every number `n` the kept steps reach back to, the list at `n` with the steps
-  after `n` applied is the current list; older than the oldest kept step is a fill.
-- **Repeat:** a send applied twice ends as applied once, for every kind of step, a move included.
+- **Resume:** any part of the earlier sends, then the resume from `n`, ends at the current list.
+- **Repeat:** a send applied twice ends as applied once, for every kind of change, a move included.
 - **Checked at read:** a kept decision is reused exactly when none of its keys changed after its
   number (property over random change sequences).
 - **Goes with the session:** after a session's linger ends nothing keyed by it remains anywhere.
 - **Exact reads:** `FieldKeysSuite`'s watched-within-declared, extended to every derived source.
 - **A move keeps signals:** a smoke test moves a member whose signal changed after the first paint
   and finds the current value.
+- **One snapshot a pull:** a pull reads the snapshot its step published, never a newer store
+  state, and holds nothing older than its own.
 
 ## Steps
 
@@ -113,19 +129,20 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
    reaching one fills its host. Made again to an equal value, a decision keeps its old number
    (Salsa's backdating), so nothing that reads it is owed. Benches: `publishClauseSwitch*`,
    `popupOpen`, `popupClose`, `FetchBench`.
-4. **Move by script, with the signals fix.** `fhMove` in `shell.ts`; `planHost` emits a move in
-   place of leave + place; the signals choice above, decided by a spike against the pinned bundle.
-   Benches: `publishSetOrdered*`, `publishManySets`; bytes of a reordering frame.
-5. **Sets as numbered steps.** The set's step log, replay from the session's number, trimming at
-   the oldest live session's position, a fill for anything older. An entering step places the
-   member, or moves it there when it is already present, so a replay ends the same. `shows` and
+4. **Moves safe to repeat (a).** A moved member stays leave + place, sent as one pair, remove
+   first, so a send of it repeats safely; the Repeat test for every kind of change and the signals
+   smoke test. Benches: `publishSetOrdered*`, `publishManySets`.
+5. **Sets log their member keys.** Entered, left and moved members logged in the one log; a
+   session sends the current place of each member key after its number; a lost send fills the
+   hosts the log names after `n`; the step's published snapshot, read by pulls. `shows` and
    per-session planning go. Benches: `publishSet*`, `publishManySets`, `resumeMembers`,
    `resumeEveryMember`, `SessionStepBench`.
 6. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
    regressions listed; the plan deleted.
 
 Steps 1 and 2 come first because they remove the per-version and per-value structures that 3 and 5
-would otherwise be built on. Step 4 comes before 5 so that every step a set logs is safe to repeat.
+would otherwise be built on. Step 4 comes before 5 so that every send a set's log drives is safe
+to repeat.
 
 ## Open
 
@@ -133,13 +150,13 @@ would otherwise be built on. Step 4 comes before 5 so that every step a set logs
   of logging every bucket roll. For `history` the window slides at every roll (its start moves, and
   the last reading is held up to now), so a comparison would nearly always say "changed"; it would
   matter for a provider whose data is pushed.
-- **iPadOS 15 has no `moveBefore`.** The fallback `insertBefore` resets focus and running
-  animations on the moved member; a drag in progress is cut by the observer's cleanup either way.
+- **(c) as an opt-in** for clients that can take it: how a client says so, and which hosts
+  qualify.
 
 ## Docs this plan rewrites
 
 - `docs/architecture-rendering-pipeline.md`: §0a principles 2, 5, 7, 9 and 11 and the table of
   directions not taken; §3 (the source index gains derived sources); §4b (the member graph).
 - `docs/terminology.md`: Decisions, Dirty, Key and held list, Planner, Pick (viewer pick).
-- ADR 0011 (statement 4's exception), ADR 0003 (how a set reaches a page), ADR 0012 (`shows`),
-  ADR 0017 (the seed, if `__ifmissing`).
+- ADR 0011 (statement 4's exception; moves (b) and (c)), ADR 0003 (how a set reaches a page),
+  ADR 0012 (`shows`).
