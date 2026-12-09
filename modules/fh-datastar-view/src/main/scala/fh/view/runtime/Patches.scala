@@ -417,8 +417,9 @@ private[runtime] object Patches {
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
     var any = false
+    val placed = o.placed.toSet
     o.touched.foreach { id =>
-      val all = o.placed.contains(id)
+      val all = placed.contains(id)
       val card = o.owed.cards.get(id)
       val slots = if (card == null) Nil else card.signals
       if (all || slots.nonEmpty)
@@ -433,11 +434,13 @@ private[runtime] object Patches {
             else
               slots.foreach { slot =>
                 val name = renderer.signalNameOf(id, node, shared, slot)
-                if (name != null)
-                  now.get(name.nn).foreach { value =>
-                    payload.addOne(name.nn, SlotValue.json(value))
+                if (name != null) {
+                  val value = now.getOrElse(name.nn, null)
+                  if (value != null) {
+                    payload.addOne(name.nn, SlotValue.json(value.nn))
                     any = true
                   }
+                }
               }
           case None => ()
     }
@@ -565,8 +568,13 @@ private[runtime] object Patches {
   ): Map[Ix, Held] = {
     val structural = patch.patch match
       case Patch.Fill(host, _, _, shows) =>
+        // Over the keys: a `filterNot` built a tuple per hold on the page, and
+        // the host's range can be far longer than what is held
+        // (`RenderBench.popupOpen`).
         showing(
-          holds.filterNot((ix, _) => ix != host && index.contains(host, ix)),
+          holds -- holds.keysIterator.filter(ix =>
+            ix != host && index.contains(host, ix)
+          ),
           host
         )(_ => shows)
       case Patch.Place(host, _, _, shown, before) =>

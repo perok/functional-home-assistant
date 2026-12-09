@@ -117,7 +117,10 @@ class MemberGraphSuite extends munit.FunSuite {
   test("an unguarded clause is present whatever the state says") {
     val g = graphOf(set(List("light.a", "light.b")))
     assertEquals(
-      g.memberEntities(gid, Shared.of(snapshot(st("light.a", "off")))),
+      g.memberEntities(
+        gid,
+        Shared.of(snapshot(st("light.a", "off"), st("light.b", "unavailable")))
+      ),
       List("light.a", "light.b")
     )
   }
@@ -151,16 +154,23 @@ class MemberGraphSuite extends munit.FunSuite {
     assertEquals(g.memberEntities(gid, Shared.of(hidden)), Nil)
   }
 
-  test("a candidate HA has never heard of still gets its clauses evaluated") {
-    // Evaluated against an empty state rather than dropped, so a clause guarded
-    // only on another entity still decides.
-    val g = graphOf(
+  test("a candidate HA does not know is no member, guarded or not") {
+    // As `.present()`: a guard on another entity holding does not bring it in.
+    val guarded = graphOf(
       set(List("light.ghost"), e => List(clause(e, Some(isOn("sensor.hall")))))
     )
-    assertEquals(
-      g.memberEntities(gid, Shared.of(snapshot(st("sensor.hall", "on")))),
-      List("light.ghost")
-    )
+    val unguarded = graphOf(set(List("light.ghost"), e => List(clause(e))))
+    val hall = st("sensor.hall", "on")
+    for (g <- List(guarded, unguarded)) {
+      assertEquals(g.memberEntities(gid, Shared.of(snapshot(hall))), Nil)
+      assertEquals(
+        g.memberEntities(
+          gid,
+          Shared.of(snapshot(hall, st("light.ghost", "off")))
+        ),
+        List("light.ghost")
+      )
+    }
   }
 
   test("the FIRST matching clause decides which node a member is") {
@@ -533,7 +543,12 @@ class MemberGraphSuite extends munit.FunSuite {
       g.membersOf(
         gid,
         Shared.of(
-          snapshot(st("binary_sensor.hall", hallState), st("light.c", c))
+          snapshot(
+            st("binary_sensor.hall", hallState),
+            st("light.a", "off"),
+            st("light.b", "off"),
+            st("light.c", c)
+          )
         )
       ).map(_.node.card)
         .toList

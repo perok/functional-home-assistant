@@ -160,13 +160,13 @@ class ConditionsSuite extends munit.FunSuite {
   }
 
   test(
-    "an UNGUARDED candidate counts unconditionally; a guarded one must hold"
+    "an UNGUARDED candidate counts whatever its state; a guarded one must hold"
   ) {
-    // The unguarded candidate counts though the snapshot has never seen it, as
-    // an unguarded set clause does.
-    val states = snapshot(st("light.a", "on"), st("light.b", "off"))
+    // One the snapshot has never seen does not, as in a set.
+    val states =
+      snapshot(st("light.a", "on"), st("light.b", "off"), st("light.c", "off"))
     val count = Conds.count(
-      candidates = List("light.a", "light.b", "light.unknown"),
+      candidates = List("light.a", "light.b", "light.c", "light.unknown"),
       when = Map("light.a" -> isOn("light.a"), "light.b" -> isOn("light.b")),
       op = Op.Eq,
       value = Json.fromInt(2)

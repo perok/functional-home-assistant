@@ -132,7 +132,7 @@ class SignalSlotSuite extends ServerHarness {
   test("the patch form carries neither the value nor the seed") {
     val patch =
       renderer
-        .renderNodeById(
+        .renderIndependently(
           leaf,
           Shared.of(at("21.4")),
           Viewing(FetchSnapshot.empty)
@@ -161,7 +161,7 @@ class SignalSlotSuite extends ServerHarness {
     assert(page.contains(assigned), clue = page)
     // The patch form withholds the value, not the name: the section stays open.
     val patch =
-      r.renderNodeById(
+      r.renderIndependently(
         leaf,
         Shared.of(at("21.4")),
         Viewing(FetchSnapshot.empty)
@@ -195,7 +195,7 @@ class SignalSlotSuite extends ServerHarness {
       clue = signalled.own(signalledId).values
     )
     val signalledPatch = renderer
-      .renderNodeById(
+      .renderIndependently(
         signalledId,
         Shared.of(at("21.4")),
         Viewing(FetchSnapshot.empty)

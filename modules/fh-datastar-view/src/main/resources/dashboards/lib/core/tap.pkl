@@ -233,7 +233,7 @@ const local function failedClass(sig: String): String =
 const guard: String = guardMechanism + guardLook
 
 /// Must sit on the element that ISSUES the action: [[failedOn]] filters on it,
-/// and the server answers the `data-fh-node` it sent.
+/// and the shell finds the pressed control by its `data-fh-node`.
 const guardMechanism: String =
   busy.ifSet(" " + indicatorOn(busySig) + " " + failedOn(errorSig) + #" data-fh-node="{{id}}""#)
 

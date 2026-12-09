@@ -89,7 +89,7 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
         val answers = RenderGoldenSuite.answers(f.r, f.d, shared, nodes)
         (body.html ::
           nodes.flatMap(
-            f.r.renderNodeById(
+            f.r.renderIndependently(
               _,
               shared,
               Viewing(answers),

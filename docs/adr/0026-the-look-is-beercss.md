@@ -1,8 +1,7 @@
 # ADR 0026 — The look is BeerCSS: an MD3 framework that styles semantic HTML
 
 - **Status:** Accepted
-- **Date:** 2026-07-08 (recorded as an ADR 2026-08-25, superseding
-  `docs/plan-beercss-theme.md` and `docs/plan-tw-theme.md`, both deleted)
+- **Date:** 2026-07-08
 - **Scope:** `lib/theme.pkl`, `lib/theme-beer.pkl`, `runtime/AssetCache.scala`
 - **Owns:** the choice of CSS framework and what that choice constrains.
   ADR 0020 owns how CSS is *layered* (base / component / theme); ADR 0008 owns
@@ -26,17 +25,14 @@ constraints is small:
 | MDC-web / Materialize | MD2, deprecated or stale. Rejected. |
 | Tailwind `@apply` | Full control, but hand-maintains every component's CSS *and* adds a toolchain. Rejected; its lasting ideas — a semantic class contract, a static assets route — landed here and in ADR 0020 without it. |
 
-The clincher held in practice: **the first version shipped with no template
-changes at all.** BeerCSS's element styling applies underneath the contract
-classes the cards already carried.
 
 ## The decision
 
 `lib/theme-beer.pkl` is the default and only shipped theme, wired by
 `entry.pkl`, loading a **pinned** BeerCSS from CDN — never `@latest`, because
 the version is part of the visual contract and rides the wire snapshots.
-`theme.pkl` stays the contract (`open class Theme`); the interim Pico port was
-deleted rather than kept in lockstep (ADR 0008).
+`theme.pkl` stays the contract (`open class Theme`), and a new look is a sibling
+module exporting a `theme: Theme` (the theme-author notes in `theme.pkl`'s module doc).
 
 Three properties of the framework are load-bearing for everything downstream,
 and each is a trap if forgotten.

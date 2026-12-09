@@ -117,7 +117,7 @@ class ByteValuesPropertySuite extends HedgehogSuite {
       val viewing = Viewing(FetchSnapshot.empty)
       val recorded = r.renderBodyTraced(at(v), viewing).own.values.head.values
       def values(s: String) = r.byteSlotValues(id, at(s), FetchSnapshot.empty)
-      def bytes(s: String) = r.renderNodeById(id, at(s), viewing)
+      def bytes(s: String) = r.renderIndependently(id, at(s), viewing)
       Result.all(
         List(
           Result.assert(values(v).contains(recorded)),
@@ -140,7 +140,7 @@ class ByteValuesPropertySuite extends HedgehogSuite {
       val viewing = Viewing(FetchSnapshot.empty)
       val recorded = r.renderBodyTraced(at(v), viewing).own.get(mid)
       def values(s: String) = r.byteSlotValues(mid, at(s), FetchSnapshot.empty)
-      def bytes(s: String) = r.renderNodeById(mid, at(s), viewing)
+      def bytes(s: String) = r.renderIndependently(mid, at(s), viewing)
       Result.all(
         List(
           Result.assert(recorded.map(_.values) == values(v)),

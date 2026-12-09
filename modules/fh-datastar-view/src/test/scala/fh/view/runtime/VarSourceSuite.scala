@@ -124,7 +124,7 @@ class VarSourceSuite extends munit.FunSuite {
     assert(classAttr.findFirstIn(body(r, Map(key -> "7d"))).isDefined)
     assert(body(r, Map.empty).contains(bind), body(r, Map.empty))
     val patched =
-      r.renderNodeById(
+      r.renderIndependently(
         id,
         Shared.of(Map.empty),
         Viewing(seven)

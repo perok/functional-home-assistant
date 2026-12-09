@@ -2,163 +2,68 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-17
-- **Scope:** `lib/core/tap.pkl`, `lib/theme.pkl` + `lib/theme-beer.pkl`,
-  `lib/components/{entity,control,slider}.pkl`, `src/js/shell.ts`
-- **Refines:** ADR 0016, which decided *what* a tap does. This one decides what
-  happens between the tap and the answer.
+- **Scope:** `lib/core/tap.pkl`, the theme's busy look, `src/js/shell.ts`
+- **Refines:** ADR 0016, which decided *what* a tap does; this decides what happens between the
+  tap and the answer.
 
 ## Context
 
-A tap POSTs a service call and the resulting state change comes back over the
-SSE stream, typically in well under a second. Two things were wrong with saying
-nothing in that window. A second tap during it produced a second call — HA
-happily executes both, and for a toggle that means the user's two taps cancel
-out. And when the call was slow, or the network was bad, the dashboard looked
-broken rather than busy.
+A tap posts and the resulting state comes back over the stream, usually well under a second. Saying
+nothing in that window was wrong twice: a second tap made a second call — and for a toggle, the two
+taps cancel out — and a slow call looked broken rather than busy.
 
 ## Decision
 
-**A guarded tap owns a per-element signal, and the guard is what matters.**
-`TapAction.busy` arms a Datastar `data-indicator` on the tapped element, naming
-a signal `_<nodeId>__busy` that is true exactly while that element's POST is in
-flight. The click expression is prefixed with `$_<id>__busy ? '' :`, so a
-re-click during the window evaluates to nothing. That is the whole anti-spam
-mechanism; everything below is presentation.
+**A guarded tap owns a per-element busy signal, and the guard is what matters.** A Datastar
+indicator on the tapped element is true exactly while its POST is in flight, and the click
+expression does nothing while it is. That is the whole anti-spam mechanism; the rest is
+presentation.
 
-**The signal is per ELEMENT, never per node.** A slider has two guarded
-elements — the track (which commits on release) and the power button — so the
-track uses `_<id>__busy_change`. Sharing one name would let either element's
-`finished` clear the other's in-flight guard, silently reopening the spam
-window it exists to close.
+**The signal is per ELEMENT, never per node**: a slider has two guarded elements (the track's commit
+and its button), and sharing one name would let either's completion clear the other's guard,
+silently reopening the window it exists to close.
 
-**Two statements, two timings.** "Your tap landed and this control is inert" is
-the answer to the tap and must be immediate: `fh-disabled` and `fh-loading` bind
-straight to the busy signal. "This is taking a while" is a different statement
-and is gated at 300ms — below that, nothing appears at all.
+**Two statements, two timings.** "Your tap landed and this control is inert" is immediate: the
+disabled look binds straight to the busy signal. "This is taking a while" is gated at 300 ms, below
+which nothing appears. **The gate is a derived signal, not CSS**: delaying a class with an animation
+delay cannot work, since a class changes layout the instant it lands and only opacity can be
+delayed — which blinked a fast action's own icon. A signal-patch handler copies the busy signal into
+a slow one after the threshold, so a fast action never gets the class. (Two pinned-bundle facts
+make it safe: the signal-patch event fires on local writes, and its filter is mandatory, or every
+state patch would arm a timer.)
 
-**The gate is a derived signal, not CSS.** This is the part worth recording,
-because the obvious implementation is wrong and we shipped it first. Delaying
-a *class's* effect with `animation-delay` cannot work: a class carries layout as
-well as paint, so the element's box changed the instant the class landed, and
-the only property a delay can hold back is `opacity` — which dims the element
-*and the glyph inside it*, so a fast action blinked its own icon out and back.
-The gate therefore lives in `tap.pkl`, as a `data-on-signal-patch` handler with
-a `__delay` modifier that copies the busy signal into `_<id>__busy_slow` after
-the threshold. A fast action is already false by then, so the class is never
-added and there is nothing to hide. The CSS is then an ordinary description of a
-spinner with no timing in it, and the classes' presence already means "we
-decided to show this".
+**The guard is ONE splice, and it carries its own condition.** A component sets `busy = true` on the
+tap and places two splices — the click guard and the guard attributes — unconditionally; each wraps
+itself in the tap's flag, so an unguarded tap emits nothing of them. Third parties write components,
+and a section nobody writes is a section nobody gets wrong. Both are Pkl strings in `tap.pkl` beside
+the signal names, filled per node by Mustache like any template text, so there is no second
+language to read. The attributes sit on the CONTROL, not the cell: an indicator keys on the element
+that made the fetch.
 
-Two facts make that handler safe, both verified against the pinned Datastar
-v1.0.4 bundle rather than the docs: `datastar-signal-patch` is dispatched by the
-signal store's own proxy setter, so it fires on *local* writes (the indicator's)
-and not only on server patches; and the `-filter` companion is mandatory, since
-unfiltered every HA state patch on the page would arm a timer on every guarded
-element.
+**The guard belongs to the kind of tap, never to the card**: every call is guarded, a node
+variable's choice included (a tab, a select's option, a popup's open, which answers only once the
+popup's fetches resolve). A close is `history.back()` and a navigation a document load, so neither
+sends a request of its own.
 
-**The guard is ONE splice, and it carries its own condition.** A component
-author sets `busy = true` on the tap and splices `tapMod.guardClick` into the
-click expression and `tapMod.guard` beside it. Between them they bring the
-indicator, the node id, the refusal handler, the re-click guard and the looks.
-Each wraps itself in `{{#busy}}`, so a card places them UNCONDITIONALLY: the
-tap's flag is the declaration, and an unguarded tap renders byte-identical to
-before the guard existed.
-
-That is a contract question, not a tidiness one: third parties write components
-here, and the shape before this asked each of them to splice three pieces into
-the right sections and to know that the signal names must match what the server
-patches on a refusal (ADR 0024). A section nobody writes is a section nobody can
-get wrong.
-
-Both constants live in `tap.pkl`, next to the signal names and the doc comments
-that explain them, rather than being holes the renderer fills. A card's template
-is Mustache, so a Pkl string spliced into one can carry `{{id}}` and be filled
-per node exactly as a renderer-built string would be — which leaves no work for
-Scala to do here, and no second language to read to understand a guarded tap.
-`RenderBench` says the two shapes cost the same (`page` 684.97 ± 39.7 µs vs
-686.63 ± 23.3 µs), so the wire is the only difference and it is ~1.8 KB per
-dashboard.
-
-The one thing that CANNOT be a Pkl string is a tap's click expression itself:
-that is a transform's OUTPUT and is inserted raw, so Mustache never sees it and
-a `{{id}}` inside it would stay literal. Hence `guardClick` is spliced into the
-TEMPLATE around the expression rather than composed into it, and the node id
-travels via `data-fh-node` read off the DOM at click time.
-
-The attributes are on the CONTROL rather than the enclosing `.fh-cell`, which
-was tried and does not work: `data-indicator` keys on `evt.detail.el === el` —
-the element that MADE the fetch — so an indicator on the cell arms a signal
-nothing ever sets. Moving the click to the cell would fix the identity and grow
-every control's hit area to its whole grid cell.
-
-The spinner is the one piece a card places separately, because its class is the
-theme's to swap (`fh-busy-spin`) and it must sit on the element hosting the glyph, which
-only the template knows.
-
-**A popup open is guarded like a service call** (issue #412). The open is a
-choice of the page's `popups` (ADR 0002), which answers only once the popup's
-fetches have resolved, and a chart's history
-fetch is a wait, so the card that was tapped dims and then spins. A tab switch
-is guarded for the same reason; a tab has no glyph, so its spinner is
-`busyTextClass`, a ring after the label.
-
-**The guard belongs to the kind of tap, never to the card.** A `Call` is
-guarded, and so is a `SetVar`, a node variable's choice
-(`varMod.Variable.choose`: a tab, an option of `c.select(v)`, a popup's open). A
-card folds its tap in through `tapSlots`, the tab included, so no card decides
-whether it is guarded, and a new way to choose is guarded by being one. The close stays unguarded: it is `history.back()`, so the control sends
-no request of its own (the page's `popstate` listener does, ADR 0005). So does
-`navigate`, which is a document load.
-
-**A rejection clears the guard and says so on the control.** `finished` fires on
-a failed fetch too, so a refusal can never leave a control stuck — but that also
-made a refused action look exactly like a successful one, the dim gone and the
-control sitting there as if nothing had been asked. So the node keeps a second
-signal, `_<id>__error`: set on refusal, cleared when the same control starts
-another action. It is what gives an action an ASSERTABLE outcome — "not busy and
-not error" is a state of the thing that was pressed, rather than something
-unrelated on the page that happens to move afterwards.
-
-The server is its main writer, and names the node from the id the tap sends
-(`?node=`, read off `data-fh-node` at click time): a refused action answers 200
-carrying signals (ADR 0024), so the message HA gave lands on the control and in
-`.fh-toast`. `shell.ts` keeps the `datastar-fetch:error` listener for the
-remainder a signal patch cannot reach — a response that is not 200, where the
-bundle drops the body unread and only a status survives.
+**A rejection clears the guard and says so on the control.** The guard clears on a failed fetch too,
+which made a refused action look exactly like a successful one, so the node keeps an error signal,
+set on refusal and cleared by the next action: "not busy and not error" is an assertable outcome of
+the thing pressed. The server is its main writer, naming the node from the tap's own query (ADR
+0024); the shell's handler covers a non-200 a signal patch cannot reach.
 
 ## Consequences
 
-**The busy look was hardcoded to BeerCSS's classes; ADR 0020 unhardcoded it.**
-The spinner is an SVG mask that morphs itself, and CSS has no way to lend one
-class another's rules — so the class *names* had to come from somewhere, and
-`tap.pkl` named BeerCSS's `.shape` + `.loading-indicator` directly, in the core
-kit that is supposed to be framework-agnostic. They now come from the theme
-(a `Theme.classes` content for `fh-busy-spin` that leaves it out, applied by the server; ADR
-0020); a theme with no rule keeps `fh-busy-spin` and a plain ring. What
-remains true either way: the reduced-motion story is whatever the named look
-allows (BeerCSS's `<animate>` elements are unreachable from CSS, so that theme
-drops the mask for a static disc), and `.shape>i{filter:invert(1)}` — an
-unconditional BeerCSS rule — is why the classes must be *absent* at rest rather
-than styled inert.
-
-**A hung call has no floor.** The guard clears when the fetch settles, and a
-dead network means it never settles, so a control can sit inert until reload.
-Tracked with the rest of the action lifecycle work.
-
-**Verification of the outcome is not in scope here.** HA's `call_service` result
-says the service ran without raising, not that the entity reached the state the
-user meant, and this ADR deliberately stops at that acceptance boundary. Where
-that boundary is too conservative — a boolean intent like "we want it on", where
-the expected end state *is* knowable at call time — is a separate decision.
+- **The busy look is the theme's**: the core kit emits `fh-busy-spin`, a theme swaps in its own
+  classes (ADR 0020), and a theme with no rule keeps a plain ring. The reduced-motion story is
+  whatever that look allows.
+- **A hung call has no floor**: a dead network never settles the fetch, so a control can sit inert
+  until reload.
+- **Verifying the outcome is out of scope**: HA's answer says the service ran, not that the entity
+  reached the state the user meant.
 
 ## Alternatives rejected
 
-- **A `shell.ts` promotion step** (add a `busy` class immediately, promote it to
-  `busy-slow` on a timer in JS). More moving parts than a declarative handler,
-  and it puts per-element timers in the one file every page inlines.
-- **One signal per node instead of per element.** Fewer signals, but it breaks
-  the invariant above the moment a card has two guarded controls.
-- **Disabling the element instead of guarding the expression.** Done for the
-  slider input (`data-attr:disabled`), where it is safe because busy can only
-  begin on release. Not general: a disabled button loses focus and fires no
-  events at all, which is a worse answer than an inert one for a card.
+- **A promotion timer in the shell** — more moving parts in the one script every page inlines.
+- **One busy signal per node** — breaks the moment a card has two guarded controls.
+- **Disabling the element instead of guarding the expression** — a disabled button loses focus and
+  fires no events; used only for the slider's input, where busy begins on release.

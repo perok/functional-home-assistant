@@ -736,3 +736,30 @@ position on every `holds` entry was tried too; it also passes, still fills the l
 stamp step 10 deleted.
 
 **Worth asking again if** streams are seen to break often on real tablets, with large lists in them.
+
+## A node's digest from its render inputs, not its bytes
+
+2026-08-30, main of then, issue #230 (was ADR 0029). **Not built.**
+
+**Question.** A page load sent the document form but recorded a digest of the patch form in
+`holds`, so the walk rendered each node a second time only to hash it. Would hashing the render's
+inputs instead (`Digest.of(cardName, shownVars, cellClasses, id, childDigests)`) remove that
+second render?
+
+**How.** Built in full: an input digest per leaf and per member (recursive for members), `Painted`
+carrying the digest instead of bytes, gated by a hedgehog suite holding equal digest ⟺ equal bytes.
+`RenderBench`, `-f 1 -wi 4 -i 3 -prof gc`, interleaved against main.
+
+**Numbers.** B/op, main → input digest: `page` 2,223,937 → 2,622,634 (+17.9%), `pageFlat`
+4,666,644 → 5,261,698 (+12.7%), `pageNarrow` 5,302,695 → 6,033,703 (+13.8%), `pageSet`
+4,889,556 → 5,671,944 (+16.0%). Input digests only on signalled nodes: still +12.8% to +16.0%. The
+top allocation site was the canonical input string itself.
+
+**Verdict.** A card's patch fragment is the smallest rendering in the system, so its canonical
+inputs are about as large as its bytes and cost more to build than the bytes cost to hash. The
+question has since gone: ADR 0012 keeps a node's byte-slot values in `holds` and compares them as
+they are, so nothing is hashed and the walk renders no second form. The property suite survives as
+`ByteValuesPropertySuite`.
+
+**Worth asking again if** something must be fingerprinted whose rendering is large next to its
+inputs.

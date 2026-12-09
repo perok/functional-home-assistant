@@ -166,7 +166,7 @@ val cacheDir =
 /** The cache a LOADED workspace resolves through: what its manifest declares
   * (base.pkl having already applied env → machine.json), else the default pkl
   * itself would use — which is what a manifest declaring none MEANS, and the
-  * normal case now that nothing writes a cache path into a workspace. Anywhere
+  * normal case, since nothing writes a cache path into a workspace. Anywhere
   * pkl-core is driven by hand (`PackageResolver`, `Analyzer`) needs this
   * spelled out; `applyFromProject` already does exactly it for evaluation.
   */

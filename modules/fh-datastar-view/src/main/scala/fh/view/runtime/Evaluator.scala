@@ -259,6 +259,8 @@ private[view] object Evaluator {
       descending: Array[Boolean],
       // Beyond the member's own: what dirties the whole ordering.
       val fields: List[EntityRead],
+      // What the terms read run for a candidate, its own fields included.
+      val readsFor: String => List[EntityRead],
       val reads: Set[SlotRead],
       val variables: List[String]
   ) {
@@ -347,6 +349,7 @@ private[view] object Evaluator {
             cs.map(_.out == ValueType.Bool).toArray,
             terms.map(_.descending).toArray,
             terms.flatMap(_.fields).distinct,
+            id => terms.flatMap(_.by.about(Some(id)).fields).distinct,
             SlotAsk.decision(terms.flatMap(_.by.fetches)),
             terms.flatMap(_.by.variables).distinct
           )
@@ -508,7 +511,9 @@ private[view] object Evaluator {
     case l: java.util.List[?]     => List.from(l.iterator.asScala)
     case other                    => other
 
-  /** Whether a candidate is present: unguarded, or its guard holds over it. */
+  /** Whether a candidate is present: one HA knows, unguarded or its guard
+    * holding over it.
+    */
   private def present(
       p: Value.Present,
       scope: Scope
@@ -522,13 +527,11 @@ private[view] object Evaluator {
         val ofEntities = p.of == IdKind.Entity
         (id, states, fetched) =>
           val g = guards.getOrElse(id, null)
-          g == null || {
-            // An area or a floor has no state; its guard names what it reads.
-            if (ofEntities) {
-              val st = states.getOrElse(id, null)
-              st != null && holds(g(st, states, fetched))
-            } else holds(g(null, states, fetched))
-          }
+          // An area or a floor has no state; its guard names what it reads.
+          if (ofEntities) {
+            val st = states.getOrElse(id, null)
+            st != null && (g == null || holds(g(st, states, fetched)))
+          } else g == null || holds(g(null, states, fetched))
       }
 
   /** `present op n`, stopping once the candidates left cannot change it: `> 0`

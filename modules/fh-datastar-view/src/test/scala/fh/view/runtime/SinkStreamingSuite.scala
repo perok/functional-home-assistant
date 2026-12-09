@@ -136,7 +136,7 @@ class SinkStreamingSuite extends munit.FunSuite {
     val largestNode =
       own.keys.toList
         .flatMap(
-          renderer.renderNodeById(
+          renderer.renderIndependently(
             _,
             Shared.of(noStates),
             Viewing(FetchSnapshot.empty)

@@ -7,7 +7,7 @@ package fh.view.runtime
 class TemplatesBehaviourSuite extends munit.FunSuite:
 
   /** Through the production factory ([[Templates.factory]]), writer-native as
-    * [[Renderer.executeInto]] drives it.
+    * [[Templates.run]] drives it.
     */
   private def render(tpl: String, vars: (String, AnyRef)*): String =
     val ctx = new java.util.HashMap[String, AnyRef]()

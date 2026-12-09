@@ -2,32 +2,14 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-22
-- **Scope:** `runtime/VarGraph.scala` (`committed`), `runtime/Server.scala`
-  (`setVar`, `fromHistory`, `openingSignals`), `runtime/Datastar.scala` (the no-null rule),
-  `lib/core/tap.pkl`, `lib/components/base/tabs.pkl`,
-  `lib/components/slider.pkl`
-- **Closes:** ADR 0024's open question. **Uses:** ADR 0005's selection signals
-  and URL mirror, which this makes honest.
+- **Uses:** ADR 0005's selection signals and URL mirror, which this makes honest.
 
 ## Context
 
-A tap used to do two independent things:
-
-```
-@post('sse/surface/<slug>/open/<id>');  $ui_<group> = '<id>'
-```
-
-The POST asks the server for the fragment. The assignment records the choice
-client-side, and the URL mirror follows it (ADR 0005). Only the POST can fail,
-so the signal and the DOM could disagree — the URL claiming a panel the page
-did not have. ADR 0024 made a tap impossible to *lose*; it did not make the two
-halves one fact.
-
-There is a second, quieter disagreement with nothing to do with failure. **Two
-taps in flight race.** Click tab A, then tab B: the client's signal ends up B,
-because that is the assignment it ran last. The DOM ends up with whichever
-`setVar` served last, and nothing sequences the two POSTs. So the highlight
-could say B while the panel showed A, with every request succeeding.
+A tap that both posts and assigns its selection signal client-side is two facts: only the POST can
+fail, so the signal and the DOM can disagree (the URL claiming a panel the page does not have).
+And **two taps in flight race**: tap A then B, the signal ends up B while the DOM shows whichever
+write the server served last.
 
 ## The decision
 
@@ -36,376 +18,97 @@ could say B while the panel showed A, with every request succeeding.
 | signal | written by | means |
 |---|---|---|
 | committed | the SERVER only | what this client's DOM *is* showing |
-| `_<group>__pending` | the client, on tap | what it has *asked* to show |
+| pending | the client, on tap | what it has *asked* to show |
 
-A group is a node variable. Its committed signal is `_var_<declarer>__<name>`
-and its group `var_<declarer>__<name>`: a tab bar's `tab`, a chooser's
-`window` (ADR 0033), the page's `popups` (`_var_root__popups`, ADR 0002).
-
-Anything that displays a selection reads `$_<group>__pending \|\| $<committed>`,
-so the tap still feels instant — the pending value drives the highlight from the
-moment of the press. The committed signal, and therefore the URL, is never
-written speculatively, which is what makes it incapable of lying. **Nothing is
-ever rolled back, because nothing wrong was ever committed.**
-
-What a write makes true is committed by the one route that made it:
-`Server.setVar` sends the variable's value after its readers and any panel it
-plans, and `Server.fromHistory` does the same for the values Back or Forward
-brings into the URL. A choice over state commits nothing: it is server truth
-every viewer shares.
-
-**Two signals, not three.** An earlier draft added a `_<group>__busy` from
-`data-indicator`. "A request is in flight" is just `pending != ''` — once you
-know WHAT was asked for, the boolean is derivable, and the extra signal is a
-second copy of the same fact.
+A group is a node variable (ADR 0033): its committed signal is the variable's, and a tab bar's,
+a chooser's and the page's `popups` all work this way. Anything displaying a selection reads
+`pending || committed`, so a tap still feels instant; the committed signal, and therefore the URL,
+is never written speculatively. **Nothing is ever rolled back, because nothing wrong was ever
+committed.** A pending value is itself the in-flight flag — once you know WHAT was asked, a busy
+boolean would be a second copy of the same fact.
 
 ### Clearing is where the design earns its keep
 
-**Success clears it by CATCHING UP.** The server sends only the committed
-signal; pending empties itself once the truth equals it:
+**Success clears it by CATCHING UP**: the server sends only the committed value, and pending empties
+itself once the two are equal. Deriving it is what makes CONCURRENT taps correct — a server-sent
+clear would wipe pending on whichever response landed first. (The effect reads and writes one
+signal, the shape that loops; it settles because the write falsifies its own guard, and a contract
+test counts the runs.)
 
-```
-data-effect="$_g__pending !== '' && $_g == $_g__pending && ($_g__pending = '')"
-```
+**Failure ends it two ways, and neither is a timeout:**
 
-No coordination and no clear in the frame — and deriving it is what makes
-CONCURRENT taps correct. A server-sent clear would wipe pending on whichever
-response landed first, briefly showing tab A while tab B was still in flight.
-Comparing against the committed value means pending survives until the tap it
-names is the one that won.
+- **Refused** — the server answered no, in signals on a 200 (ADR 0024), clearing that ask itself.
+  It is the only one that knows which ask.
+- **Unreadable** — a non-200 response, whose body Datastar drops unread (a proxy, an auth redirect,
+  a gone route). A page-wide fact, so one page-wide rule clears every pending signal.
 
-That effect reads and writes the same signal, which is the shape that loops.
-It settles because the assignment falsifies its own guard, and
-`DatastarMorphContractSuite` MEASURES that rather than assuming it: it counts
-the runs, drives the overtaken-tap race through a real browser, and asserts the
-count stops growing.
+**A dead stream is not a third way.** The press is still answered, so the ask is late, not lost;
+the page shows the banner, and the reconnect's opening block restates every committed choice and
+empties every ask in the same event, so an ask whose commit died with a forgotten session does not
+light a tab over a panel the page lacks.
 
-**Failure ends it two ways, and neither is a timeout.** A pending value dies
-when it is *refused*, or when *nothing can read the answer*:
+A deadline would only be a worse-informed guess at which of the two happened. Clearing on the
+fetch merely ENDING is worse still: the POST returns once the write is queued, so the response can
+beat the frame carrying it and the highlight flickers back on the happy path.
 
-- **Refused** — the server answered, and the answer was no. It says so in
-  signals on a 200 (ADR 0024), clearing the pending value itself: a choice is
-  a declared call naming its variable, and the server resolves the same
-  declaration at the pressed node that the press wrote the ask for, so it names
-  the ask without the client claiming it. This is the only one
-  of the two that ends ONE ask, because it is the only one that knows which.
-- **Unreadable** — a response arrived that was not 200, so Datastar dropped its
-  body unread and nothing in it can clear anything. A proxy, an auth redirect, a
-  route that is gone.
-
-**The second is a page-wide fact, so it is one rule on the page**
-(`Server.PendingSweep`), not a copy on every tab bar: it does not know or need
-to know which group asked. `@setAll('', {include:/__pending$/})` states it once.
-The bundle's `setAll` PEEKS while it writes, so the sweep neither takes a
-dependency on every pending signal nor retriggers itself.
-
-**A dead stream is not a third way.** The commit rides the stream, but the POST
-does not: with the stream down the press is still answered (the server queues
-the commit), so the ask is late, not lost. The page shows the banner and nothing
-else, and the reconnect ENDS every ask: its opening block restates every
-committed choice (below) and empties every declared variable's pending signal in
-the same event. A commit that survived is in that event, so nothing flickers; one
-that did not — the session was forgotten while the stream was down, and its
-queue with it — never will arrive, and an ask left standing would light a tab
-over the panel the page actually shows. The cost is a press made during the
-connect itself, whose ask the block can clear before its commit lands: the old
-tab shows for that moment. Comparing to the commit, the rule above, exists for
-concurrent taps on a live stream; a connect is not one.
-
-Busy signals are deliberately not swept with them. `finished` is dispatched in
-the bundle's `finally` and the indicator plugin clears on a counter, so a busy
-state cannot outlive its fetch — a sweep would be guarding against something
-that cannot happen.
-
-A request either gets an answer (refused, or the commit arrives, on this stream
-or the next one), or gets a response nothing can read. A deadline, which is what
-an earlier draft used, would only have been a worse-informed guess at which.
-
-**So a connect restates the selections.** `VarGraph.committed` gives every
-declared variable's, the popup's among them, and `openingSignals` carries them with the cursor on every
-connect, beside the emptied asks. A swap is two writes (the patch, then the signal), so a stream dying between
-them would otherwise leave a DOM holding one panel and a signal naming another. It rides *inside*
-the cursor's frame rather than beside it: `SessionLifecycleSuite` states the
-opening block as one event, on purpose, because an opening block that grows is
-how re-sending creeps back in.
-
-### Why not clear on the fetch simply ending
-
-The obvious move — let the fetch's END clear pending, success or not — is worse
-than either. The action POST returns as soon as `setVar` has QUEUED the patch,
-so the 204 can beat the frame carrying it: the highlight would snap back to the
-old tab and jump forward when the patch landed. A flicker on the HAPPY path is
-worse than the bug being fixed. `data-indicator` cannot rescue it either — it counts
-concurrent fetches, which is the right primitive when a boolean is all you have,
-but it cannot say WHICH tap is outstanding, and that is the thing the display
-needs.
-
-### What a spike settled: an error's body is not a channel
-
-The first design reported failures in the action's own 4xx body — the SSE stream
-carries state, the error response carries why there is none. Reading the pinned
-bundle supported it: `onopen` dispatches the error event on `status >= 400` and
-then neither throws nor returns, so `onmessage` looks reachable.
-
-**It does not work.** `DatastarMorphContractSuite` runs both halves through the
-same route with the same body, and the 4xx frames never reach the signal store.
-Nor is that an accident of the bundle — Datastar's own essay
-[I'm a teapot](https://data-star.dev/essays/im_a_teapot) states the rule
-(*"3xx we redirect, 2xx we merge the HTML fragment, and anything else throws an
-error"*) and argues a status is the wrong place for anything a user should see.
-
-So three channels remain, and recovery is entirely client-side — which is
-*simpler* than the design that motivated the spike, since clearing a pending
-signal needs no server bytes at all:
-
-| channel | carries |
-|---|---|
-| the SSE stream | state — the truth about this client's DOM |
-| the HTTP status | that something is not right (the shell's toast, ADR 0019) |
-| `data-indicator` | in-flight, self-clearing, counting |
-
-One wart follows: the `FHError` messages those routes return are **unreachable by
-the browser**. The status arrives and the toast fires, but the body is dropped
-with every other non-2xx frame — so those messages serve tests, logs and `curl`,
-not users. Not a reason to remove them; a reason not to invest in their wording.
+An error's BODY is not a channel: Datastar drops non-2xx frames (measured, and Datastar's own
+position), so the status says something is wrong and the stream carries state.
 
 ### Selections were the anomaly, not a new category
 
-Worth stating because it is what made this small. A signal slot (ADR 0017) is
-ALREADY server-written on every frame, so a card bound to one self-corrects for
-free — a toggle flips optimistically and the next frame confirms or reverts it,
-and `control.pkl` has said so all along. `ui_*` selections were the ONE family
-where the server never wrote back, which is exactly why they were the family with
-the bug. The work was not "invent a mechanism" but "let selections join the one
-the rest of the app already follows", plus a pending VALUE for the case a
-two-way binding cannot express: a tab index or a popup id has no input element
-to bind to.
+A signal slot (ADR 0017) is already server-written on every frame, so a card bound to one
+self-corrects for free. Selections were the one family the server never wrote back, which is why
+they had the bug. The work was letting them join the rule the rest of the app follows, plus a
+pending VALUE for what no two-way binding can express.
 
-## Why pending and `busy` never share a name
+### Pending and `busy` never share a name
 
-Pending wears no look of its own: what a tab shows while its ask is out is
-`busy`'s. "This control is mid-something" is one fact with one look, so
-`tap.pkl`'s `inFlightOrRefused(sig)` / `guardOn(sig)` / `busySpinner(sig)` are
-parameterised on the SIGNAL (the tap's `busy`, the slider's commit) rather than
-duplicated per signal.
+Pending wears no look of its own: a tab whose ask is out wears `busy`'s (ADR 0019) — one fact, one
+look. The signals stay separate: a group's pending is shared by every anchor in its bar while a busy
+signal must never be shared; they have different writers; and a pending signal rests at `''`,
+which `data-attr` reads as ON, so a binding must spell `!== ''`. (Resting at `null` is not
+available: assigning null deletes the signal.)
 
-A tab is ALSO guarded, with ADR 0019's own `busy` (issue #412): pending says
-which tab is asked for, `busy` says the ask is still out. Pending adds nothing
-to the wait. The open POST answers only after the new panel's fetches have
-resolved and its patch is queued, so the indicator covers the same span. A tab
-holds text rather than a glyph, so it takes `tap.pkl`'s `busyTextClass` (a ring
-after the label) where a card takes `busyShapeClass`; the delay is the same.
+### Buttons keep `busy`
 
-A window choice is guarded the same way. Each window is a `tab` node with a
-`SetVar` tap, so each has its own busy signal (ADR 0019 forbids one shared by
-the bar), and the variable write answers once the charts have re-rendered.
+Pending clears when the committed value catches up. **A service button has none**: a call commits
+an entity STATE, not a selection, and a toggle does not say which state it wants. So `busy`
+(ADR 0019) stays the in-flight mechanism for service taps, and pending is the one for selections.
+What would unite them is a call that implies its end state (`turn_on`, not `toggle`) committing
+against the entity's own signal — a real design, and not this one.
 
-The SIGNALS stay separate, for three reasons and any one would do:
+### Only the server writes a committed signal
 
-- **They are keyed differently.** A group's pending is shared by every anchor in
-  its bar, which is what makes one selection one value. ADR 0019's invariant is
-  the opposite: a busy signal must never be shared, or a sibling's `finished`
-  clears an in-flight guard.
-- **They have different writers.** `data-indicator` writes booleans; a pending
-  value is written by the click expression. Both on one name is two writers
-  fighting over one slot.
-- **A pending signal rests at `''`, and `''` is not "unset".** `data-attr`
-  treats it as HTML's boolean-attribute spelling and SETS the attribute, so a
-  binding reading a resting pending signal must spell the predicate
-  (`$sig !== ''`). Resting at `null` instead is not available either: assigning
-  null DELETES the signal and orphans every binding on it, silently.
+The server sends a signal when something it reads CHANGED, and is never told what a page wrote
+into it, so **a client that writes a server-owned signal is not corrected** until the source moves,
+which may be never.
 
-Both of those are properties of the pinned bundle rather than decisions of this
-ADR, and they constrain every card, not just these. They live in the **`datastar`
-skill** with the rest of the measured-bundle corrections — including the
-`Datastar.signalsJson` rule they imply (**no signals frame may ever carry a JSON
-null**) — because that is where someone writing an unrelated card will look, and
-this ADR is not.
+### The slider: two values, not three
 
-## What this does NOT do: buttons
+For a CONTINUOUS value "what I asked for" and "what I am showing" are the same number — the
+finger's — so the slider needs the split without a pending state: the server's position (its
+display signals, written only by the server) and `_<id>__slide`, the control's, written during the
+gesture. **Two signals are forced**: `data-on-signal-patch` fires on local writes too, so one signal
+cannot tell the server's write from the drag. The trap this closes: a drag that wrote the server's
+own value got no correcting frame when its commit failed, and the thumb stayed where the finger
+left it, indefinitely.
 
-The design that produced this ADR put buttons FIRST, on the reasoning that
-migrating ADR 0019's `busy` to pending would be the smallest change and would
-prove pending subsumes it. **Building it showed the opposite, and ADR 0019
-stands unchanged.**
-
-Pending's clearing rule is "the committed value catches up". A tab has a
-committed value — `_var_<id>__tab`, which the server writes. **A
-service button has none.** `c.tap.call("light/turn_on", l)` commits an ENTITY
-STATE, not a selection, and `c.tap.toggle(l)` does not say which state it
-wants. So a button's pending could only clear on `finished` — which is what
-`busy` already does, at which point the migration is a rename that adds a value
-nobody reads.
-
-What would unblock it is an observable the server writes for the call's target
-and a state the call is known to want: an entity-bound signal slot (ADR 0017)
-already is the first, and every call names its target (ADR 0016), so a control
-whose call implies an end state (`turn_on`, not `toggle`) could commit against
-it. That is a real design, and it is not this one.
-
-The honest consequence: `busy` is NOT superseded. It remains the in-flight
-mechanism for service taps, `pending` is the mechanism for selections, and they
-are two mechanisms because the two taps differ in a way that matters — one has a
-committed value to catch up to and the other does not.
-
-## The deeper reason only the server may write a committed signal
-
-The URL is the visible half, but not the load-bearing one. The server sends a
-signal when something it reads CHANGED (ADR 0017), and is never told what a page
-wrote into it. **A client that writes a server-owned signal is not corrected**
-until the source moves, which may be never. That is why the rule is "only the
-server writes", not "the client should avoid writing".
-
-It is also why the slider below is not optional cleanup.
-
-## The slider: two values, not three
-
-The plan named the slider drag as "the same shape at a different scale". It is
-not: a selection's pending state has no counterpart here, because for a
-CONTINUOUS value "what I asked for" and "what I am showing" are the same number
-— the finger's. Direct manipulation means the finger is the truth while it is
-down, and there is no ask until release.
-
-What the slider needed instead was the split this ADR is about, with the third
-state left out:
-
-| signal | written by | means |
-|---|---|---|
-| `_<id>__value` (+ `__fill`, `__state`) | the SERVER only | last-correct: where the device actually is |
-| `_<id>__slide` (+ twins) | the client, during the gesture | what the control is showing |
-| — | | there is no third: for a continuous value, "asked for" IS "showing" |
-
-The drag no longer writes the POSITION the server owns. **Two signals are forced,
-not preferred**, and the reason is sharper than tidiness: `data-on-signal-patch`
-fires on every write to a name, local ones included, so a card cannot tell the
-server's write from its own drag on ONE signal. "Where the device is" and
-"where the control is" need two names to be distinguishable at all.
-
-The consequence is that the old slider was broken rather than merely
-optimistic. Its drag wrote the server's own `value`/`fill`/`state` slots. A commit
-that FAILED then produced no correcting frame, because the device never moved
-and the server had nothing to send. The thumb stayed where the
-finger left it, indefinitely.
-
-Reconciliation is two imperative handlers rather than effects, so no
-dependency-tracking subtleties arise:
-
-- **the server speaks** (`data-on-signal-patch` filtered to `_<id>__value`) —
-  adopt it. Confirmation and CORRECTION are the same line; HA clamping a
-  brightness is not a failure and needs no case of its own.
-- **refused** — adopt it again. That is the rollback, and it is the same
-  statement: "show what the device last said". `fill` and `state` are
-  RECOMPUTED from the restored position rather than shadowed, because they are
-  functions of it — and the formula is the one the drag already uses. A commit
-  that fails to arrive at all is a refusal too: `failedOn` sets the same error.
-
-**A dead stream rolls nothing back; it shows the banner.** No card reads the
-transport counter (`core/shell.pkl`'s `streamDown`). A dead-stream rollback ran
-the same JS recomputation over the server's display signals while nothing could
-correct it, and the JS is a second copy of the server's formula: for a light
-that had left HA it painted a colour where the server says `transparent`, and
-the reconnect sent nothing back because nothing had changed. What is left uncovered
-is a drag released while the stream is down whose commit HA answers with no
-change: the thumb stays where the finger left it until the light next moves.
-
-`busy_change` is untouched. Its job is the re-commit guard, it is fetch-scoped,
-and a pending signal would duplicate it: for a continuous value the guard is all
-"in flight" needs to mean.
-
-Three wrinkles worth knowing.
-
-The input cannot fall through the way a tab's highlight does — `data-bind` is
-two-way to ONE signal — so `_slide` holds the display value and the handlers COPY
-into it, where a selection's pending merely clears.
-
-**`fill` and `state` are still written by the drag**, and only `value` moved.
-They are server-owned signal slots, so the rule above is broken for them: while a
-gesture is in flight the page shows values the server did not send, and will not
-correct. What repairs it is not ownership but `rollbackToCommitted`, which
-RECOMPUTES both from the restored position on a refusal — which is why
-that handler recomputes rather than merely restoring `_slide`, and why deleting
-it does not just leave the thumb wrong, it leaves the fill wrong too. Giving them
-client-owned halves as `value` has is the consistent finish; it is not done.
-
-**`value`'s `data-attr:value` does nothing, ever** — it is a placement, not a
-binding. ADR 0017 requires every signal slot to place its bind somewhere, and
-this signal is read only by the two handlers, so it has no DOM home; it lands on
-the attribute the value would naturally have had. An earlier draft of this ADR
-claimed the content attribute positions an untouched control and goes inert once
-touched. The first half is false in this markup: `data-bind` sets `.value`
-through the IDL on its first pass, raising the dirty-value flag before any user
-interaction, so the attribute never positions the thumb even once.
-`DatastarMorphContractSuite` measures it, with the unbound input as the control
-that keeps the assertion honest. **The real finding is a gap in ADR 0017**: a
-signal slot read only by expressions has nowhere to go, and the model has no way
-to say so.
-
-`UiSmokeSuite` pins it with a REFUSED commit: the thumb moves (so the assertion
-cannot pass vacuously), then returns, and the fill returns with it. Removing the
-restore makes it fail.
+Two handlers reconcile: when the server speaks, adopt it (confirmation and correction are one
+line); when refused, adopt it again and recompute `fill` and `state` from it. A dead stream rolls
+nothing back; it shows the banner.
 
 ## Open questions
 
-A live list, not a backlog — delete an entry when it is answered.
-
-**The drag GESTURE has never been looked at in a browser.** Every assertion
-about the slider here is functional — a value commits, a refusal rolls back —
-and the `ComponentVisualSuite` baselines render the card AT REST, so they passed
-untouched and say nothing about the thing that changed. What is unconfirmed is
-that dragging still paints smoothly now that the input is bound to a different
-signal (`_slide`) from the one the server writes, and that a server correction
-mid-gesture does not fight the finger. ADR 0006 asks for browser sign-off on
-visual changes; this one has not had it (`sbt dashboardServe`).
-
-**`fill` and `state` are still drag-written server slots.** See the slider
-section: `value` moved to a client-owned half and they did not, so after a refused
-drag it is `rollbackToCommitted`'s recomputation that repairs them. Finishing the split is the consistent end of this ADR.
-
-**ADR 0017 has no way to say "this signal has no DOM home".** The slider's
-committed `value` is read only by expressions, and the requirement that every
-signal slot place a bind pushed it onto an attribute where it does nothing. A
-slot kind meaning "expression-only" would say what is true; today a reader has to
-be told.
-
-**A stale document's tap could self-heal instead of toasting.** ADR 0024's
-refusals are now 200 carrying signals, so the toast at least names what went
-wrong. The STALE DOCUMENT case could do better still — a tap naming a popup id
-this build renamed gets a message the user cannot act on. Answered as 200 plus a
-`_reload` frame
-(ADR 0018's mechanism, and `Server.reloadPatch` already exists) the tap would
-reload and land on the popup it asked for, because the URL already carries the
-selection (ADR 0005).
-
-It sits at the bottom of the list because two of the three cases correct
-themselves:
-
-| case | what it is | how often |
-|---|---|---|
-| unknown popup id | the document predates a rebuild that renamed ids | rare and transient: a live page is REPAINTED with the new ids on the swap (verified — a pushed dashboard updated a pill's `onclick` before it could be clicked), and a page that missed the repaint reloads on reconnect via the head hash. The window is the milliseconds between rebuild and repaint |
-| slug nobody serves | the dashboard was deleted, or failed to build, while a page was open | rare, and already owned by ADR 0018: a failed slug gets the error page and a reload repaint |
-| `conn` on another dashboard | no honest client produces it | effectively never |
-
-So the reload is POLISH on the rarest path, not a correction: a tap that reloads
-the whole page on a transient condition is a worse failure than one that says
-"failed".
+- **`fill` and `state` are still drag-written server slots**, repaired by the rollback's
+  recomputation; giving them client halves as `value` has is the consistent finish.
+- **ADR 0017 has no way to say "this signal has no DOM home"**: the slider's committed `value` is
+  read only by expressions, so it sits on an attribute where it does nothing.
+- **A stale document's tap could reload instead of toasting.** Polish on the rarest path: a live
+  page is repainted on a rebuild, and a page that missed it reloads on reconnect.
 
 ## Consequences
 
-- The wire format changed: a tab's `onclick` assigns pending before its POST,
-  its highlight reads both signals (`cellClassWhen(cls, v.valueIs(x))`, which the
-  renderer binds to them, ADR 0033), the tabs bar carries the seed +
-  the two clears, and a popup's open is the same write as a tab's. The
-  `PklBuildSuite` snapshots record it.
-- `PopupVariableSuite` owns the popup's server half: an open commits `popups`
-  and Back clears it, with the request body carrying no ui-state at all, so the
-  value can only have come from the write.
-- `UiSmokeSuite` owns the property in a browser, once per way an ask can end: a
-  tap the server REFUSES (a real 404, the status ADR 0024 created) leaves the
-  URL where it was and does not leave the bar highlighting a panel that never
-  arrived — with the same tap unblocked doing everything, so it cannot pass
-  vacuously; and a tap whose transport dies highlights while the question is
-  open and stops when the banner says the connection is gone.
-- A slower link now shows the pending highlight for longer rather than showing a
-  committed one that might be wrong. If that reads worse than the old immediate
-  assignment, the DISPLAY rule is what to revisit — the state model would still
-  be right.
+- A tab's tap assigns pending before its POST and its highlight reads both signals; a popup's open
+  is the same write as a tab's.
+- A slower link shows the pending highlight for longer rather than a committed one that might be
+  wrong; if that reads worse, the DISPLAY rule is what to revisit.

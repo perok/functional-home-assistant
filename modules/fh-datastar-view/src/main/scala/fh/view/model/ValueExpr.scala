@@ -365,30 +365,38 @@ final case class ValueExpr(
     of(steps)
 
   /** [[entities]] with the part each read takes. What the build cannot pin to a
-    * field (a presence, a dependency) reads the whole entity.
+    * field (a dependency) reads the whole entity.
     */
   def fields: List[EntityRead] =
     (source match
       case e: Value.Entity             => sourceReads(e)
       case Value.Present(cs, when, of) =>
-        if (of == IdKind.Entity) cs.flatMap(presenceReads(_, when)) else Nil
+        if (of == IdKind.Entity) {
+          val order = steps.flatMap {
+            case Step.First(orderBy) => orderBy.map(_.by)
+            case _                   => Nil
+          }
+          cs.flatMap(presenceReads(_, when, order))
+        } else Nil
       case Value.Fetch(f) => f.window.fields
       case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
           Value.Var(_) | Value.Posted(_, _) =>
         Nil
     ) ++ partFields
 
-  /** What deciding `id`'s presence reads of it: its guard's own reads, narrowed
-    * as any read is. Its state when the guard names no field of it (or there is
-    * none), so a candidate that appears or leaves is still heard: an entity key
-    * hits every read of the entity.
+  /** What deciding `id`'s presence and its place under a [[Step.First]]'s
+    * `order` read of it: its guard's and the order terms' own reads, each run
+    * with `id` as its subject and narrowed as any read is.
     */
   private def presenceReads(
       id: String,
-      when: Map[String, ValueExpr]
+      when: Map[String, ValueExpr],
+      order: List[ValueExpr]
   ): List[EntityRead] =
-    val own = when.get(id).toList.flatMap(_.about(Some(id)).fields)
-    if (own.exists(_._1 == id)) own else (id -> Part.State) :: own
+    ValueExpr.candidateReads(
+      id,
+      (when.get(id).toList ++ order).flatMap(_.about(Some(id)).fields)
+    )
 
   /** Every node variable it reads, at any depth: what makes it per viewer. */
   def variables: List[String] =
@@ -400,6 +408,14 @@ final case class ValueExpr(
     case _               => false)
 
 object ValueExpr:
+
+  /** A candidate's reads, in `.present()` and a set alike: what its guard and
+    * order read, or its state where they read nothing of it, so its appearing
+    * or leaving is heard (an entity key reaches every read of the entity).
+    */
+  def candidateReads(id: String, own: List[EntityRead]): List[EntityRead] =
+    val reads = own.distinct
+    if (reads.exists(_._1 == id)) reads else (id -> Part.State) :: reads
 
   val MisplacedBypass: String =
     "bypassUnavailable shows an unavailable entity's word in place of a " +

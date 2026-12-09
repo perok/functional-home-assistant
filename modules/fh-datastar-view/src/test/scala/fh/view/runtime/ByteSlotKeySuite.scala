@@ -255,13 +255,13 @@ class ByteSlotKeySuite extends munit.FunSuite {
         .contains(key)
     } assertEquals(
       renderer
-        .renderNodeById(
+        .renderIndependently(
           id,
           Shared.of(a),
           Viewing(FetchSnapshot.empty)
         ),
       renderer
-        .renderNodeById(
+        .renderIndependently(
           id,
           Shared.of(b),
           Viewing(FetchSnapshot.empty)
@@ -309,12 +309,12 @@ class ByteSlotKeySuite extends munit.FunSuite {
         .keyOf(id, Shared.of(b), fragments = FetchSnapshot.empty)
         .contains(key)
     } assertEquals(
-      ra.renderNodeById(
+      ra.renderIndependently(
         id,
         Shared.of(a),
         Viewing(FetchSnapshot.empty)
       ),
-      rb.renderNodeById(
+      rb.renderIndependently(
         id,
         Shared.of(b),
         Viewing(FetchSnapshot.empty)
@@ -430,7 +430,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     )
     // Its element contains what it holds, so patching it would re-send that.
     assertEquals(
-      tabs.renderNodeById(
+      tabs.renderIndependently(
         "c",
         Shared.of(line.head),
         Viewing(FetchSnapshot.empty)
@@ -450,7 +450,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     )
     assertEquals(
       renderer
-        .renderNodeById(
+        .renderIndependently(
           "c_3",
           Shared.of(line.head),
           Viewing(FetchSnapshot.empty)
@@ -517,7 +517,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     val id = r.members.memberIdOf(setId("c"), "light.a")
     def at(state: String) = Shared.of(Map("light.a" -> st("light.a", state)))
     def bytes(state: String) =
-      r.renderNodeById(
+      r.renderIndependently(
         id,
         at(state),
         Viewing(FetchSnapshot.empty)
@@ -557,8 +557,8 @@ class ByteSlotKeySuite extends munit.FunSuite {
       Patches.morph(r, cache, holds, state(s), viewing, id).unsafeRunSync()
     val painted = r.renderBodyTraced(state("on"), viewing).painted
     val holds = painted.map((k, p) => k -> p.held)
-    val onBytes = r.renderNodeById(id, state("on"), viewing)
-    assertEquals(r.renderNodeById(id, state("playing"), viewing), onBytes)
+    val onBytes = r.renderIndependently(id, state("on"), viewing)
+    assertEquals(r.renderIndependently(id, state("playing"), viewing), onBytes)
 
     val sent = morph(holds, "playing")
     sent.map(_.patch) match

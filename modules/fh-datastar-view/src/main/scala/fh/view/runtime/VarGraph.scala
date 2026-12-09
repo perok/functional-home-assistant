@@ -180,7 +180,16 @@ private[runtime] final class VarGraph(
     * whose slots read it, off the index.
     */
   def readersOf(key: VarKey): List[NodeId] =
-    readersAt(key).flatMap { r =>
+    sourceIndex.readersOrNull(SourceKey.Var(key)) match
+      case null => Nil
+      // Once per indexed key, never per posted one: every write asks it twice.
+      case r: Readers => readerCards.computeIfAbsent(key, _ => cardsOf(r)).nn
+
+  private val readerCards =
+    java.util.concurrent.ConcurrentHashMap[VarKey, List[NodeId]]()
+
+  private def cardsOf(r: Readers): List[NodeId] =
+    r.all.flatMap { r =>
       r.out match
         case Out.Nodes(_) => None
         case _            =>

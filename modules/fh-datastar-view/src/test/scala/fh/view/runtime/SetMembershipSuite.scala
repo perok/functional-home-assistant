@@ -12,6 +12,7 @@ import fh.view.model.{
   Part,
   CardDef,
   Dashboard,
+  IdKind,
   LayoutNode,
   Op,
   Step,
@@ -394,6 +395,7 @@ class SetMembershipSuite extends ServerHarness {
     card = tabs.fill(
       "b" -> LayoutNode.Component("col"),
       "a" -> Sets.node(
+        of = IdKind.Area,
         candidates = List("area.stue"),
         members = Map(
           "area.stue" -> Sets.Member(

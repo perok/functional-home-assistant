@@ -209,7 +209,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   val styleHash: String = Renderer.styleFingerprint(dashboard)
 
-  /** `reactive: false` slot values by `(entityId, transform)`: they read only
+  /** `reads: once` slot values by `(entityId, transform)`: they read only
     * identity, so they never change for this renderer's life. A racing fill
     * computes the same value. Typed, or a `bool` slot's `false` reaches a
     * section as the truthy string `"false"`.
@@ -858,8 +858,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     }.toMap
 
   /** The bound a variable write is held to (ADR 0023). The model's static walk,
-    * not [[Index.byRead]], which stops at a set: this must answer for entities
-    * nothing renders yet.
+    * so it answers for entities nothing renders yet.
     */
   def references(entityId: String): Boolean =
     dashboard.referencedEntities.contains(entityId)
@@ -982,11 +981,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     own
   }
 
-  /** Every log key must resolve here: a resume re-renders. `None` means the key
-    * names nothing that exists now, and is dropped rather than failing the
-    * resume.
+  /** A node rendered from the state by the full walk, never from its byte-slot
+    * values: the reference the key suites compare [[renderPatch]] and the
+    * caches against. Only tests and benches call it, like
+    * `Renderer(caches = false)`. `None` for an id that names nothing now.
     */
-  def renderNodeById(
+  private[runtime] def renderIndependently(
       id: NodeId,
       shared: Shared,
       viewing: Viewing,
@@ -1151,9 +1151,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private def structuralVars(id: NodeId): Map[String, String] =
     Dashboard.structuralVars(id, dashboard.slug)
 
-  /** Whether a node may be a log key or a patch target: decided by its card
-    * alone. Structure's element contains its regions, and a set's members are
-    * its card's one region, so patching it would re-send them. It keeps its
+  /** Whether a node may be a patch target: decided by its card alone.
+    * Structure's element contains its regions, and a set's members are its
+    * card's one region, so patching it would re-send them. It keeps its
     * [[elementId]] for structural patches. `Dashboard.validate` enforces the
     * same rule when it rejects a live bytes slot on structure.
     */
@@ -1248,7 +1248,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** A node's patch form, painted from the values [[byteSlotValues]] answered
     * at this `shared`: the live path resolves nothing twice, and the bytes are
     * a function of their cache key by construction. `None` as
-    * [[renderNodeById]].
+    * [[renderIndependently]].
     */
   private[runtime] def renderPatch(
       id: NodeId,
@@ -2113,10 +2113,10 @@ object Renderer {
     */
   final case class Stepped(next: Shared, read: Boolean)
 
-  /** What a pull's keys reach on one screen ([[Renderer.owedBy]]): per card,
-    * whether a slot in its HTML read one and which signal slots did, in the
-    * order first reached; and the hosts whose nodes slot read one. Mutable, as
-    * the pull is per key and per reader.
+  /** What a pull's keys reach on one screen ([[Renderer.owedBy]]): per card, in
+    * the order first reached, whether a slot in its HTML read one and which
+    * signal slots did; and the hosts whose nodes slot read one. Mutable, as the
+    * pull is per key and per reader.
     */
   final class Owed {
     val cards =

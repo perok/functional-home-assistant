@@ -463,7 +463,7 @@ class RenderBench {
       .own
       .keys
       .flatMap(
-        signalled.renderNodeById(
+        signalled.renderIndependently(
           _,
           stShared,
           Viewing(FetchSnapshot.empty)
@@ -1299,7 +1299,8 @@ class RenderBench {
     bh.consume(n)
   }
 
-  /** '''One client's real pull''' — [[Patches.resume]], not `renderNodeById`.
+  /** '''One client's real pull''' — [[Patches.resume]], not
+    * `renderIndependently`.
     *
     * [[wireTick]] measures a bare render of nodes someone already decided to
     * send. The pull is what DECIDES: read the source log from this client's
@@ -2186,8 +2187,8 @@ class RenderBench {
   }
 
   /** The render [[byteSlotResolve]] would replace: a cache-missing
-    * `renderNodeById` for the same twenty nodes, which is what a signals tick
-    * pays today per client for every node it then suppresses.
+    * `renderIndependently` for the same twenty nodes, which is what a signals
+    * tick pays today per client for every node it then suppresses.
     *
     * [[wireTick]] is the same call at three nodes; this one is sized to the
     * tick so the two halves of the trade are directly comparable.
@@ -2198,7 +2199,7 @@ class RenderBench {
     val shared = Shared.of(signalTick(wireRot))
     val viewing = Viewing(FetchSnapshot.empty)
     tickNodeIds.foreach(id =>
-      bh.consume(signalled.renderNodeById(id, shared, viewing))
+      bh.consume(signalled.renderIndependently(id, shared, viewing))
     )
   }
 
@@ -2284,8 +2285,9 @@ class RenderBench {
     )
 
   /** The RENDER half of the same tick: one node's patch bytes against a state
-    * snapshot the tick just moved — a cache-missing `renderNodeById`, which is
-    * what a live tick renders per slug when the entity actually changed.
+    * snapshot the tick just moved — a cache-missing `renderIndependently`,
+    * which is what a live tick renders per slug when the entity actually
+    * changed.
     *
     * Against [[wire]] this prices the whole per-tick budget: the render is the
     * slug-shared half, the wire the per-connection half.
@@ -2308,7 +2310,7 @@ class RenderBench {
     )
     wireNodeIds.foreach { id =>
       bh.consume(
-        signalled.renderNodeById(
+        signalled.renderIndependently(
           id,
           Shared.of(moved),
           Viewing(FetchSnapshot.empty)

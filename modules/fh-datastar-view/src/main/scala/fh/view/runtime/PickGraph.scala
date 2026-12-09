@@ -62,7 +62,10 @@ private[runtime] final class PickGraph(
       .ixsOf(NodeId.derived(spelled))
       .filter(ix => containers(ix.toInt))
 
-  def hostOf(gid: NodeId): NodeId = pickHosts.get(gid).fold(gid)(_._1)
+  def hostOf(gid: NodeId): NodeId = {
+    val h = pickHosts.getOrElse(gid, null)
+    if (h == null) gid else h._1
+  }
 
   /** The picks a node fills: one per clause of the member it is in. */
   def picksAt(host: NodeId): List[NodeId] = picksByHost.getOrElse(host, Nil)
@@ -73,7 +76,11 @@ private[runtime] final class PickGraph(
   def caseOf(ix: Ix): Option[(NodeId, Int)] =
     Option(caseGid(ix.toInt)).map(_ -> caseIdx(ix.toInt))
 
-  def clauseOf(gid: NodeId): Option[Int] = pickHosts.get(gid).flatMap(_._2)
+  // Asked for every pick a shown check passes, so no `Some` per lookup.
+  def clauseOf(gid: NodeId): Option[Int] = {
+    val h = pickHosts.getOrElse(gid, null)
+    if (h == null) None else h._2
+  }
 
   /** The otherwise's last. */
   def cases(gid: NodeId): Vector[String] =
@@ -127,7 +134,7 @@ private[runtime] final class PickGraph(
     }.toMap
 
   /** Tabs, decided by a viewer's variable: the chosen case lives in the host,
-    * which a patch never carries; planning it is per client
+    * which a patch never carries; planning it is per session
     * ([[Patches.resume]]).
     */
   val varPicks: Set[NodeId] =

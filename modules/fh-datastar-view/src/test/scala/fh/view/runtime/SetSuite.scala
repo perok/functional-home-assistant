@@ -14,6 +14,7 @@ import fh.view.model.{
   SortTerm,
   CardDef,
   Dashboard,
+  IdKind,
   LayoutNode,
   Op,
   Value,
@@ -347,6 +348,7 @@ class SetSuite extends ServerHarness {
     val dash = Dashboard(
       cards = cards,
       card = Sets.node(
+        of = IdKind.Area,
         candidates = List("area.stue", "area.bad"),
         members = Map(
           room("area.stue", List("light.a", "light.b", "light.d")),
@@ -396,6 +398,7 @@ class SetSuite extends ServerHarness {
       }.toMap
     )
     val middle = Sets.node(
+      of = IdKind.Area,
       candidates = List("area.stue"),
       members = Map(
         "area.stue" -> Sets.Member(
@@ -411,6 +414,7 @@ class SetSuite extends ServerHarness {
     val dash = Dashboard(
       cards = cards,
       card = Sets.node(
+        of = IdKind.Floor,
         candidates = List("floor.up"),
         members = Map(
           "floor.up" -> Sets.Member(

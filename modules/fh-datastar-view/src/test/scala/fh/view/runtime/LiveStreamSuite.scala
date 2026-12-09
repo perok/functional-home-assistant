@@ -90,10 +90,9 @@ class LiveStreamSuite extends ServerHarness {
     }
   }
 
-  /** Tabs inside a flipping branch, the shape that keeps
-    * [[Renderer.sessionOnlyStateGroups]] on the per-session pass. Rendering the
-    * tabs host on the shared pass would hand every client the default tab,
-    * yanking viewers off the tab they picked.
+  /** Tabs inside a flipping branch: the tabs host is each viewer's own, so a
+    * flip that painted it once for everyone would hand every session the
+    * default tab, yanking viewers off the tab they picked.
     */
 
   private def tabsInBranchDash = PklFixture.snippet(
@@ -246,7 +245,7 @@ class LiveStreamSuite extends ServerHarness {
     assertEquals(patch.establishes.get(r.ixOf(leaf)), r.heldFor(leaf, armed))
     val root = NodeId.derived("c_0_branch_0")
     assertEquals(
-      r.renderNodeById(
+      r.renderIndependently(
         root,
         Shared.of(armed),
         Viewing(FetchSnapshot.empty)
