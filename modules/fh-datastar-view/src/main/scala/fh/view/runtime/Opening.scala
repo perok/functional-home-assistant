@@ -14,8 +14,8 @@ private[runtime] enum Opening {
   case Reload
 
   /** Over what a page that applied the echoed send still holds ([[Held.upTo]]):
-    * the `forgotten` places are owed again, beside what the log names after the
-    * session's position.
+    * the `forgotten` places are owed again, beside what the source log names
+    * after the session's position.
     */
   case Resume(holds: Map[Ix, Held], forgotten: BitSet)
   case Repaint(reason: RepaintReason)
@@ -37,16 +37,6 @@ private[runtime] enum RepaintReason {
     */
   case HeldElsewhere
 
-  /** The log read is one the serving renderer does not number (the next
-    * renderer's).
-    */
-  case OtherLog
-
-  /** The log no longer describes what came after the session's position: a
-    * stretch nobody watched, or a log not yet seeded.
-    */
-  case BeforeGap
-
   /** An echo of no send this painting's holds build on: one before the
     * painting, which describes a DOM it replaced, or one never sent.
     */
@@ -58,7 +48,6 @@ private[runtime] object Opening {
   def of(
       serving: Option[Renderer.Stamp],
       cursor: Option[Server.Cursor],
-      log: FragmentLog,
       s: SessionState
   ): Opening =
     serving.fold(Reload) { r =>
@@ -70,18 +59,15 @@ private[runtime] object Opening {
             case Painter.By(p, painted) if p eq r =>
               if (c.send < painted || c.send > s.sent)
                 Repaint(RepaintReason.UnknownSend)
-              else
-                log
-                  .cannotResume(r, s.position)
-                  .fold {
-                    val kept = Held.upTo(s.holds, c.send)
-                    Resume(
-                      kept,
-                      s.holds.keysIterator
-                        .collect { case ix if !kept.contains(ix) => ix.toInt }
-                        .to(BitSet)
-                    )
-                  }(Repaint(_))
+              else {
+                val kept = Held.upTo(s.holds, c.send)
+                Resume(
+                  kept,
+                  s.holds.keysIterator
+                    .collect { case ix if !kept.contains(ix) => ix.toInt }
+                    .to(BitSet)
+                )
+              }
             case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
             case _                => Repaint(RepaintReason.Unpainted)
     }

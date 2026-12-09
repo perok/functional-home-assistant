@@ -195,20 +195,21 @@ final class Session private (
     run(s => IO.pure(Step(f(s), Nil, ())))
 
   /** The last state a step left. For readers that must not wait on the owner —
-    * the recorder, pruning; never the base of a change, which is [[run]]'s.
+    * the dashboard step, pruning; never the base of a change, which is
+    * [[run]]'s.
     */
   def state: IO[SessionState] = published.get.map(_.state)
 
-  /** What the recorder reads of this session: its values, and each revealed
-    * since its last step.
+  /** The values the dashboard step keeps decisions at for this session: its
+    * own, and each revealed since its last step.
     */
   def watching: IO[List[Map[VarKey, String]]] =
     published.get.map(p => (p.state.values :: p.revealed).distinct)
 
-  /** Show the recorder `values` before the running step reads the store: a
-    * frame recorded in between without them would never reach the panel being
-    * filled. Wider than the state is safe (it records a little more), and the
-    * step's end, or its failure, publishes the exact state.
+  /** Show the dashboard step `values` before the running step reads the store,
+    * so a frame in between does not prune the decisions it is making at them.
+    * Performance only: a pruned decision is made again. The step's end, or its
+    * failure, publishes the exact state.
     */
   def reveal(values: Map[VarKey, String]): IO[Unit] =
     published.update(p => p.copy(revealed = values :: p.revealed))
@@ -423,9 +424,6 @@ final class Sessions(ref: SignallingRef[IO, Map[String, Session]]) {
   def forSlug(slug: String): IO[List[Session]] =
     ref.get.map(_.values.filter(_.slug == slug).toList)
 
-  /** Separately: visibility is one client's chain, and a union would mix one
-    * client's tab with another's branch.
-    */
   def watching(slug: String): IO[List[Map[VarKey, String]]] =
     forSlug(slug).flatMap(_.flatTraverse(_.watching))
 }

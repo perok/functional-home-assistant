@@ -158,7 +158,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   test(
     "a decision over a fetch is made again only when what it depends on moves"
   ) {
-    // The recorder's chain: decided over `some`, then `sensor.left` moves
+    // The chain: decided over `some`, then `sensor.left` moves
     // after the answer has gone `empty`.
     def afterMove(when: ValueExpr): String = {
       val r = Renderer.create(dashboard(set(Some(when))))
@@ -352,7 +352,8 @@ class DecisionFetchSuite extends munit.FunSuite {
     assert(body(r, unasked, shared).contains("inner"))
   }
 
-  /** As `Server.recordFrame` plans a frame: one run over "before" and "after".
+  /** One session's pull of a frame that moves `moved`: the decisions it asks
+    * for over the advanced snapshot.
     */
   private def record(
       r: Renderer,
@@ -366,20 +367,24 @@ class DecisionFetchSuite extends munit.FunSuite {
       StoreState(states() + (moved -> st), before.version + 1)
     )
     val after = r.advance(before, frame)
-    val _ = r
-      .decide(answer)(run =>
-        Patches.plan(
+    val _ = RenderCache.create
+      .flatMap(
+        Patches.resume(
           r,
-          before.asking(run),
-          after.asking(run),
-          frame.changes,
-          BitSet.empty
+          _,
+          List(SourceKey.Entity(moved)),
+          BitSet.empty,
+          Map.empty,
+          after,
+          answer,
+          _ => IO.pure(FetchSnapshot.empty),
+          Map.empty
         )
       )
       .unsafeRunSync()
   }
 
-  test("the recorder asks only for the dirty decisions shown") {
+  test("a pull asks only for the dirty decisions shown") {
     val r = Renderer.create(siblings)
     val before = r.shared(StoreState(states(), 1L))
     assert(body(r, answering(some), before).contains("right"))

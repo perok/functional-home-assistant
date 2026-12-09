@@ -46,7 +46,6 @@ class VarEnvBench {
   private var renderer: Renderer = null
   private var st: Shared = null
   private var cache: RenderCache = null
-  private var rot = 0L
   private val window = VarKey(NodeId.derived("root"), "window")
 
   @Setup(Level.Trial)
@@ -70,22 +69,20 @@ class VarEnvBench {
     */
   @Benchmark
   def pullPlain(bh: Blackhole): Unit = {
-    rot += 1
-    val log = renderer.index
-      .ixsOf(FetchBench.PlainId)
-      .foldLeft(Pulled.log(renderer))(_.touched(_, rot))
     bh.consume(
       Patches
         .resume(
           renderer,
           cache,
-          log,
+          renderer
+            .entitiesForNode(FetchBench.PlainId, st)
+            .map(SourceKey.Entity(_)),
+          scala.collection.immutable.BitSet.empty,
           Map.empty,
           st,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.of(Map.empty)),
-          renderer.vars.env(Map(window -> "7d")),
-          Pulled.from(renderer, log, rot)
+          renderer.vars.env(Map(window -> "7d"))
         )
         .unsafeRunSync()
     )

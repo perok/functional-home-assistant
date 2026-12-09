@@ -8,8 +8,6 @@ class OpeningSuite extends munit.FunSuite {
 
   private val serving = Renderer.Stamp("h", "s")
   private val other = Renderer.Stamp("h", "s")
-  // Reaches a position at 3 or later.
-  private val log = FragmentLog(Some(serving)).seeded(4)
 
   // Painted by send 3, then touched by sends 4 and 6.
   private val holds = Map(
@@ -28,10 +26,9 @@ class OpeningSuite extends munit.FunSuite {
   private case class Row(
       serving: Option[Renderer.Stamp] = Some(serving),
       cursor: Option[Server.Cursor] = Some(cursor),
-      log: FragmentLog = log,
       session: SessionState = session
   ) {
-    def opening: Opening = Opening.of(serving, cursor, log, session)
+    def opening: Opening = Opening.of(serving, cursor, session)
   }
 
   import RepaintReason.*
@@ -88,16 +85,6 @@ class OpeningSuite extends munit.FunSuite {
       "a session told to reload",
       Row(session = session.copy(painter = Painter.Reloading(serving))),
       Opening.Repaint(Unpainted)
-    ),
-    (
-      "a log the serving renderer does not number",
-      Row(log = log.copy(stamp = Some(other))),
-      Opening.Repaint(OtherLog)
-    ),
-    (
-      "a position before a gap nobody watched",
-      Row(session = session.copy(position = 2)),
-      Opening.Repaint(BeforeGap)
     ),
     (
       "holds painted by another renderer",

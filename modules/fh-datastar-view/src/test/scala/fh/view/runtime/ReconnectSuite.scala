@@ -40,9 +40,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
       .flatMap(_.traverse_ { s =>
         ts.server
           .liveSlug(ts.slug)
-          .flatMap(live =>
-            live.doorbell.get.flatMap(d => ts.server.pull(live, s, d.covered))
-          )
+          .flatMap(live => ts.server.pull(live, s))
       })
 
   private def tabOf(ts: TestServer): IO[VarKey] =

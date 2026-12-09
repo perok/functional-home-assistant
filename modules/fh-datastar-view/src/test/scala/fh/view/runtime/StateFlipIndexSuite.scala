@@ -7,10 +7,11 @@ import io.circe.parser.parse
 import scala.collection.immutable.BitSet
 import scala.util.Random
 
-/** [[PickGraph.affectedStateGroups]] finds flips from the changed entities. The
-  * reference here walks every group down from the page instead, through
-  * branches that are shown and did not move and into the visible cases they
-  * hold: for random frames the two must name the same groups.
+/** A pull finds flips from the changed keys alone ([[Renderer.owedBy]], through
+  * the source index). The reference here walks every group down from the page
+  * instead, through branches that are shown and did not move and into the
+  * visible cases they hold: for random frames, every pick it finds flipped must
+  * have its host among the pull's candidates.
   */
 class StateFlipIndexSuite extends munit.FunSuite {
 
@@ -103,7 +104,8 @@ class StateFlipIndexSuite extends munit.FunSuite {
 
   private def agree(name: String, d: Dashboard): Unit = {
     val validated = d.validated().fold(e => fail(e.mkString("; ")), identity)
-    val g = Renderer(validated).picks
+    val r = Renderer(validated)
+    val g = r.picks
     assert(g.statePicks.nonEmpty, s"$name has no state group to flip")
     val userCases =
       g.openOf(g.varPicks.flatMap(g.cases(_)).toSet)
@@ -116,24 +118,20 @@ class StateFlipIndexSuite extends munit.FunSuite {
         val now = moved.foldLeft(states) { (acc, id) =>
           acc.updated(id, acc(id).copy(state = alphabet(rnd.nextInt(4))))
         }
-        val changes =
-          moved.map(id => StateChange.Moved(id, states.get(id), now(id)))
         val found = List(BitSet.empty, userCases).flatMap { visible =>
-          val flips = g.affectedStateGroups(
-            changes,
+          val flips = reference(
+            validated.ready,
+            g,
             Shared.of(states),
             Shared.of(now),
             visible
           )
+          val owed = r
+            .owedBy(moved.map(SourceKey.Entity(_)), visible, Shared.of(now))
+            .toSet
           assertEquals(
-            flips,
-            reference(
-              validated.ready,
-              g,
-              Shared.of(states),
-              Shared.of(now),
-              visible
-            ),
+            flips.filterNot(gid => owed(g.hostOf(gid))),
+            Nil,
             clue = s"$name, frame $frame, moved $moved, visible $visible"
           )
           flips
@@ -145,12 +143,12 @@ class StateFlipIndexSuite extends munit.FunSuite {
   }
 
   test(
-    "the flip index agrees with walking every group: the branches dashboard"
+    "a pull's candidates cover every flip: the branches dashboard"
   ) {
     agree("branches", fixture("branches"))
   }
 
-  test("the flip index agrees with walking every group: Ifs in clauses") {
+  test("a pull's candidates cover every flip: Ifs in clauses") {
     agree("in-clauses", inClauses)
   }
 }

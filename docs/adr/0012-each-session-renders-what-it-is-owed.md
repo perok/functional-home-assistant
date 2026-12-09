@@ -20,10 +20,12 @@ per-variant log entries — to describe what one sentence describes instead.
 
 ## The decision
 
-**The publisher records what moved; each session renders what it is owed.** A state
-change is planned and written to a per-slug changelog once, with nothing rendered and
-nothing pushed. Each connection wakes on a doorbell and runs `Patches.resume` from its
-own position, against its own `holds` and its own values. A live tick and a
+**The store logs what changed; each session renders what it is owed.** A state change is
+logged once, as a source key in the store's source log, with nothing planned, rendered or
+pushed. Each connection wakes on a doorbell, reads the keys after its own position, asks
+what they reach on its own screen, and runs `Patches.resume` against its own `holds` and its
+own values. "Shown" is asked by the session when it reads, never decided for it when the
+change lands. A live tick and a
 reconnect are the same operation; a reconnect also owes what its cursor forgot (ADR 0011).
 
 So there is no audience tag on a patch and no per-client filter at the wire edge: a
@@ -35,8 +37,8 @@ rendered from (below), seeded by the DOCUMENT that created the
 session — the page render is the first and largest thing that puts fragments in this
 client's DOM, and the only place that knows what they were. It is written where bytes
 are SENT to this client, never from what another client was told and never from what a
-shared structure believes. The changelog holds no content at all: an id to the version it
-last moved at, which says where to look (ADR 0011).
+shared structure believes. The source log holds no content at all: a source key to the
+version it last changed at (ADR 0011).
 
 A set's or a pick's host also keeps what it shows: the `Ix` of each root it holds, in the
 order sent (`Held.shows`, one int per member, a case and a clause each their own `Ix`). The
@@ -163,15 +165,14 @@ patch an id its DOM lacks.
 **A host is planned the same way, whoever chose the case.** A tab switch and an `If` flip
 both decide a host's keys and plan them against the list the session holds
 (`Patches.planHost`). What differs is who decides (a viewer's node variable vs `by` over
-entity state, ADR 0007) and what reaches the planner: a flip logs its host and arriving
-case, because it is server truth every client must be planned against, and the pull finds
-them; a variable write plans the hosts its variable selects directly
-(`Patches.written`) and logs nothing, because one client switching a tab says nothing
-about anyone else's DOM. A popup is such a write, of the page's `popups` variable (ADR 0002).
+entity state, ADR 0007) and which key reaches the planner: a flip's is an entity the pick's
+`by` reads, in the source log, which every session's pull reads; a variable write's is the
+session's own variable key, run through the same `Patches.resume` at once and never logged,
+because one client switching a tab says nothing about anyone else's DOM. A popup is such a write, of the page's `popups` variable (ADR 0002).
 
 ## Consequences
 
-- **A frame costs one selection pass per slug, however many viewers it has**, and the
+- **A frame costs one key lookup per slug, then one selection per woken session**, and the
   renders it implies are shared through the cache rather than through a shared pass. Two
   viewers on different tabs of one node cost two renders, which is simply what is true.
 - **The two mechanisms are gone**: no deferred render forced by the first connection to
@@ -182,9 +183,9 @@ about anyone else's DOM. A popup is such a write, of the page's `popups` variabl
   client, which is how the flip was verified (ADR 0009's suites over emitted SSE).
 - **The popup is not a special channel**: it is the page's `popups` variable,
   committed by its write as a tab's is (ADR 0005).
-- **A slug nobody is watching records nothing.** The gate is the session lookup the
-  recorder already does for visibility; a client returning across such a stretch is
-  repainted (`FragmentLog.reaches`).
+- **A frame a slug reads none of wakes nobody**, and one changing only what nobody shows
+  wakes each session for a lookup that sends nothing. A client returning after a stretch
+  no stream carried resumes: the source log names everything since its position.
 
 ## Why the no-JS path is worth its cost
 
@@ -216,7 +217,7 @@ because the idle case dominates; for fifty simultaneous tabs it would be a loss,
 stating rather than discovering. Only the client's own `holds` can say whether bytes are worth
 sending, and it answers from values, without the bytes.
 
-RAM: the changelog SHRINKS (it dropped digests, and then content entirely), `holds` duplicates per
+RAM: the source log is one per process and bounded by the house's keys, `holds` duplicates per
 session (tens of KB, now O(sessions), though immutable `Map`s applying the same updates from a
 common ancestor share most of their structure), and the render cache is the new cost — bounded at
 one entry per node, which is why it needs no timer.
@@ -241,9 +242,9 @@ Cheapest first:
 
 1. **Memoise the pull by class.** Key a per-frame memo on `(fromVersion, values)` and let sessions in the same class share one computed changeset. Four tabs on one
    dashboard with the same tab selected collapse to one pass. Costs nothing until used.
-2. **Hoist the shared part of the pull.** The recorder already knows the changelog moved; it could
-   compute what does not depend on a session — the slice since the OLDEST live position, the
-   latest-wins collapse — once, leaving sessions only the cheap per-session filtering. Shares the
+2. **Hoist the shared part of the pull.** The dashboard step already looks a frame's keys up;
+   it could compute what does not depend on a session — the slice since the OLDEST live
+   position, the index lookups — once, leaving sessions only the cheap per-session filtering. Shares the
    work without needing classes at all.
 3. **Baseline plus overlay**, if `holds` memory is ever the problem. Keep one per-slug map as "what
    a typical client has" and give each session only its DIVERGENCE from it — usually empty, and
