@@ -162,13 +162,14 @@ class DecisionFetchSuite extends munit.FunSuite {
     // after the answer has gone `empty`.
     def afterMove(when: ValueExpr): String = {
       val r = Renderer.create(dashboard(set(Some(when))))
-      val before = r.shared(StoreState(states(), 1L))
+      val before = r.shared(StoreState(states(), 1L, SourceLog.empty))
       assert(body(r, answering(some), before).contains("member-b"))
       val left = EntityState("sensor.left", "3", Map.empty)
-      val moved = StoreState(states() + ("sensor.left" -> left), 2L)
+      val moved =
+        StoreState(states() + ("sensor.left" -> left), 2L, SourceLog.empty)
       val after = r.advance(
         before,
-        Frame(
+        loggedFrame(
           List(StateChange.Moved("sensor.left", None, left)),
           moved,
           List(SourceKey.Entity("sensor.left"))
@@ -180,7 +181,7 @@ class DecisionFetchSuite extends munit.FunSuite {
       !afterMove(hasPast.copy(dependsOn = List("sensor.left")))
         .contains("member-b")
     )
-    // Accepted: nothing the decision reads moved, so it is carried.
+    // Accepted: nothing the decision reads moved, so it is reused.
     assert(afterMove(hasPast).contains("member-b"))
   }
 
@@ -352,13 +353,13 @@ class DecisionFetchSuite extends munit.FunSuite {
     // The same entities: a tick moves the version and nothing else.
     val s = states()
     val r = Renderer.create(dashboard(set(Some(hasPast))))
-    val before = r.shared(StoreState(s, 1L))
+    val before = r.shared(StoreState(s, 1L, SourceLog.empty))
     assert(body(r, answering(some), before).contains("member-b"))
     val after = r.advance(
       before,
-      Frame(
+      loggedFrame(
         Nil,
-        StoreState(s, 2L),
+        StoreState(s, 2L, SourceLog.empty),
         List(SourceKey.Fetch(SlotAsk(history, Step.Json).fixed.key))
       )
     )
@@ -382,9 +383,9 @@ class DecisionFetchSuite extends munit.FunSuite {
       answer: Set[SlotRead] => IO[FetchSnapshot]
   ): Unit = {
     val st = EntityState(moved, "3", Map.empty)
-    val frame = Frame(
+    val frame = loggedFrame(
       List(StateChange.Moved(moved, None, st)),
-      StoreState(states() + (moved -> st), before.version + 1),
+      StoreState(states() + (moved -> st), before.version + 1, SourceLog.empty),
       List(SourceKey.Entity(moved))
     )
     val after = r.advance(before, frame)
@@ -406,7 +407,7 @@ class DecisionFetchSuite extends munit.FunSuite {
 
   test("a pull asks only for the dirty decisions shown") {
     val r = Renderer.create(siblings)
-    val before = r.shared(StoreState(states(), 1L))
+    val before = r.shared(StoreState(states(), 1L, SourceLog.empty))
     assert(body(r, answering(some), before).contains("right"))
     val asked = ListBuffer.empty[Set[SlotRead]]
     record(r, before, "sensor.left", answering(some, asked))
@@ -415,7 +416,7 @@ class DecisionFetchSuite extends munit.FunSuite {
 
   test("a hidden dirty decision asks nothing") {
     val r = Renderer.create(nested)
-    val before = r.shared(StoreState(states(), 1L))
+    val before = r.shared(StoreState(states(), 1L, SourceLog.empty))
     val hidden = answeringBy(r => if (r == left) empty else some)
     assert(!body(r, hidden, before).contains("outer"))
     record(r, before, "sensor.right", unasked)

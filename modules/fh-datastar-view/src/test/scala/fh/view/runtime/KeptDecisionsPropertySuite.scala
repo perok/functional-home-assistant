@@ -10,15 +10,16 @@ import hedgehog.munit.HedgehogSuite
 
 import java.util.concurrent.atomic.AtomicLong
 
-/** A decision carried from the version before equals one made from scratch:
-  * over random runs of changes to a test dashboard's house, the recorder's
-  * [[Renderer.advance]] chain, read in part or not at all along the way and
-  * with a reader at times ahead of it, renders every body, case and node patch
-  * as a fresh [[Shared]] of the same states does.
+/** A decision kept from an earlier version equals one made from scratch: over
+  * random runs of changes to a test dashboard's house, the recorder's
+  * [[Renderer.advance]] chain, each version logging its changes as the store
+  * does, read in part or not at all along the way and with a reader at times
+  * ahead of it, renders every body, case and node patch as a fresh [[Shared]]
+  * of the same states does.
   *
   * A failing run names its seed; `HEDGEHOG_SEED=<seed>` replays it exactly.
   */
-class CarriedDecisionsPropertySuite extends HedgehogSuite {
+class KeptDecisionsPropertySuite extends HedgehogSuite {
 
   private final case class Fixture(
       r: Renderer,
@@ -29,6 +30,18 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
     // nothing.
     val ids: Vector[String] =
       base.keys.filter(r.watchedEntities).toVector.sorted
+
+    // One log across runs, as the renderer's decisions outlive a run.
+    var log: SourceLog = SourceLog.empty
+
+    def logged(
+        states: Map[String, EntityState],
+        version: Long,
+        keys: List[SourceKey]
+    ): StoreState = {
+      log = log.written(keys, version)
+      StoreState(states, version, log)
+    }
   }
 
   private def fixture(e: FixtureEntries.Entry): Fixture = {
@@ -40,8 +53,8 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
     )
   }
 
-  // Rising across runs too: a run below the two kept versions decides
-  // unshared, and its reader ahead would share nothing with the recorder.
+  // Rising across runs too: a reader behind a kept decision decides apart, and
+  // its reader ahead would share nothing with the recorder.
   private val clock = new AtomicLong(0L)
 
   private enum Read { case Nothing, Body, Everything }
@@ -100,7 +113,14 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
 
   private def run(f: Fixture, steps: List[Step]): Result = {
     var states = f.base
-    var prev = f.r.shared(StoreState(states, clock.incrementAndGet()))
+    // A run starts from the base house: every entity it reads is logged moved.
+    var prev = f.r.shared(
+      f.logged(
+        states,
+        clock.incrementAndGet(),
+        f.ids.toList.map(SourceKey.Entity(_))
+      )
+    )
     val checks = List.newBuilder[Result]
     def check(): Unit = {
       val fresh = Shared.of(states, prev.version)
@@ -128,14 +148,12 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
         states = c match
           case StateChange.Moved(_, _, current) => states.updated(id, current)
           case StateChange.Removed(_, _)        => states - id
-        val state = StoreState(states, version)
+        val keys = List(SourceKey.Entity(c.entityId))
+        val state = f.logged(states, version, keys)
         if (st.ahead != Read.Nothing) {
           val _ = view(f, f.r.shared(state), st.ahead)
         }
-        prev = f.r.advance(
-          prev,
-          Frame(List(c), state, List(SourceKey.Entity(c.entityId)))
-        )
+        prev = f.r.advance(prev, Frame(List(c), state, keys))
         if (st.after == Read.Everything) check()
         else { val _ = view(f, prev, st.after) }
       }
@@ -148,7 +166,7 @@ class CarriedDecisionsPropertySuite extends HedgehogSuite {
   for (e <- FixtureEntries.wired) {
     lazy val f = fixture(e)
     property(
-      s"${e.slug}: a carried decision renders as one made from scratch",
+      s"${e.slug}: a kept decision renders as one made from scratch",
       _.copy(testLimit = SuccessCount(50))
     ) {
       genStep(f.ids.size)

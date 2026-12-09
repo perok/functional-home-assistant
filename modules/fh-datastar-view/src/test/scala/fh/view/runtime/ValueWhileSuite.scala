@@ -112,15 +112,16 @@ class ValueWhileSuite extends munit.FunSuite {
 
   test("one snapshot decides each thing once, for every reader of it") {
     val decided = Decided()
-    val snapshot = StoreState(states("46"), 1L)
+    val snapshot = StoreState(states("46"), 1L, SourceLog.empty)
     var runs = 0
     def ask(at: StoreState) =
       decided.at(at).holds("k", Set.empty) { _ => runs += 1; true }
     assert(ask(snapshot) && ask(snapshot))
     assertEquals(runs, 1)
-    // Equal content, another map: decided afresh, never assumed.
-    assert(ask(StoreState(states("46"), 1L)))
-    assertEquals(runs, 2)
+    // Another map at the same number: the store keeps its number only when
+    // nothing it compares moved, so the decision holds.
+    assert(ask(StoreState(states("46"), 1L, SourceLog.empty)))
+    assertEquals(runs, 1)
   }
 
   test("a set asks only for its present members, in the clause they are in") {

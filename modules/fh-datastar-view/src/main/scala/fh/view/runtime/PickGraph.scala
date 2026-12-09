@@ -295,7 +295,7 @@ private[runtime] final class PickGraph(
 
   /** The viewer picks reading no entity: their variables and literals alone,
     * which their memo is keyed by, so no frame can stale one and it is always
-    * carried.
+    * reused.
     */
   lazy val readingNoEntity: Set[NodeId] =
     viewerPicks.filter(picks(_).by.entities.isEmpty)

@@ -349,6 +349,24 @@ class RenderBench {
   // What the dashboard step holds between frames, per fixture
   // ([[publishPass]]).
   private val heldBy = scala.collection.mutable.Map.empty[Renderer, Shared]
+  // The store's log each fixture's frames write, as the store would: a kept
+  // decision is reused unless it names a key the decision reads. Only the keys
+  // the renderer reads, as the store compares only watched fields: logging the
+  // idle frames' twenty unwatched entities was ~9 KB a pass of the store's
+  // work, not the step's.
+  private val logBy = scala.collection.mutable.Map.empty[Renderer, SourceLog]
+
+  private def logFor(
+      renderer: Renderer,
+      keys: List[SourceKey],
+      version: Long
+  ): SourceLog = {
+    val log = logBy
+      .getOrElse(renderer, SourceLog.empty)
+      .written(keys.filter(k => renderer.reads(k :: Nil)), version)
+    logBy(renderer) = log
+    log
+  }
   // [[memberClauseFlip]]: one member, and two ticks of its subject that switch
   // its clause and two that do not.
   private var clauseSet: Renderer = null
@@ -357,7 +375,7 @@ class RenderBench {
   private var clauseSteady: Vector[Map[String, EntityState]] = null
   private var clauseRot = 0
   // [[publishClauseSwitches]] and [[publishClauseSwitch]]: their own renderers,
-  // since [[publishPass]] carries each one's previous version.
+  // since [[publishPass]] holds each one's previous version.
   private var clauseSetMany: Renderer = null
   private var clauseSetOne: Renderer = null
   private var oneSwitchFrames: Vector[Frame] = null
@@ -382,7 +400,7 @@ class RenderBench {
   def setup(): Unit = {
     st = states(Leaves)
     stShared = Shared.of(st)
-    heldStore = StoreState(st, 1L)
+    heldStore = StoreState(st, 1L, SourceLog.empty)
     stLights = st.view
       .mapValues(e => e.copy(attributes = LightAttributes ++ e.attributes))
       .toMap
@@ -583,14 +601,14 @@ class RenderBench {
     viewers = Renderer.create(viewerDash())
     viewerPaint = states(ViewerEntities)
     viewerStates = viewerPaint
-    viewerShared = viewers.shared(StoreState(viewerStates, 0L))
+    viewerShared = viewers.shared(StoreState(viewerStates, 0L, SourceLog.empty))
     viewerCache = RenderCache.create.unsafeRunSync()
     viewerSessions = Vector.tabulate(WireClients)(i =>
       viewerSession(viewers, viewerPaint, if (i % 2 == 0) "a" else "b")
     )
     checkViewerShape()
     popups = Renderer.create(popupsDash(Leaves))
-    popupShared = popups.shared(StoreState(st, 0L))
+    popupShared = popups.shared(StoreState(st, 0L, SourceLog.empty))
     popupCache = RenderCache.create.unsafeRunSync()
     heldPopupPage = popups.renderPageTraced(st).claims
     heldPopupOpen = popupWrite(Some(popupId(0)), heldPopupPage)
@@ -711,14 +729,16 @@ class RenderBench {
       .updated(light, lightNow)
       .updated(member, memberNow)
     val version = viewerShared.version + 1
+    val logged = changes.map(c => SourceKey.Entity(c.entityId))
+    val log = logFor(viewers, logged, version)
     val next =
       viewers
         .step(
           viewerShared,
           fh.view.runtime.Frame(
             changes,
-            StoreState(states, version),
-            changes.map(c => SourceKey.Entity(c.entityId))
+            StoreState(states, version, log),
+            logged
           ),
           viewerSessions.map(s => Map(ViewerMode -> s.tab)).toSet
         )
@@ -1553,6 +1573,17 @@ class RenderBench {
     bh.consume(publishPass(signalled, pubFrames(pubRot % 4)))
   }
 
+  /** The store's share of [[publish]]: the frame's keys written into the log,
+    * which `StateStore.update` does once per frame for every dashboard. The
+    * publish benches pay it too, since their frames carry their log; take it
+    * off to read the step's own cost.
+    */
+  @Benchmark
+  def publishLog(bh: Blackhole): Unit = {
+    pubRot += 1
+    bh.consume(logFor(signalled, pubFrames(pubRot % 4).logged, pubRot.toLong))
+  }
+
   /** The same frame against a dashboard that is one candidate set, so the frame
     * touches a container's member list, which the tree fixture never does.
     */
@@ -1966,23 +1997,28 @@ class RenderBench {
 
   /** What one published frame costs a dashboard: its step ([[Renderer.step]]),
     * then the decisions the first session to read the version makes of the
-    * page's sets the frame dirtied. The previous version's [[Shared]] is
-    * carried over, as the step carries it: a fresh one would price every set's
-    * first materialisation.
+    * page's sets the frame dirtied. The previous version's [[Shared]] is held
+    * between passes, as the step holds it: a fresh renderer would price every
+    * set's first materialisation.
     */
   private def publishPass(renderer: Renderer, frame: Frame): Int = {
     val Frame(changes, states, _) = frame
     val prev = heldBy.getOrElse(
       renderer,
       renderer.shared(
-        StoreState(rewound(states, changes), pubRot.toLong - 1L)
+        StoreState(
+          rewound(states, changes),
+          pubRot.toLong - 1L,
+          SourceLog.empty
+        )
       )
     )
+    val log = logFor(renderer, frame.logged, pubRot.toLong)
     val stepped = renderer.step(
       prev,
       fh.view.runtime.Frame(
         changes,
-        StoreState(states, pubRot.toLong),
+        StoreState(states, pubRot.toLong, log),
         frame.logged
       )
     )

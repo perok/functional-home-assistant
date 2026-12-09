@@ -597,8 +597,8 @@ At 10 frames/s that is 0.011% and 0.015% of one core and 0.05 and 0.10 MB/s allo
 the ten sessions share two sets of values.
 
 **Verdict.** The recorder's cost under a spamming entity is a few hundredths of a percent of a
-core, so conflating buys nothing worth the risk. The risk is real: the recorder's carry
-(`Renderer.advance`) and the logged version numbers are per frame, `CarriedDecisionsPropertySuite`
+core, so conflating buys nothing worth the risk. The risk is real: the recorder's step
+(`Renderer.advance`) and the logged version numbers are per frame, `KeptDecisionsPropertySuite`
 pins a fold over frames, and a merged frame would need its own equivalence argument. Nothing
 reads a frame between two pulls (`StateStore.frames` is read only by `Server.publisherFor`; a
 `StateChange`'s `previous` is read by nothing outside tests), so it would be correct, only

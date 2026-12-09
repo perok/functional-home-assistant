@@ -218,7 +218,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     new java.util.concurrent.ConcurrentHashMap[(String, String), SlotValue]()
 
   /** What each key makes stale in the decision cache, built from what each
-    * decision reads. A decision no key reaches is dirty at every version.
+    * decision reads. A decision no key reaches is kept for its version alone.
     */
   private lazy val staleParts: List[(SourceKey, Shared.Dirty)] =
     members.staleByEntity ++ picks.staleByEntity ++ gatesByEntity
@@ -232,7 +232,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     staleParts.flatMap(_._2.gates).toSet
 
   // Its marks and table are read only once the graphs are built. Caches off,
-  // nothing is carried, so every version decides afresh.
+  // nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
       Shared.Marked(gid => markedBranches(gid), g => markedGates(g)),
@@ -243,13 +243,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** `store`'s version: what every reader of it decides from. */
   def shared(store: StoreState): Shared = decided.at(store)
 
-  /** A dashboard's step on one frame of the store: `frame`'s version, carrying
-    * what `prev` decided that the frame's changes left alone, at the values
-    * `live` sessions hold, and whether anything here reads a changed key, which
-    * is when a session can be owed something. Each changed key is looked up
-    * once. A stable set `prev` decided is decided at the new version from the
-    * changed entities alone ([[MemberGraph.keepWarm]]); anything else dirty is
-    * made by its first reader.
+  /** A dashboard's step on one frame of the store: `frame`'s version, with the
+    * per-values decisions no `live` session's values reach dropped, and whether
+    * anything here reads a changed key, which is when a session can be owed
+    * something. Each changed key is looked up once. A stable set `prev` decided
+    * is decided at the new version from the changed entities alone
+    * ([[MemberGraph.keepWarm]]); anything else dirty is made by its first
+    * reader.
     */
   def step(
       prev: Shared,
@@ -257,7 +257,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       live: Set[Map[VarKey, String]] = Set.empty
   ): Renderer.Stepped = {
     val dirty = decided.dirtiedBy(frame.keys)
-    val next = decided.advance(prev, frame, dirty, liveChange(live))
+    val next = decided.advance(frame, dirty, liveChange(live))
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's
@@ -286,7 +286,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def reads(keys: Iterable[SourceKey]): Boolean =
     keys.exists(readsKey)
 
-  // The last live values carried at: an unchanged set prunes nothing.
+  // The last live values pruned at: an unchanged set prunes nothing.
   @volatile private var lastLive: Set[Map[VarKey, String]] = Set.empty
 
   private def liveChange(live: Set[Map[VarKey, String]]): Shared.Live =

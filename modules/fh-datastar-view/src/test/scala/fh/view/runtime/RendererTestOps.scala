@@ -25,6 +25,16 @@ def choosing(
 def viewedOf(states: Map[String, EntityState], env: VarEnv) =
   Shared.of(states).viewing(env)
 
+/** A frame whose state logs `keys` at its own version, as the store writes one:
+  * a decision is reused at a later version unless its log names a key it reads.
+  */
+private[runtime] def loggedFrame(
+    changes: List[StateChange],
+    state: StoreState,
+    keys: List[SourceKey]
+): Frame =
+  Frame(changes, state.copy(log = state.log.written(keys, state.version)), keys)
+
 /** For a run over a dashboard whose decisions read no fetch. */
 val noDecisionFetches: Set[fh.view.model.SlotRead] => cats.effect.IO[
   FetchSnapshot

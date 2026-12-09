@@ -110,8 +110,9 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
    per-value sharing, `Shared.Live` and the per-kind decide functions go. Benches: `VarWriteBench`,
    `selectChange`, `tabFlip`, `resumeMembers`, `resumeEveryMember`.
 3. **Picks and values while as keys.** Current value and number, logged on change; a session
-   reaching one fills its host. Benches: `publishClauseSwitch*`, `popupOpen`, `popupClose`,
-   `FetchBench`.
+   reaching one fills its host. Made again to an equal value, a decision keeps its old number
+   (Salsa's backdating), so nothing that reads it is owed. Benches: `publishClauseSwitch*`,
+   `popupOpen`, `popupClose`, `FetchBench`.
 4. **Move by script, with the signals fix.** `fhMove` in `shell.ts`; `planHost` emits a move in
    place of leave + place; the signals choice above, decided by a spike against the pinned bundle.
    Benches: `publishSetOrdered*`, `publishManySets`; bytes of a reordering frame.

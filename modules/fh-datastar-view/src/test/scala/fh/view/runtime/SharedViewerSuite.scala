@@ -7,8 +7,8 @@ import fh.view.testkit.FixtureEntity
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What a decision that reads a variable is, once per values: the memo under
-  * [[Shared.branchAt]] and its carry ([[ByValues]]), then viewers on different
-  * tabs of a real server.
+  * [[Shared.branchAt]] and how it is kept ([[ByValues]], [[Decided]]), then
+  * viewers on different tabs of a real server.
   */
 class SharedViewerSuite extends ServerHarness {
 
@@ -38,20 +38,28 @@ class SharedViewerSuite extends ServerHarness {
     val _ = decide(shared, env, derived)
   }
 
+  private val lightA = SourceKey.Entity("light.a")
+
+  /** Its stale index: `light.a` dirties the pick at `gid`. */
   private def decided(marked: Boolean = true) = new Decided(
-    Shared.Marked(_ => marked, _ => marked)
+    Shared.Marked(_ => marked, _ => marked),
+    KeyIndex.of(List(lightA -> Shared.Dirty(branches = Set(gid))))
   )
 
-  private def frame(states: Map[String, EntityState], version: Long) =
-    Frame(Nil, StoreState(states, version), Nil)
+  // At 2 a key the pick does not read is logged, at 3 one it does.
+  private val log1 = SourceLog.empty
+  private val log2 = log1.written(List(SourceKey.Entity("sensor.other")), 2L)
+  private val log3 = log2.written(List(lightA), 3L)
 
-  private val dirtyHere =
-    Shared.Dirty(Set.empty, Set.empty, Set(gid), Set.empty)
-  private val clean = Shared.Dirty(Set.empty, Set.empty, Set.empty, Set.empty)
+  private def frame(
+      states: Map[String, EntityState],
+      version: Long,
+      log: SourceLog
+  ) = Frame(Nil, StoreState(states, version, log), Nil)
 
   test("viewers on equal values share one decision, other values their own") {
     val derived = AtomicInteger(0)
-    val shared = decided().at(StoreState(states0, 1L))
+    val shared = decided().at(StoreState(states0, 1L, log1))
     assertEquals(decide(shared, a, derived), Some(0))
     assertEquals(
       decide(shared, Map(gid -> Map("mode" -> "a")), derived),
@@ -66,7 +74,7 @@ class SharedViewerSuite extends ServerHarness {
   }
 
   test("a decision asked with no viewer raises, naming the missing viewer") {
-    val shared = decided().at(StoreState(states0, 1L))
+    val shared = decided().at(StoreState(states0, 1L, log1))
     val e = intercept[FHError](
       shared.branchAt(gid, List("mode"), Set.empty)(_ => Some(0))
     )
@@ -75,29 +83,27 @@ class SharedViewerSuite extends ServerHarness {
   }
 
   test(
-    "a carried decision is kept at every values; a dirty one is dropped at all"
+    "a kept decision is reused at every values; one its log dirtied is dropped at all"
   ) {
     val derived = AtomicInteger(0)
     val d = decided()
-    val prev = d.at(StoreState(states0, 1L))
+    val prev = d.at(StoreState(states0, 1L, log1))
     ask(prev, a, derived)
     ask(prev, b, derived)
     assertEquals(derived.get, 2)
 
     val kept = d.advance(
-      prev,
-      frame(states1, 2L),
-      clean,
+      frame(states1, 2L, log2),
+      Shared.Dirty.none,
       Shared.Live.Unchanged
     )
     ask(kept, a, derived)
     ask(kept, b, derived)
-    assertEquals(derived.get, 2, "nothing dirtied it, so both are carried")
+    assertEquals(derived.get, 2, "nothing it reads was logged, so both hold")
 
     val dirtied = d.advance(
-      kept,
-      frame(states2, 3L),
-      dirtyHere,
+      frame(states2, 3L, log3),
+      Shared.Dirty.none,
       Shared.Live.Unchanged
     )
     ask(dirtied, a, derived)
@@ -110,7 +116,7 @@ class SharedViewerSuite extends ServerHarness {
   }
 
   test(
-    "a fill made after the next versions exist reaches each one its frame left it"
+    "a reader behind a kept decision decides apart, and never replaces it"
   ) {
     def plain(s: Shared, derived: AtomicInteger) =
       s.branch(gid, Set.empty) { _ =>
@@ -124,59 +130,62 @@ class SharedViewerSuite extends ServerHarness {
 
       val derived = AtomicInteger(0)
       val d = decided()
-      val v1 = d.at(StoreState(states0, 1L))
-      val v2 = d.advance(v1, frame(states1, 2L), clean, Shared.Live.Unchanged)
-      val v3 = d.advance(v2, frame(states2, 3L), clean, Shared.Live.Unchanged)
-      // v1 is no longer kept: its fill still reaches v3, through v2.
-      fill(v1, derived)
+      val v3 = d.at(StoreState(states2, 3L, log3))
+      val v1 = d.at(StoreState(states0, 1L, log1))
       fill(v3, derived)
-      assertEquals(derived.get, 1, clue)
-
-      val refused = AtomicInteger(0)
-      val e = decided()
-      val w1 = e.at(StoreState(states0, 1L))
-      val w2 =
-        e.advance(w1, frame(states1, 2L), dirtyHere, Shared.Live.Unchanged)
-      fill(w1, refused)
-      fill(w2, refused)
-      assertEquals(refused.get, 2, s"w2's frame dirtied it ($clue)")
+      fill(v1, derived)
+      assertEquals(derived.get, 2, s"made after it, so not v1's ($clue)")
+      fill(v1, derived)
+      assertEquals(derived.get, 3, s"v1's was not kept ($clue)")
+      fill(v3, derived)
+      assertEquals(derived.get, 3, s"v3's is still kept ($clue)")
     }
   }
 
-  test("a decision no marked entity can dirty is never carried") {
+  test("a decision no marked entity can dirty is kept for its version alone") {
     val derived = AtomicInteger(0)
     val d = decided(marked = false)
-    val prev = d.at(StoreState(states0, 1L))
+    val prev = d.at(StoreState(states0, 1L, log1))
     ask(prev, a, derived)
-    val next = d.advance(prev, frame(states1, 2L), clean, Shared.Live.Unchanged)
+    ask(prev, a, derived)
+    assertEquals(derived.get, 1)
+    val next = d.advance(
+      frame(states1, 2L, log2),
+      Shared.Dirty.none,
+      Shared.Live.Unchanged
+    )
     ask(next, a, derived)
     assertEquals(derived.get, 2)
   }
 
   test(
-    "values no live viewer holds are pruned on carry, and kept while unchanged"
+    "values no live viewer holds are pruned on a step, and kept while unchanged"
   ) {
     val derived = AtomicInteger(0)
     val d = decided()
-    val prev = d.at(StoreState(states0, 1L))
+    val prev = d.at(StoreState(states0, 1L, log1))
     ask(prev, a, derived)
     ask(prev, b, derived)
     assertEquals(derived.get, 2)
 
-    val unchanged =
-      d.advance(prev, frame(states1, 2L), clean, Shared.Live.Unchanged)
+    val unchanged = d.advance(
+      frame(states1, 2L, log2),
+      Shared.Dirty.none,
+      Shared.Live.Unchanged
+    )
     ask(unchanged, a, derived)
     ask(unchanged, b, derived)
     assertEquals(derived.get, 2, "an unchanged live set prunes nothing")
 
-    val pruned = d.advance(
-      unchanged,
-      frame(states2, 3L),
-      clean,
-      Shared.Live.Now(List(a))
-    )
+    val log = log2.written(List(SourceKey.Entity("sensor.other")), 3L)
+    val pruned =
+      d.advance(
+        frame(states2, 3L, log),
+        Shared.Dirty.none,
+        Shared.Live.Now(List(a))
+      )
     ask(pruned, a, derived)
-    assertEquals(derived.get, 2, "the live values stay carried")
+    assertEquals(derived.get, 2, "the live values stay kept")
     ask(pruned, b, derived)
     assertEquals(derived.get, 3, "the values nobody holds were dropped")
   }

@@ -181,8 +181,9 @@ enum StateChange {
   case Removed(entityId: String, previous: EntityState)
 }
 
-/** One version and the changes that made it. `keys` are what the store logged
-  * for it, so the dashboard step reads the keys the log got.
+/** One version and the changes that made it. `keys` are exactly what the store
+  * logged at that version: the step's dirty set from them stands in for the
+  * log's (`Decided.advance`), so a key logged and not listed would be missed.
   */
 private[runtime] final case class Frame(
     changes: List[StateChange],
@@ -247,7 +248,7 @@ private[runtime] enum Ingest(val entityId: String) {
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
     version: Long,
-    log: SourceLog = SourceLog.empty,
+    log: SourceLog,
     watching: Map[String, Watched] = Map.empty,
     watched: Watched = Watched.none
 )
@@ -527,7 +528,7 @@ object StateStore {
       start: Long = 0L
   ): IO[StateStore] =
     for {
-      ref <- Ref[IO].of(StoreState(initial, start))
+      ref <- Ref[IO].of(StoreState(initial, start, SourceLog.empty))
       topic <- Topic[IO, Frame]
       seeded <- SignallingRef[IO].of(0)
     } yield new StateStore(ref, topic, seeded, start)

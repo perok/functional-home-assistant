@@ -32,7 +32,9 @@ private[runtime] final case class SourceLog(
             }
       }
       SourceLog(
-        distinct.foldLeft(at)(_.updated(_, version)),
+        // One concat, not an update a key: it copies each node it touches
+        // once (a frame of twenty keys: ~8 KB a key at a time).
+        at ++ distinct.iterator.map(_ -> version),
         left.updated(version, distinct)
       )
     }

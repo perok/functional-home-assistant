@@ -414,8 +414,10 @@ a viewer's open set (`PickGraph.chosen`) is a `BitSet` of them, the cases its va
 page's root, in no pick, is never in it, so a walk over a screen's nodes adds it itself.
 
 **Decisions** — what one state version decides: which members a set holds and in which clause,
-which branch a state group shows, whether each `valueWhile` holds. Held in that version's
-**`Shared`**, which every viewer of that version shares. Keeping them is performance only: the
+which branch a state group shows, whether each `valueWhile` holds. Read through that version's
+**`Shared`**, which every viewer of that version shares, and kept once per renderer (`Decided`),
+each with the number it was made at: a later version reuses one when its log names nothing the
+decision reads since then. Keeping them is performance only: the
 pre-read, the walk and the paint agree because they read one snapshot, and decided afresh they
 come out the same. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
@@ -423,7 +425,7 @@ reads a variable is made at the viewer's values and kept per values (`Shared.bra
 viewer's open popup is one such, a lookup of its `popups`.
 
 **`Shared`** — one dashboard's state version for every viewer: the entity states and the
-decisions made from them, carried from the version before or made on demand. `viewing(env)` reads
+decisions made from them, reused from an earlier version or made on demand. `viewing(env)` reads
 it as one viewer, at that viewer's values; a decision that reads a variable raises with none. A
 decision that reads one is a pick (a **viewer pick**) or a candidate set whose guard or order does
 (a **viewer set**): each is kept per values, a set at the values in scope at its own node.
@@ -431,8 +433,9 @@ decision that reads one is a pick (a **viewer pick**) or a candidate set whose g
 **`Viewing`** — one viewer's part of one send, beside the `Shared` it was read against: its slot
 fetches' answers (at its node variables).
 
-**Dirty** — a decision a change touches, found in the index from the changed entity. A dirty
-decision is not carried to the next version; it is made again only when a reader reaches it shown,
+**Dirty** — a decision a change touches, found in the index from the changed entity. A reader
+finds a kept decision dirty when its version's log names such a change after the decision's
+number; it is made again only when a reader reaches it shown,
 "shown" asked by that reader for its own screen when it reads. Work happens only where a dirty mark
 meets something shown.
 
