@@ -448,7 +448,7 @@ state rather than swapping the node out.
 the value model, a fetch). A **source key** (`SourceKey`) names one: a **field key** (`SourceKey.Field`: an entity's state,
 or one attribute) where the build knows which field a read takes, the **entity key** where it
 does not, which also means the entity appeared or left; a read of the whole entity hears every
-field. The **source index**
+field, except a CEL over `value` that names only fixed fields (`value.attr.k`), which keys those. The **source index**
 (`SourceIndex`, one per renderer) maps it to everything derived from it. A **derivation** is
 anything computed from sources: a slot's value, a decision, a render, a host's keys.
 

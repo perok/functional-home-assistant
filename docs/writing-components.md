@@ -207,6 +207,11 @@ It is checked when the dashboard is built, names and types both, so
 something a card can show: text, a number or a true/false. A list or a map
 fails the build; `str(…)` turns one into text.
 
+A whole-entity reading wakes the card only when a field it names moves, if it
+names them by a fixed key: `value.state`, `value.attr.k` or `value.attr[?'k']`.
+Pass `value` on whole, or read `value.attr` as a map or by a computed key, and
+the card wakes on any change to the entity.
+
 ### How often should it be read?
 
 Every reading has a `reads` setting. It matters, so it is worth understanding.

@@ -2,7 +2,7 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.history.ChartStyle
-import fh.view.runtime.{Cel, Steps}
+import fh.view.runtime.{Cel, Field, Steps}
 import scala.collection.immutable.ListMap
 import io.circe.{ACursor, Decoder, DecodingFailure, JsonObject, KeyDecoder}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
@@ -336,12 +336,40 @@ final case class ValueExpr(
     case ValueExpr.Inner.Input(e)     => e.fields
   } ++ dependsOn.map(_ -> Part.Whole)
 
+  /** What its own entity source `e` reads. A whole entity handed to CEL narrows
+    * to the fields that CEL names as `value` ([[Cel.valueFields]]), so an
+    * attribute it does not read wakes nothing; whatever else it does with
+    * `value`, the entity stays whole. The named inputs of a CEL stay whole.
+    */
+  def sourceReads(e: Value.Entity): List[EntityRead] =
+    (if (e.part == Part.Whole) valueFields else None) match
+      case None     => Value.readsOf(e)
+      case Some(fs) =>
+        e.of.toList.flatMap(id =>
+          fs.toList.map {
+            case Field.State   => id -> Part.State
+            case Field.Attr(n) => id -> Part.Attr(n)
+          } ++ Option.when(e.bypassUnavailable)(id -> Part.State)
+        )
+
+  /** The fields the steps read of the entity they are first handed, `None`
+    * where one reads it whole. A check passes its value on, so what follows it
+    * sees the entity too.
+    */
+  private def valueFields: Option[Set[Field]] =
+    def of(ss: List[Step]): Option[Set[Field]] = ss match
+      case Step.Cel(src, _) :: _    => Cel.valueFields(src)
+      case Step.Check(test) :: rest =>
+        for a <- of(test); b <- of(rest) yield a ++ b
+      case _ => None
+    of(steps)
+
   /** [[entities]] with the part each read takes. What the build cannot pin to a
     * field (a presence, a dependency) reads the whole entity.
     */
   def fields: List[EntityRead] =
     (source match
-      case e: Value.Entity          => Value.readsOf(e)
+      case e: Value.Entity          => sourceReads(e)
       case Value.Present(cs, _, of) =>
         if (of == IdKind.Entity) cs.map(_ -> Part.Whole) else Nil
       case Value.Fetch(f) => f.window.fields
