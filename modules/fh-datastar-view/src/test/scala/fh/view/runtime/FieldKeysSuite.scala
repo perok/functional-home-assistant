@@ -1,0 +1,314 @@
+package fh.view.runtime
+
+import api.homeassistant.ws.domain.EntitiesEvent
+import cats.effect.unsafe.implicits.global
+import fh.view.model.{
+  Dashboard,
+  LayoutNode,
+  NodeId,
+  Part,
+  Ready,
+  Step,
+  TemplateSlot,
+  Value,
+  ValueExpr
+}
+import fh.view.testkit.{Slots, TestCard}
+import io.circe.Json
+import io.circe.parser.parse
+
+import scala.collection.immutable.BitSet
+import scala.concurrent.duration.*
+
+/** Source keys are fields: what the store logs, how an index answers a key, and
+  * that the field reads the build keys are the entity reads it always had
+  * (`liveEntities` and its kin), so no reader was dropped.
+  */
+class FieldKeysSuite extends munit.FunSuite {
+
+  private val cards = Map(
+    "leaf" -> TestCard("<b>{{state}}</b>"),
+    "col" -> TestCard(
+      "{{{children}}}",
+      regions = Set(LayoutNode.DefaultRegion)
+    )
+  )
+
+  private def leaf(read: ValueExpr) = LayoutNode.Component(
+    "leaf",
+    slots = Slots.values(Map("state" -> TemplateSlot(read)))
+  )
+
+  private val light = Some("light.a")
+  private val byState = leaf(ValueExpr(Value.Entity(light)))
+  private val byAttr =
+    leaf(ValueExpr(Value.Entity(light, Part.Attr("brightness"))))
+  private val byWhole = leaf(
+    ValueExpr(Value.Entity(light, Part.Whole), List(Step.Cel("value.state")))
+  )
+
+  private def rendererOf(leaves: LayoutNode*): Renderer =
+    Renderer.create(
+      Dashboard(
+        cards,
+        LayoutNode.Component("col", slots = Slots.kids(leaves*))
+      )
+    )
+
+  private def field(id: String, f: Field) = SourceKey.Field(id, f)
+  private val lastSeen = field("light.a", Field.Attr("last_seen"))
+  private val brightness = field("light.a", Field.Attr("brightness"))
+  private val onState = field("light.a", Field.State)
+
+  private def owed(r: Renderer, key: SourceKey): Set[NodeId] =
+    r.owedBy(
+      List(key),
+      BitSet.empty,
+      Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty)))
+    ).toSet
+
+  test("a field key reaches that field's readers and the whole readers") {
+    val r = rendererOf(byState, byAttr, byWhole)
+    val unread = owed(r, lastSeen)
+    val state = owed(r, onState)
+    val bright = owed(r, brightness)
+    val entity = owed(r, SourceKey.Entity("light.a"))
+
+    assertEquals(unread.size, 1, clue = "only the whole read hears it")
+    assertEquals(state.size, 2)
+    assertEquals(bright.size, 2)
+    assertEquals(state & bright, unread)
+    assertEquals(entity, state | bright)
+    assertEquals(entity.size, 3)
+    assertEquals(owed(r, field("light.b", Field.State)), Set.empty[NodeId])
+    assertEquals(owed(r, SourceKey.Entity("light.b")), Set.empty[NodeId])
+  }
+
+  test("an attribute nothing reads is no key of the index, a whole read is") {
+    val narrow = rendererOf(byState, byAttr)
+    assert(!narrow.reads(List(lastSeen)))
+    assert(narrow.reads(List(brightness, onState)))
+    assertEquals(
+      narrow.watched.byEntity,
+      Map(
+        "light.a" ->
+          Watched.Of.Fields(Set(Field.State, Field.Attr("brightness")))
+      )
+    )
+
+    val wide = rendererOf(byState, byWhole)
+    assert(wide.reads(List(lastSeen)))
+    assertEquals(wide.watched.byEntity, Map("light.a" -> Watched.Of.All))
+  }
+
+  test("the step of a frame that moved only unread fields reads nothing") {
+    val r = rendererOf(byState, byAttr)
+    val states = Map("light.a" -> EntityState("light.a", "on", Map.empty))
+    val prev = r.shared(StoreState(states, 1L))
+    def read(keys: List[SourceKey]) =
+      r.step(prev, Frame(Nil, StoreState(states, 2L), keys)).read
+    assert(!read(List(lastSeen)))
+    assert(!read(Nil))
+    assert(read(List(brightness)))
+    assert(read(List(lastSeen, onState)))
+  }
+
+  private def state(
+      id: String,
+      s: String,
+      attrs: (String, Int)*
+  ): EntityState =
+    EntityState(id, s, attrs.map((k, v) => k -> Json.fromInt(v)).toMap)
+
+  private def logged(store: StateStore, since: Long): Set[SourceKey] =
+    store.current.unsafeRunSync().log.since(since).toSet
+
+  private def watching(of: Watched.Of): Watched = Watched(Map("a" -> of))
+
+  private def watch(store: StateStore, of: Watched.Of): Unit = {
+    val _ = store.watch("s", watching(of)).unsafeRunSync()
+  }
+
+  test("a Replace is diffed whole: state, and each attribute added or gone") {
+    val store = StateStore
+      .inMemory(
+        Map("a" -> state("a", "on", "x" -> 1, "y" -> 1, "same" -> 1))
+      )
+      .unsafeRunSync()
+    watch(store, Watched.Of.All)
+    store
+      .update(state("a", "off", "x" -> 2, "z" -> 1, "same" -> 1))
+      .unsafeRunSync()
+    assertEquals(
+      logged(store, 1L),
+      Set[SourceKey](
+        field("a", Field.State),
+        field("a", Field.Attr("x")),
+        field("a", Field.Attr("y")),
+        field("a", Field.Attr("z"))
+      )
+    )
+  }
+
+  test("a Merge names its candidates, and only a real change is a key") {
+    val store = StateStore
+      .inMemory(Map("a" -> state("a", "on", "x" -> 1, "y" -> 1)))
+      .unsafeRunSync()
+    watch(store, Watched.Of.All)
+    val delta = EntitiesEvent.Delta(
+      plus = Some(
+        EntitiesEvent.Patch(attributes =
+          Map("x" -> Json.fromInt(1), "z" -> Json.fromInt(3))
+        )
+      ),
+      minus = Some(EntitiesEvent.Unset(List("y")))
+    )
+    store.update(List(Ingest.Merge("a", delta))).unsafeRunSync()
+    assertEquals(
+      logged(store, 1L),
+      Set[SourceKey](
+        field("a", Field.Attr("y")),
+        field("a", Field.Attr("z"))
+      )
+    )
+  }
+
+  test("only the fields some index reads are compared and logged") {
+    val store = StateStore
+      .inMemory(Map("a" -> state("a", "on", "x" -> 1, "y" -> 1)))
+      .unsafeRunSync()
+    watch(store, Watched.Of.Fields(Set(Field.Attr("x"))))
+    store
+      .update(state("a", "off", "x" -> 1, "y" -> 2))
+      .unsafeRunSync()
+    store.update(state("b", "on")).unsafeRunSync()
+    val version = store.current.unsafeRunSync().version
+    assertEquals(version, 2L, clue = "an unread change is still a version")
+    assertEquals(logged(store, 1L), Set.empty[SourceKey])
+    store.update(state("a", "off", "x" -> 2, "y" -> 2)).unsafeRunSync()
+    assertEquals(
+      logged(store, 3L),
+      Set[SourceKey](field("a", Field.Attr("x")))
+    )
+  }
+
+  test("an entity appearing or leaving is the entity's key, if watched") {
+    val store = StateStore.inMemory(Map.empty).unsafeRunSync()
+    watch(store, Watched.Of.Fields(Set(Field.State)))
+    store.update(state("a", "on")).unsafeRunSync()
+    store.update(state("b", "on")).unsafeRunSync()
+    store.update(List(Ingest.Remove("a"))).unsafeRunSync()
+    assertEquals(
+      logged(store, 1L),
+      Set[SourceKey](SourceKey.Entity("a")),
+      clue = "b is read by no one"
+    )
+  }
+
+  test("a frame carries the keys its change wrote") {
+    val store = StateStore
+      .inMemory(Map("a" -> state("a", "on", "x" -> 1)))
+      .unsafeRunSync()
+    watch(store, Watched.Of.All)
+    val next = (for {
+      seen <- store.frames.drop(1).take(1).compile.lastOrError.start
+      _ <- store.changeSubscribers.filter(_ >= 1).head.compile.drain
+      _ <- store.update(state("a", "on", "x" -> 2))
+      frame <- seen.joinWithNever
+    } yield frame).timeout(10.seconds).unsafeRunSync()
+    assertEquals(next.keys, List[SourceKey](field("a", Field.Attr("x"))))
+  }
+
+  test(
+    "watching more than before owes the sessions that read an older version"
+  ) {
+    val store = StateStore
+      .inMemory(Map("a" -> state("a", "on")))
+      .unsafeRunSync()
+    store.update(state("a", "off")).unsafeRunSync()
+    val rang = store
+      .watch("s", watching(Watched.Of.Fields(Set(Field.State))))
+      .unsafeRunSync()
+    assert(rang)
+    assertEquals(logged(store, 1L), Set[SourceKey](SourceKey.Entity("a")))
+    assert(
+      !store
+        .watch("s", watching(Watched.Of.Fields(Set(Field.State))))
+        .unsafeRunSync(),
+      "nothing new to catch up"
+    )
+    store.unwatch("s").unsafeRunSync()
+    assertEquals(
+      store.current.unsafeRunSync().watched,
+      Watched.none
+    )
+  }
+
+  // ---- no reader is dropped: the field reads are the entity reads' ids ----
+
+  private def components(n: Ready.Node): List[Ready.Component] = n match
+    case c: Ready.Component =>
+      c :: (c.content match
+        case Ready.Content.Live(_, Ready.LiveFill.Set(s)) =>
+          s.members.values.toList.flatMap(_.nodes).flatMap(components)
+        case _ => c.allChildren.flatMap(components))
+
+  private def snapshots: List[(String, Dashboard)] =
+    os.list(
+      os.pwd / "modules" / "fh-datastar-view" / "src" / "test" / "resources" /
+        "snapshots"
+    ).toList
+      .filter(_.ext == "json")
+      .sortBy(_.last)
+      .map { p =>
+        p.last -> parse(os.read(p))
+          .fold(e => fail(s"${p.last}: $e"), identity)
+          .as[Dashboard]
+          .fold(e => fail(s"${p.last}: $e"), identity)
+      }
+
+  test("every reader's field reads name the entities its entity reads did") {
+    val all = snapshots
+    assert(all.nonEmpty)
+    all.foreach { (name, d) =>
+      val ready =
+        d.validated().fold(e => fail(e.mkString("; ")), identity).ready
+      val nodes = components(ready.card)
+      assert(nodes.nonEmpty, clue = name)
+      nodes.foreach { c =>
+        assertEquals(
+          c.liveFields.map(_._1).toSet,
+          c.liveEntities.toSet,
+          clue = s"$name ${c.id}"
+        )
+        c.slots.values.flatMap(_.gate).foreach { g =>
+          val bound = g.valueWhile.bound
+          assertEquals(
+            (bound.ownFields ++ bound.valueFields).map(_._1).toSet,
+            (g.entity.toList ++ bound.valueEntities).toSet,
+            clue = s"$name ${c.id} gate"
+          )
+        }
+      }
+      ready.picks.values.foreach { p =>
+        assertEquals(
+          p.by.fields.map(_._1).toSet,
+          p.by.entities.toSet,
+          clue = s"$name pick"
+        )
+      }
+      nodes
+        .flatMap(_.content match
+          case Ready.Content.Live(_, Ready.LiveFill.Set(s)) =>
+            s.members.values.toList.flatMap(_.guard)
+          case _ => Nil)
+        .foreach(g =>
+          assertEquals(
+            g.fields.map(_._1).toSet,
+            g.entities.toSet,
+            clue = s"$name guard"
+          )
+        )
+    }
+  }
+}
