@@ -230,14 +230,13 @@ class LiveStreamSuite extends ServerHarness {
         r,
         cache,
         List(SourceKey.Entity("alarm.h")),
-        scala.collection.immutable.BitSet.empty,
         Map.empty,
         Shared.of(armed),
         noDecisionFetches,
         _ => cats.effect.IO.pure(FetchSnapshot.empty),
         Map.empty
       )
-    } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _) =>
+    } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _, _) =>
       a
     }.get).unsafeRunSync()
 
@@ -280,18 +279,13 @@ class LiveStreamSuite extends ServerHarness {
           r.byteSlotValues(host, Shared.of(states), FetchSnapshot.empty)
         )
       )
-    // The echoed send dropped everything but the title node.
-    val dropped = r.index.all
-      .filterNot(_ == r.ixOf(host))
-      .map(_.toInt)
-      .to(scala.collection.immutable.BitSet)
     val owed = resumeNow(
       r,
       List("sensor.title"),
       holds,
       states,
       mine,
-      dropped
+      vars = List(VarKey(NodeId.derived("c_0"), "tab"))
     )
 
     assert(

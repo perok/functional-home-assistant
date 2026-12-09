@@ -208,7 +208,8 @@ something a card can show: text, a number or a true/false. A list or a map
 fails the build; `str(…)` turns one into text.
 
 A whole-entity reading wakes the card only when a field it names moves, if it
-names them by a fixed key: `value.state`, `value.attr.k` or `value.attr[?'k']`.
+names them by a fixed key: `value.state`, `value.attr.k`, `value.attr[?'k']`, `value.attr['k']` or
+`'k' in value.attr`.
 Pass `value` on whole, or read `value.attr` as a map or by a computed key, and
 the card wakes on any change to the entity.
 

@@ -133,9 +133,9 @@ pair. There is no separate visibility path, and no fourth node kind.
 reorders the DOM whenever any present member crosses a neighbour. The stable
 tiebreak is candidate order (the sort is stable over it), `Patches.planHost`
 keeps a longest increasing subsequence so one light overtaking three costs one
-move, and a set carrying a live ordering or a limit is rebuilt rather than
-patched in place — one entity moving can reorder its neighbours or push a
-different member past the cut.
+move. A set carrying a live ordering or a limit is DECIDED whole again, since one
+entity moving can reorder its neighbours or push a different member past the
+cut; what is sent is still the leaves and places.
 
 ### Membership is maintained, not rescanned
 

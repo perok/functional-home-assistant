@@ -38,17 +38,16 @@ enum Tenure derives CanEqual {
   *   - `initialValues`: where the document opened a variable that has an
   *     initial transform, decided once from the state it was rendered on. Not a
   *     choice: no `v.` param, and a reconnect does not carry it.
-  *   - `holds`: per node's `Ix`, what this DOM was last sent, each entry
-  *     stamped with the send that last touched it ([[Held.sent]]); a member's
+  *   - `holds`: per node's `Ix`, what this DOM was last sent; a member's
   *     clauses share DOM ids, not an entry.
-  *   - `position`: how far this session has read the log; its pull resumes from
-  *     here. Never rolled back: a reconnect owes what it lost through the
-  *     stamps instead.
-  *   - `sent`: the newest send number this session put on its wire ([[Send]]),
-  *     the most its client can echo.
+  *   - `position`, `sent`: the last number this session processed, and the last
+  *     it put on its wire, the most its client can echo. They differ when a
+  *     processed change sent nothing.
+  *   - `log`: its own sources' changes, its variables', in the store's
+  *     numbering ([[StateStore.next]]).
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
-  *   - `painter`: what `holds` was painted under, and by which send
+  *   - `painter`: what `holds` was painted under, and at which number
   *     ([[Painter]]).
   */
 final case class SessionState(
@@ -58,8 +57,24 @@ final case class SessionState(
     sent: Long,
     initialValues: Map[VarKey, String] = Map.empty,
     checkedBy: Option[AnyRef] = None,
-    painter: Painter = Painter.Unpainted
+    painter: Painter = Painter.Unpainted,
+    log: SourceLog = SourceLog.empty
 ) {
+
+  /** A repaint of everything, at a number of its own: at one the page already
+    * has, a lost repaint would look applied.
+    */
+  private[runtime] def painted(
+      by: Renderer.Stamp,
+      at: Long,
+      held: Map[Ix, Held]
+  ): SessionState =
+    copy(
+      holds = held,
+      position = at,
+      sent = at,
+      painter = Painter.By(by, at)
+    )
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
     * the declared value under both.
@@ -76,10 +91,10 @@ enum Painter {
   /** Nothing yet: `holds` is empty. */
   case Unpainted
 
-  /** `send`: the send that painted it, the oldest a reconnect may echo; one
-    * before it describes a DOM the painting replaced.
+  /** `at`: the painting's number, the oldest a reconnect may echo; one before
+    * it describes a DOM the painting replaced.
     */
-  case By(stamp: Renderer.Stamp, send: Long)
+  case By(stamp: Renderer.Stamp, at: Long)
 
   /** Told to reload while `installed` was (a renderer's stamp or a failure);
     * `holds` is empty, and nothing more is sent until that changes.
@@ -88,27 +103,7 @@ enum Painter {
 }
 
 object SessionState {
-  val initial: SessionState =
-    SessionState(Map.empty, Map.empty, 0L, Send.Nothing)
-}
-
-/** The send number: the one cursor a client echoes (ADR 0011). Every batch that
-  * changes `holds` (the document, an opening, a pull that sent patches, a
-  * repaint, a choice that sent patches) takes the next one and ends with a
-  * frame carrying it, so a client echoing `n` applied every batch up to `n` and
-  * none after.
-  */
-object Send {
-
-  /** Below every number taken. */
-  val Nothing: Long = -1L
-
-  /** One counter for the process, so a number names one send wherever it is
-    * quoted.
-    */
-  private val counter = new java.util.concurrent.atomic.AtomicLong
-
-  def next: IO[Long] = IO(counter.incrementAndGet())
+  val initial: SessionState = SessionState(Map.empty, Map.empty, 0L, 0L)
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes
@@ -146,13 +141,13 @@ object Outlet {
   *
   * '''One owner.''' Its [[SessionState]] is a value only the owner fiber moves,
   * one [[Session.run]] at a time, and a step's frames reach the client in the
-  * order the steps ran: a pull, a selection write, the opening, a repaint and
-  * the repaint all go through it. A step that raises leaves the state as it was
-  * and sends nothing. A step with no stream attached (a write landing while it
-  * reconnects) sends nothing: its batch's number never reaches the client, so
-  * the next opening owes what it changed ([[Held.upTo]]). The owner ends when
-  * the session is reaped, or the server shuts down; a step asked of it after
-  * that is refused with [[Session.ended]].
+  * order the steps ran: a pull, a variable change, the opening and a repaint
+  * all go through it. A step that raises leaves the state as it was and sends
+  * nothing. A step with no stream attached (a write landing while it
+  * reconnects) sends nothing: its number never reaches the client, so the next
+  * opening owes what it changed ([[Opening.Resume]]). The owner ends when the
+  * session is reaped, or the server shuts down; a step asked of it after that
+  * is refused with [[Session.ended]].
   *
   * '''What others read''' ([[state]]) is the last state a step left, with one
   * exception that runs ahead: [[reveal]].

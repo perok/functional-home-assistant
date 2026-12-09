@@ -515,6 +515,7 @@ class RenderBench {
       sys.error("publishSetIfsFlip flips no member's If")
     checkFillShape()
     checkPublishShape()
+    reportHouseBytes()
     heldAfterSetPaint = set.renderPageTraced(st).claims
     // After `checkPublishShape`, whose frame left `set`'s membership held.
     tickMemberIds = tickEntities.flatMap(
@@ -590,7 +591,6 @@ class RenderBench {
         popups,
         popupCache,
         List(SourceKey.Var(PopupsKey)),
-        scala.collection.immutable.BitSet.empty,
         holds,
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
@@ -598,7 +598,7 @@ class RenderBench {
         env
       )
       .unsafeRunSync()
-      .foldLeft(holds)(Patches.applied(popups.index, 1L))
+      .foldLeft(holds)(Patches.applied(popups.index))
   }
 
   /** One viewer opening a more-info over a page that holds [[Leaves]] of them:
@@ -656,7 +656,7 @@ class RenderBench {
   }
 
   /** One state change of a light in panel `a` ([[ViewerPanelLeaves]] of them,
-    * in turn), through the dashboard step, then each session's `Server.resumed`
+    * in turn), through the dashboard step, then each session's `Server.changed`
     * against its own holds and screen. Holds stay as the page left them, so
     * every op prices the same work (see [[pull]]).
     */
@@ -709,7 +709,6 @@ class RenderBench {
           viewers,
           viewerCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           s.holds,
           next,
           _ => IO.pure(FetchSnapshot.empty),
@@ -800,8 +799,9 @@ class RenderBench {
     */
   private def checkFillShape(): Unit = {
     val one = pullFlip(1).head
-    val filled = one.collect { case Addressed(Patch.Fill(_, _, html, _), _) =>
-      html
+    val filled = one.collect {
+      case Addressed(Patch.Fill(_, _, html, _), _, _) =>
+        html
     }
     if (filled.sizeIs != 1)
       sys.error(s"resumeFlip must emit exactly one host fill; got $one")
@@ -1304,6 +1304,27 @@ class RenderBench {
     )
   }
 
+  /** [[resumeSignals]] with the keys the store logs for that tick, the fields
+    * that moved: no byte slot reads one, so no node's HTML is worked out.
+    */
+  @Benchmark
+  def resumeSignalFields(bh: Blackhole): Unit = {
+    wireRot += 1
+    bh.consume(
+      pull(
+        signalled,
+        heldAfterPaint,
+        signalTick(wireRot),
+        1,
+        keyed = id =>
+          List(
+            SourceKey.Field(id, Field.State),
+            SourceKey.Field(id, Field.Attr("brightness"))
+          )
+      )
+    )
+  }
+
   /** [[resumeSignals]] with each ticked light reporting what a Hue colour bulb
     * does ([[LightAttributes]]): a new state converts what CEL reads of `attr`.
     */
@@ -1403,7 +1424,7 @@ class RenderBench {
     encodeFlip(bh, pullFlip(1))
   }
 
-  /** As `Server.resumed` sends a non-empty pull: the cursor last. */
+  /** As `Server.pull` sends a non-empty pull: the cursor last. */
   private def encodeFlip(bh: Blackhole, pulls: List[List[Addressed]]): Unit =
     pulls.foreach(patches =>
       Patches
@@ -1455,7 +1476,6 @@ class RenderBench {
           flipped,
           flipCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           Map.empty,
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1563,7 +1583,6 @@ class RenderBench {
           setOrdered,
           liveCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           holds,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1572,7 +1591,7 @@ class RenderBench {
         )
         .unsafeRunSync()
       bh.consume(patches)
-      patches.foldLeft(holds)(Patches.applied(setOrdered.index, 1L))
+      patches.foldLeft(holds)(Patches.applied(setOrdered.index))
     }
   }
 
@@ -1613,6 +1632,73 @@ class RenderBench {
   def publishHouse(bh: Blackhole): Unit = {
     pubRot += 1
     bh.consume(publishPass(signalled, houseFrames(pubRot % 4)))
+  }
+
+  /** One session's pull of [[publishHouse]]'s frame, in SSE bytes: what a house
+    * frame costs on the wire. The session keeps what its pulls sent
+    * (`houseHolds`) and the signal values its client therefore has
+    * (`houseClient`), so the frames alternate as live ones do.
+    */
+  @Benchmark
+  def houseFrameBytes(bh: Blackhole): Unit =
+    bh.consume(housePull().bytes)
+
+  private final case class HousePull(bytes: Int, sent: Int, repeats: Int)
+
+  private var houseHolds: Map[Ix, Held] = Map.empty
+  private var houseClient: Map[SignalId, Json] = Map.empty
+  private var houseRot = 0
+
+  private def housePull(): HousePull = {
+    houseRot += 1
+    val frame = houseFrames(houseRot % 4)
+    val patches = Patches
+      .resume(
+        signalled,
+        liveCache,
+        // The keys the store logs for what this dashboard reads.
+        frame.changes.flatMap {
+          case StateChange.Moved(_, previous, current) =>
+            StateStore.moved(signalled.watched, previous, current, None)
+          case _: StateChange.Removed => Nil
+        },
+        houseHolds,
+        Shared.of(frame.states),
+        _ => IO.pure(FetchSnapshot.empty),
+        _ => IO.pure(FetchSnapshot.empty),
+        Map.empty
+      )
+      .unsafeRunSync()
+    houseHolds = patches.foldLeft(houseHolds)(Patches.applied(signalled.index))
+    val sent = patches.collect { case Addressed(Patch.Signals(v), _, _) => v }
+    val values = sent.flatten
+    val repeats = values.count((k, j) =>
+      houseClient.get(k).exists(h => Json.eqJson.eqv(h, j))
+    )
+    houseClient = sent.foldLeft(houseClient)(_ ++ _)
+    HousePull(
+      Patches.encode(patches).foldLeft(0)(_ + _.bytes.size),
+      values.size,
+      repeats
+    )
+  }
+
+  /** Setup's one report of [[houseFrameBytes]]: bytes, signals sent, and how
+    * many of those repeat a value the client already had, over two cycles of
+    * the frames.
+    */
+  private def reportHouseBytes(): Unit = {
+    val page = signalled.renderPageTraced(st)
+    houseHolds = heldAfterPaint
+    houseClient = (page.painted.values.map(_.signals) ++ page.seededAt.values)
+      .flatMap(_.iterator)
+      .map((k, v) => k -> fh.view.model.SlotValue.json(v))
+      .toMap
+    val pulls = List.fill(8)(housePull())
+    System.err.println(
+      s"houseFrameBytes: bytes=${pulls.map(_.bytes)} " +
+        s"signalsSent=${pulls.map(_.sent)} repeats=${pulls.map(_.repeats)}"
+    )
   }
 
   /** [[publishHouse]]'s shape, its changes attributes nothing reads: one read
@@ -1957,9 +2043,10 @@ class RenderBench {
       held: Map[Ix, Held],
       moved: Map[String, EntityState],
       clients: Int,
-      changed: Vector[String] = tickEntities
+      changed: Vector[String] = tickEntities,
+      keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id))
   ): List[List[Addressed]] = {
-    val keys = changed.toList.map(SourceKey.Entity(_))
+    val keys = changed.toList.flatMap(keyed)
     // One per version, as `Renderer.shared` hands every session.
     val shared = Shared.of(moved)
     (1 to clients).toList
@@ -1968,7 +2055,6 @@ class RenderBench {
           renderer,
           liveCache,
           keys,
-          scala.collection.immutable.BitSet.empty,
           held,
           shared,
           _ => IO.pure(FetchSnapshot.empty),

@@ -131,7 +131,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
     super.test(name)(body)
 
   /** What a session holding `holds` is owed for `changed` entities at `states`,
-    * and for the `forgotten` places a reconnect dropped.
+    * and for its own changed `vars`.
     */
   def resumeNow(
       renderer: Renderer,
@@ -139,20 +139,32 @@ trait ServerHarness extends munit.CatsEffectSuite {
       holds: Map[Ix, Held],
       states: Map[String, EntityState],
       env: VarEnv = Map.empty,
-      forgotten: scala.collection.immutable.BitSet =
-        scala.collection.immutable.BitSet.empty
+      // The states before: keys are then what the store logs for the move
+      // (`StateStore.moved`). Without them, each changed entity as a whole.
+      was: Map[String, EntityState] = Map.empty,
+      vars: List[VarKey] = Nil,
+      fetched: FetchSnapshot = FetchSnapshot.empty
   ): List[Addressed] =
     RenderCache.create
       .flatMap(
         Patches.resume(
           renderer,
           _,
-          changed.map(SourceKey.Entity(_)),
-          forgotten,
+          vars.map(SourceKey.Var(_)) ++
+            (if (was.isEmpty) changed.map(SourceKey.Entity(_))
+             else
+               changed.distinct.flatMap(id =>
+                 states
+                   .get(id)
+                   .toList
+                   .flatMap(
+                     StateStore.moved(renderer.watched, was.get(id), _, None)
+                   )
+               )),
           holds,
           Shared.of(states),
           noDecisionFetches,
-          _ => IO.pure(FetchSnapshot.empty),
+          _ => IO.pure(fetched),
           env
         )
       )

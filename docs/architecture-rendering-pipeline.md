@@ -74,7 +74,7 @@ flowchart TB
   subgraph GLOBAL["GLOBAL — exactly one per process, for ALL dashboards"]
     direction TB
     PUMP["HaFeed.pump<br/>ONE HA WebSocket, one subscribe_entities<br/>re-opened when the wanted set moves<br/>one HA frame = one fs2 chunk"]
-    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>version++ only if content really moved<br/>each moved WATCHED field's key logged at it"]
+    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>the next number (version) only if content really moved<br/>each moved WATCHED field's key logged at it<br/>a session's own change takes one too (StateStore.next)"]
     CH["frames topic · Frame(changes, state, keys)<br/>a subscriber starts from the current state<br/>unbounded — the feed must never backpressure"]
   end
 
@@ -88,9 +88,9 @@ flowchart TB
     direction TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>narrowest that is still correct"]
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
-    PULL["Server.pull<br/>the source log's keys after position ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>against THIS session's holds, popups and values"]
-    SIGS["Patches.signalFrame<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signal slots, diffed<br/>against this session's record, their CEL<br/>reading the batch's pre-read fetches<br/>— the SEND NUMBER merges into it when no<br/>element patch separates them"]
-    APPL["Patches.applied<br/>forget the hosts it re-supplied,<br/>claim what its bytes placed<br/>AND what the frame set,<br/>each entry stamped with the send"]
+    PULL["Server.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>against THIS session's holds, popups and values"]
+    SIGS["Patches.signalFrame<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the send's NUMBER merges into it when no<br/>element patch separates them"]
+    APPL["Patches.applied<br/>forget the hosts it re-supplied,<br/>claim what its bytes placed"]
     MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with haDown and keepAlive"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM<br/>…and re-evaluates the bound elements"]
   end
@@ -104,8 +104,8 @@ flowchart TB
   end
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
-  VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source key: Patches.resume, unpaced,<br/>never in the source log; commits LAST"]
-  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>holds (what this DOM has: byte-slot values, signals,<br/>each host's shown roots in order; each entry<br/>stamped with the send that last touched it),<br/>position, sent (the newest send number), vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
+  VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source: logged in its own log at the next number,<br/>then an unpaced pull, the HA changes waiting included; commits LAST"]
+  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>holds (what this DOM has: byte-slot values,<br/>each host's shown roots in order),<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
   HA --> PUMP --> STORE --> CH --> SYNC --> BELL
@@ -114,7 +114,7 @@ flowchart TB
   BEAT --> SSE
   STORE -.->|writes, in the same Ref.modify| LOG
   PULL <-.->|keys since position| LOG
-  OPEN <-.->|keys since position, and what the echoed send forgot| LOG
+  OPEN <-.->|keys since position, or since the number the page reached| LOG
   APPL <-.->|holds| SESS
   GATE --> OPEN
   GATE -.->|untilRevoked: a logout or an HA revocation sends _reload,<br/>then the merge ends the stream — a goodbye, not a cut| SSE
@@ -175,7 +175,7 @@ because its `holds` is in the old renderer's numbering (`Server.swapAnswer`).
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache, the one `ChartRenderer` |
 | Per slug | dashboard | the step fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer, its source index and the member graph inside it**, the step's `Shared` (held in its fold, reset per renderer) and the renderer's `Decided` (the two newest versions' `Shared`, which every viewer reads), the doorbell, the `RenderCache` |
-| Per connection | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against; each entry stamped with the send that last touched it)/`position`/`sent` — what THIS client's DOM has, how far it has read the source log, and the newest send number put on its wire, which is the most it can echo back (ADR 0011) — the painter, which send painted `holds` under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
+| Per connection | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`sent`/`log` — what THIS client's DOM has, the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number `holds` was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
 
 There is exactly ONE store and ONE upstream subscription for every dashboard — `HaFeed.resource`
 creates the store, `Server.fromFeed` takes `feed.store`. Dashboards are views over one shared state,
@@ -334,11 +334,10 @@ GET /d/:slug
   render the WHOLE page from the current snapshot
   mint conn; create Session{slug, vars, initialValues, holds, position} and its owner
   holds = the byte-slot values of every node this render painted   // what THIS client's DOM has
-          + every seeded signal, structure's included (no values: it has no bytes
-          of its own), so the first frame after a load sends only what moved
-  sent  = the next send number, which also names the painting — the page renders
-          it into itself, so the document is the first send, and a reconnect
-          echoing it holds everything the page painted
+          (signals are not held: a pull sends each candidate signal a key of the pull names)
+  sent  = position = the snapshot's version, which also names the painting — the
+          page renders it into itself, so the document is the first send, and a
+          reconnect echoing it holds everything the page painted
   register it, and schedule a reap if no stream adopts it within AdoptionWindow
   embed in the page as Datastar signals: the cursor under `_cursor` (headHash,
     styleHash, send), conn, and haDown READ FROM `healthy` — not a hardcoded false,
@@ -372,11 +371,10 @@ GET /sse/dashboard/:slug/patch
     choices the reconnect carries: a live one's own are all of them
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the session was painted under the serving renderer and the
-               echoed send `n` is one its holds build on (not before the
-               painting's send, not past `sent`): every entry stamped after
-               `n` is forgotten (`Held.upTo`) and owed again beside what the
-               source log names after `position`, which is never rolled back.
-               However long no stream was attached, the log names it all
+               echoed number `e` is in the painting's..`sent`: an ordinary pull
+               when `e` is `sent`, else the same pull from `e`, with `holds`
+               not trusted (§2, Reconnect). However long no stream was attached, the
+               logs name it all
       repaint  if it does not, with its `RepaintReason` (logged at debug)
                                    // claims what it painted, same as the document:
                                    // one morph of the root, the open popup
@@ -385,10 +383,11 @@ GET /sse/dashboard/:slug/patch
                                    // seed whose text did not change is not
                                    // re-applied (ADR 0017)
       reload   if the document itself is stale, or the slug failed
-    ...either takes the next send number, and ends with the cursor, haDown and
-      the committed choices, so a banner frame lost in flight is restated too
-    ...then position = the version of the snapshot it read: that snapshot's
-      log is complete up to it, and a repaint painted all of it
+    ...either ends with the cursor, haDown and the committed choices, so a banner
+      frame lost in flight is restated too
+    ...then position = sent = the number of the snapshot it read: that snapshot's
+      log is complete up to it, and a repaint painted all of it. A repaint TAKES
+      that number, or a lost one would look applied in a quiet house
   then stream: the outlet (pulls, writes, reloads — one step at a time, in
     step order; a pull waits for the outlet to drain, so versions landing while
     a slow client reads coalesce) ▸ merged with haDown and the keepalive comment
@@ -564,21 +563,21 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
 
 each connection wakes and PULLS (Server.pull, one owner step)
   read the store: ONE snapshot, its values and its log
-  keys = the log's keys after `position`        // none this dashboard reads -> done
+  keys = both logs' keys after `position`       // none this dashboard reads -> done
   candidates (Renderer.owedBy), for THIS session's screen, at its values:
       each static node reading a key, in a container on its screen
       each present member's node binding one     (MemberGraph.binding)
       each set whose decision a key dirties      (on the page: owner present)
       the host of each pick a key decides
   resume(keys, holds, snapshot, its values)
-      -> send the candidates whose byte-slot values are not what it holds,
-         rendered IN THE PATCH FORM
-      -> and ONE datastar-patch-signals frame for the signal slots whose value
-         is not what this client's record holds. A node whose only movement was
-         a signal slot therefore emits no element patch at all — that silence is
-         the feature (ADR 0017), which is why the frame is collected from the
+      -> send the candidates a key names a BYTE slot's read of, unless their
+         byte-slot values are what it holds, rendered IN THE PATCH FORM
+      -> and ONE datastar-patch-signals frame for the signal slots a key names a
+         read of, compared with nothing. A node whose only movement was
+         a signal slot therefore works out no HTML and emits no element patch at
+         all — that silence is the feature (ADR 0017), which is why the frame is collected from the
          CANDIDATES rather than from the patches. A fill's subtree signals ride
-         it whatever is held: the fill morphs onto what the page has, and the
+         it too: the fill morphs onto what the page has, and the
          morph re-applies a seed only where its text changed
       -> per host among the candidates: its keys decided now (a set's members,
          a pick's case by state or by this viewer's variable), planned against
@@ -588,70 +587,76 @@ each connection wakes and PULLS (Server.pull, one owner step)
          planned too
   applied  -> a fill drops what was under its host and sets its list, a place
               inserts into the list, a leave drops the key's subtree; then claim
-              what they placed and what the frame set (merged per node, never
-              replaced: a morph says nothing about the signals bound inside it,
-              and a frame says nothing about the bytes), every entry touched,
-              the host's included, stamped with this batch's send number
+              what they placed (merged per node, never replaced: a morph says
+              nothing about a host's list)
   position = the snapshot's version                // ALWAYS, even when it was
                                                    // owed nothing
-  write bytes — but ONLY if there were any, the send number last: a pull this
-    client was owed nothing for is silence on the wire and takes no number
+  write bytes — but ONLY if there were any, that number last (`sent`): a pull
+    this client was owed nothing for is silence on the wire
+
+a node variable changes — the same path, started by the session (Server.commitVars)
+  take the next number (`StateStore.next`): no frame, so no other session wakes
+  log the variable in the session's OWN log at it
+  the pull above, from the snapshot that came with the number: it lands behind the
+    HA changes already waiting and sends them too
+  the commit signals last, with the number
 ```
 
 A member that left and came back between two pulls is held and decided both, so its host plans
 nothing for it; what changed inside it while it was away is owed through its own keys. A case of a
 pick the same. Becoming shown is a host's fill or place, which sends the subtree whole.
 
-### The log
+### The logs
+
+One numbering, two logs: the store's, for the sources every session shares, and each
+session's own, for its variables, gone with it. Every change takes the next number from the
+store's version, whichever log it lands in.
 
 ```
-the store's: source key -> the version it last changed at   // no content, no
+source key -> the number it last changed at                  // no content, no
                                                              // dashboard, no screen
   a key is a field of an entity (its state, or one attribute), or the entity
-    itself when it appeared or left; a variable is the session's own and never here
+    itself when it appeared or left; or, in a session's own log, a variable
   what is logged is what some renderer reads: `StoreState.watched`, per entity,
     every field or a set of them, the union of each slug's renderer's reads
     (`Renderer.watched`, from the index). A step registers its renderer's reads
     (`StateStore.watch`) BEFORE it subscribes to the frames, replacing the slug's
     old ones, and drops them when the slug fails or goes (`unwatch`). A renderer
     is `Ready` before its step gets there, so a watch that widens writes the
-    `Entity` key of whatever it adds at the version it found, which every session
-    positioned before it reads, and rings the doorbell: a superset is always safe,
-    a subset for one moment loses a change for good
+    `Entity` key of whatever it adds at a number of its own, which every session
+    reads, and rings the doorbell: a superset is always safe, a subset for one
+    moment loses a change for good
   a later change overwrites — latest wins; a key moving leaves its old bucket,
-  so the log is bounded by the keys and `since(v)` costs what changed
-  shared sources only: a session's choice is its own key and never enters it
-  it starts with the process and knows no renderer: a session painted under
-    another renderer repaints by its painter (`Server.swapAnswer`), not the log
+  so a log is bounded by its keys and `since(v)` costs what changed
+  the numbers start from the clock, so one from before a restart is older than any
+    of this process's
+  it knows no renderer: a session painted under another one repaints by its
+    painter (`Server.swapAnswer`), not the log
 absence means "unchanged since the process started", which the client's page
   already shows
 ```
 
 ### Reconnect
 
-Same call as a live pull; only what it holds differs.
+Same call as a live pull; only where it reads from, and what it trusts, differs.
 
 ```
 client sends back its stored signals: headHash, styleHash, send, beside conn
   head moved -> reload
   no cursor, a session that painted nothing (an unknown conn: a restart, a
-    reap), `holds` painted under another renderer, or an echoed send before the
+    reap), `holds` painted under another renderer, or an echoed number before the
     painting or past `sent` -> full repaint (`Opening.of`, one `RepaintReason` each)
-  otherwise holds = every entry stamped at or before the echoed send; the rest
-  is FORGOTTEN, and:
-      keys since position -> candidates on this screen, as a pull's
-      forgotten places    -> candidates too: a node morphed if its values are not
-                             what is held, a host filled (no list held), a
-                             forgotten key with no rendering of its own sent whole
+  the echo is `sent` -> an ordinary pull: nothing was lost
+  the echo is older  -> the keys both logs name after it, as a pull's, with nothing
+                        of `holds` trusted for the candidates they reach: signals go as
+                        ever, HTML a key moved is morphed uncompared, a host is filled
 ```
 
-What a lost batch changed is stamped after the echoed send, so it is forgotten: a node it
-morphed is morphed again, a host whose list it moved is filled. A removal always moves its host's
-list (a leave, a fill dropping a subtree), so the host's stamp covers what was removed; facts that
-build on each other (a fill's claims and its host's list, a place's subtree and the list) are
-written by one send. A batch made while no stream was attached is the same case: its number never
-reached the page. However long no stream was attached, the log names every key that changed
-meanwhile, so a reconnect resumes; nothing about who was watching enters it.
+What a lost send carried, some key after the echo caused, so the logs name it, and it goes again
+at its current value. A host's list says what was sent, not what arrived, so it cannot be planned
+against there. A change made while no stream was attached is the same case: its number never
+reached the page. However long no stream was attached, the logs name every key that changed
+meanwhile, so a reconnect resumes; nothing about who was watching enters them.
 
 ---
 
@@ -665,10 +670,12 @@ and the **entity** (`SourceKey.Entity`) where it does not (a whole read, a CEL i
 entity, `dependsOn`, a candidate's own reads, a set's presence): over-approximating is always
 correct, under-approximating never is. A whole entity handed to CEL as `value` is narrowed at
 build (`ValueExpr.sourceReads`, `Cel.valueFields`): when every use of `value` in the first CEL
-step is `value.state`, `value.attr.k`, `has(value.attr.k)` or `value.attr[?'k']`, the read keys
-exactly those fields (`entity_id` and `domain` name nothing); any other use (`value` passed
-whole, `value.attr` alone, a computed key, `'k' in value.attr`) leaves it whole. A CEL's named
-whole-entity inputs are not narrowed. A lookup is one map get: `Field(id, f)` answers `f`'s readers
+step is `value.state`, `value.attr.k`, `has(value.attr.k)`, `value.attr[?'k']`, `value.attr['k']`
+or `'k' in value.attr`, the read keys exactly those fields (`entity_id` and `domain` name
+nothing); any other use (`value` passed whole, `value.attr` alone, a computed key) leaves it whole. A CEL's named
+whole-entity inputs are not narrowed. A `present()` or count input reads, per candidate, the
+fields its guard reads (`ValueExpr.fields`), or its state where the guard names none, so a candidate
+that appears or leaves is still heard. A lookup is one map get: `Field(id, f)` answers `f`'s readers
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 
@@ -677,7 +684,7 @@ index is built.
 | `components` | per container, the static nodes binding the entity | a pull's candidates, filtered to containers on its screen |
 | `readingSets` | the sets whose members' nodes can read it | `MemberGraph.binding`, which narrows by presence |
 | `dirtiedSets`, `dirtiedMembers`, `statePicks`, `viewerPicks`, `gates` | the decisions it dirties | the step (the carry), and a pull: a set it dirties and the host of a pick it decides are candidates |
-| `varReaders`, `varHosts` | a variable's readers, and the sets and picks it decides | a choice's path (`Server.commitVars`), the same `Patches.resume` |
+| `varReaders`, `varHosts` | a variable's readers, and the sets and picks it decides | the pull of the session whose variable it is |
 
 The step asks one question of it per changed key: does anything read it (and what does it dirty).
 A session asks the rest at its own pull, for its own screen (`Renderer.owedBy`), so the index stays
@@ -731,7 +738,7 @@ flowchart LR
   STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
   STRUCT --> S2["never a log key, never cached"]
   STRUCT --> S3["a live BYTES slot on it is a BUILD ERROR;<br/>a SIGNAL slot is fine — it never becomes bytes here"]
-  STRUCT --> S4["its seeded signals, no values, in a page load's holds"]
+  STRUCT --> S4["its seeded signals are held by nothing: a fill or repaint sends them"]
 
   classDef leaf fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef struct fill:#fee2e2,stroke:#b91c1c,color:#0f172a
@@ -946,7 +953,7 @@ building one (`RenderBench.memberClauseFlip`), and the plans an id holds are bou
 | Runs on | one step fiber per slug | that connection's own SSE fiber |
 | Sees | the frame's changed keys and the source index; the values sessions hold, for the cache only | one session's values and its own screen |
 | Renders | **nothing** | everything: opening paint, live pulls, resume |
-| Writes | the decision cache, and a ring | that session's `holds` (byte-slot values, signals, and each host's shown roots) and `position` |
+| Writes | the decision cache, and a ring | that session's `holds` (byte-slot values and each host's shown roots) and `position` |
 | Cost of N viewers | ×1 | ×1 per node, via the per-slug render cache |
 
 The last row is about the PULL path, and only the pull path. **A document render and a body repaint
@@ -987,21 +994,23 @@ bytes.
 
 ## 6. The pull path
 
-The same call serves a live tick and a reconnect. What differs is only what a reconnect forgot.
+The same call serves a live tick, a variable's change and a reconnect.
 
 ```mermaid
 flowchart LR
-  RC["a pull: the doorbell rang,<br/>or a client reconnected echoing a send"] --> Q{"a session painted under this renderer,<br/>same head hash, the echoed send<br/>one its holds build on?"}
+  RC["a pull: the doorbell rang,<br/>a variable changed,<br/>or a client reconnected echoing a number"] --> Q{"a session painted under this renderer,<br/>same head hash, the echoed number<br/>since its painting?"}
   Q -->|no| REPAINT["full body repaint, and the open popup,<br/>from the current snapshot<br/>— and it CLAIMS what it painted"]
-  Q -->|yes, or a live pull| SINCE["the source log's keys after position,<br/>through the source index,<br/>to what is on THIS screen (Renderer.owedBy)"]
-  SINCE --> N["nodes reading a key, or forgotten:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
-  SINCE --> M["hosts a key decides, or forgotten: keys decided now,<br/>planned against the held list:<br/>a fill, or leaves then places"]
-  N --> HOLD{"are its byte-slot values<br/>what the client holds?<br/>(a signal slot's value<br/>is not among them)"}
-  HOLD -->|yes| SIG{"did a SIGNAL SLOT move?"}
+  Q -->|yes, or a live pull| SINCE["both logs' keys after position<br/>(after the echo, if a send was lost),<br/>through the source index,<br/>to what is on THIS screen (Renderer.owedBy)"]
+  SINCE --> N["nodes reading a key:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
+  SINCE --> M["hosts a key decides: keys decided now,<br/>planned against the held list:<br/>a fill, or leaves then places"]
+  N --> BYTES{"does a key name a read<br/>of its byte slots?"}
+  BYTES -->|"no: only its signals moved"| SIG
+  BYTES -->|yes| HOLD{"are its byte-slot values<br/>what the client holds?"}
+  HOLD -->|yes| SIG{"does it have signal slots?"}
   HOLD -->|no| SEND["Morph, establishing its values"]
   SEND --> SIG
   SIG -->|no| DROP["send nothing"]
-  SIG -->|yes| FRAME["one datastar-patch-signals frame<br/>for the whole batch — no element patch"]
+  SIG -->|yes| FRAME["one datastar-patch-signals frame<br/>for the whole batch: the candidates' signals a pull key<br/>names, as computed now (not diffed) — no element patch"]
 
   classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef bad fill:#fee2e2,stroke:#b91c1c,color:#0f172a
@@ -1251,10 +1260,9 @@ panel is a choice picked by it; the page declares `popups`, and its `popups` gro
 picked by that (ADR 0002). `VarGraph.panelsSelectedBy` is that edge, so a tab press or a popup's
 open is a
 variable write that plans the panel's host against what this session holds, as a pull plans
-any host: the variable is the session's own source key, and the write runs the pull's own
-`Patches.resume` for it (`Renderer.owedBy`: its readers and the hosts it decides), unpaced and
-never through the source log, before it commits, with the session's new values revealed to the
-dashboard step first (`Session.reveal`). Every path that renders a panel takes the bar's case from the viewer's
+any host: the variable is a key in the session's own log, and the write is a pull over both logs
+(`Server.changed`; `Renderer.owedBy`: its readers and the hosts it decides), unpaced, before it
+commits, with the session's new values revealed to the dashboard step first (`Session.reveal`). Every path that renders a panel takes the bar's case from the viewer's
 values: the render's `Shared` is viewed at `renderer.vars.env(values)` (`Shared.viewing`) at each
 entry (the page, an action, a minted session, a connect after adopting the carried values, a
 renderer swap, a pull), and `PickGraph.decideByVariable` looks the case up with
@@ -1324,8 +1332,9 @@ One thing is still missing, and it is deliberate. **Nothing wakes a node because
 version moved**: the source log holds entity and field keys, and a bucket rolling is not a state change, so
 a chart on an open page goes stale until something else that node reads happens to move. The key
 is correct — a render at the new bucket gets new bytes — but nothing asks for that render. The
-shape of the fix is decided and unbuilt (ADR 0031, open questions): the provider says which
-questions moved, and their keys enter the source log at a version the store mints for them.
+direction is decided and unbuilt (ADR 0031, open questions): each distinct fetch in the build graph
+is one key, and a tick logs it when its window's bucket rolls, so it takes the path every source
+takes, log and number included.
 
 **All of this section is the PATCH path.** The document path is a different shape and is described
 in §6a: it consults no cache, shares nothing, and streams straight to the client.
@@ -1343,10 +1352,10 @@ are byte-identical, so that is duplicated work: measured at 10x in both time and
 clients. It is NOT the `RenderCache` that would fix it, though that is the obvious guess: the cache
 is keyed per node, and the common tick is signals-only and has no node. See "Known open questions".
 
-**A session compares the PATCH FORM's inputs**, its byte-slot values, and that is what puts a moving
-value on the cheap side of it. A signal slot's value is not in those bytes at all (ADR 0017) — the
-element carries only its binding, or for a `handler` slot not even that — so the node's byte-slot
-values stand still while the value moves, the morph is suppressed, and one `datastar-patch-signals` frame carries the values for the whole batch. The
+**A moving value stays off the HTML's side.** A signal slot's value is not in the patch form's bytes
+at all (ADR 0017) — the element carries only its binding, or for a `handler` slot not even that — so
+a key only signal slots read works out no HTML (`Patches.bytesNamed`), and one
+`datastar-patch-signals` frame carries the values for the whole batch. The
 wholesale renders (page, repaint, fill, the document a JS-less browser gets) use the DOCUMENT form
 instead: value inline, plus a `data-signals` seed on the node's root (its `.fh-cell`), so an element
 arriving that way is correct before any frame reaches it. That seed is why a fill can introduce an
@@ -1385,25 +1394,26 @@ The frame goes FIRST in a batch, which is what makes a member insert correct: it
 patch-form and carry no seed, so the frame is the only thing that gives it a value. Measured at
 paint level in `DatastarMorphContractSuite` — the other order paints a blank first.
 
-The second question — *does this client already have these bytes?* — is answered by the **session's
-own `holds`**, and only ever by that. It is seeded by the document that created the session (and by
-a repaint, which paints the same thing), and updated wherever bytes are sent to this client:
-`Patches.applied` for a pull or a variable write. Never from what another
-client was told.
+The second question — *does this client already have these bytes?* — is asked only of a node whose
+HTML a key can have moved, and is answered by the **session's own `holds`**, and only ever by that.
+For a node's bytes it is a cache: it only skips a morph that came out the same. What a host shows
+(`Held.shows`) is not a cache, since a host's leaves and places are planned from it. It is seeded by
+the document that created the session (and by a repaint, which paints the same thing), and updated
+wherever bytes are sent to this client: `Patches.applied` for a pull or a variable write. Never
+from what another client was told.
 
 **`holds` is trusted only as far as the client has ACKNOWLEDGED.** It records what was *sent*, and
 a stream that broke mid-batch — or a tab frozen while its socket kept filling — leaves it claiming
 bytes that DOM never got, after which every resume computes "nothing owed" and the tab is stale
-until its user reloads. So every batch that moves what `holds` claims (the document, an opening, a
-pull that sent patches, a repaint, a choice that sent patches) takes the next SEND NUMBER from one
-process-wide counter (`Send`) and carries it LAST, in its own trailing signal frame, and every
-entry that batch touched is stamped with it (`Held.sent`, the newest send over the entry's facts).
-A reconnect echoing send `n` forgets every entry stamped after `n` and owes those places again,
-beside what the log names after `position`; nothing is snapshotted and `position` is not rolled
-back, so any `n` the session sent resumes, and one before its painting or past `sent` repaints. A
-number, not the version, because a choice moves no version and pulls are sent out of version order.
-An ordinary tab switch forgets nothing (a closed stream sends nothing, so no number moves), and a
-pull owing this client nothing takes no number while it advances the position — see ADR 0011.
+until its user reloads. So every send ends with the number of the snapshot it was rendered from,
+LAST, in its own trailing signal frame, and a send counts as one update: a page echoing `n` has every
+send up to `n` whole. A reconnect echoing an older number than `sent` is sent
+what both logs name after it again, and what `holds` says of it is not trusted. That is safe because
+every part of a send ends the same however often it is applied, except placing a member, and after a
+lost send no member is placed: its host is filled. One
+before its painting or past `sent` repaints. An ordinary tab switch loses nothing (a closed stream
+sends nothing, so no number moves), and a pull owing this client nothing sends no number while it
+advances the position — see ADR 0011.
 
 **Hosts are filtered by visibility too.** A plan for a host inside a case this client is not
 shown would patch ids its DOM lacks — a silent no-op, so it only ever cost bytes, but it is one
@@ -1543,23 +1553,23 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/Server.scala` · `LiveSite.permissionFor` |
 | feed → store | `runtime/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
-| the source log | `runtime/SourceLog.scala` · `written`, `since`; held in `runtime/StateStore.scala` · `StoreState.log` |
+| the source logs, and the one numbering | `runtime/SourceLog.scala` · `written`, `since`; the store's in `runtime/StateStore.scala` · `StoreState.log`, a session's in `runtime/Sessions.scala` · `SessionState.log`; `StateStore.next` |
 | the source index | `runtime/SourceIndex.scala` · `SourceKey`, `Field`, `Readers`, `SourceIndex`; built in `runtime/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
 | what the store logs | `runtime/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/Server.scala` · `stepFor` |
 | per-slug step | `runtime/Server.scala` · `stepFor`, `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `keepWarm` |
 | per-slug live state | `runtime/Server.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
 | which slugs exist, where each came from, and which is `/` | `runtime/Server.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/Server.scala` · `LiveSlug.doorbell` |
-| a session's pull | `runtime/Server.scala` · `pull`, `owed`, `resumed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `planHost`, `applied`, `encode` |
-| what a client holds | `runtime/Sessions.scala` · `SessionState.holds` (a `Held`: byte-slot values, signals, a host's list, the send that stamped it) / `position` / `sent` |
-| the send number, and what a reconnect forgets | `runtime/Sessions.scala` · `Send`; `runtime/Held.scala` · `Held.upTo`; `runtime/Opening.scala` · `of` |
+| a session's pull | `runtime/Server.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `planHost`, `applied`, `encode` |
+| what a client holds | `runtime/Sessions.scala` · `SessionState.holds` (a `Held`: byte-slot values, a host's list) / `position` / `sent` |
+| what a reconnect lost | `runtime/Opening.scala` · `of`; `runtime/Patches.scala` · `resume`'s `lost` |
 | the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `Traced.own` (the byte-slot values, only for a node with a rendering of its own), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` and `renderNodeById` both go through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
 | the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `textBinding` |
 | SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-connection `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
 | the wire bytes | `runtime/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/Patches.scala` · `encode` (merge adjacent, then render) |
 | opening paint | `runtime/Server.scala` · `openingPatches` |
-| sessions + session actions | `runtime/Sessions.scala`; `runtime/Server.scala` · `withSession`, `inSession`, `fromHistory`; `Server.commitVars` (a choice, the session's own key, through `Patches.resume`) |
+| sessions + session actions | `runtime/Sessions.scala`; `runtime/Server.scala` · `withSession`, `inSession`, `fromHistory`; `Server.commitVars` (a variable's change, into the session's own log and then a pull) |
 | a document establishes a session | `runtime/Server.scala` · `pageResponse`, `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
@@ -1586,8 +1596,8 @@ Live list — delete an entry when it is answered, and say where the answer land
 
 - **A decision nothing marks dirty is never revisited.** A decision over a fetch
   whose answer moves with no entity change (and no `updateOnEntityChange()`) is carried as made,
-  so a viewer's page can disagree with a fresh decision until a page load. Accepted until fetches
-  push dirty marks of their own (a fetch store that detects a change, or a `staleAfter`).
+  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a fetch's
+  key is logged when its bucket rolls, which dirties what reads it like any key (ADR 0031).
 
 - **Should the walk resolve fetches itself, asynchronously?** Possible, and not needed yet: the
   pre-walk set is decided per render (§6, checked by `FetchDriftSuite`) and answered while the head
@@ -1705,15 +1715,14 @@ Live list — delete an entry when it is answered, and say where the answer land
   On a byte tick the cache is a memo (ADR 0012): ten clients' `resumeMorphsFanout` 1,055,833 B/op,
   no cache 1,628,427.
   What remains is
-  unprofiled: the source log read, the visibility narrowing, the values compare, the signal diff
-  against `Held.signals`.
+  unprofiled: the source log read, the visibility narrowing and the values compare.
 
   Encoding the frame is **~5% of that time and ~9% of those bytes**. Sharing it across clients
   measures 10x in isolation (`wireCommon` vs `wireCommonShared`) and that number should not be
   quoted at tick level — it is what PR #265 aimed at, attaching the memo to `Addressed`, which is
   per-session, so it shared nothing. If it is ever done it is **not** the `RenderCache`: that is
   keyed per NODE, and the common tick is signals-only and has no node. Frames are also not
-  unconditionally identical (`Held.signals` is per-client, different tabs see different cases),
+  unconditionally identical (a frame is per-client: different tabs see different cases),
   so it must be a lookup, never an assumption. Low priority; the other 95% is the target.
 
 - ~~**A signals tick costs MORE than a bytes tick.**~~ *Closed.* The suppressed morph was still

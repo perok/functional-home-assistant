@@ -20,9 +20,7 @@ import fh.view.model.{
   TemplateSlot
 }
 import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
-import fh.view.testkit.TestIds.given
 import fh.view.testkit.PklFixture
-import fh.view.runtime.RendererTestOps.ixOf
 
 /** A pull asks for the reads of what it renders, and nothing else — most pulls
   * move a plain card and ask none.
@@ -51,7 +49,9 @@ class PullReadsSuite extends munit.FunSuite {
               List(Step.Chart())
             ),
             `type` = SlotType.TextRaw
-          )
+          ),
+          // What a pull reaches the chart by: its fetch is no key yet.
+          "state" -> TemplateSlot(ValueExpr(Value.Entity(Some(entity))))
         )
       ),
       id = id
@@ -65,7 +65,7 @@ class PullReadsSuite extends munit.FunSuite {
     Dashboard(
       cards = tabs.cards ++ Map(
         "dot" -> TestCard("<span>{{state}}</span>"),
-        "chart" -> TestCard("<div>{{{chart}}}</div>"),
+        "chart" -> TestCard("<div>{{state}}{{{chart}}}</div>"),
         "col" -> TestCard(
           "<div>{{{children}}}</div>",
           regions = Set("children")
@@ -87,15 +87,9 @@ class PullReadsSuite extends munit.FunSuite {
     choosing(renderer, "charted", "tab", "0")
 
   /** The entities of every read the pull asked for, for a viewer whose values
-    * are `env`: none chosen unless given. A live pull's unless `forgotten`
-    * names places, a reconnect's.
+    * are `env`: none chosen unless given.
     */
-  private def asked(
-      keys: List[SourceKey],
-      forgotten: scala.collection.immutable.BitSet =
-        scala.collection.immutable.BitSet.empty,
-      env: VarEnv = Map.empty
-  ) = {
+  private def asked(keys: List[SourceKey], env: VarEnv = Map.empty) = {
     val snapshot = FetchSnapshot.of(
       renderer
         .fetchesForPage(
@@ -112,7 +106,6 @@ class PullReadsSuite extends munit.FunSuite {
         renderer,
         cache,
         keys,
-        forgotten,
         Map.empty,
         Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty))),
         noDecisionFetches,
@@ -134,26 +127,17 @@ class PullReadsSuite extends munit.FunSuite {
 
   test("a pull that renders a chart asks for that chart") {
     assertEquals(
-      asked(
-        Nil,
-        forgotten =
-          scala.collection.immutable.BitSet(renderer.ixOf("chart").toInt)
-      ),
+      asked(List(SourceKey.Entity("sensor.main"))),
       Set("sensor.main")
     )
   }
 
   test(
-    "a reconnect that forgot every place asks for every chart on its screen, the body's and the tab's"
+    "a pull reaching every chart asks for each on its screen, the body's and the tab's"
   ) {
-    // A chart's key holds its read's version, so both are asked though only a
-    // light moved.
     assertEquals(
       asked(
-        List(SourceKey.Entity("light.a")),
-        forgotten = renderer.index.all
-          .map(_.toInt)
-          .to(scala.collection.immutable.BitSet),
+        List("light.a", "sensor.main", "sensor.tab").map(SourceKey.Entity(_)),
         env = onTab
       ),
       Set("sensor.main", "sensor.tab")

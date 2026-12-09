@@ -33,16 +33,18 @@ private[runtime] final class RenderCache(
   def apply(ix: Ix, renderer: Renderer, values: ByteValues)(
       render: => String
   ): String =
-    live.get(ix) match {
-      case e: RenderCache.Entry
-          if (e.generation eq renderer.generation) && e.values == values =>
-        e.html
-      case _ =>
-        val html = render
-        val _ =
-          live.put(ix, RenderCache.Entry(renderer.generation, values, html))
-        html
-    }
+    if (!renderer.caches) render
+    else
+      live.get(ix) match {
+        case e: RenderCache.Entry
+            if (e.generation eq renderer.generation) && e.values == values =>
+          e.html
+        case _ =>
+          val html = render
+          val _ =
+            live.put(ix, RenderCache.Entry(renderer.generation, values, html))
+          html
+      }
 
   def clear: IO[Unit] = IO(live.clear())
 

@@ -229,11 +229,16 @@ class FieldKeysSuite extends munit.FunSuite {
       .inMemory(Map("a" -> state("a", "on")))
       .unsafeRunSync()
     store.update(state("a", "off")).unsafeRunSync()
+    // As far as a session's own change moves it.
+    val position = store.next.unsafeRunSync().version
     val rang = store
       .watch("s", watching(Watched.Of.Fields(Set(Field.State))))
       .unsafeRunSync()
     assert(rang)
-    assertEquals(logged(store, 1L), Set[SourceKey](SourceKey.Entity("a")))
+    assertEquals(
+      logged(store, position + 1),
+      Set[SourceKey](SourceKey.Entity("a"))
+    )
     assert(
       !store
         .watch("s", watching(Watched.Of.Fields(Set(Field.State))))
@@ -269,6 +274,23 @@ class FieldKeysSuite extends munit.FunSuite {
           .as[Dashboard]
           .fold(e => fail(s"${p.last}: $e"), identity)
       }
+
+  test("the fields that can move a card's HTML name every entity that can") {
+    val cards = snapshots.flatMap((_, d) =>
+      components(
+        d.validated().fold(e => fail(e.mkString("; ")), identity).ready.card
+      )
+    )
+    val keyed = cards.flatMap(c => c.liveFieldsAsBytes.map(c -> _))
+    assert(keyed.exists(_._2.nonEmpty))
+    keyed.foreach((c, reads) =>
+      assertEquals(
+        reads.map(_._1).toSet,
+        c.liveEntitiesAsBytes.toSet,
+        clue = c.id
+      )
+    )
+  }
 
   test("every reader's field reads name the entities its entity reads did") {
     val all = snapshots

@@ -2,22 +2,22 @@ package fh.view.runtime
 
 import scala.collection.immutable.TreeMap
 
-/** Which shared source key last changed at which version, latest wins, and
-  * nothing else: no value, no dashboard, no screen (plan principle 2). A key
-  * moving leaves its old version's bucket, so the log is bounded by the keys
-  * and [[since]] costs what changed. Part of [[StoreState]], written in the
-  * same `Ref.modify` as the values, so a snapshot carries the log complete up
-  * to its own version. It starts with the process.
+/** Which source key last changed at which number, latest wins, and nothing
+  * else: no value, no dashboard, no screen. A key moving leaves its old
+  * number's bucket, so the log is bounded by the keys and [[since]] costs what
+  * changed.
+  *
+  * Shared sources are logged in [[StoreState]], written in the same
+  * `Ref.modify` as the values, so a snapshot carries the log complete up to its
+  * own version; a session's own in its [[SessionState]]. One numbering, the
+  * store's version, orders both.
   */
 private[runtime] final case class SourceLog(
     at: Map[SourceKey, Long],
     byVersion: TreeMap[Long, List[SourceKey]]
 ) {
 
-  /** `keys` changed at `version`, which is the newest here: a store's own
-    * write, or the keys a widened watch owes at the version it found
-    * ([[Watched]]).
-    */
+  /** `keys` changed at `version`, newer than any here. */
   def written(keys: Iterable[SourceKey], version: Long): SourceLog =
     if (keys.isEmpty) this
     else {
@@ -33,7 +33,7 @@ private[runtime] final case class SourceLog(
       }
       SourceLog(
         distinct.foldLeft(at)(_.updated(_, version)),
-        left.updated(version, left.getOrElse(version, Nil) ++ distinct)
+        left.updated(version, distinct)
       )
     }
 

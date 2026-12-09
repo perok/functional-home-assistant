@@ -154,7 +154,8 @@ class OracleSuite extends HedgehogSuite {
   private def served(
       d: Dashboard,
       entry: FixtureEntries.Entry,
-      n: Int
+      n: Int,
+      caches: Boolean = true
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
@@ -162,6 +163,18 @@ class OracleSuite extends HedgehogSuite {
         entry.entities,
         chart = Resource.pure(charts),
         historyClock = stopped
+      )
+      .evalTap(ts =>
+        // Before any browser opens, so no session was painted by the other.
+        IO.unlessA(caches)(
+          ts.server
+            .liveSlug(ts.slug)
+            .flatMap(
+              _.install(
+                Server.RendererState.Ready(Renderer.create(d, caches = false))
+              )
+            )
+        )
       )
       .flatMap(ts =>
         Vector.fill(n)(FakeBrowser.open(ts, js)).sequence.map(ts -> _)
@@ -266,9 +279,10 @@ class OracleSuite extends HedgehogSuite {
   private def run(
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
-      steps: List[Step]
+      steps: List[Step],
+      caches: Boolean = true
   ): Result =
-    served(variants._1, entry, 2)
+    served(variants._1, entry, 2, caches)
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
         val renderer = ts.server
@@ -332,7 +346,9 @@ class OracleSuite extends HedgehogSuite {
                     .liveSlug(ts.slug)
                     .flatMap(
                       _.install(
-                        Server.RendererState.Ready(Renderer.create(next))
+                        Server.RendererState.Ready(
+                          Renderer.create(next, caches)
+                        )
                       )
                     )
                 }
@@ -538,6 +554,28 @@ class OracleSuite extends HedgehogSuite {
         case Result.Success => ()
         case failure        => throw AssertionError(failure.toString)
     }
+  }
+
+  /** Part of a batch applied, then the change undone: the page has what the
+    * server's record says left again, so a member placed over it would double.
+    */
+  test("there and back over a half-applied batch converges") {
+    for
+      e <- List(FixtureEntries.branches, FixtureEntries.sets)
+      applied <- 1 to 2
+      entity <- 0 to 1
+    do
+      run(
+        unswapped(e),
+        e,
+        List(
+          Step.Lose(0, applied),
+          Step.Change(entity, 1),
+          Step.Change(entity, 0)
+        )
+      ) match
+        case Result.Success => ()
+        case failure        => throw AssertionError(failure.toString)
   }
 
   /** Back on a page whose session is forgotten: the browser has moved the URL
@@ -780,6 +818,18 @@ class OracleSuite extends HedgehogSuite {
         .list(Range.linear(1, 15))
         .forAll
         .map(run(both, e, _))
+    }
+    // The same generator and size with the caches off: a cache is performance
+    // only (plan principle 8), so the pages still equal a fresh render's. One
+    // `HEDGEHOG_SEED` replays both properties over the same steps.
+    property(
+      s"${e.slug}: with the caches off the same steps end at the same pages",
+      _.copy(testLimit = SuccessCount(20))
+    ) {
+      genStep(watched.size.max(1))
+        .list(Range.linear(1, 15))
+        .forAll
+        .map(steps => run(both, e, steps, caches = false))
     }
   }
 }

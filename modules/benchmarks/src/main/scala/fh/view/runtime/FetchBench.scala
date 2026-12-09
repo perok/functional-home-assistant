@@ -114,7 +114,6 @@ class FetchBench {
         renderer,
         cache,
         renderer.entitiesForNode(node, at._1).map(SourceKey.Entity(_)),
-        scala.collection.immutable.BitSet.empty,
         Map.empty,
         at._1,
         reads => answer(reads.toList),

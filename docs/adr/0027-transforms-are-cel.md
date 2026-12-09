@@ -41,8 +41,8 @@ Dashjoin is gone from the build, benchmarks included.
   `.orValue(d)` for the default and `.optMap(v, …)` where the value is
   transformed on the way out; `'k' in value.attr` is the older spelling of the
   same test and still works. A step reading `value` only as `value.state`,
-  `value.attr.k`, `has(value.attr.k)` or `value.attr[?'k']` wakes only when
-  those fields move; any other use of `value` wakes it on any field of the
+  `value.attr.k`, `has(value.attr.k)`, `value.attr[?'k']`, `value.attr['k']`
+  or `'k' in value.attr` wakes only when those fields move; any other use of `value` wakes it on any field of the
   entity (`Cel.valueFields`). Concat is `+`, rounding is `math.round`
   (half-away), `double(v)` is explicit where JSONata coerced. A plain state or
   attribute read bypasses the engine, as the simple tier does (ADR 0028).
