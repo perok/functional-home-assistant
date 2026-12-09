@@ -68,13 +68,15 @@ object Entity {
 case class Device(
     area_id: Option[String],
     configuration_url: Option[String],
-    config_entries: List[EntryId],
+    // HA 2026.12 omits this, `connections` and most optional fields on a
+    // child device (`parent_device_id` set).
+    config_entries: List[EntryId] = Nil,
     config_entries_subentries: Option[Json],
     // HA 2026.8 (deprecating `config_entries`/`primary_config_entry`); older
     // HA lacks the keys.
     config_entry_id: Option[EntryId],
     config_subentry_id: Option[String],
-    connections: List[List[String]],
+    connections: List[List[String]] = Nil,
     created_at: Double,
     disabled_by: Option[String],
     entry_type: Option[String],

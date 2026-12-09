@@ -1,14 +1,19 @@
 package fh.domain.utils
 
 import io.circe.Decoder
+import io.circe.derivation.{Configuration, ConfiguredDecoder}
 
 import scala.deriving.Mirror
 
 object DecoderWithWarnMissing {
+  // `withDefaults`: plain `Decoder.derived` ignores a field's default, so a
+  // `List` HA stops sending (child devices, 2026.12) failed the whole decode.
+  private given Configuration = Configuration.default.withDefaults
+
   inline final def derived[A <: Product](using
       inline A: Mirror.Of[A]
   ): Decoder[A] = {
-    val decoder = Decoder.derived[A](using A)
+    val decoder = ConfiguredDecoder.derived[A](using summon, A)
 
     // `Decoder.instance`, not `Decoder(...)`: the latter is circe's SUMMONER
     // (`apply[A](implicit d: Decoder[A])`), so passing the function positionally
