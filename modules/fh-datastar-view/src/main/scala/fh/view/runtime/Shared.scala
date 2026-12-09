@@ -270,11 +270,28 @@ private[runtime] object Shared {
   }
 
   final case class Dirty(
-      sets: Set[SetId],
-      members: Set[NodeId],
-      branches: Set[NodeId],
-      gates: Set[String]
-  )
+      sets: Set[SetId] = Set.empty,
+      members: Set[NodeId] = Set.empty,
+      branches: Set[NodeId] = Set.empty,
+      gates: Set[String] = Set.empty
+  ) {
+    def ++(o: Dirty): Dirty =
+      Dirty(
+        sets ++ o.sets,
+        members ++ o.members,
+        branches ++ o.branches,
+        gates ++ o.gates
+      )
+
+    def nonEmpty: Boolean =
+      sets.nonEmpty || members.nonEmpty || branches.nonEmpty || gates.nonEmpty
+  }
+
+  object Dirty {
+    val none: Dirty = Dirty()
+
+    given cats.Monoid[Dirty] = cats.Monoid.instance(none, _ ++ _)
+  }
 
   /** The decisions some entity can mark dirty. Any other is dirty at every
     * version, so it is never carried: a decision the index missed is decided
@@ -477,8 +494,34 @@ private[runtime] object ByValues {
   * next while readers fill both, and one slot would make each evict the other.
   */
 private[runtime] final class Decided(
-    marked: Shared.Marked = Shared.Marked(_ => false, _ => false)
+    marked: Shared.Marked = Shared.Marked(_ => false, _ => false),
+    stale: => KeyIndex[Shared.Dirty] = KeyIndex.empty[Shared.Dirty],
+    carry: Boolean = true
 ) {
+
+  /** The decisions `keys` make stale, from this cache's own table: built from
+    * what each decision reads, which the pull's index does not answer.
+    */
+  def dirtiedBy(keys: Iterable[SourceKey]): Shared.Dirty = {
+    val index = stale
+    // Most frames dirty nothing, and many one entry: that is taken as it is,
+    // and builders are made only for a second.
+    var first: Shared.Dirty | Null = null
+    var joined: Decided.Joined | Null = null
+    keys.foreach { k =>
+      val r = index.readersOrNull(k)
+      if (r != null)
+        if (first == null) first = r
+        else {
+          if (joined == null) joined = Decided.Joined(first.nn)
+          joined.nn.add(r.nn)
+        }
+    }
+    if (first == null) Shared.Dirty.none
+    else if (joined == null) first.nn
+    else joined.nn.result
+  }
+
   private val kept = new AtomicReference[List[Shared]](Nil)
 
   /** `store`'s version, the same value for every reader of it. A version older
@@ -516,9 +559,9 @@ private[runtime] final class Decided(
     first(kept.get.nn)
   }
 
-  /** `frame`'s version, carrying what `prev` decided that `dirty` leaves. A
-    * reader ahead of the step may have made it already; the carry goes beneath
-    * what it filled.
+  /** `frame`'s version, carrying what `prev` decided that `dirty` leaves, or
+    * nothing when the carry is off (the caches-off oracle). A reader ahead of
+    * the step may have made it already; the carry goes beneath what it filled.
     */
   def advance(
       prev: Shared,
@@ -527,8 +570,36 @@ private[runtime] final class Decided(
       live: Shared.Live
   ): Shared = {
     val next = at(frame.state)
-    prev.carryInto(next, dirty, marked, live)
+    if (carry) prev.carryInto(next, dirty, marked, live)
     next
+  }
+}
+
+private[runtime] object Decided {
+
+  /** Entries of several keys joined once each, rather than a new set per key.
+    */
+  final class Joined(first: Shared.Dirty) {
+    private val sets = Set.newBuilder[SetId]
+    private val members = Set.newBuilder[NodeId]
+    private val branches = Set.newBuilder[NodeId]
+    private val gates = Set.newBuilder[String]
+    add(first)
+
+    def add(r: Shared.Dirty): Unit = {
+      sets ++= r.sets
+      members ++= r.members
+      branches ++= r.branches
+      gates ++= r.gates
+    }
+
+    def result: Shared.Dirty =
+      Shared.Dirty(
+        sets.result(),
+        members.result(),
+        branches.result(),
+        gates.result()
+      )
   }
 }
 

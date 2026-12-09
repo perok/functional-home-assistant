@@ -65,15 +65,14 @@ private[runtime] case class Member(
   lazy val nodes: Map[NodeId, Ready.Component] =
     Member.subtree(node).map((at, n, _) => at -> n).toMap
 
+  /** Its subtree in [[Member.subtree]]'s order: where [[Place.Members]] points.
+    */
+  lazy val ordered: IArray[Ready.Component] =
+    IArray.from(Member.subtree(node).map(_._2))
+
   /** What its nodes read, each under its own id, in id order. */
   lazy val fetching: List[(NodeId, Fetching)] =
     nodes.toList.sortBy(_._1).flatMap((at, n) => n.fetching.map(at -> _))
-
-  /** entity -> the nodes here binding it: what a tick on it re-renders. */
-  lazy val byEntity: Map[String, List[Ready.Component]] =
-    nodes.values.toList
-      .flatMap(n => n.liveEntities.map(_ -> n))
-      .groupMap(_._1)(_._2)
 }
 
 /** Cached with its entity projection, so a frame that only ticks members costs
@@ -89,8 +88,6 @@ private[runtime] final case class GroupMembers(
     * decision however many sessions plan against it.
     */
   lazy val keys: IArray[Ix] = IArray.from(members.iterator.map(_.node.ix))
-
-  def binding: Map[String, Vector[Member]] = presence.binding
 }
 
 private object GroupMembers {
@@ -103,19 +100,20 @@ private object GroupMembers {
     GroupMembers(members, members.toList.map(_.entity), presence)
 }
 
-/** Who is present, in no particular order: all [[binding]] reads, so a decision
-  * that only reorders keeps its predecessor's.
+/** Who is present, in no particular order: all [[byCandidate]] reads, so a
+  * decision that only reorders keeps its predecessor's.
   */
 private[runtime] final class Presence(val members: Vector[Member]) {
 
-  /** entity -> the members binding it, built once per presence. Scanning the
-    * members per change instead cost a set's frame 134 µs against 17
-    * (`RenderBench.publishSet`).
+  /** candidate -> its member, built once per presence: what a one-candidate
+    * entry of the index looks up. Scanning the members per change instead cost
+    * a set's frame 134 µs against 17 (`RenderBench.publishSet`).
     */
-  lazy val binding: Map[String, Vector[Member]] =
-    members
-      .flatMap(m => m.byEntity.keysIterator.map(_ -> m))
-      .groupMap(_._1)(_._2)
+  lazy val byCandidate: java.util.HashMap[String, Member] = {
+    val m = java.util.HashMap[String, Member]()
+    members.foreach(x => m.put(x.entity, x))
+    m
+  }
 
   /** The same members, by reference: `memberOf` hands out each clause's one
     * [[Member]], and a structural `==` would walk their nodes.
@@ -137,8 +135,7 @@ private[runtime] final class Presence(val members: Vector[Member]) {
   */
 private[runtime] final class MemberGraph(
     setNodes: Map[NodeId, Ready.SetFill],
-    index: TreeIndex,
-    sourceIndex: => SourceIndex
+    index: TreeIndex
 ) {
 
   private case class MemberSource(s: Ready.SetFill) {
@@ -178,6 +175,28 @@ private[runtime] final class MemberGraph(
 
     val movedReads: Map[EntityRead, List[String]] =
       movedByRead.groupMap(_._1)(_._2)
+
+    /** What the set's nodes slot reads of each candidate: the fields its guard
+      * reads of it and of what it names, or its state where the guard names no
+      * field of it, so a candidate appearing or leaving is still heard (an
+      * entity key reaches every read of the entity). An attribute nothing reads
+      * plans no host. An ordered set's order reads its members unnamed, which
+      * no field list says, so each is read whole, as are an area's or a
+      * floor's, which have no state of their own.
+      */
+    val presenceReads: Map[EntityRead, List[String]] =
+      if (s.of != IdKind.Entity || s.order.nonEmpty) movedReads
+      else
+        s.candidates
+          .flatMap { cid =>
+            val own = s.members.get(cid).flatMap(_.guard) match
+              case None    => Nil
+              case Some(g) => g.readsFor(cid)
+            val reads =
+              if (own.exists(_._1 == cid)) own else (cid -> Part.State) :: own
+            reads.distinct.map(_ -> cid)
+          }
+          .groupMap(_._1)(_._2)
 
     val movedBy: Map[String, List[String]] =
       movedByRead
@@ -404,21 +423,82 @@ private[runtime] final class MemberGraph(
       )
       .groupMap(_._1)(_._2)
 
-  /** What each entity dirties and what reads it, for the [[SourceIndex]]:
-    * `dirtiedSets` a candidate, a name a guard reads, a name an order term
-    * reads; `dirtiedMembers` its own candidates', and under a `limit` every
-    * member's, since one arrival can cut another; `readingSets` the sets whose
-    * members' nodes can read it, in any clause, where [[binding]] looks before
-    * presence narrows it.
+  /** The sets each read moves: a candidate, a name a guard reads, a name an
+    * order term reads.
     */
-  private[runtime] def readersByEntity: List[(SourceKey, Readers)] = {
-    val dirtiesSets: Map[EntityRead, List[SetId]] =
-      sourcesWithOwner
-        .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
-        .groupMap(_._1)(_._2)
-        .view
-        .mapValues(_.distinct.map(_.gid))
-        .toMap
+  private lazy val dirtiesSets: Map[EntityRead, List[SetId]] =
+    sourcesWithOwner
+      .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
+      .groupMap(_._1)(_._2)
+      .view
+      .mapValues(_.distinct.map(_.gid))
+      .toMap
+
+  /** Where a set's host card sits: in the tree, or in the member it hangs off.
+    */
+  def hostPlace(id: NodeId): Option[Place] =
+    sources
+      .get(id)
+      .map(s =>
+        s.owner.flatMap(memberSlot.get) match
+          case Some((outer, cid)) =>
+            Place.Member(outer.gid, s.clause, cid, s.at)
+          case None => Place.Tree(s.root, s.at)
+      )
+
+  /** Where `id` sits in each clause of the member it is below, if any. */
+  def placesOf(id: NodeId): List[Place.Member] =
+    memberOwning(id).flatMap(memberSlot.get).toList.flatMap { (s, cid) =>
+      s.clauseMembers(cid).collect {
+        case m if m.nodes.contains(id) => Place.Member(s.gid, m.clause, cid, id)
+      }
+    }
+
+  /** What each key reaches through the sets, for the [[SourceIndex]]: each
+    * member card's slots (one entry for every member where each candidate's
+    * card at the same place reads the key alike, one per candidate otherwise),
+    * and each set's nodes slot on its host. `varKey` resolves a variable a node
+    * reads.
+    */
+  private[runtime] def readersByKey(
+      varKey: (NodeId, String) => Option[VarKey]
+  ): List[(SourceKey, Readers)] = {
+    val slots = sourcesWithOwner.flatMap { s =>
+      val read = for {
+        cid <- s.src.candidates.toList
+        m <- s.clauseMembers(cid)
+        (n, at) <- m.ordered.toList.zipWithIndex
+        (key, out) <- SlotReads.of(n, varKey(n.id, _))
+      } yield (m.clause, at, key, out) -> (cid, n.id)
+      val all = s.src.candidates.size
+      read.groupMap(_._1)(_._2).toList.flatMap { case ((k, at, key, out), cs) =>
+        // A variable is one declarer's: its readers are named one by one.
+        val everyMember = key match
+          case _: SourceKey.Var => false
+          case _                => cs.size == all
+        if (everyMember)
+          List(key -> Readers.one(Place.Members(s.gid, k, at), out))
+        else
+          cs.map((cid, card) =>
+            key -> Readers.one(Place.Member(s.gid, k, cid, card), out)
+          )
+      }
+    }
+    val hosts = sourcesWithOwner.flatMap { s =>
+      val reads =
+        (s.src.presenceReads.keys ++ s.src.orderFields).toList.distinct
+      hostPlace(s.gid).toList.flatMap(p =>
+        reads.map(r => SourceKey.of(r) -> Readers.one(p, Out.Nodes(s.gid)))
+      )
+    }
+    slots ++ hosts
+  }
+
+  /** What each entity makes stale in the decision cache: the sets it moves, and
+    * its own candidates' member decisions, under a `limit` every member's,
+    * since one arrival can cut another.
+    */
+  private[runtime] def staleByEntity: List[(SourceKey, Shared.Dirty)] = {
     def all(s: Source): List[NodeId] =
       s.src.candidates.toList.map(s.idOf)
     val dirtiesMembers: Map[EntityRead, Set[NodeId]] =
@@ -437,52 +517,55 @@ private[runtime] final class MemberGraph(
         .view
         .mapValues(_.toSet)
         .toMap
-    val readingSets: Map[EntityRead, List[SetId]] =
-      sourcesWithOwner
-        .flatMap(s =>
-          s.src.candidates
-            .flatMap(s.clauseMembers)
-            .flatMap(m => Member.fieldsOf(m.node))
-            .distinct
-            .map(_ -> s.gid)
-        )
-        .groupMap(_._1)(_._2)
-    SourceIndex.reads(dirtiesSets)(g => Readers(dirtiedSets = g)) ++
-      SourceIndex.reads(dirtiesMembers)(m => Readers(dirtiedMembers = m)) ++
-      SourceIndex.reads(readingSets)(g => Readers(readingSets = g))
+    KeyIndex.reads(dirtiesSets)(g => Shared.Dirty(sets = g.toSet)) ++
+      KeyIndex.reads(dirtiesMembers)(m => Shared.Dirty(members = m))
   }
 
-  /** The nodes inside present members under a root `within` holds that bind
-    * `entityId`: each re-renders because something it binds moved, as a static
-    * node does. A nested set counts only while its owner is present, in the
-    * clause holding it, and a node in a case below the member only while
-    * `within` holds that case.
+  /** The cards `p` names that are on the page under a root `within` holds, as
+    * `shared` has the set: a member present in the clause, a nested set's only
+    * while its owner is present in the clause holding it, and a card in a case
+    * below the member only while `within` holds that case.
     */
-  def binding(
-      entityId: String,
+  def reach(
+      p: Place.Member | Place.Members,
       within: Ix => Boolean,
       shared: Shared
-  ): Set[NodeId] =
-    sourceIndex
-      .entity(entityId)
-      .readingSets
-      .iterator
-      .map(sources(_))
-      .filter(s => within(s.root) && ownerPresent(s, shared))
-      .flatMap(s =>
-        groupOf(s.gid, shared).binding
-          .getOrElse(entityId, Vector.empty)
-          .iterator
-          .flatMap(_.byEntity.getOrElse(entityId, Nil))
-          .collect {
-            // Outside any case below its member, it is in the set's own.
-            case n
-                if index.container(n.ix) == s.root ||
-                  within(index.container(n.ix)) =>
-              n.id
+  )(found: NodeId => Unit): Unit = {
+    val (set, clause) = p match
+      case Place.Member(g, k, _, _) => (g, k)
+      case Place.Members(g, k, _)   => (g, k)
+    val s = sources.getOrElse(set, null)
+    if (s != null && within(s.root) && ownerPresent(s, shared)) {
+      // Outside any case below its member, it is in the set's own.
+      def shownIn(n: Ready.Component): Boolean = {
+        val c = index.container(n.ix)
+        c == s.root || within(c)
+      }
+      val g = groupOf(set, shared)
+      p match
+        case Place.Member(_, _, cid, card) =>
+          val m = g.presence.byCandidate.get(cid)
+          if (m != null && m.clause == clause) {
+            val n = m.nodes.getOrElse(card, null)
+            if (n != null) { if (shownIn(n)) found(card) }
+            else
+              // A nested set's host is no node of the member (`subtree` stops
+              // at a set), but is in the case its root names.
+              sources
+                .get(card)
+                .foreach(inner =>
+                  if (inner.root == s.root || within(inner.root)) found(card)
+                )
           }
-      )
-      .toSet
+        case Place.Members(_, _, at) =>
+          g.members.foreach { m =>
+            if (m.clause == clause && at < m.ordered.length) {
+              val n = m.ordered(at)
+              if (shownIn(n)) found(n.id)
+            }
+          }
+    }
+  }
 
   // Off the owner's set, which every walk decides, not `memberAt`: a member's
   // own decision is one the page may never have made, so it would ask again.
@@ -494,19 +577,6 @@ private[runtime] final class MemberGraph(
           groupOf(outer.gid, shared).members
             .exists(m => m.id == o && m.clause == s.clause)
         )
-    )
-
-  /** Which of `sets` are under a root `within` holds and on the page as
-    * `shared` has it: always, unless a member owns one, and then only while
-    * that member is present in its clause.
-    */
-  def setsShownWithin(
-      sets: List[SetId],
-      within: Ix => Boolean,
-      shared: Shared
-  ): Iterator[SetId] =
-    sets.iterator.filter(gid =>
-      sources.get(gid).exists(s => within(s.root) && ownerPresent(s, shared))
     )
 
   /** `next`'s decision of each stable set of `dirty` that `prev` made, from the

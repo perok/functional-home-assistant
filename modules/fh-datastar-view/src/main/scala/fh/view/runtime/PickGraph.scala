@@ -24,8 +24,7 @@ import scala.collection.immutable.BitSet
 private[runtime] final class PickGraph(
     index: TreeIndex,
     picks: Map[NodeId, Ready.Pick],
-    members: MemberGraph,
-    sourceIndex: => SourceIndex
+    members: MemberGraph
 ) {
 
   private val pickHosts: Map[NodeId, (NodeId, Option[Int])] =
@@ -260,18 +259,31 @@ private[runtime] final class PickGraph(
       .flatMap(gid => picks(gid).by.fields.distinct.map(_ -> gid))
       .groupMap(_._1)(_._2)
 
-  private[runtime] def readersByEntity: List[(SourceKey, Readers)] =
-    SourceIndex.reads(reading(statePicks))(g => Readers(statePicks = g)) ++
-      SourceIndex.reads(reading(viewerPicks))(g => Readers(viewerPicks = g))
-
-  /** The picks some entity can mark dirty; any other is dirty at every version,
-    * so it is never carried. A viewer pick reading no entity reads its
-    * variables and literals alone, which its memo is keyed by, so no frame can
-    * stale it and it is always carried.
+  /** Each pick over state or per viewer as the nodes slot on its host, under
+    * what its `by` reads; `placed` says where a host sits.
     */
-  lazy val marked: Set[NodeId] =
-    sourceIndex.all.flatMap(r => r.statePicks ++ r.viewerPicks).toSet ++
-      viewerPicks.filter(picks(_).by.entities.isEmpty)
+  private[runtime] def readersByEntity(
+      placed: NodeId => List[Place]
+  ): List[(SourceKey, Readers)] =
+    KeyIndex.reads(reading(statePicks ++ viewerPicks))(gids =>
+      Readers(
+        gids.distinct.flatMap(g => placed(g).map(Reader(_, Out.Nodes(g))))
+      )
+    )
+
+  /** What each entity makes stale in the decision cache: the picks it decides.
+    */
+  private[runtime] def staleByEntity: List[(SourceKey, Shared.Dirty)] =
+    KeyIndex.reads(reading(statePicks ++ viewerPicks))(g =>
+      Shared.Dirty(branches = g.toSet)
+    )
+
+  /** The viewer picks reading no entity: their variables and literals alone,
+    * which their memo is keyed by, so no frame can stale one and it is always
+    * carried.
+    */
+  lazy val readingNoEntity: Set[NodeId] =
+    viewerPicks.filter(picks(_).by.entities.isEmpty)
 
   /** A pick inside a member only while the member is present and in that
     * clause.

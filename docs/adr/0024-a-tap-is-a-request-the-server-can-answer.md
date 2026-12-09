@@ -52,7 +52,8 @@ was necessarily un-gated.
 A session is forgotten when its stream has been gone for `LingerWindow` (a phone
 asleep, a laptop shut) or the process restarted. The page keeps retrying its
 stream, and the stream route rebuilds the session from what its request carries
-(`adoptOrMint`): the same `conn`, the viewer's committed choices (ADR 0033), and
+(`adoptOrMint`): the same `conn`, the viewer's committed choices (ADR 0033) and
+the page's URL query, from which it takes every variable the URL names, and
 the cursor that decides a resume or a repaint (a rebuilt session repaints). A tap carries only its `conn`, never the
 viewer's choices or the tab panels the DOM shows,
 so a session minted from a tap rendered its write against declared values, and
@@ -62,16 +63,18 @@ below (`Server.NotConnectedMessage`, its pending ask cleared), and the press
 after the reconnect lands. A tap racing a wake or a restart has to be repeated,
 but it is told so, and silence was the bug.
 
-Back is the exception. The browser has moved the URL before the post is sent, a
-refusal cannot move it back, and the reconnect would rebuild the session from
-the page's committed choices, which no longer agree with the URL: a popup closed
-by Back came back open. So a history post the server does not run answers
-`_reload` with the reason (`Server.BackReloadedNotice`): no session on its slug,
-or a page a dashboard edit has since replaced (ADR 0012), whose repaint would
-show the session's choices rather than the URL's. The page reloads at the URL it
-is on, and the shell carries the reason over the reload in this tab's
-`sessionStorage` and toasts it on the new page (`fhReload`). Edits are rare, so
-the second case costs a reload rather than a repaint taught to read the URL.
+Back is the exception. The browser has moved the URL before the post is sent,
+and nothing can move it back. With no session for its `conn`, the history post
+answers `204` and the page is told nothing: its stream is down, and the session
+the reconnect makes takes every variable the URL names from the URL (ADR 0033),
+so the repaint shows what Back moved to. A history post the server does not run
+for any other reason (no `conn`, another dashboard's, or a page a dashboard edit
+has since replaced, ADR 0012, whose repaint would show the session's choices
+rather than the URL's) answers `_reload` with the reason
+(`Server.BackReloadedNotice`). The page reloads at the URL it is on, and the
+shell carries the reason over the reload in this tab's `sessionStorage` and
+toasts it on the new page (`fhReload`). Edits are rare, so that case costs a
+reload rather than a repaint taught to read the URL.
 
 A `conn` held by a session viewing a *different* dashboard is refused too, not
 resolved: re-registering would unroute that live page, and no honest client can

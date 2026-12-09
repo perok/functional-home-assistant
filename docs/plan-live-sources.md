@@ -15,8 +15,11 @@ sources; the per-dashboard step ~1.3 µs a frame against the recorder's 4.5), CI
 and CI green: step 3 (`live-sources-fields`, draft #764, field keys: an attribute nothing reads
 wakes no session); step 4 (`live-sources-cel`, draft #765, a CEL over `value` keys the fields it
 names: 182 of the house's 204 whole-entity CEL reads); steps 7 and 10 (`live-sources-signals`, draft
-#766, held signals go, and one numbering with the cursor a number in it). Next: stage 5, step 11,
-starting with its design round.
+#766, held signals go, and one numbering with the cursor a number in it). Stage 5
+built (`live-sources-slots`, draft #767, step 11: a key reaches the slots that read it, a set's
+nodes slot reads what its guard reads, the decision cache keeps its own stale table; `viewerPull`
+-10%, `publish` -49%, resume benches within error), CI green; first on the branch, a forgotten session takes
+its URL variables from the page's URL, and Back with no session repaints there instead of reloading.
 
 The long-term aim is a core that is generic over sources: HA state, a session's variables, fetch
 answers, and later a clock or a calendar, each added without touching the core. HA stays the main
@@ -36,7 +39,7 @@ State line above says so.
 | 2 | 2, one index | `live-sources-index` (#762) | built |
 | 3 | 5 and 6, the source log and choices | `live-sources-log` (#763) | built |
 | 4 | 3, 4, 7, 10 | `live-sources-fields` (#764), `-cel` (#765), `-signals` (7 and 10, #766) | built |
-| 5 | 11, slots and scopes in the index | `live-sources-slots`, after a design round with the maintainer | — |
+| 5 | 11, slots and scopes in the index | `live-sources-slots` (#767), after a design round with the maintainer | built |
 | 6 | 8, fetch as a source; then 12 | after a design round with the maintainer | — |
 | 7 | 9, pacing; then the whole-plan bench sweep, the docs section, Later filed as issues, and this plan deleted | `live-sources-pacing` | the lead |
 
@@ -66,7 +69,19 @@ State line above says so.
   It also prices the decision cache's upkeep for a change nothing reads: every dashboard still
   carries its decisions (who is in a set, which case shows) over to the new state, 0.45 µs and
   1.4 kB a frame (`publishUnreadAttr`, step 3). Correctness does not need it. To investigate then:
-  one cache instead of one per version, a decision kept until a key it reads changes.
+  one cache instead of one per version, a decision kept until a key it reads changes. Two readings
+  of a set's changes as entries in the log, raised with the maintainer on 2026-12-05 and to revisit
+  with them there, since reading 2 may have been misunderstood:
+  1. **A key per set, no values**: logged when its members or their order moved, so a change that
+     leaves the list alone stops at the set, and the pull reaches its host by that key alone.
+     Decided at write time it is hidden work (3) and cannot hold a set a variable orders; decided by
+     its first reader it is the decision kept above. The pull still plans against `shows`.
+  2. **The steps themselves** ("X entered at 3", "Y left"), replayed from the session's number
+     instead of planned against `shows`: one history for a set every session shares, against one
+     `shows` per session. Against it, as read so far: the steps kept in order and trimmed, a session
+     behind the trim filled, a variable-ordered set's steps in each session's own log, and a replay
+     after a partial send placing a member twice (11). The direction table and the candidate set
+     table rule it out today; revisiting it may change both.
 - **Tools:** Metals MCP first for Scala lookups, compiles and single suites; sbt for whole-module
   runs and benches.
 
@@ -154,19 +169,20 @@ section of its own when the last step lands (§ Docs), and the ADRs point to it.
 ## Architecture (target)
 
 ```
+SOURCES            each names its keys and their scope: shared, or one session's
 HA                 sends only the entities some dashboard reads
   ▼
 STORE (one)        did a field some dashboard reads change?  no ─► log nothing
   ▼ yes            every change takes the next number from ONE counter
 SHARED LOG (one)   source key ─► number      latest wins · no values · no time limit
   ▼                fetch answers (step 8) and a clock write here too
-DASHBOARD          index: key ─► what reads it, each with its scope
+DASHBOARD          index: key ─► the slots that read it, and where their cards sit
   ▼                nothing ─► stop           something ─► ring its sessions (coalescing)
 SESSION (one tab)  own log: the session's source key ─► number      the same counter
                    (node variables today; a change to one starts here, unpaced)
                    1. both logs since the last number processed
                    2. index ─► what reads those keys, on MY screen
-                   3. work it out, at one snapshot
+                   3. work it out, at one snapshot; its scope is what it reads
                         reads only shared sources  ─► one result for every session
                         reads a session's source   ─► one result per value of it
                    4. patch by kind: signal · morph · host steps · newly shown whole
@@ -509,17 +525,66 @@ architecture doc and terminology change in the same commit as the code, not befo
 ### 11. Slots and scopes in the index
 
 **Why.** The path is one, but it still knows its kinds. The index keeps nine lists per key, one per
-kind of reader (`Readers`). `SourceKey.Var` is matched on to mean "this session's". A set member's
-node is found by entity, not by field, and a card's HTML slots rerun together. A new kind of slot,
-or a global variable, would touch the core (principles 1 and 5). The gain is that, not speed.
+kind of reader (`Readers`), and stops at the card: the pull then asks each card again which of its
+signals and whether its HTML a key reads (`NodePlan.signalReads`, `liveFieldsAsBytes`), matching
+keys to entity reads by hand (`Patches.byEntity`, `named`, `touches`). `SourceKey.Var` is matched on
+to mean "this session's". A set member's card is found by entity, not by field, and a card whose
+HTML reads a variable is compared on every pull. A new kind of slot, a fetch key (8) or a global
+variable would touch the core (principles 1 and 5). The gain is that, not speed.
 
-**Shape.** To design in a round of its own first. One entry per slot: the key → the slots that read
-it. A slot's kind picks the patch (7): a signal, the card's HTML, or the cards it holds. Its scope
-comes from the scopes of the keys it reads, so nothing outside a source asks whether a key is a
-variable. Set members narrow by field like any other card.
+**Shape.** Decided with the maintainer on 2026-12-05.
+- **An entry is a slot.** Key → the slots that read it, each with where its card sits:
+  `Reader(at, out)`, the card in `at` (`Place.Tree(container, card)`, `Member(set, clause,
+  candidate, card)`, `Members(set, clause, at)`) and the slot's output in `out` (`Html`,
+  `Signal(slot)`, `Nodes(gid)`). Every live read the server follows is a slot's: a value or cell slot, a
+  node's inputs through the slots bound to them, `dependsOn` and `valueWhile` inside a slot's
+  expression (a fetch slot's own included), a fetch's window and the variable choosing it, a set's or
+  a pick's nodes slot on its host card, a tap's `seen`. Not in it: a slot bound to a variable's own
+  pending or committed signal (`chosenSignal`), and a read made once at render (`onRender`, `once`).
+  The slot's own kind picks the patch (7): a signal slot goes in the signal frame; a slot in the HTML
+  morphs its card, once however many of its slots the pull's keys read (in card order within a key,
+  distinct across keys), unless the HTML equals what `Held` has; a nodes slot plans its host against
+  `shows`. A member placed this pull still sends all its signals, since its patch form carries none.
+- **Until 8, a slot reading a fetch** is reached by every key that reaches its card, as today: a
+  moved answer has no key of its own yet.
+- **A set's nodes slot reads what the set reads**: each candidate's fields its guard and order read
+  (`presenceReads`), the entity for a candidate appearing or leaving, and under a `limit` every
+  member's; no longer each candidate whole, so an attribute nothing reads (`linkquality`) no longer
+  plans the host (6). A pick's nodes slot reads its `by`.
+- **Where a card sits** (`Place`): in the tree, static or in a case, shown as its container is; or
+  in a set's members: the set, the clause, the card's place in a member (with the member's own case
+  when the card is in one), and which members: every member (a key every member's card reads alike:
+  one entry whatever the set's size), or one candidate (a key some candidates' cards read: one entry
+  each). A member entry is checked against the members present when the pull reads, so an
+  every-member entry of a top-level set costs the present members, never the candidates; a nested
+  set costs its outer candidates, as `readingSets` does today.
+- **The decision cache keeps its own table** of which cached results a key makes stale (today
+  `dirtiedSets`, `dirtiedMembers`, the picks and the gates in `Readers`, and `PickGraph.marked` and
+  `markedGates`), built from what each result reads, widened as today: a limited set's every member,
+  a pick per viewer reading no entity always carried. The step reads it and the pull never does.
+  `Renderer(caches = false)` also stops the carry, so every version decides afresh and the
+  caches-off `OracleSuite` covers decisions too. The one known difference until 8: a decision over
+  a fetch is carried as made (architecture §8). Checking a result on use instead is the whole-plan
+  sweep's question.
+- **Scope is the source's.** Each source names its keys' scope (`SourceKey` answers it). The pull's
+  entries carry none: a session's own log only holds its own keys. What each source is told is read
+  (`SourceIndex.watched` for the store) is the index's keys, by source. The decisions keep their own
+  split into picks over state and per viewer for now (Later: scope per derivation).
 
-**Gate.** The must-hold list, goldens unmoved; `publish*`, `resumeSignals`, `viewerPull` within
-error. Only a source and the index match on a key's kind.
+Deleted: `Readers`; `SourceIndex.variables`, `variable`, `entity`, `entityOrNull` and `all`;
+`owedBy`'s `Var` branch and `entityKey`; `NodePlan.signalReads` and `signalReadsOf`;
+`liveFieldsAsBytes` (`Ready` and `BoundSlot`); `Patches.bytesNamed`, `byEntity`, `named` and
+`touches`; `MemberGraph.binding`, `readingSets`, `Member.byEntity`, `Presence.binding` and
+`GroupMembers.binding`; `VarGraph.readersByVariable`. `readersOf` and `picksDecidedBy` become index
+lookups for the write's refusal.
+
+**Intended behaviour changes:** a fetch slot's own `valueWhile` or `dependsOn` wakes its card (today
+only a step mark); a candidate's unread attribute plans no host; a card whose HTML reads a variable
+is matched by key instead of compared on every pull. Each gets a test.
+
+**Gate.** The must-hold list, goldens unmoved, the caches-off `OracleSuite` with the carry off;
+`publish*`, `resumeSignals`, `resumeSignalsFanout`, `viewerPull` within error; a bench of a key every
+member of a large set reads. Only a source and the index match on a key's kind.
 
 ### 12. Resume after the session is gone
 
@@ -534,8 +599,8 @@ chart whose window a variable picks has no tick until per-session fetch keys are
 stays as old as the page. And the counter started from the clock (10). This step adds:
 - **the repaint marker**: a dashboard edit writes one for its dashboard in the shared log, since no
   session is left that knows what painted the page;
-- **every variable value from the page**, the initial values included, which a reconnect does not
-  carry today.
+- **every variable value from the page**, the initial values included; a reconnect carries only
+  the committed values and the URL's query (`_query`) today.
 
 **Gate.** `OracleSuite` with reconnects after the session is dropped; the bytes against a repaint's.
 
@@ -554,6 +619,26 @@ Follow-ups outside this plan's steps. The last stage files each as an issue when
   the shared log. What is left is its tick: the provider told per session as it is per dashboard,
   following the window the variable picks and writing the session's own log. Until then such a
   chart gets no tick, and step 12 resumes it as old as the page.
+- **Scope per derivation.** Scope should be the one way a result is known to be per viewer.
+  `PickGraph` still works it out per kind of decision, from variable names (picks over state, per
+  viewer and over a variable; `set`/`setAt`, `holds`/`holdsAt`). Rebuilt on resolved keys, each
+  decision would take its scope from its keys, as step 11's sources name theirs. Goes with a fetch
+  reading a variable, above.
+- **A card sent whole carries its own values.** A placed member is sent in the patch form, with no
+  signal values in it, and leans on the batch's signal frame for them (`Patches.signalFrame`'s
+  every-signal rule for a placed node); a fill sends its seeds there too. The maintainer expects a
+  card sent whole to hold its values, as the document form does with its seed (raised 2026-12-05).
+  Against it: `RenderCache` keeps one copy of a card a frame for every viewer, reused for a morph
+  and a place because it carries no signal values, and Datastar re-applies a seed on a morph only
+  where its text changed.
+- **One guard over many candidates.** A set's `where` is one expression in Pkl, but the wire
+  carries it once per candidate, and the runtime holds, compiles and decides it once per candidate:
+  a thousand candidates, a thousand copies. Equal guards can be found when the wire is parsed into
+  the compiled model (`Dashboard.validated` into `Ready`, not in the decoder), so the runtime keeps
+  one guard over the candidates that share it; grouping it on the wire can wait. A key such a guard
+  reads would then make one result stale, not one per candidate, as step 11's every-member entry
+  does for cards. #708 measured sharing the compile as no gain (`docs/experiments.md`); the
+  maintainer wants that revisited against a large set (2026-12-05).
 - **Smarter clearing when a dashboard changes.** A provider's `watch` restarts all of that
   dashboard's ticks. It could keep those for unchanged fetches, compare answers before logging, and
   drop what only the old dashboard asked for: a drawn chart stays in `FetchResolver`'s cache until

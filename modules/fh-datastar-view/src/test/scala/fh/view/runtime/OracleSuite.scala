@@ -579,15 +579,31 @@ class OracleSuite extends HedgehogSuite {
   }
 
   /** Back on a page whose session is forgotten: the browser has moved the URL
-    * off the popup, so the page reloads there; refused, it kept the popup, and
-    * the reconnect adopted it from the page's committed choices.
+    * off the popup, and the session the reconnect makes takes the URL, not the
+    * page's committed choices, which still name the popup.
     */
-  test("taps: Back on a forgotten page reloads at its URL") {
+  test("taps: Back on a forgotten page ends at its URL") {
     val e = FixtureEntries.taps
     run(
       unswapped(e),
       e,
       List(Step.Press(0, 1), Step.Forget, Step.Back(0))
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
+  /** Back while the stream is down: the server commits the closed popup, the
+    * commit waits for the stream, and the session is forgotten before it comes.
+    * The page's committed signal still names the popup; its URL does not, and
+    * the reconnect adopted the signal.
+    */
+  test("taps: Back while down, then forgotten, keeps the popup closed") {
+    val e = FixtureEntries.taps
+    run(
+      unswapped(e),
+      e,
+      List(Step.Press(0, 2), Step.Drop(0), Step.Back(0), Step.Forget)
     ) match
       case Result.Success => ()
       case failure        => throw AssertionError(failure.toString)

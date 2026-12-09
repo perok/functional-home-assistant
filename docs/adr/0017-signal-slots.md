@@ -69,10 +69,11 @@ Each form is load-bearing:
 
 - **The morph disappears.** The build knows which slots are signals and what every slot reads, so
   **the slots decide what a change sends**: a key only signal slots read sends those signals, and the
-  node's HTML is neither worked out nor compared; a key a byte slot reads makes it a morph
-  (`Component.liveFieldsAsBytes`, `Patches.bytesNamed`). No record of what the page holds is needed
-  for that, so it is as true after a lost send (ADR 0011). A node whose HTML reads a fetch or a
-  variable is the exception, since no entity key names those: its values are compared on every wake.
+  node's HTML is neither worked out nor compared; a key a byte slot reads makes it a morph (the
+  source index holds each slot with what it moves, `Out.Html` or `Out.Signal`). No record of what
+  the page holds is needed for that, so it is as true after a lost send (ADR 0011). A slot reading a
+  fetch is the exception until a fetch has keys of its own: every key that reaches its card reaches
+  it.
   That silence *is* the feature, and it is why the tests here assert
   what is **not** on the wire — a broken implementation still updates the card, because the morph it
   was meant to replace is still being sent.

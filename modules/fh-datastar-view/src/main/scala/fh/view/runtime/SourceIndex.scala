@@ -1,6 +1,7 @@
 package fh.view.runtime
 
-import fh.view.model.{EntityRead, Ix, NodeId, Part, SetId}
+import cats.Monoid
+import fh.view.model.{EntityRead, Ix, NodeId, Part, SetId, SlotKey}
 
 import scala.jdk.CollectionConverters.*
 
@@ -30,79 +31,86 @@ object SourceKey:
     case (id, Part.Attr(name)) => Field(id, fh.view.runtime.Field.Attr(name))
     case (id, Part.Whole)      => Entity(id)
 
-/** What reads one source, a field per kind of derivation; each keeps its own
-  * meaning and order, and none stands in for another.
-  *
-  * @param components
-  *   per container, the static nodes binding it.
-  * @param gates
-  *   the `valueWhile`s decided over it or reading it.
-  * @param dirtiedSets
-  *   the sets whose decision it dirties.
-  * @param dirtiedMembers
-  *   the member decisions it dirties.
-  * @param readingSets
-  *   the sets whose members' nodes can read it, in any clause.
-  * @param statePicks
-  *   the picks over state it decides.
-  * @param viewerPicks
-  *   the picks per viewer it decides.
-  * @param varReaders
-  *   the nodes reading a variable.
-  * @param varHosts
-  *   the hosts a write to a variable moves.
+/** What a slot moves when a key it reads changes; its kind picks the patch
+  * (plan principle 7).
   */
-private[runtime] final case class Readers(
-    components: Map[Ix, Set[NodeId]] = Map.empty,
-    gates: Set[String] = Set.empty,
-    dirtiedSets: List[SetId] = Nil,
-    dirtiedMembers: Set[NodeId] = Set.empty,
-    readingSets: List[SetId] = Nil,
-    statePicks: List[NodeId] = Nil,
-    viewerPicks: List[NodeId] = Nil,
-    varReaders: List[NodeId] = Nil,
-    varHosts: List[NodeId] = Nil
-) derives CanEqual:
+private[runtime] enum Out:
+  /** A slot in its card's HTML: the card is compared and morphed. */
+  case Html
 
-  /** Joins the parts, a reader held by both once: an entity's field readers and
-    * its whole readers are two parts of one answer.
+  /** A signal slot: its signal goes in the frame, named at the pull from the
+    * card's plan, since a member's names are its candidate's.
     */
-  def ++(o: Readers): Readers =
-    Readers(
-      components.foldLeft(o.components) { case (acc, (c, ids)) =>
-        acc.updated(c, acc.get(c).fold(ids)(_ ++ ids))
-      },
-      gates ++ o.gates,
-      joined(dirtiedSets, o.dirtiedSets),
-      dirtiedMembers ++ o.dirtiedMembers,
-      joined(readingSets, o.readingSets),
-      joined(statePicks, o.statePicks),
-      joined(viewerPicks, o.viewerPicks),
-      joined(varReaders, o.varReaders),
-      joined(varHosts, o.varHosts)
-    )
+  case Signal(slot: SlotKey)
 
-  private def joined[A](a: List[A], b: List[A]): List[A] =
-    if (b.isEmpty) a else if (a.isEmpty) b else (a ++ b).distinct
+  /** A set's or a pick's nodes slot: the host `gid` is planned against what the
+    * session shows.
+    */
+  case Nodes(gid: NodeId)
+
+/** Where a card sits, which decides whether a session shows it. */
+private[runtime] enum Place:
+  /** In the tree, static or in a case: shown as its container is. */
+  case Tree(container: Ix, card: NodeId)
+
+  /** In `candidate`'s member of `set`, while it is present in `clause`, and a
+    * card in a case below the member while that case is shown.
+    */
+  case Member(set: SetId, clause: Int, candidate: String, card: NodeId)
+
+  /** The same in every member of `set` in `clause`: the card at `at` in each
+    * member's subtree ([[Member.subtree]]'s order). One entry whatever the
+    * set's size, checked against the members present at the pull.
+    */
+  case Members(set: SetId, clause: Int, at: Int)
+
+/** One slot reading a key, and where its card sits. */
+private[runtime] final case class Reader(at: Place, out: Out)
+
+/** Everything a key reaches; an entity's field readers and its whole readers
+  * are two parts of one answer, joined with a reader held by both once.
+  */
+private[runtime] final case class Readers(all: List[Reader]):
+  def ++(o: Readers): Readers =
+    if (o.all.isEmpty) this
+    else if (all.isEmpty) o
+    else Readers((all ++ o.all).distinct)
 
 private[runtime] object Readers:
-  val empty: Readers = Readers()
+  val empty: Readers = Readers(Nil)
 
-/** Source key -> everything derived from it, built once per renderer and static
-  * as the dashboard is: no presence, visibility or session is in it, so each
-  * reader narrows what it finds.
+  def one(at: Place, out: Out): Readers = Readers(List(Reader(at, out)))
+
+  given Monoid[Readers] = Monoid.instance(empty, _ ++ _)
+
+/** The pull's index: key -> the slots reading it, with where their cards sit.
+  */
+private[runtime] type SourceIndex = KeyIndex[Readers]
+
+private[runtime] object SourceIndex:
+  val empty: SourceIndex = KeyIndex.empty
+
+  def of(parts: Iterable[(SourceKey, Readers)]): SourceIndex =
+    KeyIndex.of(parts)
+
+/** Source key -> what is derived from it, built once per renderer and static as
+  * the dashboard is: no presence, visibility or session is in it, so each
+  * reader narrows what it finds. The pull reads one ([[SourceIndex]]), the
+  * decision cache another (what a key makes stale, [[Decided]]).
   *
   * A lookup is one map get, so what a key answers is joined here, once:
-  * `Field(id, f)` answers `f`'s readers with `id`'s whole readers, and
-  * `Entity(id)` every reader of `id`. A reader is reachable from every field it
-  * can read; a field nothing reads answers the whole readers, or nothing.
+  * `Field(id, f)` answers `f`'s entry with `id`'s whole entry, and `Entity(id)`
+  * every entry of `id`. An entry is reachable from every field it can read; a
+  * field nothing reads answers the whole entry, or nothing.
   */
-private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
+private[runtime] final class KeyIndex[A <: AnyRef](byKey: Map[SourceKey, A])(
+    using m: Monoid[A]
+):
 
   private final class OfEntity(
-      val all: Readers,
-      val whole: Readers | Null,
-      val fields: java.util.HashMap[Field, Readers]
+      val all: A,
+      val whole: A | Null,
+      val fields: java.util.HashMap[Field, A]
   )
 
   // Every changed key is looked up, and most miss. Keyed by a `SourceKey`, each
@@ -111,7 +119,7 @@ private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
   // a field key's own object is allocated once, by the store. Never written
   // after this.
   private val entities: java.util.HashMap[String, OfEntity] =
-    val fieldsOf: Map[String, Map[Field, Readers]] =
+    val fieldsOf: Map[String, Map[Field, A]] =
       byKey.toList
         .collect { case (SourceKey.Field(id, f), r) => id -> (f -> r) }
         .groupMap(_._1)(_._2)
@@ -121,48 +129,40 @@ private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
     val ids = fieldsOf.keySet ++ byKey.keysIterator.collect {
       case SourceKey.Entity(id) => id
     }
-    val m = java.util.HashMap[String, OfEntity]()
+    val e = java.util.HashMap[String, OfEntity]()
     ids.foreach { id =>
       val whole = byKey.get(SourceKey.Entity(id))
       val own = fieldsOf.getOrElse(id, Map.empty)
-      val fields = java.util.HashMap[Field, Readers]()
-      own.foreach((f, r) => fields.put(f, whole.fold(r)(r ++ _)))
+      val fields = java.util.HashMap[Field, A]()
+      own.foreach((f, r) => fields.put(f, whole.fold(r)(m.combine(r, _))))
       val all =
-        own.valuesIterator.foldLeft(whole.getOrElse(Readers.empty))(_ ++ _)
-      m.put(id, OfEntity(all, whole.orNull, fields))
+        own.valuesIterator.foldLeft(whole.getOrElse(m.empty))(m.combine)
+      e.put(id, OfEntity(all, whole.orNull, fields))
     }
-    m
+    e
 
-  private val variables: Map[VarKey, Readers] =
-    byKey.collect { case (SourceKey.Var(k), r) => k -> r }
+  // A key of no entity names nothing narrower: looked up as it is.
+  private val others: Map[SourceKey, A] =
+    byKey.filter((k, _) =>
+      k match
+        case _: SourceKey.Entity | _: SourceKey.Field => false
+        case _                                        => true
+    )
 
   /** `null` when nothing reads `key`, so a miss allocates nothing. */
-  def readersOrNull(key: SourceKey): Readers | Null = key match
-    case SourceKey.Entity(id)   => entityOrNull(id)
+  def readersOrNull(key: SourceKey): A | Null = key match
+    case SourceKey.Entity(id) =>
+      val e = entities.get(id)
+      if (e == null) null else e.all
     case SourceKey.Field(id, f) =>
-      entities.get(id) match
-        case null        => null
-        case e: OfEntity =>
-          e.fields.get(f) match
-            case null       => e.whole
-            case r: Readers => r
-    case SourceKey.Var(k) => variables.getOrElse(k, null)
-
-  /** Everything that reads any of `id`. */
-  def entity(id: String): Readers = entityOrNull(id) match
-    case null       => Readers.empty
-    case r: Readers => r
-
-  /** [[entity]], `null` when nothing reads `id`. */
-  def entityOrNull(id: String): Readers | Null = entities.get(id) match
-    case null        => null
-    case e: OfEntity => e.all
+      val e = entities.get(id)
+      if (e == null) null
+      else
+        val r = e.fields.get(f)
+        if (r == null) e.whole else r
+    case k => others.getOrElse(k, null)
 
   def reads(key: SourceKey): Boolean = readersOrNull(key) != null
-
-  def variable(key: VarKey): Readers = variables.getOrElse(key, Readers.empty)
-
-  def all: Iterable[Readers] = byKey.values
 
   /** What the store compares to log only what this index reads. */
   lazy val watched: Watched = Watched(
@@ -173,17 +173,50 @@ private[runtime] final class SourceIndex(byKey: Map[SourceKey, Readers]):
     }.toMap
   )
 
-private[runtime] object SourceIndex:
+private[runtime] object KeyIndex:
 
-  val empty: SourceIndex = SourceIndex(Map.empty)
+  def empty[A <: AnyRef: Monoid]: KeyIndex[A] = KeyIndex(Map.empty)
 
   /** Parts for the same key are joined in the order given. */
-  def of(parts: Iterable[(SourceKey, Readers)]): SourceIndex =
-    SourceIndex(parts.groupMapReduce(_._1)(_._2)(_ ++ _))
+  def of[A <: AnyRef](parts: Iterable[(SourceKey, A)])(using
+      m: Monoid[A]
+  ): KeyIndex[A] =
+    KeyIndex(parts.groupMapReduce(_._1)(_._2)(m.combine))
 
-  /** One graph's facts about entity reads, each as the `Readers` that holds it.
-    */
-  def reads[A](by: Map[EntityRead, A])(
-      held: A => Readers
-  ): List[(SourceKey, Readers)] =
+  /** One graph's facts about entity reads, each as the entry that holds it. */
+  def reads[A, R](by: Map[EntityRead, A])(held: A => R): List[(SourceKey, R)] =
     by.toList.map((read, a) => SourceKey.of(read) -> held(a))
+
+/** What each slot of a card reads, as the key it is indexed under and the
+  * output it moves. A slot bound to a variable's own signals (`chosenSignal`)
+  * is the browser's, and one read once at render is never followed. Until
+  * fetches are sources (plan step 8), a slot reading a fetch is reached by
+  * every key that reaches its card, since a moved answer has no key of its own.
+  */
+private[runtime] object SlotReads:
+
+  def of(
+      c: fh.view.model.Ready.Component,
+      varKey: String => Option[VarKey]
+  ): List[(SourceKey, Out)] = {
+    val perSlot = c.slots.toList.flatMap { (k, s) =>
+      val b = s.bound
+      val followed = s.chosenSignal.isEmpty && (s.fetch.isDefined ||
+        (s.reads == fh.view.model.Reads.Live && s.constant.isEmpty))
+      Option.when(followed) {
+        val out =
+          if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
+        val asks = b.fetches ++ b.valueWhile.toList.flatMap(_.fetches)
+        val vars = (b.variables ++ asks.flatMap(_.fetch.variables)).distinct
+        val keys = (b.ownFields ++ b.valueFields).distinct.map(SourceKey.of) ++
+          vars.flatMap(varKey).map(SourceKey.Var(_))
+        (keys, out, asks.nonEmpty)
+      }
+    }
+    val cardKeys = perSlot.flatMap(_._1).distinct
+    perSlot
+      .flatMap((keys, out, unkeyed) =>
+        (if (unkeyed) cardKeys else keys).map(_ -> out)
+      )
+      .distinct
+  }

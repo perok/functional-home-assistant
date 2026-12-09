@@ -57,14 +57,6 @@ object Ready:
     lazy val liveEntitiesAsBytes: List[String] =
       BoundSlot.liveEntitiesAsBytes(slots.values.map(_.bound))
 
-    /** The only reads that can move its bytes. `None` where a fetch or a
-      * variable can too, which no entity key names.
-      */
-    lazy val liveFieldsAsBytes: Option[Array[EntityRead]] =
-      Option.when(fetching.isEmpty && variables.isEmpty)(
-        BoundSlot.liveFieldsAsBytes(slots.values.map(_.bound)).toArray
-      )
-
     /** Per slot, each with the `valueWhile` it waits for. Not in
       * [[liveEntities]]: otherwise a sensor ticking every second would refetch
       * its history every second. Ungated without an entity or a variable to
@@ -157,7 +149,10 @@ object Ready:
       entities: List[String],
       fields: List[EntityRead],
       reads: Set[SlotRead],
-      variables: List[String]
+      variables: List[String],
+      // What it reads run for a candidate, the candidate's own fields included,
+      // which `fields` (named entities only) leaves out.
+      readsFor: String => List[EntityRead]
   )
 
   /** A slot's run, and its bind pass's facts, each read once: a paint reads
@@ -469,7 +464,8 @@ object Ready:
             e.entities,
             e.fields,
             SlotAsk.decision(e.fetches),
-            e.variables
+            e.variables,
+            id => e.about(Some(id)).fields
           )
         )
 
