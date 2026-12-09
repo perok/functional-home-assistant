@@ -215,7 +215,7 @@ class DatastarMorphContractSuite extends BrowserSuite {
 
     def frame(name: String) =
       fs2.Stream
-        .emit(Datastar.patchSignals(s"{$name: 'applied'}"))
+        .emit(rawSignals(s"{$name: 'applied'}"))
         .covary[IO]
 
     val routes = HttpRoutes.of[IO] {
@@ -272,7 +272,7 @@ class DatastarMorphContractSuite extends BrowserSuite {
     val routes = HttpRoutes.of[IO] { case POST -> Root / "commit" / which =>
       Ok(
         fs2.Stream
-          .emit(Datastar.patchSignals(s"{ui_g: '$which'}"))
+          .emit(rawSignals(s"{ui_g: '$which'}"))
           .covary[IO]
       ).map(_.withContentType(`Content-Type`(MediaType.`text/event-stream`)))
     }
@@ -370,7 +370,7 @@ class DatastarMorphContractSuite extends BrowserSuite {
     val routes = HttpRoutes.of[IO] { case POST -> Root / "nullify" =>
       Ok(
         fs2.Stream
-          .emit(Datastar.patchSignals("""{"s": null, "probe": 1}"""))
+          .emit(rawSignals("""{"s": null, "probe": 1}"""))
           .covary[IO]
       ).map(_.withContentType(`Content-Type`(MediaType.`text/event-stream`)))
     }
@@ -740,8 +740,22 @@ class DatastarMorphContractSuite extends BrowserSuite {
         } yield (shown, seen, frames)
     }
 
+  /** A signals frame carrying `payload` as written: these pin what the bundle
+    * does with a payload [[Datastar.patchSignals]] would never write (an
+    * unquoted key, a null).
+    */
+  private def rawSignals(payload: String): SseFrame =
+    SseFrame(
+      fs2.Chunk.array(
+        ServerSentEvent(
+          data = Some(s"signals $payload"),
+          eventType = Some("datastar-patch-signals")
+        ).renderString.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+      )
+    )
+
   private val frame =
-    Datastar.patchSignals("""{"_e":{"sensor":{"x":{"state":"42"}}}}""")
+    rawSignals("""{"_e":{"sensor":{"x":{"state":"42"}}}}""")
 
   private val fill = Datastar.patch(
     """<div id="filled" data-text="$_e.sensor.x.state"></div>""",

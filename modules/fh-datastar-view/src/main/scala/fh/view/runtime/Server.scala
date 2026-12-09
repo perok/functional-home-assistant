@@ -661,7 +661,7 @@ class Server(
       // The body is pulled after this `for` returns (#75).
       parentSpan <- tracer.currentSpanContext
       healthPatch = (h: Boolean) =>
-        Datastar.patchSignals(s"""{"${Server.HaDownSignal}":${!h}}""")
+        Datastar.patchSignals(Map(Server.HaDownSignal -> Json.fromBoolean(!h)))
 
       // Only when it differs from what the document rendered: health can move
       // between that render and this connect, and the next transition may be
@@ -738,7 +738,9 @@ class Server(
       ) >> (Stream.emits(
         Option
           .when(named.isEmpty)(
-            Datastar.patchSignals(s"""{"${Server.ConnSignal}":"$conn"}""")
+            Datastar.patchSignals(
+              Map(Server.ConnSignal -> Json.fromString(conn))
+            )
           )
           .toList
       ) ++ live)
@@ -1118,7 +1120,7 @@ class Server(
                 Option
                   .when(s.values != was.values)(
                     Datastar.patchSignals(
-                      VarKey.signalsJson(r.vars.committed(s.values)).noSpaces
+                      VarKey.committedSignals(r.vars.committed(s.values))
                     )
                   )
                   .toList :+
@@ -2685,7 +2687,7 @@ object Server {
   /** Echoed in every action POST body so it finds its stream. Minted and seeded
     * by the document.
     */
-  val ConnSignal: String = "conn"
+  val ConnSignal: SignalId = SignalId.derived("conn")
 
   private[runtime] val WrongSlugMessage: String =
     "connection belongs to another dashboard"
@@ -2751,9 +2753,9 @@ object Server {
     * Datastar merges nested objects, so a live batch can patch only
     * `storeVersion`.
     */
-  val CursorSignal: String = "_cursor"
+  val CursorSignal: SignalId = SignalId.derived("_cursor")
 
-  val HaDownSignal: String = "_haDown"
+  val HaDownSignal: SignalId = SignalId.derived("_haDown")
 
   /** The stream's state as the client sees it: 0 fine, 1 retrying, 2 gave up.
     * The offline banners (`theme.pkl`) and the slider and wheel read it.
@@ -2829,7 +2831,7 @@ object Server {
       Datastar.patchElements(titleTag(renderer.title, slug))
     )
 
-  val ReloadSignal: String = "_reload"
+  val ReloadSignal: SignalId = SignalId.derived("_reload")
 
   /** End the stream when its dashboard's rule stops holding, with a reload last
     * (issue #89): a frozen page would go on showing the house to someone signed
@@ -2846,7 +2848,7 @@ object Server {
     events.mergeHaltBoth(allowed.find(!_).as(reloadPatch))
 
   private[runtime] val reloadPatch: SseFrame =
-    Datastar.patchSignals(s"""{"$ReloadSignal":true}""")
+    Datastar.patchSignals(Map(ReloadSignal -> Json.True))
 
   /** `s` told to reload while `installed` is: nothing it holds is kept. */
   private[runtime] def reloaded(
@@ -2982,12 +2984,12 @@ object Server {
   /** Sent on connect and on a swap, where the hashes and log id can change;
     * live batches send [[cursorPatch]] alone.
     */
-  private[runtime] def cursorJson(
+  private def cursorValues(
       renderer: Renderer,
       logId: String,
       told: Told
-  ): Json =
-    Json.obj(
+  ): Map[SignalId, Json] =
+    Map(
       CursorSignal -> Json.obj(
         HeadHashSignal -> Json.fromString(renderer.headHash),
         StyleHashSignal -> Json.fromString(renderer.styleHash),
@@ -3002,7 +3004,7 @@ object Server {
       logId: String,
       told: Told
   ): SseFrame =
-    Datastar.patchSignals(cursorJson(renderer, logId, told).noSpaces)
+    Datastar.patchSignals(cursorValues(renderer, logId, told))
 
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — the node variables, total so a choice this session does not
@@ -3018,15 +3020,9 @@ object Server {
   ): SseFrame = {
     val committed = renderer.vars.committed(chosen)
     Datastar.patchSignals(
-      cursorJson(renderer, logId, told)
-        .deepMerge(VarKey.signalsJson(committed))
-        .deepMerge(
-          Json.obj(
-            committed.keys.toList
-              .map(k => k.pendingSignal -> Json.fromString(""))*
-          )
-        )
-        .noSpaces
+      cursorValues(renderer, logId, told) ++
+        VarKey.committedSignals(committed) ++
+        committed.keys.map(k => k.pendingSignal -> Json.fromString(""))
     )
   }
 
@@ -3044,7 +3040,7 @@ object Server {
     )
 
   private def cursorFields(fields: (String, Json)*): Patch =
-    Patch.Signals(Map(SignalId.derived(CursorSignal) -> Json.obj(fields*)))
+    Patch.Signals(Map(CursorSignal -> Json.obj(fields*)))
 
   /** A choice's batch: its patches, then the commit, which carries the batch's
     * number when it patched, last so an echo of it says the panel applied. A
@@ -3057,7 +3053,7 @@ object Server {
   ): List[SseFrame] = {
     val last: Map[SignalId, Json] =
       batch.map(b => BatchId -> Json.fromLong(b)).toMap ++ committed.map(
-        (k, v) => SignalId.derived(k.committedSignal) -> Json.fromString(v)
+        (k, v) => k.committedSignal -> Json.fromString(v)
       )
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))

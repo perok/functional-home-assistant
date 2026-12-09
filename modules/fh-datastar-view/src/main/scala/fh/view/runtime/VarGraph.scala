@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.model.{Dashboard, NodeId}
+import fh.view.model.{Dashboard, NodeId, SignalId}
 import io.circe.Json
 
 /** A node variable's identity: the node declaring it and its name (ADR 0033). A
@@ -13,15 +13,16 @@ final case class VarKey(declarer: NodeId, name: String) derives CanEqual:
   def group: String = s"var_${declarer}__$name"
 
   /** `_`-prefixed, so only the SSE GET carries it ([[Server.SseInclude]]). */
-  def committedSignal: String = s"_$group"
+  def committedSignal: SignalId = SignalId.derived(s"_$group")
 
-  def pendingSignal: String = s"${committedSignal}__pending"
+  def pendingSignal: SignalId = SignalId.derived(s"${committedSignal}__pending")
 
   /** Where this session opened it, which the URL mirror leaves off the URL as
     * it does the declared value: an initial value is not a choice, so a refresh
     * decides it afresh.
     */
-  def initialValueSignal: String = s"${committedSignal}__initialValue"
+  def initialValueSignal: SignalId =
+    SignalId.derived(s"${committedSignal}__initialValue")
 
   /** The URL mirror, which survives a refresh: `v.<declarer>.<name>`, or
     * `v.<name>` on the page root, unambiguous since a node id has no `.`.
@@ -74,10 +75,8 @@ object VarKey:
       }
 
   /** A signals frame, never carrying a null (`Datastar.signalsJson`). */
-  def signalsJson(values: Map[VarKey, String]): Json =
-    Json.obj(values.toList.map { (key, value) =>
-      key.committedSignal -> Json.fromString(value)
-    }*)
+  def committedSignals(values: Map[VarKey, String]): Map[SignalId, Json] =
+    values.map((key, value) => key.committedSignal -> Json.fromString(value))
 
 /** Who sees which node variable, beside [[PickGraph]] and [[MemberGraph]]:
   * scopes, a viewer's environment, and what a write reaches (ADR 0033).

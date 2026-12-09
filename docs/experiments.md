@@ -529,6 +529,126 @@ per-character path had none, and is still under the old writer in both B/op and 
 **Worth asking again if** a JDK gives a public bulk encode into a caller's array (a
 `String.getBytes` into an offset, for UTF-8), which would remove `getBytes`'s array too.
 
+## `collapse` as a newline scan instead of a regex
+
+2026-11-30, `signal-writer` at 595709b9. **Not built.**
+
+**Question.** The entry above left the per-character fold losing to the regex's and `getBytes`'s
+intrinsics. Would a scan that stays in intrinsics beat the regex (`\s*\r?\n\s*` through
+`replaceAll`) in `Datastar.collapse`: trim by index, `indexOf('\n')` from newline to newline,
+extend each side over the regex's `\s` set, append the spans between in bulk
+(`StringBuilder.append(s, start, end)`)?
+
+**How.** Built with no `Matcher` and one copy out (`toString`). 500,000 random strings from an
+alphabet of every blank, control and non-ASCII-space character matched the regex's output
+exactly, and `FoldingSinkPropertySuite` stayed green unchanged. `-f 3 -wi 3 -i 5 -w 2s -r 2s
+-prof gc`, `.*(RenderBench.(wire|wireCommon)|VarWriteBench.(tabFlip|chartWindow))$` against
+595709b9, then `wire` and `wireCommon` again on both sides.
+
+**Numbers.** Base to scan, time in µs and B/op, first run:
+
+| | time | B/op |
+|---|---|---|
+| `wire` | 32.27±2.57 → 29.68±1.03 | 96,924 → 98,930 (+2.1%) |
+| `wireCommon` | 11.36±0.64 → 11.52±0.34 | 27,945 → 27,092 (-3.1%) |
+| `chartWindow` | 48.21±1.95 → 47.58±0.98 | 111,064 → 111,263 (+0.2%) |
+| `tabFlip` | 102.83±4.94 → 104.49±6.34 | 143,924 → 143,356 (-0.4%) |
+
+Rerun: `wire` 30.33±0.86 → 31.89±1.72 µs (+5.2%) and 96,044 → 98,977 B/op (+3.1%);
+`wireCommon` 11.48±0.54 → 11.40±0.34 µs and 28,799±1,335 → 27,892±1,379 B/op (-3.1%). `wire`'s
+time moved the opposite way between runs, inside the error each time; its B/op was worse both
+times, by more than its error; `wireCommon`'s -3.1% twice is inside its ±1,335.
+
+**Verdict.** A tie on time and a loss on `wire`'s B/op, so it misses the gate (not worse on all
+four, better on one beyond error). Dropping the regex bought no measurable time, and why `wire`
+allocates about 2-3 kB more per call was not chased.
+
+**Worth asking again if** a cpu profile of `RenderBench.wire` puts `collapse` itself high with
+`gc.time` small, or fragments carry long runs of blanks with no newline, where the regex
+backtracks and the scan would pass them in one go.
+
+## Conflating the frames the recorder has waiting
+
+2026-11-30, `signal-writer` at dcd49a6c. **Not built.**
+
+**Question.** The recorder writes one log entry per store frame, so an entity changing an
+attribute on every frame is recorded each time even when the next frame overwrites it. Per
+client such an entity already collapses (the log keeps each place's latest and a pull reads
+from its position). Would merging the frames waiting for the recorder (the union of what
+changed, at the latest version) save enough to build?
+
+**How.** A bench of `Server.recordFrame`'s pure steps (the carry `advance`, `decide`, `plan`,
+`record`) for one entity whose `brightness` attribute changes on every frame, nothing else
+moving, on the page fixture with one watched session, and on `viewerDash` with ten sessions on
+two tabs. `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`. Not kept: it is a copy of
+`RenderBench.publishPass` with the carry, the decisions and the per-viewer screens added, so
+rebuild it from `recordFrame` if this is reopened.
+
+**Numbers.** Per store frame:
+
+| | time | B/op |
+|---|---|---|
+| one session, page fixture | 11.12 ± 0.41 µs | 4,809 |
+| ten sessions on two tabs, viewer fixture | 14.74 ± 0.50 µs | 9,865 |
+
+At 10 frames/s that is 0.011% and 0.015% of one core and 0.05 and 0.10 MB/s allocated; at 50 frames/s
+0.056% and 0.074% of a core and 0.24 and 0.49 MB/s; at 1,000 frames/s (far past any HA entity)
+1.1% and 1.5% of a core. The cost follows the distinct values the sessions hold, not their count:
+the ten sessions share two sets of values.
+
+**Verdict.** The recorder's cost under a spamming entity is a few hundredths of a percent of a
+core, so conflating buys nothing worth the risk. The risk is real: the recorder's carry
+(`Renderer.advance`) and the logged version numbers are per frame, `CarriedDecisionsPropertySuite`
+pins a fold over frames, and a merged frame would need its own equivalence argument. Nothing
+reads a frame between two pulls (`StateStore.frames` is read only by `Server.publisherFor`; a
+`StateChange`'s `previous` is read by nothing outside tests), so it would be correct, only
+pointless. What a spamming entity costs is its sessions' pulls, which already coalesce on the
+doorbell.
+
+**Worth asking again if** the recorder shows in a cpu profile of a real house (the bench omits
+`Sessions.watching`, the log's `Ref`, the doorbell and the topic's delivery), or a dashboard reads
+enough distinct viewer values that the plan per distinct values multiplies the 10 to 15 µs.
+
+## jsoniter-scala against circe on the per-frame paths
+
+2026-11-30, spike branch `jsoniter-spike` (3c084ff1) off `signal-writer` at beed67db. **Not
+built.**
+
+**Question.** Every JSON the runtime reads or writes is circe. jsoniter-scala codecs read and
+write bytes with no `Json` tree between. What would a switch buy on the paths that pay per
+frame (the WS decode of a frame, the signals frame), and what would it cost?
+
+**How.** A `JsonBench` in the `benchmarks` module with jsoniter-scala 2.43.0 (core, and the
+macros at `Provided`). Decode: a `subscribe_entities` delta (two entities, one with four
+attributes, a context) and a `state_changed` event (10 attributes each side), from the text as
+`receiveStreamDecode` gets it (parse to `Json`, the payload, `parsedPayload`, `event.as[..]`),
+against `readFromString` into the same ha-api types by derived codecs (a field-name mapper for
+`EntitiesEvent`'s short keys; attribute leaves kept as circe `Json` through a hand-written
+codec). Signals: ten entries through `Datastar.patchSignals(Map)`, against a derived codec of
+the fixed shape and a writer over the same sorted dotted paths. Decoded values and signals bytes
+were asserted equal in setup. `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`.
+
+**Numbers.**
+
+| | circe | jsoniter-scala |
+|---|---|---|
+| decode `subscribe_entities` delta | 2.75 ± 0.37 µs, 9,269 B/op | 0.73 ± 0.02 µs, 2,336 B/op |
+| decode `state_changed` | 6.56 ± 0.26 µs, 18,688 B/op | 3.17 ± 1.37 µs, 9,240 B/op |
+| signals frame, ten entries | 2.00 ± 0.10 µs, 4,824 B/op | fixed shape 0.23 µs, 1,432 B/op; path writer 1.77 µs, 5,264 B/op |
+
+**Verdict.** The decode is 2 to 4x faster and allocates a quarter to a half, which is about 2 µs
+a frame: 0.01% of a core at 50 frames/s. The signals writer that handles the runtime's dynamic
+shapes saves 11% of time and allocates 9% more; only a shape known at compile time (not what
+the nodes produce) gets 8x. Against that, `Json` is a value type in the model
+(`EntityState.attributes`, `Patch.Signals`, the CEL bindings, the dump and chart builders: 441
+lines in `fh-datastar-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
+circe for everything else: two stacks and two error types. Its defaults need care on HA's
+traffic: `mapMaxInsertNumber` is 1,024 and the first `subscribe_entities` frame holds every
+entity, the discriminator must be the first key, and `BigDecimal` is capped at 34 digits.
+
+**Worth asking again if** a frame rate in the hundreds a second is measured on a real house with
+the decode visible in a cpu profile, or the first full-state frame (not measured here) shows as
+a connect or reconnect stall.
 
 ## A disposable classloader for pkl, and another collector for the build's heap
 
