@@ -652,12 +652,18 @@ object TestServer {
       slug: String,
       entrySource: String,
       entities: List[FixtureEntity],
-      config: FakeConfig = FakeConfig()
+      config: FakeConfig = FakeConfig(),
+      historyClock: IO[java.time.Instant] = IO.realTimeInstant
   ): Resource[IO, TestServer] =
     for {
       tmp <- stageWorkspace(slug, entrySource, entities)
       fake <- FakeHomeAssistant.create(entities, config).toResource
-      booted <- assemble(fake, tmp, ServerApp.prepareRenderers(_, tmp, None))
+      booted <- assemble(
+        fake,
+        tmp,
+        ServerApp.prepareRenderers(_, tmp, None),
+        historyClock = historyClock
+      )
       ts <- inProcess(fake, slug, booted)
     } yield ts
 

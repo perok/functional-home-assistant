@@ -1,7 +1,9 @@
 package fh.view.runtime
 
+import fh.view.fetch.FetchKey
 import fh.view.model.{
   EntityRead,
+  FetchTemplate,
   Fetching,
   IdKind,
   LayoutNode,
@@ -457,18 +459,19 @@ private[runtime] final class MemberGraph(
   /** What each key reaches through the sets, for the [[SourceIndex]]: each
     * member card's slots (one entry for every member where each candidate's
     * card at the same place reads the key alike, one per candidate otherwise),
-    * and each set's nodes slot on its host. `varKey` resolves a variable a node
-    * reads.
+    * and each set's nodes slot on its host. `varKey` and `fetchKey` resolve a
+    * variable and a fetch a node reads.
     */
   private[runtime] def readersByKey(
-      varKey: (NodeId, String) => Option[VarKey]
+      varKey: (NodeId, String) => Option[VarKey],
+      fetchKey: (NodeId, FetchTemplate) => FetchKey
   ): List[(SourceKey, Readers)] = {
     val slots = sourcesWithOwner.flatMap { s =>
       val read = for {
         cid <- s.src.candidates.toList
         m <- s.clauseMembers(cid)
         (n, at) <- m.ordered.toList.zipWithIndex
-        (key, out) <- SlotReads.of(n, varKey(n.id, _))
+        (key, out) <- SlotReads.of(n, varKey(n.id, _), fetchKey(n.id, _))
       } yield (m.clause, at, key, out) -> (cid, n.id)
       val all = s.src.candidates.size
       read.groupMap(_._1)(_._2).toList.flatMap { case ((k, at, key, out), cs) =>
@@ -487,12 +490,16 @@ private[runtime] final class MemberGraph(
     val hosts = sourcesWithOwner.flatMap { s =>
       val reads =
         (s.src.presenceReads.keys ++ s.src.orderFields).toList.distinct
+          .map(SourceKey.of) ++ fetchKeys(s)
       hostPlace(s.gid).toList.flatMap(p =>
-        reads.map(r => SourceKey.of(r) -> Readers.one(p, Out.Nodes(s.gid)))
+        reads.map(_ -> Readers.one(p, Out.Nodes(s.gid)))
       )
     }
     slots ++ hosts
   }
+
+  private def fetchKeys(s: Source): List[SourceKey] =
+    s.src.reads.toList.map(r => SourceKey.Fetch(r.key)).distinct
 
   /** What each entity makes stale in the decision cache: the sets it moves, and
     * its own candidates' member decisions, under a `limit` every member's,
@@ -517,8 +524,15 @@ private[runtime] final class MemberGraph(
         .view
         .mapValues(_.toSet)
         .toMap
+    // A fetch a set reads can move any of its members.
+    val byFetch = sourcesWithOwner.flatMap(s =>
+      fetchKeys(s).map(
+        _ -> Shared.Dirty(sets = Set(s.gid), members = all(s).toSet)
+      )
+    )
     KeyIndex.reads(dirtiesSets)(g => Shared.Dirty(sets = g.toSet)) ++
-      KeyIndex.reads(dirtiesMembers)(m => Shared.Dirty(members = m))
+      KeyIndex.reads(dirtiesMembers)(m => Shared.Dirty(members = m)) ++
+      byFetch
   }
 
   /** The cards `p` names that are on the page under a root `within` holds, as

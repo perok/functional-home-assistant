@@ -400,7 +400,7 @@ the node `root` declares. Library-written, so `root` and `popups` are not an aut
 
 **Index** — what a renderer knows from the tree alone, built once when it is created: ids,
 parents, each node's fetching slots, every member a candidate can be, and the **source index**
-(`SourceIndex`): one map from a source key (an entity's field, an entity, a variable) to the slots
+(`SourceIndex`): one map from a source key (an entity's field, an entity, a variable, a fetch) to the slots
 that read it, each with where its card sits (in the tree, in one member, or alike in every member
 of a set) and what it moves (the card's HTML, a signal, a host's nodes). The decision cache keeps
 its own map of the decisions a key makes stale.
@@ -446,11 +446,17 @@ before it.
 **Morph** — Datastar replacing an element's content in place, keeping focus, scroll and any DOM
 state rather than swapping the node out.
 
-**Source** — what can change a page: an HA entity, a session's node variable (and, in
-the value model, a fetch). A **source key** (`SourceKey`) names one: a **field key** (`SourceKey.Field`: an entity's state,
+**Source** — what can change a page: an HA entity, a session's node variable, a fetch. A
+**source key** (`SourceKey`) names one: a **field key** (`SourceKey.Field`: an entity's state,
 or one attribute) where the build knows which field a read takes, the **entity key** where it
 does not, which also means the entity appeared or left; a read of the whole entity hears every
-field, except a CEL over `value` that names only fixed fields (`value.attr.k`), which keys those. The **source index**
+field, except a CEL over `value` that names only fixed fields (`value.attr.k`), which keys those.
+A fetch's key is the fetch as the dashboard declares it (`SourceKey.Fetch`), logged by its
+provider when an answer may have moved. A dashboard's **marker** (`SourceKey.Dashboard`) is logged
+each time its renderer is installed, so a page echoing an older number repaints. A key is **open** when it holds a variable reference,
+resolved at compile to its declaration (dashboard, declaring node, name) with the value left free;
+a reader's values **close** it into what the source is asked (a fetch's `FetchRequest`). A key
+with no reference is closed already. The **source index**
 (`SourceIndex`, one per renderer) maps it to the slots that read it. A **derivation** is
 anything computed from sources: a slot's value, a decision, a render, a host's keys.
 
@@ -569,7 +575,7 @@ window, so viewers share.
 
 **Bucket** — two unrelated uses, so say which. A **cache bucket** is "now" floored to a window's
 step (its statistics period, or a 720th of a raw span), and is what makes a series expire by time
-moving rather than by a timer. A **statistics bucket** is one pre-aggregated interval in HA's own
+moving rather than by a timer; its roll is when history ticks the fetch's key. A **statistics bucket** is one pre-aggregated interval in HA's own
 table.
 
 **Fetch** — a read of a **provider** with its parameters: `history` of one entity over one window.
@@ -608,7 +614,8 @@ An **ask** (`SlotAsk`) is what a node statically declares: its parameters may st
 static input set stays enumerable before the walk.
 
 A **read** (`SlotRead`) is the same pair with every reference resolved — what this render actually
-asked for, and what the render key and both caches carry. The pair rather than the fetch alone
+asked for, and what the render key and both caches carry — beside the source key it was closed
+from, which only its provider reads. The pair rather than the fetch alone
 because the two deduplicate at different levels: two cards charting one sensor over one window at
 different sizes are ONE fetch and TWO drawings, so they share a version and must not share a cache
 entry.

@@ -80,8 +80,8 @@ class SinceStartBarSuite extends CatsEffectSuite {
         val data = sent.flatMap(_.data).mkString
         assert(data.contains("\"46\""), clue = data)
         // Re-read for the frame (a read missing from it raises), from the
-        // cache. Its unmoved value may repeat: a fetch answer is not a source
-        // until step 8 (plan: live sources), which removes the repeat.
+        // cache. Its unmoved value repeats: the peak reads the countdown's own
+        // state as well as the fetch.
         assertEquals(after, before)
       }
     }

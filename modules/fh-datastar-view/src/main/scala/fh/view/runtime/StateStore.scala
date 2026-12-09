@@ -386,6 +386,21 @@ class StateStore private (
       .flatMap(_.fold(IO.unit)(topic.publish1(_).void))
       .uncancelable
 
+  /** A source outside the store moved `keys`: logged at a number of their own
+    * and stepped like any change, with no entity moved. Their number.
+    */
+  private[runtime] def changed(keys: List[SourceKey]): IO[Long] =
+    ref
+      .modify { s =>
+        val n = s.copy(
+          version = s.version + 1,
+          log = s.log.written(keys, s.version + 1)
+        )
+        (n, Frame(Nil, n, keys))
+      }
+      .flatMap(f => topic.publish1(f).as(f.state.version))
+      .uncancelable
+
   /** `slug`'s renderer reads `reads` from now on, in place of what it read. A
     * renderer is `Ready` before its step gets here, so a change landing between
     * logged only what the old reads named: whatever the new ones add is logged

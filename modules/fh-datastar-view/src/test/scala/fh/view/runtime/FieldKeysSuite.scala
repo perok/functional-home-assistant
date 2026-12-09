@@ -285,7 +285,7 @@ class FieldKeysSuite extends munit.FunSuite {
     val keyed = cards
       .filter(c => c.fetching.isEmpty && c.variables.isEmpty)
       .map(c =>
-        c -> SlotReads.of(c, _ => None).collect {
+        c -> SlotReads.of(c, _ => None, _ => fail("reads no fetch")).collect {
           case (k: SourceKey.Entity, Out.Html) => k.id
           case (k: SourceKey.Field, Out.Html)  => k.id
         }

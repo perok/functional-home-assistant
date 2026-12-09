@@ -131,7 +131,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
     super.test(name)(body)
 
   /** What a session holding `holds` is owed for `changed` entities at `states`,
-    * and for its own changed `vars`.
+    * for its own changed `vars`, and for `ticked` fetches.
     */
   def resumeNow(
       renderer: Renderer,
@@ -143,14 +143,15 @@ trait ServerHarness extends munit.CatsEffectSuite {
       // (`StateStore.moved`). Without them, each changed entity as a whole.
       was: Map[String, EntityState] = Map.empty,
       vars: List[VarKey] = Nil,
-      fetched: FetchSnapshot = FetchSnapshot.empty
+      fetched: FetchSnapshot = FetchSnapshot.empty,
+      ticked: List[fh.view.fetch.FetchKey] = Nil
   ): List[Addressed] =
     RenderCache.create
       .flatMap(
         Patches.resume(
           renderer,
           _,
-          vars.map(SourceKey.Var(_)) ++
+          ticked.map(SourceKey.Fetch(_)) ++ vars.map(SourceKey.Var(_)) ++
             (if (was.isEmpty) changed.map(SourceKey.Entity(_))
              else
                changed.distinct.flatMap(id =>

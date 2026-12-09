@@ -97,9 +97,9 @@ flowchart TB
 
   subgraph FETCHES["GLOBAL — the fetch side, one for every dashboard"]
     direction TB
-    QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>a moved version does not wake a node yet (§8)"]
+    QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
     RES["FetchResolver · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
-    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s"]
+    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: logs a key when a bucket asked<br/>under it rolls (StateStore.changed)"]
     CHART["ChartRenderer<br/>ECharts SSR in a GraalJS isolate<br/>one context behind a Mutex (ADR 0032)"]
   end
 
@@ -173,7 +173,7 @@ because its `holds` is in the old renderer's numbering (`Server.swapAnswer`).
 
 | Scope | One per | What lives there |
 |---|---|---|
-| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache, the one `ChartRenderer` |
+| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache and its one ticking fiber, the one `ChartRenderer` |
 | Per slug | dashboard | the step fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer, its source index and the member graph inside it**, the step's `Shared` (held in its fold, reset per renderer) and the renderer's `Decided` (the two newest versions' `Shared`, which every viewer reads), the doorbell, the `RenderCache` |
 | Per connection | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`sent`/`log` — what THIS client's DOM has, the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number `holds` was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
 
@@ -192,7 +192,7 @@ layers only look it up.
 | Layer | Once per | Input | What it produces |
 |---|---|---|---|
 | **Build** | evaluation | the dashboard's JSON | `Dashboard.Validated`, through the build passes (`docs/terminology.md`): decoded, checked, CEL and card templates compiled (`Validated.templates`, the same tree the checks read), fetches parsed, and the tree walked into the compiled one (`Validated.ready`, `Ready.Compile`): every slot, guard, state condition and order beside its run. Everything below reads only that tree |
-| **Index** | renderer | the validated tree | everything the tree alone decides: ids, parents and each node's fetching slots with the `valueWhile` each waits for (`Renderer`'s `Index`, one for the body and one per popup, a choice's every case included, each node with the container holding it; `Component.fetching`), one source index, `SourceIndex` (`Readers` per source key, an entity or a variable: the static nodes binding it by container, the `valueWhile`s, the sets, member decisions and picks it dirties, the sets whose members read it, and a variable's readers and hosts a write moves; built from the tree, `MemberGraph`, `PickGraph` and `VarGraph`, which narrow what it says by presence and visibility), every member a candidate can be in each clause with its nodes and fetches (`MemberGraph`, `Member.fetching`), the sets inside each clause (`MemberGraph.setsIn`), each choice's pick and its cases' node ids (`PickGraph`), node variables and their scopes (`VarGraph`), and each node's plan, built on first paint and kept (`nodePlans`) |
+| **Index** | renderer | the validated tree | everything the tree alone decides: ids, parents and each node's fetching slots with the `valueWhile` each waits for (`Renderer`'s `Index`, one for the body and one per popup, a choice's every case included, each node with the container holding it; `Component.fetching`), one source index, `SourceIndex` (`Readers` per source key, an entity, a variable or a fetch: the static nodes binding it by container, the `valueWhile`s, the sets, member decisions and picks it dirties, the sets whose members read it, and a variable's readers and hosts a write moves; built from the tree, `MemberGraph`, `PickGraph` and `VarGraph`, which narrow what it says by presence and visibility), every member a candidate can be in each clause with its nodes and fetches (`MemberGraph`, `Member.fetching`), the sets inside each clause (`MemberGraph.setsIn`), each choice's pick and its cases' node ids (`PickGraph`), node variables and their scopes (`VarGraph`), and each node's plan, built on first paint and kept (`nodePlans`) |
 | **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick over state shows, its `by` read once (`PickGraph.decideByState`), and whether each `valueWhile` holds. Each is carried from the version before unless the frame between DIRTIED it (an edge in the index, read off the expression that decides it), or made on demand by the first reader that reaches it; every viewer of one version shares them. What reads a variable is the exception: it is made at the viewer's values (`Shared.viewing`) and kept per values (`Shared.branchAt` for a pick, `Shared.setAt` for a set's members and order and `Shared.holdsAt` for a `valueWhile`, at the values in scope at the set's or slot's node; `ByValues`), so viewers on equal values share one, a dirtying drops every value's at once, and a carry drops the values no live session holds. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, `decideByState`, shared), computing over a variable, alone or with state (`viewerPicks`, `decideByViewer`, kept per values through the same dirty rule as a state pick, so a viewer pick reading no entity is never dirtied), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value, `decideByVariable`). Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and never carried; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
 
 Three rules keep the layers apart, and building on them is how new work stays cheap:
@@ -369,15 +369,20 @@ GET /sse/dashboard/:slug/patch
     // inherits sessionStorage and would otherwise evict a live viewer
   adopt the session that URL's conn names (epoch++); mint one under the same id
     if it is gone — a reap, a bookmark, a restart: it painted nothing, so it
-    repaints; costs bytes, not correctness. Only such a session adopts the
-    choices the reconnect carries (a variable the URL names from the URL's
-    query, `_query`; the rest committed): a live one's own are all of them
+    resumes from the shared log or repaints (below); costs bytes, not
+    correctness. Only such a session adopts the choices the reconnect carries
+    (a variable the URL names from the URL's query, `_query`; the rest
+    committed) and where the page opened each one a URL mirror compares to
+    (`Server.carriedInitials`): a live one's own are all of them
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the session was painted under the serving renderer and the
                echoed number `e` is in the painting's..`sent`: an ordinary pull
                when `e` is `sent`, else the same pull from `e`, with `holds`
                not trusted (§2, Reconnect). However long no stream was attached, the
-               logs name it all
+               logs name it all. A session that painted nothing resumes too, from
+               `e` and with empty `holds`, when `e` is at or after the serving
+               renderer's marker (`LiveSlug.marked`) and not past the head; it
+               becomes that renderer's painting at `e`
       repaint  if it does not, with its `RepaintReason` (logged at debug)
                                    // claims what it painted, same as the document:
                                    // one morph of the root, the open popup
@@ -633,8 +638,12 @@ source key -> the number it last changed at                  // no content, no
   so a log is bounded by its keys and `since(v)` costs what changed
   the numbers start from the clock, so one from before a restart is older than any
     of this process's
-  it knows no renderer: a session painted under another one repaints by its
-    painter (`Server.swapAnswer`), not the log
+  it knows no renderer, beyond one MARKER per dashboard, `SourceKey.Dashboard(slug)`,
+    which the dashboard's step logs when a renderer is installed (`stepFor`, after the
+    swap, beside the renderer in `LiveSlug.marked`): a page echoing a number before it
+    was painted by another. A live session painted under another one repaints by its
+    painter (`Server.swapAnswer`); a forgotten one by the marker. A page load reads the
+    store before the renderer, so its number never claims a later renderer's marker
 absence means "unchanged since the process started", which the client's page
   already shows
 ```
@@ -646,9 +655,15 @@ Same call as a live pull; only where it reads from, and what it trusts, differs.
 ```
 client sends back its stored signals: headHash, styleHash, send, beside conn
   head moved -> reload
-  no cursor, a session that painted nothing (an unknown conn: a restart, a
-    reap), `holds` painted under another renderer, or an echoed number before the
-    painting or past `sent` -> full repaint (`Opening.of`, one `RepaintReason` each)
+  no cursor, `holds` painted under another renderer, an echoed number before the
+    painting or past `sent`, or a session that painted nothing (an unknown conn: a
+    restart, a reap) whose echo is before the marker or past the head -> full repaint
+    (`Opening.of`, one `RepaintReason` each)
+  a session that painted nothing, echoing a number the marker allows -> the pull
+                        below from the echo, `holds` empty: a card a key reaches is
+                        morphed, a host filled, and a variable the session took
+                        otherwise than the page's committed signal is logged in its
+                        own log first, so its readers go too
   the echo is `sent` -> an ordinary pull: nothing was lost
   the echo is older  -> the keys both logs name after it, as a pull's, with nothing
                         of `holds` trusted for the candidates they reach: signals go as
@@ -698,8 +713,7 @@ the session shows. Where the card sits (`Place`) decides whether the session sho
 Every live read the server follows belongs to a slot: a value or cell slot, the inputs bound to
 it, `dependsOn` and `valueWhile` inside it, a fetch's window and the variable choosing it, a tap's
 `seen`. Not a slot bound to a variable's own signals (`chosenSignal`), which the browser follows,
-nor a read made once at render. Until fetches are sources (the live-sources plan's step 8), a slot
-reading a fetch is reached by every key that reaches its card, since a moved answer has no key. A
+nor a read made once at render. A fetch the slot reads is its own key (§6, a fetch). A
 variable key is looked up like any other; the session's own log holds only its own. A set's
 nodes slot reads what deciding it reads (`MemberSource.presenceReads`): per candidate, the fields
 its guard reads, or its state where the guard names none of it (an entity key, a candidate
@@ -708,7 +722,7 @@ host. An ordered set, and one of areas or floors, still reads each candidate who
 cache keeps the wider reads.
 
 The decision cache keeps its own table of the same shape (`Decided`, a `KeyIndex[Shared.Dirty]`):
-per key, the sets, member decisions, picks and `valueWhile`s it makes stale, built from what each
+per key (a fetch's included), the sets, member decisions, picks and `valueWhile`s it makes stale, built from what each
 decision reads (a limited set's every member; a viewer pick reading no entity is always carried).
 The step reads only that table, to carry the rest (§1a); the pull never does. A session asks the pull's index at its
 own pull, for its own screen (`Renderer.owedBy`), so the index stays static and the visibility a
@@ -1105,13 +1119,30 @@ over state, a `valueWhile`, a press on a set) reads one too, and is made in roun
 at no variable's window, which the build refuses there; a decision reading a variable otherwise
 is made at the viewer's values), only a decision the walk reaches asks,
 and its answers live in the run, not in `Shared`, since the resolver caches them. As for a
-slot's, an answer that moves wakes nothing; the decision is made again when what it depends on
-changes: its entities, and those a fetch names with `updateOnEntityChange()` (`dependsOn`). A value's fetch
+slot's, a moved answer is its fetch's key (below), which the decision cache's table holds beside
+the entities: the decision is made again when the key ticks, its entities change, or one a fetch
+names with `updateOnEntityChange()` (`dependsOn`) does. A value's fetch
 is a `SlotAsk` with the `json` stage among the node's `fetches`, so the page's pre-read and
 the render key carry it already; the patch step's
 `readsForPull(touchedIds, …)` already pre-reads the fetches of the nodes whose signals it updates,
 and `signalFrame` now hands that snapshot to `signalsFor`. So a countdown tick re-reads its bar's
-whole from the cache and sends it only if it moved.
+whole from the cache, and resends it unmoved, since the peak reads the countdown as well.
+
+**A moved answer is a change to the fetch's key** (ADR 0031), and goes the way every source's
+change goes: a number, the shared log, the index, each session's pull for its own screen. The key
+(`SourceKey.Fetch(FetchKey)`) is the fetch as the dashboard declares it, worked out at compile
+(`Ready.Dashboard.fetchKey`): a window written down is closed, its key its one request; a chosen
+one is open, the declaration's content with each variable its `by` reads resolved to its
+dashboard, declarer and name. A reader's values close it into a `SlotRead`, which carries the key;
+`FetchSnapshot` holds answers by request and stage alone. A slot is indexed under the keys of the
+fetches it reads, a set's and a pick's host under those of the fetches deciding them, and the
+decision cache's table takes them too. **A request starts the ticks**: `FetchSnapshot.resolve`
+hands each request's keys to `FetchResolver.answer`, history keeps each key's first roll, and one
+fiber for the server's life (`History.ticks`, in `Server.historyFetches`) sleeps to the earliest,
+logs every key due then in one `StateStore.changed` (a frame with no entity moved, whose version
+`Decided` keeps apart from the last over the same entities) and forgets their requests. The readers
+it dirtied ask again; a window nobody asks for stops after at most one more tick, so the provider
+is told nothing about dashboards.
 
 **The pre-read follows what will render.** `fetchesForPage` and `readsForPull` walk the index,
 not the tree: the body and the cases shown, and for each set
@@ -1619,11 +1650,6 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 ## 8. Known open questions
 
 Live list — delete an entry when it is answered, and say where the answer landed.
-
-- **A decision nothing marks dirty is never revisited.** A decision over a fetch
-  whose answer moves with no entity change (and no `updateOnEntityChange()`) is carried as made,
-  so a viewer's page can disagree with a fresh decision until a page load. Accepted until a fetch's
-  key is logged when its bucket rolls, which dirties what reads it like any key (ADR 0031).
 
 - **Should the walk resolve fetches itself, asynchronously?** Possible, and not needed yet: the
   pre-walk set is decided per render (§6, checked by `FetchDriftSuite`) and answered while the head

@@ -113,7 +113,7 @@ class PullReadsSuite extends munit.FunSuite {
         env
       )
       reads <- seen.get
-    } yield reads.map { case SlotRead(FetchRequest.History(e, _), _) =>
+    } yield reads.map { case SlotRead(FetchRequest.History(e, _), _, _) =>
       e
     }.toSet).unsafeRunSync()
   }

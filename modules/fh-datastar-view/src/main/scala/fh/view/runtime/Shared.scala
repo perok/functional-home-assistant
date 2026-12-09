@@ -528,7 +528,11 @@ private[runtime] final class Decided(
     * than both kept is decided apart: correct, and only unshared.
     */
   def at(store: StoreState): Shared =
-    kept.get.nn.find(_.states eq store.entities).getOrElse(make(store))
+    kept.get.nn.find(isOf(_, store)).getOrElse(make(store))
+
+  // The version too: a fetch's tick moves it over the same entities.
+  private def isOf(s: Shared, store: StoreState): Boolean =
+    (s.states eq store.entities) && s.version == store.version
 
   // Every resume and send asks, and the version is almost always kept: making
   // one first cost each of them a version's tables (`RenderBench.sharedHeld`).
@@ -539,7 +543,7 @@ private[runtime] final class Decided(
     @annotation.tailrec
     def keep(): Shared = {
       val held = kept.get.nn
-      held.find(_.states eq store.entities) match
+      held.find(isOf(_, store)) match
         case Some(s) => s
         case None
             if held.sizeIs < 2 || held.exists(_.version < store.version) =>

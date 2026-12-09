@@ -3,8 +3,9 @@ package fh.view.runtime
 /** What a (re)connecting client is sent first (ADR 0011): a '''reload''' when
   * the head's unpatchable part moved ([[Renderer.headHash]]) or the slug
   * failed, a '''resume''' when the cursor names a number this session's page
-  * can have reached, else a '''repaint''' — always correct, where a wrong
-  * resume is silently stale forever.
+  * can have reached, or a forgotten session's page one the shared log still
+  * reaches under the renderer that painted it, else a '''repaint''' — always
+  * correct, where a wrong resume is silently stale forever.
   */
 private[runtime] enum Opening {
   case Reload
@@ -23,7 +24,8 @@ private[runtime] enum RepaintReason {
   case NoCursor
 
   /** The session painted nothing this server can resume: one minted for a
-    * `conn` it forgot (a restart, a reap), or one told to reload.
+    * `conn` it forgot (a restart, a reap) whose page echoes a number before the
+    * serving renderer's marker or past the head, or one told to reload.
     */
   case Unpainted
 
@@ -40,10 +42,16 @@ private[runtime] enum RepaintReason {
 
 private[runtime] object Opening {
 
+  /** `marked`: the number the serving renderer's marker was logged at; a
+    * session that painted nothing resumes a page echoing it or later, up to
+    * `head`, from the shared log alone. `None` resumes no such page.
+    */
   def of(
       serving: Option[Renderer.Stamp],
       cursor: Option[Server.Cursor],
-      s: SessionState
+      s: SessionState,
+      marked: Option[Long],
+      head: Long
   ): Opening =
     serving.fold(Reload) { r =>
       cursor match
@@ -56,6 +64,9 @@ private[runtime] object Opening {
                 Repaint(RepaintReason.UnknownSend)
               else Resume(Option.when(c.send < s.sent)(c.send))
             case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
-            case _                => Repaint(RepaintReason.Unpainted)
+            case Painter.Unpainted
+                if marked.exists(_ <= c.send) && c.send <= head =>
+              Resume(Some(c.send))
+            case _ => Repaint(RepaintReason.Unpainted)
     }
 }

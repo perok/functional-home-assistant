@@ -335,37 +335,37 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     owed
   }
 
-  /** The `valueWhile`s each entity marks dirty: one decided over it, or reading
-    * it.
+  /** The `valueWhile`s each key marks dirty: one decided over an entity, or
+    * reading it or a fetch.
     */
   private def gatesByEntity: List[(SourceKey, Shared.Dirty)] = {
-    def components(n: Ready.Node): Iterator[Ready.Component] = n match
-      case c: Ready.Component =>
-        Iterator(c) ++ (c.content match
-          case Ready.Content.Live(_, Ready.LiveFill.Set(s)) =>
-            s.members.values.iterator.flatMap(_.nodes)
-          case _ => c.allChildren.iterator
-        ).flatMap(components)
+    val gates = Ready
+      .components(dashboard.card)
+      .flatMap(_.slots.values.flatMap(_.gate))
+      .toList
     KeyIndex.reads(
-      components(dashboard.card)
-        .flatMap(_.slots.values.flatMap(_.gate))
+      gates
         .flatMap(g =>
           (g.valueWhile.bound.ownFields ++ g.valueWhile.bound.valueFields)
             .map(_ -> g.key)
         )
-        .toList
         .groupMap(_._1)(_._2)
         .view
         .mapValues(_.toSet)
         .toMap
-    )(g => Shared.Dirty(gates = g))
+    )(g => Shared.Dirty(gates = g)) ++
+      gates.flatMap(g =>
+        g.reads.toList.map(r =>
+          SourceKey.Fetch(r.key) -> Shared.Dirty(gates = Set(g.key))
+        )
+      )
   }
 
   /** Built once, from what each slot reads: the tree's cards, the members', and
     * each host's nodes slot.
     */
   private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
-    treeReaders ++ members.readersByKey(vars.keyAt) ++
+    treeReaders ++ members.readersByKey(vars.keyAt, dashboard.fetchKey) ++
       picks.readersByEntity(hostPlaces) ++ varHosts
   )
 
@@ -405,7 +405,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       .flatMap(_.cards)
       .flatMap((id, c, container) =>
         SlotReads
-          .of(c, vars.keyAt(id, _))
+          .of(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
           .map((k, out) => k -> Readers.one(Place.Tree(container, id), out))
       )
 
@@ -491,17 +491,22 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       )
     case _ => None
 
-  /** An ask at a node: its window's `by` over `states` and the node's
+  /** An ask at `node`: its window's `by` over `states` and the node's
     * variables, none where it decides no case.
     */
   private def readOf(
       ask: SlotAsk,
       states: Map[String, EntityState],
-      vars: Map[String, String]
+      vars: Map[String, String],
+      node: NodeId
   ): Option[SlotRead] = ask.fetch.window match
     case Choice.Fixed(w) =>
       Some(SlotRead(FetchRequest.History(ask.fetch.entity, w), ask.stage))
-    case _ => ask.resolve(dashboard.answer(states, Evaluator.Lookup.of(vars)))
+    case _ =>
+      ask.resolve(
+        dashboard.answer(states, Evaluator.Lookup.of(vars)),
+        dashboard.fetchKey(node, ask.fetch)
+      )
 
   /** `offered` on top of `kept`, each under [[refusals]] on its own, so one
     * stale value costs only its own variable. Checked over `starts`, as
@@ -655,7 +660,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   ): List[SlotRead] =
     asks.flatMap { (id, f) =>
       if (f.gate.forall(g => gateHolds(g, id, viewedFor(g, shared, env))))
-        f.asks.flatMap(readOf(_, shared.states, env.getOrElse(id, Map.empty)))
+        f.asks.flatMap(
+          readOf(_, shared.states, env.getOrElse(id, Map.empty), id)
+        )
       else Nil
     }.distinct
 
@@ -766,7 +773,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   private[runtime] def readsAt(id: NodeId, env: VarEnv): List[SlotRead] =
     fetchesForNode(id).flatMap(
-      readOf(_, Map.empty, env.getOrElse(id, Map.empty))
+      readOf(_, Map.empty, env.getOrElse(id, Map.empty), id)
     )
 
   /** A node of the static tree, or a member or a node below one as the member's
@@ -2004,7 +2011,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     // Answered before the walk began; `FetchSnapshot` raises on a miss. A
     // choice that decides no case asks nothing, and reads as no value.
     case SlotShape.Fetch(ask) =>
-      readOf(ask, shared.states, fragments.varsAt(node)) match
+      readOf(ask, shared.states, fragments.varsAt(node), node) match
         case Some(read) =>
           val answer = fragments.staged(read)
           if (answer.version == Staged.FailedVersion)
@@ -2043,7 +2050,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       states: Map[String, EntityState]
   ): Evaluator.Lookup = new Evaluator.Lookup:
     def fetched(f: FetchTemplate): Object =
-      readOf(SlotAsk(f, Step.Json), states, fragments.varsAt(node))
+      readOf(SlotAsk(f, Step.Json), states, fragments.varsAt(node), node)
         .fold(null)(r => Series.celPoints(fragments.staged(r).value))
     def variable(name: String): String | Null =
       Evaluator.held(fragments.varsAt(node), name)

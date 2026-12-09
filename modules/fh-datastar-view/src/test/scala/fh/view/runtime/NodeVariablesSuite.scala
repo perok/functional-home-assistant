@@ -329,6 +329,11 @@ class NodeVariablesSuite extends munit.FunSuite {
     Step.Chart(ChartStyle(width = 600))
   )
 
+  // The request and stage: which declaration asked is `FetchKeySuite`'s.
+  private def asked(r: Renderer, env: VarEnv): List[SlotRead] =
+    r.fetchesForPage(Shared.of(Map.empty), env)
+      .map(q => SlotRead(q.fetch, q.stage))
+
   /** The answers a viewer was given, and the values they were fetched for. */
   private def paint(r: Renderer, env: VarEnv, drawn: (String, String)*) =
     r.renderBodyTraced(
@@ -354,7 +359,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     val chose7d =
       r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "7d"))
     assertEquals(
-      r.fetchesForPage(Shared.of(Map.empty), chose7d),
+      asked(r, chose7d),
       List(readAt("7d"))
     )
     assert(
@@ -369,11 +374,11 @@ class NodeVariablesSuite extends munit.FunSuite {
     val b = r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "30d"))
 
     assertEquals(
-      r.fetchesForPage(Shared.of(Map.empty), a),
+      asked(r, a),
       List(readAt("1h"))
     )
     assertEquals(
-      r.fetchesForPage(Shared.of(Map.empty), b),
+      asked(r, b),
       List(readAt("30d"))
     )
     assert(paint(r, a, "1h" -> "<svg id='hour'/>").contains("hour"))
@@ -408,7 +413,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     val env =
       r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "30d"))
     assertEquals(
-      r.fetchesForPage(Shared.of(Map.empty), env).toSet,
+      asked(r, env).toSet,
       Set(readAt("30d"), readAt("1h"))
     )
   }
@@ -455,7 +460,7 @@ class NodeVariablesSuite extends munit.FunSuite {
       )
     )
     assertEquals(
-      r.fetchesForPage(Shared.of(Map.empty), env),
+      asked(r, env),
       List(readAt("24h"))
     )
   }

@@ -16,10 +16,14 @@ class OpeningSuite extends munit.FunSuite {
   private case class Row(
       serving: Option[Renderer.Stamp] = Some(serving),
       cursor: Option[Server.Cursor] = Some(cursor),
-      session: SessionState = session
+      session: SessionState = session,
+      marked: Option[Long] = None,
+      head: Long = 7
   ) {
-    def opening: Opening = Opening.of(serving, cursor, session)
+    def opening: Opening = Opening.of(serving, cursor, session, marked, head)
   }
+
+  private val forgotten = session.copy(painter = Painter.Unpainted)
 
   import RepaintReason.*
 
@@ -67,8 +71,31 @@ class OpeningSuite extends munit.FunSuite {
       Opening.Repaint(Unpainted)
     ),
     (
+      "a forgotten session resumes from the shared log, past the marker",
+      Row(session = forgotten, marked = Some(5)),
+      Opening.Resume(Some(6))
+    ),
+    (
+      "a forgotten session's echo of the marker itself resumes",
+      Row(session = forgotten, marked = Some(6)),
+      Opening.Resume(Some(6))
+    ),
+    (
+      "a forgotten session's page from before the marker repaints",
+      Row(session = forgotten, marked = Some(7)),
+      Opening.Repaint(Unpainted)
+    ),
+    (
+      "a forgotten session's echo past the head repaints",
+      Row(session = forgotten, marked = Some(5), head = 5),
+      Opening.Repaint(Unpainted)
+    ),
+    (
       "a session told to reload",
-      Row(session = session.copy(painter = Painter.Reloading(serving))),
+      Row(
+        session = session.copy(painter = Painter.Reloading(serving)),
+        marked = Some(5)
+      ),
       Opening.Repaint(Unpainted)
     ),
     (

@@ -2,7 +2,7 @@ package fh.view.fetch
 
 import cats.effect.IO
 import fh.view.history.{ChartDraw, ChartStage, History, Window}
-import fh.view.model.Step
+import fh.view.model.{NodeId, Step}
 
 import io.circe.Json
 
@@ -65,6 +65,31 @@ enum FetchRequest derives CanEqual {
   case History(entityId: String, window: Window)
 }
 
+/** A fetch as the dashboard declares it: the source key its answers are logged
+  * under (ADR 0031), shared by every card, session and dashboard declaring it
+  * alike.
+  */
+enum FetchKey derives CanEqual {
+
+  /** Its window written down: the one request it can ask. */
+  case Closed(request: FetchRequest)
+
+  /** Its window chosen: the declaration's content, and each node variable it
+    * reads named by its declaration, its value left free. A reader's values
+    * close it into a request.
+    */
+  case Open(fetch: String, declarations: List[FetchKey.Declared])
+}
+
+object FetchKey {
+
+  /** A variable reference resolved by the scoping rules (ADR 0033). The
+    * dashboard is in it because a declarer's id is unique only within one.
+    */
+  final case class Declared(dashboard: String, declarer: NodeId, name: String)
+      derives CanEqual
+}
+
 /** Answers fetches and runs stages. Two methods because they dedupe at
   * different levels: one call per fetch, one staged value per (fetch, stage).
   *
@@ -81,10 +106,17 @@ final class FetchResolver private (
 ) {
   import FetchResolver.StageKey
 
-  def answer(identity: FetchIdentity, request: FetchRequest): IO[Answer] =
+  /** `keys` are the declarations closed into `request`, which its provider
+    * ticks.
+    */
+  def answer(
+      identity: FetchIdentity,
+      request: FetchRequest,
+      keys: Iterable[FetchKey]
+  ): IO[Answer] =
     request match {
       case FetchRequest.History(entityId, window) =>
-        history.answer(identity, entityId, window)
+        history.answer(identity, entityId, window, keys)
     }
 
   def stage(

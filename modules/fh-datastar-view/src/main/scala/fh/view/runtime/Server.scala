@@ -456,10 +456,15 @@ class Server(
         case Server.RendererState.Ready(renderer) =>
           // Watched before the frames are subscribed, so a frame this step sees
           // is one the store logged for these reads.
+          // Marked after the swap: a page the old renderer painted carries an
+          // older number, and one this renderer painted first only repaints.
           Stream.eval(
             stateStore
-              .watch(slug, renderer.watched)
-              .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
+              .changed(List(SourceKey.Dashboard(slug)))
+              .flatMap(m => live.marked.set(Some(renderer.generation -> m))) *>
+              stateStore
+                .watch(slug, renderer.watched)
+                .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
           ) >>
             // Restarts per renderer: a `Shared` is one renderer's decisions.
             stateStore.frames
@@ -808,12 +813,20 @@ class Server(
       req: Request[IO],
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
-    (live.renderer.get, healthy.get).flatMapN { (installed, up) =>
+    (
+      live.renderer.get,
+      healthy.get,
+      live.marked.get,
+      stateStore.version
+    ).flatMapN { (installed, up, marked, head) =>
       val cursor = Server.cursorOf(req)
+      val serving = installed.rendererOf.map(_.generation)
       val opening = Opening.of(
-        serving = installed.rendererOf.map(_.generation),
+        serving = serving,
         cursor = cursor,
-        s = s
+        s = s,
+        marked = marked.collect { case (r, m) if serving.exists(_ eq r) => m },
+        head = head
       )
       def opened(
           renderer: Renderer,
@@ -843,13 +856,41 @@ class Server(
           )
       ((installed.rendererOf, opening) match
         case (Some(renderer), Opening.Resume(lost)) =>
+          // A forgotten session's page shows the values it committed; what the
+          // session adopted otherwise (the URL's, a refused one's default) no
+          // log names, so its own log takes it.
+          val moved = s.painter match
+            case Painter.Unpainted =>
+              val shown = Server.pageCommitted(req, renderer)
+              renderer.vars
+                .committed(s.values)
+                .collect { case (k, v) if !shown.get(k).contains(v) => k }
+                .toList
+            case _ => Nil
           for {
-            store <- stateStore.current
-            read <- changed(live, renderer, s, store, lost)
+            store <-
+              if (moved.isEmpty) stateStore.current else stateStore.next
+            read <- changed(
+              live,
+              renderer,
+              s.copy(log =
+                s.log.written(moved.map(SourceKey.Var(_)), store.version)
+              ),
+              store,
+              lost
+            )
             (patches, next) = read
             step <- opened(
               renderer,
-              next.copy(sent = store.version),
+              next.copy(
+                sent = store.version,
+                // A forgotten session's page, now this renderer's: what it
+                // holds is what the logs name after its echo, whole.
+                painter = (s.painter, lost) match
+                  case (Painter.Unpainted, Some(e)) =>
+                    Painter.By(renderer.generation, e)
+                  case _ => next.painter
+              ),
               patches.map(_.patch.toSse)
             )
           } yield step
@@ -1112,10 +1153,11 @@ class Server(
 
   /** A session this process forgot (a restart, a reap) would start at the
     * declared values and reset every bar on the opening frame. The reconnect
-    * still carries what the server last committed and the page's URL, so they
-    * are adopted ([[carriedVars]]), each value under the check every other
-    * entry passes: one stale value costs only its own variable. Only into a
-    * session that painted nothing: a live session's choices are all of them,
+    * still carries what the server last committed, the page's URL and where the
+    * page opened each variable a URL mirror compares to, so they are adopted
+    * ([[carriedVars]], [[carriedInitials]]), each value under the check every
+    * other entry passes: one stale value costs only its own variable. Only into
+    * a session that painted nothing: a live session's choices are all of them,
     * since a commit can be lost with the stream it rode, and a choice cleared
     * while down is an absent key the page still carries (OracleSuite: Press,
     * Drop, Back reopened the popup).
@@ -1127,16 +1169,25 @@ class Server(
   ): IO[SessionState] =
     s.painter match
       case Painter.Unpainted =>
-        val (kept, refused) = renderer.adopt(
-          s.initialValues,
+        val (opened, early) = renderer.adopt(
+          Map.empty,
+          Map.empty,
+          Server
+            .carriedInitials(req, renderer)
+            .removedAll(s.initialValues.keys)
+        )
+        val starts = s.initialValues ++ opened
+        val (kept, late) = renderer.adopt(
+          starts,
           s.vars,
           Server.carriedVars(req, renderer).removedAll(s.vars.keys)
         )
+        val refused = early ++ late
         IO.whenA(refused.nonEmpty)(
           logger.warn(
             s"a reconnect carried choices no reader takes, ignored: ${refused.mkString("; ")}"
           )
-        ).as(s.copy(vars = kept))
+        ).as(s.copy(initialValues = starts, vars = kept))
       case _ => IO.pure(s)
 
   /** With no resolver wired only a render that reads a fetch raises, so a
@@ -1489,15 +1540,18 @@ class Server(
       live: Server.LiveSlug,
       req: Request[IO]
   ): IO[Response[IO]] =
+    // The store before the renderer: the document's number then never names a
+    // page the old renderer painted as one after the new one's marker.
     (
+      stateStore.current,
       live.renderer.get,
       IO.randomUUID.map(_.toString)
-    ).flatMapN { (state, conn) =>
+    ).flatMapN { (store, state, conn) =>
       state match
         case Server.RendererState.Failed(message) =>
           errorPage(slug, message, req)
         case Server.RendererState.Ready(renderer) =>
-          stateStore.current.flatMap(pageOn(slug, renderer, conn, req))
+          pageOn(slug, renderer, conn, req)(store)
     }
 
   private def pageOn(
@@ -1531,7 +1585,8 @@ class Server(
       conn,
       req,
       choices,
-      initialValues
+      initialValues,
+      store.version
     )
   }
 
@@ -1545,7 +1600,10 @@ class Server(
       conn: String,
       req: Request[IO],
       choices: Map[VarKey, String],
-      initialValues: Map[VarKey, String]
+      initialValues: Map[VarKey, String],
+      // The document's number: the store's before the renderer was read. The
+      // walk reads a later one, which a pull may send again.
+      number: Long
   ): IO[Response[IO]] = {
     val env = renderer.vars.env(initialValues ++ choices)
     val editMode = req.uri.query.params.get("edit").contains("1")
@@ -1569,7 +1627,7 @@ class Server(
               initialValues = initialValues,
               checkedBy = Some(renderer.generation)
             )
-            .painted(renderer.generation, store.version, Map.empty)
+            .painted(renderer.generation, number, Map.empty)
         )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
@@ -1590,7 +1648,7 @@ class Server(
       restore = Server.Restore(
         conn,
         Some(
-          Server.Cursor(renderer.headHash, renderer.styleHash, store.version)
+          Server.Cursor(renderer.headHash, renderer.styleHash, number)
         )
       )
       // Answered while the head goes out, so a cold chart's fetch overlaps
@@ -1892,7 +1950,11 @@ object Server {
       renderer: SignallingRef[IO, RendererState],
       // The same cache across swaps, emptied by each ([[install]]).
       cache: RenderCache,
-      doorbell: SignallingRef[IO, Long]
+      doorbell: SignallingRef[IO, Long],
+      // The number the serving renderer's marker was logged at
+      // ([[SourceKey.Dashboard]]), beside that renderer: a page echoing an
+      // older one was painted by another.
+      marked: Ref[IO, Option[(Renderer.Stamp, Long)]]
   ) {
 
     /** Empties the cache after the swap, not before, or a pull that read the
@@ -1910,8 +1972,11 @@ object Server {
       SignallingRef[IO].of(state).flatMap(create)
 
     def create(renderer: SignallingRef[IO, RendererState]): IO[LiveSlug] =
-      (RenderCache.create, SignallingRef[IO].of(0L))
-        .mapN(LiveSlug(renderer, _, _))
+      (
+        RenderCache.create,
+        SignallingRef[IO].of(0L),
+        Ref[IO].of(Option.empty[(Renderer.Stamp, Long)])
+      ).mapN(LiveSlug(renderer, _, _, _))
   }
 
   /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
@@ -2268,8 +2333,8 @@ object Server {
       minifier: Minifier,
       historyClock: IO[java.time.Instant]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, chart, loggerFactory, historyClock).flatMap(
-      fetches =>
+    historyFetches(feed.api, feed.store, chart, loggerFactory, historyClock)
+      .flatMap(fetches =>
         withSite(
           actions(feed.api),
           feed.store,
@@ -2287,10 +2352,11 @@ object Server {
           fetches = Some(fetches),
           minifier = minifier
         )
-    )
+      )
 
   private def historyFetches(
       api: HomeAssistantApi[IO],
+      store: StateStore,
       charts: Resource[IO, IO[ChartRenderer]],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
@@ -2309,6 +2375,9 @@ object Server {
           now = clock
         )
         .toResource
+      _ <- history
+        .ticks(keys => store.changed(keys.map(SourceKey.Fetch(_))).void)
+        .background
       resolver <- FetchResolver
         .create(
           history,
@@ -2381,13 +2450,7 @@ object Server {
       renderer: Renderer
   ): Map[VarKey, String] =
     signalsOf(req).fold(Map.empty) { c =>
-      val committed = renderer.vars.defaults.keys.toList.flatMap { key =>
-        c.downField(key.committedSignal)
-          .as[String]
-          .toOption
-          .filter(_.nonEmpty)
-          .map(key -> _)
-      }.toMap
+      val committed = pageCommitted(req, renderer).filter(_._2.nonEmpty)
       // A variable the URL names is read from the URL, as a load reads it:
       // after Back it leads the committed value, whose commit may have been
       // lost with the stream (OracleSuite: Press, Drop, Back, Forget).
@@ -2399,6 +2462,36 @@ object Server {
             varChoicesOf(Query.unsafeFromString(q.stripPrefix("?"))).view
               .filterKeys(inUrl)
         }
+    }
+
+  /** Each declared variable's committed value as the page holds it, `''` for
+    * none ([[VarGraph.committed]]).
+    */
+  private[runtime] def pageCommitted(
+      req: Request[IO],
+      renderer: Renderer
+  ): Map[VarKey, String] =
+    signalsOf(req).fold(Map.empty) { c =>
+      renderer.vars.defaults.keys.toList.flatMap { key =>
+        c.downField(key.committedSignal).as[String].toOption.map(key -> _)
+      }.toMap
+    }
+
+  /** Where the page opened each variable a URL mirror compares to
+    * ([[VarKey.initialValueSignal]]), which the SSE GET carries.
+    */
+  private[runtime] def carriedInitials(
+      req: Request[IO],
+      renderer: Renderer
+  ): Map[VarKey, String] =
+    signalsOf(req).fold(Map.empty) { c =>
+      renderer.vars.mirroredInitials.toList.flatMap { key =>
+        c.downField(key.initialValueSignal)
+          .as[String]
+          .toOption
+          .filter(_.nonEmpty)
+          .map(key -> _)
+      }.toMap
     }
 
   /** Untrusted and not narrowed; the caller narrows to declarations. */

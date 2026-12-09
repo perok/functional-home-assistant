@@ -70,7 +70,8 @@ class ChosenWindowSuite extends munit.FunSuite {
     val reads = r.fetchesForPage(shared, Map.empty)
     val snapshot =
       FetchSnapshot.of(reads.map(q => q -> Staged(1L, s"<svg>$q</svg>")).toMap)
-    reads -> r
+    // Which declaration asked is `FetchKeySuite`'s.
+    reads.map(q => SlotRead(q.fetch, q.stage)) -> r
       .renderBodyTraced(shared, Viewing(snapshot))
       .html
 

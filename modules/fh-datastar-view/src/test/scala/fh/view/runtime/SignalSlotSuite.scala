@@ -669,11 +669,15 @@ class SignalSlotSuite extends ServerHarness {
     assertEquals(elementPatches(events(out)), Nil)
   }
 
-  /** The signal values sent when `moved` goes from 1 to 2, on one card with
-    * three signals: sensor.a's state, a CEL over the input sensor.b, and a CEL
-    * over the inputs sensor.c and a fetch of two points.
+  /** The signal values sent when `moved` goes from 1 to 2 and the fetch's key
+    * is `ticked`, on one card with three signals: sensor.a's state, a CEL over
+    * the input sensor.b, and a CEL over the inputs sensor.c and a fetch of
+    * sensor.a's history.
     */
-  private def sentByInputs(moved: String): Set[String] = {
+  private def sentByInputs(
+      moved: Option[String],
+      ticked: Boolean
+  ): Set[String] = {
     val history = FetchTemplate("sensor.a", Choice.Fixed(Windows.day))
     def state(id: String) = ValueExpr(Value.Entity(Some(id)))
     def text(value: ValueExpr) =
@@ -715,18 +719,18 @@ class SignalSlotSuite extends ServerHarness {
     val was = List("sensor.a", "sensor.b", "sensor.c")
       .map(id => id -> st(id, "1"))
       .toMap
+    val read =
+      SlotRead(FetchRequest.History("sensor.a", Windows.day), Step.Json)
     resumeNow(
       r,
-      List(moved),
+      moved.toList,
       Map.empty,
-      was.updated(moved, st(moved, "2")),
+      moved.fold(was)(m => was.updated(m, st(m, "2"))),
       was = was,
       fetched = FetchSnapshot.of(
-        Map(
-          SlotRead(FetchRequest.History("sensor.a", Windows.day), Step.Json) ->
-            Staged(1L, """{"points":[[0,0.0],[60000,1.0]]}""")
-        )
-      )
+        Map(read -> Staged(1L, """{"points":[[0,0.0],[60000,1.0]]}"""))
+      ),
+      ticked = Option.when(ticked)(read.key).toList
     ).map(_.patch)
       .collect { case Patch.Signals(values) => values.values }
       .flatten
@@ -734,12 +738,19 @@ class SignalSlotSuite extends ServerHarness {
       .toSet
   }
 
-  test("a CEL signal is sent when an input of its own moves, or may have") {
-    // No key names a fetch's answer, so the signal reading one goes whenever
-    // its card is reached.
-    assertEquals(sentByInputs("sensor.a"), Set("2", "c=1 of 2"))
-    assertEquals(sentByInputs("sensor.b"), Set("b=2", "c=1 of 2"))
+  private def sentByInputs(moved: String): Set[String] =
+    sentByInputs(Some(moved), ticked = false)
+
+  test("a CEL signal is sent when an input of its own moves") {
+    // The fetch is of sensor.a, but the signal reading it is not sent for
+    // sensor.a: a moved answer is its own key.
+    assertEquals(sentByInputs("sensor.a"), Set("2"))
+    assertEquals(sentByInputs("sensor.b"), Set("b=2"))
     assertEquals(sentByInputs("sensor.c"), Set("c=2 of 2"))
+  }
+
+  test("a CEL signal reading a fetch is sent when the fetch's key ticks") {
+    assertEquals(sentByInputs(None, ticked = true), Set("c=1 of 2"))
   }
 
   /** Nothing on the card paints it; only the click expression reads it (ADR
