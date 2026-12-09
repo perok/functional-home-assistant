@@ -94,12 +94,13 @@ class SharedPassSuite extends ServerHarness {
       for {
         _ <- ts.awaitChangeSubscribers(1)
         slug <- ts.server.liveSlug(ts.slug)
-        rung <- slug.doorbell.get
+        rung <- slug.doorbell.get.map(_.covered)
         resp <- ts.sse()
         _ <- ts.fake.emit("sensor.a", missed)
         // The record proves the frame was written before the body was pulled,
         // rather than the test racing a slow recorder.
-        _ <- (IO.sleep(5.millis) *> slug.doorbell.get).iterateUntil(_ > rung)
+        _ <- (IO.sleep(5.millis) *> slug.doorbell.get.map(_.covered))
+          .iterateUntil(_ > rung)
         seen <- Ref[IO].of("")
         // Pulling the body registers the subscription.
         reader <- resp.body
