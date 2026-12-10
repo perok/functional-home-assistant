@@ -1100,7 +1100,7 @@ class SignalSlotSuite extends ServerHarness {
           first.map(_.data),
           List(
             Some(
-              s"""signals {"_cursor":{"send":$sent},"_e":{"sensor":""" +
+              s"""signals {"_cursor":{"send":${sent.store},"own":${sent.own}},"_e":{"sensor":""" +
                 """{"a":{"state":"21.6"},"b":{"state":"48"}}}}"""
             )
           ),
@@ -1135,12 +1135,12 @@ class SignalSlotSuite extends ServerHarness {
     // `encode` merges adjacent signal patches, and the cursor rides as a patch,
     // so a value tick is one event.
     val values = frame(sig("sensor.a") -> "21.5")
-    val cursor = Server.cursorPatch(4L)
+    val cursor = Server.cursorPatch(Reached(4L, 1L))
     assertEquals(
       Patches.encode(List(Addressed(values), Addressed(cursor))).map(_.data),
       List(
         Some(
-          """signals {"_cursor":{"send":4},""" +
+          """signals {"_cursor":{"send":4,"own":1},""" +
             """"_e":{"sensor":{"a":{"state":"21.5"}}}}"""
         )
       )

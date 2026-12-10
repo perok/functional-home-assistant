@@ -129,7 +129,7 @@ class VarWriteBench {
   ): List[SseFrame] =
     Server.commitFrames(
       patches,
-      rot.toLong,
+      Reached(rot.toLong, rot.toLong),
       renderer.vars.committed(Map(key -> value))
     )
 

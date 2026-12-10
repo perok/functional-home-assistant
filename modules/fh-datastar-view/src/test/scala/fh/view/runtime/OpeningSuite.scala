@@ -5,13 +5,17 @@ class OpeningSuite extends munit.FunSuite {
   private val serving = Renderer.Stamp("h", "s")
   private val other = Renderer.Stamp("h", "s")
 
-  // Painted at 3, last sent at 6, then processed a 7 that sent nothing.
+  private def at(store: Long, own: Long) = Reached(store, own)
+
+  // Painted at (3, 1), a choice since; last sent at (6, 2), then processed a
+  // store 7 that sent nothing.
   private val session = SessionState.initial.copy(
     position = 7,
-    sent = 6,
-    painter = Painter.By(serving, 3)
+    own = 2,
+    sent = at(6, 2),
+    painter = Painter.By(serving, at(3, 1))
   )
-  private val cursor = Server.Cursor("h", "s", 6)
+  private val cursor = Server.Cursor("h", "s", at(6, 2))
 
   private case class Row(
       serving: Option[Renderer.Stamp] = Some(serving),
@@ -35,13 +39,18 @@ class OpeningSuite extends munit.FunSuite {
     ),
     (
       "an echo behind lost what came after it",
-      Row(cursor = Some(cursor.copy(send = 4))),
-      Opening.Resume(Some(4))
+      Row(cursor = Some(cursor.copy(send = at(4, 2)))),
+      Opening.Resume(Some(at(4, 2)))
+    ),
+    (
+      "an echo behind in its own numbers alone lost the choice",
+      Row(cursor = Some(cursor.copy(send = at(6, 1)))),
+      Opening.Resume(Some(at(6, 1)))
     ),
     (
       "an echo of the painting lost every later send",
-      Row(cursor = Some(cursor.copy(send = 3))),
-      Opening.Resume(Some(3))
+      Row(cursor = Some(cursor.copy(send = at(3, 1)))),
+      Opening.Resume(Some(at(3, 1)))
     ),
     (
       "a moved style alone still resumes",
@@ -57,12 +66,22 @@ class OpeningSuite extends munit.FunSuite {
     ("no cursor", Row(cursor = None), Opening.Repaint(NoCursor)),
     (
       "an echo before the painting",
-      Row(cursor = Some(cursor.copy(send = 2))),
+      Row(cursor = Some(cursor.copy(send = at(2, 1)))),
+      Opening.Repaint(UnknownSend)
+    ),
+    (
+      "an echo before the painting's own number: the repaint was lost",
+      Row(cursor = Some(cursor.copy(send = at(3, 0)))),
       Opening.Repaint(UnknownSend)
     ),
     (
       "an echo of a send never made",
-      Row(cursor = Some(cursor.copy(send = 7))),
+      Row(cursor = Some(cursor.copy(send = at(7, 2)))),
+      Opening.Repaint(UnknownSend)
+    ),
+    (
+      "an echo of an own number never sent",
+      Row(cursor = Some(cursor.copy(send = at(6, 3)))),
       Opening.Repaint(UnknownSend)
     ),
     (
@@ -73,12 +92,21 @@ class OpeningSuite extends munit.FunSuite {
     (
       "a forgotten session resumes from the shared log, past the marker",
       Row(session = forgotten, marked = Some(5)),
-      Opening.Resume(Some(6))
+      Opening.Resume(Some(at(6, 2)))
+    ),
+    (
+      "a forgotten session's own number meets no marker",
+      Row(
+        session = forgotten,
+        cursor = Some(cursor.copy(send = at(6, 40))),
+        marked = Some(5)
+      ),
+      Opening.Resume(Some(at(6, 40)))
     ),
     (
       "a forgotten session's echo of the marker itself resumes",
       Row(session = forgotten, marked = Some(6)),
-      Opening.Resume(Some(6))
+      Opening.Resume(Some(at(6, 2)))
     ),
     (
       "a forgotten session's page from before the marker repaints",
@@ -100,7 +128,7 @@ class OpeningSuite extends munit.FunSuite {
     ),
     (
       "holds painted by another renderer",
-      Row(session = session.copy(painter = Painter.By(other, 3))),
+      Row(session = session.copy(painter = Painter.By(other, at(3, 1)))),
       Opening.Repaint(HeldElsewhere)
     )
   )

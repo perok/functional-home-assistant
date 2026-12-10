@@ -87,9 +87,9 @@ passes the suites.
    never its kind.
 2. **The logs are on the source side and blind to screens.** A source key → the number it last
    changed at, latest wins, no values. **Scope picks the log:** a shared source writes the store's
-   log, one per process; a session's source writes that session's own, which goes with it. **One
-   numbering:** every change takes the next number from one counter, the store's version, whichever
-   log it lands in. Nothing is pruned and nothing has a time limit: a log is bounded by its keys.
+   log, one per process; a session's source writes that session's own, which goes with it. **Each
+   owner numbers its own log:** the store its version, a session its own counter; a cursor carries
+   both, and each log is read after its own number. Nothing is pruned and nothing has a time limit: a log is bounded by its keys.
    Per dashboard, a change costs a key filter; a kept decision is checked against the log when
    it is read (§1a), so one nobody reads costs nothing.
 3. **"Shown" is asked when a session reads, for that session.** Keys since its position, from both
@@ -114,10 +114,10 @@ passes the suites.
    0012). A send is consistent because it reads ONE snapshot (the store's version and its answers),
    not because a memo decided once.
 9. **A session keeps its own sources, its cursor, and what its page shows**: its variables' values
-   (mirrored by the URL's `v.` params) and its own log; `position`, the last number it processed,
-   and `sent`, the last it put on the wire; each host's shown roots in order (`shows`), which host
+   (mirrored by the URL's `v.` params) and its own log; `position`, the last store number it
+   processed, `own`, its own counter, and `sent`, the last pair it put on the wire; each host's shown roots in order (`shows`), which host
    steps are planned against. The byte values it was sent are a cache (8). A page back after its
-   session was dropped resumes from the number it echoes (ADR 0011).
+   session was dropped resumes from the numbers it echoes (ADR 0011).
 10. **The first paint is complete** (§0).
 11. **A send is one update.** A pull's patches, read at one snapshot, end with its number, so a page
     echoing `n` has every send up to `n` whole, and maybe part of a later one. What the logs name
@@ -145,7 +145,7 @@ flowchart TB
   subgraph GLOBAL["GLOBAL — exactly one per process, for ALL dashboards"]
     direction TB
     PUMP["HaFeed.pump<br/>ONE HA WebSocket, one subscribe_entities<br/>re-opened when the wanted set moves<br/>one HA frame = one fs2 chunk"]
-    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>the next number (version) only if content really moved<br/>each moved WATCHED field's key logged at it<br/>a session's own change takes one too (StateStore.next)"]
+    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>the next number (version) only if content really moved<br/>each moved WATCHED field's key logged at it"]
     CH["frames topic · Frame(changes, state, keys)<br/>a subscriber starts from the current state<br/>unbounded — the feed must never backpressure"]
   end
 
@@ -649,7 +649,8 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
 
 each connection wakes and PULLS (Server.pull, one owner step)
   read the store: ONE snapshot, its values and its log
-  keys = both logs' keys after `position`       // none this dashboard reads -> done
+  keys = the store log's after `position`, the session log's after `own`
+                                                // none this dashboard reads -> done
   what the keys reach (Renderer.owedBy), for THIS session's screen, at its
   values: each slot reading a key whose card is on its screen
       a static card in a container on its screen
@@ -681,11 +682,12 @@ each connection wakes and PULLS (Server.pull, one owner step)
     this client was owed nothing for is silence on the wire
 
 a node variable changes — the same path, started by the session (Server.commitVars)
-  take the next number (`StateStore.next`): no frame, so no other session wakes
+  take the session's next own number (`SessionState.ownEvent`): no store number and
+    no frame, so no other session wakes
   log the variable in the session's OWN log at it
-  the pull above, from the snapshot that came with the number: it lands behind the
-    HA changes already waiting and sends them too
-  the commit signals last, with the number
+  the pull above, from the store's current snapshot: it lands behind the HA changes
+    already waiting and sends them too
+  the commit signals last, with both numbers
 ```
 
 A member that left and came back between two pulls is held and decided both, so its host plans
@@ -694,9 +696,8 @@ pick the same. Becoming shown is a host's fill or place, which sends the subtree
 
 ### The logs
 
-One numbering, two logs: the store's, for the sources every session shares, and each
-session's own, for its variables, gone with it. Every change takes the next number from the
-store's version, whichever log it lands in.
+Two logs, each numbered by its owner: the store's, for the sources every session shares, at the
+store's version, and each session's own, for its variables, at its own counter, gone with it.
 
 ```
 source key -> the number it last changed at                  // no content, no
@@ -1693,7 +1694,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/Server.scala` · `LiveSite.permissionFor` |
 | feed → store | `runtime/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
-| the source logs, and the one numbering | `runtime/SourceLog.scala` · `written`, `since`; the store's in `runtime/StateStore.scala` · `StoreState.log`, a session's in `runtime/Sessions.scala` · `SessionState.log`; `StateStore.next` |
+| the source logs, each numbered by its owner | `runtime/SourceLog.scala` · `written`, `since`; the store's in `runtime/StateStore.scala` · `StoreState.log`, a session's in `runtime/Sessions.scala` · `SessionState.log`, `own`, `ownEvent`; the pair a cursor carries, `Reached` |
 | the source index | `runtime/SourceIndex.scala` · `SourceKey`, `Field`, `Readers`, `SourceIndex`; built in `runtime/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
 | what the store logs | `runtime/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/Server.scala` · `stepFor` |
 | per-slug step | `runtime/Server.scala` · `stepFor`, `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `keepWarm` |

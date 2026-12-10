@@ -445,7 +445,7 @@ object TestServer {
     */
   def unbatched(data: String): String = {
     val send =
-      s""""${Server.CursorSignal}":\\{"${Server.SendSignal}":\\d+\\}"""
+      s""""${Server.CursorSignal}":\\{"${Server.SendSignal}":\\d+,"${Server.OwnSignal}":\\d+\\}"""
     data.replaceFirst(s",$send|$send,", "")
   }
 
@@ -520,10 +520,10 @@ object TestServer {
       session.state.map(s => documentCursor.copy(send = s.sent))
 
     /** The send the document rendered into itself. */
-    def documentSend: Long = documentCursor.send
+    def documentSend: Reached = documentCursor.send
 
     /** This page reconnecting, having applied send `n` and nothing after. */
-    def reconnectAt(n: Long): IO[String] =
+    def reconnectAt(n: Reached): IO[String] =
       ts.reconnect(Some(documentCursor.copy(send = n)), Some(document.conn))
 
     /** The page is gone: what the slug records next, nobody is watching. */
@@ -543,7 +543,8 @@ object TestServer {
       s""""${Server.CursorSignal}":{""" +
         s""""${Server.HeadHashSignal}":"${c.headHash}",""" +
         s""""${Server.StyleHashSignal}":"${c.styleHash}",""" +
-        s""""${Server.SendSignal}":${c.send}}"""
+        s""""${Server.SendSignal}":${c.send.store},""" +
+        s""""${Server.OwnSignal}":${c.send.own}}"""
     ) ++ conn.map(c => s""""${Server.ConnSignal}":"$c"""")
     val stream = Uri.unsafeFromString(s"/sse/dashboard/$slug/patch")
     val uri =

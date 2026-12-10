@@ -40,11 +40,13 @@ enum Tenure derives CanEqual {
   *     choice: no `v.` param, and a reconnect does not carry it.
   *   - `holds`: per node's `Ix`, what this DOM was last sent; a member's
   *     clauses share DOM ids, not an entry.
-  *   - `position`, `sent`: the last number this session processed, and the last
-  *     it put on its wire, the most its client can echo. They differ when a
-  *     processed change sent nothing.
-  *   - `log`: its own sources' changes, its variables', in the store's
-  *     numbering ([[StateStore.next]]).
+  *   - `position`, `sent`: the last store number this session processed, and
+  *     the last [[Reached]] it put on its wire, the most its client can echo.
+  *     They differ when a processed change sent nothing.
+  *   - `own`, `log`: its own events' counter (a choice, a repaint, the opening
+  *     of a session the server forgot), and its sources' changes, its
+  *     variables', at those numbers. Its own events are processed as they
+  *     happen, so `own` is also how far it has processed its own log.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what `holds` was painted under, and at which number
@@ -56,7 +58,8 @@ final case class SessionState(
     vars: Map[VarKey, String],
     holds: Map[Ix, Held],
     position: Long,
-    sent: Long,
+    sent: Reached,
+    own: Long = 0L,
     initialValues: Map[VarKey, String] = Map.empty,
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
@@ -64,20 +67,32 @@ final case class SessionState(
     decisions: SessionDecisions = SessionDecisions.none
 ) {
 
-  /** A repaint of everything, at a number of its own: at one the page already
-    * has, a lost repaint would look applied.
+  /** A repaint of everything from the store's snapshot `store`, an own event:
+    * at a number the page already has, a lost repaint would look applied.
     */
   private[runtime] def painted(
       by: Renderer.Stamp,
-      at: Long,
+      store: Long,
       held: Map[Ix, Held]
-  ): SessionState =
-    copy(
+  ): SessionState = {
+    val next = ownEvent(Nil)
+    val at = Reached(store, next.own)
+    next.copy(
       holds = held,
-      position = at,
+      position = store,
       sent = at,
       painter = Painter.By(by, at)
     )
+  }
+
+  /** The next own number, `keys` logged at it. */
+  private[runtime] def ownEvent(keys: List[SourceKey]): SessionState = {
+    val k = own + 1
+    copy(own = k, log = log.written(keys, k))
+  }
+
+  /** How far this session has processed both logs. */
+  private[runtime] def processed: Reached = Reached(position, own)
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
     * the declared value under both.
@@ -94,10 +109,10 @@ enum Painter {
   /** Nothing yet: `holds` is empty. */
   case Unpainted
 
-  /** `at`: the painting's number, the oldest a reconnect may echo; one before
+  /** `at`: the painting's numbers, the oldest a reconnect may echo; one behind
     * it describes a DOM the painting replaced.
     */
-  case By(stamp: Renderer.Stamp, at: Long)
+  case By(stamp: Renderer.Stamp, at: Reached)
 
   /** Told to reload while `installed` was (a renderer's stamp or a failure);
     * `holds` is empty, and nothing more is sent until that changes.
@@ -106,7 +121,19 @@ enum Painter {
 }
 
 object SessionState {
-  val initial: SessionState = SessionState(Map.empty, Map.empty, 0L, 0L)
+  val initial: SessionState =
+    SessionState(Map.empty, Map.empty, 0L, Reached(0L, 0L))
+}
+
+/** Where a page stands: every shared change up to `store`, numbered by the
+  * store, and every one of its session's own up to `own`, numbered by the
+  * session (ADR 0011). Each grows on its own, so two are compared field by
+  * field.
+  */
+final case class Reached(store: Long, own: Long) derives CanEqual {
+
+  /** Short of `o` in either numbering. */
+  def behind(o: Reached): Boolean = store < o.store || own < o.own
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes

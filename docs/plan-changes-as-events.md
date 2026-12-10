@@ -167,7 +167,7 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
      frame. The gate was `viewerPull` no worse than step 1; if worse, the step would stop and the
      way on be decided first. Built: 94.3 → 92.8 µs, 112.1 → 109.8 KB, since the session keeps
      its decisions across steps.
-   - **2b. Each owner numbers its own log.** The cursor carries `(n, k)`; a session's choice,
+   - **2b. Each owner numbers its own log** (built). The cursor carries `(n, k)`; a session's choice,
      repaint and forgotten-session opening take its own `k`; `StateStore.next` goes. ADR 0011's
      "one numbering", the architecture doc (principle 2, the store box, the two logs, the file
      table) and terminology's Number are rewritten with it. Tests:

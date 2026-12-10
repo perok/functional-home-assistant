@@ -235,8 +235,8 @@ class FieldKeysSuite extends munit.FunSuite {
       .inMemory(Map("a" -> state("a", "on")))
       .unsafeRunSync()
     store.update(state("a", "off")).unsafeRunSync()
-    // As far as a session's own change moves it.
-    val position = store.next.unsafeRunSync().version
+    // A session already sent the current one.
+    val position = store.version.unsafeRunSync()
     val rang = store
       .watch("s", watching(Watched.Of.Fields(Set(Field.State))))
       .unsafeRunSync()

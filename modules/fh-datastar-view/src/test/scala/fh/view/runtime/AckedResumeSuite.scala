@@ -23,7 +23,7 @@ class AckedResumeSuite extends ServerHarness {
   private class Tab(ts: TestServer, val document: TestServer.Document) {
 
     /** The send the page rendered into itself. */
-    val documentSend: Long =
+    val documentSend: Reached =
       Server
         .cursorOf(Request[IO](Method.GET, document.stream))
         .map(_.send)
@@ -33,7 +33,7 @@ class AckedResumeSuite extends ServerHarness {
       * here. Reading the opening block closes the stream: the tab has gone away
       * again.
       */
-    def connect(send: Long): IO[List[ServerSentEvent]] =
+    def connect(send: Reached): IO[List[ServerSentEvent]] =
       ts.get(withSend(send))
         .flatMap(sseFrom(_)(isCursor))
         .timeout(30.seconds)
@@ -41,7 +41,7 @@ class AckedResumeSuite extends ServerHarness {
     /** Returns once the opening block has landed, so what the fiber collects
       * after is live traffic.
       */
-    def held(send: Long): IO[IO[Unit]] =
+    def held(send: Reached): IO[IO[Unit]] =
       for {
         seen <- IO.ref(Vector.empty[ServerSentEvent])
         resp <- ts.get(withSend(send))
@@ -59,8 +59,10 @@ class AckedResumeSuite extends ServerHarness {
           .timeout(30.seconds)
       } yield fiber.cancel
 
-    private def withSend(n: Long): Uri =
-      document.stream.withQueryParam(Server.cursorParam(Server.SendSignal), n)
+    private def withSend(n: Reached): Uri =
+      document.stream
+        .withQueryParam(Server.cursorParam(Server.SendSignal), n.store)
+        .withQueryParam(Server.cursorParam(Server.OwnSignal), n.own)
   }
 
   /** The document establishes the session, including its first send: the page
@@ -77,18 +79,21 @@ class AckedResumeSuite extends ServerHarness {
       ts.load().flatMap(doc => f(new Tab(ts, doc), ts))
     }
 
-  private def sendOf(events: List[ServerSentEvent]): Long =
-    events
+  private def sendOf(events: List[ServerSentEvent]): Reached = {
+    val last = events
       .filter(isCursor)
       .flatMap(_.signals)
       .lastOption
-      .flatMap(
-        _.split(s""""${Server.SendSignal}":""")
-          .drop(1)
-          .headOption
-          .map(_.takeWhile(_.isDigit).toLong)
-      )
-      .getOrElse(fail("no send number in the opening block"))
+      .getOrElse(fail("no cursor in the opening block"))
+    def field(name: String): Long =
+      last
+        .split(s""""$name":""")
+        .drop(1)
+        .headOption
+        .map(_.takeWhile(_.isDigit).toLong)
+        .getOrElse(fail(s"no $name number in the opening block"))
+    Reached(field(Server.SendSignal), field(Server.OwnSignal))
+  }
 
   private def repainted(events: List[ServerSentEvent]): Boolean =
     events.exists(_.selector.contains("#root"))
@@ -129,7 +134,7 @@ class AckedResumeSuite extends ServerHarness {
         back <- tab.connect(tab.documentSend)
       } yield {
         assert(served.flatMap(_.elements).exists(_.contains(">hot<")), served)
-        assert(sendOf(served) > tab.documentSend, clue = served)
+        assert(sendOf(served).store > tab.documentSend.store, clue = served)
         assert(!repainted(back), clue = back)
         assert(back.flatMap(_.elements).exists(_.contains(">hot<")), back)
       }
@@ -180,7 +185,7 @@ class AckedResumeSuite extends ServerHarness {
   test("an echo ahead of every send repaints") {
     withTab { (tab, _) =>
       tab
-        .connect(Long.MaxValue)
+        .connect(Reached(Long.MaxValue, Long.MaxValue))
         .map(back => assert(repainted(back), clue = back))
     }
   }

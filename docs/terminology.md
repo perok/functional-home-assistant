@@ -473,9 +473,10 @@ the same update as the values (`StoreState.log`) for the fields some live render
 (`StoreState.watched`) and no others; a session's variables in its **own** (`SessionState.log`),
 which goes with it.
 
-**Number** — where a change stands among all changes: the store's version, the one counter every
-change takes the next from, whichever log it lands in (an HA frame, a variable's change, a repaint).
-A send ends with the number of the snapshot it was rendered from.
+**Number** — where a change stands in its owner's log. The store numbers the shared sources'
+changes (its version, an HA frame each); a session numbers its own (a choice, a repaint, the opening
+of a session the server forgot). A send ends with both (`Reached`): the number of the store snapshot
+it was rendered from, and the session's own.
 
 **Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it
 carries the decision cache to the new version and rings the doorbell when the frame changed a key

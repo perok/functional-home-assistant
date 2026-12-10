@@ -809,7 +809,7 @@ class OracleSuite extends HedgehogSuite {
     painter(ts, v).map { p =>
       Result
         .assert(p.exists {
-          case Painter.By(_, at) => at <= n
+          case Painter.By(_, at) => at.store <= n
           case _                 => false
         })
         .log(s"painter $p, against $n")

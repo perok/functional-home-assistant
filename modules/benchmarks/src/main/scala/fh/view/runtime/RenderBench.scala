@@ -1504,7 +1504,7 @@ class RenderBench {
       Patches
         .encode(
           patches :+ Addressed(
-            Server.cursorPatch(flipRot.toLong)
+            Server.cursorPatch(Reached(flipRot.toLong, flipRot.toLong))
           )
         )
         .foreach(f => bh.consume(f.bytes))

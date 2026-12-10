@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-07-27
 - **Scope:** the SSE runtime and the HA WebSocket transport
-- **Principles:** one numbering, a session's cursor and "a send is one update" are the
+- **Principles:** a numbering per owner, a session's cursor and "a send is one update" are the
   architecture doc's [§0a](../architecture-rendering-pipeline.md#0a-the-live-paths-principles)
   (2, 9, 11); this ADR owns how a connection keeps them.
 
@@ -46,19 +46,24 @@ Over all four: **a complete update is a fallback, never a design choice.** Delta
 wholesale re-send only where the delta cannot be computed, and then at the smallest granularity
 that works — fill one host, not the body.
 
-### The cursor: one number, and two hashes
+### The cursor: two numbers, and two hashes
 
 | value | question it answers | on mismatch |
 |---|---|---|
 | `headHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
 | `styleHash` | and the patchable rest of it (theme CSS, `<title>`)? | two **head patches** |
-| `send` | up to which change is this DOM current? | what changed after it is **sent again**; a number from before the painting, or never sent, **repaints** |
+| `send`, `own` | up to which shared change, and which of its session's own, is this DOM current? | what changed after them is **sent again**; a pair from before the painting, or never sent, **repaints** |
 
-**One numbering orders every change.** An HA frame, a viewer's variable and a repaint each take
-the next number from one counter, the store's version, and a send is rendered from the snapshot
-its number names — rendered from an earlier read, a change landing in between would be counted as
-sent and never be. Numbers start from the clock, so one from before a restart is older than any of
-this process's.
+**Each owner numbers its own log.** The store numbers the shared sources' changes: an HA frame
+takes the next version in the update that writes the values and the log, and a send is rendered
+from the snapshot its number names — rendered from an earlier read, a change landing in between
+would be counted as sent and never be. A session numbers its own events with its own counter: a
+choice, a repaint, the opening of a session the server had forgotten. A send ends with both,
+`send` and `own`, so a page echoing them has every shared change up to the one and every own
+change up to the other, and a resume reads each log after its own number. The two never meet: the
+renderer's marker is a store event, compared with `send` alone. Store numbers start from the clock,
+so one from before a restart is older than any of this process's; a session made for a page the
+server forgot starts its counter at the page's `own`.
 
 Every send ends with its number, as the last frame on the session's stream; the client's cursor
 moves only on that frame. A POST's response never carries it: that would hand the client a
@@ -141,8 +146,8 @@ no number, so the echo legitimately trails it.
 with nothing of `holds` trusted for what it reaches: a signal is sent, a node whose HTML may have
 moved is morphed uncompared, a host is filled. A signal, a morph, a fill and a leave end the same
 however often applied; placing a member does not, so after a lost send no member is placed — its
-host is filled. **Every repaint takes a number of its own**, or a lost repaint in a quiet house
-would look applied.
+host is filled. **Every repaint takes an own number of its own**, or a lost repaint in a quiet
+house would look applied.
 
 A session with no stream sends nothing: its frames go nowhere, and the next opening sends what
 changed after the echo. There is no backlog, and no order between the two to reason about.
@@ -213,6 +218,13 @@ arbitrarily stale one.
   the linger; losing it costs bytes, never correctness.
 - **Keeping `holds` per recent send**, with a backlog for a streamless session. The logs answer
   the same question with nothing kept per send.
+- **One counter for both logs**, a session's change taking the store's next version. A session
+  then held store numbers no store snapshot was published at, and asked the store for every
+  change of its own.
+- **Both numbers packed into one.** The cursor travels as a JS number, exact to 2^53, and store
+  numbers start from the clock (about 1.8·10^12), which leaves about 12 bits for a session's part.
+- **A counter that wraps to 0.** Every comparison is a plain `<` or a `since`, and 2^53 at a
+  thousand changes a second lasts about 285,000 years.
 - **A send number of its own, and a stamp per `holds` entry.** The number says nothing about what
   changed, so every node had to remember it; the source log answers alone.
 - **A whole send as one event** (an event type of our own). It works and buys little: the number

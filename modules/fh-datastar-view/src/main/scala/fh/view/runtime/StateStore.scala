@@ -239,11 +239,11 @@ private[runtime] enum Ingest(val entityId: String) {
 }
 
 /** One value, so state, version, log and what is watched cannot be read torn.
-  * `version` is the one numbering of every change (ADR 0011): a batch that
-  * changed anything — one coalesced HA frame — takes the next, and so does a
-  * session's own change or repaint ([[StateStore.next]]). `log` names each
-  * watched field a batch moved, at its number. `watching` is what each slug's
-  * renderer reads, `watched` their union.
+  * `version` numbers the shared sources' changes (ADR 0011): a batch that
+  * changed anything — one coalesced HA frame — takes the next; a session
+  * numbers its own ([[SessionState.own]]). `log` names each watched field a
+  * batch moved, at its number. `watching` is what each slug's renderer reads,
+  * `watched` their union.
   */
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
@@ -269,14 +269,6 @@ class StateStore private (
   private[runtime] def current: IO[StoreState] = ref.get
 
   private[runtime] def version: IO[Long] = ref.get.map(_.version)
-
-  /** The next number, for a change no entity made, with the snapshot complete
-    * up to it: a send claiming the number must render from that snapshot, or an
-    * HA change landing in between is counted as sent. No frame is published, so
-    * no other session wakes.
-    */
-  private[runtime] def next: IO[StoreState] =
-    ref.updateAndGet(s => s.copy(version = s.version + 1))
 
   /** The current version, then every one after it. Subscribed BEFORE the
     * current one is read: read apart, a version published between the two would
@@ -405,8 +397,8 @@ class StateStore private (
   /** `slug`'s renderer reads `reads` from now on, in place of what it read. A
     * renderer is `Ready` before its step gets here, so a change landing between
     * logged only what the old reads named: whatever the new ones add is logged
-    * as moved, at a number of its own, since a session's own change may have
-    * put it at the current one. `true` when something was, and a ring is owed.
+    * as moved, at a number of its own, since a session may already have been
+    * sent the current one. `true` when something was, and a ring is owed.
     */
   private[runtime] def watch(slug: String, reads: Watched): IO[Boolean] =
     ref.modify { s =>

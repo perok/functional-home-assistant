@@ -9,8 +9,8 @@ import scala.collection.immutable.TreeMap
   *
   * Shared sources are logged in [[StoreState]], written in the same
   * `Ref.modify` as the values, so a snapshot carries the log complete up to its
-  * own version; a session's own in its [[SessionState]]. One numbering, the
-  * store's version, orders both.
+  * own version; a session's own in its [[SessionState]], at its own counter.
+  * Each is read after its own number ([[Reached]]).
   */
 private[runtime] final case class SourceLog(
     at: Map[SourceKey, Long],

@@ -49,7 +49,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
       .flatMap(_.renderer.get)
       .map(_.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get)
 
-  private def sent(ts: TestServer, a: FakeBrowser): IO[Long] =
+  private def sent(ts: TestServer, a: FakeBrowser): IO[Reached] =
     ts.sessions
       .get(a.conn)
       .flatMap(IO.fromOption(_)(IllegalStateException("no session")))
@@ -125,7 +125,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
         _ <- a.connect
         r <- a.check
       } yield {
-        assert(last > echoed + 40, clue = (echoed, last))
+        assert(last.store > echoed.store + 40, clue = (echoed, last))
         assert(!repainted(a), a.lastOpening)
         assert(r == hedgehog.Result.Success, r)
       }
