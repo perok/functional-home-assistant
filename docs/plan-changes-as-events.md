@@ -6,8 +6,8 @@ in a set and in which order, which case a pick shows, whether a value while (`va
 Those are kept in tables per version that are copied forward on every frame, and each session works
 out its own moves by comparing the new list with its own copy of the page (`shows`).
 
-This plan makes those results sources too. Each holds its current value and logs its own changes
-with the one counter, so a session replays changes instead of working them out again, and nothing
+This plan makes those results sources too. Each holds its current value and logs its own changes,
+numbered by its owner, so a session replays changes instead of working them out again, and nothing
 is copied per frame.
 
 ## Where plan-live-sources went wrong
@@ -38,7 +38,7 @@ So that this plan does not drift back into it. Quotes are from `docs/plan-live-s
 ## The direction
 
 ```
-SOURCES        HA, variables, fetches                   ─► logged by key, one counter
+SOURCES        HA, variables, fetches                   ─► logged by key, numbered by owner
 DERIVED        sets, picks, values while                ─► sources too: a current value,
                                                             their own changes logged
 SESSION        replays both from its number             ─► patches
@@ -86,6 +86,20 @@ nobody shows.
   of decision (`PickGraph.decideByState`/`decideByViewer`/`decideByVariable`,
   `Shared.set`/`setAt`, `holds`/`holdsAt`), and `Decided`'s readers at any version (its recent
   versions, its racing `keep`, the reader behind a decision's number).
+- **Each owner numbers its own log.** The store numbers the shared sources' changes in the update
+  that writes them (its version), and that number names the snapshot the step publishes. A session
+  numbers its own events with its own counter: a choice, a repaint, the opening of a session the
+  server had forgotten. A send ends with both, `(n, k)`, one more field on the `_cursor` signal: a
+  page echoing `(n, k)` has every shared change up to `n` and every own change up to `k`, and a
+  resume reads the store log after `n` and the session log after `k`. A repaint is an own event,
+  so an echo below its `k` means it was lost. Goes: `StateStore.next`, which hands a session a
+  store number today only so that one position serves both logs, and with it store numbers no
+  snapshot publishes. A session made for a page the server forgot (a restart, a linger over)
+  treats every own change as owed, as it does today, and starts its counter above the echoed `k`.
+  The renderer's marker is a store event, compared with `n` only. Not taken: packing both into
+  one number (the cursor is a JS number, exact to 2^53, and store numbers start from the clock,
+  about 1.8·10^12, which leaves about 12 bits) and wrapping to 0 (every comparison is a plain `<`
+  or a `since`, and 2^53 at 1,000 events a second lasts about 285,000 years).
 - **A kept decision is checked when read.** It keeps the number it was made at and the keys it
   read; a reader reuses it when the logs name none of those keys after that number, so nothing is
   worked out for what nobody shows. It is what one structure holds in its owner. A shared one in a
@@ -109,8 +123,8 @@ nobody shows.
     which `group.pkl` does not guarantee, and DOM order (tab order, screen readers) then differs
     from what is shown. A candidate as an opt-in for newer clients later.
 
-Unchanged: the sources, their keys and the two logs; the cursor and its number; a lost send
-(statement 4: a page echoing `n` has every send up to `n`); the first paint (§0).
+Unchanged: the sources, their keys and the two logs; a lost send (statement 4: a page echoing its
+cursor has every send up to it); the first paint (§0).
 
 ## Tests: how to tell we are on course
 
@@ -137,23 +151,34 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
 1. **Decisions checked at read.** One cache; each decision with its number and its keys. Removes
    `Decided`'s per-version tables and carry. Benches: `publishUnreadAttr`, `publishSet*`,
    `publishClauseSwitch*`, `tabFlip`, `selectChange`.
-2. **Scopes and owners.** Each derived structure's scope from the build; the shared structures
-   held by the slug's step, which publishes a snapshot `(n, states, shared structures)` that pulls
-   read; the session's held in `SessionState` by its owner, its reads including the variables'
-   keys (declarer and name, resolved at build), so a choice dirties it through the session log as
-   a state change does through the store's. `ByValues`, `Shared.Live`, the
-   per-kind decide functions and `Decided`'s readers at any version go. Tests: Goes with the
-   session, One snapshot a pull, Checked at read on both owners. Benches: `viewerPull`,
-   `viewerPage`, `tabFlip`, `selectChange`, `resumeMembers`, `resumeEveryMember`, `publish*`.
+2. **Scopes and owners**, in three parts. Benches for each: `viewerPull`, `viewerPage`,
+   `tabFlip`, `selectChange`, `resumeMembers`, `resumeEveryMember`, `pullPlain`, `wireTick`,
+   `publish*`.
+   - **2a. A session's decisions held by its owner** (built). Each derived structure's scope from
+     the build; the session's held in `SessionState` by its owner, its reads including the
+     variables' keys (declarer and name, resolved at build), so a choice dirties it through the
+     session log as a state change does through the store's. `ByValues`, `Shared.Live` and the
+     per-kind decide functions go. Tests: Goes with the session, Checked at read on the session
+     owner.
 
-   Measured before building (one entry per session instead of per values, on step 1): only
-   `viewerPull` moves, the one bench whose sessions shared a decision (ten sessions on two tabs,
-   a set and an If reading a variable and state, both dirtied every frame): +12.9 KB a frame,
-   about 1.3 KB per session beyond the two that decided before, time within noise. Every other
-   bench of the step stays within noise. The owners also drop the values list each read builds
-   today (an extra element and string on it cost 14.4 KB on the same bench), so the gate is
-   `viewerPull` no worse than step 1; if it is worse, per-values sharing stays as a memo inside
-   the shared snapshot, not across live sessions.
+     Measured before building (one entry per session instead of per values, on step 1): only
+     `viewerPull` moved, the one bench whose sessions shared a decision (ten sessions on two
+     tabs, a set and an If reading a variable and state, both dirtied every frame): +12.9 KB a
+     frame. The gate was `viewerPull` no worse than step 1; if worse, the step would stop and the
+     way on be decided first. Built: 94.3 → 92.8 µs, 112.1 → 109.8 KB, since the session keeps
+     its decisions across steps.
+   - **2b. Each owner numbers its own log.** The cursor carries `(n, k)`; a session's choice,
+     repaint and forgotten-session opening take its own `k`; `StateStore.next` goes. ADR 0011's
+     "one numbering", the architecture doc (principle 2, the store box, the two logs, the file
+     table) and terminology's Number are rewritten with it. Tests:
+     the oracle and resume suites over the pair; a lost repaint is sent again; an echo from a
+     forgotten session starts the new counter above it.
+   - **2c. One snapshot a pull.** The slug's step publishes `(n, states, shared structures)` and
+     pulls read it; `Decided`'s readers at any version go. Tests: One snapshot a pull, Checked at
+     read on both owners.
+
+   2b before 2c: a pull that reads the step's snapshot can only be numbered by it once a
+   session's own changes stop taking store numbers that no snapshot publishes.
 3. **Picks and values while as keys.** Current value and number, logged on change by its owner:
    a shared one in the snapshot's log, a session's in the session log. A session reaching one
    fills its host. Made again to an equal value, a decision keeps its old number
@@ -190,5 +215,6 @@ log drives is safe to repeat.
 - `docs/architecture-rendering-pipeline.md`: §0a principles 2, 5, 7, 9 and 11 and the table of
   directions not taken; §3 (the source index gains derived sources); §4b (the member graph).
 - `docs/terminology.md`: Decisions, Dirty, Key and held list, Planner, Pick (viewer pick).
-- ADR 0011 (statement 4's exception; moves (b) and (c)), ADR 0003 (how a set reaches a page),
+- ADR 0011 (one numbering per owner and the cursor pair; statement 4's exception; moves (b) and
+  (c)), ADR 0003 (how a set reaches a page),
   ADR 0012 (`shows`).
