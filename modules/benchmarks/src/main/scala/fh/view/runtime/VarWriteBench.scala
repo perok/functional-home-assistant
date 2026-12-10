@@ -118,7 +118,7 @@ class VarWriteBench {
         st,
         _ => IO.pure(FetchSnapshot.empty),
         answer(_, env),
-        env
+        viewerOf(env)
       )
       .unsafeRunSync()
   }

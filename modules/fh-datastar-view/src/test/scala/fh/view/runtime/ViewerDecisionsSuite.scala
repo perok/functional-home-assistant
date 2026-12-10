@@ -142,6 +142,69 @@ class ViewerDecisionsSuite extends ServerHarness {
     }
   }
 
+  test("a choice drops what reads it from its session's decisions alone") {
+    val r = Renderer.create(dash)
+    val states =
+      withKitchen("off").map(e => e.entityId -> e.toEntityState).toMap
+    val shared = r.shared(StoreState(states, 1L, SourceLog.empty))
+    def decideAll(s: SessionState): SessionDecisions = {
+      val v = r.viewer(s)
+      val at = shared.viewing(v)
+      val _ = r.picks.chosen(at)
+      List(guarded, ordered).foreach(g =>
+        r.members.setContainer(g).foreach(id => r.members.membersOf(id, at))
+      )
+      v.result
+    }
+    val onA = SessionState.initial.copy(vars = Map(mode -> "a"))
+    val held = decideAll(onA)
+    assertEquals(held.branches.keySet, Set(pick))
+    assertEquals(held.sets.keySet.map(id => id: NodeId), Set(guarded, ordered))
+    assertEquals(
+      r.viewer(onA.copy(decisions = held)).result,
+      held,
+      "nothing its log names, nothing dropped"
+    )
+    val chose = onA.copy(
+      vars = Map(mode -> "b"),
+      log = onA.log.written(List(SourceKey.Var(mode)), 2L),
+      decisions = held
+    )
+    val after = r.viewer(chose).result
+    assertEquals(after.branches, Map.empty)
+    assertEquals(after.sets, Map.empty)
+  }
+
+  test("goes with the session: nothing outside it keeps its decisions") {
+    served("off") { ts =>
+      for {
+        onA <- ts.viewer()
+        onB <- ts.viewer("?v.c_0.mode=b")
+        sessions = List(onA.session, onB.session)
+        _ <- ts.record(FixtureEntity("light.kitchen", "on"))
+        _ <- onA.pull
+        _ <- onB.pull
+        held <- sessions.traverse(_.state.map(_.decisions))
+        installed <- ts.server.liveSlug(ts.slug).flatMap(_.renderer.get)
+        r = installed.rendererOf.get
+        store <- ts.store.current
+        shared = r.shared(store)
+        forgot <- ts.forgetConnections
+        left <- ts.sessions.all
+      } yield {
+        assert(held.forall(_.branches.contains(pick)), clue = held)
+        assertEquals(shared.here.decided.branches.get(pick, shared.here), None)
+        List(guarded, ordered)
+          .flatMap(r.members.setContainer)
+          .foreach(id =>
+            assertEquals(shared.here.decided.sets.get(id, shared.here), None)
+          )
+        assertEquals(forgot, 2)
+        assertEquals(left, Map.empty)
+      }
+    }
+  }
+
   /** The names in the order the page lists them. */
   private def listed(html: String, names: String*): List[String] =
     names.filter(html.contains).sortBy(html.indexOf(_)).toList

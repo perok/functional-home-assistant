@@ -118,7 +118,7 @@ class FetchBench {
         at._1,
         reads => answer(reads.toList),
         answer,
-        at._2
+        viewerOf(at._2)
       )
       .unsafeRunSync()
 

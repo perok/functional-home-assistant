@@ -542,8 +542,8 @@ class RenderBench {
       (Shared.of(ifStates), Shared.of(windowFlip(1)._2))
     if (
       setIfs.picks.statePicks.count(g =>
-        setIfs.picks.decideByState(g, ifBefore) !=
-          setIfs.picks.decideByState(g, ifAfter)
+        setIfs.picks.decide(g, ifBefore) !=
+          setIfs.picks.decide(g, ifAfter)
       ) != 1
     )
       sys.error("publishSetIfsFlip flips no member's If")
@@ -636,7 +636,7 @@ class RenderBench {
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.of(Map.empty, env)),
-        env
+        viewerOf(env)
       )
       .unsafeRunSync()
       .foldLeft(holds)(Patches.applied(popups.index))
@@ -739,27 +739,32 @@ class RenderBench {
             changes,
             StoreState(states, version, log),
             logged
-          ),
-          viewerSessions.map(s => Map(ViewerMode -> s.tab)).toSet
+          )
         )
         .next
     val keys = changes.map(c => SourceKey.Entity(c.entityId))
     viewerStates = states
     viewerShared = next
-    viewerSessions.toList
+    // Each session's decisions carried to its next pull, as its owner does.
+    val pulled = viewerSessions.toList
       .traverse { s =>
-        Patches.resume(
-          viewers,
-          viewerCache,
-          keys,
-          s.holds,
-          next,
-          _ => IO.pure(FetchSnapshot.empty),
-          _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
-          s.env
-        )
+        val viewer = new Viewer(s.env, s.decisions)
+        Patches
+          .resume(
+            viewers,
+            viewerCache,
+            keys,
+            s.holds,
+            next,
+            _ => IO.pure(FetchSnapshot.empty),
+            _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
+            viewer
+          )
+          .map(owed => s.copy(decisions = viewer.result) -> owed)
       }
       .unsafeRunSync()
+    viewerSessions = pulled.map(_._1).toVector
+    pulled.map(_._2)
   }
 
   /** Per-viewer decisions: a tab bar over the plain variable `mode` (two panels
@@ -1549,7 +1554,7 @@ class RenderBench {
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty
+          viewerOf(Map.empty)
         )
       )
       .unsafeRunSync()
@@ -1667,7 +1672,7 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty
+          viewerOf(Map.empty)
         )
         .unsafeRunSync()
       bh.consume(patches)
@@ -1746,7 +1751,7 @@ class RenderBench {
         Shared.of(frame.states),
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.empty),
-        Map.empty
+        viewerOf(Map.empty)
       )
       .unsafeRunSync()
     houseHolds = patches.foldLeft(houseHolds)(Patches.applied(signalled.index))
@@ -2144,7 +2149,7 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty
+          viewerOf(Map.empty)
         )
       }
       .unsafeRunSync()
@@ -2879,7 +2884,8 @@ object RenderBench {
   final case class ViewerSession(
       tab: String,
       env: VarEnv,
-      holds: Map[Ix, Held]
+      holds: Map[Ix, Held],
+      decisions: SessionDecisions
   )
 
   def viewerSession(
@@ -2888,15 +2894,13 @@ object RenderBench {
       tab: String
   ): ViewerSession = {
     val env = renderer.vars.env(Map(ViewerMode -> tab))
-    ViewerSession(
-      tab,
-      env,
-      renderer.renderPageHolds(
-        Sink.buffer(renderer.pageBytesHint),
-        Shared.of(states).viewing(env),
-        Viewing(FetchSnapshot.of(Map.empty, env))
-      )
+    val viewer = new Viewer(env, SessionDecisions.none)
+    val holds = renderer.renderPageHolds(
+      Sink.buffer(renderer.pageBytesHint),
+      Shared.of(states).viewing(viewer),
+      Viewing(FetchSnapshot.of(Map.empty, env))
     )
+    ViewerSession(tab, env, holds, viewer.result)
   }
 
   /** A tab bar over the node variable `mode`, as `c.chooser(c.select(mode))`

@@ -6,11 +6,11 @@ import scala.annotation.tailrec
 import scala.collection.immutable.BitSet
 
 /** Selection and visibility, beside [[MemberGraph]]; `Renderer` paints what
-  * they say. A pick over a variable is decided per viewer, from the values its
-  * [[Shared]] views with, and so is one computing over a variable, alone or
-  * with state ([[viewerPicks]]); one over state alone is the same for everyone,
-  * so its cases hide nothing from anybody. Visibility derives from selection —
-  * one fact asked three ways.
+  * they say. A pick over a variable is decided per viewer, from the values of
+  * the [[Viewer]] its [[Shared]] views for, and so is one computing over a
+  * variable, alone or with state ([[viewerPicks]]); one over state alone is the
+  * same for everyone, so its cases hide nothing from anybody. Visibility
+  * derives from selection — one fact asked three ways.
   *
   * What may be hidden is a CONTAINER, a node of the [[TreeIndex]]: a pick's
   * case. Every node is in one, the innermost holding it (the root for the
@@ -142,8 +142,8 @@ private[runtime] final class PickGraph(
 
   private val varPickList: Array[NodeId] = varPicks.toArray.sorted
 
-  /** Picks computing over a variable, alone or with state: kept per values
-    * ([[Shared.branchAt]]), the variables read in the host's scope.
+  /** Picks computing over a variable, alone or with state: a session's
+    * decisions ([[Scope.Session]]), the variables read in the host's scope.
     */
   val viewerPicks: Set[NodeId] =
     picks.collect { case (gid, p) if p.readsViewer => gid }.toSet
@@ -154,17 +154,14 @@ private[runtime] final class PickGraph(
   def viewerVariables(gid: NodeId): List[String] =
     picks.get(gid).filter(_.readsViewer).fold(Nil)(_.by.variables)
 
-  /** The case roots the viewer's values pick, shown or not. A plain variable is
-    * looked up, which costs less than keeping it would. A viewer pick is
+  /** The case roots the viewer's values pick, shown or not. A viewer pick is
     * decided even where nobody shows it: it reads no fetch (`chosenErrors`), so
-    * that costs a memo entry per values.
+    * that costs an entry in the session's decisions.
     */
   def chosen(shared: Shared): BitSet =
     BitSet.fromSpecific(
-      varPickList.iterator.flatMap(gid =>
-        decideByVariable(gid, shared).map(picks(gid).choice.cases(_).ix.toInt)
-      ) ++ viewerPickList.iterator.flatMap(gid =>
-        decideByViewer(gid, shared).map(picks(gid).choice.cases(_).ix.toInt)
+      (varPickList.iterator ++ viewerPickList.iterator).flatMap(gid =>
+        decide(gid, shared).map(picks(gid).choice.cases(_).ix.toInt)
       )
     )
 
@@ -201,7 +198,7 @@ private[runtime] final class PickGraph(
           else
             groupShown(gid, shared) &&
             (if (isStatePick(gid))
-               decideByState(gid, shared).contains(caseIdx(c))
+               decide(gid, shared).contains(caseIdx(c))
              else open.contains(c))
         here && {
           val up = above(c)
@@ -246,18 +243,6 @@ private[runtime] final class PickGraph(
     )
   }
 
-  /** Once per version; `None` fills the host with nothing. */
-  private[runtime] def decideByState(
-      gid: NodeId,
-      shared: Shared
-  ): Option[Int] =
-    val p = picks.getOrElse(gid, null)
-    if (p == null) None
-    else
-      shared.branch(gid, p.by.reads)(f =>
-        p.decide(p.by.run(null, shared.states, f))
-      )
-
   /** The inverse of what each of `gids`' `by` reads. Exact, because `by` is
     * subject-free: nothing outside it can move a pick.
     */
@@ -279,11 +264,22 @@ private[runtime] final class PickGraph(
       )
     )
 
-  /** What each key makes stale in the decision cache: the picks it decides.
+  /** What each key makes stale in the decisions: the picks it decides, a viewer
+    * pick's variables resolved by `keyAt`.
     */
-  private[runtime] def staleByEntity: List[(SourceKey, Shared.Dirty)] =
+  private[runtime] def staleByKey(
+      keyAt: (NodeId, String) => Option[VarKey]
+  ): List[(SourceKey, Shared.Dirty)] =
     (KeyIndex.reads(reading(statePicks ++ viewerPicks))(identity) ++
-      readingFetches).map((key, g) => key -> Shared.Dirty(branches = g.toSet))
+      readingFetches).map((key, g) =>
+      key -> Shared.Dirty(branches = g.toSet)
+    ) ++
+      viewerPickList.toList.flatMap(gid =>
+        picks(gid).by.variables
+          .flatMap(keyAt(gid, _))
+          .distinct
+          .map(k => SourceKey.Var(k) -> Shared.Dirty(branches = Set(gid)))
+      )
 
   private def readingFetches: List[(SourceKey, List[NodeId])] =
     (statePicks ++ viewerPicks).toList.sorted
@@ -292,13 +288,6 @@ private[runtime] final class PickGraph(
       )
       .groupMap(_._1)(_._2)
       .toList
-
-  /** The viewer picks reading no entity: their variables and literals alone,
-    * which their memo is keyed by, so no frame can stale one and it is always
-    * reused.
-    */
-  lazy val readingNoEntity: Set[NodeId] =
-    viewerPicks.filter(picks(_).by.entities.isEmpty)
 
   /** A pick inside a member only while the member is present and in that
     * clause.
@@ -313,28 +302,26 @@ private[runtime] final class PickGraph(
           .flatMap(members.memberAt(_, shared))
           .exists(_.clause == k)
 
-  /** Kept per values; `None` fills the host with nothing. */
-  private[runtime] def decideByViewer(
-      gid: NodeId,
-      shared: Shared
-  ): Option[Int] =
+  // A pick over a plain variable has none: it is looked up, which costs less
+  // than keeping it would.
+  private val scopes: Map[NodeId, Scope] =
+    (statePicks.map(_ -> Scope.Shared) ++
+      viewerPicks.map(gid => gid -> Scope.Session(gid))).toMap
+
+  /** The case `gid` shows, decided in its scope; `None` fills the host with
+    * nothing.
+    */
+  private[runtime] def decide(gid: NodeId, shared: Shared): Option[Int] =
     val p = picks.getOrElse(gid, null)
     if (p == null) None
     else
-      shared.branchAt(gid, p.by.variables, p.by.reads)(f =>
-        p.decide(p.by.run(null, shared.states, f))
-      )
-
-  private[runtime] def decide(gid: NodeId, shared: Shared): Option[Int] =
-    if (statePicks(gid)) decideByState(gid, shared)
-    else if (viewerPicks(gid)) decideByViewer(gid, shared)
-    else decideByVariable(gid, shared)
-
-  private[runtime] def decideByVariable(
-      gid: NodeId,
-      shared: Shared
-  ): Option[Int] =
-    varSelecting(gid)
-      .flatMap(name => shared.viewer.get(gid).flatMap(_.get(name)))
-      .flatMap(memberAt(gid, _))
+      scopes.getOrElse(gid, null) match
+        case null =>
+          varSelecting(gid)
+            .flatMap(name => shared.env.get(gid).flatMap(_.get(name)))
+            .flatMap(memberAt(gid, _))
+        case scope: Scope =>
+          shared.branch(gid, scope, p.by.reads)(f =>
+            p.decide(p.by.run(null, shared.states, f))
+          )
 }

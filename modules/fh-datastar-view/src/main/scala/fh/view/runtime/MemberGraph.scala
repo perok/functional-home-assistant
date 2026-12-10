@@ -127,7 +127,7 @@ private[runtime] final class Presence(val members: Vector[Member]) {
 /** Who is in every candidate set, and in what order: the graph decides presence
   * and order, the renderer paints (ADR 0003). Presence is a function of a
   * version, kept in its [[Shared]], which the dashboard step and every render
-  * read; a set whose guards or order read a variable is kept there per values,
+  * read; a set whose guards or order read a variable is a session's decision,
   * so what is below it is on the page only as a viewer's [[Shared]] has it.
   *
   * @param setNodes
@@ -150,8 +150,8 @@ private[runtime] final class MemberGraph(
       s.members.values.flatMap(_.guard).flatMap(_.reads).toSet
         ++ s.order.fold(Set.empty[SlotRead])(_.reads)
 
-    /** The node variables its guards and order read, in the order its
-      * per-values decision is kept by: none, and it is decided once a version.
+    /** The node variables its guards and order read: none, and it is the
+      * dashboard's decision.
       */
     val variables: List[String] =
       (s.members.toList.sortBy(_._1).flatMap(_._2.guard).flatMap(_.variables)
@@ -235,6 +235,10 @@ private[runtime] final class MemberGraph(
       val clause: Int = 0
   ) {
     val gid: SetId = src.setId(at)
+
+    /** A session's when its guards or order read a variable. */
+    val scope: Scope =
+      if (src.variables.isEmpty) Scope.Shared else Scope.Session(at)
 
     /** Every member each candidate can be, one per case, built once: a snapshot
       * only picks which.
@@ -485,7 +489,9 @@ private[runtime] final class MemberGraph(
     * its own candidates' member decisions, under a `limit` every member's,
     * since one arrival can cut another.
     */
-  private[runtime] def staleByEntity: List[(SourceKey, Shared.Dirty)] = {
+  private[runtime] def staleByKey(
+      keyAt: (NodeId, String) => Option[VarKey]
+  ): List[(SourceKey, Shared.Dirty)] = {
     def all(s: Source): List[NodeId] =
       s.src.candidates.toList.map(s.idOf)
     val dirtiesMembers: Map[EntityRead, Set[NodeId]] =
@@ -510,9 +516,15 @@ private[runtime] final class MemberGraph(
         _ -> Shared.Dirty(sets = Set(s.gid), members = all(s).toSet)
       )
     )
+    val byVariable = sourcesWithOwner.flatMap(s =>
+      s.src.variables
+        .flatMap(keyAt(s.at, _))
+        .distinct
+        .map(k => SourceKey.Var(k) -> Shared.Dirty(sets = Set(s.gid)))
+    )
     KeyIndex.reads(dirtiesSets)(g => Shared.Dirty(sets = g.toSet)) ++
       KeyIndex.reads(dirtiesMembers)(m => Shared.Dirty(members = m)) ++
-      byFetch
+      byFetch ++ byVariable
   }
 
   /** The cards `p` names that are on the page under a root `within` holds, as
@@ -642,26 +654,14 @@ private[runtime] final class MemberGraph(
       case None    => GroupMembers.empty
       case Some(s) => decided(s, shared)(s.materialise(shared.states, _))
 
-  /** Once a version, or, reading a variable, at the values in scope at the
-    * set's node for `shared`'s viewer: a member's own declarations exist only
-    * once it does.
+  /** In its scope: reading a variable, at the values in scope at the set's node
+    * for `shared`'s viewer, since a member's own declarations exist only once
+    * it does.
     */
   private def decided(s: Source, shared: Shared)(
       derive: Shared.Fetched => GroupMembers
   ): GroupMembers =
-    if (s.src.variables.isEmpty)
-      shared.set(s.gid, s.src.reads, GroupMembers.empty)(derive)
-    else
-      shared.setAt(
-        s.gid,
-        s.at,
-        s.src.variables,
-        s.src.reads,
-        GroupMembers.empty
-      )(derive)
-
-  /** Whether some set's decision reads a viewer's values. */
-  val readsViewer: Boolean = sourcesWithOwner.exists(_.src.variables.nonEmpty)
+    shared.set(s.gid, s.scope, s.src.reads, GroupMembers.empty)(derive)
 
   /** Each set whose decision reads variables, by the variables it reads. */
   val viewerSets: Map[NodeId, Set[String]] =
@@ -671,8 +671,8 @@ private[runtime] final class MemberGraph(
     }.toMap
 
   /** Only a set with a `limit` needs its neighbours: order alone never decides
-    * presence. A member of a set read per viewer is its set's, which is kept
-    * per values already.
+    * presence. A member of a set read per viewer is its set's, which the
+    * session keeps already.
     */
   def memberAt(id: NodeId, shared: Shared): Option[Member] =
     memberSlot.get(id).flatMap { case (s, entityId) =>

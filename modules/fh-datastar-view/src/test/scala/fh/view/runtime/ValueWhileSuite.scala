@@ -115,7 +115,9 @@ class ValueWhileSuite extends munit.FunSuite {
     val snapshot = StoreState(states("46"), 1L, SourceLog.empty)
     var runs = 0
     def ask(at: StoreState) =
-      decided.at(at).holds("k", Set.empty) { _ => runs += 1; true }
+      decided.at(at).holds("k", NodeId.derived("n"), Scope.Shared, Set.empty) {
+        _ => runs += 1; true
+      }
     assert(ask(snapshot) && ask(snapshot))
     assertEquals(runs, 1)
     // Another map at the same number: the store keeps its number only when

@@ -39,6 +39,9 @@ private[runtime] final case class SourceLog(
       )
     }
 
+  /** The number the newest key here changed at; 0 for none. */
+  def latest: Long = if (byVersion.isEmpty) 0L else byVersion.lastKey
+
   /** The keys that changed at `v` or later. */
   def since(v: Long): Iterator[SourceKey] =
     byVersion.iteratorFrom(v).flatMap(_._2)

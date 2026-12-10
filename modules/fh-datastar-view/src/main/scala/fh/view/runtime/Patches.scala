@@ -206,17 +206,17 @@ private[runtime] object Patches {
       // The decisions' fetches, then this pull's reads; most ask none.
       decisions: Set[SlotRead] => IO[FetchSnapshot],
       answers: List[SlotRead] => IO[FetchSnapshot],
-      env: VarEnv,
+      viewer: Viewer,
       lost: Boolean = false
   ): IO[List[Addressed]] =
     renderer
       .decide(decisions) { run =>
-        val at = shared.asking(run).viewing(env)
+        val at = shared.asking(run).viewing(viewer)
         val o = owing(renderer, keys, holds, at, lost)
         (
           at,
           o,
-          renderer.readsForPull(o.touched, o.filled, at, env)
+          renderer.readsForPull(o.touched, o.filled, at, viewer.env)
         )
       }
       .flatMap { (at, o, reads) =>

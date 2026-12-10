@@ -106,7 +106,7 @@ per viewer. So a variable read stands only where bytes render per viewer — `va
 in a call (evaluated once, for the press), in any signal slot (shared by name), and on structure.
 
 A pick, a set's guard or order, and a slot's `valueWhile` may read a variable: each is then decided
-at the viewer's values, kept per values, and planned by each session at its own values; a write
+at the viewer's values, kept in that session's decisions, and planned by each session at its own values; a write
 re-plans it for its writer alone. A decision may not read a fetch whose window a variable chooses,
 since a decision asks its fetches every version, whoever is viewing.
 

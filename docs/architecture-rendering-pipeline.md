@@ -98,8 +98,8 @@ passes the suites.
 4. **One path for every source.** A state change, a variable change and a fetch's tick go the same
    way: key → index → derivations → screen → patch.
 5. **Scope comes from what a derivation reads**, known at build, never from who is watching: one
-   reading only shared sources has one result for every session; one reading a session's source has
-   one result per value of it, shared by sessions on equal values; a plain variable is a lookup.
+   reading only shared sources has one result for every session; one reading a session's source is
+   that session's, made and held by its owner; a plain variable is a lookup.
 6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
    changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
    nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or
@@ -190,7 +190,6 @@ flowchart TB
   GATE --> OPEN
   GATE -.->|untilRevoked: a logout or an HA revocation sends _reload,<br/>then the merge ends the stream — a goodbye, not a cut| SSE
   SESS -->|a write's frames| MERGE
-  SESS -.->|watching: each session's values, which decisions kept per values keep| SYNC
   GATE --> VAR
   VAR -->|vars · morphs, then the commit| SESS
   PULL -.->|the reads it will render| QS
@@ -264,7 +263,7 @@ layers only look it up.
 |---|---|---|---|
 | **Build** | evaluation | the dashboard's JSON | `Dashboard.Validated`, through the build passes (`docs/terminology.md`): decoded, checked, CEL and card templates compiled (`Validated.templates`, the same tree the checks read), fetches parsed, and the tree walked into the compiled one (`Validated.ready`, `Ready.Compile`): every slot, guard, state condition and order beside its run. Everything below reads only that tree |
 | **Index** | renderer | the validated tree | everything the tree alone decides: ids, parents and each node's fetching slots with the `valueWhile` each waits for (`Renderer`'s `Index`, one for the body and one per popup, a choice's every case included, each node with the container holding it; `Component.fetching`), one source index, `SourceIndex` (`Readers` per source key, an entity, a variable or a fetch: the static nodes binding it by container, the `valueWhile`s, the sets, member decisions and picks it dirties, the sets whose members read it, and a variable's readers and hosts a write moves; built from the tree, `MemberGraph`, `PickGraph` and `VarGraph`, which narrow what it says by presence and visibility), every member a candidate can be in each clause with its nodes and fetches (`MemberGraph`, `Member.fetching`), the sets inside each clause (`MemberGraph.setsIn`), each choice's pick and its cases' node ids (`PickGraph`), node variables and their scopes (`VarGraph`), and each node's plan, built on first paint and kept (`nodePlans`) |
-| **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick over state shows, its `by` read once (`PickGraph.decideByState`), and whether each `valueWhile` holds. Each is kept once (`Decided`) and reused at a later version unless a change logged since DIRTIED it (an edge in the index, read off the expression that decides it); otherwise it is made on demand by the first reader that reaches it, and every viewer of one version shares it. What reads a variable is the exception: it is made at the viewer's values (`Shared.viewing`) and kept per values (`Shared.branchAt` for a pick, `Shared.setAt` for a set's members and order and `Shared.holdsAt` for a `valueWhile`, at the values in scope at the set's or slot's node; `ByValues`), so viewers on equal values share one, a dirtying drops every value's at once, and the step drops the values no live session holds. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, `decideByState`, shared), computing over a variable, alone or with state (`viewerPicks`, `decideByViewer`, kept per values through the same dirty rule as a state pick, so a viewer pick reading no entity is never dirtied), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value, `decideByVariable`). Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and kept for that version alone; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
+| **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick over state shows, its `by` read once (`PickGraph.decideByState`), and whether each `valueWhile` holds. Each is kept once (`Decided`) and reused at a later version unless a change logged since DIRTIED it (an edge in the index, read off the expression that decides it); otherwise it is made on demand by the first reader that reaches it, and every viewer of one version shares it. Each has a scope from the build (`Scope`): what reads a variable is the SESSION's, made at its values at the set's, pick's or slot's node and held in its `SessionState` (`SessionDecisions`) by its owner, which reaches it through a `Viewer` (`Shared.viewing`, made by `Renderer.viewer` at each step and its `result` kept). It is checked against the store's log when read as the dashboard's are, and dropped when the session's own log names a variable it reads (the source index holds each variable's key, declarer and name, for the picks, sets and gates reading it). So a decision lives exactly as long as its owner: nothing outside a session keeps its, and two sessions on equal values each make their own. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, the dashboard's), computing over a variable, alone or with state (`viewerPicks`, the session's), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value), all through one `PickGraph.decide`. Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and kept for that version alone; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
 
 Three rules keep the layers apart, and building on them is how new work stays cheap:
 
@@ -639,8 +638,8 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
       a frame whose keys nothing here reads wakes nobody
   the next Shared: the previous one's decisions minus those the frame's keys
       DIRTY (no cascade: a decision reads states and answers, never another
-      decision), at the values the sessions hold (`Sessions.watching`): values
-      none holds are dropped from what a decision kept per values. A stable
+      decision). A session's decisions are not the step's: its owner keeps
+      them (`SessionDecisions`). A stable
       set the previous version held is made from the changed entities alone
       (`MemberGraph.keepWarm`); everything else dirty waits for a reader
   ring the doorbell IF some derivation reads a changed key   // the house's
@@ -820,7 +819,7 @@ and plans the host against its own list: a viewer whose case did not move plans 
 connected viewer reaches is never rendered at all.
 
 A viewer pick (a choice reading a variable and state) is the same: decided at the pulling
-session's values, kept per values in `Shared`.
+session's values, kept in its own decisions (`SessionDecisions`).
 
 That is the same mechanism as a set's, not a second path — which is the point. A pick is a host
 showing at most one key: a switch has nothing to keep, so the plan is one fill; a pick showing
@@ -1013,7 +1012,7 @@ their own heads, and a write swaps only the pick of the member's current clause
 (`PickGraph.groupShown`). A member holding nodes has no one element to send, so its arrival and a
 clause switch (a different node, or the same node in another clause) place it whole, rendered per
 viewer (`renderMemberTraced`), with its leaves' claims; a pick first shown that way takes its
-case from the viewer's values (`PickGraph.decideByVariable`, or `decideByViewer` for one
+case from the viewer's values (`PickGraph.decide`: a lookup, or the session's decision for one
 computing over them), and a pick over state the branch its state picks. So an `If` on live state inside a clause flips only while its member
 is present in that clause, before and after the frame (`PickGraph.groupShown`); the frame
 finds it from the changed entities, not by walking every group (ADR 0007).
@@ -1240,7 +1239,7 @@ runs; otherwise read the fetches and run the transform. The order reaches back i
 pre-read: each fetching slot carries its `valueWhile` (`Fetching.Gate`), and the pre-read asks
 its fetches only where the version's `Shared` says it holds. So a slot whose `valueWhile` does
 not hold asks for no history, and the pre-read, the render key (`Renderer.asked`) and the paint
-(`Renderer.withheld`) all go through one `gateHolds`, over the gate `Ready.Slot.gate` builds. A gate reading a variable is decided at the viewer's values at the slot's node (`Shared.holdsAt`, kept per values like a viewer pick's case), so the pre-read, which is handed the viewer's env, asks a viewer's fetches only where the gate holds for it. `readsAt`, which bounds a viewer's variable value, keeps every
+(`Renderer.withheld`) all go through one `gateHolds`, over the gate `Ready.Slot.gate` builds. A gate reading a variable is decided at the viewer's values at the slot's node (`Shared.holds` in the session's scope, kept in its decisions like a viewer pick's case), so the pre-read, whose `Shared` views for the session, asks a viewer's fetches only where the gate holds for it. `readsAt`, which bounds a viewer's variable value, keeps every
 ask of every clause: what a node may read does not depend on what it reads now.
 
 Both halves are closed sums matched, not registries — there is no plugin story here, and a
@@ -1403,10 +1402,10 @@ open is a
 variable write that plans the panel's host against what this session holds, as a pull plans
 any host: the variable is a key in the session's own log, and the write is a pull over both logs
 (`Server.changed`; `Renderer.owedBy`: its readers and the hosts it decides), unpaced, before it
-commits, with the session's new values revealed to the dashboard step first (`Session.reveal`). Every path that renders a panel takes the bar's case from the viewer's
-values: the render's `Shared` is viewed at `renderer.vars.env(values)` (`Shared.viewing`) at each
+commits. Every path that renders a panel takes the bar's case from the viewer's
+values: the render's `Shared` views for the session (`Renderer.viewer`, `Shared.viewing`) at each
 entry (the page, an action, a minted session, a connect after adopting the carried values, a
-renderer swap, a pull), and `PickGraph.decideByVariable` looks the case up with
+renderer swap, a pull), and `PickGraph.decide` looks the case up with
 `PickGraph.memberAt` (`Ready.Pick.decide`: the case keyed by the value, else the otherwise, an
 If over a variable's `else`); a value no case takes shows nothing. A session's values are checked against each renderer
 they meet once (`Renderer.recheck`), so a value an edit refuses (a removed tab) falls back to its
@@ -1723,9 +1722,9 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | what a page open COST | `telemetry/Telemetry.scala` · the three providers, no-op together unless an OTLP endpoint is configured; `telemetry/Logging.scala` · the loggers every file takes, each line carrying the span it was written inside; `telemetry/Meters.scala` · the `fh.*` instruments; `runtime/Server.scala` · the `dashboard.page` / `.store` / `.walk` spans. Because the document is walked as the body is pulled, the walk outlives the handler — so its span is started inside the body and re-parented with `childOrContinue`, and a span that merely wrapped `renderPage` would time the setup and miss the render (issue #75) |
 | what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |
 | the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `keepWarm`, `membersOf`, `setsIn`, `setContainer` |
-| what a version decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; signal values, for its version only), `Shared.viewing` (the viewer's values), `branchAt` / `ByValues` (a decision per values), `Shared.Run` (one decide run's answers and needs), `Decided` (the one cache: `Kept`, checked against the log when read; `Version`, the two newest; `advance`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `gateHolds`, `withheld` |
+| what a version decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; signal values, for its version only), `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Scope` (whose a decision is), `Shared.Run` (one decide run's answers and needs), `Decided` (the one cache: `Kept`, checked against the log when read; `Version`, the two newest; `advance`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `gateHolds`, `withheld` |
 | what a render reads before its walk | `runtime/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
-| which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decideByVariable` (a lookup in the viewer's values) / `decideByViewer` (per values) / `decideByState` (per version), `chosen` (the cases a viewer's values pick; its open set), `visibleNode`, `visibleContainer` (the one test of shown, by `Ix`: a pull, a write and page open), `shownCases`, `pageRoot` |
+| which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decide` (in the pick's scope; a plain variable's a lookup), `chosen` (the cases a viewer's values pick; its open set), `visibleNode`, `visibleContainer` (the one test of shown, by `Ix`: a pull, a write and page open), `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`), `VarKey` (every wire spelling); `runtime/Server.scala` · `setVar`, `adoptCarriedVars`; `runtime/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort, used by `MemberGraph`) · `runtime/Steps.scala` · what each simple step makes of its value (`formatWith`, `kleene`); the language is ADR 0035 |
 | the render cache | `runtime/RenderCache.scala`; entered from `Patches.cached` (morphs, placements). STRUCTURE is never cached — a card holding regions has its children in its own bytes, so it has no sound key — and that is decidable from the CARD (`CardDef.isStructure`) |

@@ -91,9 +91,9 @@ class StateFlipIndexSuite extends munit.FunSuite {
           .exists((gid, _) => containerOf(gid) == root)
     }
     def walk(root: Ix): List[NodeId] = at(root).flatMap { gid =>
-      val sel = g.decideByState(gid, now)
+      val sel = g.decide(gid, now)
       if (!g.groupShown(gid, now)) Nil
-      else if (g.groupShown(gid, before) && g.decideByState(gid, before) != sel)
+      else if (g.groupShown(gid, before) && g.decide(gid, before) != sel)
         List(gid)
       else sel.toList.flatMap(i => walk(ready.picks(gid).choice.cases(i).ix))
     } ++ openAt(root).flatMap(walk)

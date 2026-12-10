@@ -370,10 +370,10 @@ declaration.
 **Pick** — deciding a nodes slot's choice: its `by` is read once and its case looked up, else the
 otherwise, else nothing (`Ready.Pick`, `PickGraph`). A `by` that is a node variable (a tab bar,
 a `c.select`, an If over a variable, the page's `popups`, ADR 0033) is decided per viewer, a lookup of the
-viewer's value (`Shared.viewing`, `PickGraph.decideByVariable`) that nothing keeps; one that
+viewer's value (`Shared.viewing`, `PickGraph.decide`) that nothing keeps; one that
 computes over a variable, alone or with state (an If chain mixing `valueIs` and a light), is a
-**viewer pick**, decided per viewer and kept per values (`PickGraph.decideByViewer`); any
-other reads state alone and is decided once per version, in `Shared`. Each case is a node
+**viewer pick**, the session's decision, kept in its `SessionDecisions`; any
+other reads state alone and is the dashboard's, decided once in `Shared`. Each case is a node
 with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
 the index records which case holds each node below it. Inside a candidate set's clause, a pick is
 that clause's: every clause of a member shares its nodes' ids, so the clause is part of the pick's
@@ -421,14 +421,16 @@ decision reads since then. Keeping them is performance only: the
 pre-read, the walk and the paint agree because they read one snapshot, and decided afresh they
 come out the same. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
-reads a variable is made at the viewer's values and kept per values (`Shared.branchAt`, `setAt`, `holdsAt`); a
+reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
+in its `SessionDecisions`, dropped when its own log names a variable it reads; a
 viewer's open popup is one such, a lookup of its `popups`.
 
 **`Shared`** — one dashboard's state version for every viewer: the entity states and the
-decisions made from them, reused from an earlier version or made on demand. `viewing(env)` reads
-it as one viewer, at that viewer's values; a decision that reads a variable raises with none. A
-decision that reads one is a pick (a **viewer pick**) or a candidate set whose guard or order does
-(a **viewer set**): each is kept per values, a set at the values in scope at its own node.
+decisions made from them, reused from an earlier version or made on demand. `viewing(viewer)` reads
+it as one session's step (a `Viewer`: its values and its decisions); a decision that reads a
+variable raises with none. A decision that reads one is a pick (a **viewer pick**) or a candidate
+set whose guard or order does (a **viewer set**): each is the session's, a set at the values in
+scope at its own node.
 
 **`Viewing`** — one viewer's part of one send, beside the `Shared` it was read against: its slot
 fetches' answers (at its node variables).

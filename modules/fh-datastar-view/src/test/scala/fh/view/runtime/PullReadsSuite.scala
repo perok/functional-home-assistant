@@ -110,7 +110,7 @@ class PullReadsSuite extends munit.FunSuite {
         Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty))),
         noDecisionFetches,
         reads => seen.update(_ ++ reads).as(snapshot),
-        env
+        viewerOf(env)
       )
       reads <- seen.get
     } yield reads.map { case SlotRead(FetchRequest.History(e, _), _, _) =>

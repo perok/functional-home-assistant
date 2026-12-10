@@ -77,10 +77,12 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
         val holds =
           kept.get(d).exists(from => from <= v && lastChange(d, v) <= from)
         var derived = false
-        val got = decided.at(stores(v.toInt)).branch(gid(d), Set.empty) { _ =>
-          derived = true
-          Some(lastChange(d, v))
-        }
+        val got =
+          decided.at(stores(v.toInt)).branch(gid(d), Scope.Shared, Set.empty) {
+            _ =>
+              derived = true
+              Some(lastChange(d, v))
+          }
         if (!holds && kept.get(d).forall(_ < v)) kept += d -> v
         checks += (got ==== Some(lastChange(d, v)))
           .log(s"decision $d read at $v")

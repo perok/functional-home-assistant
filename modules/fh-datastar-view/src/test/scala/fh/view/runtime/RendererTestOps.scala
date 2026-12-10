@@ -21,6 +21,17 @@ def choosing(
 ): VarEnv =
   r.vars.env(Map(VarKey(fh.view.model.NodeId.derived(declarer), name) -> value))
 
+/** A session's step holding no decisions yet: a test's one-off viewer. */
+def viewerOf(env: VarEnv): Viewer = new Viewer(env, SessionDecisions.none)
+
+extension (s: Shared)
+  /** Read as a session holding `env`'s values and no decisions yet: a test's
+    * one-off viewer, where production's comes from its session
+    * ([[Renderer.viewer]]).
+    */
+  def viewing(env: VarEnv): Shared =
+    s.viewing(viewerOf(env))
+
 /** [[sharedOf]], read as a viewer holding `env`'s values. */
 def viewedOf(states: Map[String, EntityState], env: VarEnv) =
   Shared.of(states).viewing(env)

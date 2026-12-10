@@ -101,7 +101,7 @@ class ResumePatchesSuite extends munit.FunSuite {
             Shared.of(now),
             noDecisionFetches,
             _ => IO.pure(FetchSnapshot.empty),
-            Map.empty,
+            viewerOf(Map.empty),
             lost
           )
       )

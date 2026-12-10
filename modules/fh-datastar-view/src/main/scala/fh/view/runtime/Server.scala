@@ -380,10 +380,14 @@ class Server(
       walk: Shared => A
   ): IO[(A, Shared)] = decidedAt(renderer, store, identity)(walk)
 
-  /** [[decided]] for one viewer: what reads a variable is decided at `env`. */
-  private def decidedFor[A](renderer: Renderer, store: StoreState, env: VarEnv)(
-      walk: Shared => A
-  ): IO[(A, Shared)] = decidedAt(renderer, store, _.viewing(env))(walk)
+  /** [[decided]] for one session's step: what reads a variable is `viewer`'s.
+    */
+  private def decidedFor[A](
+      renderer: Renderer,
+      store: StoreState,
+      viewer: Viewer
+  )(walk: Shared => A): IO[(A, Shared)] =
+    decidedAt(renderer, store, _.viewing(viewer))(walk)
 
   private def decidedAt[A](
       renderer: Renderer,
@@ -472,10 +476,10 @@ class Server(
                 case (None, seed) =>
                   IO(Some(renderer.shared(seed.state)) -> false)
                 case (Some(prev), frame) =>
-                  sessions
-                    .watching(slug)
-                    .map(live => renderer.step(prev, frame, live.toSet))
-                    .map(stepped => Some(stepped.next) -> stepped.read)
+                  IO {
+                    val stepped = renderer.step(prev, frame)
+                    Some(stepped.next) -> stepped.read
+                  }
               }
               .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
       }
@@ -614,7 +618,7 @@ class Server(
 
       // Bracketed to the stream, not done in the handler: a handler that
       // registers and never reaches a body (it raised, or ember dropped the
-      // response) would leak the session into every frame's `watching`.
+      // response) would leak the session into the registry.
       //
       // Release hands the session to the linger ([[Session.release]]), and only
       // while this stream still owns it: a displaced stream releases after its
@@ -777,7 +781,7 @@ class Server(
   ): IO[(List[Addressed], SessionState)] = {
     val from = lost.getOrElse(s.position) + 1
     val keys = (store.log.since(from) ++ s.log.since(from)).toList
-    val env = renderer.vars.env(s.values)
+    val viewer = renderer.viewer(s)
     val read =
       if (!renderer.reads(keys)) IO.pure(Nil)
       else
@@ -788,15 +792,16 @@ class Server(
           s.holds,
           renderer.shared(store),
           decisionAnswers,
-          answer(_, env),
-          env,
+          answer(_, viewer.env),
+          viewer,
           lost = lost.isDefined
         )
     read.map(patches =>
       patches -> s.copy(
         holds = patches.foldLeft(s.holds)(Patches.applied(renderer.index)),
         position = store.version,
-        sent = if (patches.isEmpty) s.sent else store.version
+        sent = if (patches.isEmpty) s.sent else store.version,
+        decisions = viewer.result
       )
     )
   }
@@ -895,14 +900,16 @@ class Server(
           for {
             _ <- logger.debug(s"$slug: the opening repaints ($reason)")
             store <- stateStore.next
-            page <- pageAnswers(renderer, store, renderer.vars.env(s.values))
+            viewer = renderer.viewer(s)
+            page <- pageAnswers(renderer, store, viewer)
             (fragments, at) = page
             // Traced, so the repaint claims what it painted; clearing `holds`
             // instead would re-send the whole page on the next pull.
             (frames, held) = Patches.repaint(renderer, at, Viewing(fragments))
             step <- opened(
               renderer,
-              s.painted(renderer.generation, store.version, held),
+              s.painted(renderer.generation, store.version, held)
+                .copy(decisions = viewer.result),
               frames
             )
           } yield step
@@ -935,10 +942,7 @@ class Server(
     served
       .fold(IO.pure(s)) { r =>
         checked(r, s).flatMap(adoptCarriedVars(_, r, req)).flatMap { adopted =>
-          val env = r.vars.env(adopted.values)
-          warnAnomalies(r, env) *> session
-            .reveal(adopted.values)
-            .as(adopted)
+          warnAnomalies(r, r.vars.env(adopted.values)).as(adopted)
         }
       }
       .flatMap(openingPatches(slug, live, session, req, _))
@@ -971,10 +975,10 @@ class Server(
   )(was: SessionState): IO[Session.Step[Unit]] = checked(r, was).flatMap { s =>
     // What is chosen NOW, not what this stream connected with: presses since
     // have moved the session's variables.
-    val env = r.vars.env(s.values)
-    session.reveal(s.values) *> stateStore.next
+    val viewer = r.viewer(s)
+    stateStore.next
       .flatMap { store =>
-        pageAnswers(r, store, env).map { (fragments, shared) =>
+        pageAnswers(r, store, viewer).map { (fragments, shared) =>
           val head =
             if (prev.styleHash != r.styleHash)
               Server.headPatches(r, session.slug)
@@ -982,7 +986,8 @@ class Server(
           val (painted, held) =
             Patches.repaint(r, shared, Viewing(fragments))
           Session.Step(
-            s.painted(r.generation, store.version, held),
+            s.painted(r.generation, store.version, held)
+              .copy(decisions = viewer.result),
             head ++ painted ++
               // A value the edit refused is the declared one again, which the
               // page's committed signal and its URL mirror must follow.
@@ -1005,10 +1010,11 @@ class Server(
   private def pageAnswers(
       renderer: Renderer,
       store: StoreState,
-      env: VarEnv
+      viewer: Viewer
   ): IO[(FetchSnapshot, Shared)] =
-    decidedFor(renderer, store, env)(renderer.fetchesForPage(_, env))
-      .flatMap((reads, shared) => answer(reads, env).map(_ -> shared))
+    decidedFor(renderer, store, viewer)(
+      renderer.fetchesForPage(_, viewer.env)
+    ).flatMap((reads, shared) => answer(reads, viewer.env).map(_ -> shared))
 
   /** Set a node variable for this viewer and send what it moves (issue #209,
     * [[commitVars]]).
@@ -1027,7 +1033,8 @@ class Server(
     val proposed = chosen.fold(s.vars - key)(v => s.vars + (key -> v))
     for {
       store <- stateStore.current
-      shown <- declarersShown(renderer, store, s, List(key))
+      viewer = renderer.viewer(s)
+      shown <- declarersShown(renderer, store, viewer, List(key))
       _ <- IO.raiseWhen(
         (renderer.vars.readersOf(key).isEmpty &&
           renderer.vars.picksDecidedBy(key).isEmpty) || !shown(key)
@@ -1041,7 +1048,13 @@ class Server(
         case refused =>
           IO.raiseError(FHError.badCondition(refused.mkString("; ")))
       }
-      step <- commitVars(session, renderer, s, proposed, List(key))
+      step <- commitVars(
+        session,
+        renderer,
+        s.copy(decisions = viewer.result),
+        proposed,
+        List(key)
+      )
     } yield step
   }
 
@@ -1081,10 +1094,10 @@ class Server(
   private def declarersShown(
       renderer: Renderer,
       store: StoreState,
-      s: SessionState,
+      viewer: Viewer,
       keys: List[VarKey]
   ): IO[Set[VarKey]] =
-    decidedFor(renderer, store, renderer.vars.env(s.values)) { at =>
+    decidedFor(renderer, store, viewer) { at =>
       val open = renderer.picks.chosen(at)
       keys.filter(k => renderer.picks.visibleNode(k.declarer, open, at)).toSet
     }.map(_._1)
@@ -1105,7 +1118,6 @@ class Server(
     val after = renderer.vars.committed(s.initialValues ++ proposed)
     val moved = keys.filter(k => before.get(k) != after.get(k))
     for {
-      _ <- session.reveal(s.initialValues ++ proposed)
       live <- liveFor(session.slug).flatMap(
         _.liftTo[IO](Server.notServed(session.slug))
       )
@@ -1602,7 +1614,17 @@ class Server(
       // walk reads a later one, which a pull may send again.
       number: Long
   ): IO[Response[IO]] = {
-    val env = renderer.vars.env(initialValues ++ choices)
+    // The document is the first send. No number of its own: no page under
+    // this `conn` had an earlier one to echo.
+    val opened = SessionState.initial
+      .copy(
+        vars = choices,
+        initialValues = initialValues,
+        checkedBy = Some(renderer.generation)
+      )
+      .painted(renderer.generation, number, Map.empty)
+    val viewer = renderer.viewer(opened)
+    val env = viewer.env
     val editMode = req.uri.query.params.get("edit").contains("1")
     for {
       // Read once: the banner rendered and the value recorded as told must
@@ -1611,30 +1633,23 @@ class Server(
       store <- tracer
         .span("dashboard.page.store", Attribute("fh.slug", slug))
         .surround(stateStore.current)
+      // Decided before the head: the walk reaches decisions at once, where a
+      // slot's answers it waits for below. The session starts with what they
+      // decided; the walk's own are its alone.
+      decidedPage <- decidedFor(renderer, store, viewer)(
+        renderer.fetchesForPage(_, env)
+      )
+      (reads, shared) = decidedPage
       session <- Session
         .create(
           slug,
           supervisor,
           logger,
-          // The document is the first send. No number of its own: no page under
-          // this `conn` had an earlier one to echo.
-          SessionState.initial
-            .copy(
-              vars = choices,
-              initialValues = initialValues,
-              checkedBy = Some(renderer.generation)
-            )
-            .painted(renderer.generation, number, Map.empty)
+          opened.copy(decisions = viewer.result)
         )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- reapAfter(conn, session, Tenure.Fresh, windows.adoption)
-      // Decided before the head: the walk reaches decisions at once, where a
-      // slot's answers it waits for below.
-      decidedPage <- decidedFor(renderer, store, env)(
-        renderer.fetchesForPage(_, env)
-      )
-      (reads, shared) = decidedPage
       // Captured now: the walk runs when the body is pulled, after this `for`
       // returns, and would otherwise open its own trace (#75).
       parentSpan <- tracer.currentSpanContext

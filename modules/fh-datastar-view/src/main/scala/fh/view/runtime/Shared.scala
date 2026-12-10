@@ -15,20 +15,18 @@ import fh.view.model.{
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
-import scala.jdk.CollectionConverters.*
 
 /** What one state version decides, each thing once: which members a set holds
   * and in which clause, which branch a state group shows, and whether a
   * `valueWhile` holds. The pre-read, the walk, the render key and the paint ask
   * here, so they cannot disagree (pipeline doc §1a).
   *
-  * A decision reading only state, fetches and literals is the same for every
-  * viewer. One that also reads variables is made at the values they hold for
-  * the viewer this is [[viewing]] for, and kept under them: viewers on equal
-  * values share it, and asked with no viewer it raises.
-  *
-  * Decisions are kept once per dashboard, in [[Decided]], and checked against
-  * this version's log when read.
+  * Each decision has a scope from the build ([[Scope]]): one reading only
+  * state, fetches and literals is the dashboard's, kept once in [[Decided]];
+  * one reading a session's variables is that session's, kept in its
+  * [[SessionDecisions]] by its owner and reached through the [[Viewer]] this is
+  * [[viewing]] for. Asked with no viewer, a session's decision raises. Either
+  * is checked against this version's log when read.
   *
   * A decision that reads a fetch is made only inside a run
   * ([[Renderer.decide]]), from its answers; read [[asking]] one.
@@ -38,96 +36,84 @@ private[runtime] final class Shared private[runtime] (
     val version: Long,
     private[runtime] val here: Decided.Version,
     private val run: Shared.Run | Null,
-    private val viewedBy: VarEnv | Null
+    private val viewedBy: Viewer | Null
 ) {
 
   /** The same decisions, made with `r`'s answers. */
   def asking(r: Shared.Run): Shared =
     new Shared(states, version, here, r, viewedBy)
 
-  def viewing(env: VarEnv): Shared =
-    new Shared(states, version, here, run, env)
+  def viewing(v: Viewer): Shared =
+    new Shared(states, version, here, run, v)
 
-  def viewer: VarEnv =
+  private def viewer: Viewer =
     if (viewedBy == null)
       throw FHError.internal(
         "a decision reading a variable was asked with no viewer"
       )
     else viewedBy.nn
 
-  /** A pick's case read at the values of `names` in scope at `gid`; `derive`
-    * reads them as variables.
-    */
-  def branchAt(gid: NodeId, names: List[String], reads: Set[SlotRead])(
-      derive: Shared.Fetched => Option[Int]
-  ): Option[Int] =
-    decideAt(here.decided.viewerBranches, gid, gid, names, reads, None)(derive)
+  /** The viewer's variables, by node. */
+  def env: VarEnv = viewer.env
 
-  /** As [[branchAt]], in scope at the set's node `at`. */
-  def setAt(
+  def set(
       gid: SetId,
-      at: NodeId,
-      names: List[String],
+      scope: Scope,
       reads: Set[SlotRead],
       missing: => GroupMembers
-  )(derive: Shared.Fetched => GroupMembers): GroupMembers =
-    decideAt(here.decided.viewerSets, gid, at, names, reads, missing)(derive)
-
-  private def decideAt[K, V](
-      t: ByValues[K, V],
-      k: K,
-      at: NodeId,
-      names: List[String],
-      reads: Set[SlotRead],
-      missing: => V
-  )(derive: Shared.Fetched => V): V = {
-    val scope = viewer.getOrElse(at, Map.empty)
-    val values = names.map(n => scope.getOrElse(n, Evaluator.noVariable(n)))
-    t.get(k, values, here) match
-      case Some(v) => v
-      case None    =>
-        answered(reads) match
-          case None    => missing
-          case Some(f) =>
-            val in = new Evaluator.Lookup:
-              def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
-              def variable(name: String): String | Null =
-                Evaluator.held(scope, name)
-            t.once(k, at, names, values, here)(derive(in))
-  }
-
-  /** As [[branchAt]], in scope at the slot's node `at`. */
-  def holdsAt(
-      key: String,
-      at: NodeId,
-      names: List[String],
-      reads: Set[SlotRead]
-  )(derive: Shared.Fetched => Boolean): Boolean =
-    decideAt(
-      here.decided.viewerGates,
-      key,
-      at,
-      names,
-      reads,
-      java.lang.Boolean.FALSE
-    )(f => java.lang.Boolean.valueOf(derive(f))).booleanValue
-
-  def set(gid: SetId, reads: Set[SlotRead], missing: => GroupMembers)(
+  )(
       derive: Shared.Fetched => GroupMembers
-  ): GroupMembers = decide(here.decided.sets, gid, reads, missing)(derive)
+  ): GroupMembers =
+    scope match
+      case Scope.Shared =>
+        decide(here.decided.sets, gid, reads, missing)(derive)
+      case Scope.Session(at) =>
+        val v = viewer
+        val held = v.sets.getOrElse(gid, null)
+        if (held != null && here.holds(here.decided.viewerSets, gid, held.nn))
+          held.nn.value
+        else {
+          val made = mine(at, reads)(derive)
+          if (made == null) missing
+          else {
+            v.sets = v.sets.updated(gid, made.nn)
+            made.nn.value
+          }
+        }
 
   /** Whether `gid`'s members are decided for this version, without deciding
     * them.
     */
   def madeSet(gid: SetId): Boolean = here.decided.sets.get(gid, here).isDefined
 
+  /** A member of a set of the dashboard's scope: one of a session's set is its
+    * set's.
+    */
   def member(id: NodeId, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Member]
   ): Option[Member] = decide(here.decided.members, id, reads, None)(derive)
 
-  def branch(gid: NodeId, reads: Set[SlotRead])(
+  def branch(gid: NodeId, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Int]
-  ): Option[Int] = decide(here.decided.branches, gid, reads, None)(derive)
+  ): Option[Int] =
+    scope match
+      case Scope.Shared =>
+        decide(here.decided.branches, gid, reads, None)(derive)
+      case Scope.Session(at) =>
+        val v = viewer
+        val held = v.branches.getOrElse(gid, null)
+        if (
+          held != null && here.holds(here.decided.viewerBranches, gid, held.nn)
+        )
+          held.nn.value
+        else {
+          val made = mine(at, reads)(derive)
+          if (made == null) None
+          else {
+            v.branches = v.branches.updated(gid, made.nn)
+            made.nn.value
+          }
+        }
 
   /** A node's signal values at this version, for a node no viewer's fetch or
     * variable reaches. Kept for this version only: any change may move them.
@@ -144,12 +130,46 @@ private[runtime] final class Shared private[runtime] (
     }
   }
 
-  def holds(key: String, reads: Set[SlotRead])(
+  /** Whether the `valueWhile` `key` holds at the slot's node `at`; content
+    * shares a decision of the dashboard's, never a session's, whose variables
+    * are those in scope at `at`.
+    */
+  def holds(key: String, at: NodeId, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Boolean
   ): Boolean =
-    decide(here.decided.gates, key, reads, java.lang.Boolean.FALSE)(f =>
-      java.lang.Boolean.valueOf(derive(f))
-    ).booleanValue
+    scope match
+      case Scope.Shared =>
+        decide(here.decided.gates, key, reads, java.lang.Boolean.FALSE)(f =>
+          java.lang.Boolean.valueOf(derive(f))
+        ).booleanValue
+      case Scope.Session(_) =>
+        val v = viewer
+        val k = (key, at)
+        val held = v.gates.getOrElse(k, null)
+        if (held != null && here.holds(here.decided.viewerGates, k, held.nn))
+          held.nn.value
+        else {
+          val made = mine(at, reads)(derive)
+          if (made == null) false
+          else {
+            v.gates = v.gates.updated(k, made.nn)
+            made.nn.value
+          }
+        }
+
+  // `null` while this run lacks the answers.
+  private def mine[V](at: NodeId, reads: Set[SlotRead])(
+      derive: Shared.Fetched => V
+  ): Decided.Kept[V] | Null =
+    answered(reads) match
+      case None    => null
+      case Some(f) =>
+        val scope = viewer.env.getOrElse(at, Map.empty)
+        val in = new Evaluator.Lookup:
+          def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
+          def variable(name: String): String | Null =
+            Evaluator.held(scope, name)
+        new Decided.Kept(derive(in), version)
 
   /** `reads`' answers, or `None` while this run lacks them: noted as needed, so
     * the walk reads what waits on them as not shown.
@@ -248,59 +268,68 @@ private[runtime] object Shared {
     * rather than kept stale. Every set and member has its candidate.
     */
   final case class Marked(branch: NodeId => Boolean, gate: String => Boolean)
-
-  /** The values live sessions hold, when they changed since the last step: an
-    * entry no live session's values reach is dropped, which bounds the
-    * per-values decisions by the sessions. `Unchanged` keeps every entry.
-    */
-  enum Live {
-    case Unchanged
-    case Now(envs: List[VarEnv])
-  }
 }
 
-/** A [[Decided.Table]] of decisions kept per values: one entry per decision,
-  * holding each values' answer, so a dirty decision drops every values at once.
+/** Whose a decision is, from what it reads (the build's): the dashboard's, the
+  * same for every viewer, or a session's, reading the variables in scope at
+  * `at`. A decision reading one of a session's is that session's too.
   */
-private[runtime] final class ByValues[K, V](
-    reusable: K => Boolean,
-    dirtied: (Shared.Dirty, K) => Boolean
-) {
-  private val table =
-    new Decided.Table[K, ByValues.Entry[V]](reusable, dirtied)
-
-  def get(k: K, values: List[String], here: Decided.Version): Option[V] =
-    table.get(k, here).flatMap(e => Option(e.answers.get(values)).map(_.nn))
-
-  def once(
-      k: K,
-      at: NodeId,
-      names: List[String],
-      values: List[String],
-      here: Decided.Version
-  )(derive: => V): V = {
-    val e = table
-      .get(k, here)
-      .getOrElse(table.once(k, here)(new ByValues.Entry(at, names)))
-    val v = derive
-    val held = e.answers.putIfAbsent(values, v)
-    if (held != null) held.nn else v
-  }
-
-  def prune(envs: List[VarEnv]): Unit =
-    table.values.foreach { e =>
-      val reached = envs.map { env =>
-        val scope = env.getOrElse(e.at, Map.empty)
-        e.names.map(scope.getOrElse(_, ""))
-      }.toSet
-      e.answers.keySet.removeIf(v => !reached(v))
-    }
+private[runtime] enum Scope {
+  case Shared
+  case Session(at: NodeId)
 }
 
-private[runtime] object ByValues {
-  final class Entry[V](val at: NodeId, val names: List[String]) {
-    val answers = new ConcurrentHashMap[List[String], V]()
-  }
+/** One session's decisions, a value in its [[SessionState]] that only its owner
+  * moves: made under renderer `stamp`, with what its own log named up to
+  * `logAt` applied. Each is checked against the store's log when read, as the
+  * dashboard's are; a choice drops what reads it ([[Renderer.viewer]]).
+  */
+final class SessionDecisions private[runtime] (
+    private[runtime] val stamp: AnyRef | Null,
+    private[runtime] val logAt: Long,
+    private[runtime] val sets: Map[SetId, Decided.Kept[GroupMembers]],
+    private[runtime] val branches: Map[NodeId, Decided.Kept[Option[Int]]],
+    private[runtime] val gates: Map[(String, NodeId), Decided.Kept[Boolean]]
+) {
+
+  private[runtime] def dropping(
+      dirty: Shared.Dirty,
+      at: Long
+  ): SessionDecisions =
+    new SessionDecisions(
+      stamp,
+      at,
+      sets.removedAll(dirty.sets),
+      branches.removedAll(dirty.branches),
+      if (dirty.gates.isEmpty) gates
+      else gates.filterNot((k, _) => dirty.gates(k._1))
+    )
+}
+
+object SessionDecisions {
+  val none: SessionDecisions =
+    new SessionDecisions(null, 0L, Map.empty, Map.empty, Map.empty)
+
+  private[runtime] def of(stamp: AnyRef, at: Long): SessionDecisions =
+    new SessionDecisions(stamp, at, Map.empty, Map.empty, Map.empty)
+}
+
+/** One step of a session's owner reading its decisions: its variables, and what
+  * it holds, added to as the step decides. One thread at a time: a step runs
+  * one walk after another. [[result]] is what the step leaves.
+  */
+private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
+  private[runtime] var sets = held.sets
+  private[runtime] var branches = held.branches
+  private[runtime] var gates = held.gates
+
+  def result: SessionDecisions =
+    if (
+      (sets eq held.sets) && (branches eq held.branches) &&
+      (gates eq held.gates)
+    )
+      held
+    else new SessionDecisions(held.stamp, held.logAt, sets, branches, gates)
 }
 
 /** One dashboard's decisions, each kept once with the number it was made at and
@@ -349,12 +378,10 @@ private[runtime] final class Decided(
     Table(branchKept, (d, k) => d.branches(k))
   val gates: Table[String, java.lang.Boolean] =
     Table(gateKept, (d, k) => d.gates(k))
-  val viewerBranches: ByValues[NodeId, Option[Int]] =
-    ByValues(branchKept, (d, k) => d.branches(k))
-  val viewerSets: ByValues[SetId, GroupMembers] =
-    ByValues(always, (d, k) => d.sets(k))
-  val viewerGates: ByValues[String, java.lang.Boolean] =
-    ByValues(gateKept, (d, k) => d.gates(k))
+  val viewerBranches: Kind[NodeId] = Kind(branchKept, (d, k) => d.branches(k))
+  val viewerSets: Kind[SetId] = Kind(always, (d, k) => d.sets(k))
+  val viewerGates: Kind[(String, NodeId)] =
+    Kind(k => gateKept(k._1), (d, k) => d.gates(k._1))
 
   // The last two versions asked for, so readers of one share its log scans and
   // signal values: the step makes the next while readers still read the last.
@@ -381,18 +408,11 @@ private[runtime] final class Decided(
       case None => made
   }
 
-  /** `frame`'s version, after dropping the per-values decisions no live session
-    * reaches when `live` moved. `dirty` is what the frame's keys dirty, which
-    * the version's first check against its own number need not work out again:
-    * on `publishSet` that second join was 2.5 KB a frame.
+  /** `frame`'s version. `dirty` is what the frame's keys dirty, which the
+    * version's first check against its own number need not work out again: on
+    * `publishSet` that second join was 2.5 KB a frame.
     */
-  def advance(frame: Frame, dirty: Shared.Dirty, live: Shared.Live): Shared = {
-    live match
-      case Shared.Live.Unchanged => ()
-      case Shared.Live.Now(envs) =>
-        viewerBranches.prune(envs)
-        viewerSets.prune(envs)
-        viewerGates.prune(envs)
+  def advance(frame: Frame, dirty: Shared.Dirty): Shared = {
     val next = at(frame.state)
     if (frame.keys.nonEmpty) next.here.seed(next.version - 1, dirty)
     next
@@ -413,14 +433,20 @@ private[runtime] object Decided {
     def reach(n: Long): Unit = if (n > upTo) upTo = n
   }
 
-  /** One kind of decision, one entry per decision. `reusable` says whether one
-    * may hold past the version it was made at; `dirtied` whether a set of stale
-    * decisions names it.
+  /** One kind of decision. `reusable` says whether one may hold past the
+    * version it was made at; `dirtied` whether a set of stale decisions names
+    * it.
     */
-  final class Table[K, V](
+  sealed class Kind[K](
       val reusable: K => Boolean,
       val dirtied: (Shared.Dirty, K) => Boolean
-  ) {
+  )
+
+  /** A kind of the dashboard's decisions, one entry per decision. */
+  final class Table[K, V](
+      reusable: K => Boolean,
+      dirtied: (Shared.Dirty, K) => Boolean
+  ) extends Kind[K](reusable, dirtied) {
     // Made on the first keep: a `Shared.of` per node (`wireTick`) builds seven
     // tables, most never filled.
     @volatile private var held: ConcurrentHashMap[K, Kept[V]] | Null = null
@@ -462,12 +488,6 @@ private[runtime] object Decided {
         else keep(k, made, at)
       else made.value
     }
-
-    def values: Iterator[V] = {
-      val m = held
-      if (m == null) Iterator.empty
-      else m.nn.values.iterator.asScala.map(_.value)
-    }
   }
 
   /** One store version as its readers see it: its log, and what they share for
@@ -490,7 +510,7 @@ private[runtime] object Decided {
     def isOf(s: StoreState): Boolean =
       (s.entities eq store.entities) && s.version == number
 
-    def holds[K](t: Table[K, ?], k: K, e: Kept[?]): Boolean =
+    def holds[K](t: Kind[K], k: K, e: Kept[?]): Boolean =
       if (e.from == number) true
       else if (e.from > number || !t.reusable(k)) false
       else if (number <= e.checked) true
