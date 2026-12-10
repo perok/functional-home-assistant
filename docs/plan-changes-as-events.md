@@ -64,17 +64,32 @@ nobody shows.
   number it changed at. A session that is behind needs no history, only the latest, sent as a fill,
   which is safe to repeat. A set is the same per member: each member key's latest number, and its
   current place sent.
-- **Scope comes from the keys a structure reads.** The step keeps its two stages: shared work,
-  once per frame, and per-session work. One reading only shared keys is in the shared stage. One
-  reading any key of a session (a node variable) lives in that session, fed by both logs, and goes
-  when the session goes. Two tablets on the same sort each work it out once; that per-value sharing
-  is all that is lost. Goes:
-  per-value sharing and its pruning (`Shared.Live`), and the split by kind of decision
-  (`PickGraph.decideByState`/`decideByViewer`/`decideByVariable`, `Shared.set`/`setAt`,
-  `holds`/`holdsAt`). A new source (a global variable, a calendar) then needs no new kind.
+- **Scopes and owners.** The build gives every derived structure a scope from what it reads:
+  **session** when it reads a session's key (a node variable) or a session-scoped structure,
+  **shared** otherwise. So a shared structure never reads a session one, and work flows one way.
+  Each scope has one owner that applies its events in order and holds its structures; a structure
+  lives exactly as long as its owner. Both owners exist today:
+
+  - **Shared:** the slug's step (`Server`'s `evalMapAccumulate` over the store's frames). It holds
+    the shared structures and publishes them in each step's snapshot.
+  - **Session:** the `Session`'s single owner, which already runs every step that reads the
+    session's variables. Its structures are a value in `SessionState`, advanced from the store log
+    since its position and its own log, reading the shared snapshot. A page render makes the first
+    one and hands it to the session it creates.
+
+  An owner per scope, not per structure: one frame moves dependent structures together (a pick
+  inside a set member reads the member's clause, a count reads its set), which one owner gives
+  without a barrier. A structure itself is a function of what it reads, held as its value and its
+  number. A new source (a global variable, a calendar) is a key with a scope, not a new kind of
+  decision. Two tablets on the same sort each work it out once; that per-value sharing is all that
+  is lost. Goes: per-value sharing and its pruning (`ByValues`, `Shared.Live`), the split by kind
+  of decision (`PickGraph.decideByState`/`decideByViewer`/`decideByVariable`,
+  `Shared.set`/`setAt`, `holds`/`holdsAt`), and `Decided`'s readers at any version (its recent
+  versions, its racing `keep`, the reader behind a decision's number).
 - **A kept decision is checked when read.** It keeps the number it was made at and the keys it
-  read; a reader reuses it when the logs name none of those keys after that number. Goes: the
-  per-version tables and their carry (`Decided`).
+  read; a reader reuses it when the logs name none of those keys after that number, so nothing is
+  worked out for what nobody shows. It is what one structure holds in its owner. A shared one in a
+  published snapshot is worked out by its first reader once, as the same answer for every reader.
 - **A member moves as today: leave, then place (a).** The member is removed and its HTML inserted
   at its new place, in the patch form, so it carries no seed and no client script is involved.
   Sent as a pair, remove before place, it ends the same however often it is applied.
@@ -122,11 +137,26 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
 1. **Decisions checked at read.** One cache; each decision with its number and its keys. Removes
    `Decided`'s per-version tables and carry. Benches: `publishUnreadAttr`, `publishSet*`,
    `publishClauseSwitch*`, `tabFlip`, `selectChange`.
-2. **Scope from the keys read.** Structures that read a session's variable move into the session;
-   per-value sharing, `Shared.Live` and the per-kind decide functions go. Benches: `VarWriteBench`,
-   `selectChange`, `tabFlip`, `resumeMembers`, `resumeEveryMember`.
-3. **Picks and values while as keys.** Current value and number, logged on change; a session
-   reaching one fills its host. Made again to an equal value, a decision keeps its old number
+2. **Scopes and owners.** Each derived structure's scope from the build; the shared structures
+   held by the slug's step, which publishes a snapshot `(n, states, shared structures)` that pulls
+   read; the session's held in `SessionState` by its owner, its reads including the variables'
+   keys (declarer and name, resolved at build), so a choice dirties it through the session log as
+   a state change does through the store's. `ByValues`, `Shared.Live`, the
+   per-kind decide functions and `Decided`'s readers at any version go. Tests: Goes with the
+   session, One snapshot a pull, Checked at read on both owners. Benches: `viewerPull`,
+   `viewerPage`, `tabFlip`, `selectChange`, `resumeMembers`, `resumeEveryMember`, `publish*`.
+
+   Measured before building (one entry per session instead of per values, on step 1): only
+   `viewerPull` moves, the one bench whose sessions shared a decision (ten sessions on two tabs,
+   a set and an If reading a variable and state, both dirtied every frame): +12.9 KB a frame,
+   about 1.3 KB per session beyond the two that decided before, time within noise. Every other
+   bench of the step stays within noise. The owners also drop the values list each read builds
+   today (an extra element and string on it cost 14.4 KB on the same bench), so the gate is
+   `viewerPull` no worse than step 1; if it is worse, per-values sharing stays as a memo inside
+   the shared snapshot, not across live sessions.
+3. **Picks and values while as keys.** Current value and number, logged on change by its owner:
+   a shared one in the snapshot's log, a session's in the session log. A session reaching one
+   fills its host. Made again to an equal value, a decision keeps its old number
    (Salsa's backdating), so nothing that reads it is owed. Benches: `publishClauseSwitch*`,
    `popupOpen`, `popupClose`, `FetchBench`.
 4. **Moves safe to repeat (a).** A moved member stays leave + place, sent as one pair, remove
@@ -134,15 +164,17 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
    smoke test. Benches: `publishSetOrdered*`, `publishManySets`.
 5. **Sets log their member keys.** Entered, left and moved members logged in the one log; a
    session sends the current place of each member key after its number; a lost send fills the
-   hosts the log names after `n`; the step's published snapshot, read by pulls. `shows` and
+   hosts the log names after `n`. `shows` and
    per-session planning go. Benches: `publishSet*`, `publishManySets`, `resumeMembers`,
    `resumeEveryMember`, `SessionStepBench`.
 6. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
    regressions listed; the plan deleted.
 
-Steps 1 and 2 come first because they remove the per-version and per-value structures that 3 and 5
-would otherwise be built on. Step 4 comes before 5 so that every send a set's log drives is safe
-to repeat.
+Step 2 comes before every structure that logs, because the owner is where a structure's changes are
+logged and how long it lives. Picks (3) come before sets (5): they log one value each, so they try
+the owners' logging, backdating and fills on the simplest structure before the set, which pays
+the most (`shows` and per-session planning go). Step 4 comes before 5 so that every send a set's
+log drives is safe to repeat.
 
 ## Open
 
