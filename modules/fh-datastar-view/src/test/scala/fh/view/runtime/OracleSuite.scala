@@ -841,18 +841,21 @@ class OracleSuite extends HedgehogSuite {
       served(build(e), e, 1)
         .use { (ts, viewers) =>
           val v = viewers(0)
+          val renderer = Renderer.create(build(e))
           for {
             _ <- FakeBrowser.forgetAll(ts, viewers.toList)
             live <- ts.server.liveSlug(ts.slug)
-            _ <- live.install(
-              Server.RendererState.Ready(Renderer.create(build(e)))
-            )
-            before <- ts.store.current.map(_.version)
+            _ <- live.install(Server.RendererState.Ready(renderer))
             _ <- v.connect *> v.deliver
-            painted <- paintedBy(ts, v, before)
+            p <- painter(ts, v)
             page <- v.check
           } yield page.and(
-            Result.assert(painted != Result.Success).log("resumed")
+            Result
+              .assert(p.exists {
+                case Painter.By(s, _) => s eq renderer.generation
+                case _                => false
+              })
+              .log(s"painter $p, not the new renderer")
           )
         }
         .timeout(1.minute)
