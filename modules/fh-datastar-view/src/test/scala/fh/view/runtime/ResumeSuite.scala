@@ -55,7 +55,7 @@ class ResumeSuite extends ServerHarness {
         val raw = batch.map(_.render)
         assertEquals(raw.size, 2, clue = raw)
         assert(
-          raw.last.contains(s""""${Server.SendSignal}":${at.send}"""),
+          raw.last.contains(s""""${Server.SendSignal}":${at.send.store}"""),
           raw
         )
         // The hashes are constant for a renderer's life, and every signal is
@@ -227,9 +227,11 @@ class ResumeSuite extends ServerHarness {
         c <- v.cursor
         none <- ts.reconnect(None, Some(v.document.conn))
         forgotten <- ts.reconnect(Some(c))
-        before <- v.reconnectAt(v.documentSend - 1)
+        before <- v.reconnectAt(
+          v.documentSend.copy(store = v.documentSend.store - 1)
+        )
         // The counter is the process's, which other suites move too.
-        future <- v.reconnectAt(Long.MaxValue)
+        future <- v.reconnectAt(Reached(Long.MaxValue, Long.MaxValue))
       } yield {
         assert(none.contains(BodyRepaint), clue = none)
         // A forgotten session is no doubt: the shared log still reaches the
@@ -237,6 +239,33 @@ class ResumeSuite extends ServerHarness {
         assert(!forgotten.contains(BodyRepaint), clue = forgotten)
         assert(before.contains(BodyRepaint), clue = before)
         assert(future.contains(BodyRepaint), clue = future)
+      }
+    }
+  }
+
+  /** Each owner numbers its own log (ADR 0011): a session minted for a page the
+    * server forgot starts its own numbers at the page's, not at zero, or its
+    * next echo would name a send from before its painting.
+    */
+  test("a forgotten session's own numbers continue from its page's") {
+    live(liveLeafDash, cold) { ts =>
+      val ownAt = """"own":(\d+)""".r
+      def own(opening: String): Long =
+        ownAt.findAllMatchIn(opening).toList.lastOption match
+          case Some(m) => m.group(1).toLong
+          case None    => fail(s"no own number in $opening")
+      for {
+        v <- ts.viewer()
+        _ <- v.change(es("sensor.a", "hot"))
+        c <- v.cursor
+        echo = c.copy(send = c.send.copy(own = c.send.own + 40))
+        first <- ts.reconnect(Some(echo), Some("forgotten-page"))
+        sent = echo.copy(send = echo.send.copy(own = own(first)))
+        again <- ts.reconnect(Some(sent), Some("forgotten-page"))
+      } yield {
+        assert(!first.contains(BodyRepaint), clue = first)
+        assert(own(first) >= echo.send.own, clue = first)
+        assert(!again.contains(BodyRepaint), clue = again)
       }
     }
   }

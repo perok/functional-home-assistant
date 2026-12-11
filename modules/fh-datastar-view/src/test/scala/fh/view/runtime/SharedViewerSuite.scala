@@ -6,13 +6,15 @@ import fh.view.testkit.FixtureEntity
 
 import java.util.concurrent.atomic.AtomicInteger
 
-/** What a decision that reads a variable is, once per values: the memo under
-  * [[Shared.branchAt]] and its carry ([[ByValues]]), then viewers on different
-  * tabs of a real server.
+/** What a decision that reads a variable is: a session's, made once by its
+  * owner and held in its [[SessionDecisions]] ([[Viewer]]), checked against the
+  * store's log when read as the dashboard's are ([[Decided]]); then viewers on
+  * different tabs of a real server.
   */
 class SharedViewerSuite extends ServerHarness {
 
   private val gid = NodeId.derived("g")
+  private val session = Scope.Session(gid)
 
   private def mode(value: String): VarEnv = Map(gid -> Map("mode" -> value))
 
@@ -26,159 +28,133 @@ class SharedViewerSuite extends ServerHarness {
   /** A decision reading `mode`: case 0 at `a`, 1 elsewhere; `derived` counts
     * the derivations.
     */
-  private def decide(shared: Shared, env: VarEnv, derived: AtomicInteger) =
+  private def decide(shared: Shared, v: Viewer, derived: AtomicInteger) =
     shared
-      .viewing(env)
-      .branchAt(gid, List("mode"), Set.empty) { in =>
+      .viewing(v)
+      .branch(gid, session, Set.empty) { in =>
         val _ = derived.incrementAndGet()
         Some(if (in.variable("mode") == "a") 0 else 1)
       }
 
-  private def ask(shared: Shared, env: VarEnv, derived: AtomicInteger): Unit = {
-    val _ = decide(shared, env, derived)
+  private def ask(shared: Shared, v: Viewer, derived: AtomicInteger): Unit = {
+    val _ = decide(shared, v, derived)
   }
 
+  private def fresh(env: VarEnv) = new Viewer(env, SessionDecisions.none)
+
+  private val lightA = SourceKey.Entity("light.a")
+
+  /** Its stale index: `light.a` dirties the pick at `gid`. */
   private def decided(marked: Boolean = true) = new Decided(
-    Shared.Marked(_ => marked, _ => marked)
+    Shared.Marked(_ => marked, _ => marked),
+    KeyIndex.of(List(lightA -> Shared.Dirty(branches = Set(gid))))
   )
 
-  private def frame(states: Map[String, EntityState], version: Long) =
-    Frame(Nil, StoreState(states, version), Nil)
+  // At 2 a key the pick does not read is logged, at 3 one it does.
+  private val log1 = SourceLog.empty
+  private val log2 = log1.written(List(SourceKey.Entity("sensor.other")), 2L)
+  private val log3 = log2.written(List(lightA), 3L)
 
-  private val dirtyHere =
-    Shared.Dirty(Set.empty, Set.empty, Set(gid), Set.empty)
-  private val clean = Shared.Dirty(Set.empty, Set.empty, Set.empty, Set.empty)
+  private def frame(
+      states: Map[String, EntityState],
+      version: Long,
+      log: SourceLog
+  ) = Frame(Nil, StoreState(states, version, log), Nil)
 
-  test("viewers on equal values share one decision, other values their own") {
+  test(
+    "a session decides once, keeps it in what it holds, and shares it with no one"
+  ) {
     val derived = AtomicInteger(0)
-    val shared = decided().at(StoreState(states0, 1L))
-    assertEquals(decide(shared, a, derived), Some(0))
+    val d = decided()
+    val shared = d.at(StoreState(states0, 1L, log1))
+    val mine = fresh(a)
+    assertEquals(decide(shared, mine, derived), Some(0))
+    assertEquals(decide(shared, mine, derived), Some(0))
+    assertEquals(derived.get, 1)
     assertEquals(
-      decide(shared, Map(gid -> Map("mode" -> "a")), derived),
-      Some(0)
+      decide(shared, new Viewer(a, mine.result), derived),
+      Some(0),
+      "its next step holds it"
     )
     assertEquals(derived.get, 1)
-    assertEquals(decide(shared, b, derived), Some(1))
-    assertEquals(derived.get, 2)
-    assertEquals(decide(shared, a, derived), Some(0))
-    assertEquals(decide(shared, b, derived), Some(1))
-    assertEquals(derived.get, 2)
+    assertEquals(decide(shared, fresh(a), derived), Some(0))
+    assertEquals(
+      derived.get,
+      2,
+      "another session on equal values decides its own"
+    )
+    assertEquals(decide(shared, fresh(b), derived), Some(1))
+    assertEquals(
+      d.branches.get(gid, shared.here),
+      None,
+      "nothing in the dashboard's"
+    )
   }
 
   test("a decision asked with no viewer raises, naming the missing viewer") {
-    val shared = decided().at(StoreState(states0, 1L))
+    val shared = decided().at(StoreState(states0, 1L, log1))
     val e = intercept[FHError](
-      shared.branchAt(gid, List("mode"), Set.empty)(_ => Some(0))
+      shared.branch(gid, session, Set.empty)(_ => Some(0))
     )
     assert(e.getMessage.contains("no viewer"), clue = e.getMessage)
-    intercept[FHError](shared.viewer)
+    intercept[FHError](shared.env)
   }
 
   test(
-    "a carried decision is kept at every values; a dirty one is dropped at all"
+    "a session's kept decision is checked at read: reused until its log names what it reads"
   ) {
     val derived = AtomicInteger(0)
     val d = decided()
-    val prev = d.at(StoreState(states0, 1L))
-    ask(prev, a, derived)
-    ask(prev, b, derived)
+    val prev = d.at(StoreState(states0, 1L, log1))
+    val onA = fresh(a)
+    val onB = fresh(b)
+    ask(prev, onA, derived)
+    ask(prev, onB, derived)
     assertEquals(derived.get, 2)
 
-    val kept = d.advance(
-      prev,
-      frame(states1, 2L),
-      clean,
-      Shared.Live.Unchanged
-    )
-    ask(kept, a, derived)
-    ask(kept, b, derived)
-    assertEquals(derived.get, 2, "nothing dirtied it, so both are carried")
+    val kept = d.advance(frame(states1, 2L, log2), Shared.Dirty.none)
+    ask(kept, new Viewer(a, onA.result), derived)
+    ask(kept, new Viewer(b, onB.result), derived)
+    assertEquals(derived.get, 2, "nothing it reads was logged, so both hold")
 
-    val dirtied = d.advance(
-      kept,
-      frame(states2, 3L),
-      dirtyHere,
-      Shared.Live.Unchanged
-    )
-    ask(dirtied, a, derived)
-    ask(dirtied, b, derived)
-    assertEquals(
-      derived.get,
-      4,
-      "a dirty decision is made again at each values"
-    )
+    val dirtied = d.advance(frame(states2, 3L, log3), Shared.Dirty.none)
+    ask(dirtied, new Viewer(a, onA.result), derived)
+    ask(dirtied, new Viewer(b, onB.result), derived)
+    assertEquals(derived.get, 4, "each session makes its dirty one again")
   }
 
   test(
-    "a fill made after the next versions exist reaches each one its frame left it"
+    "a reader behind a kept decision of the dashboard's decides apart, and never replaces it"
   ) {
     def plain(s: Shared, derived: AtomicInteger) =
-      s.branch(gid, Set.empty) { _ =>
+      s.branch(gid, Scope.Shared, Set.empty) { _ =>
         val _ = derived.incrementAndGet()
         Some(0)
       }
-    for (byValues <- List(false, true)) {
-      def fill(s: Shared, derived: AtomicInteger): Unit =
-        if (byValues) ask(s, a, derived) else { val _ = plain(s, derived) }
-      val clue = s"byValues=$byValues"
-
-      val derived = AtomicInteger(0)
-      val d = decided()
-      val v1 = d.at(StoreState(states0, 1L))
-      val v2 = d.advance(v1, frame(states1, 2L), clean, Shared.Live.Unchanged)
-      val v3 = d.advance(v2, frame(states2, 3L), clean, Shared.Live.Unchanged)
-      // v1 is no longer kept: its fill still reaches v3, through v2.
-      fill(v1, derived)
-      fill(v3, derived)
-      assertEquals(derived.get, 1, clue)
-
-      val refused = AtomicInteger(0)
-      val e = decided()
-      val w1 = e.at(StoreState(states0, 1L))
-      val w2 =
-        e.advance(w1, frame(states1, 2L), dirtyHere, Shared.Live.Unchanged)
-      fill(w1, refused)
-      fill(w2, refused)
-      assertEquals(refused.get, 2, s"w2's frame dirtied it ($clue)")
-    }
-  }
-
-  test("a decision no marked entity can dirty is never carried") {
-    val derived = AtomicInteger(0)
-    val d = decided(marked = false)
-    val prev = d.at(StoreState(states0, 1L))
-    ask(prev, a, derived)
-    val next = d.advance(prev, frame(states1, 2L), clean, Shared.Live.Unchanged)
-    ask(next, a, derived)
-    assertEquals(derived.get, 2)
-  }
-
-  test(
-    "values no live viewer holds are pruned on carry, and kept while unchanged"
-  ) {
     val derived = AtomicInteger(0)
     val d = decided()
-    val prev = d.at(StoreState(states0, 1L))
-    ask(prev, a, derived)
-    ask(prev, b, derived)
+    val v3 = d.at(StoreState(states2, 3L, log3))
+    val v1 = d.at(StoreState(states0, 1L, log1))
+    val _ = plain(v3, derived)
+    val _ = plain(v1, derived)
+    assertEquals(derived.get, 2, "made after it, so not v1's")
+    val _ = plain(v1, derived)
+    assertEquals(derived.get, 3, "v1's was not kept")
+    val _ = plain(v3, derived)
+    assertEquals(derived.get, 3, "v3's is still kept")
+  }
+
+  test("a decision no marked entity can dirty is kept for its version alone") {
+    val derived = AtomicInteger(0)
+    val d = decided(marked = false)
+    val prev = d.at(StoreState(states0, 1L, log1))
+    val mine = fresh(a)
+    ask(prev, mine, derived)
+    ask(prev, mine, derived)
+    assertEquals(derived.get, 1)
+    val next = d.advance(frame(states1, 2L, log2), Shared.Dirty.none)
+    ask(next, new Viewer(a, mine.result), derived)
     assertEquals(derived.get, 2)
-
-    val unchanged =
-      d.advance(prev, frame(states1, 2L), clean, Shared.Live.Unchanged)
-    ask(unchanged, a, derived)
-    ask(unchanged, b, derived)
-    assertEquals(derived.get, 2, "an unchanged live set prunes nothing")
-
-    val pruned = d.advance(
-      unchanged,
-      frame(states2, 3L),
-      clean,
-      Shared.Live.Now(List(a))
-    )
-    ask(pruned, a, derived)
-    assertEquals(derived.get, 2, "the live values stay carried")
-    ask(pruned, b, derived)
-    assertEquals(derived.get, 3, "the values nobody holds were dropped")
   }
 
   private val abStates = Map(
@@ -205,26 +181,6 @@ class SharedViewerSuite extends ServerHarness {
         assertEquals(a1, Nil)
         assertEquals(b0, Nil)
         assert(b1.exists(_.render.contains("B1")), clue = b1)
-      }
-    }
-  }
-
-  test("a viewer that revealed new values is watched under both") {
-    live(twoTabsDash, abStates) { ts =>
-      val tab = VarKey(NodeId.derived("c_1"), "tab")
-      for {
-        v <- ts.viewer()
-        before <- v.session.watching
-        _ <- v.session.reveal(Map(tab -> "1"))
-        during <- v.session.watching
-        all <- ts.sessions.watching(ts.slug)
-      } yield {
-        assertEquals(before, List(Map.empty[VarKey, String]))
-        assertEquals(
-          during.toSet,
-          Set(Map.empty[VarKey, String], Map(tab -> "1"))
-        )
-        assertEquals(all.toSet, during.toSet)
       }
     }
   }

@@ -150,13 +150,13 @@ class PickGraphSuite extends munit.FunSuite {
   test("an absent selection shows nothing") {
     // The declared value fills every viewer's variables, so this is a guard.
     val absent = Shared.of(Map.empty).viewing(Map.empty)
-    assertEquals(tabs.decideByVariable(gid, absent), None)
+    assertEquals(tabs.decide(gid, absent), None)
     assert(tabs.chosen(absent).isEmpty)
     assertEquals(tabs.selectionAnomalies(Map.empty), Nil)
   }
 
   test("a variable-selected group's index comes from the viewer's variables") {
-    assertEquals(tabs.decideByVariable(gid, viewedAt("2")), Some(2))
+    assertEquals(tabs.decide(gid, viewedAt("2")), Some(2))
     assertEquals(
       tabs.chosen(viewedAt("2")),
       tabs.openOf(Set(tabs.cases(gid)(2)))
@@ -170,7 +170,7 @@ class PickGraphSuite extends munit.FunSuite {
     // first paint.
     List("banana", "9", "-1").foreach { raw =>
       assert(tabs.chosen(viewedAt(raw)).isEmpty, raw)
-      assertEquals(tabs.decideByVariable(gid, viewedAt(raw)), None, raw)
+      assertEquals(tabs.decide(gid, viewedAt(raw)), None, raw)
       val warned = tabs.selectionAnomalies(tabAt(raw))
       assert(warned.sizeIs == 1 && warned.head.contains(raw), clue = warned)
     }
@@ -190,15 +190,15 @@ class PickGraphSuite extends munit.FunSuite {
     val both = snapshot(st("light.a", "on"), st("light.b", "on"))
     val onlyB = snapshot(st("light.a", "off"), st("light.b", "on"))
     val neither = snapshot(st("light.a", "off"), st("light.b", "off"))
-    assertEquals(g.decideByState(gid, Shared.of(both)), Some(0))
-    assertEquals(g.decideByState(gid, Shared.of(onlyB)), Some(1))
-    assertEquals(g.decideByState(gid, Shared.of(neither)), Some(2))
+    assertEquals(g.decide(gid, Shared.of(both)), Some(0))
+    assertEquals(g.decide(gid, Shared.of(onlyB)), Some(1))
+    assertEquals(g.decide(gid, Shared.of(neither)), Some(2))
   }
 
   test("nothing holding and no otherwise picks NO case — the host is empty") {
     val g = graphOf(chain(false, isOn("light.a")))
     assertEquals(
-      g.decideByState(g.gid, Shared.of(snapshot(st("light.a", "off")))),
+      g.decide(g.gid, Shared.of(snapshot(st("light.a", "off")))),
       None
     )
   }

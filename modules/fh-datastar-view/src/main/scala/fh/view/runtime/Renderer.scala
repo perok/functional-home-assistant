@@ -218,21 +218,22 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     new java.util.concurrent.ConcurrentHashMap[(String, String), SlotValue]()
 
   /** What each key makes stale in the decision cache, built from what each
-    * decision reads. A decision no key reaches is dirty at every version.
+    * decision reads. A decision no key reaches is kept for its version alone.
     */
   private lazy val staleParts: List[(SourceKey, Shared.Dirty)] =
-    members.staleByEntity ++ picks.staleByEntity ++ gatesByEntity
+    members.staleByKey(vars.keyAt) ++ picks.staleByKey(vars.keyAt) ++
+      gatesByKey
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
   private lazy val markedBranches: Set[NodeId] =
-    staleParts.flatMap(_._2.branches).toSet ++ picks.readingNoEntity
+    staleParts.flatMap(_._2.branches).toSet
 
   private lazy val markedGates: Set[String] =
     staleParts.flatMap(_._2.gates).toSet
 
   // Its marks and table are read only once the graphs are built. Caches off,
-  // nothing is carried, so every version decides afresh.
+  // nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
       Shared.Marked(gid => markedBranches(gid), g => markedGates(g)),
@@ -243,21 +244,30 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** `store`'s version: what every reader of it decides from. */
   def shared(store: StoreState): Shared = decided.at(store)
 
-  /** A dashboard's step on one frame of the store: `frame`'s version, carrying
-    * what `prev` decided that the frame's changes left alone, at the values
-    * `live` sessions hold, and whether anything here reads a changed key, which
-    * is when a session can be owed something. Each changed key is looked up
-    * once. A stable set `prev` decided is decided at the new version from the
-    * changed entities alone ([[MemberGraph.keepWarm]]); anything else dirty is
-    * made by its first reader.
+  /** One step of a session's owner reading its decisions ([[Viewer]]): what `s`
+    * holds when this renderer made it, less what its own log named since, else
+    * none.
     */
-  def step(
-      prev: Shared,
-      frame: Frame,
-      live: Set[Map[VarKey, String]] = Set.empty
-  ): Renderer.Stepped = {
+  def viewer(s: SessionState): Viewer = {
+    val held = s.decisions
+    val logged = s.log.latest
+    val mine =
+      if (!(held.stamp eq generation)) SessionDecisions.of(generation, logged)
+      else if (held.logAt >= logged) held
+      else held.dropping(decided.dirtiedBy(s.log.since(held.logAt + 1)), logged)
+    new Viewer(vars.env(s.values), mine)
+  }
+
+  /** A dashboard's step on one frame of the store: `frame`'s version, and
+    * whether anything here reads a changed key, which is when a session can be
+    * owed something. Each changed key is looked up once. A stable set `prev`
+    * decided is decided at the new version from the changed entities alone
+    * ([[MemberGraph.keepWarm]]); anything else dirty is made by its first
+    * reader.
+    */
+  def step(prev: Shared, frame: Frame): Renderer.Stepped = {
     val dirty = decided.dirtiedBy(frame.keys)
-    val next = decided.advance(prev, frame, dirty, liveChange(live))
+    val next = decided.advance(frame, dirty)
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's
@@ -268,11 +278,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     )
   }
 
-  def advance(
-      prev: Shared,
-      frame: Frame,
-      live: Set[Map[VarKey, String]] = Set.empty
-  ): Shared = step(prev, frame, live).next
+  def advance(prev: Shared, frame: Frame): Shared = step(prev, frame).next
 
   /** What the store must compare for this dashboard to be woken. */
   private[runtime] lazy val watched: Watched =
@@ -285,16 +291,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** Whether anything on this dashboard reads one of `keys`. */
   def reads(keys: Iterable[SourceKey]): Boolean =
     keys.exists(readsKey)
-
-  // The last live values carried at: an unchanged set prunes nothing.
-  @volatile private var lastLive: Set[Map[VarKey, String]] = Set.empty
-
-  private def liveChange(live: Set[Map[VarKey, String]]): Shared.Live =
-    if (live == lastLive) Shared.Live.Unchanged
-    else {
-      lastLive = live
-      Shared.Live.Now(live.toList.map(vars.env))
-    }
 
   /** What `keys` owe a viewer whose values pick `open`, as `shared` decides:
     * each slot reading one whose card is on its screen, by what it moves (the
@@ -336,9 +332,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   }
 
   /** The `valueWhile`s each key marks dirty: one decided over an entity, or
-    * reading it or a fetch.
+    * reading it, a fetch or a variable. A variable by its name alone: a gate in
+    * a set member is decided at the member's node, which the build has not got,
+    * so a choice drops each session gate reading that name.
     */
-  private def gatesByEntity: List[(SourceKey, Shared.Dirty)] = {
+  private def gatesByKey: List[(SourceKey, Shared.Dirty)] = {
     val gates = Ready
       .components(dashboard.card)
       .flatMap(_.slots.values.flatMap(_.gate))
@@ -358,7 +356,16 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         g.reads.toList.map(r =>
           SourceKey.Fetch(r.key) -> Shared.Dirty(gates = Set(g.key))
         )
-      )
+      ) ++ {
+        val byName = gates
+          .flatMap(g => g.variables.map(_ -> g.key))
+          .groupMap(_._1)(_._2)
+        vars.defaults.keys.toList.flatMap(k =>
+          byName
+            .get(k.name)
+            .map(keys => SourceKey.Var(k) -> Shared.Dirty(gates = keys.toSet))
+        )
+      }
   }
 
   /** Built once, from what each slot reads: the tree's cards, the members', and
@@ -659,26 +666,16 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       env: VarEnv
   ): List[SlotRead] =
     asks.flatMap { (id, f) =>
-      if (f.gate.forall(g => gateHolds(g, id, viewedFor(g, shared, env))))
+      if (f.gate.forall(g => gateHolds(g, id, shared)))
         f.asks.flatMap(
           readOf(_, shared.states, env.getOrElse(id, Map.empty), id)
         )
       else Nil
     }.distinct
 
-  /** `shared` at `env`, for a gate reading a variable: the pre-read is handed
-    * the viewer beside the version.
-    */
-  private def viewedFor(
-      g: Fetching.Gate,
-      shared: Shared,
-      env: VarEnv
-  ): Shared =
-    if (g.variables.isEmpty) shared else shared.viewing(env)
-
-  /** Whether the `valueWhile` of the slot at `at` holds, decided once per
-    * snapshot (per viewer's values, reading a variable) by the pre-read, the
-    * render key and the paint alike; only a real `true` holds.
+  /** Whether the `valueWhile` of the slot at `at` holds, decided once in its
+    * scope (the session's, reading a variable) by the pre-read, the render key
+    * and the paint alike; only a real `true` holds.
     */
   private def gateHolds(
       g: Fetching.Gate,
@@ -694,8 +691,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       ) match
         case b: Boolean => b
         case _          => false
-    if (g.variables.isEmpty) shared.holds(g.key, g.reads)(derive)
-    else shared.holdsAt(g.key, at, g.variables, g.reads)(derive)
+    shared.holds(
+      g.key,
+      at,
+      if (g.variables.isEmpty) Scope.Shared else Scope.Session(at),
+      g.reads
+    )(derive)
   }
 
   /** What renders at `id` now: a static node's own, a member's whole subtree in

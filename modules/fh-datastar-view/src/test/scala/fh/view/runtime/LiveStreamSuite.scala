@@ -233,7 +233,7 @@ class LiveStreamSuite extends ServerHarness {
         Shared.of(armed),
         noDecisionFetches,
         _ => cats.effect.IO.pure(FetchSnapshot.empty),
-        Map.empty
+        viewerOf(Map.empty)
       )
     } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _, _) =>
       a

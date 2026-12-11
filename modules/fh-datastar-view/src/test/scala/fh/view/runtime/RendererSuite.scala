@@ -1107,17 +1107,17 @@ class RendererSuite extends munit.FunSuite {
     assert(!body.contains("<span>AA</span>"), clue = body)
   }
 
-  test("decideByVariable reads the chosen member, and none when none") {
+  test("decide looks up a plain variable's chosen member, and none when none") {
     val rr = Renderer.create(tabsDashboard)
     assertEquals(
-      rr.picks.decideByVariable(
+      rr.picks.decide(
         "c_panel_0",
         Shared.of(Map.empty).viewing(tabbedAt(rr, "1"))
       ),
       Some(1)
     )
     assertEquals(
-      rr.picks.decideByVariable(
+      rr.picks.decide(
         "c_panel_0",
         Shared.of(Map.empty).viewing(Map.empty)
       ),
@@ -1613,23 +1613,23 @@ class RendererSuite extends munit.FunSuite {
   )
 
   test(
-    "decideByState picks the case `by` reads, else the otherwise"
+    "decide picks the case `by` reads, else the otherwise"
   ) {
     val r = Renderer.create(ifDashboard())
     assertEquals(
-      r.picks.decideByState("c", Shared.of(armedStates("armed"))),
+      r.picks.decide("c", Shared.of(armedStates("armed"))),
       Some(0)
     )
     assertEquals(
-      r.picks.decideByState("c", Shared.of(armedStates("disarmed"))),
+      r.picks.decide("c", Shared.of(armedStates("disarmed"))),
       Some(1)
     )
   }
 
-  test("decideByState: no member holds -> None; the host is empty") {
+  test("decide: no member holds -> None; the host is empty") {
     val r = Renderer.create(ifDashboard(withElse = false))
     val states = armedStates("disarmed")
-    assertEquals(r.picks.decideByState("c", Shared.of(states)), None)
+    assertEquals(r.picks.decide("c", Shared.of(states)), None)
     // The host still renders, empty, so a branch matching later has its patch
     // target in the DOM. Through the document path: an If is structure, so
     // `renderIndependently` refuses it.
@@ -1666,31 +1666,31 @@ class RendererSuite extends munit.FunSuite {
 
     val anyR = Renderer.create(dash(s"$onSet.any()"))
     assertEquals(
-      anyR.picks.decideByState("c", Shared.of(mixed)),
+      anyR.picks.decide("c", Shared.of(mixed)),
       Some(0)
     )
     assertEquals(
-      anyR.picks.decideByState("c", Shared.of(allOff)),
+      anyR.picks.decide("c", Shared.of(allOff)),
       None
     )
 
     val noneR = Renderer.create(dash(s"$onSet.none()"))
     assertEquals(
-      noneR.picks.decideByState("c", Shared.of(allOff)),
+      noneR.picks.decide("c", Shared.of(allOff)),
       Some(0)
     )
     assertEquals(
-      noneR.picks.decideByState("c", Shared.of(mixed)),
+      noneR.picks.decide("c", Shared.of(mixed)),
       None
     )
 
     val allR = Renderer.create(dash(s"$onSet.all()"))
     assertEquals(
-      allR.picks.decideByState("c", Shared.of(allOn)),
+      allR.picks.decide("c", Shared.of(allOn)),
       Some(0)
     )
     assertEquals(
-      allR.picks.decideByState("c", Shared.of(mixed)),
+      allR.picks.decide("c", Shared.of(mixed)),
       None
     )
 
@@ -1700,11 +1700,11 @@ class RendererSuite extends munit.FunSuite {
       dash("""q.entity(dump.entities.l_a).stateIs("on")""")
     )
     assertEquals(
-      oneR.picks.decideByState("c", Shared.of(mixed)),
+      oneR.picks.decide("c", Shared.of(mixed)),
       Some(0)
     )
     assertEquals(
-      oneR.picks.decideByState("c", Shared.of(allOff)),
+      oneR.picks.decide("c", Shared.of(allOff)),
       None
     )
   }

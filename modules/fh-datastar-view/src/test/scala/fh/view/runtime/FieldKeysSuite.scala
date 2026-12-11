@@ -110,9 +110,12 @@ class FieldKeysSuite extends munit.FunSuite {
   test("the step of a frame that moved only unread fields reads nothing") {
     val r = rendererOf(byState, byAttr)
     val states = Map("light.a" -> EntityState("light.a", "on", Map.empty))
-    val prev = r.shared(StoreState(states, 1L))
+    val prev = r.shared(StoreState(states, 1L, SourceLog.empty))
     def read(keys: List[SourceKey]) =
-      r.step(prev, Frame(Nil, StoreState(states, 2L), keys)).read
+      r.step(
+        prev,
+        loggedFrame(Nil, StoreState(states, 2L, SourceLog.empty), keys)
+      ).read
     assert(!read(List(lastSeen)))
     assert(!read(Nil))
     assert(read(List(brightness)))
@@ -232,8 +235,8 @@ class FieldKeysSuite extends munit.FunSuite {
       .inMemory(Map("a" -> state("a", "on")))
       .unsafeRunSync()
     store.update(state("a", "off")).unsafeRunSync()
-    // As far as a session's own change moves it.
-    val position = store.next.unsafeRunSync().version
+    // A session already sent the current one.
+    val position = store.version.unsafeRunSync()
     val rang = store
       .watch("s", watching(Watched.Of.Fields(Set(Field.State))))
       .unsafeRunSync()

@@ -10,10 +10,10 @@ package fh.view.runtime
 private[runtime] enum Opening {
   case Reload
 
-  /** `lost`: the number the page did reach, when the session sent past it.
-    * `None` is a page that applied everything sent, so an ordinary pull.
+  /** `lost`: where the page did reach, when the session sent past it. `None` is
+    * a page that applied everything sent, so an ordinary pull.
     */
-  case Resume(lost: Option[Long])
+  case Resume(lost: Option[Reached])
   case Repaint(reason: RepaintReason)
 }
 
@@ -60,12 +60,13 @@ private[runtime] object Opening {
         case Some(c) =>
           s.painter match
             case Painter.By(p, painted) if p eq r =>
-              if (c.send < painted || c.send > s.sent)
+              if (c.send.behind(painted) || s.sent.behind(c.send))
                 Repaint(RepaintReason.UnknownSend)
-              else Resume(Option.when(c.send < s.sent)(c.send))
+              else Resume(Option.when(c.send.behind(s.sent))(c.send))
             case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
+            // The marker is a store event: only the store's number meets it.
             case Painter.Unpainted
-                if marked.exists(_ <= c.send) && c.send <= head =>
+                if marked.exists(_ <= c.send.store) && c.send.store <= head =>
               Resume(Some(c.send))
             case _ => Repaint(RepaintReason.Unpainted)
     }

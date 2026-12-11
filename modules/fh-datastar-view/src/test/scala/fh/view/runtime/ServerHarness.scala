@@ -166,7 +166,7 @@ trait ServerHarness extends munit.CatsEffectSuite {
           Shared.of(states),
           noDecisionFetches,
           _ => IO.pure(fetched),
-          env
+          viewerOf(env)
         )
       )
       .unsafeRunSync()

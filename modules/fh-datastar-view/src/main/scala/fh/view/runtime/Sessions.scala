@@ -40,41 +40,59 @@ enum Tenure derives CanEqual {
   *     choice: no `v.` param, and a reconnect does not carry it.
   *   - `holds`: per node's `Ix`, what this DOM was last sent; a member's
   *     clauses share DOM ids, not an entry.
-  *   - `position`, `sent`: the last number this session processed, and the last
-  *     it put on its wire, the most its client can echo. They differ when a
-  *     processed change sent nothing.
-  *   - `log`: its own sources' changes, its variables', in the store's
-  *     numbering ([[StateStore.next]]).
+  *   - `position`, `sent`: the last store number this session processed, and
+  *     the last [[Reached]] it put on its wire, the most its client can echo.
+  *     They differ when a processed change sent nothing.
+  *   - `own`, `log`: its own events' counter (a choice, a repaint, the opening
+  *     of a session the server forgot), and its sources' changes, its
+  *     variables', at those numbers. Its own events are processed as they
+  *     happen, so `own` is also how far it has processed its own log.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what `holds` was painted under, and at which number
   *     ([[Painter]]).
+  *   - `decisions`: the decisions of the session's scope, those reading its
+  *     variables, as its last step left them ([[Renderer.viewer]]).
   */
 final case class SessionState(
     vars: Map[VarKey, String],
     holds: Map[Ix, Held],
     position: Long,
-    sent: Long,
+    sent: Reached,
+    own: Long = 0L,
     initialValues: Map[VarKey, String] = Map.empty,
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
-    log: SourceLog = SourceLog.empty
+    log: SourceLog = SourceLog.empty,
+    decisions: SessionDecisions = SessionDecisions.none
 ) {
 
-  /** A repaint of everything, at a number of its own: at one the page already
-    * has, a lost repaint would look applied.
+  /** A repaint of everything from the store's snapshot `store`, an own event:
+    * at a number the page already has, a lost repaint would look applied.
     */
   private[runtime] def painted(
       by: Renderer.Stamp,
-      at: Long,
+      store: Long,
       held: Map[Ix, Held]
-  ): SessionState =
-    copy(
+  ): SessionState = {
+    val next = ownEvent(Nil)
+    val at = Reached(store, next.own)
+    next.copy(
       holds = held,
-      position = at,
+      position = store,
       sent = at,
       painter = Painter.By(by, at)
     )
+  }
+
+  /** The next own number, `keys` logged at it. */
+  private[runtime] def ownEvent(keys: List[SourceKey]): SessionState = {
+    val k = own + 1
+    copy(own = k, log = log.written(keys, k))
+  }
+
+  /** How far this session has processed both logs. */
+  private[runtime] def processed: Reached = Reached(position, own)
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
     * the declared value under both.
@@ -91,10 +109,10 @@ enum Painter {
   /** Nothing yet: `holds` is empty. */
   case Unpainted
 
-  /** `at`: the painting's number, the oldest a reconnect may echo; one before
+  /** `at`: the painting's numbers, the oldest a reconnect may echo; one behind
     * it describes a DOM the painting replaced.
     */
-  case By(stamp: Renderer.Stamp, at: Long)
+  case By(stamp: Renderer.Stamp, at: Reached)
 
   /** Told to reload while `installed` was (a renderer's stamp or a failure);
     * `holds` is empty, and nothing more is sent until that changes.
@@ -103,7 +121,19 @@ enum Painter {
 }
 
 object SessionState {
-  val initial: SessionState = SessionState(Map.empty, Map.empty, 0L, 0L)
+  val initial: SessionState =
+    SessionState(Map.empty, Map.empty, 0L, Reached(0L, 0L))
+}
+
+/** Where a page stands: every shared change up to `store`, numbered by the
+  * store, and every one of its session's own up to `own`, numbered by the
+  * session (ADR 0011). Each grows on its own, so two are compared field by
+  * field.
+  */
+final case class Reached(store: Long, own: Long) derives CanEqual {
+
+  /** Short of `o` in either numbering. */
+  def behind(o: Reached): Boolean = store < o.store || own < o.own
 }
 
 /** A stream's mailbox: the owner appends a step's frames, the stream takes
@@ -149,8 +179,7 @@ object Outlet {
   * session is reaped, or the server shuts down; a step asked of it after that
   * is refused with [[Session.ended]].
   *
-  * '''What others read''' ([[state]]) is the last state a step left, with one
-  * exception that runs ahead: [[reveal]].
+  * '''What others read''' ([[state]]) is the last state a step left.
   *
   *   - `haDown`: the liveness last told, `None` for nothing. Outside the owner:
   *     a signal frame no `holds` depends on.
@@ -160,7 +189,7 @@ final class Session private (
     val haDown: Ref[IO, Option[Boolean]],
     val tenure: SignallingRef[IO, Tenure],
     inbox: Queue[IO, Session.Command],
-    published: Ref[IO, Session.Published],
+    published: Ref[IO, SessionState],
     stopped: Deferred[IO, Unit]
 ) {
   import Session.{Command, Step}
@@ -189,25 +218,10 @@ final class Session private (
   def update(f: SessionState => SessionState): IO[Unit] =
     run(s => IO.pure(Step(f(s), Nil, ())))
 
-  /** The last state a step left. For readers that must not wait on the owner —
-    * the dashboard step, pruning; never the base of a change, which is
-    * [[run]]'s.
+  /** The last state a step left. For readers that must not wait on the owner;
+    * never the base of a change, which is [[run]]'s.
     */
-  def state: IO[SessionState] = published.get.map(_.state)
-
-  /** The values the dashboard step keeps decisions at for this session: its
-    * own, and each revealed since its last step.
-    */
-  def watching: IO[List[Map[VarKey, String]]] =
-    published.get.map(p => (p.state.values :: p.revealed).distinct)
-
-  /** Show the dashboard step `values` before the running step reads the store,
-    * so a frame in between does not prune the decisions it is making at them.
-    * Performance only: a pruned decision is made again. The step's end, or its
-    * failure, publishes the exact state.
-    */
-  def reveal(values: Map[VarKey, String]): IO[Unit] =
-    published.update(p => p.copy(revealed = values :: p.revealed))
+  def state: IO[SessionState] = published.get
 
   /** Deliver to `outlet` from now on. */
   def attach(outlet: Outlet): IO[Unit] =
@@ -292,21 +306,15 @@ final class Session private (
     run.step(current).attempt.flatMap {
       case Right(done) =>
         outlet.traverse_(_.put(done.frames.toVector)) *>
-          published.set(Session.Published(done.next, Nil)) *>
+          published.set(done.next) *>
           run.reply.complete(Right(done.answer)).as(done.next)
       case Left(e) =>
-        (published.set(Session.Published(current, Nil)) *>
+        (published.set(current) *>
           run.reply.complete(Left(e))).as(current)
     }
 }
 
 object Session {
-
-  /** The last state a step left, and the values revealed since. */
-  final case class Published(
-      state: SessionState,
-      revealed: List[Map[VarKey, String]]
-  )
 
   /** One step of a session: the state it leaves, the frames that tell its
     * client, in order, and the caller's answer.
@@ -356,7 +364,7 @@ object Session {
       initial: SessionState = SessionState.initial
   ): IO[Session] =
     for {
-      published <- Ref[IO].of(Session.Published(initial, Nil))
+      published <- Ref[IO].of(initial)
       inbox <- Queue.unbounded[IO, Command]
       // A stream-minted session told nothing; assume no banner state.
       haDown <- Ref[IO].of(Option.empty[Boolean])
@@ -418,9 +426,6 @@ final class Sessions(ref: SignallingRef[IO, Map[String, Session]]) {
 
   def forSlug(slug: String): IO[List[Session]] =
     ref.get.map(_.values.filter(_.slug == slug).toList)
-
-  def watching(slug: String): IO[List[Map[VarKey, String]]] =
-    forSlug(slug).flatMap(_.flatTraverse(_.watching))
 }
 
 object Sessions {

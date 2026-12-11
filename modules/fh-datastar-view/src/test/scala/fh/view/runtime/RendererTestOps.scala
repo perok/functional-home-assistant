@@ -21,9 +21,30 @@ def choosing(
 ): VarEnv =
   r.vars.env(Map(VarKey(fh.view.model.NodeId.derived(declarer), name) -> value))
 
+/** A session's step holding no decisions yet: a test's one-off viewer. */
+def viewerOf(env: VarEnv): Viewer = new Viewer(env, SessionDecisions.none)
+
+extension (s: Shared)
+  /** Read as a session holding `env`'s values and no decisions yet: a test's
+    * one-off viewer, where production's comes from its session
+    * ([[Renderer.viewer]]).
+    */
+  def viewing(env: VarEnv): Shared =
+    s.viewing(viewerOf(env))
+
 /** [[sharedOf]], read as a viewer holding `env`'s values. */
 def viewedOf(states: Map[String, EntityState], env: VarEnv) =
   Shared.of(states).viewing(env)
+
+/** A frame whose state logs `keys` at its own version, as the store writes one:
+  * a decision is reused at a later version unless its log names a key it reads.
+  */
+private[runtime] def loggedFrame(
+    changes: List[StateChange],
+    state: StoreState,
+    keys: List[SourceKey]
+): Frame =
+  Frame(changes, state.copy(log = state.log.written(keys, state.version)), keys)
 
 /** For a run over a dashboard whose decisions read no fetch. */
 val noDecisionFetches: Set[fh.view.model.SlotRead] => cats.effect.IO[
