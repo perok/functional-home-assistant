@@ -159,7 +159,7 @@ class ResumeSuite extends ServerHarness {
   }
 
   /** A page's members are those of the snapshot it renders, which it claims. */
-  test("a page shows the store's members") {
+  test("a page shows the step's members") {
     val off = Map("light.a" -> es("light.a", "off"))
     val dash = Dashboard(
       cards = Sets.cards ++ Map("pill" -> TestCard("<b>{{state}}</b>")),
@@ -206,13 +206,26 @@ class ResumeSuite extends ServerHarness {
           TestAuth.openGate,
           supervisor
         )
-        for {
-          _ <- store.update(es("light.a", "on"))
-          resp <- server.routes.orNotFound.run(
-            Request[IO](Method.GET, uri"/d/dashboard")
-          )
-          body <- resp.bodyText.compile.string
-        } yield body
+        // A page reads the snapshot the slug's step published.
+        server.dashboardSteps.compile.drain.background.use { _ =>
+          for {
+            live <- server.liveSlug("dashboard")
+            _ <- live.published.discrete
+              .collectFirst { case Some(_) => () }
+              .compile
+              .drain
+            _ <- store.update(es("light.a", "on"))
+            now <- store.version
+            _ <- live.published.discrete
+              .collectFirst { case Some(at) if at.version >= now => () }
+              .compile
+              .drain
+            resp <- server.routes.orNotFound.run(
+              Request[IO](Method.GET, uri"/d/dashboard")
+            )
+            body <- resp.bodyText.compile.string
+          } yield body
+        }
       }
     } yield page).timeout(30.seconds).map { page =>
       assert(page.contains("id=\"c_light_a\""), clue = page)

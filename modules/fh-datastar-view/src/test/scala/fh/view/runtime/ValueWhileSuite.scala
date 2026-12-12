@@ -111,18 +111,23 @@ class ValueWhileSuite extends munit.FunSuite {
   }
 
   test("one snapshot decides each thing once, for every reader of it") {
-    val decided = Decided()
-    val snapshot = StoreState(states("46"), 1L, SourceLog.empty)
+    // Marked, so a gate may hold past its version.
+    val decided = new Decided(Shared.Marked(_ => true, _ => true))
+    val snapshot = decided.at(StoreState(states("46"), 1L, SourceLog.empty))
     var runs = 0
-    def ask(at: StoreState) =
-      decided.at(at).holds("k", NodeId.derived("n"), Scope.Shared, Set.empty) {
-        _ => runs += 1; true
+    def ask(at: Shared) =
+      at.holds("k", NodeId.derived("n"), Scope.Shared, Set.empty) { _ =>
+        runs += 1; true
       }
     assert(ask(snapshot) && ask(snapshot))
     assertEquals(runs, 1)
-    // Another map at the same number: the store keeps its number only when
-    // nothing it compares moved, so the decision holds.
-    assert(ask(StoreState(states("46"), 1L, SourceLog.empty)))
+    // The step's next, its frame dirtying nothing: carried, so it holds.
+    val next = decided.advance(
+      snapshot,
+      Frame(Nil, StoreState(states("46"), 2L, SourceLog.empty), Nil),
+      Shared.Dirty.none
+    )
+    assert(ask(next))
     assertEquals(runs, 1)
   }
 

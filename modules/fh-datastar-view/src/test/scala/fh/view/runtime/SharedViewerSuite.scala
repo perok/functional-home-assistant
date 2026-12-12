@@ -7,9 +7,9 @@ import fh.view.testkit.FixtureEntity
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What a decision that reads a variable is: a session's, made once by its
-  * owner and held in its [[SessionDecisions]] ([[Viewer]]), checked against the
-  * store's log when read as the dashboard's are ([[Decided]]); then viewers on
-  * different tabs of a real server.
+  * owner and held in its [[SessionDecisions]] ([[Viewer]]), dropped when either
+  * log names what it reads ([[Decided.held]]) as the step drops the dashboard's
+  * ([[Decided.advance]]); then viewers on different tabs of a real server.
   */
 class SharedViewerSuite extends ServerHarness {
 
@@ -40,7 +40,15 @@ class SharedViewerSuite extends ServerHarness {
     val _ = decide(shared, v, derived)
   }
 
-  private def fresh(env: VarEnv) = new Viewer(env, SessionDecisions.none)
+  // The renderer the decisions were made under.
+  private val stamp = new AnyRef
+
+  private def fresh(env: VarEnv) =
+    new Viewer(env, SessionDecisions.of(stamp, 0L, 1L))
+
+  /** The session's next step at `at`, as its owner takes it. */
+  private def after(d: Decided, env: VarEnv, held: Viewer, at: Shared) =
+    new Viewer(env, d.held(held.result, stamp, SourceLog.empty, at))
 
   private val lightA = SourceKey.Entity("light.a")
 
@@ -55,11 +63,20 @@ class SharedViewerSuite extends ServerHarness {
   private val log2 = log1.written(List(SourceKey.Entity("sensor.other")), 2L)
   private val log3 = log2.written(List(lightA), 3L)
 
-  private def frame(
+  /** The slug's step from `prev` to `version`, as [[Renderer.step]] takes it.
+    */
+  private def step(
+      d: Decided,
+      prev: Shared,
       states: Map[String, EntityState],
       version: Long,
       log: SourceLog
-  ) = Frame(Nil, StoreState(states, version, log), Nil)
+  ) =
+    d.advance(
+      prev,
+      Frame(Nil, StoreState(states, version, log), Nil),
+      d.dirtiedBy(log.since(prev.version + 1))
+    )
 
   test(
     "a session decides once, keeps it in what it holds, and shares it with no one"
@@ -72,7 +89,7 @@ class SharedViewerSuite extends ServerHarness {
     assertEquals(decide(shared, mine, derived), Some(0))
     assertEquals(derived.get, 1)
     assertEquals(
-      decide(shared, new Viewer(a, mine.result), derived),
+      decide(shared, after(d, a, mine, shared), derived),
       Some(0),
       "its next step holds it"
     )
@@ -84,9 +101,8 @@ class SharedViewerSuite extends ServerHarness {
       "another session on equal values decides its own"
     )
     assertEquals(decide(shared, fresh(b), derived), Some(1))
-    assertEquals(
-      d.branches.get(gid, shared.here),
-      None,
+    assert(
+      d.branches.get(gid, shared.here) == null,
       "nothing in the dashboard's"
     )
   }
@@ -101,7 +117,7 @@ class SharedViewerSuite extends ServerHarness {
   }
 
   test(
-    "a session's kept decision is checked at read: reused until its log names what it reads"
+    "a session's kept decision is held until the store's log names what it reads"
   ) {
     val derived = AtomicInteger(0)
     val d = decided()
@@ -112,19 +128,19 @@ class SharedViewerSuite extends ServerHarness {
     ask(prev, onB, derived)
     assertEquals(derived.get, 2)
 
-    val kept = d.advance(frame(states1, 2L, log2), Shared.Dirty.none)
-    ask(kept, new Viewer(a, onA.result), derived)
-    ask(kept, new Viewer(b, onB.result), derived)
+    val kept = step(d, prev, states1, 2L, log2)
+    ask(kept, after(d, a, onA, kept), derived)
+    ask(kept, after(d, b, onB, kept), derived)
     assertEquals(derived.get, 2, "nothing it reads was logged, so both hold")
 
-    val dirtied = d.advance(frame(states2, 3L, log3), Shared.Dirty.none)
-    ask(dirtied, new Viewer(a, onA.result), derived)
-    ask(dirtied, new Viewer(b, onB.result), derived)
+    val dirtied = step(d, kept, states2, 3L, log3)
+    ask(dirtied, after(d, a, onA, dirtied), derived)
+    ask(dirtied, after(d, b, onB, dirtied), derived)
     assertEquals(derived.get, 4, "each session makes its dirty one again")
   }
 
   test(
-    "a reader behind a kept decision of the dashboard's decides apart, and never replaces it"
+    "a snapshot carries what the one before held or made, less what its frame dirties, and never a newer one's"
   ) {
     def plain(s: Shared, derived: AtomicInteger) =
       s.branch(gid, Scope.Shared, Set.empty) { _ =>
@@ -133,15 +149,24 @@ class SharedViewerSuite extends ServerHarness {
       }
     val derived = AtomicInteger(0)
     val d = decided()
-    val v3 = d.at(StoreState(states2, 3L, log3))
     val v1 = d.at(StoreState(states0, 1L, log1))
-    val _ = plain(v3, derived)
     val _ = plain(v1, derived)
-    assertEquals(derived.get, 2, "made after it, so not v1's")
-    val _ = plain(v1, derived)
-    assertEquals(derived.get, 3, "v1's was not kept")
+    val v2 = step(d, v1, states1, 2L, log2)
+    val _ = plain(v2, derived)
+    assertEquals(derived.get, 1, "its frame dirties nothing it reads")
+    val v3 = step(d, v2, states2, 3L, log3)
     val _ = plain(v3, derived)
-    assertEquals(derived.get, 3, "v3's is still kept")
+    assertEquals(derived.get, 2, "its frame dirties it")
+
+    val behind = AtomicInteger(0)
+    val w1 = d.at(StoreState(states0, 1L, log1))
+    val w2 = step(d, w1, states1, 2L, log2)
+    val _ = plain(w2, behind)
+    val _ = plain(w1, behind)
+    assertEquals(behind.get, 2, "made at 2, so not 1's")
+    val _ = plain(w1, behind)
+    val _ = plain(w2, behind)
+    assertEquals(behind.get, 2, "each keeps its own")
   }
 
   test("a decision no marked entity can dirty is kept for its version alone") {
@@ -152,8 +177,8 @@ class SharedViewerSuite extends ServerHarness {
     ask(prev, mine, derived)
     ask(prev, mine, derived)
     assertEquals(derived.get, 1)
-    val next = d.advance(frame(states1, 2L, log2), Shared.Dirty.none)
-    ask(next, new Viewer(a, mine.result), derived)
+    val next = step(d, prev, states1, 2L, log2)
+    ask(next, after(d, a, mine, next), derived)
     assertEquals(derived.get, 2)
   }
 

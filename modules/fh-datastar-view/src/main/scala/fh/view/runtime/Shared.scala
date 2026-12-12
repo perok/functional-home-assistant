@@ -14,7 +14,9 @@ import fh.view.model.{
 }
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicReferenceArray
+import scala.collection.immutable.HashMap
+import scala.jdk.CollectionConverters.*
 
 /** What one state version decides, each thing once: which members a set holds
   * and in which clause, which branch a state group shows, and whether a
@@ -22,11 +24,12 @@ import java.util.concurrent.atomic.AtomicReference
   * here, so they cannot disagree (pipeline doc §1a).
   *
   * Each decision has a scope from the build ([[Scope]]): one reading only
-  * state, fetches and literals is the dashboard's, kept once in [[Decided]];
-  * one reading a session's variables is that session's, kept in its
-  * [[SessionDecisions]] by its owner and reached through the [[Viewer]] this is
-  * [[viewing]] for. Asked with no viewer, a session's decision raises. Either
-  * is checked against this version's log when read.
+  * state, fetches and literals is the dashboard's, held by the slug's step from
+  * one snapshot to the next ([[Decided]]); one reading a session's variables is
+  * that session's, kept in its [[SessionDecisions]] by its owner and reached
+  * through the [[Viewer]] this is [[viewing]] for. Asked with no viewer, a
+  * session's decision raises. Each owner drops what its logs dirty as it moves
+  * on, so whatever either holds holds here.
   *
   * A decision that reads a fetch is made only inside a run
   * ([[Renderer.decide]]), from its answers; read [[asking]] one.
@@ -45,6 +48,9 @@ private[runtime] final class Shared private[runtime] (
 
   def viewing(v: Viewer): Shared =
     new Shared(states, version, here, run, v)
+
+  /** The store's log, complete up to [[version]]. */
+  def log: SourceLog = here.store.log
 
   private def viewer: Viewer =
     if (viewedBy == null)
@@ -70,21 +76,18 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Session(at) =>
         val v = viewer
         val held = v.sets.getOrElse(gid, null)
-        if (held != null && here.holds(here.decided.viewerSets, gid, held.nn))
-          held.nn.value
-        else {
-          val made = mine(at, reads)(derive)
-          if (made == null) missing
-          else {
-            v.sets = v.sets.updated(gid, made.nn)
-            made.nn.value
-          }
-        }
+        if (held != null) held
+        else
+          mine(at, reads)(derive) match
+            case None       => missing
+            case Some(made) =>
+              v.sets = v.sets.updated(gid, made)
+              made
 
   /** Whether `gid`'s members are decided for this version, without deciding
     * them.
     */
-  def madeSet(gid: SetId): Boolean = here.decided.sets.get(gid, here).isDefined
+  def madeSet(gid: SetId): Boolean = here.decided.sets.get(gid, here) != null
 
   /** A member of a set of the dashboard's scope: one of a session's set is its
     * set's.
@@ -102,18 +105,14 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Session(at) =>
         val v = viewer
         val held = v.branches.getOrElse(gid, null)
-        if (
-          held != null && here.holds(here.decided.viewerBranches, gid, held.nn)
-        )
-          held.nn.value
-        else {
-          val made = mine(at, reads)(derive)
-          if (made == null) None
-          else {
-            v.branches = v.branches.updated(gid, made.nn)
-            made.nn.value
-          }
-        }
+        if (held != null) held
+        else
+          mine(at, reads)(derive) match
+            case None       => None
+            case Some(made) =>
+              v.branches = v.branches.updated(gid, made)
+              if (!here.decided.branches.reusable(gid)) v.transient = true
+              made
 
   /** A node's signal values at this version, for a node no viewer's fetch or
     * variable reaches. Kept for this version only: any change may move them.
@@ -121,12 +120,13 @@ private[runtime] final class Shared private[runtime] (
   inline def signals(id: NodeId)(
       derive: => Map[SignalId, SlotValue]
   ): Map[SignalId, SlotValue] = {
-    val got = here.signals.get(id)
+    val kept = here.signals
+    val got = kept.get(id)
     if (got != null) got.nn
     else {
       val v = derive
-      val _ = here.signals.putIfAbsent(id, v)
-      v
+      val first = kept.putIfAbsent(id, v)
+      if (first == null) v else first
     }
   }
 
@@ -146,30 +146,26 @@ private[runtime] final class Shared private[runtime] (
         val v = viewer
         val k = (key, at)
         val held = v.gates.getOrElse(k, null)
-        if (held != null && here.holds(here.decided.viewerGates, k, held.nn))
-          held.nn.value
-        else {
-          val made = mine(at, reads)(derive)
-          if (made == null) false
-          else {
-            v.gates = v.gates.updated(k, made.nn)
-            made.nn.value
-          }
-        }
+        if (held != null) held.booleanValue
+        else
+          mine(at, reads)(f => java.lang.Boolean.valueOf(derive(f))) match
+            case None       => false
+            case Some(made) =>
+              v.gates = v.gates.updated(k, made)
+              if (!here.decided.gates.reusable(key)) v.transient = true
+              made.booleanValue
 
-  // `null` while this run lacks the answers.
+  // `None` while this run lacks the answers.
   private def mine[V](at: NodeId, reads: Set[SlotRead])(
       derive: Shared.Fetched => V
-  ): Decided.Kept[V] | Null =
-    answered(reads) match
-      case None    => null
-      case Some(f) =>
-        val scope = viewer.env.getOrElse(at, Map.empty)
-        val in = new Evaluator.Lookup:
-          def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
-          def variable(name: String): String | Null =
-            Evaluator.held(scope, name)
-        new Decided.Kept(derive(in), version)
+  ): Option[V] =
+    answered(reads).map { f =>
+      val scope = viewer.env.getOrElse(at, Map.empty)
+      derive(new Evaluator.Lookup:
+        def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
+        def variable(name: String): String | Null =
+          Evaluator.held(scope, name))
+    }
 
   /** `reads`' answers, or `None` while this run lacks them: noted as needed, so
     * the walk reads what waits on them as not shown.
@@ -191,13 +187,14 @@ private[runtime] final class Shared private[runtime] (
       k: K,
       reads: Set[SlotRead],
       missing: => V
-  )(derive: Shared.Fetched => V): V =
-    t.get(k, here) match
-      case Some(v) => v
-      case None    =>
-        answered(reads) match
-          case Some(f) => t.once(k, here)(derive(f))
-          case None    => missing
+  )(derive: Shared.Fetched => V): V = {
+    val held = t.get(k, here)
+    if (held != null) held.nn
+    else
+      answered(reads) match
+        case Some(f) => t.once(k, here)(derive(f))
+        case None    => missing
+  }
 }
 
 private[runtime] object Shared {
@@ -246,12 +243,15 @@ private[runtime] object Shared {
       gates: Set[String] = Set.empty
   ) {
     def ++(o: Dirty): Dirty =
-      Dirty(
-        sets ++ o.sets,
-        members ++ o.members,
-        branches ++ o.branches,
-        gates ++ o.gates
-      )
+      if (!o.nonEmpty) this
+      else if (!nonEmpty) o
+      else
+        Dirty(
+          sets ++ o.sets,
+          members ++ o.members,
+          branches ++ o.branches,
+          gates ++ o.gates
+        )
 
     def nonEmpty: Boolean =
       sets.nonEmpty || members.nonEmpty || branches.nonEmpty || gates.nonEmpty
@@ -280,38 +280,78 @@ private[runtime] enum Scope {
 }
 
 /** One session's decisions, a value in its [[SessionState]] that only its owner
-  * moves: made under renderer `stamp`, with what its own log named up to
-  * `logAt` applied. Each is checked against the store's log when read, as the
-  * dashboard's are; a choice drops what reads it ([[Renderer.viewer]]).
+  * moves: made under renderer `stamp`, at store version `storeAt`, with what
+  * its own log named up to `logAt` applied. Each holds at both:
+  * [[Decided.held]] drops what either log names after them before a step reads
+  * any. `transient`: some are kept for their version alone.
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
     private[runtime] val logAt: Long,
-    private[runtime] val sets: Map[SetId, Decided.Kept[GroupMembers]],
-    private[runtime] val branches: Map[NodeId, Decided.Kept[Option[Int]]],
-    private[runtime] val gates: Map[(String, NodeId), Decided.Kept[Boolean]]
+    private[runtime] val storeAt: Long,
+    private[runtime] val sets: Map[SetId, GroupMembers],
+    private[runtime] val branches: Map[NodeId, Option[Int]],
+    private[runtime] val gates: Map[(String, NodeId), java.lang.Boolean],
+    private[runtime] val transient: Boolean
 ) {
 
+  /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
+    * store moved, less what holds only at the version it was made at.
+    */
   private[runtime] def dropping(
       dirty: Shared.Dirty,
-      at: Long
-  ): SessionDecisions =
-    new SessionDecisions(
-      stamp,
-      at,
-      sets.removedAll(dirty.sets),
-      branches.removedAll(dirty.branches),
-      if (dirty.gates.isEmpty) gates
-      else gates.filterNot((k, _) => dirty.gates(k._1))
-    )
+      logAt: Long,
+      storeAt: Long,
+      by: Decided
+  ): SessionDecisions = {
+    val moved = storeAt != this.storeAt
+    if (moved && !by.carries)
+      SessionDecisions.of(stamp.nn, logAt, storeAt)
+    else {
+      val left =
+        if (moved && transient)
+          new SessionDecisions(
+            stamp,
+            logAt,
+            storeAt,
+            sets,
+            branches.filter((k, _) => by.branches.reusable(k)),
+            gates.filter((k, _) => by.gates.reusable(k._1)),
+            false
+          )
+        else this
+      new SessionDecisions(
+        stamp,
+        logAt,
+        storeAt,
+        left.sets.removedAll(dirty.sets),
+        left.branches.removedAll(dirty.branches),
+        if (dirty.gates.isEmpty) left.gates
+        else left.gates.filterNot((k, _) => dirty.gates(k._1)),
+        left.transient
+      )
+    }
+  }
 }
 
 object SessionDecisions {
   val none: SessionDecisions =
-    new SessionDecisions(null, 0L, Map.empty, Map.empty, Map.empty)
+    new SessionDecisions(null, 0L, 0L, Map.empty, Map.empty, Map.empty, false)
 
-  private[runtime] def of(stamp: AnyRef, at: Long): SessionDecisions =
-    new SessionDecisions(stamp, at, Map.empty, Map.empty, Map.empty)
+  private[runtime] def of(
+      stamp: AnyRef,
+      logAt: Long,
+      storeAt: Long
+  ): SessionDecisions =
+    new SessionDecisions(
+      stamp,
+      logAt,
+      storeAt,
+      Map.empty,
+      Map.empty,
+      Map.empty,
+      false
+    )
 }
 
 /** One step of a session's owner reading its decisions: its variables, and what
@@ -322,6 +362,7 @@ private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
   private[runtime] var sets = held.sets
   private[runtime] var branches = held.branches
   private[runtime] var gates = held.gates
+  private[runtime] var transient = held.transient
 
   def result: SessionDecisions =
     if (
@@ -329,15 +370,25 @@ private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
       (gates eq held.gates)
     )
       held
-    else new SessionDecisions(held.stamp, held.logAt, sets, branches, gates)
+    else
+      new SessionDecisions(
+        held.stamp,
+        held.logAt,
+        held.storeAt,
+        sets,
+        branches,
+        gates,
+        transient
+      )
 }
 
-/** One dashboard's decisions, each kept once with the number it was made at and
-  * the number it is known to hold up to. A reader further on reuses one when
-  * its version's log names nothing that dirties it in between, looked up in
-  * `stale`, built from what each decision reads; a reader behind the number a
-  * decision was made at decides apart and keeps nothing. Nothing is copied per
-  * frame, so a change no reader asks about costs no upkeep here.
+/** One dashboard's decisions, owned by its slug's step: each snapshot carries
+  * those of the one before, less what its frame dirties, looked up in `stale`,
+  * built from what each decision reads ([[advance]]). So every decision a
+  * snapshot holds holds there, and a reader holding an older one is never shown
+  * a newer one's. What a snapshot's readers make there is kept in it, the first
+  * of each, so every reader of it agrees, and goes on to the next with the
+  * rest. A change no reader asks about costs no upkeep here.
   */
 private[runtime] final class Decided(
     marked: Shared.Marked = Shared.Marked(_ => false, _ => false),
@@ -345,6 +396,9 @@ private[runtime] final class Decided(
     carry: Boolean = true
 ) {
   import Decided.*
+
+  /** Whether anything outlives the version it was made at. */
+  def carries: Boolean = carry
 
   /** The decisions `keys` make stale. */
   def dirtiedBy(keys: IterableOnce[SourceKey]): Shared.Dirty = {
@@ -371,193 +425,191 @@ private[runtime] final class Decided(
   private val branchKept: NodeId => Boolean = k => carry && marked.branch(k)
   private val gateKept: String => Boolean = k => carry && marked.gate(k)
 
-  val sets: Table[SetId, GroupMembers] = Table(always, (d, k) => d.sets(k))
-  val members: Table[NodeId, Option[Member]] =
-    Table(always, (d, k) => d.members(k))
-  val branches: Table[NodeId, Option[Int]] =
-    Table(branchKept, (d, k) => d.branches(k))
-  val gates: Table[String, java.lang.Boolean] =
-    Table(gateKept, (d, k) => d.gates(k))
-  val viewerBranches: Kind[NodeId] = Kind(branchKept, (d, k) => d.branches(k))
-  val viewerSets: Kind[SetId] = Kind(always, (d, k) => d.sets(k))
-  val viewerGates: Kind[(String, NodeId)] =
-    Kind(k => gateKept(k._1), (d, k) => d.gates(k._1))
+  val sets: Table[SetId, GroupMembers] = Table(always, _.sets, 0)
+  val members: Table[NodeId, Option[Member]] = Table(always, _.members, 1)
+  val branches: Table[NodeId, Option[Int]] = Table(branchKept, _.branches, 2)
+  val gates: Table[String, java.lang.Boolean] = Table(gateKept, _.gates, 3)
 
-  // The last two versions asked for, so readers of one share its log scans and
-  // signal values: the step makes the next while readers still read the last.
-  private val recent = new AtomicReference[List[Version]](Nil)
-
-  /** `store`'s version, the same for every reader of it. */
-  def at(store: StoreState): Shared = {
-    val held = recent.get.nn
-    held.find(_.isOf(store)) match
-      case Some(v) => v.shared
-      case None    => keep(new Version(this, store)).shared
-  }
-
-  // Not `updateAndGet`: its function captures `store` and `made`, one more
-  // object per version.
-  @annotation.tailrec
-  private def keep(made: Version): Version = {
-    val held = recent.get.nn
-    held.find(_.isOf(made.store)) match
-      case Some(v)                                                        => v
-      case None if held.sizeIs < 2 || held.exists(_.number < made.number) =>
-        if (recent.compareAndSet(held, newestTwo(made, held))) made
-        else keep(made)
-      case None => made
-  }
-
-  /** `frame`'s version. `dirty` is what the frame's keys dirty, which the
-    * version's first check against its own number need not work out again: on
-    * `publishSet` that second join was 2.5 KB a frame.
+  /** What `d` still holds at `at`, its session's own log being `own`: made
+    * under `stamp`, less what either log names since, and what was kept for its
+    * version alone once the store moved; else none.
     */
-  def advance(frame: Frame, dirty: Shared.Dirty): Shared = {
-    val next = at(frame.state)
-    if (frame.keys.nonEmpty) next.here.seed(next.version - 1, dirty)
-    next
+  def held(
+      d: SessionDecisions,
+      stamp: AnyRef,
+      own: SourceLog,
+      at: Shared
+  ): SessionDecisions = {
+    val logged = own.latest
+    if (!(d.stamp eq stamp) || at.version < d.storeAt)
+      SessionDecisions.of(stamp, logged, at.version)
+    else if (d.logAt >= logged && d.storeAt == at.version) d
+    else {
+      val mine =
+        if (d.logAt >= logged) Shared.Dirty.none
+        else dirtiedBy(own.since(d.logAt + 1))
+      val store =
+        if (d.storeAt == at.version) Shared.Dirty.none
+        else at.here.dirtySince(d.storeAt)
+      d.dropping(mine ++ store, logged, at.version, this)
+    }
   }
+
+  /** `store` as a first snapshot: nothing is carried into it. */
+  def at(store: StoreState): Shared =
+    new Version(this, store, Held.nothing, null).shared
+
+  /** `frame`'s snapshot after `prev`'s, which this step made: what `prev` held
+    * or its readers made there, less what `dirty` names, which is what the log
+    * names after `prev`. A frame not after `prev` carries nothing.
+    */
+  def advance(prev: Shared, frame: Frame, dirty: Shared.Dirty): Shared =
+    if (!carry || frame.state.version <= prev.version) at(frame.state)
+    else {
+      val from = prev.here
+      val h = from.held
+      val s = sets.carry(from, dirty.sets)
+      val m = members.carry(from, dirty.members)
+      val b = branches.carry(from, dirty.branches)
+      val g = gates.carry(from, dirty.gates)
+      val next =
+        if (
+          (s eq h.sets) && (m eq h.members) && (b eq h.branches) && (g eq h.gates)
+        )
+          h
+        else Held(s, m, b, g)
+      new Version(this, frame.state, next, dirty).shared
+    }
 }
 
 private[runtime] object Decided {
 
-  /** A decision and the numbers it holds over: made at `from`, and checked
-    * against the log up to [[checked]]. Raised by any reader that checked
-    * further; a racing lower write only loses what that reader learned.
+  /** What a snapshot carries in from the ones before it, each entry holding
+    * there. Persistent, so a step shares what it does not change.
     */
-  final class Kept[V](val value: V, val from: Long) {
-    @volatile private var upTo: Long = from
-
-    def checked: Long = upTo
-
-    def reach(n: Long): Unit = if (n > upTo) upTo = n
-  }
-
-  /** One kind of decision. `reusable` says whether one may hold past the
-    * version it was made at; `dirtied` whether a set of stale decisions names
-    * it.
-    */
-  sealed class Kind[K](
-      val reusable: K => Boolean,
-      val dirtied: (Shared.Dirty, K) => Boolean
+  final case class Held(
+      sets: HashMap[SetId, GroupMembers],
+      members: HashMap[NodeId, Option[Member]],
+      branches: HashMap[NodeId, Option[Int]],
+      gates: HashMap[String, java.lang.Boolean]
   )
 
-  /** A kind of the dashboard's decisions, one entry per decision. */
+  object Held {
+    val nothing: Held =
+      Held(HashMap.empty, HashMap.empty, HashMap.empty, HashMap.empty)
+  }
+
+  /** One kind of the dashboard's decisions. `reusable` says whether one may
+    * hold past the version it was made at. What a snapshot's readers make is
+    * kept in its slot `made`, and only the reusable carried on.
+    */
   final class Table[K, V](
-      reusable: K => Boolean,
-      dirtied: (Shared.Dirty, K) => Boolean
-  ) extends Kind[K](reusable, dirtied) {
-    // Made on the first keep: a `Shared.of` per node (`wireTick`) builds seven
-    // tables, most never filled.
-    @volatile private var held: ConcurrentHashMap[K, Kept[V]] | Null = null
-
-    private def kept: ConcurrentHashMap[K, Kept[V]] = {
-      val m = held
-      if (m != null) m.nn
-      else
-        synchronized {
-          if (held == null) held = new ConcurrentHashMap[K, Kept[V]]()
-          held.nn
-        }
+      val reusable: K => Boolean,
+      in: Held => HashMap[K, V],
+      made: Int
+  ) {
+    // A miss is two probes at most; a snapshot carrying nothing skips one.
+    def get(k: K, at: Version): V | Null = {
+      val held = in(at.held)
+      val v = if (held.isEmpty) null else held.getOrElse(k, null)
+      if (v != null) v else at.madeOrNull[K, V](made).getOrNull(k)
     }
 
-    def get(k: K, at: Version): Option[V] = {
-      val m = held
-      val e = if (m == null) null else m.nn.get(k)
-      if (e != null && at.holds(this, k, e.nn)) Some(e.nn.value) else None
+    // Not a `compute`: a derivation that asks for another key in the same
+    // table (a group's member, under a `limit`) throws "Recursive update".
+    def once(k: K, at: Version)(derive: => V): V = {
+      val v = derive
+      val first = at.madeIn[K, V](made).putIfAbsent(k, v)
+      if (first == null) v else first
     }
 
-    // Not `compute`: a derivation that asks for another key in the same table
-    // (a group's member, under a `limit`) throws "Recursive update".
-    def once(k: K, at: Version)(derive: => V): V =
-      keep(k, new Kept(derive, at.number), at)
-
-    /** What every reader of `at` gets: a decision another kept first, when it
-      * holds there, so two readers of one version agree.
+    /** What `at` hands the next snapshot: what it carried in and its readers
+      * made there, less `gone` and what holds at `at` alone. `concat` from a
+      * map copies each node of the tree once and fills it in place, so a
+      * snapshot that decided hundreds pays for the nodes they touch, not a path
+      * each.
       */
-    @annotation.tailrec
-    private def keep(k: K, made: Kept[V], at: Version): V = {
-      val m = kept
-      val was = m.get(k)
-      if (was == null)
-        if (m.putIfAbsent(k, made) == null) made.value
-        else keep(k, made, at)
-      else if (at.holds(this, k, was.nn)) was.nn.value
-      else if (was.nn.from < made.from)
-        if (m.replace(k, was.nn, made)) made.value
-        else keep(k, made, at)
-      else made.value
+    def carry(at: Version, gone: Set[K]): HashMap[K, V] = {
+      val m = at.madeOrNull[K, V](made)
+      val held = in(at.held)
+      // Dropped first, and what this frame drops is never added: a hot
+      // decision is made at each snapshot and dirtied by the next frame.
+      val kept = if (gone.isEmpty) held else held.removedAll(gone)
+      if (m == null || m.isEmpty) kept
+      else kept.concat(AsMap(m, k => !gone.contains(k) && reusable(k)))
     }
   }
 
-  /** One store version as its readers see it: its log, and what they share for
-    * it alone.
+  /** `m`'s entries `keep` takes, for [[HashMap.concat]] alone. `concat` walks
+    * an immutable `Map` by `foreachEntry`, run here on `forEach`; `m.asScala`
+    * is a mutable one, so `concat` iterates it instead: an entry and a tuple
+    * per key.
     */
-  final class Version(val decided: Decided, val store: StoreState) {
+  private final class AsMap[K, V](
+      m: ConcurrentHashMap[K, V],
+      keep: K => Boolean
+  ) extends scala.collection.immutable.AbstractMap[K, V] {
+    override def isEmpty: Boolean = m.isEmpty
+    override def foreachEntry[U](f: (K, V) => U): Unit =
+      m.forEach((k, v) => if (keep(k)) { val _ = f(k, v) })
+    def get(k: K): Option[V] = {
+      val v = m.get(k)
+      if (v == null || !keep(k)) None else Some(v)
+    }
+    def iterator: Iterator[(K, V)] =
+      m.asScala.iterator.filter((k, _) => keep(k))
+    def removed(k: K): Map[K, V] = HashMap.from(this).removed(k)
+    def updated[V1 >: V](k: K, v: V1): Map[K, V1] =
+      HashMap.from(this).updated(k, v)
+  }
+
+  extension [K, V](m: ConcurrentHashMap[K, V] | Null)
+    private def getOrNull(k: K): V | Null = if (m == null) null else m.get(k)
+
+  private val Slots = 5
+  private val SignalSlot = 4
+
+  /** One snapshot as its readers see it: its store state and log, what it
+    * carries in, and what they share for it alone. `dirty` is what its log
+    * names after the one before it, when the step made it.
+    */
+  final class Version(
+      val decided: Decided,
+      val store: StoreState,
+      val held: Held,
+      dirty: Shared.Dirty | Null
+  ) {
     def number: Long = store.version
 
     val shared: Shared = new Shared(store.entities, number, this, null, null)
 
-    val signals = new ConcurrentHashMap[NodeId, Map[SignalId, SlotValue]]()
+    def signals: ConcurrentHashMap[NodeId, Map[SignalId, SlotValue]] =
+      madeIn(SignalSlot, 16)
 
-    // By the number a decision was checked to: the decisions the keys logged
-    // since then dirty. Most readers ask with the same one or two. Not a map:
-    // a boxed key and a capturing lambda on every read cost `publish` 9 KB a
-    // frame.
-    @volatile private var since: List[Since] = Nil
+    // What readers made here, the first of each, by a table's slot (and the
+    // signal values'): a map made on its first entry, as most frames make none.
+    private val made = new AtomicReferenceArray[AnyRef](Slots)
 
-    // The version too: a fetch's tick moves it over the same entities.
-    def isOf(s: StoreState): Boolean =
-      (s.entities eq store.entities) && s.version == number
+    def madeOrNull[K, V](slot: Int): ConcurrentHashMap[K, V] | Null =
+      made.get(slot).asInstanceOf[ConcurrentHashMap[K, V] | Null]
 
-    def holds[K](t: Kind[K], k: K, e: Kept[?]): Boolean =
-      if (e.from == number) true
-      else if (e.from > number || !t.reusable(k)) false
-      else if (number <= e.checked) true
-      else if (t.dirtied(dirtySince(e.checked), k)) false
+    def madeIn[K, V](slot: Int, size: Int = 2): ConcurrentHashMap[K, V] = {
+      val m = madeOrNull[K, V](slot)
+      if (m != null) m
       else {
-        e.reach(number)
-        true
-      }
-
-    private def dirtySince(checked: Long): Shared.Dirty = {
-      val found = find(since, checked)
-      if (found != null) found.nn
-      else {
-        val d = decided.dirtiedBy(store.log.since(checked + 1))
-        seed(checked, d)
-        d
+        val _ =
+          made.compareAndSet(slot, null, new ConcurrentHashMap[K, V](size))
+        madeOrNull[K, V](slot).nn
       }
     }
 
-    /** What the keys logged after `checked` dirty, known already. */
-    def seed(checked: Long, dirty: Shared.Dirty): Unit = {
-      val held = since
-      // A racing reader's entry may be lost: it is only made again.
-      if (find(held, checked) == null)
-        since = (Since(checked, dirty) :: held).take(4)
-    }
-
-    @annotation.tailrec
-    private def find(l: List[Since], checked: Long): Shared.Dirty | Null =
-      l match
-        case s :: rest =>
-          if (s.checked == checked) s.dirty else find(rest, checked)
-        case Nil => null
+    /** What the log names after `n` dirties: on a step one version on, the
+      * frame's, already known.
+      */
+    def dirtySince(n: Long): Shared.Dirty =
+      if (n == number - 1 && dirty != null) dirty.nn
+      else decided.dirtiedBy(store.log.since(n + 1))
   }
-
-  private final class Since(val checked: Long, val dirty: Shared.Dirty)
-
-  /** `made` among `held` (newest first, at most two), the newest two. */
-  private def newestTwo(made: Version, held: List[Version]): List[Version] =
-    held match
-      case a :: b :: _ =>
-        if (made.number >= a.number) made :: a :: Nil
-        else if (made.number >= b.number) a :: made :: Nil
-        else held
-      case a :: Nil =>
-        if (made.number >= a.number) made :: held else a :: made :: Nil
-      case Nil => made :: Nil
 
   /** Entries of several keys joined once each, rather than a new set per key.
     */

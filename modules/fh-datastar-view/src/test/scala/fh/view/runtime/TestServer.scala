@@ -390,7 +390,10 @@ final class TestServer(
   def recordRemoval(entityId: String): IO[Unit] =
     recorded(fake.remove(entityId))
 
-  /** `emit` must move the store, or this times out. */
+  /** `emit` must move the store, or this times out. Returned once the slug's
+    * step has published it too: a pull reads the step's snapshot, not the
+    * store.
+    */
   private def recorded(emit: IO[Unit]): IO[Unit] =
     for {
       // A topic delivers only to current subscribers, and the dashboard step
@@ -399,7 +402,13 @@ final class TestServer(
       _ <- awaitChangeSubscribers(1).timeout(15.seconds)
       before <- store.version
       _ <- emit
-      _ <- TestServer.poll(store.version)(_ > before)
+      now <- TestServer.poll(store.version)(_ > before)
+      live <- server.liveSlug(slug)
+      _ <- TestServer.poll(
+        (live.renderer.get, live.published.get).mapN((installed, at) =>
+          installed.rendererOf.isEmpty || at.exists(_.version >= now)
+        )
+      )(identity)
     } yield ()
 
   private def renderer: IO[Renderer] =

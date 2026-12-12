@@ -261,6 +261,9 @@ class RenderBench {
   private var setShared: Renderer = null
   private var heldSetShared: Map[Ix, Held] = null
   private var stSun: Map[String, EntityState] = null
+  // [[resumeEveryMemberStepped]]: the step's newest snapshot and its states.
+  private var sunShared: Shared = null
+  private var sunStates: Map[String, EntityState] = null
   private var setOrdered: Renderer = null
   private var heldOrdered: Vector[Map[Ix, Held]] = null
   private var setPlain: Renderer = null
@@ -330,9 +333,7 @@ class RenderBench {
   private var pubRot = 0
   // Built in setup, not per invocation: an alloc profile said building the
   // frame was 37% of what `publish` reported, i.e. the harness pricing itself.
-  // Alternating is a real change on every entity every call. Four maps, not
-  // two: a renderer keeps the two newest versions by their map's identity, and
-  // a frame whose map it still held would read decisions instead of making them.
+  // Alternating is a real change on every entity every call.
   private var pubFrames: Vector[Frame] = null
   private var flipFrames: Vector[Frame] = null
   private var idleFrames: Vector[Frame] = null
@@ -423,6 +424,8 @@ class RenderBench {
       EntityState(SharedEntity, "above_horizon", Map.empty)
     )
     heldSetShared = setShared.renderPageTraced(stSun).claims
+    sunStates = stSun
+    sunShared = setShared.shared(StoreState(stSun, 0L, SourceLog.empty))
     setOrdered =
       Renderer.create(Dashboard(cards, setTree(Leaves, orderBy = LitBrightest)))
     heldOrdered =
@@ -748,7 +751,8 @@ class RenderBench {
     // Each session's decisions carried to its next pull, as its owner does.
     val pulled = viewerSessions.toList
       .traverse { s =>
-        val viewer = new Viewer(s.env, s.decisions)
+        val viewer =
+          new Viewer(s.env, viewers.held(s.decisions, SourceLog.empty, next))
         Patches
           .resume(
             viewers,
@@ -1367,6 +1371,48 @@ class RenderBench {
         changed = Vector(SharedEntity),
         keyed = id => List(SourceKey.Field(id, Field.State))
       )
+    )
+  }
+
+  /** [[resumeEveryMember]] as production runs it: the dashboard's step makes
+    * each snapshot from the one before, so only what the move dirties is
+    * decided again, then one pull reads it. Step included.
+    */
+  @Benchmark
+  def resumeEveryMemberStepped(bh: Blackhole): Unit = {
+    wireRot += 1
+    val was = sunStates(SharedEntity)
+    val sun = was.copy(state =
+      if (wireRot % 2 == 0) "above_horizon" else "below_horizon"
+    )
+    val keys = List(SourceKey.Field(SharedEntity, Field.State))
+    val states = sunStates.updated(SharedEntity, sun)
+    val version = sunShared.version + 1
+    val next = setShared
+      .step(
+        sunShared,
+        fh.view.runtime.Frame(
+          List(StateChange.Moved(SharedEntity, Some(was), sun)),
+          StoreState(states, version, logFor(setShared, keys, version)),
+          keys
+        )
+      )
+      .next
+    sunStates = states
+    sunShared = next
+    bh.consume(
+      Patches
+        .resume(
+          setShared,
+          liveCache,
+          keys,
+          heldSetShared,
+          next,
+          _ => IO.pure(FetchSnapshot.empty),
+          _ => IO.pure(FetchSnapshot.empty),
+          viewerOf(Map.empty)
+        )
+        .unsafeRunSync()
     )
   }
 
@@ -2137,7 +2183,7 @@ class RenderBench {
       keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id))
   ): List[List[Addressed]] = {
     val keys = changed.toList.flatMap(keyed)
-    // One per version, as `Renderer.shared` hands every session.
+    // One per version, as the step publishes it to every session.
     val shared = Shared.of(moved)
     (1 to clients).toList
       .traverse { _ =>

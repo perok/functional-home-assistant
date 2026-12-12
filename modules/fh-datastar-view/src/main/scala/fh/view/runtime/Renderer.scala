@@ -241,24 +241,26 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       carry = caches
     )
 
-  /** `store`'s version: what every reader of it decides from. */
+  /** `store` as a first snapshot, carrying nothing: what a step starts from,
+    * and what a reader reads before this renderer's step has published one.
+    */
   def shared(store: StoreState): Shared = decided.at(store)
 
-  /** One step of a session's owner reading its decisions ([[Viewer]]): what `s`
-    * holds when this renderer made it, less what its own log named since, else
-    * none.
-    */
-  def viewer(s: SessionState): Viewer = {
-    val held = s.decisions
-    val logged = s.log.latest
-    val mine =
-      if (!(held.stamp eq generation)) SessionDecisions.of(generation, logged)
-      else if (held.logAt >= logged) held
-      else held.dropping(decided.dirtiedBy(s.log.since(held.logAt + 1)), logged)
-    new Viewer(vars.env(s.values), mine)
-  }
+  /** Whether `at` is one of this renderer's snapshots. */
+  def owns(at: Shared): Boolean = at.here.decided eq decided
 
-  /** A dashboard's step on one frame of the store: `frame`'s version, and
+  /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
+    */
+  def viewer(s: SessionState, at: Shared): Viewer =
+    new Viewer(vars.env(s.values), held(s.decisions, s.log, at))
+
+  /** What `d` still holds at `at`, its session's own log being `own`
+    * ([[Decided.held]]).
+    */
+  def held(d: SessionDecisions, own: SourceLog, at: Shared): SessionDecisions =
+    decided.held(d, generation, own, at)
+
+  /** A dashboard's step on one frame of the store: `frame`'s snapshot, and
     * whether anything here reads a changed key, which is when a session can be
     * owed something. Each changed key is looked up once. A stable set `prev`
     * decided is decided at the new version from the changed entities alone
@@ -266,8 +268,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * reader.
     */
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
-    val dirty = decided.dirtiedBy(frame.keys)
-    val next = decided.advance(frame, dirty)
+    val dirty =
+      if (frame.state.version == prev.version + 1)
+        decided.dirtiedBy(frame.keys)
+      else decided.dirtiedBy(frame.state.log.since(prev.version + 1))
+    val next = decided.advance(prev, frame, dirty)
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's

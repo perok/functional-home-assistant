@@ -148,7 +148,7 @@ class ViewerDecisionsSuite extends ServerHarness {
       withKitchen("off").map(e => e.entityId -> e.toEntityState).toMap
     val shared = r.shared(StoreState(states, 1L, SourceLog.empty))
     def decideAll(s: SessionState): SessionDecisions = {
-      val v = r.viewer(s)
+      val v = r.viewer(s, shared)
       val at = shared.viewing(v)
       val _ = r.picks.chosen(at)
       List(guarded, ordered).foreach(g =>
@@ -161,7 +161,7 @@ class ViewerDecisionsSuite extends ServerHarness {
     assertEquals(held.branches.keySet, Set(pick))
     assertEquals(held.sets.keySet.map(id => id: NodeId), Set(guarded, ordered))
     assertEquals(
-      r.viewer(onA.copy(decisions = held)).result,
+      r.viewer(onA.copy(decisions = held), shared).result,
       held,
       "nothing its log names, nothing dropped"
     )
@@ -170,7 +170,7 @@ class ViewerDecisionsSuite extends ServerHarness {
       log = onA.log.written(List(SourceKey.Var(mode)), 2L),
       decisions = held
     )
-    val after = r.viewer(chose).result
+    val after = r.viewer(chose, shared).result
     assertEquals(after.branches, Map.empty)
     assertEquals(after.sets, Map.empty)
   }
@@ -185,19 +185,22 @@ class ViewerDecisionsSuite extends ServerHarness {
         _ <- onA.pull
         _ <- onB.pull
         held <- sessions.traverse(_.state.map(_.decisions))
-        installed <- ts.server.liveSlug(ts.slug).flatMap(_.renderer.get)
+        live <- ts.server.liveSlug(ts.slug)
+        installed <- live.renderer.get
         r = installed.rendererOf.get
-        store <- ts.store.current
-        shared = r.shared(store)
+        // The step's newest: the one both pulls read, or one after it.
+        published <- live.published.get
+        shared = published.get
         forgot <- ts.forgetConnections
         left <- ts.sessions.all
       } yield {
         assert(held.forall(_.branches.contains(pick)), clue = held)
-        assertEquals(shared.here.decided.branches.get(pick, shared.here), None)
+        assert(r.owns(shared))
+        assert(shared.here.decided.branches.get(pick, shared.here) == null)
         List(guarded, ordered)
           .flatMap(r.members.setContainer)
           .foreach(id =>
-            assertEquals(shared.here.decided.sets.get(id, shared.here), None)
+            assert(shared.here.decided.sets.get(id, shared.here) == null)
           )
         assertEquals(forgot, 2)
         assertEquals(left, Map.empty)
