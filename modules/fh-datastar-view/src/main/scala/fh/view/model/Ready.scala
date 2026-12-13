@@ -163,7 +163,8 @@ object Ready:
   final case class Slot(
       bound: BoundSlot,
       run: Evaluator.Run,
-      valueWhile: Option[Slot]
+      valueWhile: Option[Slot],
+      gate: Option[Fetching.Gate]
   ):
     val entityId: Option[String] = bound.entityId
     val reads: Reads = bound.reads
@@ -178,8 +179,6 @@ object Ready:
     val chosenSignal: Option[(String, String)] = bound.chosenSignal
     val isNumber: Boolean = bound.`type` == SlotType.Number
     val bypassUnavailable: Boolean = bound.bypassUnavailable
-    val gate: Option[Fetching.Gate] =
-      valueWhile.map(w => Fetching.Gate(w, w.entityId))
 
   /** A cell's entries, keyed once for the render walk; its live slots are its
     * node's [[Component.slots]].
@@ -259,6 +258,16 @@ object Ready:
   final class Compile(scope: Evaluator.Scope):
     private type Built[A] = Evaluator.Built[A]
 
+    // Each gate's number, by its key, in the order the walk meets them.
+    private val gates = scala.collection.mutable.HashMap.empty[String, Int]
+
+    private def gate(w: Slot): Fetching.Gate =
+      Fetching.Gate(
+        w,
+        w.entityId,
+        gates.getOrElseUpdate(Fetching.Gate.keyOf(w), gates.size)
+      )
+
     def dashboard(d: fh.view.model.Dashboard): Built[Dashboard] =
       val i = d.index
       (
@@ -290,7 +299,8 @@ object Ready:
           initials.toMap,
           choices.toMap,
           d.varScopes,
-          openFetches(card, d.varScopes, d.slug)
+          openFetches(card, d.varScopes, d.slug),
+          gates.size
         )
       )
 
@@ -497,7 +507,7 @@ object Ready:
         named <- Evaluator.named(b.inputs, scope)
         c <- Evaluator.compiled(b.expr, typed, scope, named)
         valueWhile <- b.valueWhile.traverse(slot)
-      yield Slot(b, c.run, valueWhile)
+      yield Slot(b, c.run, valueWhile, valueWhile.map(gate))
 
     private def condition(e: ValueExpr): Built[Condition] =
       Evaluator
@@ -534,7 +544,9 @@ object Ready:
       choices: Map[String, Evaluator.Run],
       varScopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]],
       // Each chosen fetch's key, by the node reading it and its content.
-      openFetches: Map[NodeId, Map[String, FetchKey]]
+      openFetches: Map[NodeId, Map[String, FetchKey]],
+      // How many `valueWhile` gates the walk numbered ([[Fetching.Gate]]).
+      gateCount: Int
   ):
     /** The key of the fetch `f` read at `node`. */
     def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.window match

@@ -231,6 +231,8 @@ private[runtime] final class MemberGraph(
       val src: MemberSource,
       val owner: Option[NodeId],
       val root: Ix,
+      // Its decision's number among the sets ([[Decided.Sizes]]).
+      val number: Int,
       // The owner's clause it is inside; 0 for a set no member owns.
       val clause: Int = 0
   ) {
@@ -314,6 +316,8 @@ private[runtime] final class MemberGraph(
     * an inner set an ordinary container whose members patch themselves.
     */
   private val sourcesWithOwner: List[Source] = {
+    var numbered = 0
+    def next(): Int = { numbered += 1; numbered - 1 }
     def nested(outer: Source): List[Source] =
       for {
         candidate <- outer.src.s.candidates
@@ -337,6 +341,7 @@ private[runtime] final class MemberGraph(
               MemberSource(inner),
               Some(NodeId.derived(member)),
               index.container(c.ix),
+              next(),
               clauseIdx
             )
             found :: nested(found)
@@ -349,7 +354,13 @@ private[runtime] final class MemberGraph(
 
     // A static host is one node.
     val roots = setNodes.toList.map { case (id, s) =>
-      Source(id, MemberSource(s), None, index.container(index.ixsOf(id).head))
+      Source(
+        id,
+        MemberSource(s),
+        None,
+        index.container(index.ixsOf(id).head),
+        next()
+      )
     }
     roots ++ roots.flatMap(nested)
   }
@@ -357,6 +368,16 @@ private[runtime] final class MemberGraph(
   // Keyed by the id the set is found at, which is also its `SetId`.
   private val sources: Map[NodeId, Source] =
     sourcesWithOwner.map(s => s.at -> s).toMap
+
+  private val byNumber: Array[Source] =
+    sourcesWithOwner.sortBy(_.number).toArray
+
+  def setCount: Int = byNumber.length
+
+  /** Set `gid`'s decision's number. Only a test asks: the walk reaches a set
+    * through its [[Source]], which carries it.
+    */
+  private[runtime] def setNumber(gid: SetId): Int = sources(gid).number
 
   private val setsByClause: Map[(NodeId, Int), List[SetId]] =
     sourcesWithOwner
@@ -371,7 +392,7 @@ private[runtime] final class MemberGraph(
     * ([[Member.nodes]]); this only says whose an id is.
     */
   private lazy val ownerBelow: Map[NodeId, NodeId] =
-    memberSlot.toList.flatMap { case (mid, (s, e)) =>
+    memberSlot.toList.flatMap { case (mid, (s, e, _)) =>
       s.clauseMembers(e).flatMap(_.nodes.keys).filterNot(_ == mid).map(_ -> mid)
     }.toMap
 
@@ -395,7 +416,7 @@ private[runtime] final class MemberGraph(
 
   /** What `id` can be in each clause, presence aside: a node's static reads. */
   def clauseNodesAt(id: NodeId): List[Ready.Component] =
-    memberOwning(id).flatMap(memberSlot.get).toList.flatMap { (s, e) =>
+    memberOwning(id).flatMap(memberSlot.get).toList.flatMap { (s, e, _) =>
       s.clauseMembers(e).flatMap(_.nodes.get(id))
     }
 
@@ -412,12 +433,12 @@ private[runtime] final class MemberGraph(
   /** The sets each read moves: a candidate, a name a guard reads, a name an
     * order term reads.
     */
-  private lazy val dirtiesSets: Map[EntityRead, List[SetId]] =
+  private lazy val dirtiesSets: Map[EntityRead, List[Int]] =
     sourcesWithOwner
       .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
       .groupMap(_._1)(_._2)
       .view
-      .mapValues(_.distinct.map(_.gid))
+      .mapValues(_.distinct.map(_.number))
       .toMap
 
   /** Where a set's host card sits: in the tree, or in the member it hangs off.
@@ -427,14 +448,14 @@ private[runtime] final class MemberGraph(
       .get(id)
       .map(s =>
         s.owner.flatMap(memberSlot.get) match
-          case Some((outer, cid)) =>
+          case Some((outer, cid, _)) =>
             Place.Member(outer.gid, s.clause, cid, s.at)
           case None => Place.Tree(s.root, s.at)
       )
 
   /** Where `id` sits in each clause of the member it is below, if any. */
   def placesOf(id: NodeId): List[Place.Member] =
-    memberOwning(id).flatMap(memberSlot.get).toList.flatMap { (s, cid) =>
+    memberOwning(id).flatMap(memberSlot.get).toList.flatMap { (s, cid, _) =>
       s.clauseMembers(cid).collect {
         case m if m.nodes.contains(id) => Place.Member(s.gid, m.clause, cid, id)
       }
@@ -492,15 +513,15 @@ private[runtime] final class MemberGraph(
   private[runtime] def staleByKey(
       keyAt: (NodeId, String) => Option[VarKey]
   ): List[(SourceKey, Shared.Dirty)] = {
-    def all(s: Source): List[NodeId] =
-      s.src.candidates.toList.map(s.idOf)
-    val dirtiesMembers: Map[EntityRead, Set[NodeId]] =
+    def all(s: Source): List[Int] =
+      s.src.candidates.toList.map(e => memberSlot(s.idOf(e))._3)
+    val dirtiesMembers: Map[EntityRead, Set[Int]] =
       sourcesWithOwner
         .flatMap { s =>
           val limited = s.src.s.limit.isDefined
           s.src.movedReads.toList.flatMap { (e, cids) =>
             (if (limited) all(s)
-             else cids.map(s.idOf))
+             else cids.map(c => memberSlot(s.idOf(c))._3))
               .map(e -> _)
           } ++ (if (limited)
                   s.src.orderFields.flatMap(e => all(s).map(e -> _))
@@ -513,17 +534,27 @@ private[runtime] final class MemberGraph(
     // A fetch a set reads can move any of its members.
     val byFetch = sourcesWithOwner.flatMap(s =>
       fetchKeys(s).map(
-        _ -> Shared.Dirty(sets = Set(s.gid), members = all(s).toSet)
+        _ -> Shared.Dirty(
+          sets = Shared.Numbers.of(List(s.number)),
+          members = Shared.Numbers.of(all(s))
+        )
       )
     )
     val byVariable = sourcesWithOwner.flatMap(s =>
       s.src.variables
         .flatMap(keyAt(s.at, _))
         .distinct
-        .map(k => SourceKey.Var(k) -> Shared.Dirty(sets = Set(s.gid)))
+        .map(k =>
+          SourceKey.Var(k) -> Shared
+            .Dirty(sets = Shared.Numbers.of(List(s.number)))
+        )
     )
-    KeyIndex.reads(dirtiesSets)(g => Shared.Dirty(sets = g.toSet)) ++
-      KeyIndex.reads(dirtiesMembers)(m => Shared.Dirty(members = m)) ++
+    KeyIndex.reads(dirtiesSets)(g =>
+      Shared.Dirty(sets = Shared.Numbers.of(g))
+    ) ++
+      KeyIndex.reads(dirtiesMembers)(m =>
+        Shared.Dirty(members = Shared.Numbers.of(m))
+      ) ++
       byFetch ++ byVariable
   }
 
@@ -579,7 +610,7 @@ private[runtime] final class MemberGraph(
     s.owner.forall(o =>
       memberSlot
         .get(o)
-        .exists((outer, _) =>
+        .exists((outer, _, _) =>
           groupOf(outer.gid, shared).members
             .exists(m => m.id == o && m.clause == s.clause)
         )
@@ -594,17 +625,28 @@ private[runtime] final class MemberGraph(
     * needs the answers and values its readers hold.
     */
   def keepWarm(
-      dirty: Set[SetId],
+      dirty: Shared.Numbers,
       changes: List[StateChange],
       prev: Shared,
       next: Shared
   ): Unit = {
-    val warm = dirty.toList
-      .flatMap(sources.get)
-      .filter(s =>
+    val warm = List.newBuilder[Source]
+    dirty.foreach { n =>
+      val s = byNumber(n)
+      if (
         s.src.stable && s.src.reads.isEmpty && s.src.variables.isEmpty &&
-          prev.madeSet(s.gid)
-      )
+        prev.madeSet(n)
+      ) warm += s
+    }
+    warmUp(warm.result(), changes, prev, next)
+  }
+
+  private def warmUp(
+      warm: List[Source],
+      changes: List[StateChange],
+      prev: Shared,
+      next: Shared
+  ): Unit = {
     if (warm.nonEmpty) {
       val touchedIn = changes
         .flatMap(c => movedBy.getOrElse(c.entityId, Nil))
@@ -616,14 +658,19 @@ private[runtime] final class MemberGraph(
     }
   }
 
-  /** member id -> its set and candidate. Exact, so an id is never parsed for
-    * its parent: a prefix test cannot tell `c_1_light_a_b` (set `c_1`,
-    * `light.a_b`) from a member of set `c_1_light_a`.
+  /** member id -> its set, candidate and number among the members. Exact, so an
+    * id is never parsed for its parent: a prefix test cannot tell
+    * `c_1_light_a_b` (set `c_1`, `light.a_b`) from a member of set
+    * `c_1_light_a`.
     */
-  private val memberSlot: Map[NodeId, (Source, String)] =
-    sourcesWithOwner.flatMap { s =>
-      s.src.candidates.map(e => (s.idOf(e): NodeId) -> (s, e))
-    }.toMap
+  private val memberSlot: Map[NodeId, (Source, String, Int)] =
+    sourcesWithOwner
+      .flatMap(s => s.src.candidates.map(e => (s.idOf(e): NodeId) -> (s, e)))
+      .zipWithIndex
+      .map { case ((id, (s, e)), n) => id -> (s, e, n) }
+      .toMap
+
+  def memberCount: Int = memberSlot.size
 
   /** Every member id the candidates allow, present or not: the id space is
     * static (ADR 0003).
@@ -632,7 +679,7 @@ private[runtime] final class MemberGraph(
 
   /** What a member may render, one node per clause. */
   def clauseNodesOf(member: NodeId): List[Ready.Node] =
-    memberSlot.get(member).toList.flatMap { case (s, e) =>
+    memberSlot.get(member).toList.flatMap { case (s, e, _) =>
       s.src.s.members.get(e).toList.flatMap(_.nodes)
     }
 
@@ -661,7 +708,7 @@ private[runtime] final class MemberGraph(
   private def decided(s: Source, shared: Shared)(
       derive: Shared.Fetched => GroupMembers
   ): GroupMembers =
-    shared.set(s.gid, s.scope, s.src.reads, GroupMembers.empty)(derive)
+    shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(derive)
 
   /** Each set whose decision reads variables, by the variables it reads. */
   val viewerSets: Map[NodeId, Set[String]] =
@@ -675,11 +722,11 @@ private[runtime] final class MemberGraph(
     * session keeps already.
     */
   def memberAt(id: NodeId, shared: Shared): Option[Member] =
-    memberSlot.get(id).flatMap { case (s, entityId) =>
+    memberSlot.get(id).flatMap { case (s, entityId, n) =>
       if (s.src.variables.nonEmpty)
         groupOf(s.gid, shared).members.find(_.id == id)
       else
-        shared.member(id, s.src.reads)(f =>
+        shared.member(n, s.src.reads)(f =>
           if (s.src.s.limit.isEmpty) s.memberOf(entityId, shared.states, f)
           else groupOf(s.gid, shared).members.find(_.id == id)
         )

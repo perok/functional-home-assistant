@@ -535,9 +535,15 @@ final case class Fetching(asks: List[SlotAsk], gate: Option[Fetching.Gate])
 
 object Fetching:
   /** A slot's `valueWhile` over the entity it is decided over: the one rule the
-    * pre-read and the paint share ([[Ready.Slot.gate]]).
+    * pre-read and the paint share ([[Ready.Slot.gate]]). `number` is its
+    * [[key]]'s among the dashboard's, dense from 0: what its decision is kept
+    * by.
     */
-  final case class Gate(valueWhile: Ready.Slot, entity: Option[String]):
+  final case class Gate(
+      valueWhile: Ready.Slot,
+      entity: Option[String],
+      number: Int
+  ):
     lazy val reads: Set[SlotRead] =
       SlotAsk.decision(valueWhile.bound.fetches.map(_.fetch))
 
@@ -546,8 +552,12 @@ object Fetching:
       */
     lazy val variables: List[String] = valueWhile.bound.variables.sorted
 
+    lazy val key: String = Gate.keyOf(valueWhile)
+
+  object Gate:
     /** By content, so two slots gated alike share one decision. */
-    lazy val key: String = s"${entity.getOrElse("")}|${valueWhile.valueKey}"
+    def keyOf(valueWhile: Ready.Slot): String =
+      s"${valueWhile.entityId.getOrElse("")}|${valueWhile.valueKey}"
 
 /** Fetch and stage: two sizes of one chart share a fetch, not bytes. `key` is
   * the declaration it was closed from, which its provider ticks (ADR 0031).

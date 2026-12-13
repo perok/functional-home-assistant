@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class SharedViewerSuite extends ServerHarness {
 
   private val gid = NodeId.derived("g")
+  // The pick's decision's number.
+  private val pick = 0
   private val session = Scope.Session(gid)
 
   private def mode(value: String): VarEnv = Map(gid -> Map("mode" -> value))
@@ -31,7 +33,7 @@ class SharedViewerSuite extends ServerHarness {
   private def decide(shared: Shared, v: Viewer, derived: AtomicInteger) =
     shared
       .viewing(v)
-      .branch(gid, session, Set.empty) { in =>
+      .branch(pick, session, Set.empty) { in =>
         val _ = derived.incrementAndGet()
         Some(if (in.variable("mode") == "a") 0 else 1)
       }
@@ -54,8 +56,13 @@ class SharedViewerSuite extends ServerHarness {
 
   /** Its stale index: `light.a` dirties the pick at `gid`. */
   private def decided(marked: Boolean = true) = new Decided(
-    Shared.Marked(_ => marked, _ => marked),
-    KeyIndex.of(List(lightA -> Shared.Dirty(branches = Set(gid))))
+    if (marked)
+      Shared
+        .Marked(Shared.Numbers.of(0 until 64), Shared.Numbers.of(0 until 64))
+    else Shared.Marked(Shared.Numbers.none, Shared.Numbers.none),
+    KeyIndex.of(
+      List(lightA -> Shared.Dirty(branches = Shared.Numbers.of(List(pick))))
+    )
   )
 
   // At 2 a key the pick does not read is logged, at 3 one it does.
@@ -102,7 +109,7 @@ class SharedViewerSuite extends ServerHarness {
     )
     assertEquals(decide(shared, fresh(b), derived), Some(1))
     assert(
-      d.branches.get(gid, shared.here) == null,
+      d.branches.get(pick, shared.here) == null,
       "nothing in the dashboard's"
     )
   }
@@ -110,7 +117,7 @@ class SharedViewerSuite extends ServerHarness {
   test("a decision asked with no viewer raises, naming the missing viewer") {
     val shared = decided().at(StoreState(states0, 1L, log1))
     val e = intercept[FHError](
-      shared.branch(gid, session, Set.empty)(_ => Some(0))
+      shared.branch(pick, session, Set.empty)(_ => Some(0))
     )
     assert(e.getMessage.contains("no viewer"), clue = e.getMessage)
     intercept[FHError](shared.env)
@@ -143,7 +150,7 @@ class SharedViewerSuite extends ServerHarness {
     "a snapshot carries what the one before held or made, less what its frame dirties, and never a newer one's"
   ) {
     def plain(s: Shared, derived: AtomicInteger) =
-      s.branch(gid, Scope.Shared, Set.empty) { _ =>
+      s.branch(pick, Scope.Shared, Set.empty) { _ =>
         val _ = derived.incrementAndGet()
         Some(0)
       }

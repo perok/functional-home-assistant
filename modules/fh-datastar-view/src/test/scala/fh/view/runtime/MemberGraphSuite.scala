@@ -296,7 +296,12 @@ class MemberGraphSuite extends munit.FunSuite {
   ): (List[Ix], List[Ix]) = {
     val (prev, next) = (Shared.of(before), Shared.of(after))
     val was = g.keysOf(gid, prev).toList
-    g.keepWarm(Set(gid), List(change(before, after, e)), prev, next)
+    g.keepWarm(
+      Shared.Numbers.of(List(g.setNumber(gid))),
+      List(change(before, after, e)),
+      prev,
+      next
+    )
     (was, g.keysOf(gid, next).toList)
   }
 

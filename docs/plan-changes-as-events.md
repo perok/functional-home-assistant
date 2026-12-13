@@ -100,10 +100,12 @@ nobody shows.
   one number (the cursor is a JS number, exact to 2^53, and store numbers start from the clock,
   about 1.8·10^12, which leaves about 12 bits) and wrapping to 0 (every comparison is a plain `<`
   or a `since`, and 2^53 at 1,000 events a second lasts about 285,000 years).
-- **A kept decision is checked when read.** It keeps the number it was made at and the keys it
-  read; a reader reuses it when the logs name none of those keys after that number, so nothing is
-  worked out for what nobody shows. It is what one structure holds in its owner. A shared one in a
-  published snapshot is worked out by its first reader once, as the same answer for every reader.
+- **A kept decision is dropped by its owner when its log dirties it.** The dashboard's are carried
+  from snapshot to snapshot by the step, less what each frame dirties, so a reader finds one or
+  makes it, and nothing is checked when read. A session's are held by its owner, less what its own
+  log or the store's names since the numbers it holds. A shared one in a published snapshot is
+  made by its first reader once, the same answer for every reader of that snapshot, and the next
+  snapshot carries it.
 - **A member moves as today: leave, then place (a).** The member is removed and its HTML inserted
   at its new place, in the patch form, so it carries no seed and no client script is involved.
   Sent as a pair, remove before place, it ends the same however often it is applied.
@@ -133,8 +135,8 @@ Each lands in the step that first relies on it.
 - **Caches off equals caches on** (the oracle, `Renderer(caches = false)`), as today.
 - **Resume:** any part of the earlier sends, then the resume from `n`, ends at the current list.
 - **Repeat:** a send applied twice ends as applied once, for every kind of change, a move included.
-- **Checked at read:** a kept decision is reused exactly when none of its keys changed after its
-  number (property over random change sequences).
+- **Dropped by its owner:** a kept decision is reused exactly when none of its keys changed after
+  it was made, under both owners (property over random change sequences).
 - **Goes with the session:** after a session's linger ends nothing keyed by it remains anywhere.
 - **Exact reads:** `FieldKeysSuite`'s watched-within-declared, extended to every derived source.
 - **A move keeps signals:** a smoke test moves a member whose signal changed after the first paint
@@ -144,9 +146,11 @@ Each lands in the step that first relies on it.
 
 ## Steps
 
-Each step: the tests above that it relies on, its benches `-f 3 -wi 3 -i 5 -w 2s -r 2s -prof gc`
-before and after on one machine with the numbers in the commit message, and the architecture doc,
-terminology and ADRs in the same commit. Each stage ends with the next one's start instructions.
+Each step: the tests above that it relies on; its touched benches `-f 2 -wi 3 -i 5 -w 2s -r 2s
+-prof gc` before and after on one machine, a bench worse beyond 5% time or 1% allocation run again
+twice, base and new alternating, and a regression only when worse in both, with the numbers in the
+commit message; and the architecture doc, terminology and ADRs in the same commit. Step 6 runs the
+whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
 
 1. **Decisions checked at read.** One cache; each decision with its number and its keys. Removes
    `Decided`'s per-version tables and carry. Benches: `publishUnreadAttr`, `publishSet*`,
@@ -158,8 +162,8 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
      the build; the session's held in `SessionState` by its owner, its reads including the
      variables' keys (declarer and name, resolved at build), so a choice dirties it through the
      session log as a state change does through the store's. `ByValues`, `Shared.Live` and the
-     per-kind decide functions go. Tests: Goes with the session, Checked at read on the session
-     owner.
+     per-kind decide functions go. Tests: Goes with the session, Dropped by its owner on the
+     session owner.
 
      Measured before building (one entry per session instead of per values, on step 1): only
      `viewerPull` moved, the one bench whose sessions shared a decision (ten sessions on two
@@ -173,9 +177,24 @@ terminology and ADRs in the same commit. Each stage ends with the next one's sta
      table) and terminology's Number are rewritten with it. Tests:
      the oracle and resume suites over the pair; a lost repaint is sent again; an echo from a
      forgotten session starts the new counter above it.
-   - **2c. One snapshot a pull.** The slug's step publishes `(n, states, shared structures)` and
-     pulls read it; `Decided`'s readers at any version go. Tests: One snapshot a pull, Checked at
-     read on both owners.
+   - **2c. One snapshot a pull** (built). The slug's step publishes each frame's snapshot before it
+     rings, and every pull, page and press reads it, never a newer store state. Each snapshot
+     carries the one before's decisions, less what its frame dirties. Each decision has a number
+     from the build, dense in its kind, so a snapshot keeps them in arrays of 64-wide chunks,
+     shared where unchanged, and a frame's dirties are one mask per chunk. `Decided.Kept`, its
+     version numbers and the two newest versions go. Tests: One snapshot a pull, Dropped by its
+     owner.
+
+     Measured against 2b: the set benches -4 to -16% time and -5 to -21% allocation,
+     `resumeEveryMember` -8% / -13%, the rest equal or better, except `publishClauseSwitch` +10%
+     time (7.34 against 6.68 µs/op over 8 alternating runs of 3 forks), whose cause is not the
+     decision store (forcing its set rebuild inline, a lock-free chunk and sets on hash maps all
+     left it or made it worse). Not taken: persistent hash maps carried with `concat`
+     (`resumeEveryMember` +7–10% time over base: a miss was three probes, CHM puts and resizes
+     ~15% of a cold pull); one atom of persistent maps (a path copy per new decision:
+     `resumeEveryMember` +17% time); one mutable map per kind with a per-entry copy each step (set
+     benches +2–6%); layered maps (a live lower layer lets readers of one snapshot disagree unless
+     the step freezes it, which is this merge, and reads walk layers).
 
    2b before 2c: a pull that reads the step's snapshot can only be numbered by it once a
    session's own changes stop taking store numbers that no snapshot publishes.

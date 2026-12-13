@@ -56,7 +56,7 @@ that works — fill one host, not the body.
 
 **Each owner numbers its own log.** The store numbers the shared sources' changes: an HA frame
 takes the next version in the update that writes the values and the log, and a send is rendered
-from the snapshot its number names — rendered from an earlier read, a change landing in between
+from the snapshot its slug's step published, which its number names — rendered from an earlier read, a change landing in between
 would be counted as sent and never be. A session numbers its own events with its own counter: a
 choice, a repaint, the opening of a session the server had forgotten. A send ends with both,
 `send` and `own`, so a page echoing them has every shared change up to the one and every own
@@ -175,7 +175,7 @@ Dropping a PATCH while keeping a later number is fatal: the client claims a send
 and nothing re-sends it. Dropping a NUMBER while keeping the patches is safe: the client echoes an
 older number and is sent the rest again. Hence the store's frames are subscribed unbounded (a full
 bounded channel would also stall the store), and a slow session holds up only itself: it pulls,
-and pulls coalesce onto the current snapshot.
+and pulls coalesce onto the step's newest snapshot.
 
 ### A reload hands the session over, never reuses it
 
@@ -221,6 +221,9 @@ arbitrarily stale one.
 - **One counter for both logs**, a session's change taking the store's next version. A session
   then held store numbers no store snapshot was published at, and asked the store for every
   change of its own.
+- **A pull reading the store's newest state.** It could be ahead of the step's snapshot, so
+  readers of one number held different decisions, and a decision had to be checked against the
+  log at each read.
 - **Both numbers packed into one.** The cursor travels as a JS number, exact to 2^53, and store
   numbers start from the clock (about 1.8·10^12), which leaves about 12 bits for a session's part.
 - **A counter that wraps to 0.** Every comparison is a plain `<` or a `since`, and 2^53 at a

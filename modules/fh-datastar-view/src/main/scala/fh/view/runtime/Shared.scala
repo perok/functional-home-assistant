@@ -3,20 +3,10 @@ package fh.view.runtime
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
 import fh.view.history.Series
-import fh.view.model.{
-  NodeId,
-  SetId,
-  SignalId,
-  SlotAsk,
-  SlotRead,
-  SlotValue,
-  Step
-}
+import fh.view.model.{NodeId, SignalId, SlotAsk, SlotRead, SlotValue, Step}
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReferenceArray
-import scala.collection.immutable.HashMap
-import scala.jdk.CollectionConverters.*
+import java.util.concurrent.atomic.{AtomicReference, AtomicReferenceArray}
 
 /** What one state version decides, each thing once: which members a set holds
   * and in which clause, which branch a state group shows, and whether a
@@ -62,8 +52,9 @@ private[runtime] final class Shared private[runtime] (
   /** The viewer's variables, by node. */
   def env: VarEnv = viewer.env
 
+  /** `n` is the set's number ([[Decided.Sizes]]). */
   def set(
-      gid: SetId,
+      n: Int,
       scope: Scope,
       reads: Set[SlotRead],
       missing: => GroupMembers
@@ -72,46 +63,46 @@ private[runtime] final class Shared private[runtime] (
   ): GroupMembers =
     scope match
       case Scope.Shared =>
-        decide(here.decided.sets, gid, reads, missing)(derive)
+        decide(here.decided.sets, n, reads, missing)(derive)
       case Scope.Session(at) =>
         val v = viewer
-        val held = v.sets.getOrElse(gid, null)
+        val held = v.sets.getOrElse(n, null)
         if (held != null) held
         else
           mine(at, reads)(derive) match
             case None       => missing
             case Some(made) =>
-              v.sets = v.sets.updated(gid, made)
+              v.sets = v.sets.updated(n, made)
               made
 
-  /** Whether `gid`'s members are decided for this version, without deciding
+  /** Whether set `n`'s members are decided for this version, without deciding
     * them.
     */
-  def madeSet(gid: SetId): Boolean = here.decided.sets.get(gid, here) != null
+  def madeSet(n: Int): Boolean = here.decided.sets.get(n, here) != null
 
   /** A member of a set of the dashboard's scope: one of a session's set is its
     * set's.
     */
-  def member(id: NodeId, reads: Set[SlotRead])(
+  def member(n: Int, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Member]
-  ): Option[Member] = decide(here.decided.members, id, reads, None)(derive)
+  ): Option[Member] = decide(here.decided.members, n, reads, None)(derive)
 
-  def branch(gid: NodeId, scope: Scope, reads: Set[SlotRead])(
+  def branch(n: Int, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Int]
   ): Option[Int] =
     scope match
       case Scope.Shared =>
-        decide(here.decided.branches, gid, reads, None)(derive)
+        decide(here.decided.branches, n, reads, None)(derive)
       case Scope.Session(at) =>
         val v = viewer
-        val held = v.branches.getOrElse(gid, null)
+        val held = v.branches.getOrElse(n, null)
         if (held != null) held
         else
           mine(at, reads)(derive) match
             case None       => None
             case Some(made) =>
-              v.branches = v.branches.updated(gid, made)
-              if (!here.decided.branches.reusable(gid)) v.transient = true
+              v.branches = v.branches.updated(n, made)
+              if (!here.decided.branches.reusable(n)) v.transient = true
               made
 
   /** A node's signal values at this version, for a node no viewer's fetch or
@@ -130,21 +121,21 @@ private[runtime] final class Shared private[runtime] (
     }
   }
 
-  /** Whether the `valueWhile` `key` holds at the slot's node `at`; content
-    * shares a decision of the dashboard's, never a session's, whose variables
-    * are those in scope at `at`.
+  /** Whether the `valueWhile` numbered `n` holds at the slot's node `at`;
+    * content shares a decision of the dashboard's, never a session's, whose
+    * variables are those in scope at `at`.
     */
-  def holds(key: String, at: NodeId, scope: Scope, reads: Set[SlotRead])(
+  def holds(n: Int, at: NodeId, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Boolean
   ): Boolean =
     scope match
       case Scope.Shared =>
-        decide(here.decided.gates, key, reads, java.lang.Boolean.FALSE)(f =>
+        decide(here.decided.gates, n, reads, java.lang.Boolean.FALSE)(f =>
           java.lang.Boolean.valueOf(derive(f))
         ).booleanValue
       case Scope.Session(_) =>
         val v = viewer
-        val k = (key, at)
+        val k = (n, at)
         val held = v.gates.getOrElse(k, null)
         if (held != null) held.booleanValue
         else
@@ -152,7 +143,7 @@ private[runtime] final class Shared private[runtime] (
             case None       => false
             case Some(made) =>
               v.gates = v.gates.updated(k, made)
-              if (!here.decided.gates.reusable(key)) v.transient = true
+              if (!here.decided.gates.reusable(n)) v.transient = true
               made.booleanValue
 
   // `None` while this run lacks the answers.
@@ -182,17 +173,17 @@ private[runtime] final class Shared private[runtime] (
 
   // Not kept when missing: what stands in is only the walk's, until the next
   // round has the answers.
-  private def decide[K, V](
-      t: Decided.Table[K, V],
-      k: K,
+  private def decide[V <: AnyRef](
+      t: Decided.Dense[V],
+      n: Int,
       reads: Set[SlotRead],
       missing: => V
   )(derive: Shared.Fetched => V): V = {
-    val held = t.get(k, here)
+    val held = t.get(n, here)
     if (held != null) held.nn
     else
       answered(reads) match
-        case Some(f) => t.once(k, here)(derive(f))
+        case Some(f) => t.once(n, here)(derive(f))
         case None    => missing
   }
 }
@@ -236,21 +227,22 @@ private[runtime] object Shared {
       }
   }
 
+  /** The decisions a change makes stale, of each kind by number. */
   final case class Dirty(
-      sets: Set[SetId] = Set.empty,
-      members: Set[NodeId] = Set.empty,
-      branches: Set[NodeId] = Set.empty,
-      gates: Set[String] = Set.empty
+      sets: Numbers = Numbers.none,
+      members: Numbers = Numbers.none,
+      branches: Numbers = Numbers.none,
+      gates: Numbers = Numbers.none
   ) {
     def ++(o: Dirty): Dirty =
       if (!o.nonEmpty) this
       else if (!nonEmpty) o
       else
         Dirty(
-          sets ++ o.sets,
-          members ++ o.members,
-          branches ++ o.branches,
-          gates ++ o.gates
+          sets | o.sets,
+          members | o.members,
+          branches | o.branches,
+          gates | o.gates
         )
 
     def nonEmpty: Boolean =
@@ -263,11 +255,90 @@ private[runtime] object Shared {
     given cats.Monoid[Dirty] = cats.Monoid.instance(none, _ ++ _)
   }
 
-  /** The decisions some entity can mark dirty. Any other is kept only for the
-    * version it was made at: a decision the index missed is decided again
+  /** The branches and gates some key can mark dirty. Any other is kept only for
+    * the version it was made at: a decision the index missed is decided again
     * rather than kept stale. Every set and member has its candidate.
     */
-  final case class Marked(branch: NodeId => Boolean, gate: String => Boolean)
+  final case class Marked(branches: Numbers, gates: Numbers)
+
+  /** Build numbers, a bit each in 64-bit words: word `i` is the mask of
+    * [[Decided.Dense]]'s chunk `i`, so a step drops a chunk's at once.
+    */
+  final class Numbers private (private val words: Array[Long]) {
+    def isEmpty: Boolean = words.length == 0
+    def nonEmpty: Boolean = !isEmpty
+
+    def word(i: Int): Long = if (i < words.length) words(i) else 0L
+
+    def contains(n: Int): Boolean = (word(n >>> 6) & (1L << n)) != 0L
+
+    def |(o: Numbers): Numbers =
+      if (o.isEmpty) this
+      else if (isEmpty) o
+      else {
+        val w = new Array[Long](math.max(words.length, o.size))
+        var i = 0
+        while (i < w.length) { w(i) = word(i) | o.word(i); i += 1 }
+        new Numbers(w)
+      }
+
+    private def size: Int = words.length
+
+    // Each number set, lowest first; only the set bits are visited.
+    def foreach(f: Int => Unit): Unit = {
+      var i = 0
+      while (i < words.length) {
+        var w = words(i)
+        while (w != 0L) {
+          f((i << 6) | java.lang.Long.numberOfTrailingZeros(w))
+          w &= w - 1
+        }
+        i += 1
+      }
+    }
+  }
+
+  object Numbers {
+    val none: Numbers = new Numbers(Array.emptyLongArray)
+
+    /** Several joined: the first taken as it is, one array for the rest. */
+    final class Join {
+      private var first = none
+      private var words: Array[Long] | Null = null
+
+      def add(o: Numbers): Unit =
+        if (o.isEmpty || (o eq first)) ()
+        else if (first.isEmpty) first = o
+        else {
+          val w = words match
+            case null =>
+              val w =
+                new Array[Long](math.max(first.words.length, o.words.length))
+              System.arraycopy(first.words, 0, w, 0, first.words.length)
+              w
+            case w: Array[Long] if w.length < o.words.length =>
+              java.util.Arrays.copyOf(w, o.words.length)
+            case w: Array[Long] => w
+          var i = 0
+          while (i < o.words.length) { w(i) |= o.words(i); i += 1 }
+          words = w
+        }
+
+      def result: Numbers = words match
+        case null           => first
+        case w: Array[Long] => new Numbers(w)
+    }
+
+    def of(ns: IterableOnce[Int]): Numbers = {
+      val all = ns.iterator.toArray
+      if (all.isEmpty) none
+      else {
+        val w = new Array[Long]((all.max >>> 6) + 1)
+        all.foreach(n => w(n >>> 6) |= 1L << n)
+        new Numbers(w)
+      }
+    }
+  }
 }
 
 /** Whose a decision is, from what it reads (the build's): the dashboard's, the
@@ -289,9 +360,9 @@ final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
     private[runtime] val logAt: Long,
     private[runtime] val storeAt: Long,
-    private[runtime] val sets: Map[SetId, GroupMembers],
-    private[runtime] val branches: Map[NodeId, Option[Int]],
-    private[runtime] val gates: Map[(String, NodeId), java.lang.Boolean],
+    private[runtime] val sets: Map[Int, GroupMembers],
+    private[runtime] val branches: Map[Int, Option[Int]],
+    private[runtime] val gates: Map[(Int, NodeId), java.lang.Boolean],
     private[runtime] val transient: Boolean
 ) {
 
@@ -324,10 +395,12 @@ final class SessionDecisions private[runtime] (
         stamp,
         logAt,
         storeAt,
-        left.sets.removedAll(dirty.sets),
-        left.branches.removedAll(dirty.branches),
+        if (dirty.sets.isEmpty) left.sets
+        else left.sets.filterNot((k, _) => dirty.sets.contains(k)),
+        if (dirty.branches.isEmpty) left.branches
+        else left.branches.filterNot((k, _) => dirty.branches.contains(k)),
         if (dirty.gates.isEmpty) left.gates
-        else left.gates.filterNot((k, _) => dirty.gates(k._1)),
+        else left.gates.filterNot((k, _) => dirty.gates.contains(k._1)),
         left.transient
       )
     }
@@ -389,11 +462,16 @@ private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
   * a newer one's. What a snapshot's readers make there is kept in it, the first
   * of each, so every reader of it agrees, and goes on to the next with the
   * rest. A change no reader asks about costs no upkeep here.
+  *
+  * Each decision is asked for by the number the build gave it, dense from 0 in
+  * its kind, so a lookup is two array reads; `sizes` is how many there are.
   */
 private[runtime] final class Decided(
-    marked: Shared.Marked = Shared.Marked(_ => false, _ => false),
+    marked: => Shared.Marked =
+      Shared.Marked(Shared.Numbers.none, Shared.Numbers.none),
     stale: => KeyIndex[Shared.Dirty] = KeyIndex.empty[Shared.Dirty],
-    carry: Boolean = true
+    carry: Boolean = true,
+    sizes: => Decided.Sizes = Decided.Sizes.none
 ) {
   import Decided.*
 
@@ -421,14 +499,22 @@ private[runtime] final class Decided(
     else joined.nn.result
   }
 
-  private val always: Any => Boolean = _ => carry
-  private val branchKept: NodeId => Boolean = k => carry && marked.branch(k)
-  private val gateKept: String => Boolean = k => carry && marked.gate(k)
+  private lazy val marks = marked
+  private lazy val sized = sizes
 
-  val sets: Table[SetId, GroupMembers] = Table(always, _.sets, 0)
-  val members: Table[NodeId, Option[Member]] = Table(always, _.members, 1)
-  val branches: Table[NodeId, Option[Int]] = Table(branchKept, _.branches, 2)
-  val gates: Table[String, java.lang.Boolean] = Table(gateKept, _.gates, 3)
+  val sets: Dense[GroupMembers] =
+    Dense(_ => carry, _.sets, 0, () => sized.sets)
+  val members: Dense[Option[Member]] =
+    Dense(_ => carry, _.members, 1, () => sized.members)
+  val branches: Dense[Option[Int]] =
+    Dense(
+      n => carry && marks.branches.contains(n),
+      _.branches,
+      2,
+      () => sized.branches
+    )
+  val gates: Dense[java.lang.Boolean] =
+    Dense(n => carry && marks.gates.contains(n), _.gates, 3, () => sized.gates)
 
   /** What `d` still holds at `at`, its session's own log being `own`: made
     * under `stamp`, less what either log names since, and what was kept for its
@@ -485,89 +571,159 @@ private[runtime] final class Decided(
 private[runtime] object Decided {
 
   /** What a snapshot carries in from the ones before it, each entry holding
-    * there. Persistent, so a step shares what it does not change.
+    * there, by kind. Persistent, so a step shares what it does not change.
     */
   final case class Held(
-      sets: HashMap[SetId, GroupMembers],
-      members: HashMap[NodeId, Option[Member]],
-      branches: HashMap[NodeId, Option[Int]],
-      gates: HashMap[String, java.lang.Boolean]
+      sets: Chunks,
+      members: Chunks,
+      branches: Chunks,
+      gates: Chunks
   )
 
   object Held {
-    val nothing: Held =
-      Held(HashMap.empty, HashMap.empty, HashMap.empty, HashMap.empty)
+    val nothing: Held = Held(null, null, null, null)
   }
 
-  /** One kind of the dashboard's decisions. `reusable` says whether one may
-    * hold past the version it was made at. What a snapshot's readers make is
-    * kept in its slot `made`, and only the reusable carried on.
+  /** How many decisions of each kind the build numbered, in chunks: what a
+    * snapshot's readers make is kept in arrays that size, grown past it only
+    * for a fixture that numbered none ([[Shared.of]]).
     */
-  final class Table[K, V](
-      val reusable: K => Boolean,
-      in: Held => HashMap[K, V],
-      made: Int
+  final case class Sizes(sets: Int, members: Int, branches: Int, gates: Int)
+
+  object Sizes {
+    val none: Sizes = Sizes(0, 0, 0, 0)
+
+    def numbered(sets: Int, members: Int, branches: Int, gates: Int): Sizes =
+      Sizes(chunks(sets), chunks(members), chunks(branches), chunks(gates))
+  }
+
+  // 64 a chunk, so a chunk's drops are one word of a [[Shared.Numbers]].
+  private val Bits = 6
+  private val Width = 1 << Bits
+  private val Low = Width - 1
+
+  private def chunks(size: Int): Int = (size + Low) >>> Bits
+
+  /** Carried decisions by number, in chunks of [[Width]]: a snapshot shares the
+    * chunks it does not change. Never written once published.
+    */
+  type Chunks = Array[Array[AnyRef | Null] | Null] | Null
+
+  type Chunk = AtomicReferenceArray[AnyRef | Null]
+
+  type Made = AtomicReferenceArray[Chunk | Null]
+
+  /** One kind of the dashboard's decisions, by number. `reusable` says whether
+    * one may hold past the version it was made at. What a snapshot's readers
+    * make is kept in its slot `made`, and only the reusable carried on.
+    */
+  final class Dense[V <: AnyRef](
+      val reusable: Int => Boolean,
+      in: Held => Chunks,
+      made: Int,
+      size: () => Int
   ) {
-    // A miss is two probes at most; a snapshot carrying nothing skips one.
-    def get(k: K, at: Version): V | Null = {
+    def get(n: Int, at: Version): V | Null = {
+      val i = n >>> Bits
       val held = in(at.held)
-      val v = if (held.isEmpty) null else held.getOrElse(k, null)
-      if (v != null) v else at.madeOrNull[K, V](made).getOrNull(k)
+      val c = if (held == null || i >= held.length) null else held(i)
+      val v = if (c == null) null else c(n & Low)
+      if (v != null) kind(v)
+      else {
+        val m = at.madeOrNull(made)
+        val mc = if (m == null || i >= m.length) null else m.get(i)
+        val got = if (mc == null) null else mc.get(n & Low)
+        if (got == null) null else kind(got)
+      }
     }
 
-    // Not a `compute`: a derivation that asks for another key in the same
-    // table (a group's member, under a `limit`) throws "Recursive update".
-    def once(k: K, at: Version)(derive: => V): V = {
+    // Chunks hold this kind's values alone, erased to share one shape.
+    private def kind(v: AnyRef): V =
+      v.asInstanceOf[V] // scalafix:ok DisableSyntax
+
+    // The first made of each wins: a reader racing another takes the
+    // other's, so every reader of a snapshot agrees.
+    def once(n: Int, at: Version)(derive: => V): V = {
       val v = derive
-      val first = at.madeIn[K, V](made).putIfAbsent(k, v)
-      if (first == null) v else first
+      val c = at.chunk(made, n >>> Bits, size())
+      if (c.compareAndSet(n & Low, null, v)) v
+      else kind(c.get(n & Low).nn)
     }
 
     /** What `at` hands the next snapshot: what it carried in and its readers
-      * made there, less `gone` and what holds at `at` alone. `concat` from a
-      * map copies each node of the tree once and fills it in place, so a
-      * snapshot that decided hundreds pays for the nodes they touch, not a path
-      * each.
+      * made there, less `gone` and what holds at `at` alone. A chunk this
+      * changes is copied and one left empty dropped; the rest are shared.
       */
-    def carry(at: Version, gone: Set[K]): HashMap[K, V] = {
-      val m = at.madeOrNull[K, V](made)
+    def carry(at: Version, gone: Shared.Numbers): Chunks = {
+      val m = at.madeOrNull(made)
       val held = in(at.held)
-      // Dropped first, and what this frame drops is never added: a hot
-      // decision is made at each snapshot and dirtied by the next frame.
-      val kept = if (gone.isEmpty) held else held.removedAll(gone)
-      if (m == null || m.isEmpty) kept
-      else kept.concat(AsMap(m, k => !gone.contains(k) && reusable(k)))
+      if (m == null && gone.isEmpty) held
+      else {
+        val heldCount = if (held == null) 0 else held.length
+        val count = math.max(heldCount, if (m == null) 0 else m.length)
+        var out: Array[Array[AnyRef | Null] | Null] | Null = null
+        var i = 0
+        while (i < count) {
+          val hc = if (i < heldCount) held.nn(i) else null
+          val mc = if (m == null || i >= m.length) null else m.get(i)
+          val drop = gone.word(i)
+          if (mc != null || (hc != null && drop != 0L)) {
+            val next = merged(i, hc, mc, drop)
+            if (!(next eq hc)) {
+              if (out == null)
+                out =
+                  if (held == null) new Array(count)
+                  else java.util.Arrays.copyOf(held, count)
+              out.nn(i) = next
+            }
+          }
+          i += 1
+        }
+        if (out == null) held else out
+      }
+    }
+
+    // Chunk `i`: what it held, less `drop`, with what its readers made that
+    // may hold on. Held and made never share a number: one is made on a miss.
+    private def merged(
+        i: Int,
+        hc: Array[AnyRef | Null] | Null,
+        mc: Chunk | Null,
+        drop: Long
+    ): Array[AnyRef | Null] | Null = {
+      def at(j: Int): AnyRef | Null =
+        if (((drop >>> j) & 1L) != 0L) null
+        else {
+          val h = if (hc == null) null else hc(j)
+          if (h != null) h
+          else if (mc == null) null
+          else {
+            val v = mc.get(j)
+            if (v != null && reusable((i << Bits) | j)) v else null
+          }
+        }
+      // Counted first, so a chunk the frame empties is never copied.
+      var any = false
+      var differs = false
+      var j = 0
+      while (j < Width) {
+        val v = at(j)
+        if (v != null) any = true
+        if (!(v eq (if (hc == null) null else hc(j)))) differs = true
+        j += 1
+      }
+      if (!any) null
+      else if (!differs) hc
+      else {
+        val out = new Array[AnyRef | Null](Width)
+        var k = 0
+        while (k < Width) { out(k) = at(k); k += 1 }
+        out
+      }
     }
   }
 
-  /** `m`'s entries `keep` takes, for [[HashMap.concat]] alone. `concat` walks
-    * an immutable `Map` by `foreachEntry`, run here on `forEach`; `m.asScala`
-    * is a mutable one, so `concat` iterates it instead: an entry and a tuple
-    * per key.
-    */
-  private final class AsMap[K, V](
-      m: ConcurrentHashMap[K, V],
-      keep: K => Boolean
-  ) extends scala.collection.immutable.AbstractMap[K, V] {
-    override def isEmpty: Boolean = m.isEmpty
-    override def foreachEntry[U](f: (K, V) => U): Unit =
-      m.forEach((k, v) => if (keep(k)) { val _ = f(k, v) })
-    def get(k: K): Option[V] = {
-      val v = m.get(k)
-      if (v == null || !keep(k)) None else Some(v)
-    }
-    def iterator: Iterator[(K, V)] =
-      m.asScala.iterator.filter((k, _) => keep(k))
-    def removed(k: K): Map[K, V] = HashMap.from(this).removed(k)
-    def updated[V1 >: V](k: K, v: V1): Map[K, V1] =
-      HashMap.from(this).updated(k, v)
-  }
-
-  extension [K, V](m: ConcurrentHashMap[K, V] | Null)
-    private def getOrNull(k: K): V | Null = if (m == null) null else m.get(k)
-
-  private val Slots = 5
-  private val SignalSlot = 4
+  private val Kinds = 4
 
   /** One snapshot as its readers see it: its store state and log, what it
     * carries in, and what they share for it alone. `dirty` is what its log
@@ -583,24 +739,52 @@ private[runtime] object Decided {
 
     val shared: Shared = new Shared(store.entities, number, this, null, null)
 
-    def signals: ConcurrentHashMap[NodeId, Map[SignalId, SlotValue]] =
-      madeIn(SignalSlot, 16)
+    // What readers made here, the first of each, by a kind's slot: made on
+    // its first entry, as most frames make none.
+    private val made = new AtomicReferenceArray[Made | Null](Kinds)
 
-    // What readers made here, the first of each, by a table's slot (and the
-    // signal values'): a map made on its first entry, as most frames make none.
-    private val made = new AtomicReferenceArray[AnyRef](Slots)
+    private val signalValues =
+      new AtomicReference[
+        ConcurrentHashMap[NodeId, Map[SignalId, SlotValue]] | Null
+      ]
 
-    def madeOrNull[K, V](slot: Int): ConcurrentHashMap[K, V] | Null =
-      made.get(slot).asInstanceOf[ConcurrentHashMap[K, V] | Null]
-
-    def madeIn[K, V](slot: Int, size: Int = 2): ConcurrentHashMap[K, V] = {
-      val m = madeOrNull[K, V](slot)
+    def signals: ConcurrentHashMap[NodeId, Map[SignalId, SlotValue]] = {
+      val m = signalValues.get
       if (m != null) m
       else {
-        val _ =
-          made.compareAndSet(slot, null, new ConcurrentHashMap[K, V](size))
-        madeOrNull[K, V](slot).nn
+        val _ = signalValues.compareAndSet(null, new ConcurrentHashMap(16))
+        signalValues.get.nn
       }
+    }
+
+    def madeOrNull(slot: Int): Made | Null = made.get(slot)
+
+    /** Chunk `i` of `slot`'s, made on its first write. Chunks are made and the
+      * array grown under this snapshot's lock alone, so no chunk is made twice
+      * or lost to a copy; an entry is written lock-free.
+      */
+    def chunk(slot: Int, i: Int, size: Int): Chunk = {
+      val m = madeOrNull(slot)
+      val c = if (m == null || i >= m.length) null else m.get(i)
+      if (c != null) c
+      else
+        synchronized {
+          val top = madeOrNull(slot) match
+            case t: Made if i < t.length => t
+            case t                       =>
+              val was = if (t == null) 0 else t.length
+              val grown = new Made(math.max(size, math.max(i + 1, was * 2)))
+              var k = 0
+              while (k < was) { grown.set(k, t.nn.get(k)); k += 1 }
+              made.set(slot, grown)
+              grown
+          top.get(i) match
+            case null =>
+              val fresh = new Chunk(Width)
+              top.set(i, fresh)
+              fresh
+            case have: Chunk => have
+        }
     }
 
     /** What the log names after `n` dirties: on a step one version on, the
@@ -614,26 +798,21 @@ private[runtime] object Decided {
   /** Entries of several keys joined once each, rather than a new set per key.
     */
   final class Joined(first: Shared.Dirty) {
-    private val sets = Set.newBuilder[SetId]
-    private val members = Set.newBuilder[NodeId]
-    private val branches = Set.newBuilder[NodeId]
-    private val gates = Set.newBuilder[String]
+    private val sets = Shared.Numbers.Join()
+    private val members = Shared.Numbers.Join()
+    private val branches = Shared.Numbers.Join()
+    private val gates = Shared.Numbers.Join()
     add(first)
 
     def add(r: Shared.Dirty): Unit = {
-      sets ++= r.sets
-      members ++= r.members
-      branches ++= r.branches
-      gates ++= r.gates
+      sets.add(r.sets)
+      members.add(r.members)
+      branches.add(r.branches)
+      gates.add(r.gates)
     }
 
     def result: Shared.Dirty =
-      Shared.Dirty(
-        sets.result(),
-        members.result(),
-        branches.result(),
-        gates.result()
-      )
+      Shared.Dirty(sets.result, members.result, branches.result, gates.result)
   }
 }
 

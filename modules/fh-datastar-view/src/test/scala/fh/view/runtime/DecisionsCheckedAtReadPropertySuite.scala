@@ -59,9 +59,12 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
     */
   private def run(reads: List[Set[Int]], ops: List[Op]): Result = {
     val decided = new Decided(
-      Shared.Marked(_ => true, _ => true),
+      Shared
+        .Marked(Shared.Numbers.of(0 until 64), Shared.Numbers.of(0 until 64)),
       KeyIndex.of(reads.zipWithIndex.flatMap { (ks, d) =>
-        ks.toList.map(k => key(k) -> Shared.Dirty(branches = Set(gid(d))))
+        ks.toList.map(k =>
+          key(k) -> Shared.Dirty(branches = Shared.Numbers.of(List(d)))
+        )
       })
     )
     def dirties(d: Int, ks: Set[Int]): Boolean = ks.exists(reads(d))
@@ -116,7 +119,7 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
         val v = math.max(0, snaps.size - 1 - back)
         val holds = made(v)(d) || carried(v)(d)
         var derived = false
-        val got = snaps(v).branch(gid(d), Scope.Shared, Set.empty) { _ =>
+        val got = snaps(v).branch(d, Scope.Shared, Set.empty) { _ =>
           derived = true
           Some(last(changes, d, v.toLong))
         }
@@ -143,7 +146,7 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
           last(ownChanges, d, own.latest) + 1
         var derived = false
         val got =
-          at.viewing(v).branch(gid(d), Scope.Session(gid(d)), Set.empty) { _ =>
+          at.viewing(v).branch(d, Scope.Session(gid(d)), Set.empty) { _ =>
             derived = true
             Some(want)
           }

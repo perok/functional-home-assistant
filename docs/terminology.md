@@ -415,18 +415,22 @@ page's root, in no pick, is never in it, so a walk over a screen's nodes adds it
 
 **Decisions** — what one state version decides: which members a set holds and in which clause,
 which branch a state group shows, whether each `valueWhile` holds. Read through that version's
-**`Shared`**, which every viewer of that version shares, and kept once per renderer (`Decided`),
-each with the number it was made at: a later version reuses one when its log names nothing the
-decision reads since then. Keeping them is performance only: the
+**`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
+snapshot (`Decided`), less what each frame dirties. Keeping them is performance only: the
 pre-read, the walk and the paint agree because they read one snapshot, and decided afresh they
 come out the same. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
 reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
-in its `SessionDecisions`, dropped when its own log names a variable it reads; a
+in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it
+reads; a
 viewer's open popup is one such, a lookup of its `popups`.
 
+**Published snapshot** — the snapshot a slug's step made last (`LiveSlug.published`): the store
+version, its log and its decisions. Every pull, page and press reads it, never a newer store
+state.
+
 **`Shared`** — one dashboard's state version for every viewer: the entity states and the
-decisions made from them, reused from an earlier version or made on demand. `viewing(viewer)` reads
+decisions made from them, carried from the snapshot before or made on demand. `viewing(viewer)` reads
 it as one session's step (a `Viewer`: its values and its decisions); a decision that reads a
 variable raises with none. A decision that reads one is a pick (a **viewer pick**) or a candidate
 set whose guard or order does (a **viewer set**): each is the session's, a set at the values in

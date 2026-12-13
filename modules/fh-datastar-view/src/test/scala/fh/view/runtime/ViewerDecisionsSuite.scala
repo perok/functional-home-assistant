@@ -158,8 +158,14 @@ class ViewerDecisionsSuite extends ServerHarness {
     }
     val onA = SessionState.initial.copy(vars = Map(mode -> "a"))
     val held = decideAll(onA)
-    assertEquals(held.branches.keySet, Set(pick))
-    assertEquals(held.sets.keySet.map(id => id: NodeId), Set(guarded, ordered))
+    assertEquals(held.branches.keySet, Set(r.picks.numberOf(pick)))
+    assertEquals(
+      held.sets.keySet,
+      List(guarded, ordered)
+        .flatMap(r.members.setContainer)
+        .map(r.members.setNumber)
+        .toSet
+    )
     assertEquals(
       r.viewer(onA.copy(decisions = held), shared).result,
       held,
@@ -194,13 +200,22 @@ class ViewerDecisionsSuite extends ServerHarness {
         forgot <- ts.forgetConnections
         left <- ts.sessions.all
       } yield {
-        assert(held.forall(_.branches.contains(pick)), clue = held)
+        assert(
+          held.forall(_.branches.contains(r.picks.numberOf(pick))),
+          clue = held
+        )
         assert(r.owns(shared))
-        assert(shared.here.decided.branches.get(pick, shared.here) == null)
+        assert(
+          shared.here.decided.branches
+            .get(r.picks.numberOf(pick), shared.here) == null
+        )
         List(guarded, ordered)
           .flatMap(r.members.setContainer)
           .foreach(id =>
-            assert(shared.here.decided.sets.get(id, shared.here) == null)
+            assert(
+              shared.here.decided.sets
+                .get(r.members.setNumber(id), shared.here) == null
+            )
           )
         assertEquals(forgot, 2)
         assertEquals(left, Map.empty)

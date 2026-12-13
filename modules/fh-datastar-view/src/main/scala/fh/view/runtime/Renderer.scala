@@ -226,19 +226,22 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
-  private lazy val markedBranches: Set[NodeId] =
-    staleParts.flatMap(_._2.branches).toSet
-
-  private lazy val markedGates: Set[String] =
-    staleParts.flatMap(_._2.gates).toSet
-
-  // Its marks and table are read only once the graphs are built. Caches off,
-  // nothing outlives its version, so every version decides afresh.
+  // Its marks, table and sizes are read only once the graphs are built.
+  // Caches off, nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
-      Shared.Marked(gid => markedBranches(gid), g => markedGates(g)),
+      Shared.Marked(
+        staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches),
+        staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.gates)
+      ),
       staleIndex,
-      carry = caches
+      carry = caches,
+      sizes = Decided.Sizes.numbered(
+        members.setCount,
+        members.memberCount,
+        picks.branchCount,
+        dashboard.gateCount
+      )
     )
 
   /** `store` as a first snapshot, carrying nothing: what a step starts from,
@@ -350,25 +353,29 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       gates
         .flatMap(g =>
           (g.valueWhile.bound.ownFields ++ g.valueWhile.bound.valueFields)
-            .map(_ -> g.key)
+            .map(_ -> g.number)
         )
         .groupMap(_._1)(_._2)
         .view
         .mapValues(_.toSet)
         .toMap
-    )(g => Shared.Dirty(gates = g)) ++
+    )(g => Shared.Dirty(gates = Shared.Numbers.of(g))) ++
       gates.flatMap(g =>
         g.reads.toList.map(r =>
-          SourceKey.Fetch(r.key) -> Shared.Dirty(gates = Set(g.key))
+          SourceKey.Fetch(r.key) -> Shared.Dirty(gates =
+            Shared.Numbers.of(List(g.number))
+          )
         )
       ) ++ {
         val byName = gates
-          .flatMap(g => g.variables.map(_ -> g.key))
+          .flatMap(g => g.variables.map(_ -> g.number))
           .groupMap(_._1)(_._2)
         vars.defaults.keys.toList.flatMap(k =>
           byName
             .get(k.name)
-            .map(keys => SourceKey.Var(k) -> Shared.Dirty(gates = keys.toSet))
+            .map(keys =>
+              SourceKey.Var(k) -> Shared.Dirty(gates = Shared.Numbers.of(keys))
+            )
         )
       }
   }
@@ -697,7 +704,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         case b: Boolean => b
         case _          => false
     shared.holds(
-      g.key,
+      g.number,
       at,
       if (g.variables.isEmpty) Scope.Shared else Scope.Session(at),
       g.reads

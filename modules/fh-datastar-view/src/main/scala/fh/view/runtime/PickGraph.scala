@@ -272,13 +272,16 @@ private[runtime] final class PickGraph(
   ): List[(SourceKey, Shared.Dirty)] =
     (KeyIndex.reads(reading(statePicks ++ viewerPicks))(identity) ++
       readingFetches).map((key, g) =>
-      key -> Shared.Dirty(branches = g.toSet)
+      key -> Shared.Dirty(branches = Shared.Numbers.of(g.map(numberOf)))
     ) ++
       viewerPickList.toList.flatMap(gid =>
         picks(gid).by.variables
           .flatMap(keyAt(gid, _))
           .distinct
-          .map(k => SourceKey.Var(k) -> Shared.Dirty(branches = Set(gid)))
+          .map(k =>
+            SourceKey.Var(k) ->
+              Shared.Dirty(branches = Shared.Numbers.of(List(numberOf(gid))))
+          )
       )
 
   private def readingFetches: List[(SourceKey, List[NodeId])] =
@@ -308,20 +311,29 @@ private[runtime] final class PickGraph(
     (statePicks.map(_ -> Scope.Shared) ++
       viewerPicks.map(gid => gid -> Scope.Session(gid))).toMap
 
+  // Each pick with its scope (`null`: looked up) and its decision's number
+  // among the branches ([[Decided.Sizes]]), so a walk asks one map.
+  private val decisions: Map[NodeId, (Ready.Pick, Scope | Null, Int)] =
+    picks.keys.toList.sorted.zipWithIndex
+      .map((gid, n) => gid -> (picks(gid), scopes.getOrElse(gid, null), n))
+      .toMap
+
+  def branchCount: Int = decisions.size
+
+  private[runtime] def numberOf(gid: NodeId): Int = decisions(gid)._3
+
   /** The case `gid` shows, decided in its scope; `None` fills the host with
     * nothing.
     */
   private[runtime] def decide(gid: NodeId, shared: Shared): Option[Int] =
-    val p = picks.getOrElse(gid, null)
-    if (p == null) None
-    else
-      scopes.getOrElse(gid, null) match
-        case null =>
-          varSelecting(gid)
-            .flatMap(name => shared.env.get(gid).flatMap(_.get(name)))
-            .flatMap(memberAt(gid, _))
-        case scope: Scope =>
-          shared.branch(gid, scope, p.by.reads)(f =>
-            p.decide(p.by.run(null, shared.states, f))
-          )
+    decisions.getOrElse(gid, null) match
+      case null         => None
+      case (_, null, _) =>
+        varSelecting(gid)
+          .flatMap(name => shared.env.get(gid).flatMap(_.get(name)))
+          .flatMap(memberAt(gid, _))
+      case (p, scope: Scope, n) =>
+        shared.branch(n, scope, p.by.reads)(f =>
+          p.decide(p.by.run(null, shared.states, f))
+        )
 }

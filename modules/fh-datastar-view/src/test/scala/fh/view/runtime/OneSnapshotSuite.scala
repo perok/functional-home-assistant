@@ -1,6 +1,5 @@
 package fh.view.runtime
 
-import fh.view.model.NodeId
 import fh.view.testkit.FixtureEntity
 
 import java.lang.ref.WeakReference
@@ -42,7 +41,7 @@ class OneSnapshotSuite extends ServerHarness {
   private def chain(d: Decided): (WeakReference[Decided.Version], Shared) = {
     val first = d.at(StoreState(Map.empty, 1L, SourceLog.empty))
     val _ =
-      first.branch(NodeId.derived("g"), Scope.Shared, Set.empty)(_ => Some(0))
+      first.branch(0, Scope.Shared, Set.empty)(_ => Some(0))
     val next = d.advance(
       first,
       Frame(Nil, StoreState(Map.empty, 2L, SourceLog.empty), Nil),
@@ -52,7 +51,12 @@ class OneSnapshotSuite extends ServerHarness {
   }
 
   test("a snapshot holds nothing of the one before it") {
-    val d = new Decided(Shared.Marked(_ => true, _ => true))
+    val d = new Decided(
+      Shared.Marked(
+        Shared.Numbers.of(0 until 64),
+        Shared.Numbers.of(0 until 64)
+      )
+    )
     val (first, next) = chain(d)
     val collected = (1 to 50).exists { _ =>
       System.gc()
@@ -60,7 +64,7 @@ class OneSnapshotSuite extends ServerHarness {
     }
     assert(collected, "the first snapshot is still reachable")
     assertEquals(
-      next.branch(NodeId.derived("g"), Scope.Shared, Set.empty)(_ =>
+      next.branch(0, Scope.Shared, Set.empty)(_ =>
         fail("carried, so not made again")
       ),
       Some(0)
