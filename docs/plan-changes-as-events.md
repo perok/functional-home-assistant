@@ -6,9 +6,46 @@ in a set and in which order, which case a pick shows, whether a value while (`va
 Those are kept in tables per version that are copied forward on every frame, and each session works
 out its own moves by comparing the new list with its own copy of the page (`shows`).
 
-This plan makes those results sources too. Each holds its current value and logs its own changes,
-numbered by its owner, so a session replays changes instead of working them out again, and nothing
-is copied per frame.
+This plan makes those results sources too. Their owner works each one out once per change and logs
+it only when it really changed, so a session replays changes instead of working them out again, and
+keeps no copy of its page.
+
+## Principles
+
+The end state. Each step cites the ones it relies on, and each principle gets its property test in
+the first step that relies on it. Their home is the architecture doc's §0a: each step rewrites
+there the principles it makes true, in the same commit, and this section goes with the plan.
+
+1. **One owner per scope, and only the owner writes.** The shared scope's owner is the dashboard's
+   step, a session's is its owner, a fetch's is its provider. What an owner publishes is a value:
+   nothing writes into a snapshot once it is published.
+2. **Two layers, known at build.** Every derived thing has a scope from what it reads: **session**
+   when it reads a session's variable or a session thing, **shared** otherwise. A shared thing
+   never reads a session one, so each owner derives its layer from the layer below and its own
+   inputs. The layers interleave only in the layout tree (a shared set in a session's tab). A
+   session thing inside a shared set's member (a slider declaring a variable for that member alone)
+   is keyed by the member and goes when the member leaves.
+3. **An owner folds its inputs in order.** For each input (an HA frame, a choice, a provider's
+   tick) it derives again what that input dirtied, incrementally, compares it with what it had, and
+   logs only a real change, under its own number. An equal result logs nothing and keeps the
+   number it had (backdating), so nothing that reads it is owed. A renderer swap starts a new
+   chain: the first snapshot under a renderer derives everything afresh, and every page painted
+   before it repaints (its marker).
+4. **Derived results are sources.** A pick's case, a value while, a member entering, leaving or
+   moving, a count: each is logged under its own key, as an entity field is. A log records when a
+   key last changed, never its value; the value is in the snapshot, so a session behind by any
+   amount reads each key once, at its current value.
+5. **A pull only reads:** `patches = render(snapshot n, keys after its position)`. A session keeps
+   its numbers, its variables and its own layer, and nothing about what its page holds.
+6. **What a key becomes is known from the build.** Each slot knows what it reads and how it is
+   bound, so a key reaches a morph (a slot in a card's HTML), a signal (a signal slot), a fill (a
+   pick's host) or a leave and a place (a member). Nothing is compared with what was sent.
+7. **Render only what a screen shows; derive whatever says what changed.** An owner derives shown
+   or not.
+8. **A reveal is a complete fill,** so nothing inside a host that comes into view needs the
+   changes from while it was hidden.
+9. **Every send is safe to repeat, and a lost send is replayed from the echo** (ADR 0011's
+   statement 4), so no owner keeps anything per send.
 
 ## Where plan-live-sources went wrong
 
@@ -25,8 +62,9 @@ So that this plan does not drift back into it. Quotes are from `docs/plan-live-s
    set's changes are bounded by its members, not by time, and need no order.
 3. **Caches were stored per version.** Every frame copied the decision tables forward on every
    dashboard, 0.45 µs and 1.4 kB for a change nothing reads (`publishUnreadAttr`). Principle 2
-   listed it as an accepted cost ("a change costs a key filter and the decision cache's upkeep")
-   instead of checking a kept decision against the numbers the log already has.
+   listed it as an accepted cost ("a change costs a key filter and the decision cache's upkeep").
+   The owner derives only what a frame dirtied, and a snapshot shares the chunks it does not
+   change (2c).
 4. **Declared reads fell back to "whole".** Principle 6 said reads are exact, but a set read each
    candidate whole, so the store compared and logged every attribute of every candidate. Nothing
    tested principle 6 until `FieldKeysSuite` ("the store watches no field no value declares",
@@ -34,6 +72,11 @@ So that this plan does not drift back into it. Quotes are from `docs/plan-live-s
 5. **Results were shared across sessions by variable value** ("two tablets sorting by name share
    one order"). A cache across sessions became a structure pruned by the live sessions' values on
    every frame (`Shared.Live`). What reads a session's variable belongs to that session.
+6. **A decision made by its first reader was written into a published snapshot** (this plan's
+   step 2c). Harmless for a cache, since a lost entry is worked out again the same, but not once
+   a decision's number depends on the one before it: a pull still reading an older snapshot made
+   a decision the step had already carried past, so the chain the next one compared with missed
+   what that pull sent. Only the owner writes (principle 1).
 
 ## The direction
 
@@ -44,8 +87,8 @@ DERIVED        sets, picks, values while                ─► sources too: a cu
 SESSION        replays both from its number             ─► patches
 ```
 
-A derived structure is caught up from the log by its first reader; nothing is worked out for what
-nobody shows.
+A derived structure is worked out by its owner for each input that dirties it; nothing is rendered
+for what nobody shows.
 
 - **A set logs its member keys.** A member that entered, left or moved (is outside the longest
   run the old and new lists keep in order) is logged under its own key in the one log, which keeps
@@ -61,9 +104,10 @@ nobody shows.
   pulls `n`; `n+1` is the next step. A session keeps only its number, and a snapshot links to no
   older one, so an old store state is collectable as soon as no pull is reading it.
 - **A pick and a value while hold one value: the latest.** Each has its current value and the
-  number it changed at. A session that is behind needs no history, only the latest, sent as a fill,
-  which is safe to repeat. A set is the same per member: each member key's latest number, and its
-  current place sent.
+  number it last changed at, which its owner keeps when it derives an equal value. A session that
+  is behind needs no history, only the latest, sent as a fill, which is safe to repeat: one that
+  went A, B, A while a session was away fills A again. A set is the same per member: each member
+  key's latest number, and its current place sent.
 - **Scopes and owners.** The build gives every derived structure a scope from what it reads:
   **session** when it reads a session's key (a node variable) or a session-scoped structure,
   **shared** otherwise. So a shared structure never reads a session one, and work flows one way.
@@ -100,12 +144,17 @@ nobody shows.
   one number (the cursor is a JS number, exact to 2^53, and store numbers start from the clock,
   about 1.8·10^12, which leaves about 12 bits) and wrapping to 0 (every comparison is a plain `<`
   or a `since`, and 2^53 at 1,000 events a second lasts about 285,000 years).
-- **A kept decision is dropped by its owner when its log dirties it.** The dashboard's are carried
-  from snapshot to snapshot by the step, less what each frame dirties, so a reader finds one or
-  makes it, and nothing is checked when read. A session's are held by its owner, less what its own
-  log or the store's names since the numbers it holds. A shared one in a published snapshot is
-  made by its first reader once, the same answer for every reader of that snapshot, and the next
-  snapshot carries it.
+- **The owner derives; a reader only reads.** The step derives the shared things each frame
+  dirties before it publishes, from what the frame changed alone where it can (as `keepWarm`
+  already keeps a stable set: 277 µs a frame on a 2,000-entity house against a 3.4 ms rescan), so
+  moving that work from the first pull to the step adds only what nobody shows. A session's owner
+  derives its layer the same way at each pull, from the keys both logs name since its numbers.
+  The relevance check stays first: a frame the dashboard reads nothing of costs nothing.
+- **`holds` goes.** A key recomputes exactly the slots that read it, and what it becomes is known
+  from the build (principle 6), so nothing is compared with what a session was sent. What that
+  costs: a morph equal to the page's, when a changed input renders the same (a rounded reading).
+  What it removes: the byte compare per card, its record per session (~75 KB for 200 nodes,
+  `docs/experiments.md`) and the rules for distrusting it after a lost send.
 - **A member moves as today: leave, then place (a).** The member is removed and its HTML inserted
   at its new place, in the patch form, so it carries no seed and no client script is involved.
   Sent as a pair, remove before place, it ends the same however often it is applied.
@@ -135,9 +184,14 @@ Each lands in the step that first relies on it.
 - **Caches off equals caches on** (the oracle, `Renderer(caches = false)`), as today.
 - **Resume:** any part of the earlier sends, then the resume from `n`, ends at the current list.
 - **Repeat:** a send applied twice ends as applied once, for every kind of change, a move included.
-- **Dropped by its owner:** a kept decision is reused exactly when none of its keys changed after
-  it was made, under both owners (property over random change sequences).
-- **Goes with the session:** after a session's linger ends nothing keyed by it remains anywhere.
+- **Only the owner writes:** a published snapshot is equal before and after any number of pulls,
+  pages and presses read it.
+- **Equal logs nothing:** over random change sequences, under both owners, a derived thing's
+  number moves exactly when its value differs from the one before, it is derived again only when
+  a key it reads changed, and a session that pulls from any number ends showing the current
+  value.
+- **Goes with the session:** after a session's linger ends nothing keyed by it remains anywhere,
+  and after a member leaves nothing of the session's layer keyed by that member remains.
 - **Exact reads:** `FieldKeysSuite`'s watched-within-declared, extended to every derived source.
 - **A move keeps signals:** a smoke test moves a member whose signal changed after the first paint
   and finds the current value.
@@ -149,10 +203,10 @@ Each lands in the step that first relies on it.
 Each step: the tests above that it relies on; its touched benches `-f 2 -wi 3 -i 5 -w 2s -r 2s
 -prof gc` before and after on one machine, a bench worse beyond 5% time or 1% allocation run again
 twice, base and new alternating, and a regression only when worse in both, with the numbers in the
-commit message; and the architecture doc, terminology and ADRs in the same commit. Step 6 runs the
+commit message; and the architecture doc, terminology and ADRs in the same commit. Step 8 runs the
 whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
 
-1. **Decisions checked at read.** One cache; each decision with its number and its keys. Removes
+1. **Decisions checked at read** (built, then replaced by 2c; not the end state). One cache; each decision with its number and its keys. Removes
    `Decided`'s per-version tables and carry. Benches: `publishUnreadAttr`, `publishSet*`,
    `publishClauseSwitch*`, `tabFlip`, `selectChange`.
 2. **Scopes and owners**, in three parts. Benches for each: `viewerPull`, `viewerPage`,
@@ -198,27 +252,46 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
 
    2b before 2c: a pull that reads the step's snapshot can only be numbered by it once a
    session's own changes stop taking store numbers that no snapshot publishes.
-3. **Picks and values while as keys.** Current value and number, logged on change by its owner:
-   a shared one in the snapshot's log, a session's in the session log. A session reaching one
-   fills its host. Made again to an equal value, a decision keeps its old number
-   (Salsa's backdating), so nothing that reads it is owed. Benches: `publishClauseSwitch*`,
-   `popupOpen`, `popupClose`, `FetchBench`.
-4. **Moves safe to repeat (a).** A moved member stays leave + place, sent as one pair, remove
+3. **The owners derive picks and values while**, in two parts. Each has its current value and the
+   number it last changed at; its owner derives it for each input that dirties it and keeps the
+   number when the value is equal (principles 1–4). A session reaching a pick whose number is after
+   its own fills its host; one over a plain variable keeps no record and fills when reached, since
+   the variable is logged only when it changes. Those reading a fetch stay as they are until
+   step 4. Tests: Only the owner writes, Equal logs nothing. Benches: `publishClauseSwitch*`,
+   `popupOpen`, `popupClose`, `tabFlip`, `selectChange`, `FetchBench`.
+   - **3a. Picks.** The step derives the shared ones before it publishes; `shows` and `planHost`
+     go for a pick's host.
+   - **3b. Values while.** A slot reads its gate, not the gate's keys, so a gate that came out
+     the same reaches nothing.
+4. **Providers and decisions that read a fetch** (not decided yet; settled in discussion before
+   it is built). Providers stay lazy (ADR 0034): when one fetches is its own. So the step cannot
+   derive a shared decision that reads a fetch without making its provider fetch for something
+   nobody may show. The two candidates: such decisions in the session layer, derived where shown
+   from the answers each view already asks, or derived by the step only once some session has
+   read them.
+5. **Moves safe to repeat (a).** A moved member stays leave + place, sent as one pair, remove
    first, so a send of it repeats safely; the Repeat test for every kind of change and the signals
    smoke test. Benches: `publishSetOrdered*`, `publishManySets`.
-5. **Sets log their member keys.** Entered, left and moved members logged in the one log; a
-   session sends the current place of each member key after its number; a lost send fills the
-   hosts the log names after `n`. `shows` and
-   per-session planning go. Benches: `publishSet*`, `publishManySets`, `resumeMembers`,
+6. **The step derives sets and logs their member keys.** Membership and order derived
+   incrementally from what each frame changed, ordered and limited sets included; entered, left
+   and moved members logged; a session sends the current place of each member key after its
+   number; a lost send fills the hosts the log names after `n`. Counts and other readers of a set
+   follow. The first-reader memo (`Version.made`, `Dense.once`), `shows` and per-session planning
+   go. Benches: `publishSet*`, `publishManySets`, `publishClauseSwitch*`, `resumeMembers`,
    `resumeEveryMember`, `SessionStepBench`.
-6. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
-   regressions listed; the plan deleted.
+7. **The rest of `holds` goes** (its `shows` half went in 3a and 6). No byte compare: a key's
+   morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
+   ADR 0011's rules for distrusting it go.
+   Benches: `wireTick`, `publish*`, `viewerPull`, `resumeMembers`, with the bytes sent per tick.
+8. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
+   regressions listed (`publishClauseSwitch`'s +10% from 2c revisited here); the plan deleted.
 
 Step 2 comes before every structure that logs, because the owner is where a structure's changes are
-logged and how long it lives. Picks (3) come before sets (5): they log one value each, so they try
-the owners' logging, backdating and fills on the simplest structure before the set, which pays
-the most (`shows` and per-session planning go). Step 4 comes before 5 so that every send a set's
-log drives is safe to repeat.
+logged and how long it lives. Picks (3) come before sets (6): they log one value each, so they try
+the owners' deriving, backdating and fills on the simplest structure before the set, which pays
+the most (`shows` and per-session planning go). Step 5 comes before 6 so that every send a set's
+log drives is safe to repeat. `holds` (7) goes last: until sets log their members, a host is
+still planned against what the session shows.
 
 ## Open
 
@@ -228,12 +301,24 @@ log drives is safe to repeat.
   matter for a provider whose data is pushed.
 - **(c) as an opt-in** for clients that can take it: how a client says so, and which hosts
   qualify.
+- **An owner idle while nobody watches.** The step could stop deriving while its dashboard has no
+  session at all, lingering ones included, and the next session paints whole. Built only if idle
+  deriving shows up on the Pi.
+- **Pruning what a host hides.** An owner could skip a derived thing while a host above it, decided
+  in the same layer or below, does not show it, and derive it whole when revealed (principle 8).
+  One rule for picks and sets alike. The step can prune only under shared hosts, since a tab is a
+  session's; a session's owner under any. Built only if a bench shows deriving what nobody shows
+  matters.
 
 ## Docs this plan rewrites
 
-- `docs/architecture-rendering-pipeline.md`: §0a principles 2, 5, 7, 9 and 11 and the table of
-  directions not taken; §3 (the source index gains derived sources); §4b (the member graph).
+- `docs/architecture-rendering-pipeline.md`: §0a becomes the Principles above. Of today's: 2's
+  "a kept decision is checked against the log when it is read" and 3's "hidden work is never done"
+  (rendering only, now) in step 3; 7's host steps against what the session shows and 9's `shows`
+  in step 6; 8 (decisions are the owners' state, no longer a cache) in step 3; 9's byte values and
+  11's "a card's HTML goes uncompared" in step 7; the table's "a log of computed outputs" row
+  replaced by this plan's reason in step 3. 1, 4, 5, 6 and 10 stand; §3 (the source index gains derived sources); §4b (the member graph).
 - `docs/terminology.md`: Decisions, Dirty, Key and held list, Planner, Pick (viewer pick).
 - ADR 0011 (one numbering per owner and the cursor pair; statement 4's exception; moves (b) and
   (c)), ADR 0003 (how a set reaches a page),
-  ADR 0012 (`shows`).
+  ADR 0012 (`shows`, then `holds` as a whole), ADR 0034 (decisions that read a fetch).
