@@ -84,9 +84,10 @@ class PopupVariableSuite extends munit.CatsEffectSuite {
         )
         assertEquals(held, Some("help"))
         assertEquals(closed._1, Status.NoContent, clue = closed)
-        // The pick's leave: the popup's root goes, the host stays.
+        // The pick's fill with nothing: what the host holds goes, the host
+        // stays.
         assert(
-          afterClose.contains("mode remove\ndata: selector #help\n"),
+          afterClose.contains("mode remove\ndata: selector #popups > *\n"),
           clue = afterClose
         )
         assert(!afterClose.contains("Helpful"), clue = afterClose)

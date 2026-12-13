@@ -189,9 +189,10 @@ private[runtime] object Patches {
     * Candidates are what `keys` reach on this viewer's screen
     * ([[Renderer.owedBy]]). A signal is sent when a key names a read of its
     * own, a node's HTML when one names a read of its byte slots and their
-    * values differ from what this viewer holds. A host's keys are decided now
-    * and planned against the list it holds ([[planHost]]). Nothing inside a
-    * range sent whole or leaving is patched as well.
+    * values differ from what this viewer holds. A pick's host is filled when
+    * the pick changed after `from` ([[Renderer.pickChanged]]); a set's keys are
+    * decided now and planned against the list it holds ([[planHost]]). Nothing
+    * inside a range sent whole or leaving is patched as well.
     *
     * `lost`: some of what was sent for `keys` never arrived, so what `holds`
     * says of the candidates is dropped: the HTML a key moved is sent
@@ -207,12 +208,13 @@ private[runtime] object Patches {
       decisions: Set[SlotRead] => IO[FetchSnapshot],
       answers: List[SlotRead] => IO[FetchSnapshot],
       viewer: Viewer,
+      from: Reached,
       lost: Boolean = false
   ): IO[List[Addressed]] =
     renderer
       .decide(decisions) { run =>
         val at = shared.asking(run).viewing(viewer)
-        val o = owing(renderer, keys, holds, at, lost)
+        val o = owing(renderer, keys, holds, at, from, lost)
         (
           at,
           o,
@@ -253,6 +255,7 @@ private[runtime] object Patches {
       keys: List[SourceKey],
       held: Map[Ix, Held],
       shared: Shared,
+      from: Reached,
       lost: Boolean
   ): Owing = {
     val index = renderer.index
@@ -278,9 +281,15 @@ private[runtime] object Patches {
     val planned = hosts
       .flatMap { gid =>
         val host = renderer.hostIx(gid, shared)
-        planHost(
-          holds.get(host).flatMap(_.shows),
-          renderer.decidedKeys(gid, shared)
+        (renderer.pickChanged(gid, shared, from) match
+          case Some(true) =>
+            List(HostStep.Fill(renderer.decidedKeys(gid, shared)))
+          case Some(false) => Nil
+          case None        =>
+            planHost(
+              holds.get(host).flatMap(_.shows),
+              renderer.decidedKeys(gid, shared)
+            )
         ) match
           case Nil   => None
           case steps => Some(HostPlan(gid, host, steps))
@@ -553,7 +562,8 @@ private[runtime] object Patches {
     * members in it. Containment is [[TreeIndex.contains]]'s, not id spelling.
     *
     * A host's list ([[Held.shows]]) follows the structural patch that moved it:
-    *   - `Fill` drops everything below the host and sets the list;
+    *   - `Fill` drops everything below the host (below its listed keys, when it
+    *     has a list) and sets the list;
     *   - `Place` inserts before its anchor, or last, and an anchor the list
     *     lacks makes the list unknown;
     *   - `Leave` drops the subtree of each clause of the key and takes it out
@@ -568,15 +578,20 @@ private[runtime] object Patches {
   ): Map[Ix, Held] = {
     val structural = patch.patch match
       case Patch.Fill(host, _, _, shows) =>
-        // Over the keys: a `filterNot` built a tuple per hold on the page, and
-        // the host's range can be far longer than what is held
-        // (`RenderBench.popupOpen`).
-        showing(
-          holds -- holds.keysIterator.filter(ix =>
-            ix != host && index.contains(host, ix)
-          ),
-          host
-        )(_ => shows)
+        // What is held below a listed host is below its keys
+        // (`OracleSuite`'s `heldUnderLists`), so a fill drops them as a leave
+        // of each would. Unlisted, over the keys: the host's range can be far
+        // longer than what is held (`RenderBench.popupOpen`, `popupClose`).
+        val below = holds.get(host).flatMap(_.shows) match
+          case Some(listed) =>
+            listed.iterator
+              .flatMap(k => index.ixsOf(index.id(k)))
+              .flatMap(index.subtree)
+          case None =>
+            holds.keysIterator.filter(ix =>
+              ix != host && index.contains(host, ix)
+            )
+        showing(holds -- below, host)(_ => shows)
       case Patch.Place(host, _, _, shown, before) =>
         showing(holds, host)(_.flatMap(placedIn(_, shown, before)))
       case Patch.Leave(host, key) =>

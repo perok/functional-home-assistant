@@ -332,8 +332,72 @@ private[runtime] final class PickGraph(
         varSelecting(gid)
           .flatMap(name => shared.env.get(gid).flatMap(_.get(name)))
           .flatMap(memberAt(gid, _))
+      case (_, _, _) => picked(gid, shared).nn.shows
+
+  /** `gid`'s case and since when, kept by its owner; null for a pick over a
+    * plain variable, which keeps none: its variable is logged only when it
+    * changes.
+    */
+  private[runtime] def picked(gid: NodeId, shared: Shared): Shared.Picked |
+    Null =
+    decisions.getOrElse(gid, null) match
+      case null | (_, null, _)  => null
       case (p, scope: Scope, n) =>
         shared.branch(n, scope, p.by.reads)(f =>
           p.decide(p.by.run(null, shared.states, f))
         )
+
+  /** Whether `gid` reads a fetch, and so is still planned against what its host
+    * shows (plan step 4).
+    */
+  private[runtime] def readsFetch(gid: NodeId): Boolean =
+    picks.get(gid).exists(_.by.reads.nonEmpty)
+
+  // The step's: the dashboard's picks reading no fetch, by number.
+  private val stepPicks: Array[Ready.Pick | Null] = {
+    val a = new Array[Ready.Pick | Null](decisions.size)
+    decisions.values.foreach {
+      case (p, Scope.Shared, n) if p.by.reads.isEmpty => a(n) = p
+      case _                                          => ()
+    }
+    a
+  }
+
+  /** The step's pick numbers that no key marks dirty: worked out every step,
+    * since none can say when they change.
+    */
+  private[runtime] def unmarked(marked: Shared.Numbers): Shared.Numbers =
+    Shared.Numbers.of(
+      stepPicks.indices.filter(n => stepPicks(n) != null && !marked.contains(n))
+    )
+
+  /** The step works out its picks numbered in `ns` at `next`, before publishing
+    * it; `prev`, the snapshot before (null for a first), keeps the number of
+    * each that came out equal (principle 3). Only the step writes a pick of its
+    * own.
+    */
+  private[runtime] def derive(
+      ns: Shared.Numbers,
+      prev: Shared | Null,
+      next: Shared
+  ): Unit = {
+    val here = next.here
+    val t = here.decided.branches
+    val at = Reached(next.version, 0L)
+    ns.foreach { n =>
+      val p = if (n < stepPicks.length) stepPicks(n) else null
+      if (p != null) {
+        val shows = p.decide(p.by.run(null, next.states, Evaluator.unanswered))
+        val was = if (prev == null) null else t.get(n, prev.here)
+        val _ = t.once(n, here)(
+          if (was != null && was.shows == shows) was
+          else Shared.Picked(shows, at)
+        )
+      }
+    }
+  }
+
+  /** Every pick of the step's, for a snapshot carrying nothing. */
+  private[runtime] lazy val stepNumbers: Shared.Numbers =
+    Shared.Numbers.of(stepPicks.indices.filter(stepPicks(_) != null))
 }

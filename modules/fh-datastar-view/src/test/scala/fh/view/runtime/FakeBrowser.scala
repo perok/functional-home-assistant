@@ -244,6 +244,31 @@ final class FakeBrowser private (
         .log(wrong.mkString("host lists off the page:\n", "\n", ""))
     }
   }
+
+  /** Everything this session holds below a host with a list is below one of its
+    * keys, some clause of it: what lets a fill drop only those
+    * ([[Patches.applied]]).
+    */
+  def heldUnderLists: IO[hedgehog.Result] = IO.defer {
+    (index, ts.sessions.get(conn).flatMap(_.traverse(_.state.map(_.holds))))
+      .mapN { (index, held) =>
+        val holds = held.getOrElse(Map.empty)
+        val wrong = holds.toList.flatMap { (host, h) =>
+          h.shows.toList.flatMap { listed =>
+            val under = listed.toList.flatMap(k => index.ixsOf(index.id(k)))
+            holds.keysIterator
+              .filter(ix =>
+                ix != host && index.contains(host, ix) &&
+                  !under.exists(index.contains(_, ix))
+              )
+              .map(ix => s"${index.id(ix)} under ${index.id(host)}")
+          }
+        }
+        hedgehog.Result
+          .assert(wrong.isEmpty)
+          .log(wrong.mkString("held under no listed key:\n", "\n", ""))
+      }
+  }
 }
 
 object FakeBrowser {

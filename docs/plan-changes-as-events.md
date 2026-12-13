@@ -259,8 +259,15 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    the variable is logged only when it changes. Those reading a fetch stay as they are until
    step 4. Tests: Only the owner writes, Equal logs nothing. Benches: `publishClauseSwitch*`,
    `popupOpen`, `popupClose`, `tabFlip`, `selectChange`, `FetchBench`.
-   - **3a. Picks.** The step derives the shared ones before it publishes; `shows` and `planHost`
-     go for a pick's host.
+   - **3a. Picks** (built). The step derives the shared ones before it publishes, every one on a
+     snapshot carrying nothing; a reader of a snapshot no step made works one out without keeping
+     it. A session's owner keeps each pick it drops as `was` and reuses its number for an equal
+     case. A pull fills a pick's host when its number is after the pull's `from`; `shows` and
+     `planHost` stay only for a pick reading a fetch, until step 4. An emptied case is a fill with
+     nothing (`remove #host > *`), not a leave of the case's root. Tests: Only the owner writes
+     (`OneSnapshotSuite`), Equal logs nothing (`PickNumbersPropertySuite`, both owners); the four
+     tests that asserted planning against `shows` (A, B, A within one pull; an emptied branch; a
+     closed popup) now assert the fill.
    - **3b. Values while.** A slot reads its gate, not the gate's keys, so a gate that came out
      the same reaches nothing.
 4. **Providers and decisions that read a fetch** (not decided yet; settled in discussion before

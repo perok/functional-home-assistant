@@ -49,9 +49,7 @@ private[runtime] enum Out:
     */
   case Signal(slot: SlotKey)
 
-  /** A set's or a pick's nodes slot: the host `gid` is planned against what the
-    * session shows.
-    */
+  /** A set's or a pick's nodes slot, hosted at `gid` ([[Patches.resume]]). */
   case Nodes(gid: NodeId)
 
 /** Where a card sits, which decides whether a session shows it. */

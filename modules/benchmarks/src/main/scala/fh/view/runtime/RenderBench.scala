@@ -639,7 +639,9 @@ class RenderBench {
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.of(Map.empty, env)),
-        viewerOf(env)
+        viewerOf(env),
+        // A choice: the session's own number moved.
+        Reached(popupShared.version, -1L)
       )
       .unsafeRunSync()
       .foldLeft(holds)(Patches.applied(popups.index))
@@ -751,8 +753,11 @@ class RenderBench {
     // Each session's decisions carried to its next pull, as its owner does.
     val pulled = viewerSessions.toList
       .traverse { s =>
-        val viewer =
-          new Viewer(s.env, viewers.held(s.decisions, SourceLog.empty, next))
+        val viewer = new Viewer(
+          s.env,
+          viewers.held(s.decisions, SourceLog.empty, next),
+          Reached(next.version, 0L)
+        )
         Patches
           .resume(
             viewers,
@@ -762,7 +767,9 @@ class RenderBench {
             next,
             _ => IO.pure(FetchSnapshot.empty),
             _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
-            viewer
+            viewer,
+            // Each session pulled the frame before.
+            Reached(next.version - 1, 0L)
           )
           .map(owed => s.copy(decisions = viewer.result) -> owed)
       }
@@ -1410,7 +1417,8 @@ class RenderBench {
           next,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          Reached(next.version - 1, 0L)
         )
         .unsafeRunSync()
     )
@@ -1600,7 +1608,9 @@ class RenderBench {
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          // A client that just missed the flip.
+          Reached(flipShared.version - 1, 0L)
         )
       )
       .unsafeRunSync()
@@ -1718,7 +1728,8 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          Reached(shared.version, 0L)
         )
         .unsafeRunSync()
       bh.consume(patches)
@@ -1797,7 +1808,9 @@ class RenderBench {
         Shared.of(frame.states),
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.empty),
-        viewerOf(Map.empty)
+        viewerOf(Map.empty),
+        // At this snapshot's version: a tick moves no pick.
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
     houseHolds = patches.foldLeft(houseHolds)(Patches.applied(signalled.index))
@@ -2195,7 +2208,9 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          // At this version: a tick moves no pick.
+          Reached(shared.version, 0L)
         )
       }
       .unsafeRunSync()
@@ -2940,10 +2955,17 @@ object RenderBench {
       tab: String
   ): ViewerSession = {
     val env = renderer.vars.env(Map(ViewerMode -> tab))
-    val viewer = new Viewer(env, SessionDecisions.none)
+    val shared = Shared.of(states)
+    // Under the renderer's stamp, as `Renderer.viewer` makes it: unstamped,
+    // the first pull would drop every decision, and with them their numbers.
+    val viewer = new Viewer(
+      env,
+      renderer.held(SessionDecisions.none, SourceLog.empty, shared),
+      Reached(shared.version, 0L)
+    )
     val holds = renderer.renderPageHolds(
       Sink.buffer(renderer.pageBytesHint),
-      Shared.of(states).viewing(viewer),
+      shared.viewing(viewer),
       Viewing(FetchSnapshot.of(Map.empty, env))
     )
     ViewerSession(tab, env, holds, viewer.result)

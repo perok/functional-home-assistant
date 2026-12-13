@@ -37,6 +37,7 @@ class SharedViewerSuite extends ServerHarness {
         val _ = derived.incrementAndGet()
         Some(if (in.variable("mode") == "a") 0 else 1)
       }
+      .shows
 
   private def ask(shared: Shared, v: Viewer, derived: AtomicInteger): Unit = {
     val _ = decide(shared, v, derived)
@@ -46,11 +47,15 @@ class SharedViewerSuite extends ServerHarness {
   private val stamp = new AnyRef
 
   private def fresh(env: VarEnv) =
-    new Viewer(env, SessionDecisions.of(stamp, 0L, 1L))
+    new Viewer(env, SessionDecisions.of(stamp, 0L, 1L), Reached(1L, 0L))
 
   /** The session's next step at `at`, as its owner takes it. */
   private def after(d: Decided, env: VarEnv, held: Viewer, at: Shared) =
-    new Viewer(env, d.held(held.result, stamp, SourceLog.empty, at))
+    new Viewer(
+      env,
+      d.held(held.result, stamp, SourceLog.empty, at),
+      Reached(at.version, 0L)
+    )
 
   private val lightA = SourceKey.Entity("light.a")
 
@@ -149,13 +154,18 @@ class SharedViewerSuite extends ServerHarness {
   test(
     "a snapshot carries what the one before held or made, less what its frame dirties, and never a newer one's"
   ) {
-    def plain(s: Shared, derived: AtomicInteger) =
-      s.branch(pick, Scope.Shared, Set.empty) { _ =>
-        val _ = derived.incrementAndGet()
-        Some(0)
-      }
-    val derived = AtomicInteger(0)
     val d = decided()
+    // A first reader of the step's table, as sets and fetch-reading picks
+    // still have one: the step's own picks keep theirs (PickGraph.derive).
+    def plain(s: Shared, derived: AtomicInteger) =
+      d.branches.get(pick, s.here) match
+        case null =>
+          val _ = derived.incrementAndGet()
+          d.branches.once(pick, s.here)(
+            Shared.Picked(Some(0), Reached(s.version, 0L))
+          )
+        case p: Shared.Picked => p
+    val derived = AtomicInteger(0)
     val v1 = d.at(StoreState(states0, 1L, log1))
     val _ = plain(v1, derived)
     val v2 = step(d, v1, states1, 2L, log2)

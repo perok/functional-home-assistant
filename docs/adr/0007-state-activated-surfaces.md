@@ -36,17 +36,26 @@ an author meant (ADR 0003).
 
 ### Who decides a pick
 
-A pick over state alone is decided once per state version for every viewer; a pick over the plain
+A pick over state alone is the dashboard's: the slug's step works it out for each frame that
+dirties it, before it publishes that frame's snapshot, for every viewer; a pick over the plain
 variable is a lookup of the viewer's value; a pick reading a variable and anything else is a
-**viewer pick**, decided at each viewer's values, so a state change moving its case is a flip for
-exactly the viewers whose case it moves. The split is about who decides, never how a case is sent:
-each session plans its picks when it pulls, and a case is a container like any other (ADR 0012).
+**viewer pick**, worked out by its session's owner at its values, so a state change moving its case
+is a flip for exactly the viewers whose case it moves. The split is about who decides, never how a
+case is sent: a case is a container like any other (ADR 0012).
+
+**A pick keeps the numbers its case last changed at**, and its owner keeps them when the case comes
+out equal. So a session that reaches a pick fills its host exactly when the case changed after the
+numbers its page has, however many frames it was away, and needs nothing recorded of what it was
+sent. A pick that went A, B, A while a session was away fills A again: only the latest matters,
+and a fill is safe to repeat. Rejected: the first reader working out a pick and keeping it in the
+snapshot. A reader still on an older snapshot could make a case the step never carried, and a
+later equal case would then keep a number that session never saw.
 
 A state change reaches a pick through the source index, so a frame touching no condition costs a
 lookup however many `If`s the page holds. When a session pulls:
 
-1. **Flips**: the host of each pick a changed key decides, while the pick is shown, has its case
-   decided now and is filled if the case moved. A fill is an inner patch of the host — what a tab
+1. **Flips**: the host of each pick a changed key decides, while the pick is shown, is filled if
+   the pick's case changed after the session's numbers. A fill is an inner patch of the host — what a tab
    switch and a popup open send too — never a morph of the node, which would weld host to content.
 2. **Liveness**: a container contributes what reads a changed entity only if it is visible on this
    session's screen, through the **visibility chain**: every pick above a node holding the case it

@@ -373,7 +373,11 @@ a `c.select`, an If over a variable, the page's `popups`, ADR 0033) is decided p
 viewer's value (`Shared.viewing`, `PickGraph.decide`) that nothing keeps; one that
 computes over a variable, alone or with state (an If chain mixing `valueIs` and a light), is a
 **viewer pick**, the session's decision, kept in its `SessionDecisions`; any
-other reads state alone and is the dashboard's, decided once in `Shared`. Each case is a node
+other reads state alone and is the dashboard's, worked out by the slug's step for each frame that
+dirties it, before the snapshot is published (`PickGraph.derive`; one reading a fetch is still
+made by its first reader). A kept pick holds its case and the numbers it last changed at
+(`Shared.Picked`): its owner keeps those numbers when the case comes out equal, so a session
+reaching the pick fills its host only when it changed after the session's numbers. Each case is a node
 with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
 the index records which case holds each node below it. Inside a candidate set's clause, a pick is
 that clause's: every clause of a member shares its nodes' ids, so the clause is part of the pick's
@@ -416,9 +420,11 @@ page's root, in no pick, is never in it, so a walk over a screen's nodes adds it
 **Decisions** — what one state version decides: which members a set holds and in which clause,
 which branch a state group shows, whether each `valueWhile` holds. Read through that version's
 **`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
-snapshot (`Decided`), less what each frame dirties. Keeping them is performance only: the
-pre-read, the walk and the paint agree because they read one snapshot, and decided afresh they
-come out the same. A decision may read a fetch; it is then made in **rounds**: a
+snapshot (`Decided`), less what each frame dirties; the step works out the dashboard's picks
+again itself, the rest are made by their first reader. Keeping a set or a gate is performance
+only: the pre-read, the walk and the paint agree because they read one snapshot, and decided
+afresh they come out the same. A pick's number is its owner's state: decided afresh it changes
+at every snapshot, which costs fills, never correctness. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
 reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
 in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it

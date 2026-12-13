@@ -124,9 +124,10 @@ class StatePickSuite extends ServerHarness {
     }
   }
 
-  test("a pick flipped A, B, A within one pull sends only what moved in A") {
-    // The page still holds A, so the host plans nothing; the change made
-    // while A was hidden is owed through its own key.
+  test("a pick flipped A, B, A within one pull fills A once, as it is now") {
+    // The pick changed after the page's number, so its host is filled with
+    // the A of now (principle 3): the change made while A was hidden rides in
+    // it, and nothing inside it is patched as well.
     val boxed = """(c.column) { children { t.state("sensor.a") } }"""
     live(
       ifDash(thenContent = boxed),
@@ -145,7 +146,7 @@ class StatePickSuite extends ServerHarness {
       } yield {
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.head
-        assert(!p.contains("mode inner"), clue = p)
+        assert(p.contains("mode inner"), clue = p)
         assert(p.contains("""id="c_0_branch_0_0_0""""), clue = p)
         assert(p.contains("A1"), clue = p)
       }

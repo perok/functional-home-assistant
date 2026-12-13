@@ -87,20 +87,35 @@ private[runtime] final class Shared private[runtime] (
       derive: Shared.Fetched => Option[Member]
   ): Option[Member] = decide(here.decided.members, n, reads, None)(derive)
 
+  /** Pick `n`'s case and since when. One of the dashboard's reading no fetch is
+    * the step's ([[PickGraph.derive]]): a reader finding none (a snapshot no
+    * step made) works it out without keeping it, so only the step writes one. A
+    * session's is kept against the one before: an equal case keeps its number.
+    */
   def branch(n: Int, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Int]
-  ): Option[Int] =
+  ): Shared.Picked =
     scope match
       case Scope.Shared =>
-        decide(here.decided.branches, n, reads, None)(derive)
+        val held = here.decided.branches.get(n, here)
+        if (held != null) held
+        else if (reads.isEmpty)
+          Shared.Picked(derive(Evaluator.unanswered), Reached(version, 0L))
+        else
+          decide(here.decided.branches, n, reads, Shared.Picked.none)(f =>
+            Shared.Picked(derive(f), Reached(version, 0L))
+          )
       case Scope.Session(at) =>
         val v = viewer
         val held = v.branches.getOrElse(n, null)
         if (held != null) held
         else
           mine(at, reads)(derive) match
-            case None       => None
-            case Some(made) =>
+            case None        => Shared.Picked.none
+            case Some(shows) =>
+              val made = v.was.getOrElse(n, null) match
+                case was: Shared.Picked if was.shows == shows => was
+                case _ => Shared.Picked(shows, v.at)
               v.branches = v.branches.updated(n, made)
               if (!here.decided.branches.reusable(n)) v.transient = true
               made
@@ -191,6 +206,18 @@ private[runtime] final class Shared private[runtime] (
 private[runtime] object Shared {
 
   type Fetched = Evaluator.Lookup
+
+  /** A pick's case, and the numbers it last changed at: kept by its owner when
+    * a case it works out is equal, so a session reaching the pick is sent its
+    * host only when it changed after the session's numbers.
+    */
+  final case class Picked(shows: Option[Int], since: Reached)
+
+  object Picked {
+
+    /** Stands in while a run lacks the answers; never kept. */
+    val none: Picked = Picked(None, Reached(Long.MaxValue, Long.MaxValue))
+  }
 
   /** Shared with no one: a test's. Nothing it decides outlives its version. */
   def of(states: Map[String, EntityState], version: Long = 0L): Shared =
@@ -354,16 +381,18 @@ private[runtime] enum Scope {
   * moves: made under renderer `stamp`, at store version `storeAt`, with what
   * its own log named up to `logAt` applied. Each holds at both:
   * [[Decided.held]] drops what either log names after them before a step reads
-  * any. `transient`: some are kept for their version alone.
+  * any. `transient`: some are kept for their version alone. `was`: each pick
+  * dropped since it was last made, what a new one is compared with.
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
     private[runtime] val logAt: Long,
     private[runtime] val storeAt: Long,
     private[runtime] val sets: Map[Int, GroupMembers],
-    private[runtime] val branches: Map[Int, Option[Int]],
+    private[runtime] val branches: Map[Int, Shared.Picked],
     private[runtime] val gates: Map[(Int, NodeId), java.lang.Boolean],
-    private[runtime] val transient: Boolean
+    private[runtime] val transient: Boolean,
+    private[runtime] val was: Map[Int, Shared.Picked]
 ) {
 
   /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
@@ -379,29 +408,34 @@ final class SessionDecisions private[runtime] (
     if (moved && !by.carries)
       SessionDecisions.of(stamp.nn, logAt, storeAt)
     else {
-      val left =
-        if (moved && transient)
-          new SessionDecisions(
-            stamp,
-            logAt,
-            storeAt,
-            sets,
-            branches.filter((k, _) => by.branches.reusable(k)),
-            gates.filter((k, _) => by.gates.reusable(k._1)),
-            false
-          )
-        else this
+      val expire = moved && transient
+      // Updated per pick dropped, since few are: a filter rebuilds both maps
+      // on every pull (RenderBench.viewerPull).
+      var kept = branches
+      var dropped = was
+      if (expire || !dirty.branches.isEmpty)
+        branches.foreach((k, v) =>
+          if (
+            (expire && !by.branches.reusable(k)) || dirty.branches.contains(k)
+          ) {
+            kept = kept.removed(k)
+            dropped = dropped.updated(k, v)
+          }
+        )
       new SessionDecisions(
         stamp,
         logAt,
         storeAt,
-        if (dirty.sets.isEmpty) left.sets
-        else left.sets.filterNot((k, _) => dirty.sets.contains(k)),
-        if (dirty.branches.isEmpty) left.branches
-        else left.branches.filterNot((k, _) => dirty.branches.contains(k)),
-        if (dirty.gates.isEmpty) left.gates
-        else left.gates.filterNot((k, _) => dirty.gates.contains(k._1)),
-        left.transient
+        if (dirty.sets.isEmpty) sets
+        else sets.filterNot((k, _) => dirty.sets.contains(k)),
+        kept,
+        if (!expire && dirty.gates.isEmpty) gates
+        else
+          gates.filterNot((k, _) =>
+            (expire && !by.gates.reusable(k._1)) || dirty.gates.contains(k._1)
+          ),
+        transient && !moved,
+        dropped
       )
     }
   }
@@ -409,7 +443,16 @@ final class SessionDecisions private[runtime] (
 
 object SessionDecisions {
   val none: SessionDecisions =
-    new SessionDecisions(null, 0L, 0L, Map.empty, Map.empty, Map.empty, false)
+    new SessionDecisions(
+      null,
+      0L,
+      0L,
+      Map.empty,
+      Map.empty,
+      Map.empty,
+      false,
+      Map.empty
+    )
 
   private[runtime] def of(
       stamp: AnyRef,
@@ -423,19 +466,27 @@ object SessionDecisions {
       Map.empty,
       Map.empty,
       Map.empty,
-      false
+      false,
+      Map.empty
     )
 }
 
 /** One step of a session's owner reading its decisions: its variables, and what
-  * it holds, added to as the step decides. One thread at a time: a step runs
-  * one walk after another. [[result]] is what the step leaves.
+  * it holds, added to as the step decides; `at`, the numbers the step reaches,
+  * which a pick it makes changed at unless equal to its `was`. One thread at a
+  * time: a step runs one walk after another. [[result]] is what the step
+  * leaves.
   */
-private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
+private[runtime] final class Viewer(
+    val env: VarEnv,
+    held: SessionDecisions,
+    val at: Reached
+) {
   private[runtime] var sets = held.sets
   private[runtime] var branches = held.branches
   private[runtime] var gates = held.gates
   private[runtime] var transient = held.transient
+  private[runtime] def was: Map[Int, Shared.Picked] = held.was
 
   def result: SessionDecisions =
     if (
@@ -451,7 +502,8 @@ private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
         sets,
         branches,
         gates,
-        transient
+        transient,
+        held.was
       )
 }
 
@@ -459,9 +511,10 @@ private[runtime] final class Viewer(val env: VarEnv, held: SessionDecisions) {
   * those of the one before, less what its frame dirties, looked up in `stale`,
   * built from what each decision reads ([[advance]]). So every decision a
   * snapshot holds holds there, and a reader holding an older one is never shown
-  * a newer one's. What a snapshot's readers make there is kept in it, the first
-  * of each, so every reader of it agrees, and goes on to the next with the
-  * rest. A change no reader asks about costs no upkeep here.
+  * a newer one's. Its picks reading no fetch are the step's, worked out before
+  * it is published ([[PickGraph.derive]]). What a snapshot's readers make of
+  * the rest is kept in it, the first of each, so every reader of it agrees, and
+  * goes on to the next with the rest.
   *
   * Each decision is asked for by the number the build gave it, dense from 0 in
   * its kind, so a lookup is two array reads; `sizes` is how many there are.
@@ -506,7 +559,7 @@ private[runtime] final class Decided(
     Dense(_ => carry, _.sets, 0, () => sized.sets)
   val members: Dense[Option[Member]] =
     Dense(_ => carry, _.members, 1, () => sized.members)
-  val branches: Dense[Option[Int]] =
+  val branches: Dense[Shared.Picked] =
     Dense(
       n => carry && marks.branches.contains(n),
       _.branches,
@@ -736,6 +789,10 @@ private[runtime] object Decided {
       dirty: Shared.Dirty | Null
   ) {
     def number: Long = store.version
+
+    /** Whether the step made this from the snapshot before it, carrying it on.
+      */
+    def carried: Boolean = dirty != null
 
     val shared: Shared = new Shared(store.entities, number, this, null, null)
 

@@ -247,7 +247,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** `store` as a first snapshot, carrying nothing: what a step starts from,
     * and what a reader reads before this renderer's step has published one.
     */
-  def shared(store: StoreState): Shared = decided.at(store)
+  def shared(store: StoreState): Shared = {
+    val first = decided.at(store)
+    picks.derive(picks.stepNumbers, null, first)
+    first
+  }
+
+  // The step's picks no key marks: worked out on every step.
+  private lazy val unmarkedPicks: Shared.Numbers =
+    picks.unmarked(
+      staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches)
+    )
 
   /** Whether `at` is one of this renderer's snapshots. */
   def owns(at: Shared): Boolean = at.here.decided eq decided
@@ -255,7 +265,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
     */
   def viewer(s: SessionState, at: Shared): Viewer =
-    new Viewer(vars.env(s.values), held(s.decisions, s.log, at))
+    new Viewer(
+      vars.env(s.values),
+      held(s.decisions, s.log, at),
+      Reached(at.version, s.own)
+    )
 
   /** What `d` still holds at `at`, its session's own log being `own`
     * ([[Decided.held]]).
@@ -267,8 +281,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * whether anything here reads a changed key, which is when a session can be
     * owed something. Each changed key is looked up once. A stable set `prev`
     * decided is decided at the new version from the changed entities alone
-    * ([[MemberGraph.keepWarm]]); anything else dirty is made by its first
-    * reader.
+    * ([[MemberGraph.keepWarm]]), and each pick of the dashboard's it dirties
+    * worked out ([[PickGraph.derive]]); anything else dirty is made by its
+    * first reader.
     */
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
     val dirty =
@@ -276,6 +291,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         decided.dirtiedBy(frame.keys)
       else decided.dirtiedBy(frame.state.log.since(prev.version + 1))
     val next = decided.advance(prev, frame, dirty)
+    if (next.here.carried)
+      picks.derive(dirty.branches | unmarkedPicks, prev, next)
+    else picks.derive(picks.stepNumbers, null, next)
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's
@@ -303,7 +321,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** What `keys` owe a viewer whose values pick `open`, as `shared` decides:
     * each slot reading one whose card is on its screen, by what it moves (the
     * card's HTML, a signal, a host's nodes). Whatever kind a key is, it is
-    * looked up the same way. Hosts are then planned against what the session
+    * looked up the same way. A pick's host is then filled when the pick changed
+    * after the session's numbers, a set's planned against what the session
     * shows, so one whose keys did not move costs a comparison.
     */
   def owedBy(
@@ -1135,6 +1154,21 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             dashboard.picks.get(gid).flatMap(_.choice.cases.lift(i))
           )
           .fold(IArray.empty[Ix])(c => IArray(c.ix))
+
+  /** Whether pick `gid`'s host is filled for a session at `from`: when its case
+    * changed after `from`, or, over a plain variable, whenever reached. `None`:
+    * a set, or a pick reading a fetch, planned against what the host shows.
+    */
+  private[runtime] def pickChanged(
+      gid: NodeId,
+      shared: Shared,
+      from: Reached
+  ): Option[Boolean] =
+    if (members.setContainer(gid).isDefined || picks.readsFetch(gid)) None
+    else
+      picks.picked(gid, shared) match
+        case null             => Some(true)
+        case p: Shared.Picked => Some(from.behind(p.since))
 
   /** The sets and picks a logged or static node hosts: a set by its own id, a
     * pick in a member's clause only while the member is in that clause.

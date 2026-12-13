@@ -171,17 +171,22 @@ class LiveStreamSuite extends ServerHarness {
     }
   }
 
-  test("a queued flip that a later one superseded is dropped, not sent") {
-    // Both frames land before the one pull: the case decided now is the one
-    // the page holds, and nothing in it moved, so nothing is sent, the
-    // superseded branch least of all.
+  test("a queued flip that a later one superseded is never sent") {
+    // Both frames land before the one pull: the pick changed after the page's
+    // number, so its host is filled once with the case of now, and the
+    // superseded branch is sent to nobody.
     live(ifDash(), armedAB) { ts =>
       for {
         v <- ts.viewer()
         _ <- ts.record(FixtureEntity("alarm.h", "disarmed"))
         _ <- ts.record(FixtureEntity("alarm.h", "armed"))
         out <- v.pull.map(elementPatches)
-      } yield assertEquals(out, Nil)
+      } yield {
+        assertEquals(out.size, 1, clue = out)
+        assert(out.head.contains("mode inner"), clue = out)
+        assert(out.head.contains("A0"), clue = out)
+        assert(!out.head.contains("B0"), clue = out)
+      }
     }
   }
 
@@ -198,10 +203,8 @@ class LiveStreamSuite extends ServerHarness {
       } yield {
         val removes = emptied.filter(_.contains("mode remove"))
         assertEquals(removes.size, 1, clue = emptied)
-        assert(
-          removes.head.contains("selector #c_0_branch_0"),
-          clue = removes.head
-        )
+        // What is inside the host goes, as a fill with nothing.
+        assert(removes.head.contains("selector #c_0 > *"), clue = removes.head)
         // The If's root is the host.
         val host =
           (p: String) => p.linesIterator.exists(_.endsWith("selector #c_0"))
@@ -233,7 +236,8 @@ class LiveStreamSuite extends ServerHarness {
         Shared.of(armed),
         noDecisionFetches,
         _ => cats.effect.IO.pure(FetchSnapshot.empty),
-        viewerOf(Map.empty)
+        viewerOf(Map.empty),
+        behindAll
       )
     } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _, _) =>
       a

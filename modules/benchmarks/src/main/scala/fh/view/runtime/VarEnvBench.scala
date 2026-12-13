@@ -81,7 +81,8 @@ class VarEnvBench {
           st,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.of(Map.empty)),
-          viewerOf(renderer.vars.env(Map(window -> "7d")))
+          viewerOf(renderer.vars.env(Map(window -> "7d"))),
+          Reached(st.version, 0L)
         )
         .unsafeRunSync()
     )

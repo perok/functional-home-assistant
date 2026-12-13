@@ -1,8 +1,9 @@
 package fh.view.runtime
 
-import fh.view.testkit.FixtureEntity
+import fh.view.testkit.{FixtureEntries, FixtureEntity, PklFixture}
 
 import java.lang.ref.WeakReference
+import scala.concurrent.duration.*
 
 /** One snapshot a pull: a session reads the snapshot its slug's step published
   * ([[Server.LiveSlug.published]]), never a newer store state, and a snapshot
@@ -37,11 +38,50 @@ class OneSnapshotSuite extends ServerHarness {
     }
   }
 
+  test(
+    "only the step writes a pick: a published snapshot reads the same after pulls, a page and a press"
+  ) {
+    val e = FixtureEntries.branches
+    TestServer
+      .resource(PklFixture.buildDashboard(e.slug, e.source, e.dump), e.entities)
+      .use { ts =>
+        def picks(at: Shared) =
+          (0 until 64).map(n => at.here.decided.branches.get(n, at.here))
+        for {
+          v <- ts.viewer()
+          live <- ts.server.liveSlug(ts.slug)
+          tab <- live.renderer.get.map(
+            _.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get
+          )
+          _ <- ts.record(FixtureEntity("light.kitchen", "off"))
+          pinned <- live.published.get.map(_.get)
+          before = picks(pinned)
+          _ <- ts.record(FixtureEntity("light.kitchen", "on"))
+          // As if the step had not published the newer one yet.
+          _ <- live.published.set(Some(pinned))
+          _ <- v.pull
+          _ <- ts.page()
+          _ <- ts.choose(v.document.conn, tab, Some("1"))
+          _ <- v.pull
+        } yield {
+          assert(before.exists(_ != null), clue = before)
+          val after = picks(pinned)
+          assert(
+            before.zip(after).forall((a, b) => a eq b),
+            clue = (before, after)
+          )
+        }
+      }
+      .timeout(30.seconds)
+  }
+
   // Made in a method of its own, so no local of the caller holds the first.
   private def chain(d: Decided): (WeakReference[Decided.Version], Shared) = {
     val first = d.at(StoreState(Map.empty, 1L, SourceLog.empty))
-    val _ =
-      first.branch(0, Scope.Shared, Set.empty)(_ => Some(0))
+    // As the step writes its own ([[PickGraph.derive]]).
+    val _ = d.branches.once(0, first.here)(
+      Shared.Picked(Some(0), Reached(1L, 0L))
+    )
     val next = d.advance(
       first,
       Frame(Nil, StoreState(Map.empty, 2L, SourceLog.empty), Nil),
@@ -64,9 +104,11 @@ class OneSnapshotSuite extends ServerHarness {
     }
     assert(collected, "the first snapshot is still reachable")
     assertEquals(
-      next.branch(0, Scope.Shared, Set.empty)(_ =>
-        fail("carried, so not made again")
-      ),
+      next
+        .branch(0, Scope.Shared, Set.empty)(_ =>
+          fail("carried, so not made again")
+        )
+        .shows,
       Some(0)
     )
   }
