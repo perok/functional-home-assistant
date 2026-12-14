@@ -306,9 +306,13 @@ private[runtime] final class PickGraph(
           .exists(_.clause == k)
 
   // A pick over a plain variable has none: it is looked up, which costs less
-  // than keeping it would.
+  // than keeping it would. One reading a fetch is each session's, made from
+  // the answers it asks where it is shown: the step cannot work it out without
+  // its provider fetching for nobody (ADR 0034).
   private val scopes: Map[NodeId, Scope] =
-    (statePicks.map(_ -> Scope.Shared) ++
+    (statePicks.map(gid =>
+      gid -> (if (readsFetch(gid)) Scope.Session(gid) else Scope.Shared)
+    ) ++
       viewerPicks.map(gid => gid -> Scope.Session(gid))).toMap
 
   // Each pick with its scope (`null`: looked up) and its decision's number
@@ -347,18 +351,15 @@ private[runtime] final class PickGraph(
           p.decide(p.by.run(null, shared.states, f))
         )
 
-  /** Whether `gid` reads a fetch, and so is still planned against what its host
-    * shows (plan step 4).
-    */
-  private[runtime] def readsFetch(gid: NodeId): Boolean =
+  private def readsFetch(gid: NodeId): Boolean =
     picks.get(gid).exists(_.by.reads.nonEmpty)
 
   // The step's: the dashboard's picks reading no fetch, by number.
   private val stepPicks: Array[Ready.Pick | Null] = {
     val a = new Array[Ready.Pick | Null](decisions.size)
     decisions.values.foreach {
-      case (p, Scope.Shared, n) if p.by.reads.isEmpty => a(n) = p
-      case _                                          => ()
+      case (p, Scope.Shared, n) => a(n) = p
+      case _                    => ()
     }
     a
   }

@@ -225,11 +225,13 @@ class DecisionFetchSuite extends munit.FunSuite {
     val read = SlotAsk(history, Step.Json).fixed
     def branch(have: FetchSnapshot) = {
       val run = Shared.Run(have)
-      g.decide(gid, Shared.of(states()).asking(run)) -> run.needs
+      // A session's: a fetch's answers are what its view asks (plan step 4).
+      g.decide(gid, Shared.of(states()).asking(run).viewing(Map.empty)) ->
+        run.needs
     }
     assert(
       intercept[FHError](
-        g.decide(gid, Shared.of(states()))
+        g.decide(gid, Shared.of(states()).viewing(Map.empty))
       ).getMessage
         .contains("outside a run")
     )

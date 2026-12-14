@@ -31,7 +31,7 @@ record is a cache: it only saves a morph that would change nothing. What a set's
 not a cache: it keeps the keys it holds, in order, and a pull plans the host against that list — a
 fill where none is held, else leaves and places. A pick's host needs no such list: the pick keeps
 the numbers its case last changed at, so a pull fills the host when those are after its own (ADR
-0007); only a pick reading a fetch is still planned against the list.
+0007).
 
 **N viewers still cost one render, via a cache rather than a shared pass.** The render cache is per
 slug, one entry per node, keyed by the renderer and the node's byte-slot values. Sessions woken by

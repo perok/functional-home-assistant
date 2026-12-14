@@ -216,25 +216,27 @@ private[runtime] object SlotReads:
       else {
         val out =
           if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
-        val asks = (b.fetches ++ b.valueWhile.toList.flatMap(_.fetches))
-          .map(_.fetch)
-          .distinct
-        // A `valueWhile` reading no fetch is its owner's, with its number: the
-        // slot is reached through it. One reading a fetch waits for step 4.
-        val gated = s.gate.exists(_.reads.isEmpty)
-        def keys(fields: List[EntityRead], vars: List[String]) =
+        def keys(
+            fields: List[EntityRead],
+            vars: List[String],
+            fetches: List[fh.view.model.SlotAsk]
+        ): List[SourceKey] = {
+          val asks = fetches.map(_.fetch).distinct
           fields.distinct.map(SourceKey.of) ++
-            vars.distinct.flatMap(varKey).map(SourceKey.Var(_))
-        val own = (if (gated) keys(b.ownFields ++ b.readFields, b.readVariables)
-                   else keys(b.ownFields ++ b.valueFields, b.variables)) ++
-          keys(Nil, asks.flatMap(_.variables)) ++
-          asks.map(f => SourceKey.Fetch(fetchKey(f)))
-        val viaGate =
-          if (!gated) Nil
-          else
-            b.valueWhile.toList
-              .flatMap(w => keys(w.ownFields ++ w.valueFields, w.variables))
-              .filterNot(own.contains)
+            (vars ++ asks.flatMap(_.variables)).distinct
+              .flatMap(varKey)
+              .map(SourceKey.Var(_)) ++
+            asks.map(f => SourceKey.Fetch(fetchKey(f)))
+        }
+        // The slot is reached through its `valueWhile`, which its owner keeps
+        // with a number, never through the keys only that reads.
+        val own = keys(b.ownFields ++ b.readFields, b.readVariables, b.fetches)
+        val viaGate = b.valueWhile.toList
+          .flatMap(w =>
+            keys(w.ownFields ++ w.valueFields, w.variables, w.fetches)
+          )
+          .distinct
+          .filterNot(own.contains)
         own.map(_ -> out) ++ viaGate.map(_ -> Out.Gated(k, out))
       }
     }.distinct

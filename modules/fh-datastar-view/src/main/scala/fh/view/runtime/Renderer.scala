@@ -269,7 +269,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       .foreach(c =>
         c.slots.values.foreach(
           _.gate.foreach(g =>
-            if (g.reads.isEmpty && g.variables.isEmpty && a(g.number) == null)
+            if (Renderer.sharedGate(g) && a(g.number) == null)
               a(g.number) = (g, c.id)
           )
         )
@@ -781,7 +781,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     shared.gate(
       g.number,
       at,
-      if (g.variables.isEmpty) Scope.Shared else Scope.Session(at),
+      if (Renderer.sharedGate(g)) Scope.Shared else Scope.Session(at),
       g.reads
     )(gateValue(g, at, shared, _))
 
@@ -1247,7 +1247,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       shared: Shared,
       from: Reached
   ): Option[Boolean] =
-    if (members.setContainer(gid).isDefined || picks.readsFetch(gid)) None
+    if (members.setContainer(gid).isDefined) None
     else
       picks.picked(gid, shared) match
         case null             => Some(true)
@@ -2237,6 +2237,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 }
 
 object Renderer {
+
+  /** Whether `g` is the dashboard's, the step's to work out: one reading a
+    * variable or a fetch is each session's (ADR 0034).
+    */
+  def sharedGate(g: Fetching.Gate): Boolean =
+    g.variables.isEmpty && g.reads.isEmpty
 
   /** A dashboard's step ([[Renderer.step]]): the next version's decisions, and
     * whether the frame changed a key anything here reads.

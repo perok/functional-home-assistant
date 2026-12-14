@@ -256,14 +256,13 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    number it last changed at; its owner derives it for each input that dirties it and keeps the
    number when the value is equal (principles 1–4). A session reaching a pick whose number is after
    its own fills its host; one over a plain variable keeps no record and fills when reached, since
-   the variable is logged only when it changes. Those reading a fetch stay as they are until
-   step 4. Tests: Only the owner writes, Equal logs nothing. Benches: `publishClauseSwitch*`,
+   the variable is logged only when it changes. Those reading a fetch are step 4's. Tests: Only the owner writes, Equal logs nothing. Benches: `publishClauseSwitch*`,
    `popupOpen`, `popupClose`, `tabFlip`, `selectChange`, `FetchBench`.
    - **3a. Picks** (built). The step derives the shared ones before it publishes, every one on a
      snapshot carrying nothing; a reader of a snapshot no step made works one out without keeping
      it. A session's owner keeps each pick it drops as `was` and reuses its number for an equal
      case. A pull fills a pick's host when its number is after the pull's `from`; `shows` and
-     `planHost` stay only for a pick reading a fetch, until step 4. An emptied case is a fill with
+     `planHost` stay only for sets. An emptied case is a fill with
      nothing (`remove #host > *`), not a leave of the case's root. Tests: Only the owner writes
      (`OneSnapshotSuite`), Equal logs nothing (`PickNumbersPropertySuite`, both owners); the four
      tests that asserted planning against `shows` (A, B, A within one pull; an emptied branch; a
@@ -271,16 +270,29 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    - **3b. Values while** (built). A `valueWhile` is kept as a pick is (`Shared.Gated`): the
      step derives the dashboard's, a session's owner its own against the one it dropped. A slot
      reads its gate, not the keys only the gate reads (`Out.Gated`), so a gate that came out the
-     same reaches nothing; a pull owes the slot when the gate's number is after its `from`. One
-     reading a fetch is still read through its keys, until step 4. Tests: Only the owner writes
+     same reaches nothing; a pull owes the slot when the gate's number is after its `from`.
+     Tests: Only the owner writes
      (`ValueWhileSuite`'s one-snapshot test now reads the step's record), Equal logs nothing
      (`GateNumbersPropertySuite`, both owners), and `GateReachSuite`.
-4. **Providers and decisions that read a fetch** (not decided yet; settled in discussion before
-   it is built). Providers stay lazy (ADR 0034): when one fetches is its own. So the step cannot
-   derive a shared decision that reads a fetch without making its provider fetch for something
-   nobody may show. The two candidates: such decisions in the session layer, derived where shown
-   from the answers each view already asks, or derived by the step only once some session has
-   read them.
+4. **Decisions that read a fetch are the session's** (built). Providers stay lazy (ADR 0034):
+   when one fetches is its own, so the step cannot derive a decision that reads a fetch without
+   making its provider fetch for something nobody may show. Such a decision is each session's,
+   derived by its owner where it is shown, from the answers its view already asks, and kept like
+   any session decision: its number backdated against the one it dropped, a fetch's tick
+   dirtying it through the store's log. Of the decisions that can read one, `validate` already
+   refuses a pick chosen by a fetch, so this is the `valueWhile` (`Renderer.sharedGate`); a slot
+   reaches it through the gate as in 3b. A set reading a fetch is step 6's. Test: the owner keeps
+   it and a snapshot none, and a tick that leaves it equal keeps its number
+   (`FetchDecisionOwnerSuite`). Benches: `FetchBench`, `viewerPull`, `resumeSignals`.
+
+   Later, measured first:
+   - **Derived by the step once read.** The step would derive such a decision only after some
+     session has read it, keeping it shared: a scope switch plus a read signal to the step; the
+     pull, the fills and the tests stay as they are. Worth it only if many sessions showing one
+     fetch decision cost more than the per-session work.
+   - **A kind per host, at build** (F). `Renderer.pickChanged` asks per host whether it is a
+     set, a plain variable or a kept pick; one array by host number, filled at build, would make
+     that one lookup (`viewerPull`'s allocation, 3a).
 5. **Moves safe to repeat (a).** A moved member stays leave + place, sent as one pair, remove
    first, so a send of it repeats safely; the Repeat test for every kind of change and the signals
    smoke test. Benches: `publishSetOrdered*`, `publishManySets`.

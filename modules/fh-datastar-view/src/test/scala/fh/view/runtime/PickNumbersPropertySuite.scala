@@ -72,7 +72,10 @@ class PickNumbersPropertySuite extends HedgehogSuite {
     var mine = Map.empty[NodeId, Shared.Picked]
 
     val stepPicks =
-      r.picks.statePicks.filterNot(r.picks.readsFetch).toList.sorted
+      r.picks.statePicks
+        .filter(r.validated.ready.picks(_).by.reads.isEmpty)
+        .toList
+        .sorted
     val sessionPicks = r.picks.viewerPicks.toList.sorted
 
     def fresh(gid: NodeId, at: Shared): Option[Int] =

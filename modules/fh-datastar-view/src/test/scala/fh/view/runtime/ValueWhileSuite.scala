@@ -244,14 +244,19 @@ class ValueWhileSuite extends munit.FunSuite {
       )(run =>
         r.signalsFor(
           idOf(d, 0),
-          Shared.of(states("46")).asking(run),
+          // A session's, from the answers its view asks (plan step 4).
+          Shared.of(states("46")).asking(run).viewing(Map.empty),
           answered
         ).values
           .toList
       ).unsafeRunSync()(using cats.effect.unsafe.implicits.global)
     assert(
       intercept[fh.view.FHError](
-        r.signalsFor(idOf(d, 0), Shared.of(states("46")), answered)
+        r.signalsFor(
+          idOf(d, 0),
+          Shared.of(states("46")).viewing(Map.empty),
+          answered
+        )
       ).getMessage.contains("outside a run")
     )
     assertEquals(of("""{"points":[[0,0.0],[60000,101.0]]}"""), List("101"))

@@ -45,7 +45,7 @@ private[runtime] final class Shared private[runtime] (
   private def viewer: Viewer =
     if (viewedBy == null)
       throw FHError.internal(
-        "a decision reading a variable was asked with no viewer"
+        "a session's decision was asked with no viewer"
       )
     else viewedBy.nn
 
@@ -99,12 +99,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.branches.get(n, here)
         if (held != null) held
-        else if (reads.isEmpty)
-          Shared.Picked(derive(Evaluator.unanswered), Reached(version, 0L))
-        else
-          decide(here.decided.branches, n, reads, Shared.Picked.none)(f =>
-            Shared.Picked(derive(f), Reached(version, 0L))
-          )
+        else Shared.Picked(derive(Evaluator.unanswered), Reached(version, 0L))
       case Scope.Session(at) =>
         val v = viewer
         val held = v.branches.getOrElse(n, null)
@@ -148,12 +143,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.gates.get(n, here)
         if (held != null) held
-        else if (reads.isEmpty)
-          Shared.Gated(derive(Evaluator.unanswered), Reached(version, 0L))
-        else
-          decide(here.decided.gates, n, reads, Shared.Gated.no)(f =>
-            Shared.Gated(derive(f), Reached(version, 0L))
-          )
+        else Shared.Gated(derive(Evaluator.unanswered), Reached(version, 0L))
       case Scope.Session(_) =>
         val v = viewer
         val k = (n, at)

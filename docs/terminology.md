@@ -114,8 +114,8 @@ the slot and nowhere else (ADR 0034).
 
 **Value while** — a slot's `valueWhile`: a boolean input deciding whether the slot has a value at
 all. While it does not hold the value is `""`, and the slot's steps and fetches are not run. It
-may read a node variable, and is then the viewer's own. The slot reads it, not its keys: one that
-came out the same moves nothing.
+may read a node variable or a fetch, and is then the viewer's own. The slot reads it, not its
+keys: one that came out the same moves nothing.
 Not a **guard**, which is a tap's (ADR 0019), and not `c.iff`, which shows or hides a region's
 content, a card's own part included.
 ADR 0034.
@@ -375,8 +375,8 @@ viewer's value (`Shared.viewing`, `PickGraph.decide`) that nothing keeps; one th
 computes over a variable, alone or with state (an If chain mixing `valueIs` and a light), is a
 **viewer pick**, the session's decision, kept in its `SessionDecisions`; any
 other reads state alone and is the dashboard's, worked out by the slug's step for each frame that
-dirties it, before the snapshot is published (`PickGraph.derive`; one reading a fetch is still
-made by its first reader). A kept pick holds its case and the numbers it last changed at
+dirties it, before the snapshot is published (`PickGraph.derive`; `validate` refuses one chosen
+by a fetch). A kept pick holds its case and the numbers it last changed at
 (`Shared.Picked`): its owner keeps those numbers when the case comes out equal, so a session
 reaching the pick fills its host only when it changed after the session's numbers. Each case is a node
 with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
