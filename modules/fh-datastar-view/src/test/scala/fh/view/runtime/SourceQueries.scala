@@ -19,8 +19,10 @@ extension (r: Renderer)
   /** The static cards in `container` with a slot reading `entityId`. */
   def containerComponentsFor(container: Ix, entityId: String): Set[NodeId] =
     readersOf(entityId).collect {
-      case Reader(Place.Tree(c, card), Out.Html | Out.Signal(_))
-          if c == container =>
+      case Reader(
+            Place.Tree(c, card),
+            Out.Html | Out.Signal(_) | Out.Gated(_, _)
+          ) if c == container =>
         card
     }.toSet
 

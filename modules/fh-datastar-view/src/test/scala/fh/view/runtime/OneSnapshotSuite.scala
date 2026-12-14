@@ -75,6 +75,38 @@ class OneSnapshotSuite extends ServerHarness {
       .timeout(30.seconds)
   }
 
+  test(
+    "only the step writes a gate: a published snapshot reads the same after pulls and a page"
+  ) {
+    val e = FixtureEntries.progress
+    TestServer
+      .resource(PklFixture.buildDashboard(e.slug, e.source, e.dump), e.entities)
+      .use { ts =>
+        def gates(at: Shared) =
+          (0 until 64).map(n => at.here.decided.gates.get(n, at.here))
+        for {
+          v <- ts.viewer()
+          live <- ts.server.liveSlug(ts.slug)
+          _ <- ts.record(FixtureEntity("sensor.washer_remaining", "12"))
+          pinned <- live.published.get.map(_.get)
+          before = gates(pinned)
+          _ <- ts.record(FixtureEntity("sensor.washer_remaining", "0"))
+          // As if the step had not published the newer one yet.
+          _ <- live.published.set(Some(pinned))
+          _ <- v.pull
+          _ <- ts.page()
+        } yield {
+          assert(before.exists(_ != null), clue = before)
+          val after = gates(pinned)
+          assert(
+            before.zip(after).forall((a, b) => a eq b),
+            clue = (before, after)
+          )
+        }
+      }
+      .timeout(30.seconds)
+  }
+
   // Made in a method of its own, so no local of the caller holds the first.
   private def chain(d: Decided): (WeakReference[Decided.Version], Shared) = {
     val first = d.at(StoreState(Map.empty, 1L, SourceLog.empty))

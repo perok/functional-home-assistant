@@ -74,7 +74,10 @@ the card's subject. An aggregate the build can settle IS a `Boolean`, leaving no
 A slot's `valueWhile` is a boolean input: while it does not hold, the value is `""`, the transform
 does not run and **its fetches are not asked** — the slot-sized case of what a branch not shown
 already gets. It is decided once per state snapshot, keyed by content so two slots gated alike
-share one, or per viewer when it reads a variable. `""` is the empty value because a `null` in a
+share one, or per viewer when it reads a variable, by its owner as a pick is (ADR 0007): the step
+the dashboard's, a session's owner the viewer's, each keeping the number of one that came out
+equal. The slot reads it, not the keys only it reads, so a gate that came out the same moves
+nothing. `""` is the empty value because a `null` in a
 signals frame deletes the signal (ADR 0017); what it means is the card's to say.
 
 ### A live custom property on any node

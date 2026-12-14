@@ -250,6 +250,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def shared(store: StoreState): Shared = {
     val first = decided.at(store)
     picks.derive(picks.stepNumbers, null, first)
+    deriveGates(stepGateNumbers, null, first)
     first
   }
 
@@ -258,6 +259,59 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     picks.unmarked(
       staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches)
     )
+
+  // The step's gates: the dashboard's reading no fetch and no variable, by
+  // number, each with a node it gates.
+  private lazy val stepGates: Array[(Fetching.Gate, NodeId) | Null] = {
+    val a = new Array[(Fetching.Gate, NodeId) | Null](dashboard.gateCount)
+    Ready
+      .components(dashboard.card)
+      .foreach(c =>
+        c.slots.values.foreach(
+          _.gate.foreach(g =>
+            if (g.reads.isEmpty && g.variables.isEmpty && a(g.number) == null)
+              a(g.number) = (g, c.id)
+          )
+        )
+      )
+    a
+  }
+
+  private lazy val stepGateNumbers: Shared.Numbers =
+    Shared.Numbers.of(stepGates.indices.filter(stepGates(_) != null))
+
+  // Those no key marks: worked out on every step.
+  private lazy val unmarkedGates: Shared.Numbers = {
+    val marked = staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.gates)
+    Shared.Numbers.of(
+      stepGates.indices.filter(n => stepGates(n) != null && !marked.contains(n))
+    )
+  }
+
+  /** The step works out its gates numbered in `ns` at `next` before publishing
+    * it, as it does its picks ([[PickGraph.derive]]): `prev`, the snapshot
+    * before (null for a first), keeps the number of each that came out equal.
+    */
+  private def deriveGates(
+      ns: Shared.Numbers,
+      prev: Shared | Null,
+      next: Shared
+  ): Unit = {
+    val here = next.here
+    val t = here.decided.gates
+    val at = Reached(next.version, 0L)
+    ns.foreach { n =>
+      val g = if (n < stepGates.length) stepGates(n) else null
+      if (g != null) {
+        val holds = gateValue(g._1, g._2, next, Evaluator.unanswered)
+        val was = if (prev == null) null else t.get(n, prev.here)
+        val _ = t.once(n, here)(
+          if (was != null && was.holds == holds) was
+          else Shared.Gated(holds, at)
+        )
+      }
+    }
+  }
 
   /** Whether `at` is one of this renderer's snapshots. */
   def owns(at: Shared): Boolean = at.here.decided eq decided
@@ -281,9 +335,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * whether anything here reads a changed key, which is when a session can be
     * owed something. Each changed key is looked up once. A stable set `prev`
     * decided is decided at the new version from the changed entities alone
-    * ([[MemberGraph.keepWarm]]), and each pick of the dashboard's it dirties
-    * worked out ([[PickGraph.derive]]); anything else dirty is made by its
-    * first reader.
+    * ([[MemberGraph.keepWarm]]), and each pick and gate of the dashboard's it
+    * dirties worked out ([[PickGraph.derive]]); anything else dirty is made by
+    * its first reader.
     */
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
     val dirty =
@@ -291,9 +345,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         decided.dirtiedBy(frame.keys)
       else decided.dirtiedBy(frame.state.log.since(prev.version + 1))
     val next = decided.advance(prev, frame, dirty)
-    if (next.here.carried)
+    if (next.here.carried) {
       picks.derive(dirty.branches | unmarkedPicks, prev, next)
-    else picks.derive(picks.stepNumbers, null, next)
+      deriveGates(dirty.gates | unmarkedGates, prev, next)
+    } else {
+      picks.derive(picks.stepNumbers, null, next)
+      deriveGates(stepGateNumbers, null, next)
+    }
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's
@@ -712,23 +770,48 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       g: Fetching.Gate,
       at: NodeId,
       shared: Shared
-  ): Boolean = {
-    def derive(f: Shared.Fetched): Boolean =
-      resolveStateSlotValue(
-        g.entity,
-        gateRuns.computeIfAbsent(g.key, _ => live(g.valueWhile, at)),
-        shared,
-        f
-      ) match
-        case b: Boolean => b
-        case _          => false
-    shared.holds(
+  ): Boolean = gated(g, at, shared).holds
+
+  /** The `valueWhile` `g` at the slot's node `at`, as its owner keeps it. */
+  private[runtime] def gated(
+      g: Fetching.Gate,
+      at: NodeId,
+      shared: Shared
+  ): Shared.Gated =
+    shared.gate(
       g.number,
       at,
       if (g.variables.isEmpty) Scope.Shared else Scope.Session(at),
       g.reads
-    )(derive)
-  }
+    )(gateValue(g, at, shared, _))
+
+  private def gateValue(
+      g: Fetching.Gate,
+      at: NodeId,
+      shared: Shared,
+      f: Shared.Fetched
+  ): Boolean =
+    resolveStateSlotValue(
+      g.entity,
+      gateRuns.computeIfAbsent(g.key, _ => live(g.valueWhile, at)),
+      shared,
+      f
+    ) match
+      case b: Boolean => b
+      case _          => false
+
+  /** Whether the `valueWhile` of `card`'s slot `slot` changed after `from`:
+    * what a key only it reads owes the slot ([[Out.Gated]]).
+    */
+  private[runtime] def gateChanged(
+      card: NodeId,
+      slot: SlotKey,
+      shared: Shared,
+      from: Reached
+  ): Boolean =
+    componentAt(card, shared).flatMap(_.slots.get(slot)).flatMap(_.gate) match
+      case Some(g) => from.behind(gated(g, card, shared).since)
+      case None    => true
 
   /** What renders at `id` now: a static node's own, a member's whole subtree in
     * its current clause, a node below one in that clause, and nothing for a
@@ -2169,8 +2252,13 @@ object Renderer {
     val cards =
       new java.util.LinkedHashMap[NodeId, Owed.Card]()
     val hosts = scala.collection.mutable.LinkedHashSet.empty[NodeId]
+    // Reached through a `valueWhile`: owed only once it is found to have
+    // changed ([[Renderer.gateChanged]]). A list, as most pulls reach none: an
+    // empty set per pull cost `viewerPull` 1.1 kB.
+    var gated: List[(NodeId, Out.Gated)] = Nil
 
     def add(card: NodeId, out: Out): Unit = out match
+      case g: Out.Gated   => gated = (card -> g) :: gated
       case Out.Nodes(gid) => hosts += gid
       case Out.Html       => at(card).html = true
       case Out.Signal(s)  =>

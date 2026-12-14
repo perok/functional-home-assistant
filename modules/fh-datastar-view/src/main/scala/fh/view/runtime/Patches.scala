@@ -189,10 +189,12 @@ private[runtime] object Patches {
     * Candidates are what `keys` reach on this viewer's screen
     * ([[Renderer.owedBy]]). A signal is sent when a key names a read of its
     * own, a node's HTML when one names a read of its byte slots and their
-    * values differ from what this viewer holds. A pick's host is filled when
-    * the pick changed after `from` ([[Renderer.pickChanged]]); a set's keys are
-    * decided now and planned against the list it holds ([[planHost]]). Nothing
-    * inside a range sent whole or leaving is patched as well.
+    * values differ from what this viewer holds; one reached through its
+    * `valueWhile` alone only when that changed after `from`
+    * ([[Renderer.gateChanged]]). A pick's host is filled when the pick changed
+    * after `from` ([[Renderer.pickChanged]]); a set's keys are decided now and
+    * planned against the list it holds ([[planHost]]). Nothing inside a range
+    * sent whole or leaving is patched as well.
     *
     * `lost`: some of what was sent for `keys` never arrived, so what `holds`
     * says of the candidates is dropped: the HTML a key moved is sent
@@ -261,6 +263,10 @@ private[runtime] object Patches {
     val index = renderer.index
     val open = renderer.picks.chosen(shared)
     val owed = renderer.owedBy(keys, open, shared)
+    owed.gated.foreach((card, g) =>
+      if (renderer.gateChanged(card, g.slot, shared, from))
+        owed.add(card, g.out)
+    )
     val shown = (id: NodeId) => renderer.picks.visibleNode(id, open, shared)
     val candidates = owed.cards.keySet.asScala.iterator
       .filter(shown)

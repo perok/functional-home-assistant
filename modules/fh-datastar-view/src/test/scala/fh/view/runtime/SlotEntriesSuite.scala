@@ -7,7 +7,6 @@ import fh.view.testkit.{Conds, Sets, Slots, TestCard}
 import io.circe.Json
 
 import scala.collection.immutable.BitSet
-import scala.jdk.CollectionConverters.*
 
 /** The source index holds slots (plan step 11): a key reaches each slot that
   * reads it, by what the slot moves. One test per behaviour that moved with it.
@@ -54,9 +53,14 @@ class SlotEntriesSuite extends munit.FunSuite {
     )
     val root = box("root", chart)
     val r = Renderer.create(Dashboard(cards, root))
+    // Through the gate, which alone reads the key (plan step 3b).
     val owed = owe(r, state("switch.g"))
-    val card = owed.cards.get(firstChild("root", chart))
-    assert(card != null && card.nn.html, clue = owed.cards.asScala.keys)
+    assert(
+      owed.gated.exists((card, g) =>
+        card == firstChild("root", chart) && g.out == Out.Html
+      ),
+      clue = owed.gated
+    )
   }
 
   test("an attribute no guard reads plans no set's host") {

@@ -121,11 +121,15 @@ class ValueWhileSuite extends munit.FunSuite {
     val snapshot = decided.at(StoreState(states("46"), 1L, SourceLog.empty))
     var runs = 0
     def ask(at: Shared) =
-      at.holds(0, NodeId.derived("n"), Scope.Shared, Set.empty) { _ =>
+      at.gate(0, NodeId.derived("n"), Scope.Shared, Set.empty) { _ =>
         runs += 1; true
-      }
+      }.holds
+    // The step's, made once before the snapshot is published.
+    val _ = decided.gates.once(0, snapshot.here)(
+      Shared.Gated(true, Reached(1L, 0L))
+    )
     assert(ask(snapshot) && ask(snapshot))
-    assertEquals(runs, 1)
+    assertEquals(runs, 0)
     // The step's next, its frame dirtying nothing: carried, so it holds.
     val next = decided.advance(
       snapshot,
@@ -133,7 +137,7 @@ class ValueWhileSuite extends munit.FunSuite {
       Shared.Dirty.none
     )
     assert(ask(next))
-    assertEquals(runs, 1)
+    assertEquals(runs, 0)
   }
 
   test("a set asks only for its present members, in the clause they are in") {

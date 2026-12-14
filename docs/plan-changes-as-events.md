@@ -268,8 +268,13 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      (`OneSnapshotSuite`), Equal logs nothing (`PickNumbersPropertySuite`, both owners); the four
      tests that asserted planning against `shows` (A, B, A within one pull; an emptied branch; a
      closed popup) now assert the fill.
-   - **3b. Values while.** A slot reads its gate, not the gate's keys, so a gate that came out
-     the same reaches nothing.
+   - **3b. Values while** (built). A `valueWhile` is kept as a pick is (`Shared.Gated`): the
+     step derives the dashboard's, a session's owner its own against the one it dropped. A slot
+     reads its gate, not the keys only the gate reads (`Out.Gated`), so a gate that came out the
+     same reaches nothing; a pull owes the slot when the gate's number is after its `from`. One
+     reading a fetch is still read through its keys, until step 4. Tests: Only the owner writes
+     (`ValueWhileSuite`'s one-snapshot test now reads the step's record), Equal logs nothing
+     (`GateNumbersPropertySuite`, both owners), and `GateReachSuite`.
 4. **Providers and decisions that read a fetch** (not decided yet; settled in discussion before
    it is built). Providers stay lazy (ADR 0034): when one fetches is its own. So the step cannot
    derive a shared decision that reads a fetch without making its provider fetch for something

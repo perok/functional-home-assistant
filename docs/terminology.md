@@ -114,7 +114,8 @@ the slot and nowhere else (ADR 0034).
 
 **Value while** — a slot's `valueWhile`: a boolean input deciding whether the slot has a value at
 all. While it does not hold the value is `""`, and the slot's steps and fetches are not run. It
-may read a node variable, and is then the viewer's own.
+may read a node variable, and is then the viewer's own. The slot reads it, not its keys: one that
+came out the same moves nothing.
 Not a **guard**, which is a tap's (ADR 0019), and not `c.iff`, which shows or hides a region's
 content, a card's own part included.
 ADR 0034.
@@ -421,10 +422,10 @@ page's root, in no pick, is never in it, so a walk over a screen's nodes adds it
 which branch a state group shows, whether each `valueWhile` holds. Read through that version's
 **`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
 snapshot (`Decided`), less what each frame dirties; the step works out the dashboard's picks
-again itself, the rest are made by their first reader. Keeping a set or a gate is performance
-only: the pre-read, the walk and the paint agree because they read one snapshot, and decided
-afresh they come out the same. A pick's number is its owner's state: decided afresh it changes
-at every snapshot, which costs fills, never correctness. A decision may read a fetch; it is then made in **rounds**: a
+and `valueWhile`s again itself, the rest are made by their first reader. Keeping a set is
+performance only: the pre-read, the walk and the paint agree because they read one snapshot, and
+decided afresh they come out the same. A pick's or a `valueWhile`'s number is its owner's state:
+decided afresh it changes at every snapshot, which costs sends, never correctness. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
 reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
 in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it

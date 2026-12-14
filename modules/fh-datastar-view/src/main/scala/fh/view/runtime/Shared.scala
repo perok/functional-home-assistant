@@ -136,30 +136,39 @@ private[runtime] final class Shared private[runtime] (
     }
   }
 
-  /** Whether the `valueWhile` numbered `n` holds at the slot's node `at`;
-    * content shares a decision of the dashboard's, never a session's, whose
-    * variables are those in scope at `at`.
+  /** Whether the `valueWhile` numbered `n` holds at the slot's node `at`, and
+    * since when; content shares a decision of the dashboard's, never a
+    * session's, whose variables are those in scope at `at`. Kept by their
+    * owners as picks are ([[branch]]).
     */
-  def holds(n: Int, at: NodeId, scope: Scope, reads: Set[SlotRead])(
+  def gate(n: Int, at: NodeId, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Boolean
-  ): Boolean =
+  ): Shared.Gated =
     scope match
       case Scope.Shared =>
-        decide(here.decided.gates, n, reads, java.lang.Boolean.FALSE)(f =>
-          java.lang.Boolean.valueOf(derive(f))
-        ).booleanValue
+        val held = here.decided.gates.get(n, here)
+        if (held != null) held
+        else if (reads.isEmpty)
+          Shared.Gated(derive(Evaluator.unanswered), Reached(version, 0L))
+        else
+          decide(here.decided.gates, n, reads, Shared.Gated.no)(f =>
+            Shared.Gated(derive(f), Reached(version, 0L))
+          )
       case Scope.Session(_) =>
         val v = viewer
         val k = (n, at)
         val held = v.gates.getOrElse(k, null)
-        if (held != null) held.booleanValue
+        if (held != null) held
         else
-          mine(at, reads)(f => java.lang.Boolean.valueOf(derive(f))) match
-            case None       => false
-            case Some(made) =>
+          mine(at, reads)(derive) match
+            case None        => Shared.Gated.no
+            case Some(holds) =>
+              val made = v.gatesWas.getOrElse(k, null) match
+                case was: Shared.Gated if was.holds == holds => was
+                case _ => Shared.Gated(holds, v.at)
               v.gates = v.gates.updated(k, made)
               if (!here.decided.gates.reusable(n)) v.transient = true
-              made.booleanValue
+              made
 
   // `None` while this run lacks the answers.
   private def mine[V](at: NodeId, reads: Set[SlotRead])(
@@ -217,6 +226,18 @@ private[runtime] object Shared {
 
     /** Stands in while a run lacks the answers; never kept. */
     val none: Picked = Picked(None, Reached(Long.MaxValue, Long.MaxValue))
+  }
+
+  /** A `valueWhile`'s value and the numbers it last changed at, kept as a
+    * [[Picked]] is: a slot it gates is reached through it, so one that came out
+    * the same reaches nothing.
+    */
+  final case class Gated(holds: Boolean, since: Reached)
+
+  object Gated {
+
+    /** Stands in while a run lacks the answers; never kept. */
+    val no: Gated = Gated(false, Reached(Long.MaxValue, Long.MaxValue))
   }
 
   /** Shared with no one: a test's. Nothing it decides outlives its version. */
@@ -381,8 +402,9 @@ private[runtime] enum Scope {
   * moves: made under renderer `stamp`, at store version `storeAt`, with what
   * its own log named up to `logAt` applied. Each holds at both:
   * [[Decided.held]] drops what either log names after them before a step reads
-  * any. `transient`: some are kept for their version alone. `was`: each pick
-  * dropped since it was last made, what a new one is compared with.
+  * any. `transient`: some are kept for their version alone. `was` and
+  * `gatesWas`: each pick and gate dropped since it was last made, what a new
+  * one is compared with.
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
@@ -390,9 +412,10 @@ final class SessionDecisions private[runtime] (
     private[runtime] val storeAt: Long,
     private[runtime] val sets: Map[Int, GroupMembers],
     private[runtime] val branches: Map[Int, Shared.Picked],
-    private[runtime] val gates: Map[(Int, NodeId), java.lang.Boolean],
+    private[runtime] val gates: Map[(Int, NodeId), Shared.Gated],
     private[runtime] val transient: Boolean,
-    private[runtime] val was: Map[Int, Shared.Picked]
+    private[runtime] val was: Map[Int, Shared.Picked],
+    private[runtime] val gatesWas: Map[(Int, NodeId), Shared.Gated]
 ) {
 
   /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
@@ -422,6 +445,17 @@ final class SessionDecisions private[runtime] (
             dropped = dropped.updated(k, v)
           }
         )
+      var keptGates = gates
+      var droppedGates = gatesWas
+      if (expire || !dirty.gates.isEmpty)
+        gates.foreach((k, v) =>
+          if (
+            (expire && !by.gates.reusable(k._1)) || dirty.gates.contains(k._1)
+          ) {
+            keptGates = keptGates.removed(k)
+            droppedGates = droppedGates.updated(k, v)
+          }
+        )
       new SessionDecisions(
         stamp,
         logAt,
@@ -429,13 +463,10 @@ final class SessionDecisions private[runtime] (
         if (dirty.sets.isEmpty) sets
         else sets.filterNot((k, _) => dirty.sets.contains(k)),
         kept,
-        if (!expire && dirty.gates.isEmpty) gates
-        else
-          gates.filterNot((k, _) =>
-            (expire && !by.gates.reusable(k._1)) || dirty.gates.contains(k._1)
-          ),
+        keptGates,
         transient && !moved,
-        dropped
+        dropped,
+        droppedGates
       )
     }
   }
@@ -451,6 +482,7 @@ object SessionDecisions {
       Map.empty,
       Map.empty,
       false,
+      Map.empty,
       Map.empty
     )
 
@@ -467,15 +499,16 @@ object SessionDecisions {
       Map.empty,
       Map.empty,
       false,
+      Map.empty,
       Map.empty
     )
 }
 
 /** One step of a session's owner reading its decisions: its variables, and what
   * it holds, added to as the step decides; `at`, the numbers the step reaches,
-  * which a pick it makes changed at unless equal to its `was`. One thread at a
-  * time: a step runs one walk after another. [[result]] is what the step
-  * leaves.
+  * which a pick or gate it makes changed at unless equal to the one it dropped.
+  * One thread at a time: a step runs one walk after another. [[result]] is what
+  * the step leaves.
   */
 private[runtime] final class Viewer(
     val env: VarEnv,
@@ -487,6 +520,8 @@ private[runtime] final class Viewer(
   private[runtime] var gates = held.gates
   private[runtime] var transient = held.transient
   private[runtime] def was: Map[Int, Shared.Picked] = held.was
+  private[runtime] def gatesWas: Map[(Int, NodeId), Shared.Gated] =
+    held.gatesWas
 
   def result: SessionDecisions =
     if (
@@ -503,7 +538,8 @@ private[runtime] final class Viewer(
         branches,
         gates,
         transient,
-        held.was
+        held.was,
+        held.gatesWas
       )
 }
 
@@ -511,10 +547,10 @@ private[runtime] final class Viewer(
   * those of the one before, less what its frame dirties, looked up in `stale`,
   * built from what each decision reads ([[advance]]). So every decision a
   * snapshot holds holds there, and a reader holding an older one is never shown
-  * a newer one's. Its picks reading no fetch are the step's, worked out before
-  * it is published ([[PickGraph.derive]]). What a snapshot's readers make of
-  * the rest is kept in it, the first of each, so every reader of it agrees, and
-  * goes on to the next with the rest.
+  * a newer one's. Its picks and gates reading no fetch are the step's, worked
+  * out before it is published ([[PickGraph.derive]]). What a snapshot's readers
+  * make of the rest is kept in it, the first of each, so every reader of it
+  * agrees, and goes on to the next with the rest.
   *
   * Each decision is asked for by the number the build gave it, dense from 0 in
   * its kind, so a lookup is two array reads; `sizes` is how many there are.
@@ -566,7 +602,7 @@ private[runtime] final class Decided(
       2,
       () => sized.branches
     )
-  val gates: Dense[java.lang.Boolean] =
+  val gates: Dense[Shared.Gated] =
     Dense(n => carry && marks.gates.contains(n), _.gates, 3, () => sized.gates)
 
   /** What `d` still holds at `at`, its session's own log being `own`: made

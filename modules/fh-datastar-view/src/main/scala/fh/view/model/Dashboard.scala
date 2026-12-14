@@ -209,16 +209,24 @@ final case class BoundSlot(
 
   /** [[valueEntities]] with the part each read takes. */
   def valueFields: List[EntityRead] =
+    readFields ++ valueWhile.toList.flatMap(w => w.ownFields ++ w.valueFields)
+
+  /** [[valueFields]] less its `valueWhile`'s: what moves the value it gives
+    * while that holds.
+    */
+  def readFields: List[EntityRead] =
     (expr.source match
       case _: Value.Entity => expr.partFields
       case _               => expr.fields
-    ) ++ inputs.values.toList.flatMap(_.fields) ++
-      valueWhile.toList.flatMap(w => w.ownFields ++ w.valueFields)
+    ) ++ inputs.values.toList.flatMap(_.fields)
 
   /** The node variables it reads, its inputs' and `valueWhile`'s included. */
   def variables: List[String] =
-    (expr.variables ++ inputs.values.flatMap(_.variables) ++
-      valueWhile.toList.flatMap(_.variables)).distinct
+    (readVariables ++ valueWhile.toList.flatMap(_.variables)).distinct
+
+  /** [[variables]] less its `valueWhile`'s. */
+  def readVariables: List[String] =
+    (expr.variables ++ inputs.values.flatMap(_.variables)).distinct
 
   /** `validate` refuses a fetch slot without a stage: its series fits no slot.
     */

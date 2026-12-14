@@ -52,6 +52,12 @@ private[runtime] enum Out:
   /** A set's or a pick's nodes slot, hosted at `gid` ([[Patches.resume]]). */
   case Nodes(gid: NodeId)
 
+  /** `out` of slot `slot`, through its `valueWhile`, which alone reads the key:
+    * moved only when that changed after the pull's numbers
+    * ([[Renderer.gateChanged]]).
+    */
+  case Gated(slot: SlotKey, out: Out)
+
 /** Where a card sits, which decides whether a session shows it. */
 private[runtime] enum Place:
   /** In the tree, static or in a case: shown as its container is. */
@@ -213,9 +219,22 @@ private[runtime] object SlotReads:
         val asks = (b.fetches ++ b.valueWhile.toList.flatMap(_.fetches))
           .map(_.fetch)
           .distinct
-        val vars = (b.variables ++ asks.flatMap(_.variables)).distinct
-        ((b.ownFields ++ b.valueFields).distinct.map(SourceKey.of) ++
-          vars.flatMap(varKey).map(SourceKey.Var(_)) ++
-          asks.map(f => SourceKey.Fetch(fetchKey(f)))).map(_ -> out)
+        // A `valueWhile` reading no fetch is its owner's, with its number: the
+        // slot is reached through it. One reading a fetch waits for step 4.
+        val gated = s.gate.exists(_.reads.isEmpty)
+        def keys(fields: List[EntityRead], vars: List[String]) =
+          fields.distinct.map(SourceKey.of) ++
+            vars.distinct.flatMap(varKey).map(SourceKey.Var(_))
+        val own = (if (gated) keys(b.ownFields ++ b.readFields, b.readVariables)
+                   else keys(b.ownFields ++ b.valueFields, b.variables)) ++
+          keys(Nil, asks.flatMap(_.variables)) ++
+          asks.map(f => SourceKey.Fetch(fetchKey(f)))
+        val viaGate =
+          if (!gated) Nil
+          else
+            b.valueWhile.toList
+              .flatMap(w => keys(w.ownFields ++ w.valueFields, w.variables))
+              .filterNot(own.contains)
+        own.map(_ -> out) ++ viaGate.map(_ -> Out.Gated(k, out))
       }
     }.distinct
