@@ -211,7 +211,16 @@ class PickGraphSuite extends munit.FunSuite {
     def owed(e: String) =
       r.owedNodes(List(SourceKey.Entity(e)), BitSet.empty, now).toList
     assertEquals(owed("sensor.z"), Nil)
-    assert(owed("light.a").contains(g.hostOf(g.gid)), clue = owed("light.a"))
+    assert(!r.reads(List(SourceKey.Entity("sensor.z"))))
+    // light.a dirties the pick, whose key, logged when its case moves, reaches
+    // the host (plan step 6a).
+    assert(r.reads(List(SourceKey.Entity("light.a"))))
+    val pick = SourceKey.Pick(g.numberOf(g.gid))
+    assert(
+      r.owedNodes(List(pick), BitSet.empty, now)
+        .toList
+        .contains(g.hostOf(g.gid))
+    )
   }
 
   test("the selected branch is shown") {

@@ -376,9 +376,9 @@ computes over a variable, alone or with state (an If chain mixing `valueIs` and 
 **viewer pick**, the session's decision, kept in its `SessionDecisions`; any
 other reads state alone and is the dashboard's, worked out by the slug's step for each frame that
 dirties it, before the snapshot is published (`PickGraph.derive`; `validate` refuses one chosen
-by a fetch). A kept pick holds its case and the numbers it last changed at
-(`Shared.Picked`): its owner keeps those numbers when the case comes out equal, so a session
-reaching the pick fills its host only when it changed after the session's numbers. Each case is a node
+by a fetch). A kept pick holds its case (`Shared.Picked`), and its owner logs the pick's key
+(`SourceKey.Pick`) only when the case comes out different, so a session fills its host only when
+that key is logged after the session's numbers. Each case is a node
 with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
 the index records which case holds each node below it. Inside a candidate set's clause, a pick is
 that clause's: every clause of a member shares its nodes' ids, so the clause is part of the pick's
@@ -482,7 +482,9 @@ and screens, and it holds no values: it says what changed, and a session works o
 its own screen when it reads. A source every session shares is logged in the **store's**, written in
 the same update as the values (`StoreState.log`) for the fields some live renderer reads
 (`StoreState.watched`) and no others; a session's variables in its **own** (`SessionState.log`),
-which goes with it.
+which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
+and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the store's numbers,
+and a session's own in its own log.
 
 **Number** — where a change stands in its owner's log. The store numbers the shared sources'
 changes (its version, an HA frame each); a session numbers its own (a choice, a repaint, the opening

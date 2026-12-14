@@ -187,12 +187,12 @@ private[runtime] object Patches {
     * 0011).
     *
     * Candidates are what `keys` reach on this viewer's screen
-    * ([[Renderer.owedBy]]). A signal is sent when a key names a read of its
-    * own, a node's HTML when one names a read of its byte slots and their
-    * values differ from what this viewer holds; one reached through its
-    * `valueWhile` alone only when that changed after `from`
-    * ([[Renderer.gateChanged]]). A pick's host is filled when the pick changed
-    * after `from` ([[Renderer.pickChanged]]); a set's keys are decided now and
+    * ([[Renderer.owedBy]]), with what the session's owner logs of its own picks
+    * and gates as it works them out first ([[Renderer.deriveSession]]). A
+    * signal is sent when a key names a read of its own, a node's HTML when one
+    * names a read of its byte slots and their values differ from what this
+    * viewer holds; a slot under a `valueWhile` is reached by the gate's key. A
+    * pick's host a key reaches is filled; a set's keys are decided now and
     * planned against the list it holds ([[planHost]]). Nothing inside a range
     * sent whole or leaving is patched as well.
     *
@@ -210,13 +210,12 @@ private[runtime] object Patches {
       decisions: Set[SlotRead] => IO[FetchSnapshot],
       answers: List[SlotRead] => IO[FetchSnapshot],
       viewer: Viewer,
-      from: Reached,
       lost: Boolean = false
   ): IO[List[Addressed]] =
     renderer
       .decide(decisions) { run =>
         val at = shared.asking(run).viewing(viewer)
-        val o = owing(renderer, keys, holds, at, from, lost)
+        val o = owing(renderer, keys, holds, at, viewer, lost)
         (
           at,
           o,
@@ -224,6 +223,9 @@ private[runtime] object Patches {
         )
       }
       .flatMap { (at, o, reads) =>
+        // Worked out in every round, so a gate whose fetch the first round
+        // lacked is made in the next; done once the run has all it needs.
+        viewer.dirty = Shared.Dirty.none
         answers(reads).flatMap(snapshot =>
           patches(renderer, cache, at, Viewing(snapshot), o)
         )
@@ -257,16 +259,13 @@ private[runtime] object Patches {
       keys: List[SourceKey],
       held: Map[Ix, Held],
       shared: Shared,
-      from: Reached,
+      viewer: Viewer,
       lost: Boolean
   ): Owing = {
     val index = renderer.index
     val open = renderer.picks.chosen(shared)
-    val owed = renderer.owedBy(keys, open, shared)
-    owed.gated.foreach((card, g) =>
-      if (renderer.gateChanged(card, g.slot, shared, from))
-        owed.add(card, g.out)
-    )
+    renderer.deriveSession(viewer, open, shared)
+    val owed = renderer.owedBy(keys ++ viewer.logged, open, shared)
     val shown = (id: NodeId) => renderer.picks.visibleNode(id, open, shared)
     val candidates = owed.cards.keySet.asScala.iterator
       .filter(shown)
@@ -287,16 +286,12 @@ private[runtime] object Patches {
     val planned = hosts
       .flatMap { gid =>
         val host = renderer.hostIx(gid, shared)
-        (renderer.pickChanged(gid, shared, from) match
-          case Some(true) =>
-            List(HostStep.Fill(renderer.decidedKeys(gid, shared)))
-          case Some(false) => Nil
-          case None        =>
-            planHost(
-              holds.get(host).flatMap(_.shows),
-              renderer.decidedKeys(gid, shared)
-            )
-        ) match
+        (if (renderer.hostsSet(gid))
+           planHost(
+             holds.get(host).flatMap(_.shows),
+             renderer.decidedKeys(gid, shared)
+           )
+         else List(HostStep.Fill(renderer.decidedKeys(gid, shared)))) match
           case Nil   => None
           case steps => Some(HostPlan(gid, host, steps))
       }

@@ -23,10 +23,7 @@ def choosing(
 
 /** A session's step holding no decisions yet: a test's one-off viewer. */
 def viewerOf(env: VarEnv): Viewer =
-  new Viewer(env, SessionDecisions.none, Reached(0L, 0L))
-
-/** A client behind every number: each pick a pull reaches is owed. */
-val behindAll: Reached = Reached(-1L, 0L)
+  new Viewer(env, SessionDecisions.none)
 
 extension (s: Shared)
   /** Read as a session holding `env`'s values and no decisions yet: a test's

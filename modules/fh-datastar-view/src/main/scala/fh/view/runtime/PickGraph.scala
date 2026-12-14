@@ -252,16 +252,15 @@ private[runtime] final class PickGraph(
       .groupMap(_._1)(_._2)
 
   /** Each pick over state or per viewer as the nodes slot on its host, under
-    * what its `by` reads; `placed` says where a host sits.
+    * its own key, which its owner logs when its case changes; `placed` says
+    * where a host sits.
     */
-  private[runtime] def readersByEntity(
+  private[runtime] def readersByPick(
       placed: NodeId => List[Place]
   ): List[(SourceKey, Readers)] =
-    (KeyIndex.reads(reading(statePicks ++ viewerPicks))(identity) ++
-      readingFetches).map((key, gids) =>
-      key -> Readers(
-        gids.distinct.flatMap(g => placed(g).map(Reader(_, Out.Nodes(g))))
-      )
+    (statePicks ++ viewerPicks).toList.sorted.map(g =>
+      SourceKey.Pick(numberOf(g)) ->
+        Readers(placed(g).map(Reader(_, Out.Nodes(g))))
     )
 
   /** What each key makes stale in the decisions: the picks it decides, a viewer
@@ -338,9 +337,8 @@ private[runtime] final class PickGraph(
           .flatMap(memberAt(gid, _))
       case (_, _, _) => picked(gid, shared).nn.shows
 
-  /** `gid`'s case and since when, kept by its owner; null for a pick over a
-    * plain variable, which keeps none: its variable is logged only when it
-    * changes.
+  /** `gid`'s case, kept by its owner; null for a pick over a plain variable,
+    * which keeps none: its variable is logged only when it changes.
     */
   private[runtime] def picked(gid: NodeId, shared: Shared): Shared.Picked |
     Null =
@@ -350,6 +348,12 @@ private[runtime] final class PickGraph(
         shared.branch(n, scope, p.by.reads)(f =>
           p.decide(p.by.run(null, shared.states, f))
         )
+
+  /** The numbers of the picks over state that read a fetch: each session's,
+    * made where it is shown ([[Renderer.deriveSession]]).
+    */
+  private[runtime] lazy val ownedByFetch: Shared.Numbers =
+    Shared.Numbers.of(statePicks.filter(readsFetch).map(numberOf))
 
   private def readsFetch(gid: NodeId): Boolean =
     picks.get(gid).exists(_.by.reads.nonEmpty)
@@ -373,18 +377,18 @@ private[runtime] final class PickGraph(
     )
 
   /** The step works out its picks numbered in `ns` at `next`, before publishing
-    * it; `prev`, the snapshot before (null for a first), keeps the number of
-    * each that came out equal (principle 3). Only the step writes a pick of its
-    * own.
+    * it: the keys of those that differ from `prev`'s, the snapshot before (null
+    * for a first, which names none: what paints from it paints whole). Only the
+    * step writes a pick of its own (principle 3).
     */
   private[runtime] def derive(
       ns: Shared.Numbers,
       prev: Shared | Null,
       next: Shared
-  ): Unit = {
+  ): List[SourceKey] = {
     val here = next.here
     val t = here.decided.branches
-    val at = Reached(next.version, 0L)
+    var changed: List[SourceKey] = Nil
     ns.foreach { n =>
       val p = if (n < stepPicks.length) stepPicks(n) else null
       if (p != null) {
@@ -392,10 +396,14 @@ private[runtime] final class PickGraph(
         val was = if (prev == null) null else t.get(n, prev.here)
         val _ = t.once(n, here)(
           if (was != null && was.shows == shows) was
-          else Shared.Picked(shows, at)
+          else {
+            if (prev != null) changed = SourceKey.Pick(n) :: changed
+            Shared.Picked(shows)
+          }
         )
       }
     }
+    changed
   }
 
   /** Every pick of the step's, for a snapshot carrying nothing. */

@@ -21,7 +21,7 @@ extension (r: Renderer)
     readersOf(entityId).collect {
       case Reader(
             Place.Tree(c, card),
-            Out.Html | Out.Signal(_) | Out.Gated(_, _)
+            Out.Html | Out.Signal(_)
           ) if c == container =>
         card
     }.toSet

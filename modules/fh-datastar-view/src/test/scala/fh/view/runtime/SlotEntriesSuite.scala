@@ -53,14 +53,17 @@ class SlotEntriesSuite extends munit.FunSuite {
     )
     val root = box("root", chart)
     val r = Renderer.create(Dashboard(cards, root))
-    // Through the gate, which alone reads the key (plan step 3b).
-    val owed = owe(r, state("switch.g"))
-    assert(
-      owed.gated.exists((card, g) =>
-        card == firstChild("root", chart) && g.out == Out.Html
-      ),
-      clue = owed.gated
-    )
+    // The key is the gate's alone; the card reads the gate's key, which its
+    // owner logs when the gate moves (plan step 6a).
+    val card = firstChild("root", chart)
+    val gate = r
+      .componentAt(card, Shared.of(Map.empty))
+      .flatMap(_.slots("state").gate)
+      .get
+    assert(r.reads(List(state("switch.g"))))
+    assert(owe(r, state("switch.g")).cards.isEmpty)
+    val owed = owe(r, SourceKey.Gate(gate.number))
+    assert(owed.cards.get(card).nn.html, clue = owed.cards)
   }
 
   test("an attribute no guard reads plans no set's host") {

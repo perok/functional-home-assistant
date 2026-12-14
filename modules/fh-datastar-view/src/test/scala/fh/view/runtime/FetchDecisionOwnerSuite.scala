@@ -9,7 +9,7 @@ import fh.view.testkit.{Sets, Slots, TestCard}
 
 /** A `valueWhile` reading a fetch is each session's (plan step 4): its owner
   * makes it from the answers its view asks, so a published snapshot keeps none,
-  * and a tick that leaves it equal keeps its number.
+  * and a tick that leaves it equal logs nothing.
   */
 class FetchDecisionOwnerSuite extends munit.FunSuite {
 
@@ -78,7 +78,7 @@ class FetchDecisionOwnerSuite extends munit.FunSuite {
         IO.pure(FetchSnapshot.of(reads.map(_ -> Staged(1L, json)).toMap))
       )(run => r.gated(gate(at), card, at.asking(run).viewing(v)))
       .unsafeRunSync()
-    (got, s.copy(decisions = v.result))
+    (got, s.decided(v))
   }
 
   private def tick(prev: Shared): Shared = {
@@ -100,17 +100,48 @@ class FetchDecisionOwnerSuite extends munit.FunSuite {
   }
 
   test(
-    "a tick that leaves it equal keeps its number; one that moves it does not"
+    "a tick that leaves it equal logs nothing; one that moves it is logged"
   ) {
     val first = r.shared(StoreState(states, 1L, SourceLog.empty))
-    val (made, s1) = read(SessionState.initial, first, some)
+    val (_, s1) = read(SessionState.initial, first, some)
+    val n = gate(first).number
     val second = tick(first)
     val (equal, s2) = read(s1, second, more)
     assert(equal.holds)
-    assertEquals(equal.since, made.since)
+    assertEquals(s2.log.since(s1.own + 1).toList, Nil)
     val third = tick(second)
-    val (moved, _) = read(s2, third, none)
+    val (moved, s3) = read(s2, third, none)
     assert(!moved.holds)
-    assertEquals(moved.since, Reached(third.version, 0L))
+    assertEquals(s3.log.since(s2.own + 1).toList, List(SourceKey.Gate(n)))
+  }
+
+  test(
+    "a pull works out a gate its fetch moved, though its first round lacks the answer"
+  ) {
+    val first = r.shared(StoreState(states, 1L, SourceLog.empty))
+    val (_, s1) = read(SessionState.initial, first, some)
+    val n = gate(first).number
+    val second = tick(first)
+    val keys = second.log.since(2L).toList
+    val v = r.viewer(s1, second)
+    val sent = RenderCache.create
+      .flatMap(
+        Patches.resume(
+          r,
+          _,
+          keys,
+          Map.empty,
+          second,
+          reads =>
+            IO.pure(FetchSnapshot.of(reads.map(_ -> Staged(1L, none)).toMap)),
+          _ => IO.pure(FetchSnapshot.empty),
+          v
+        )
+      )
+      .unsafeRunSync()
+    assertEquals(v.logged, List(SourceKey.Gate(n)))
+    assert(sent.exists(_.patch.toSse.render.contains(card)), clue = sent)
+    // Worked out, so the next pull owes it nothing more.
+    assertEquals(s1.decided(v).decisions.dirty.nonEmpty, false)
   }
 }

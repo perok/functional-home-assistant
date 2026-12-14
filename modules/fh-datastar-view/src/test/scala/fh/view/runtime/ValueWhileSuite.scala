@@ -126,7 +126,7 @@ class ValueWhileSuite extends munit.FunSuite {
       }.holds
     // The step's, made once before the snapshot is published.
     val _ = decided.gates.once(0, snapshot.here)(
-      Shared.Gated(true, Reached(1L, 0L))
+      Shared.Gated(true)
     )
     assert(ask(snapshot) && ask(snapshot))
     assertEquals(runs, 0)
@@ -209,8 +209,13 @@ class ValueWhileSuite extends munit.FunSuite {
   }
 
   test("a condition on another entity wakes the slot") {
+    // Through the gate: the entity dirties it, and its key, logged when it
+    // moves, reaches the slot (plan step 6a). The dashboard's only gate is 0.
     val d = dashboard(node(peak(Some(above0(Some("binary_sensor.door"))))))
-    assert(Renderer.create(d).componentsFor("binary_sensor.door").nonEmpty)
+    val r = Renderer.create(d)
+    assert(r.componentsFor("binary_sensor.door").isEmpty)
+    assert(r.reads(List(SourceKey.Entity("binary_sensor.door"))))
+    assert(r.sourceIndex.readersOrNull(SourceKey.Gate(0)) != null)
   }
 
   test("a slot without one keeps its own signal beside one that has it") {

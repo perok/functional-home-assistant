@@ -22,6 +22,16 @@ enum SourceKey derives CanEqual:
   case Var(key: VarKey)
   case Fetch(key: fh.view.fetch.FetchKey)
 
+  /** Pick `n`'s case changed (its number among the branches): logged by its
+    * owner, the step in the snapshot's derived log or a session in its own.
+    */
+  case Pick(n: Int)
+
+  /** The `valueWhile` numbered `n` changed, logged as a [[Pick]] is: at any
+    * node, as a session's are decided per node.
+    */
+  case Gate(n: Int)
+
   /** A new renderer for the dashboard `slug`: a page painted before it is
     * repainted, since nothing in the log says what painted it.
     */
@@ -51,12 +61,6 @@ private[runtime] enum Out:
 
   /** A set's or a pick's nodes slot, hosted at `gid` ([[Patches.resume]]). */
   case Nodes(gid: NodeId)
-
-  /** `out` of slot `slot`, through its `valueWhile`, which alone reads the key:
-    * moved only when that changed after the pull's numbers
-    * ([[Renderer.gateChanged]]).
-    */
-  case Gated(slot: SlotKey, out: Out)
 
 /** Where a card sits, which decides whether a session shows it. */
 private[runtime] enum Place:
@@ -228,15 +232,31 @@ private[runtime] object SlotReads:
               .map(SourceKey.Var(_)) ++
             asks.map(f => SourceKey.Fetch(fetchKey(f)))
         }
-        // The slot is reached through its `valueWhile`, which its owner keeps
-        // with a number, never through the keys only that reads.
-        val own = keys(b.ownFields ++ b.readFields, b.readVariables, b.fetches)
-        val viaGate = b.valueWhile.toList
-          .flatMap(w =>
-            keys(w.ownFields ++ w.valueFields, w.variables, w.fetches)
-          )
-          .distinct
-          .filterNot(own.contains)
-        own.map(_ -> out) ++ viaGate.map(_ -> Out.Gated(k, out))
+        // Through its `valueWhile`'s own key, logged only when it changed,
+        // never through the keys only that reads.
+        (keys(b.ownFields ++ b.readFields, b.readVariables, b.fetches) ++
+          s.gate.map(g => SourceKey.Gate(g.number))).map(_ -> out)
       }
     }.distinct
+
+  /** The variables a slot reads through its `valueWhile` alone, which wake
+    * nothing ([[of]]) but are read all the same: a write to one is checked
+    * against the card ([[VarGraph.readersOf]]).
+    */
+  def viaGate(
+      c: fh.view.model.Ready.Component,
+      varKey: String => Option[VarKey],
+      fetchKey: fh.view.model.FetchTemplate => fh.view.fetch.FetchKey
+  ): List[(SourceKey, Out)] = {
+    val _ = fetchKey
+    c.slots.toList.flatMap { (k, s) =>
+      val out = if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
+      s.bound.valueWhile.toList
+        .flatMap(w =>
+          (w.variables ++ w.fetches.map(_.fetch).distinct.flatMap(_.variables))
+            .flatMap(varKey)
+        )
+        .distinct
+        .map(v => SourceKey.Var(v) -> out)
+    }.distinct
+  }

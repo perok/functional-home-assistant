@@ -112,12 +112,26 @@ class StateFlipIndexSuite extends munit.FunSuite {
     val rnd = new Random(556)
     val ids = HouseFixture.all.map(_.entityId)
     val start = HouseFixture.all.map(e => e.entityId -> e.toEntityState).toMap
+    // The step's chain, whose derived log names each pick that flipped.
+    var snap = r.shared(StoreState(start, 1L, SourceLog.empty))
     val (_, flipped) = (1 to 300).foldLeft((start, Set.empty[NodeId])) {
       case ((states, seen), frame) =>
         val moved = rnd.shuffle(ids).take(1 + rnd.nextInt(3))
         val now = moved.foldLeft(states) { (acc, id) =>
           acc.updated(id, acc(id).copy(state = alphabet(rnd.nextInt(4))))
         }
+        val keys = moved.map(SourceKey.Entity(_))
+        val v = snap.version + 1
+        val changes = moved.distinct.map(id =>
+          StateChange.Moved(id, states.get(id), now(id))
+        )
+        snap = r
+          .step(
+            snap,
+            loggedFrame(changes, StoreState(now, v, SourceLog.empty), keys)
+          )
+          .next
+        val pulled = keys ++ snap.derived.since(v)
         val found = List(BitSet.empty, userCases).flatMap { visible =>
           val flips = reference(
             validated.ready,
@@ -126,8 +140,7 @@ class StateFlipIndexSuite extends munit.FunSuite {
             Shared.of(now),
             visible
           )
-          val owed = r
-            .owedNodes(moved.map(SourceKey.Entity(_)), visible, Shared.of(now))
+          val owed = r.owedNodes(pulled, visible, snap)
           assertEquals(
             flips.filterNot(gid => owed(g.hostOf(gid))),
             Nil,

@@ -42,6 +42,11 @@ private[runtime] final class Shared private[runtime] (
   /** The store's log, complete up to [[version]]. */
   def log: SourceLog = here.store.log
 
+  /** What the step logged of the dashboard's picks and gates changing, up to
+    * [[version]] ([[Renderer.step]]).
+    */
+  def derived: SourceLog = here.derived
+
   private def viewer: Viewer =
     if (viewedBy == null)
       throw FHError.internal(
@@ -87,10 +92,11 @@ private[runtime] final class Shared private[runtime] (
       derive: Shared.Fetched => Option[Member]
   ): Option[Member] = decide(here.decided.members, n, reads, None)(derive)
 
-  /** Pick `n`'s case and since when. One of the dashboard's reading no fetch is
-    * the step's ([[PickGraph.derive]]): a reader finding none (a snapshot no
-    * step made) works it out without keeping it, so only the step writes one. A
-    * session's is kept against the one before: an equal case keeps its number.
+  /** Pick `n`'s case. One of the dashboard's reading no fetch is the step's
+    * ([[PickGraph.derive]]): a reader finding none (a snapshot no step made)
+    * works it out without keeping it, so only the step writes one. A session's
+    * is compared with the one it dropped, and only a different one is logged
+    * ([[Viewer.logged]]).
     */
   def branch(n: Int, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Option[Int]
@@ -99,7 +105,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.branches.get(n, here)
         if (held != null) held
-        else Shared.Picked(derive(Evaluator.unanswered), Reached(version, 0L))
+        else Shared.Picked(derive(Evaluator.unanswered))
       case Scope.Session(at) =>
         val v = viewer
         val held = v.branches.getOrElse(n, null)
@@ -110,7 +116,9 @@ private[runtime] final class Shared private[runtime] (
             case Some(shows) =>
               val made = v.was.getOrElse(n, null) match
                 case was: Shared.Picked if was.shows == shows => was
-                case _ => Shared.Picked(shows, v.at)
+                case _                                        =>
+                  v.log(SourceKey.Pick(n))
+                  Shared.Picked(shows)
               v.branches = v.branches.updated(n, made)
               if (!here.decided.branches.reusable(n)) v.transient = true
               made
@@ -131,10 +139,10 @@ private[runtime] final class Shared private[runtime] (
     }
   }
 
-  /** Whether the `valueWhile` numbered `n` holds at the slot's node `at`, and
-    * since when; content shares a decision of the dashboard's, never a
-    * session's, whose variables are those in scope at `at`. Kept by their
-    * owners as picks are ([[branch]]).
+  /** Whether the `valueWhile` numbered `n` holds at the slot's node `at`;
+    * content shares a decision of the dashboard's, never a session's, whose
+    * variables are those in scope at `at`. Kept by their owners as picks are
+    * ([[branch]]).
     */
   def gate(n: Int, at: NodeId, scope: Scope, reads: Set[SlotRead])(
       derive: Shared.Fetched => Boolean
@@ -143,7 +151,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.gates.get(n, here)
         if (held != null) held
-        else Shared.Gated(derive(Evaluator.unanswered), Reached(version, 0L))
+        else Shared.Gated(derive(Evaluator.unanswered))
       case Scope.Session(_) =>
         val v = viewer
         val k = (n, at)
@@ -155,7 +163,9 @@ private[runtime] final class Shared private[runtime] (
             case Some(holds) =>
               val made = v.gatesWas.getOrElse(k, null) match
                 case was: Shared.Gated if was.holds == holds => was
-                case _ => Shared.Gated(holds, v.at)
+                case _                                       =>
+                  v.log(SourceKey.Gate(n))
+                  Shared.Gated(holds)
               v.gates = v.gates.updated(k, made)
               if (!here.decided.gates.reusable(n)) v.transient = true
               made
@@ -206,28 +216,27 @@ private[runtime] object Shared {
 
   type Fetched = Evaluator.Lookup
 
-  /** A pick's case, and the numbers it last changed at: kept by its owner when
-    * a case it works out is equal, so a session reaching the pick is sent its
-    * host only when it changed after the session's numbers.
+  /** A pick's case. Its owner logs it ([[SourceKey.Pick]]) only when one it
+    * works out differs from the one before, so its host is filled only then.
     */
-  final case class Picked(shows: Option[Int], since: Reached)
+  final case class Picked(shows: Option[Int])
 
   object Picked {
 
     /** Stands in while a run lacks the answers; never kept. */
-    val none: Picked = Picked(None, Reached(Long.MaxValue, Long.MaxValue))
+    val none: Picked = Picked(None)
   }
 
-  /** A `valueWhile`'s value and the numbers it last changed at, kept as a
-    * [[Picked]] is: a slot it gates is reached through it, so one that came out
-    * the same reaches nothing.
+  /** A `valueWhile`'s value, logged as a [[Picked]] is ([[SourceKey.Gate]]): a
+    * slot it gates reads its key, so one that came out the same reaches
+    * nothing.
     */
-  final case class Gated(holds: Boolean, since: Reached)
+  final case class Gated(holds: Boolean)
 
   object Gated {
 
     /** Stands in while a run lacks the answers; never kept. */
-    val no: Gated = Gated(false, Reached(Long.MaxValue, Long.MaxValue))
+    val no: Gated = Gated(false)
   }
 
   /** Shared with no one: a test's. Nothing it decides outlives its version. */
@@ -394,7 +403,8 @@ private[runtime] enum Scope {
   * [[Decided.held]] drops what either log names after them before a step reads
   * any. `transient`: some are kept for their version alone. `was` and
   * `gatesWas`: each pick and gate dropped since it was last made, what a new
-  * one is compared with.
+  * one is compared with. `dirty`: the picks and gates dropped as dirty since a
+  * pull last worked them out again where shown ([[Renderer.deriveSession]]).
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
@@ -405,7 +415,8 @@ final class SessionDecisions private[runtime] (
     private[runtime] val gates: Map[(Int, NodeId), Shared.Gated],
     private[runtime] val transient: Boolean,
     private[runtime] val was: Map[Int, Shared.Picked],
-    private[runtime] val gatesWas: Map[(Int, NodeId), Shared.Gated]
+    private[runtime] val gatesWas: Map[(Int, NodeId), Shared.Gated],
+    private[runtime] val dirty: Shared.Dirty = Shared.Dirty.none
 ) {
 
   /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
@@ -419,7 +430,7 @@ final class SessionDecisions private[runtime] (
   ): SessionDecisions = {
     val moved = storeAt != this.storeAt
     if (moved && !by.carries)
-      SessionDecisions.of(stamp.nn, logAt, storeAt)
+      SessionDecisions.of(stamp.nn, logAt, storeAt, this.dirty ++ dirty)
     else {
       val expire = moved && transient
       // Updated per pick dropped, since few are: a filter rebuilds both maps
@@ -437,6 +448,7 @@ final class SessionDecisions private[runtime] (
         )
       var keptGates = gates
       var droppedGates = gatesWas
+      var expired: List[Int] = Nil
       if (expire || !dirty.gates.isEmpty)
         gates.foreach((k, v) =>
           if (
@@ -444,6 +456,7 @@ final class SessionDecisions private[runtime] (
           ) {
             keptGates = keptGates.removed(k)
             droppedGates = droppedGates.updated(k, v)
+            if (!dirty.gates.contains(k._1)) expired = k._1 :: expired
           }
         )
       new SessionDecisions(
@@ -456,7 +469,14 @@ final class SessionDecisions private[runtime] (
         keptGates,
         transient && !moved,
         dropped,
-        droppedGates
+        droppedGates,
+        // Kept until a pull works them out: a step that only reads (a press)
+        // leaves them to the next.
+        this.dirty ++ (if (expired.isEmpty) dirty
+                       else
+                         dirty.copy(gates =
+                           dirty.gates | Shared.Numbers.of(expired)
+                         ))
       )
     }
   }
@@ -479,7 +499,8 @@ object SessionDecisions {
   private[runtime] def of(
       stamp: AnyRef,
       logAt: Long,
-      storeAt: Long
+      storeAt: Long,
+      dirty: Shared.Dirty = Shared.Dirty.none
   ): SessionDecisions =
     new SessionDecisions(
       stamp,
@@ -490,20 +511,19 @@ object SessionDecisions {
       Map.empty,
       false,
       Map.empty,
-      Map.empty
+      Map.empty,
+      dirty
     )
 }
 
 /** One step of a session's owner reading its decisions: its variables, and what
-  * it holds, added to as the step decides; `at`, the numbers the step reaches,
-  * which a pick or gate it makes changed at unless equal to the one it dropped.
-  * One thread at a time: a step runs one walk after another. [[result]] is what
-  * the step leaves.
+  * it holds, added to as the step decides. One thread at a time: a step runs
+  * one walk after another. [[result]] is what the step leaves, and [[logged]]
+  * what its owner logs ([[SessionState.decided]]).
   */
 private[runtime] final class Viewer(
     val env: VarEnv,
-    held: SessionDecisions,
-    val at: Reached
+    held: SessionDecisions
 ) {
   private[runtime] var sets = held.sets
   private[runtime] var branches = held.branches
@@ -512,11 +532,19 @@ private[runtime] final class Viewer(
   private[runtime] def was: Map[Int, Shared.Picked] = held.was
   private[runtime] def gatesWas: Map[(Int, NodeId), Shared.Gated] =
     held.gatesWas
+  private[runtime] var dirty: Shared.Dirty = held.dirty
+
+  /** The picks and gates this step made differ from the ones they replaced,
+    * newest first.
+    */
+  private[runtime] var logged: List[SourceKey] = Nil
+
+  private[runtime] def log(k: SourceKey): Unit = logged = k :: logged
 
   def result: SessionDecisions =
     if (
       (sets eq held.sets) && (branches eq held.branches) &&
-      (gates eq held.gates)
+      (gates eq held.gates) && (dirty eq held.dirty)
     )
       held
     else
@@ -529,7 +557,8 @@ private[runtime] final class Viewer(
         gates,
         transient,
         held.was,
-        held.gatesWas
+        held.gatesWas,
+        dirty
       )
 }
 
@@ -622,14 +651,17 @@ private[runtime] final class Decided(
 
   /** `store` as a first snapshot: nothing is carried into it. */
   def at(store: StoreState): Shared =
-    new Version(this, store, Held.nothing, null).shared
+    new Version(this, store, Held.nothing, null, SourceLog.empty).shared
 
   /** `frame`'s snapshot after `prev`'s, which this step made: what `prev` held
     * or its readers made there, less what `dirty` names, which is what the log
-    * names after `prev`. A frame not after `prev` carries nothing.
+    * names after `prev`, and `prev`'s derived log. A frame not after `prev`
+    * carries nothing.
     */
   def advance(prev: Shared, frame: Frame, dirty: Shared.Dirty): Shared =
-    if (!carry || frame.state.version <= prev.version) at(frame.state)
+    if (frame.state.version <= prev.version) at(frame.state)
+    else if (!carry)
+      new Version(this, frame.state, Held.nothing, null, prev.derived).shared
     else {
       val from = prev.here
       val h = from.held
@@ -643,7 +675,7 @@ private[runtime] final class Decided(
         )
           h
         else Held(s, m, b, g)
-      new Version(this, frame.state, next, dirty).shared
+      new Version(this, frame.state, next, dirty, prev.derived).shared
     }
 }
 
@@ -806,15 +838,27 @@ private[runtime] object Decided {
 
   /** One snapshot as its readers see it: its store state and log, what it
     * carries in, and what they share for it alone. `dirty` is what its log
-    * names after the one before it, when the step made it.
+    * names after the one before it, when the step made it; `before`, the
+    * derived log up to it.
     */
   final class Version(
       val decided: Decided,
       val store: StoreState,
       val held: Held,
-      dirty: Shared.Dirty | Null
+      dirty: Shared.Dirty | Null,
+      before: SourceLog
   ) {
     def number: Long = store.version
+
+    // Written by the step alone, before it publishes this ([[logged]]).
+    private var derivedLog = before
+
+    /** The step's log of what its picks and gates changed. */
+    def derived: SourceLog = derivedLog
+
+    /** `keys` changed at this number: the step's, before it publishes. */
+    private[runtime] def logged(keys: List[SourceKey]): Unit =
+      derivedLog = derivedLog.written(keys, number)
 
     /** Whether the step made this from the snapshot before it, carrying it on.
       */

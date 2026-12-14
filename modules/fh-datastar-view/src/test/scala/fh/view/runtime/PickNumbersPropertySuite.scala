@@ -8,11 +8,11 @@ import hedgehog.munit.HedgehogSuite
 
 /** Equal logs nothing, for picks under both owners: over random runs of state
   * and variable changes, a pick's case is what deciding afresh gives, and its
-  * number moves exactly when its case differs from the one its owner held
+  * key is logged exactly when its case differs from the one its owner held
   * before. The dashboard's: the step's chain ([[Renderer.step]]) keeps a pick
-  * it worked out equal as the same record. A session's: its owner, reading only
-  * at some steps, keeps the number of a case equal to the one it last made, and
-  * takes its step's numbers otherwise.
+  * it worked out equal as the same record, and logs the rest in the snapshot's
+  * derived log at the frame's number. A session's: its owner, reading only at
+  * some steps, logs a case unequal to the one it last made ([[Viewer.logged]]).
   *
   * A failing run names its seed; `HEDGEHOG_SEED=<seed>` replays it exactly.
   */
@@ -91,16 +91,13 @@ class PickNumbersPropertySuite extends HedgehogSuite {
       sessionPicks.foreach { gid =>
         val got = r.picks.picked(gid, at).nn
         checks += (got.shows ==== fresh(gid, snap)).log(s"$gid's case")
-        mine.get(gid).foreach { was =>
-          checks += (
-            (got.since == was.since) ==== (got.shows == was.shows)
-          ).log(s"$gid's number moves exactly when its case does")
-        }
-        if (!mine.get(gid).exists(_.shows == got.shows))
-          checks += (got.since ==== v.at).log(s"$gid changed at its step")
+        checks += (
+          v.logged.contains(SourceKey.Pick(r.picks.numberOf(gid))) ====
+            !mine.get(gid).exists(_.shows == got.shows)
+        ).log(s"$gid logged exactly when its case moved")
         mine = mine.updated(gid, got)
       }
-      s = s.copy(decisions = v.result)
+      s = s.decided(v)
     }
 
     ops.foreach {
@@ -121,9 +118,12 @@ class PickNumbersPropertySuite extends HedgehogSuite {
           checks += (
             (got eq was) ==== (got.shows == was.shows)
           ).log(s"$gid kept exactly when equal")
-          if (got.shows != was.shows)
-            checks += (got.since ==== Reached(version, 0L))
-              .log(s"$gid changed at its frame")
+          checks += (
+            snap.derived
+              .since(version)
+              .contains(SourceKey.Pick(r.picks.numberOf(gid))) ====
+              (got.shows != was.shows)
+          ).log(s"$gid logged at its frame exactly when its case moved")
         }
       case Op.Choose(i, value) =>
         val k = f.vars(i)
@@ -136,7 +136,7 @@ class PickNumbersPropertySuite extends HedgehogSuite {
   }
 
   property(
-    "the step keeps a pick it works out equal, and moves its number otherwise",
+    "the step keeps a pick it works out equal, and logs it otherwise",
     _.copy(testLimit = SuccessCount(200))
   ) {
     for ops <- genOp(shared).list(Range.linear(1, 30)).forAll
@@ -144,7 +144,7 @@ class PickNumbersPropertySuite extends HedgehogSuite {
   }
 
   property(
-    "a session keeps the number of a pick its owner works out equal, and takes its step's otherwise",
+    "a session's owner logs a pick only when it works it out unequal",
     _.copy(testLimit = SuccessCount(200))
   ) {
     for ops <- genOp(session).list(Range.linear(1, 30)).forAll

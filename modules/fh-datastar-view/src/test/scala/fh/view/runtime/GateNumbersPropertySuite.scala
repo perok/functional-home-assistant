@@ -8,9 +8,8 @@ import hedgehog.munit.HedgehogSuite
 
 /** Equal logs nothing, for `valueWhile`s under both owners, as
   * [[PickNumbersPropertySuite]] has it for picks: over random runs of state and
-  * variable changes, a gate's value is what deciding afresh gives, and its
-  * number moves exactly when its value differs from the one its owner held
-  * before.
+  * variable changes, a gate's value is what deciding afresh gives, and its key
+  * is logged exactly when its value differs from the one its owner held before.
   *
   * A failing run names its seed; `HEDGEHOG_SEED=<seed>` replays it exactly.
   */
@@ -97,20 +96,20 @@ class GateNumbersPropertySuite extends HedgehogSuite {
     def read(): Unit = {
       val v = r.viewer(s, snap)
       val at = snap.viewing(v)
+      // A gate's key is logged by number, for whichever node it moved at.
+      var moved = Set.empty[Int]
       sessionGates.foreach { (g, node) =>
         val k = (g.number, node)
         val got = r.gated(g, node, at)
         checks += (got.holds ==== fresh(g, node, snap)).log(s"$k's value")
-        mine.get(k).foreach { was =>
-          checks += (
-            (got.since == was.since) ==== (got.holds == was.holds)
-          ).log(s"$k's number moves exactly when its value does")
-        }
-        if (!mine.get(k).exists(_.holds == got.holds))
-          checks += (got.since ==== v.at).log(s"$k changed at its step")
+        if (!mine.get(k).exists(_.holds == got.holds)) moved += g.number
         mine = mine.updated(k, got)
       }
-      s = s.copy(decisions = v.result)
+      sessionGates.map(_._1.number).distinct.foreach { n =>
+        checks += (v.logged.contains(SourceKey.Gate(n)) ==== moved(n))
+          .log(s"$n logged exactly when its value moved")
+      }
+      s = s.decided(v)
     }
 
     ops.foreach {
@@ -132,9 +131,10 @@ class GateNumbersPropertySuite extends HedgehogSuite {
           checks += (
             (got eq was) ==== (got.holds == was.holds)
           ).log(s"${g.number} kept exactly when equal")
-          if (got.holds != was.holds)
-            checks += (got.since ==== Reached(version, 0L))
-              .log(s"${g.number} changed at its frame")
+          checks += (
+            snap.derived.since(version).contains(SourceKey.Gate(g.number)) ====
+              (got.holds != was.holds)
+          ).log(s"${g.number} logged at its frame exactly when it moved")
         }
       case Op.Choose(i, value) =>
         val k = f.vars(i)
@@ -147,7 +147,7 @@ class GateNumbersPropertySuite extends HedgehogSuite {
   }
 
   property(
-    "the step keeps a gate it works out equal, and moves its number otherwise",
+    "the step keeps a gate it works out equal, and logs it otherwise",
     _.copy(testLimit = SuccessCount(200))
   ) {
     for ops <- genOp(shared).list(Range.linear(1, 30)).forAll
@@ -155,7 +155,7 @@ class GateNumbersPropertySuite extends HedgehogSuite {
   }
 
   property(
-    "a session keeps the number of a gate its owner works out equal, and takes its step's otherwise",
+    "a session's owner logs a gate only when it works it out unequal",
     _.copy(testLimit = SuccessCount(200))
   ) {
     for ops <- genOp(session).list(Range.linear(1, 30)).forAll

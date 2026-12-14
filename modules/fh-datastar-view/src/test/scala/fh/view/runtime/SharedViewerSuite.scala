@@ -47,14 +47,13 @@ class SharedViewerSuite extends ServerHarness {
   private val stamp = new AnyRef
 
   private def fresh(env: VarEnv) =
-    new Viewer(env, SessionDecisions.of(stamp, 0L, 1L), Reached(1L, 0L))
+    new Viewer(env, SessionDecisions.of(stamp, 0L, 1L))
 
   /** The session's next step at `at`, as its owner takes it. */
   private def after(d: Decided, env: VarEnv, held: Viewer, at: Shared) =
     new Viewer(
       env,
-      d.held(held.result, stamp, SourceLog.empty, at),
-      Reached(at.version, 0L)
+      d.held(held.result, stamp, SourceLog.empty, at)
     )
 
   private val lightA = SourceKey.Entity("light.a")
@@ -162,7 +161,7 @@ class SharedViewerSuite extends ServerHarness {
         case null =>
           val _ = derived.incrementAndGet()
           d.branches.once(pick, s.here)(
-            Shared.Picked(Some(0), Reached(s.version, 0L))
+            Shared.Picked(Some(0))
           )
         case p: Shared.Picked => p
     val derived = AtomicInteger(0)

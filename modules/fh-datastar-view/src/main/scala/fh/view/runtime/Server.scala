@@ -805,9 +805,10 @@ class Server(
       }
       .getOrElse(Session.Step(was, Nil, Nil))
 
-  /** What `s` is owed for every key either log names after `from`, its own
-    * sources' and the store's, at snapshot `at`; `s` then has processed up to
-    * it. `lost`: `from` is where a page that missed a send did reach.
+  /** What `s` is owed for every key the logs name after `from`, its own
+    * sources' and the store's with what the step derived, at snapshot `at`; `s`
+    * then has processed up to it. `lost`: `from` is where a page that missed a
+    * send did reach.
     */
   private def changed(
       live: Server.LiveSlug,
@@ -817,8 +818,8 @@ class Server(
       from: Reached,
       lost: Boolean = false
   ): IO[(List[Addressed], SessionState)] = {
-    val keys =
-      (at.log.since(from.store + 1) ++ s.log.since(from.own + 1)).toList
+    val keys = (at.log.since(from.store + 1) ++
+      at.derived.since(from.store + 1) ++ s.log.since(from.own + 1)).toList
     val viewer = renderer.viewer(s, at)
     val read =
       if (!renderer.reads(keys)) IO.pure(Nil)
@@ -832,17 +833,16 @@ class Server(
           decisionAnswers,
           answer(_, viewer.env),
           viewer,
-          from,
           lost = lost
         )
-    read.map(patches =>
-      patches -> s.copy(
+    read.map { patches =>
+      val next = s.decided(viewer)
+      patches -> next.copy(
         holds = patches.foldLeft(s.holds)(Patches.applied(renderer.index)),
         position = at.version,
-        sent = if (patches.isEmpty) s.sent else Reached(at.version, s.own),
-        decisions = viewer.result
+        sent = if (patches.isEmpty) s.sent else Reached(at.version, next.own)
       )
-    )
+    }
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
@@ -951,8 +951,8 @@ class Server(
             step <- opened(
               renderer,
               base
-                .painted(renderer.generation, snap.version, held)
-                .copy(decisions = viewer.result),
+                .decided(viewer)
+                .painted(renderer.generation, snap.version, held),
               frames
             )
           } yield step
@@ -1029,8 +1029,8 @@ class Server(
           val (painted, held) =
             Patches.repaint(r, shared, Viewing(fragments))
           val next = s
+            .decided(viewer)
             .painted(r.generation, snap.version, held)
-            .copy(decisions = viewer.result)
           Session.Step(
             next,
             head ++ painted ++
@@ -1093,13 +1093,9 @@ class Server(
         case refused =>
           IO.raiseError(FHError.badCondition(refused.mkString("; ")))
       }
-      step <- commitVars(
-        session,
-        renderer,
-        s.copy(decisions = viewer.result),
-        proposed,
-        List(key)
-      )
+      // Not `decided(viewer)`: what the check made is the pull's to log, at
+      // a number after the one it reads from.
+      step <- commitVars(session, renderer, s, proposed, List(key))
     } yield step
   }
 
@@ -1681,7 +1677,7 @@ class Server(
           slug,
           supervisor,
           logger,
-          opened.copy(decisions = viewer.result)
+          opened.decided(viewer)
         )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)

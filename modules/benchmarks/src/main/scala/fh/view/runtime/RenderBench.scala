@@ -639,9 +639,7 @@ class RenderBench {
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.of(Map.empty, env)),
-        viewerOf(env),
-        // A choice: the session's own number moved.
-        Reached(popupShared.version, -1L)
+        viewerOf(env)
       )
       .unsafeRunSync()
       .foldLeft(holds)(Patches.applied(popups.index))
@@ -755,8 +753,7 @@ class RenderBench {
       .traverse { s =>
         val viewer = new Viewer(
           s.env,
-          viewers.held(s.decisions, SourceLog.empty, next),
-          Reached(next.version, 0L)
+          viewers.held(s.decisions, SourceLog.empty, next)
         )
         Patches
           .resume(
@@ -767,9 +764,7 @@ class RenderBench {
             next,
             _ => IO.pure(FetchSnapshot.empty),
             _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
-            viewer,
-            // Each session pulled the frame before.
-            Reached(next.version - 1, 0L)
+            viewer
           )
           .map(owed => s.copy(decisions = viewer.result) -> owed)
       }
@@ -1357,9 +1352,9 @@ class RenderBench {
     * as a share of a real tick.
     */
   /** A key every member of a [[Leaves]]-member set reads alike (each name is
-    * gated on [[SharedEntity]]), whose move leaves every name as it was: one
-    * index entry for the whole set, checked against each present member, and
-    * every morph suppressed against what the client holds (plan step 11).
+    * gated on [[SharedEntity]]), whose move leaves every name as it was: the
+    * one gate it dirties comes out the same and logs nothing, so the pull
+    * reaches no member.
     */
   @Benchmark
   def resumeEveryMember(bh: Blackhole): Unit = {
@@ -1417,8 +1412,7 @@ class RenderBench {
           next,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty),
-          Reached(next.version - 1, 0L)
+          viewerOf(Map.empty)
         )
         .unsafeRunSync()
     )
@@ -1591,13 +1585,14 @@ class RenderBench {
 
   /** One flip, replayed from a cursor before it, for `clients` connections.
     *
-    * The log names the flip's entity alone, which is the whole of what a
-    * resuming client is owed for it. `holds` is empty because a client that
-    * just missed a flip knows nothing about what is inside the host it is about
-    * to be handed.
+    * The logs name the flip's entity and the pick the step logged moving, which
+    * is the whole of what a resuming client is owed for it. `holds` is empty
+    * because a client that just missed a flip knows nothing about what is
+    * inside the host it is about to be handed.
     */
   private def pullFlip(clients: Int): List[List[Addressed]] = {
-    val keys = List(SourceKey.Entity(FlipEntity))
+    val keys = SourceKey.Entity(FlipEntity) :: flipped.picks.statePicks.toList
+      .map(g => SourceKey.Pick(flipped.picks.numberOf(g)))
     (1 to clients).toList
       .traverse(_ =>
         Patches.resume(
@@ -1608,9 +1603,7 @@ class RenderBench {
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty),
-          // A client that just missed the flip.
-          Reached(flipShared.version - 1, 0L)
+          viewerOf(Map.empty)
         )
       )
       .unsafeRunSync()
@@ -1728,8 +1721,7 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty),
-          Reached(shared.version, 0L)
+          viewerOf(Map.empty)
         )
         .unsafeRunSync()
       bh.consume(patches)
@@ -1808,9 +1800,7 @@ class RenderBench {
         Shared.of(frame.states),
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.empty),
-        viewerOf(Map.empty),
-        // At this snapshot's version: a tick moves no pick.
-        Reached(0L, 0L)
+        viewerOf(Map.empty)
       )
       .unsafeRunSync()
     houseHolds = patches.foldLeft(houseHolds)(Patches.applied(signalled.index))
@@ -2208,9 +2198,7 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty),
-          // At this version: a tick moves no pick.
-          Reached(shared.version, 0L)
+          viewerOf(Map.empty)
         )
       }
       .unsafeRunSync()
@@ -2957,11 +2945,10 @@ object RenderBench {
     val env = renderer.vars.env(Map(ViewerMode -> tab))
     val shared = Shared.of(states)
     // Under the renderer's stamp, as `Renderer.viewer` makes it: unstamped,
-    // the first pull would drop every decision, and with them their numbers.
+    // the first pull would drop every decision.
     val viewer = new Viewer(
       env,
-      renderer.held(SessionDecisions.none, SourceLog.empty, shared),
-      Reached(shared.version, 0L)
+      renderer.held(SessionDecisions.none, SourceLog.empty, shared)
     )
     val holds = renderer.renderPageHolds(
       Sink.buffer(renderer.pageBytesHint),

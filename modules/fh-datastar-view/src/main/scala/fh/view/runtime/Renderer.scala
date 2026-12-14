@@ -249,8 +249,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   def shared(store: StoreState): Shared = {
     val first = decided.at(store)
-    picks.derive(picks.stepNumbers, null, first)
-    deriveGates(stepGateNumbers, null, first)
+    val _ = picks.derive(picks.stepNumbers, null, first)
+    val _ = deriveGates(stepGateNumbers, null, first)
     first
   }
 
@@ -289,17 +289,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   }
 
   /** The step works out its gates numbered in `ns` at `next` before publishing
-    * it, as it does its picks ([[PickGraph.derive]]): `prev`, the snapshot
-    * before (null for a first), keeps the number of each that came out equal.
+    * it: the keys of those that differ from `prev`'s, as for its picks
+    * ([[PickGraph.derive]]).
     */
   private def deriveGates(
       ns: Shared.Numbers,
       prev: Shared | Null,
       next: Shared
-  ): Unit = {
+  ): List[SourceKey] = {
     val here = next.here
     val t = here.decided.gates
-    val at = Reached(next.version, 0L)
+    var changed: List[SourceKey] = Nil
     ns.foreach { n =>
       val g = if (n < stepGates.length) stepGates(n) else null
       if (g != null) {
@@ -307,10 +307,14 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         val was = if (prev == null) null else t.get(n, prev.here)
         val _ = t.once(n, here)(
           if (was != null && was.holds == holds) was
-          else Shared.Gated(holds, at)
+          else {
+            if (prev != null) changed = SourceKey.Gate(n) :: changed
+            Shared.Gated(holds)
+          }
         )
       }
     }
+    changed
   }
 
   /** Whether `at` is one of this renderer's snapshots. */
@@ -319,11 +323,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
     */
   def viewer(s: SessionState, at: Shared): Viewer =
-    new Viewer(
-      vars.env(s.values),
-      held(s.decisions, s.log, at),
-      Reached(at.version, s.own)
-    )
+    new Viewer(vars.env(s.values), held(s.decisions, s.log, at))
 
   /** What `d` still holds at `at`, its session's own log being `own`
     * ([[Decided.held]]).
@@ -345,13 +345,18 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         decided.dirtiedBy(frame.keys)
       else decided.dirtiedBy(frame.state.log.since(prev.version + 1))
     val next = decided.advance(prev, frame, dirty)
-    if (next.here.carried) {
-      picks.derive(dirty.branches | unmarkedPicks, prev, next)
-      deriveGates(dirty.gates | unmarkedGates, prev, next)
-    } else {
-      picks.derive(picks.stepNumbers, null, next)
-      deriveGates(stepGateNumbers, null, next)
-    }
+    // One write: the log takes a number's keys at once.
+    next.here.logged(
+      if (next.here.carried)
+        picks.derive(dirty.branches | unmarkedPicks, prev, next) ++
+          deriveGates(dirty.gates | unmarkedGates, prev, next)
+      else {
+        // Caches off, every one afresh, still logged only when it moved.
+        val before = if (frame.state.version > prev.version) prev else null
+        picks.derive(picks.stepNumbers, before, next) ++
+          deriveGates(stepGateNumbers, before, next)
+      }
+    )
     if (caches && dirty.sets.nonEmpty)
       members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's
@@ -379,9 +384,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** What `keys` owe a viewer whose values pick `open`, as `shared` decides:
     * each slot reading one whose card is on its screen, by what it moves (the
     * card's HTML, a signal, a host's nodes). Whatever kind a key is, it is
-    * looked up the same way. A pick's host is then filled when the pick changed
-    * after the session's numbers, a set's planned against what the session
-    * shows, so one whose keys did not move costs a comparison.
+    * looked up the same way. A pick's host is then filled, a set's planned
+    * against what the session shows, so one whose keys did not move costs a
+    * comparison.
     */
   def owedBy(
       keys: List[SourceKey],
@@ -461,8 +466,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * each host's nodes slot.
     */
   private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
-    treeReaders ++ members.readersByKey(vars.keyAt, dashboard.fetchKey) ++
-      picks.readersByEntity(hostPlaces) ++ varHosts
+    treeReaders(SlotReads.of) ++
+      members.readersByKey(vars.keyAt, dashboard.fetchKey) ++
+      picks.readersByPick(hostPlaces) ++ varHosts
   )
 
   /** Where the host of a set or a pick sits, once per clause it can be in. */
@@ -478,12 +484,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             val clause = dashboard.picks.get(gid).flatMap(_.clause)
             members.placesOf(host).filter(p => clause.forall(_ == p.clause))
 
+  // A pick computing over a variable is reached by its own key instead,
+  // logged only when its case changes.
   private def varHosts: List[(SourceKey, Readers)] =
-    vars.hostsByVariable.flatMap((key, gid) =>
-      hostPlaces(gid).map(p =>
-        SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid))
+    vars.hostsByVariable
+      .filterNot((_, gid) => picks.viewerPicks(gid))
+      .flatMap((key, gid) =>
+        hostPlaces(gid)
+          .map(p => SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid)))
       )
-    )
 
   private val indexes: List[Index] = List(mainIndex)
 
@@ -496,12 +505,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private val containerNodes: Map[Ix, List[NodeId]] =
     indexes.flatMap(_.inContainer).toMap
 
-  private def treeReaders: List[(SourceKey, Readers)] =
+  private def treeReaders(
+      slotReads: (
+          Ready.Component,
+          String => Option[VarKey],
+          FetchTemplate => fh.view.fetch.FetchKey
+      ) => List[(SourceKey, Out)]
+  ): List[(SourceKey, Readers)] =
     indexes
       .flatMap(_.cards)
       .flatMap((id, c, container) =>
-        SlotReads
-          .of(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
+        slotReads(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
           .map((k, out) => k -> Readers.one(Place.Tree(container, id), out))
       )
 
@@ -522,7 +536,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       viewerReads = picks.viewerPicks
         .map(gid => gid -> picks.viewerVariables(gid).toSet)
         .toMap ++ members.viewerSets,
-      sourceIndex
+      sourceIndex,
+      SourceIndex.of(
+        treeReaders(SlotReads.viaGate) ++
+          members.readersByKey(
+            vars.keyAt,
+            dashboard.fetchKey,
+            SlotReads.viaGate
+          )
+      )
     )
 
   /** Where a session opening on `states` opens each variable with an initial
@@ -800,18 +822,46 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       case b: Boolean => b
       case _          => false
 
-  /** Whether the `valueWhile` of `card`'s slot `slot` changed after `from`:
-    * what a key only it reads owes the slot ([[Out.Gated]]).
+  /** A session's owner at a pull, before reading its keys: each gate and pick
+    * of its own that its logs dirtied is worked out again at every card and
+    * host on its screen reading its key, so one that changed, or that it never
+    * held (a page's walk keeps its own), is logged ([[Viewer.logged]]). One
+    * hidden waits for its reveal, a fill (principle 8). Its picks over
+    * variables are all worked out by [[PickGraph.chosen]].
     */
-  private[runtime] def gateChanged(
-      card: NodeId,
-      slot: SlotKey,
-      shared: Shared,
-      from: Reached
-  ): Boolean =
-    componentAt(card, shared).flatMap(_.slots.get(slot)).flatMap(_.gate) match
-      case Some(g) => from.behind(gated(g, card, shared).since)
-      case None    => true
+  private[runtime] def deriveSession(
+      viewer: Viewer,
+      open: BitSet,
+      shared: Shared
+  ): Unit = {
+    val owned = picks.ownedByFetch
+    if (owned.nonEmpty && viewer.dirty.branches.nonEmpty) {
+      var keys: List[SourceKey] = Nil
+      viewer.dirty.branches.foreach(n =>
+        if (owned.contains(n)) keys = SourceKey.Pick(n) :: keys
+      )
+      if (keys.nonEmpty)
+        owedBy(keys, open, shared).hosts.foreach { gid =>
+          val _ = picks.picked(gid, shared)
+        }
+    }
+    val dirty = viewer.dirty.gates
+    if (dirty.nonEmpty) {
+      var keys: List[SourceKey] = Nil
+      dirty.foreach(n => keys = SourceKey.Gate(n) :: keys)
+      owedBy(keys, open, shared).cards.keySet.asScala.foreach(card =>
+        componentAt(card, shared).foreach(
+          _.slots.values.foreach(
+            _.gate.foreach(g =>
+              if (dirty.contains(g.number) && !Renderer.sharedGate(g)) {
+                val _ = gated(g, card, shared)
+              }
+            )
+          )
+        )
+      )
+    }
+  }
 
   /** What renders at `id` now: a static node's own, a member's whole subtree in
     * its current clause, a node below one in that clause, and nothing for a
@@ -1238,20 +1288,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
           )
           .fold(IArray.empty[Ix])(c => IArray(c.ix))
 
-  /** Whether pick `gid`'s host is filled for a session at `from`: when its case
-    * changed after `from`, or, over a plain variable, whenever reached. `None`:
-    * a set, or a pick reading a fetch, planned against what the host shows.
+  /** Whether `gid` hosts a set, planned against what the host shows, rather
+    * than a pick, whose host a key reaches only when it changed.
     */
-  private[runtime] def pickChanged(
-      gid: NodeId,
-      shared: Shared,
-      from: Reached
-  ): Option[Boolean] =
-    if (members.setContainer(gid).isDefined) None
-    else
-      picks.picked(gid, shared) match
-        case null             => Some(true)
-        case p: Shared.Picked => Some(from.behind(p.since))
+  private[runtime] def hostsSet(gid: NodeId): Boolean =
+    members.setContainer(gid).isDefined
 
   /** The sets and picks a logged or static node hosts: a set by its own id, a
     * pick in a member's clause only while the member is in that clause.
@@ -2258,13 +2299,8 @@ object Renderer {
     val cards =
       new java.util.LinkedHashMap[NodeId, Owed.Card]()
     val hosts = scala.collection.mutable.LinkedHashSet.empty[NodeId]
-    // Reached through a `valueWhile`: owed only once it is found to have
-    // changed ([[Renderer.gateChanged]]). A list, as most pulls reach none: an
-    // empty set per pull cost `viewerPull` 1.1 kB.
-    var gated: List[(NodeId, Out.Gated)] = Nil
 
     def add(card: NodeId, out: Out): Unit = out match
-      case g: Out.Gated   => gated = (card -> g) :: gated
       case Out.Nodes(gid) => hosts += gid
       case Out.Html       => at(card).html = true
       case Out.Signal(s)  =>

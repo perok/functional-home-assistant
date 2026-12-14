@@ -85,6 +85,14 @@ final case class SessionState(
     )
   }
 
+  /** What `v`, a step of this session's owner, leaves: its decisions, and what
+    * it found changed logged at the next own number.
+    */
+  private[runtime] def decided(v: Viewer): SessionState = {
+    val next = if (v.logged.isEmpty) this else ownEvent(v.logged)
+    next.copy(decisions = v.result)
+  }
+
   /** The next own number, `keys` logged at it. */
   private[runtime] def ownEvent(keys: List[SourceKey]): SessionState = {
     val k = own + 1

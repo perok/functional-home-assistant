@@ -127,7 +127,7 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
             derived = true
             decided.branches
               .once(d, here)(
-                Shared.Picked(Some(last(changes, d, v.toLong)), Reached(v, 0L))
+                Shared.Picked(Some(last(changes, d, v.toLong)))
               )
               .shows
           case p: Shared.Picked => p.shows
@@ -143,8 +143,7 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
         val at = snaps.last
         val v = new Viewer(
           Map.empty,
-          decided.held(mine, stamp, own, at),
-          Reached(at.version, own.latest)
+          decided.held(mine, stamp, own, at)
         )
         mineModel = mineModel.filterNot(m =>
           changes.exists((n, ks) => n > mineAt && dirties(m, ks)) ||

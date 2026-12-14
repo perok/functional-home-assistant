@@ -29,9 +29,9 @@ records, per node, the byte-slot values its bytes were rendered from — seeded 
 created the session and written only where bytes are SENT to this client. For a node's bytes that
 record is a cache: it only saves a morph that would change nothing. What a set's host shows is
 not a cache: it keeps the keys it holds, in order, and a pull plans the host against that list — a
-fill where none is held, else leaves and places. A pick's host needs no such list: the pick keeps
-the numbers its case last changed at, so a pull fills the host when those are after its own (ADR
-0007).
+fill where none is held, else leaves and places. A pick's host needs no such list: the pick's
+owner logs its key when its case changes, so a pull fills the host when that key is logged after
+its own numbers (ADR 0007).
 
 **N viewers still cost one render, via a cache rather than a shared pass.** The render cache is per
 slug, one entry per node, keyed by the renderer and the node's byte-slot values. Sessions woken by

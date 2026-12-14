@@ -91,11 +91,13 @@ passes the suites.
    owner numbers its own log:** the store its version, a session its own counter; a cursor carries
    both, and each log is read after its own number. Nothing is pruned and nothing has a time limit: a log is bounded by its keys.
    Per dashboard, a change costs a key filter. **Each owner works out the picks and `valueWhile`s
-   its inputs dirty**: the step the dashboard's before it publishes the snapshot, a session's
-   owner its own as it reads; one that comes out equal keeps its number, so a session is sent a
-   pick's host, or a slot reached through its `valueWhile`, only when that changed after the
-   session's numbers. A set is still made by its first reader at a snapshot (§1a), so one nobody
-   reads costs nothing.
+   its inputs dirty and logs only what changed**, under the thing's own key (`SourceKey.Pick`,
+   `SourceKey.Gate`): the step the dashboard's before it publishes the snapshot, in the snapshot's
+   **derived log** at the frame's number; a session's owner its own at each pull before it reads
+   its keys (`Renderer.deriveSession`), in the session's log at its counter. A pick's host and a
+   slot under a `valueWhile` read that key, never the keys only the pick or the `valueWhile`
+   reads, so one that came out equal reaches nothing. A set is still made by its first reader at
+   a snapshot (§1a), so one nobody reads costs nothing.
 3. **"Shown" is asked when a session reads, for that session.** Keys since its position, from both
    logs → index → derivations → those on its own screen. Nothing decides visibility at write time.
    Hidden rendering is never done; the step does work out the dashboard's picks and
@@ -111,10 +113,9 @@ passes the suites.
    where a source's "is different" is coarser than its value (a fetch's key ticks when a bucket
    rolls, which reruns its readers whether or not the answer moved).
 7. **The output kind picks the patch.** A signal value → a signal patch; a node's render → a morph;
-   a pick's host → a fill when the pick changed after the session's numbers (over a plain
-   variable, whenever reached); a slot a key reaches only through its `valueWhile` → as its own
-   kind, when the `valueWhile` changed after the session's numbers; a set's host → host steps
-   against what the session shows; newly
+   a pick's host → a fill (reached by the pick's key, or over a plain variable by the variable's);
+   a slot under a `valueWhile` → as its own kind, reached by the `valueWhile`'s key too; a set's
+   host → host steps against what the session shows; newly
    shown → whole, signals included. Nothing is patched inside a range the same send sends whole. Morphs never nest: a morph
    is a node's own html, and structure is never a morph target (§4a).
 8. **Caches are performance only.** `RenderCache`, the sets' tables, the signal memo,
@@ -656,23 +657,30 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
       decision). A session's decisions are not the step's: its owner keeps
       them (`SessionDecisions`). A stable
       set the previous version held is made from the changed entities alone
-      (`MemberGraph.keepWarm`); everything else dirty waits for a reader
+      (`MemberGraph.keepWarm`); each pick and `valueWhile` of the dashboard's
+      the frame dirties is worked out (`PickGraph.derive`), and one that
+      differs from the snapshot before is logged under its key in the
+      snapshot's derived log at the frame's number, in one write; everything
+      else dirty waits for a reader
   ring the doorbell IF some derivation reads a changed key   // the house's
                                                              // other entities
                                                              // wake no session
   NOTHING about a screen, a session or a plan: the step decides no visibility
 
 each connection wakes and PULLS (Server.pull, one owner step)
-  read the store: ONE snapshot, its values and its log
-  keys = the store log's after `position`, the session log's after `own`
+  read the store: ONE snapshot, its values and its logs
+  keys = the store log's and the derived log's after `position`, the session
+    log's after `own`
                                                 // none this dashboard reads -> done
+  the owner first works out its own picks and `valueWhile`s the logs dirtied,
+    where shown (Renderer.deriveSession, PickGraph.chosen): one that differs
+    from the one it dropped, or that it never held, adds its key, logged in
+    the session's log at its next number once the pull is done
   what the keys reach (Renderer.owedBy), for THIS session's screen, at its
   values: each slot reading a key whose card is on its screen
       a static card in a container on its screen
       a member's card while the member is present (MemberGraph.reach)
       a set's or a pick's nodes slot on its host
-      a slot reading the key only through its `valueWhile`: kept aside, owed
-      only if that changed after `from` (Renderer.gateChanged)
   resume(keys, holds, snapshot, its values)
       -> send each card a key reached a slot in the HTML of, unless its
          byte-slot values are what it holds, rendered IN THE PATCH FORM
@@ -683,10 +691,8 @@ each connection wakes and PULLS (Server.pull, one owner step)
          CANDIDATES rather than from the patches. A fill's subtree signals ride
          it too: the fill morphs onto what the page has, and the
          morph re-applies a seed only where its text changed
-      -> per host among the candidates: a pick's is filled when its case
-         changed after `from` (Renderer.pickChanged; over a plain variable,
-         whenever reached); a set's keys, decided now, are planned against the
-         list held (Patches.planHost) —
+      -> per host among the candidates: a pick's is filled; a set's keys,
+         decided now, are planned against the list held (Patches.planHost) —
          every leave, then each host's fill or places, back to front. A host
          whose keys did not move plans nothing. Nothing inside a range sent whole or leaving is morphed or
          planned too
@@ -1261,11 +1267,13 @@ not hold asks for no history, and the pre-read, the render key (`Renderer.asked`
 (`Renderer.withheld`) all go through one `gateHolds`, over the gate `Ready.Slot.gate` builds. A gate reading a variable is decided at the viewer's values at the slot's node (`Shared.gate` in the session's scope, kept in its decisions like a viewer pick's case), so the pre-read, whose `Shared` views for the session, asks a viewer's fetches only where the gate holds for it. `readsAt`, which bounds a viewer's variable value, keeps every
 ask of every clause: what a node may read does not depend on what it reads now.
 
-**A slot reads its `valueWhile`, not the keys only that reads** (`SlotReads`): those are indexed
-as `Out.Gated`, and a pull reaching one owes the slot only when its `valueWhile`'s record changed
-after the pull's `from` (`Renderer.gateChanged`), so a gate that came out the same reaches
-nothing. One reading a fetch is reached the same way: its fetch's key is the gate's, and the
-session's owner works it out again from the answer, keeping its number when it comes out equal.
+**A slot reads its `valueWhile`, not the keys only that reads** (`SlotReads`): it is indexed under
+the gate's key (`SourceKey.Gate`), which its owner logs only when the gate changes, so a gate that
+came out the same reaches nothing. The keys only the gate reads dirty it (the decision index); a
+variable it reads still counts the card as its reader for a write's check (`SlotReads.viaGate`,
+`VarGraph.readersOf`). One reading a fetch is the session's: the fetch's tick dirties it, and the
+session's owner works it out again from the answer at its next pull, logging it only when it
+comes out different.
 
 Both halves are closed sums matched, not registries — there is no plugin story here, and a
 name→instance map would say only what somebody remembered to wire up. Both decode PURE, so

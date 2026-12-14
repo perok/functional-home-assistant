@@ -274,8 +274,8 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      closed popup) now assert the fill.
    - **3b. Values while** (built). A `valueWhile` is kept as a pick is (`Shared.Gated`): the
      step derives the dashboard's, a session's owner its own against the one it dropped. A slot
-     reads its gate, not the keys only the gate reads (`Out.Gated`), so a gate that came out the
-     same reaches nothing; a pull owes the slot when the gate's number is after its `from`.
+     reads its gate, not the keys only the gate reads, so a gate that came out the same reaches
+     nothing (through a number in the value then, through the gate's key since 6a).
      Tests: Only the owner writes
      (`ValueWhileSuite`'s one-snapshot test now reads the step's record), Equal logs nothing
      (`GateNumbersPropertySuite`, both owners), and `GateReachSuite`.
@@ -295,19 +295,42 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      session has read it, keeping it shared: a scope switch plus a read signal to the step; the
      pull, the fills and the tests stay as they are. Worth it only if many sessions showing one
      fetch decision cost more than the per-session work.
-   - **A kind per host, at build** (F). `Renderer.pickChanged` asks per host whether it is a
-     set, a plain variable or a kept pick; one array by host number, filled at build, would make
-     that one lookup (`viewerPull`'s allocation, 3a).
 5. **What a replay sends repeats safely** (built). No code: a move stays leave + place (a), every
    leave first, and only a live send places, which is never repeated. The Repeat test in the
    oracle and the "a move keeps signals" smoke test pin it. No benches: nothing sent changed.
-6. **The step derives sets and logs their member keys.** Membership and order derived
-   incrementally from what each frame changed, ordered and limited sets included; entered, left
-   and moved members logged; a session sends the current place of each member key after its
-   number; a lost send fills the hosts the log names after `n`. Counts and other readers of a set
-   follow. The first-reader memo (`Version.made`, `Dense.once`), `shows` and per-session planning
-   go. Benches: `publishSet*`, `publishManySets`, `publishClauseSwitch*`, `resumeMembers`,
-   `resumeEveryMember`, `SessionStepBench`.
+6. **Derived results logged by their owners**, in two parts (principles 3–5). An owner holds
+   what it derives, folds its inputs in order, and logs what concretely changed under the
+   thing's own key; a pull only reads keys after its numbers, never compares with a value.
+   - **6a. Picks and values while** (built). A pick logs `SourceKey.Pick(n)` and a value while
+     `SourceKey.Gate(n)`, by build number, only when its value differs from the one before: the
+     step in the snapshot's derived log (`Shared.derived`) at the frame's number, in one write; a
+     session's owner in its own log at its next number. The session's owner works out its own
+     first at each pull, before reading its keys (`Renderer.deriveSession`): every pick over a
+     variable (`PickGraph.chosen`, as before), and each gate or fetch-reading pick its logs
+     dirtied, at every card or host on its screen reading its key, so one the page's walk made and
+     it never held is logged as changed. A dirty mark stays until a pull's run has worked it out,
+     its fetch rounds included; a press's check keeps nothing it made. A pick's host and a gated slot read the thing's key, never the
+     keys only it reads; a variable read through a gate alone still counts its card a reader for
+     a write's check (`SlotReads.viaGate`). Goes: the number in `Shared.Picked` and
+     `Shared.Gated`, `Renderer.pickChanged`, `Renderer.gateChanged`, `Out.Gated`, `Owed.gated`,
+     and a viewer pick's host filled at every write of its variable. A lost send is unchanged: the
+     keys after the echo are read again, both logs, and their hosts filled. Tests: Equal logs
+     nothing (`PickNumbersPropertySuite`, `GateNumbersPropertySuite`, `FetchDecisionOwnerSuite`
+     on the logs), `SourceLogSuite` (two writes at one number keep both), and the index tests
+     reaching a host or a slot through the key (`PickGraphSuite`, `ValueWhileSuite`,
+     `SlotEntriesSuite`, `StateFlipIndexSuite` over the step's chain). Benches: `viewerPull`,
+     `viewerPage`, `resumeSignals`, `resumeEveryMember`, `resumeEveryMemberStepped`, `popupOpen`,
+     `popupClose`, `publish`, `FetchBench.pullPlain`.
+   - **6b. Sets.** The step holds each shared set's ordered list and folds each frame's changed
+     members into it (a limited set keeps the whole list and shows its first `limit`). Members
+     nothing touched keep their relative order, so a member that moved is among the changed ones:
+     no longest-run search. Entered, left, moved and clause-switched member keys are logged; a
+     session's sets (over a variable or a fetch) by its owner in its own log. A pull places each
+     logged member key it shows before its current successor, or leaves it, back to front; a lost
+     send fills the hosts the logs name after `n`. Counts and other readers of a set follow. Goes:
+     `shows`, `planHost`, the per-candidate lookups and the first-reader memo (`Version.made`,
+     `Dense.once`). Benches: `publishSet*`, `publishManySets`, `publishClauseSwitch*`,
+     `resumeMembers`, `resumeEveryMember`, `SessionStepBench`.
 7. **The rest of `holds` goes** (its `shows` half went in 3a and 6). No byte compare: a key's
    morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
    ADR 0011's rules for distrusting it go.
@@ -316,9 +339,9 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    regressions listed (`publishClauseSwitch`'s +10% from 2c revisited here); the plan deleted.
 
 Step 2 comes before every structure that logs, because the owner is where a structure's changes are
-logged and how long it lives. Picks (3) come before sets (6): they log one value each, so they try
+logged and how long it lives. Picks (3, logged in 6a) come before sets (6b): they log one value each, so they try
 the owners' deriving, backdating and fills on the simplest structure before the set, which pays
-the most (`shows` and per-session planning go). Step 5 comes before 6 so that the tests pinning what
+the most (`shows` and per-session planning go). Step 5 comes before 6b so that the tests pinning what
 a replay may send are in place before a set's log drives its sends. `holds` (7) goes last: until sets log their members, a host is
 still planned against what the session shows.
 

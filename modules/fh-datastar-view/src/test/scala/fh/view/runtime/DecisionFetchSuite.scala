@@ -401,8 +401,7 @@ class DecisionFetchSuite extends munit.FunSuite {
           after,
           answer,
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty),
-          behindAll
+          viewerOf(Map.empty)
         )
       )
       .unsafeRunSync()

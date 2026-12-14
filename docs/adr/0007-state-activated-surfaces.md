@@ -43,20 +43,22 @@ variable is a lookup of the viewer's value; a pick reading a variable and anythi
 is a flip for exactly the viewers whose case it moves. The split is about who decides, never how a
 case is sent: a case is a container like any other (ADR 0012).
 
-**A pick keeps the numbers its case last changed at**, and its owner keeps them when the case comes
-out equal. So a session that reaches a pick fills its host exactly when the case changed after the
-numbers its page has, however many frames it was away, and needs nothing recorded of what it was
-sent. A pick that went A, B, A while a session was away fills A again: only the latest matters,
-and a fill is safe to repeat. Rejected: the first reader working out a pick and keeping it in the
-snapshot. A reader still on an older snapshot could make a case the step never carried, and a
-later equal case would then keep a number that session never saw.
+**A pick's owner logs it when its case changes**, under the pick's own key (`SourceKey.Pick`): the
+step in its snapshot's derived log, at the frame's number, and a session's owner in the session's
+own log. A case that comes out equal logs nothing. So a session fills a pick's host exactly when
+the pick's key is logged after the numbers its page has, however many frames it was away, and needs
+nothing recorded of what it was sent. A pick that went A, B, A while a session was away fills A
+again: only the latest matters, and a fill is safe to repeat. Rejected: the first reader working
+out a pick and keeping it in the snapshot. A reader still on an older snapshot could make a case
+the step never carried, and a later equal case would then log nothing that session ever saw.
 
-A state change reaches a pick through the source index, so a frame touching no condition costs a
-lookup however many `If`s the page holds. When a session pulls:
+A state change dirties a pick through the decision index, and only the pick's key reaches its host,
+so a frame touching no condition costs a lookup however many `If`s the page holds, and one that
+leaves every case where it was sends nothing. When a session pulls:
 
-1. **Flips**: the host of each pick a changed key decides, while the pick is shown, is filled if
-   the pick's case changed after the session's numbers. A fill is an inner patch of the host — what a tab
-   switch and a popup open send too — never a morph of the node, which would weld host to content.
+1. **Flips**: the host of each pick whose key is logged after the session's numbers, while the
+   pick is shown, is filled. A fill is an inner patch of the host — what a tab switch and a popup
+   open send too — never a morph of the node, which would weld host to content.
 2. **Liveness**: a container contributes what reads a changed entity only if it is visible on this
    session's screen, through the **visibility chain**: every pick above a node holding the case it
    sits in. Inactive branches are never consulted — that IS the no-updates guarantee.

@@ -469,14 +469,19 @@ private[runtime] final class MemberGraph(
     */
   private[runtime] def readersByKey(
       varKey: (NodeId, String) => Option[VarKey],
-      fetchKey: (NodeId, FetchTemplate) => FetchKey
+      fetchKey: (NodeId, FetchTemplate) => FetchKey,
+      slotReads: (
+          Ready.Component,
+          String => Option[VarKey],
+          FetchTemplate => FetchKey
+      ) => List[(SourceKey, Out)] = SlotReads.of
   ): List[(SourceKey, Readers)] = {
     val slots = sourcesWithOwner.flatMap { s =>
       val read = for {
         cid <- s.src.candidates.toList
         m <- s.clauseMembers(cid)
         (n, at) <- m.ordered.toList.zipWithIndex
-        (key, out) <- SlotReads.of(n, varKey(n.id, _), fetchKey(n.id, _))
+        (key, out) <- slotReads(n, varKey(n.id, _), fetchKey(n.id, _))
       } yield (m.clause, at, key, out) -> (cid, n.id)
       val all = s.src.candidates.size
       read.groupMap(_._1)(_._2).toList.flatMap { case ((k, at, key, out), cs) =>

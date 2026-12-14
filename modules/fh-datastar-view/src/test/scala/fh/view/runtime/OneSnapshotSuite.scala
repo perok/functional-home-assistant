@@ -112,7 +112,7 @@ class OneSnapshotSuite extends ServerHarness {
     val first = d.at(StoreState(Map.empty, 1L, SourceLog.empty))
     // As the step writes its own ([[PickGraph.derive]]).
     val _ = d.branches.once(0, first.here)(
-      Shared.Picked(Some(0), Reached(1L, 0L))
+      Shared.Picked(Some(0))
     )
     val next = d.advance(
       first,

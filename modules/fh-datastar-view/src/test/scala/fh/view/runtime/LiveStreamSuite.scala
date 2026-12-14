@@ -231,13 +231,13 @@ class LiveStreamSuite extends ServerHarness {
       patches <- Patches.resume(
         r,
         cache,
-        List(SourceKey.Entity("alarm.h")),
+        // The If's own key, as its owner logs it when alarm.h flips it.
+        r.picks.statePicks.toList.map(g => SourceKey.Pick(r.picks.numberOf(g))),
         Map.empty,
         Shared.of(armed),
         noDecisionFetches,
         _ => cats.effect.IO.pure(FetchSnapshot.empty),
-        viewerOf(Map.empty),
-        behindAll
+        viewerOf(Map.empty)
       )
     } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _, _) =>
       a

@@ -17,7 +17,9 @@ private[runtime] final case class SourceLog(
     byVersion: TreeMap[Long, List[SourceKey]]
 ) {
 
-  /** `keys` changed at `version`, newer than any here. */
+  /** `keys` changed at `version`, no older than any here: a second write at the
+    * newest number joins the first.
+    */
   def written(keys: Iterable[SourceKey], version: Long): SourceLog =
     if (keys.isEmpty) this
     else {
@@ -35,7 +37,14 @@ private[runtime] final case class SourceLog(
         // One concat, not an update a key: it copies each node it touches
         // once (a frame of twenty keys: ~8 KB a key at a time).
         at ++ distinct.iterator.map(_ -> version),
-        left.updated(version, distinct)
+        left.updated(
+          version,
+          // Asked only of a second write: a lookup on every frame's write
+          // cost the store ~650 B a frame.
+          if (version > latest) distinct
+          else
+            left.get(version).fold(distinct)(had => (had ++ distinct).distinct)
+        )
       )
     }
 
