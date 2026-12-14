@@ -559,6 +559,21 @@ class OracleSuite extends HedgehogSuite {
     }
   }
 
+  /** CI's seed 326004596235: a choice's commit, which carries no number, lost
+    * in flight, then a light moving. Nothing numbered was lost, so the resume
+    * is a live send and places the member that moved: not a repeat.
+    */
+  test("viewer-decisions: a commit lost in flight is no lost send") {
+    val e = FixtureEntries.viewerDecisions
+    run(
+      variants(e),
+      e,
+      List(Step.Lose(1, 0), Step.Press(1, 0), Step.Change(5, 1))
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
   /** Part of a batch applied, then the change undone: the page has what the
     * server's record says left again, so a member placed over it would double.
     */

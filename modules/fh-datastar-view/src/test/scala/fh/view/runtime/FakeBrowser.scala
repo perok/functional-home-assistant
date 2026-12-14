@@ -140,7 +140,9 @@ final class FakeBrowser private (
       case Some(applied) if fs.nonEmpty =>
         IO {
           cutAt = None
-          missed = applied < fs.size
+          missed = fs
+            .drop(applied)
+            .exists(_.data.exists(_.contains(s"\"${Server.CursorSignal}\"")))
           fs.take(applied).foreach(current(_))
         } *> drop
       case _ => IO(fs.foreach(current(_)))
@@ -148,7 +150,8 @@ final class FakeBrowser private (
 
   private var cutAt: Option[Int] = None
 
-  // The last cut kept frames from the page, its cursor's among them.
+  // The last cut kept a number from the page: a send was lost. Frames with
+  // none (a choice's commit) are restated by the next opening instead.
   private var missed = false
 
   /** The stream breaks under the next delivery that carries anything: the page
