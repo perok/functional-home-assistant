@@ -98,7 +98,7 @@ private[runtime] final class Shared private[runtime] (
     * is compared with the one it dropped, and only a different one is logged
     * ([[Viewer.logged]]).
     */
-  def branch(n: Int, scope: Scope, reads: Set[SlotRead])(
+  def branch(n: Int, scope: Scope)(
       derive: Shared.Fetched => Option[Int]
   ): Shared.Picked =
     scope match
@@ -110,18 +110,17 @@ private[runtime] final class Shared private[runtime] (
         val v = viewer
         val held = v.branches.getOrElse(n, null)
         if (held != null) held
-        else
-          mine(at, reads)(derive) match
-            case None        => Shared.Picked.none
-            case Some(shows) =>
-              val made = v.was.getOrElse(n, null) match
-                case was: Shared.Picked if was.shows == shows => was
-                case _                                        =>
-                  v.log(SourceKey.Pick(n))
-                  Shared.Picked(shows)
-              v.branches = v.branches.updated(n, made)
-              if (!here.decided.branches.reusable(n)) v.transient = true
-              made
+        else {
+          val shows = derive(lookupAt(at, Evaluator.unanswered))
+          val made = v.was.getOrElse(n, null) match
+            case was: Shared.Picked if was.shows == shows => was
+            case _                                        =>
+              v.log(SourceKey.Pick(n))
+              Shared.Picked(shows)
+          v.branches = v.branches.updated(n, made)
+          if (!here.decided.branches.reusable(n)) v.transient = true
+          made
+        }
 
   /** A node's signal values at this version, for a node no viewer's fetch or
     * variable reaches. Kept for this version only: any change may move them.
@@ -174,13 +173,15 @@ private[runtime] final class Shared private[runtime] (
   private def mine[V](at: NodeId, reads: Set[SlotRead])(
       derive: Shared.Fetched => V
   ): Option[V] =
-    answered(reads).map { f =>
-      val scope = viewer.env.getOrElse(at, Map.empty)
-      derive(new Evaluator.Lookup:
-        def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
-        def variable(name: String): String | Null =
-          Evaluator.held(scope, name))
-    }
+    answered(reads).map(f => derive(lookupAt(at, f)))
+
+  // The viewer's variables in scope at `at`, over `f`'s answers.
+  private def lookupAt(at: NodeId, f: Shared.Fetched): Evaluator.Lookup = {
+    val scope = viewer.env.getOrElse(at, Map.empty)
+    new Evaluator.Lookup:
+      def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
+      def variable(name: String): String | Null = Evaluator.held(scope, name)
+  }
 
   /** `reads`' answers, or `None` while this run lacks them: noted as needed, so
     * the walk reads what waits on them as not shown.
@@ -220,12 +221,6 @@ private[runtime] object Shared {
     * works out differs from the one before, so its host is filled only then.
     */
   final case class Picked(shows: Option[Int])
-
-  object Picked {
-
-    /** Stands in while a run lacks the answers; never kept. */
-    val none: Picked = Picked(None)
-  }
 
   /** A `valueWhile`'s value, logged as a [[Picked]] is ([[SourceKey.Gate]]): a
     * slot it gates reads its key, so one that came out the same reaches
@@ -566,10 +561,10 @@ private[runtime] final class Viewer(
   * those of the one before, less what its frame dirties, looked up in `stale`,
   * built from what each decision reads ([[advance]]). So every decision a
   * snapshot holds holds there, and a reader holding an older one is never shown
-  * a newer one's. Its picks and gates reading no fetch are the step's, worked
-  * out before it is published ([[PickGraph.derive]]). What a snapshot's readers
-  * make of the rest is kept in it, the first of each, so every reader of it
-  * agrees, and goes on to the next with the rest.
+  * a newer one's. Its picks, and its gates reading no fetch, are the step's,
+  * worked out before it is published ([[PickGraph.derive]]). What a snapshot's
+  * readers make of the rest is kept in it, the first of each, so every reader
+  * of it agrees, and goes on to the next with the rest.
   *
   * Each decision is asked for by the number the build gave it, dense from 0 in
   * its kind, so a lookup is two array reads; `sizes` is how many there are.

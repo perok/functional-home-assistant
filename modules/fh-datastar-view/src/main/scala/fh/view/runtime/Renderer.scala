@@ -822,29 +822,18 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       case b: Boolean => b
       case _          => false
 
-  /** A session's owner at a pull, before reading its keys: each gate and pick
-    * of its own that its logs dirtied is worked out again at every card and
-    * host on its screen reading its key, so one that changed, or that it never
-    * held (a page's walk keeps its own), is logged ([[Viewer.logged]]). One
-    * hidden waits for its reveal, a fill (principle 8). Its picks over
-    * variables are all worked out by [[PickGraph.chosen]].
+  /** A session's owner at a pull, before reading its keys: each gate of its own
+    * that its logs dirtied is worked out again at every card on its screen
+    * reading its key, so one that changed, or that it never held (a page's walk
+    * keeps its own), is logged ([[Viewer.logged]]). One hidden waits for its
+    * reveal, a fill (principle 8). Its picks, all over variables, are worked
+    * out by [[PickGraph.chosen]].
     */
   private[runtime] def deriveSession(
       viewer: Viewer,
       open: BitSet,
       shared: Shared
   ): Unit = {
-    val owned = picks.ownedByFetch
-    if (owned.nonEmpty && viewer.dirty.branches.nonEmpty) {
-      var keys: List[SourceKey] = Nil
-      viewer.dirty.branches.foreach(n =>
-        if (owned.contains(n)) keys = SourceKey.Pick(n) :: keys
-      )
-      if (keys.nonEmpty)
-        owedBy(keys, open, shared).hosts.foreach { gid =>
-          val _ = picks.picked(gid, shared)
-        }
-    }
     val dirty = viewer.dirty.gates
     if (dirty.nonEmpty) {
       var keys: List[SourceKey] = Nil

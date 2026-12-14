@@ -104,8 +104,8 @@ for what nobody shows.
   pull reads that rather than the store's newest. A doorbell at `n` with `n+1` arriving meanwhile
   pulls `n`; `n+1` is the next step. A session keeps only its number, and a snapshot links to no
   older one, so an old store state is collectable as soon as no pull is reading it.
-- **A pick and a value while hold one value: the latest.** Each has its current value and the
-  number it last changed at, which its owner keeps when it derives an equal value. A session that
+- **A pick and a value while hold one value: the latest.** Each has its current value, and its
+  owner logs its key only when it derives a different one. A session that
   is behind needs no history, only the latest, sent as a fill, which is safe to repeat: one that
   went A, B, A while a session was away fills A again. A set is the same per member: each member
   key's latest number, and its current place sent.
@@ -257,10 +257,10 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
 
    2b before 2c: a pull that reads the step's snapshot can only be numbered by it once a
    session's own changes stop taking store numbers that no snapshot publishes.
-3. **The owners derive picks and values while**, in two parts. Each has its current value and the
-   number it last changed at; its owner derives it for each input that dirties it and keeps the
-   number when the value is equal (principles 1–4). A session reaching a pick whose number is after
-   its own fills its host; one over a plain variable keeps no record and fills when reached, since
+3. **The owners derive picks and values while**, in two parts. Each has its current value; its
+   owner derives it for each input that dirties it, and an equal value moves nothing (principles
+   1–4): built as a number kept in the value, logged under the thing's key since 6a. A session
+   reaching a pick changed after its own numbers fills its host; one over a plain variable keeps no record and fills when reached, since
    the variable is logged only when it changes. Those reading a fetch are step 4's. Tests: Only the owner writes, Equal logs nothing. Benches: `publishClauseSwitch*`,
    `popupOpen`, `popupClose`, `tabFlip`, `selectChange`, `FetchBench`.
    - **3a. Picks** (built). The step derives the shared ones before it publishes, every one on a
@@ -306,8 +306,8 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      step in the snapshot's derived log (`Shared.derived`) at the frame's number, in one write; a
      session's owner in its own log at its next number. The session's owner works out its own
      first at each pull, before reading its keys (`Renderer.deriveSession`): every pick over a
-     variable (`PickGraph.chosen`, as before), and each gate or fetch-reading pick its logs
-     dirtied, at every card or host on its screen reading its key, so one the page's walk made and
+     variable (`PickGraph.chosen`, as before), and each gate its logs dirtied, at every card on
+     its screen reading its key, so one the page's walk made and
      it never held is logged as changed. A dirty mark stays until a pull's run has worked it out,
      its fetch rounds included; a press's check keeps nothing it made. A pick's host and a gated slot read the thing's key, never the
      keys only it reads; a variable read through a gate alone still counts its card a reader for

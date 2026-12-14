@@ -158,7 +158,7 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
         var derived = false
         val got =
           at.viewing(v)
-            .branch(d, Scope.Session(gid(d)), Set.empty) { _ =>
+            .branch(d, Scope.Session(gid(d))) { _ =>
               derived = true
               Some(want)
             }

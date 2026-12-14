@@ -269,10 +269,11 @@ private[runtime] final class PickGraph(
   private[runtime] def staleByKey(
       keyAt: (NodeId, String) => Option[VarKey]
   ): List[(SourceKey, Shared.Dirty)] =
-    (KeyIndex.reads(reading(statePicks ++ viewerPicks))(identity) ++
-      readingFetches).map((key, g) =>
-      key -> Shared.Dirty(branches = Shared.Numbers.of(g.map(numberOf)))
-    ) ++
+    KeyIndex
+      .reads(reading(statePicks ++ viewerPicks))(identity)
+      .map((key, g) =>
+        key -> Shared.Dirty(branches = Shared.Numbers.of(g.map(numberOf)))
+      ) ++
       viewerPickList.toList.flatMap(gid =>
         picks(gid).by.variables
           .flatMap(keyAt(gid, _))
@@ -282,14 +283,6 @@ private[runtime] final class PickGraph(
               Shared.Dirty(branches = Shared.Numbers.of(List(numberOf(gid))))
           )
       )
-
-  private def readingFetches: List[(SourceKey, List[NodeId])] =
-    (statePicks ++ viewerPicks).toList.sorted
-      .flatMap(gid =>
-        picks(gid).by.reads.toList.map(r => SourceKey.Fetch(r.key) -> gid)
-      )
-      .groupMap(_._1)(_._2)
-      .toList
 
   /** A pick inside a member only while the member is present and in that
     * clause.
@@ -305,13 +298,9 @@ private[runtime] final class PickGraph(
           .exists(_.clause == k)
 
   // A pick over a plain variable has none: it is looked up, which costs less
-  // than keeping it would. One reading a fetch is each session's, made from
-  // the answers it asks where it is shown: the step cannot work it out without
-  // its provider fetching for nobody (ADR 0034).
+  // than keeping it would.
   private val scopes: Map[NodeId, Scope] =
-    (statePicks.map(gid =>
-      gid -> (if (readsFetch(gid)) Scope.Session(gid) else Scope.Shared)
-    ) ++
+    (statePicks.map(_ -> Scope.Shared) ++
       viewerPicks.map(gid => gid -> Scope.Session(gid))).toMap
 
   // Each pick with its scope (`null`: looked up) and its decision's number
@@ -345,20 +334,9 @@ private[runtime] final class PickGraph(
     decisions.getOrElse(gid, null) match
       case null | (_, null, _)  => null
       case (p, scope: Scope, n) =>
-        shared.branch(n, scope, p.by.reads)(f =>
-          p.decide(p.by.run(null, shared.states, f))
-        )
+        shared.branch(n, scope)(f => p.decide(p.by.run(null, shared.states, f)))
 
-  /** The numbers of the picks over state that read a fetch: each session's,
-    * made where it is shown ([[Renderer.deriveSession]]).
-    */
-  private[runtime] lazy val ownedByFetch: Shared.Numbers =
-    Shared.Numbers.of(statePicks.filter(readsFetch).map(numberOf))
-
-  private def readsFetch(gid: NodeId): Boolean =
-    picks.get(gid).exists(_.by.reads.nonEmpty)
-
-  // The step's: the dashboard's picks reading no fetch, by number.
+  // The step's: the dashboard's picks, by number.
   private val stepPicks: Array[Ready.Pick | Null] = {
     val a = new Array[Ready.Pick | Null](decisions.size)
     decisions.values.foreach {

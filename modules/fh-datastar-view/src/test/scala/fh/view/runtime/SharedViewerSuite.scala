@@ -33,7 +33,7 @@ class SharedViewerSuite extends ServerHarness {
   private def decide(shared: Shared, v: Viewer, derived: AtomicInteger) =
     shared
       .viewing(v)
-      .branch(pick, session, Set.empty) { in =>
+      .branch(pick, session) { in =>
         val _ = derived.incrementAndGet()
         Some(if (in.variable("mode") == "a") 0 else 1)
       }
@@ -121,7 +121,7 @@ class SharedViewerSuite extends ServerHarness {
   test("a decision asked with no viewer raises, naming the missing viewer") {
     val shared = decided().at(StoreState(states0, 1L, log1))
     val e = intercept[FHError](
-      shared.branch(pick, session, Set.empty)(_ => Some(0))
+      shared.branch(pick, session)(_ => Some(0))
     )
     assert(e.getMessage.contains("no viewer"), clue = e.getMessage)
     intercept[FHError](shared.env)

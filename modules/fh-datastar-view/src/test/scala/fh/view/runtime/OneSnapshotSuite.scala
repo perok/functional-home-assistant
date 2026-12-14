@@ -137,9 +137,7 @@ class OneSnapshotSuite extends ServerHarness {
     assert(collected, "the first snapshot is still reachable")
     assertEquals(
       next
-        .branch(0, Scope.Shared, Set.empty)(_ =>
-          fail("carried, so not made again")
-        )
+        .branch(0, Scope.Shared)(_ => fail("carried, so not made again"))
         .shows,
       Some(0)
     )

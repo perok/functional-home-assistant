@@ -13,7 +13,6 @@ import fh.view.FHError
 import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.Windows
 import fh.view.model.*
-import fh.view.testkit.Conds
 
 import scala.collection.immutable.ListMap
 import scala.collection.mutable.ListBuffer
@@ -205,7 +204,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     assert(!order(empty))
   }
 
-  test("a choice over state reads a fetch") {
+  test("a choice over state reading a fetch is refused") {
     val d = dashboard()
       .copy(card =
         LayoutNode.Component(
@@ -214,36 +213,9 @@ class DecisionFetchSuite extends munit.FunSuite {
         )
       )
     assertEquals(d.decisionFetches, List("the choice at 'c'" -> history))
-    // Compiled past `validate`, which refuses a decision made by a fetch.
-    val ready = Conds.compiled(Ready.Compile(Evaluator.Scope("")).dashboard(d))
-    val g = new PickGraph(
-      ready.index,
-      ready.picks,
-      new MemberGraph(Map.empty, ready.index)
-    )
-    val gid = NodeId.derived("c")
-    val read = SlotAsk(history, Step.Json).fixed
-    def branch(have: FetchSnapshot) = {
-      val run = Shared.Run(have)
-      // A session's: a fetch's answers are what its view asks (plan step 4).
-      g.decide(gid, Shared.of(states()).asking(run).viewing(Map.empty)) ->
-        run.needs
-    }
     assert(
-      intercept[FHError](
-        g.decide(gid, Shared.of(states()).viewing(Map.empty))
-      ).getMessage
-        .contains("outside a run")
-    )
-    // Unanswered, it stands in as no branch and says what it needs.
-    assertEquals(branch(FetchSnapshot.empty), None -> Set(read))
-    assertEquals(
-      branch(FetchSnapshot.of(Map(read -> Staged(1L, some)))),
-      Some(0) -> Set.empty
-    )
-    assertEquals(
-      branch(FetchSnapshot.of(Map(read -> Staged(1L, empty)))),
-      None -> Set.empty
+      d.validate().exists(_.contains("by a fetch, whose answer could only be")),
+      clue = d.validate()
     )
   }
 
