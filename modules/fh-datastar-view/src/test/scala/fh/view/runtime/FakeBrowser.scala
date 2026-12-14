@@ -52,11 +52,36 @@ final class FakeBrowser private (
       Method.GET,
       Uri.unsafeFromString(current.streamRequest)
     )
+    val afterLoss = missed
+    missed = false
     IO(current.reloadAsked).ifM(
       reload,
-      IO { lastOpening = Vector.empty } *> opened(request)
+      IO { lastOpening = Vector.empty } *> opened(request) *>
+        IO.whenA(afterLoss)(repeatOpening)
     )
   }
+
+  /** A send that may repeat, the resume after a lost one (ADR 0011, statement
+    * 4), applied a second time: it must place no member, and end as applied
+    * once, which [[check]] compares with a fresh page.
+    */
+  private def repeatOpening: IO[Unit] = IO {
+    lastOpening
+      .filter(e =>
+        e.eventType.contains("datastar-patch-elements") &&
+          e.data.exists(
+            _.linesIterator
+              .exists(l => l == "mode before" || l == "mode append")
+          )
+      )
+      .foreach(e => placedAfterLoss += e.data.getOrElse(""))
+    if (!current.reloadAsked)
+      lastOpening.foreach(e =>
+        current(e.eventType.getOrElse(""), e.data.getOrElse(""))
+      )
+  }
+
+  private val placedAfterLoss = List.newBuilder[String]
 
   private def opened(request: Request[IO]): IO[Unit] =
     ts.gatedApp
@@ -115,12 +140,16 @@ final class FakeBrowser private (
       case Some(applied) if fs.nonEmpty =>
         IO {
           cutAt = None
+          missed = applied < fs.size
           fs.take(applied).foreach(current(_))
         } *> drop
       case _ => IO(fs.foreach(current(_)))
   }
 
   private var cutAt: Option[Int] = None
+
+  // The last cut kept frames from the page, its cursor's among them.
+  private var missed = false
 
   /** The stream breaks under the next delivery that carries anything: the page
     * applies only its first `applied` frames, the server believes it sent them
@@ -188,6 +217,11 @@ final class FakeBrowser private (
       same
         .and(inPage)
         .and(asFresh)
+        .and(
+          hedgehog.Result
+            .assert(placedAfterLoss.result().isEmpty)
+            .log(s"placed after a lost send: ${placedAfterLoss.result()}")
+        )
         .log(s"conn $conn at ${current.query}")
     )
 

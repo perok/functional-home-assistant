@@ -44,8 +44,9 @@ there the principles it makes true, in the same commit, and this section goes wi
    or not.
 8. **A reveal is a complete fill,** so nothing inside a host that comes into view needs the
    changes from while it was hidden.
-9. **Every send is safe to repeat, and a lost send is replayed from the echo** (ADR 0011's
-   statement 4), so no owner keeps anything per send.
+9. **A lost send is replayed from the echo, and what a replay sends is safe to repeat** (ADR
+   0011's statement 4), so no owner keeps anything per send. A replay is signals, morphs, fills
+   and leaves; a place goes only on a live send, which is never repeated.
 
 ## Where plan-live-sources went wrong
 
@@ -157,7 +158,10 @@ for what nobody shows.
   `docs/experiments.md`) and the rules for distrusting it after a lost send.
 - **A member moves as today: leave, then place (a).** The member is removed and its HTML inserted
   at its new place, in the patch form, so it carries no seed and no client script is involved.
-  Sent as a pair, remove before place, it ends the same however often it is applied.
+  It need not end the same when applied twice: a send cut midway leaves the cursor, its last
+  frame, unapplied, and the resume after it fills the host rather than placing (ADR 0011's
+  statement 4). If that rule ever went, the fallback is to send each place after a remove of its
+  own id, at a console warning per entering member.
 
   Two other ways, not taken now (to ADR 0011 when this plan is deleted):
 
@@ -183,7 +187,8 @@ Each lands in the step that first relies on it.
 
 - **Caches off equals caches on** (the oracle, `Renderer(caches = false)`), as today.
 - **Resume:** any part of the earlier sends, then the resume from `n`, ends at the current list.
-- **Repeat:** a send applied twice ends as applied once, for every kind of change, a move included.
+- **Repeat:** a resume after a lost send places nothing, and applied twice ends as applied once
+  (the oracle's `FakeBrowser`).
 - **Only the owner writes:** a published snapshot is equal before and after any number of pulls,
   pages and presses read it.
 - **Equal logs nothing:** over random change sequences, under both owners, a derived thing's
@@ -293,9 +298,9 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    - **A kind per host, at build** (F). `Renderer.pickChanged` asks per host whether it is a
      set, a plain variable or a kept pick; one array by host number, filled at build, would make
      that one lookup (`viewerPull`'s allocation, 3a).
-5. **Moves safe to repeat (a).** A moved member stays leave + place, sent as one pair, remove
-   first, so a send of it repeats safely; the Repeat test for every kind of change and the signals
-   smoke test. Benches: `publishSetOrdered*`, `publishManySets`.
+5. **What a replay sends repeats safely** (built). No code: a move stays leave + place (a), every
+   leave first, and only a live send places, which is never repeated. The Repeat test in the
+   oracle and the "a move keeps signals" smoke test pin it. No benches: nothing sent changed.
 6. **The step derives sets and logs their member keys.** Membership and order derived
    incrementally from what each frame changed, ordered and limited sets included; entered, left
    and moved members logged; a session sends the current place of each member key after its
@@ -313,8 +318,8 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
 Step 2 comes before every structure that logs, because the owner is where a structure's changes are
 logged and how long it lives. Picks (3) come before sets (6): they log one value each, so they try
 the owners' deriving, backdating and fills on the simplest structure before the set, which pays
-the most (`shows` and per-session planning go). Step 5 comes before 6 so that every send a set's
-log drives is safe to repeat. `holds` (7) goes last: until sets log their members, a host is
+the most (`shows` and per-session planning go). Step 5 comes before 6 so that the tests pinning what
+a replay may send are in place before a set's log drives its sends. `holds` (7) goes last: until sets log their members, a host is
 still planned against what the session shows.
 
 ## Open

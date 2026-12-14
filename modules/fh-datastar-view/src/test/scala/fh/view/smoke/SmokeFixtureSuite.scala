@@ -58,4 +58,8 @@ class SmokeFixtureSuite extends munit.FunSuite {
       assert(cells.count(_ == "fh-grow") == 2, clue = cells)
     }
   }
+
+  test("the brightest-first fixture builds and validates") {
+    val _ = fh.view.runtime.Renderer.create(SmokeDashboard.brightestFirst)
+  }
 }
