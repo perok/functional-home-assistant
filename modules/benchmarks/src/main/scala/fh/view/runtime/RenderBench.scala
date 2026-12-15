@@ -374,6 +374,9 @@ class RenderBench {
   private var clauseMember: NodeId = compiletime.uninitialized
   private var clauseFlips: Vector[Map[String, EntityState]] = null
   private var clauseSteady: Vector[Map[String, EntityState]] = null
+  // Their snapshots: the step decides a set, so a render only reads it.
+  private var clauseFlipsAt: Vector[Shared] = null
+  private var clauseSteadyAt: Vector[Shared] = null
   private var clauseRot = 0
   // [[publishClauseSwitches]] and [[publishClauseSwitch]]: their own renderers,
   // since [[publishPass]] holds each one's previous version.
@@ -594,6 +597,8 @@ class RenderBench {
       sys.error("memberClauseFlip switches no clause")
     if (clauseSteady.map(clauseAt).distinct.sizeIs != 1)
       sys.error("memberClauseSteady switches a clause")
+    clauseFlipsAt = clauseFlips.map(stepped(clauseSet, _))
+    clauseSteadyAt = clauseSteady.map(stepped(clauseSet, _))
     clauseSetMany = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
     clauseSetOne = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
     oneSwitchFrames = Vector.tabulate(4)(i =>
@@ -622,8 +627,7 @@ class RenderBench {
   }
 
   /** What `Server.commitVars` does with a write of the page's `popups`: the
-    * pick it moves planned against `holds`, patched, and what the session then
-    * holds.
+    * host its pick fills patched, and what the session then holds.
     */
   private def popupWrite(
       value: Option[String],
@@ -639,7 +643,8 @@ class RenderBench {
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.of(Map.empty, env)),
-        viewerOf(env)
+        viewerOf(env),
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
       .foldLeft(holds)(Patches.applied(popups.index))
@@ -745,7 +750,7 @@ class RenderBench {
           )
         )
         .next
-    val keys = changes.map(c => SourceKey.Entity(c.entityId))
+    val keys = logged ++ next.derived.since(version)
     viewerStates = states
     viewerShared = next
     // Each session's decisions carried to its next pull, as its owner does.
@@ -753,7 +758,9 @@ class RenderBench {
       .traverse { s =>
         val viewer = new Viewer(
           s.env,
-          viewers.held(s.decisions, SourceLog.empty, next)
+          viewers.held(s.decisions, SourceLog.empty, next),
+          // Its own changes numbered with the store's: one of each an op.
+          version
         )
         Patches
           .resume(
@@ -764,7 +771,8 @@ class RenderBench {
             next,
             _ => IO.pure(FetchSnapshot.empty),
             _ => IO.pure(FetchSnapshot.of(Map.empty, s.env)),
-            viewer
+            viewer,
+            Reached(version - 1L, version - 1L)
           )
           .map(owed => s.copy(decisions = viewer.result) -> owed)
       }
@@ -1371,7 +1379,9 @@ class RenderBench {
         stSun.updated(SharedEntity, sun),
         1,
         changed = Vector(SharedEntity),
-        keyed = id => List(SourceKey.Field(id, Field.State))
+        keyed = id => List(SourceKey.Field(id, Field.State)),
+        // No member is reached, so the set would be decided for nobody.
+        snapshot = (_, states) => Shared.of(states)
       )
     )
   }
@@ -1407,12 +1417,13 @@ class RenderBench {
         .resume(
           setShared,
           liveCache,
-          keys,
+          keys ++ next.derived.since(version),
           heldSetShared,
           next,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          Reached(version - 1L, 0L)
         )
         .unsafeRunSync()
     )
@@ -1566,20 +1577,20 @@ class RenderBench {
   @Benchmark
   def memberClauseFlip(bh: Blackhole): Unit = {
     clauseRot += 1
-    bh.consume(memberRender(clauseFlips(clauseRot % 2)))
+    bh.consume(memberRender(clauseFlipsAt(clauseRot % 2)))
   }
 
   /** The same member and the same tick, its clause holding still. */
   @Benchmark
   def memberClauseSteady(bh: Blackhole): Unit = {
     clauseRot += 1
-    bh.consume(memberRender(clauseSteady(clauseRot % 2)))
+    bh.consume(memberRender(clauseSteadyAt(clauseRot % 2)))
   }
 
-  private def memberRender(states: Map[String, EntityState]) =
+  private def memberRender(states: Shared) =
     clauseSet.renderMemberTraced(
       clauseMember,
-      Shared.of(states),
+      states,
       Viewing(FetchSnapshot.empty)
     )
 
@@ -1603,15 +1614,16 @@ class RenderBench {
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          Reached(0L, 0L)
         )
       )
       .unsafeRunSync()
   }
 
   /** '''The dashboard half of a frame''' ([[publishPass]]): the step each
-    * dashboard runs ONCE however many browsers are connected, and the set
-    * decisions the frame's first reader makes.
+    * dashboard runs ONCE however many browsers are connected, its sets
+    * included.
     *
     * Everything else on this class prices the SESSION half, which scales with
     * tabs. This one scales with the HA EVENT RATE, so it is what a busy house
@@ -1709,8 +1721,9 @@ class RenderBench {
     pubRot += 1
     val frame = pubFrames(pubRot % 4)
     bh.consume(publishPass(setOrdered, frame))
-    val keys = frame.changes.map(c => SourceKey.Entity(c.entityId))
     val shared = heldBy(setOrdered)
+    val keys = frame.changes.map(c => SourceKey.Entity(c.entityId)) ++
+      shared.derived.since(shared.version)
     heldOrdered = heldOrdered.map { holds =>
       val patches = Patches
         .resume(
@@ -1721,7 +1734,8 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          Reached(shared.version - 1L, 0L)
         )
         .unsafeRunSync()
       bh.consume(patches)
@@ -1800,7 +1814,8 @@ class RenderBench {
         Shared.of(frame.states),
         _ => IO.pure(FetchSnapshot.empty),
         _ => IO.pure(FetchSnapshot.empty),
-        viewerOf(Map.empty)
+        viewerOf(Map.empty),
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
     houseHolds = patches.foldLeft(houseHolds)(Patches.applied(signalled.index))
@@ -2049,11 +2064,19 @@ class RenderBench {
       }
     }
 
+  /** `states` as the dashboard's step first publishes them, its sets, picks and
+    * gates decided.
+    */
+  private def stepped(
+      renderer: Renderer,
+      states: Map[String, EntityState]
+  ): Shared = renderer.shared(StoreState(states, 1L, SourceLog.empty))
+
   /** What one published frame costs a dashboard: its step ([[Renderer.step]]),
-    * then the decisions the first session to read the version makes of the
-    * page's sets the frame dirtied. The previous version's [[Shared]] is held
-    * between passes, as the step holds it: a fresh renderer would price every
-    * set's first materialisation.
+    * which decides every set, pick and gate of the dashboard's the frame
+    * dirtied. How many decisions it logged, and one if anything read the frame.
+    * The previous version's [[Shared]] is held between passes, as the step
+    * holds it: a fresh renderer would price every set's first materialisation.
     */
   private def publishPass(renderer: Renderer, frame: Frame): Int = {
     val Frame(changes, states, _) = frame
@@ -2078,16 +2101,9 @@ class RenderBench {
     )
     val next = stepped.next
     heldBy(renderer) = next
-    val read = scala.collection.immutable.BitSet.empty
-    renderer
-      .affectedSetsWithin(
-        changes,
-        renderer.picks.visibleContainer(_, read, next),
-        next
-      )
-      .foldLeft(if (stepped.read) 1 else 0)((n, gid) =>
-        n + renderer.members.keysOf(gid, next).length
-      )
+    next.derived
+      .since(next.version)
+      .size + (if (stepped.read) 1 else 0)
   }
 
   /** The batch [[storeIngestDedup]] replays — the store's own seeded values, so
@@ -2128,7 +2144,8 @@ class RenderBench {
     val frame = pubFrames(1)
     if (publishPass(signalled, frame) == 0)
       sys.error("publish rang nobody: the source index found nothing")
-    if (publishPass(set, frame) < 2)
+    val _ = publishPass(set, frame)
+    if (heldBy(set).here.decided.dirtiedBy(frame.logged).sets.isEmpty)
       sys.error("publishSet decided no set")
   }
 
@@ -2183,11 +2200,12 @@ class RenderBench {
       moved: Map[String, EntityState],
       clients: Int,
       changed: Vector[String] = tickEntities,
-      keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id))
+      keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id)),
+      snapshot: (Renderer, Map[String, EntityState]) => Shared = stepped(_, _)
   ): List[List[Addressed]] = {
     val keys = changed.toList.flatMap(keyed)
     // One per version, as the step publishes it to every session.
-    val shared = Shared.of(moved)
+    val shared = snapshot(renderer, moved)
     (1 to clients).toList
       .traverse { _ =>
         Patches.resume(
@@ -2198,7 +2216,8 @@ class RenderBench {
           shared,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.empty),
-          viewerOf(Map.empty)
+          viewerOf(Map.empty),
+          Reached(0L, 0L)
         )
       }
       .unsafeRunSync()

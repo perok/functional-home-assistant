@@ -321,17 +321,26 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      `SlotEntriesSuite`, `StateFlipIndexSuite` over the step's chain). Benches: `viewerPull`,
      `viewerPage`, `resumeSignals`, `resumeEveryMember`, `resumeEveryMemberStepped`, `popupOpen`,
      `popupClose`, `publish`, `FetchBench.pullPlain`.
-   - **6b. Sets.** The step holds each shared set's ordered list and folds each frame's changed
-     members into it (a limited set keeps the whole list and shows its first `limit`). Members
-     nothing touched keep their relative order, so a member that moved is among the changed ones:
-     no longest-run search. Entered, left, moved and clause-switched member keys are logged; a
-     session's sets (over a variable or a fetch) by its owner in its own log. A pull places each
-     logged member key it shows before its current successor, or leaves it, back to front; a lost
-     send fills the hosts the logs name after `n`. Counts and other readers of a set follow. Goes:
-     `shows`, `planHost`, the per-candidate lookups and the first-reader memo (`Version.made`,
-     `Dense.once`). Benches: `publishSet*`, `publishManySets`, `publishClauseSwitch*`,
+   - **6b. Sets**, in two parts. **Members** (built): the step holds each shared set's ordered list
+     and folds each frame's changed members into it (a limited set keeps the whole list and shows its
+     first `limit`). Members nothing touched keep their relative order, so a member that moved is
+     among the changed ones: no longest-run search, except where a set is worked out whole (its order
+     read another entity, a session's set, caches off). Entered, left, moved and clause-switched
+     member keys are logged, or the set's own key, a fill, when more than half of what it shows
+     changed; a session's sets (over a variable or a fetch) by its owner in its own log. A pull takes
+     each logged member its page may hold out (`GroupMembers.heldAt`) and places each it shows before
+     its current successor, back to front; a lost send fills the hosts the logs name after `n`. So a
+     member that left and came back within one pull is sent again, and the last member leaving
+     empties the host with a fill. Went: `planHost`, the per-candidate lookups and the first-reader
+     memo (`Dense.once`, the member decisions). `Held.shows` decides nothing any more and stays only
+     to find what a fill drops from `holds`; it goes with `holds` in 7. Tests:
+     `SetChangesPropertySuite` (a diff run on the page shows the set now, whole and folded; a page
+     at any number; held exactly up to two changes), `ResumePatchesSuite` over the step's chain,
+     `DecisionFetchSuite` (a session keeps its fetch decisions and shares none).
+     **Presence** (next): counts, `present()` and the other readers of a set read what its owner
+     holds, one presence key per set logged only when the present ids differ. Benches: `publishSet*`, `publishManySets`, `publishClauseSwitch*`,
      `resumeMembers`, `resumeEveryMember`, `SessionStepBench`.
-7. **The rest of `holds` goes** (its `shows` half went in 3a and 6). No byte compare: a key's
+7. **`holds` goes** (nothing is planned from its `shows` half since 3a and 6b). No byte compare: a key's
    morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
    ADR 0011's rules for distrusting it go.
    Benches: `wireTick`, `publish*`, `viewerPull`, `resumeMembers`, with the bytes sent per tick.

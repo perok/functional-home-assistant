@@ -125,9 +125,7 @@ class ValueWhileSuite extends munit.FunSuite {
         runs += 1; true
       }.holds
     // The step's, made once before the snapshot is published.
-    val _ = decided.gates.once(0, snapshot.here)(
-      Shared.Gated(true)
-    )
+    decided.gates.put(0, snapshot.here, Shared.Gated(true))
     assert(ask(snapshot) && ask(snapshot))
     assertEquals(runs, 0)
     // The step's next, its frame dirtying nothing: carried, so it holds.

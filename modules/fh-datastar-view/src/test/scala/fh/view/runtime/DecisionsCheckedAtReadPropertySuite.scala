@@ -119,17 +119,15 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
         val v = math.max(0, snaps.size - 1 - back)
         val holds = made(v)(d) || carried(v)(d)
         var derived = false
-        // A first reader of the step's table, as sets and fetch-reading picks
-        // still have one: the step's own picks keep theirs (PickGraph.derive).
+        // Written as the step writes its own ([[MemberGraph.derive]],
+        // [[PickGraph.derive]]).
         val here = snaps(v).here
         val got = decided.branches.get(d, here) match
           case null =>
             derived = true
-            decided.branches
-              .once(d, here)(
-                Shared.Picked(Some(last(changes, d, v.toLong)))
-              )
-              .shows
+            val p = Shared.Picked(Some(last(changes, d, v.toLong)))
+            decided.branches.put(d, here, p)
+            p.shows
           case p: Shared.Picked => p.shows
         if (!holds) made = made.updated(v, made(v) + d)
         check(got, last(changes, d, v.toLong), derived, holds)(

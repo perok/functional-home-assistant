@@ -131,7 +131,9 @@ trait ServerHarness extends munit.CatsEffectSuite {
     super.test(name)(body)
 
   /** What a session holding `holds` is owed for `changed` entities at `states`,
-    * for its own changed `vars`, and for `ticked` fetches.
+    * for its own changed `vars`, and for `ticked` fetches. Given `was`, the
+    * page is at the states before, and the dashboard steps to `states` as
+    * production's does, logging what its sets, picks and gates changed.
     */
   def resumeNow(
       renderer: Renderer,
@@ -145,31 +147,47 @@ trait ServerHarness extends munit.CatsEffectSuite {
       vars: List[VarKey] = Nil,
       fetched: FetchSnapshot = FetchSnapshot.empty,
       ticked: List[fh.view.fetch.FetchKey] = Nil
-  ): List[Addressed] =
+  ): List[Addressed] = {
+    val own = ticked.map(SourceKey.Fetch(_)) ++ vars.map(SourceKey.Var(_))
+    val (at, keys, from) =
+      if (was.isEmpty)
+        (
+          Shared.of(states),
+          own ++ changed.map(SourceKey.Entity(_)),
+          Reached(0L, 0L)
+        )
+      else {
+        val moved = changed.distinct.flatMap(id =>
+          states
+            .get(id)
+            .toList
+            .flatMap(StateStore.moved(renderer.watched, was.get(id), _, None))
+        )
+        val before = renderer.shared(
+          StoreState((states -- changed) ++ was, 1L, SourceLog.empty)
+        )
+        val next = renderer.advance(
+          before,
+          loggedFrame(Nil, StoreState(states, 2L, SourceLog.empty), moved)
+        )
+        (next, own ++ moved ++ next.derived.since(2L), Reached(1L, 0L))
+      }
     RenderCache.create
       .flatMap(
         Patches.resume(
           renderer,
           _,
-          ticked.map(SourceKey.Fetch(_)) ++ vars.map(SourceKey.Var(_)) ++
-            (if (was.isEmpty) changed.map(SourceKey.Entity(_))
-             else
-               changed.distinct.flatMap(id =>
-                 states
-                   .get(id)
-                   .toList
-                   .flatMap(
-                     StateStore.moved(renderer.watched, was.get(id), _, None)
-                   )
-               )),
+          keys,
           holds,
-          Shared.of(states),
+          at,
           noDecisionFetches,
           _ => IO.pure(fetched),
-          viewerOf(env)
+          viewerOf(env),
+          from
         )
       )
       .unsafeRunSync()
+  }
 
   def tabsRenderer: Renderer = Renderer.create(tabsDash)
 

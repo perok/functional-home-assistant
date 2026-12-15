@@ -26,12 +26,11 @@ record and its own values. A live tick, a variable's change and a reconnect are 
 
 **"Does this client already have these bytes?" is a per-session question.** A session's `holds`
 records, per node, the byte-slot values its bytes were rendered from — seeded by the document that
-created the session and written only where bytes are SENT to this client. For a node's bytes that
-record is a cache: it only saves a morph that would change nothing. What a set's host shows is
-not a cache: it keeps the keys it holds, in order, and a pull plans the host against that list — a
-fill where none is held, else leaves and places. A pick's host needs no such list: the pick's
-owner logs its key when its case changes, so a pull fills the host when that key is logged after
-its own numbers (ADR 0007).
+created the session and written only where bytes are SENT to this client. That
+record is a cache: it only saves a morph that would change nothing. What a host shows is compared
+with nothing: a pick's owner logs its key when its case changes, and a set's the keys of the members
+that changed, so a pull fills, leaves and places from the keys logged after its own numbers (ADRs
+0007, 0003).
 
 **N viewers still cost one render, via a cache rather than a shared pass.** The render cache is per
 slug, one entry per node, keyed by the renderer and the node's byte-slot values. Sessions woken by
@@ -59,9 +58,9 @@ target; what it holds is addressable in its own right. Structure may still carry
 which never become bytes in the element (ADR 0017).
 
 **Visibility is a chain, asked when a session pulls.** A client sees a node when every pick above it
-holds the case it sits in, whether a viewer's value or state decides that pick. A host is planned
-the same way whoever chose its case: a flip's key is the entity its `by` reads, in the shared log; a
-tab press's is the variable, in the session's own log, because one client switching a tab says
+holds the case it sits in, whether a viewer's value or state decides that pick. A host is filled
+the same way whoever chose its case: a flip's key is the pick's, in the step's derived log; a tab
+press's is the variable, in the session's own log, because one client switching a tab says
 nothing about anyone else's DOM. A popup is such a variable (ADR 0002).
 
 ## The no-JS path costs nothing

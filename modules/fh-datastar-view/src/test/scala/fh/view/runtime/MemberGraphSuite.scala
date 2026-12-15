@@ -279,14 +279,8 @@ class MemberGraphSuite extends munit.FunSuite {
     )
   }
 
-  private def change(
-      before: Map[String, EntityState],
-      after: Map[String, EntityState],
-      e: String
-  ) = StateChange.Moved(e, before.get(e), after(e))
-
   /** `gid`'s keys before and after one change of `e`, the before made by a
-    * reader and the after kept warm as the dashboard step keeps it.
+    * reader and the after by the dashboard's step ([[MemberGraph.derive]]).
     */
   private def stepped(
       g: MemberGraph,
@@ -296,9 +290,9 @@ class MemberGraphSuite extends munit.FunSuite {
   ): (List[Ix], List[Ix]) = {
     val (prev, next) = (Shared.of(before), Shared.of(after))
     val was = g.keysOf(gid, prev).toList
-    g.keepWarm(
-      Shared.Numbers.of(List(g.setNumber(gid))),
-      List(change(before, after, e)),
+    val _ = g.derive(
+      Shared.Dirty(sets = Shared.Numbers.of(List(g.setNumber(gid)))),
+      List(SourceKey.Entity(e)),
       prev,
       next
     )
@@ -349,7 +343,6 @@ class MemberGraphSuite extends munit.FunSuite {
   ) {
     // Hoisting lifts a slider's heads out of its node, so two slider clauses
     // can leave equal nodes over different surfaces: only the clause differs.
-    // A limit is left to the first reader, which rebuilds it.
     val equalClauses = (e: String) =>
       List(clause(e, Some(isOn(e)), as = "slider"), clause(e, as = "slider"))
     val before = snapshot(st("light.a", "on"))

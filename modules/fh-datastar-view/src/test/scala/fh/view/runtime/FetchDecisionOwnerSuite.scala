@@ -135,7 +135,8 @@ class FetchDecisionOwnerSuite extends munit.FunSuite {
           reads =>
             IO.pure(FetchSnapshot.of(reads.map(_ -> Staged(1L, none)).toMap)),
           _ => IO.pure(FetchSnapshot.empty),
-          v
+          v,
+          Reached(first.version, s1.own)
         )
       )
       .unsafeRunSync()

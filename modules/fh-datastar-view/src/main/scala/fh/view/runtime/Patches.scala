@@ -74,9 +74,8 @@ private[runtime] enum Patch:
       )
     case Patch.Leave(_, key) => Datastar.remove(DomId.derived(key).selector)
 
-/** What a host's client does to show what was decided, in order
-  * ([[Patches.planHost]]); each key is the [[Ix]] of a shown root. `Fill` with
-  * no keys empties the host.
+/** What a host's client does to show what was decided, in order; each key is
+  * the [[Ix]] of a shown root. `Fill` with no keys empties the host.
   */
 private[runtime] enum HostStep:
   case Fill(keys: IArray[Ix])
@@ -116,85 +115,20 @@ private[runtime] object Patches {
       )
     )
 
-  /** The indices of a longest increasing run of `positions`, the survivors that
-    * need no move. A set ordered on a live value reorders on every crossing,
-    * and moving everything is a patch storm. O(n²) on purpose: n is a room's
-    * lights, and this version is checkable.
-    */
-  private def longestRun(positions: Array[Int]): Set[Int] = {
-    val n = positions.length
-    if (n == 0) Set.empty
-    else {
-      // len(i): longest increasing run ending at i. prev(i): its predecessor.
-      val len = Array.fill(n)(1)
-      val prev = Array.fill(n)(-1)
-      // Loops, not a guarded `for`: its closure per step was over a third of
-      // a reorder's plan (RenderBench.publishSetOrderedFanout).
-      var i = 1
-      while (i < n) {
-        var j = 0
-        while (j < i) {
-          if (positions(j) < positions(i) && len(j) + 1 > len(i)) {
-            len(i) = len(j) + 1
-            prev(i) = j
-          }
-          j += 1
-        }
-        i += 1
-      }
-      Iterator
-        .iterate((0 until n).maxBy(len))(prev(_))
-        .takeWhile(_ >= 0)
-        .toSet
-    }
-  }
-
-  /** The steps that turn a host whose client shows `held` into one showing
-    * `decided`. `None` is a page nobody knows, where only a fill is safe. A key
-    * held and decided is kept, the rest of `held` leaves, and the placing runs
-    * back to front so each anchor is on the page when its turn comes.
-    */
-  private[runtime] def planHost(
-      held: Option[IArray[Ix]],
-      decided: IArray[Ix]
-  ): List[HostStep] = held match
-    case None                         => List(HostStep.Fill(decided))
-    case Some(was) if decided.isEmpty => was.toList.map(HostStep.Leave(_))
-    // Most hosts on a pull, where the search below builds its maps to say so.
-    case Some(was) if was.sameElements(decided) => Nil
-    case Some(was)                              =>
-      val heldAt = was.indices.map(i => was(i) -> i).toMap
-      val keepable = decided.toList.filter(heldAt.contains)
-      if keepable.isEmpty then List(HostStep.Fill(decided))
-      else {
-        val run = longestRun(keepable.map(heldAt).toArray)
-        val stays = keepable.zipWithIndex.collect {
-          case (k, i) if run(i) => k
-        }.toSet
-        val leaves = was.toList.filterNot(stays).map(HostStep.Leave(_))
-        val places = decided.indices.reverseIterator.collect {
-          case i if !stays(decided(i)) =>
-            HostStep.Place(
-              decided(i),
-              Option.when(i + 1 < decided.length)(decided(i + 1))
-            )
-        }
-        leaves ++ places
-      }
-
   /** Everything a client is owed for `keys`, the source keys changed since its
     * position: a live pull, a variable's change and a reconnect alike (ADR
     * 0011).
     *
     * Candidates are what `keys` reach on this viewer's screen
-    * ([[Renderer.owedBy]]), with what the session's owner logs of its own picks
-    * and gates as it works them out first ([[Renderer.deriveSession]]). A
+    * ([[Renderer.owedBy]]), with what the session's owner logs of its own sets,
+    * picks and gates as it works them out first ([[Renderer.deriveSession]]). A
     * signal is sent when a key names a read of its own, a node's HTML when one
     * names a read of its byte slots and their values differ from what this
     * viewer holds; a slot under a `valueWhile` is reached by the gate's key. A
-    * pick's host a key reaches is filled; a set's keys are decided now and
-    * planned against the list it holds ([[planHost]]). Nothing inside a range
-    * sent whole or leaving is patched as well.
+    * host whose pick or set key a key names is filled; a member key is placed
+    * before its successor, or left, back to front ([[MemberGraph.steps]]), as a
+    * page at `from` holds it. Nothing inside a range sent whole or leaving is
+    * patched as well.
     *
     * `lost`: some of what was sent for `keys` never arrived, so what `holds`
     * says of the candidates is dropped: the HTML a key moved is sent
@@ -210,12 +144,13 @@ private[runtime] object Patches {
       decisions: Set[SlotRead] => IO[FetchSnapshot],
       answers: List[SlotRead] => IO[FetchSnapshot],
       viewer: Viewer,
+      from: Reached,
       lost: Boolean = false
   ): IO[List[Addressed]] =
     renderer
       .decide(decisions) { run =>
         val at = shared.asking(run).viewing(viewer)
-        val o = owing(renderer, keys, holds, at, viewer, lost)
+        val o = owing(renderer, keys, holds, at, viewer, from, lost)
         (
           at,
           o,
@@ -260,6 +195,7 @@ private[runtime] object Patches {
       held: Map[Ix, Held],
       shared: Shared,
       viewer: Viewer,
+      from: Reached,
       lost: Boolean
   ): Owing = {
     val index = renderer.index
@@ -278,23 +214,36 @@ private[runtime] object Patches {
       .toList
       .sorted
       .map(_._2)
+    // A set's members, where no key fills its host.
+    val placing =
+      if (owed.members.isEmpty) Nil
+      else
+        owed.members.toList
+          .filter((g, _) => !owed.hosts.contains(g) && shown(g))
+          .sortBy(_._1)
     val holds =
       if (!lost) held
       else
         held -- candidates.flatMap(renderer.ixAt(_, shared)) --
-          hosts.map(renderer.hostIx(_, shared))
-    val planned = hosts
-      .flatMap { gid =>
-        val host = renderer.hostIx(gid, shared)
-        (if (renderer.hostsSet(gid))
-           planHost(
-             holds.get(host).flatMap(_.shows),
-             renderer.decidedKeys(gid, shared)
-           )
-         else List(HostStep.Fill(renderer.decidedKeys(gid, shared)))) match
-          case Nil   => None
-          case steps => Some(HostPlan(gid, host, steps))
-      }
+          (hosts ++ placing.map(_._1)).map(renderer.hostIx(_, shared))
+    def fill(gid: NodeId) =
+      HostPlan(
+        gid,
+        renderer.hostIx(gid, shared),
+        List(HostStep.Fill(renderer.decidedKeys(gid, shared)))
+      )
+    val planned = hosts.map(fill) ++ placing.flatMap { (gid, ns) =>
+      if (lost) Some(fill(gid))
+      else
+        renderer.members.setContainer(gid).flatMap { set =>
+          val at =
+            if (renderer.members.sessions(set)) from.own else from.store
+          renderer.members.steps(set, ns, at, shared) match
+            case Nil   => None
+            case steps =>
+              Some(HostPlan(gid, renderer.hostIx(gid, shared), steps))
+        }
+    }
     // A fill sends what is under its host, a place its key's subtree, and a
     // leave takes it away: every clause's, since the client may hold either.
     val whole: List[(Ix, Boolean)] = planned.flatMap(p =>

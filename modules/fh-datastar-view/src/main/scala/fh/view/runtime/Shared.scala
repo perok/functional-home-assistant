@@ -13,9 +13,9 @@ import java.util.concurrent.atomic.{AtomicReference, AtomicReferenceArray}
   * `valueWhile` holds. The pre-read, the walk, the render key and the paint ask
   * here, so they cannot disagree (pipeline doc §1a).
   *
-  * Each decision has a scope from the build ([[Scope]]): one reading only
-  * state, fetches and literals is the dashboard's, held by the slug's step from
-  * one snapshot to the next ([[Decided]]); one reading a session's variables is
+  * Each decision has a scope from the build ([[Scope]]): one reading only state
+  * and literals is the dashboard's, held by the slug's step from one snapshot
+  * to the next ([[Decided]]); one reading a session's variables, or a fetch, is
   * that session's, kept in its [[SessionDecisions]] by its owner and reached
   * through the [[Viewer]] this is [[viewing]] for. Asked with no viewer, a
   * session's decision raises. Each owner drops what its logs dirty as it moves
@@ -57,7 +57,13 @@ private[runtime] final class Shared private[runtime] (
   /** The viewer's variables, by node. */
   def env: VarEnv = viewer.env
 
-  /** `n` is the set's number ([[Decided.Sizes]]). */
+  /** Set `n` ([[Decided.Sizes]]). One of the dashboard's is the step's
+    * ([[MemberGraph.derive]]): a reader finding none (a snapshot no step made)
+    * works it out without keeping it. A session's worked out again is compared
+    * with the one it dropped (`changed`, at the session's next number), and
+    * what changed logged ([[Viewer.logged]]); one it never held, dropped as
+    * dirty, is logged whole.
+    */
   def set(
       n: Int,
       scope: Scope,
@@ -65,32 +71,34 @@ private[runtime] final class Shared private[runtime] (
       missing: => GroupMembers
   )(
       derive: Shared.Fetched => GroupMembers
+  )(
+      changed: (GroupMembers, GroupMembers, Long) => (
+          GroupMembers,
+          List[SourceKey]
+      )
   ): GroupMembers =
     scope match
       case Scope.Shared =>
-        decide(here.decided.sets, n, reads, missing)(derive)
+        val held = here.decided.sets.get(n, here)
+        if (held != null) held else derive(Evaluator.unanswered)
       case Scope.Session(at) =>
         val v = viewer
         val held = v.sets.getOrElse(n, null)
         if (held != null) held
         else
           mine(at, reads)(derive) match
-            case None       => missing
-            case Some(made) =>
+            case None        => missing
+            case Some(fresh) =>
+              val made = v.setsWas.getOrElse(n, null) match
+                case null =>
+                  if (v.dirty.sets.contains(n)) v.log(SourceKey.Set(n))
+                  fresh
+                case was: GroupMembers =>
+                  val (kept, keys) = changed(was, fresh, v.next)
+                  keys.foreach(v.log)
+                  kept
               v.sets = v.sets.updated(n, made)
               made
-
-  /** Whether set `n`'s members are decided for this version, without deciding
-    * them.
-    */
-  def madeSet(n: Int): Boolean = here.decided.sets.get(n, here) != null
-
-  /** A member of a set of the dashboard's scope: one of a session's set is its
-    * set's.
-    */
-  def member(n: Int, reads: Set[SlotRead])(
-      derive: Shared.Fetched => Option[Member]
-  ): Option[Member] = decide(here.decided.members, n, reads, None)(derive)
 
   /** Pick `n`'s case. One of the dashboard's reading no fetch is the step's
     * ([[PickGraph.derive]]): a reader finding none (a snapshot no step made)
@@ -195,22 +203,6 @@ private[runtime] final class Shared private[runtime] (
             s"a decision reading ${reads.size} fetch(es) was reached outside a run"
           )
         case r: Shared.Run => r.answers(reads)
-
-  // Not kept when missing: what stands in is only the walk's, until the next
-  // round has the answers.
-  private def decide[V <: AnyRef](
-      t: Decided.Dense[V],
-      n: Int,
-      reads: Set[SlotRead],
-      missing: => V
-  )(derive: Shared.Fetched => V): V = {
-    val held = t.get(n, here)
-    if (held != null) held.nn
-    else
-      answered(reads) match
-        case Some(f) => t.once(n, here)(derive(f))
-        case None    => missing
-  }
 }
 
 private[runtime] object Shared {
@@ -269,10 +261,12 @@ private[runtime] object Shared {
       }
   }
 
-  /** The decisions a change makes stale, of each kind by number. */
+  /** The decisions a change makes stale, of each kind by number; `orders`, the
+    * sets among `sets` whose order as a whole it moves, worked out whole.
+    */
   final case class Dirty(
       sets: Numbers = Numbers.none,
-      members: Numbers = Numbers.none,
+      orders: Numbers = Numbers.none,
       branches: Numbers = Numbers.none,
       gates: Numbers = Numbers.none
   ) {
@@ -282,13 +276,13 @@ private[runtime] object Shared {
       else
         Dirty(
           sets | o.sets,
-          members | o.members,
+          orders | o.orders,
           branches | o.branches,
           gates | o.gates
         )
 
     def nonEmpty: Boolean =
-      sets.nonEmpty || members.nonEmpty || branches.nonEmpty || gates.nonEmpty
+      sets.nonEmpty || branches.nonEmpty || gates.nonEmpty
   }
 
   object Dirty {
@@ -396,10 +390,11 @@ private[runtime] enum Scope {
   * moves: made under renderer `stamp`, at store version `storeAt`, with what
   * its own log named up to `logAt` applied. Each holds at both:
   * [[Decided.held]] drops what either log names after them before a step reads
-  * any. `transient`: some are kept for their version alone. `was` and
-  * `gatesWas`: each pick and gate dropped since it was last made, what a new
-  * one is compared with. `dirty`: the picks and gates dropped as dirty since a
-  * pull last worked them out again where shown ([[Renderer.deriveSession]]).
+  * any. `transient`: some are kept for their version alone. `was`, `gatesWas`
+  * and `setsWas`: each pick, gate and set dropped since it was last made, what
+  * a new one is compared with. `dirty`: the sets, picks and gates dropped as
+  * dirty since a pull last worked them out again where shown
+  * ([[Renderer.deriveSession]]).
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
@@ -411,6 +406,7 @@ final class SessionDecisions private[runtime] (
     private[runtime] val transient: Boolean,
     private[runtime] val was: Map[Int, Shared.Picked],
     private[runtime] val gatesWas: Map[(Int, NodeId), Shared.Gated],
+    private[runtime] val setsWas: Map[Int, GroupMembers] = Map.empty,
     private[runtime] val dirty: Shared.Dirty = Shared.Dirty.none
 ) {
 
@@ -425,7 +421,21 @@ final class SessionDecisions private[runtime] (
   ): SessionDecisions = {
     val moved = storeAt != this.storeAt
     if (moved && !by.carries)
-      SessionDecisions.of(stamp.nn, logAt, storeAt, this.dirty ++ dirty)
+      // Every set is compared with the one it had: worked out afresh, an
+      // unchanged one logs nothing.
+      new SessionDecisions(
+        stamp,
+        logAt,
+        storeAt,
+        Map.empty,
+        Map.empty,
+        Map.empty,
+        false,
+        Map.empty,
+        Map.empty,
+        setsWas ++ sets,
+        this.dirty ++ dirty
+      )
     else {
       val expire = moved && transient
       // Updated per pick dropped, since few are: a filter rebuilds both maps
@@ -454,17 +464,26 @@ final class SessionDecisions private[runtime] (
             if (!dirty.gates.contains(k._1)) expired = k._1 :: expired
           }
         )
+      var keptSets = sets
+      var droppedSets = setsWas
+      if (!dirty.sets.isEmpty)
+        sets.foreach((k, v) =>
+          if (dirty.sets.contains(k)) {
+            keptSets = keptSets.removed(k)
+            droppedSets = droppedSets.updated(k, v)
+          }
+        )
       new SessionDecisions(
         stamp,
         logAt,
         storeAt,
-        if (dirty.sets.isEmpty) sets
-        else sets.filterNot((k, _) => dirty.sets.contains(k)),
+        keptSets,
         kept,
         keptGates,
         transient && !moved,
         dropped,
         droppedGates,
+        droppedSets,
         // Kept until a pull works them out: a step that only reads (a press)
         // leaves them to the next.
         this.dirty ++ (if (expired.isEmpty) dirty
@@ -507,7 +526,7 @@ object SessionDecisions {
       false,
       Map.empty,
       Map.empty,
-      dirty
+      dirty = dirty
     )
 }
 
@@ -518,7 +537,9 @@ object SessionDecisions {
   */
 private[runtime] final class Viewer(
     val env: VarEnv,
-    held: SessionDecisions
+    held: SessionDecisions,
+    // The number its owner logs this step's changes at ([[SessionState.decided]]).
+    private[runtime] val next: Long = 0L
 ) {
   private[runtime] var sets = held.sets
   private[runtime] var branches = held.branches
@@ -527,10 +548,11 @@ private[runtime] final class Viewer(
   private[runtime] def was: Map[Int, Shared.Picked] = held.was
   private[runtime] def gatesWas: Map[(Int, NodeId), Shared.Gated] =
     held.gatesWas
+  private[runtime] def setsWas: Map[Int, GroupMembers] = held.setsWas
   private[runtime] var dirty: Shared.Dirty = held.dirty
 
-  /** The picks and gates this step made differ from the ones they replaced,
-    * newest first.
+  /** The sets, picks and gates this step made differ from the ones they
+    * replaced, newest first.
     */
   private[runtime] var logged: List[SourceKey] = Nil
 
@@ -553,6 +575,7 @@ private[runtime] final class Viewer(
         transient,
         held.was,
         held.gatesWas,
+        held.setsWas,
         dirty
       )
 }
@@ -561,10 +584,9 @@ private[runtime] final class Viewer(
   * those of the one before, less what its frame dirties, looked up in `stale`,
   * built from what each decision reads ([[advance]]). So every decision a
   * snapshot holds holds there, and a reader holding an older one is never shown
-  * a newer one's. Its picks, and its gates reading no fetch, are the step's,
-  * worked out before it is published ([[PickGraph.derive]]). What a snapshot's
-  * readers make of the rest is kept in it, the first of each, so every reader
-  * of it agrees, and goes on to the next with the rest.
+  * a newer one's. Every one is the step's, worked out before it is published
+  * ([[MemberGraph.derive]], [[PickGraph.derive]], [[Renderer.deriveGates]]); a
+  * reader only reads.
   *
   * Each decision is asked for by the number the build gave it, dense from 0 in
   * its kind, so a lookup is two array reads; `sizes` is how many there are.
@@ -607,17 +629,15 @@ private[runtime] final class Decided(
 
   val sets: Dense[GroupMembers] =
     Dense(_ => carry, _.sets, 0, () => sized.sets)
-  val members: Dense[Option[Member]] =
-    Dense(_ => carry, _.members, 1, () => sized.members)
   val branches: Dense[Shared.Picked] =
     Dense(
       n => carry && marks.branches.contains(n),
       _.branches,
-      2,
+      1,
       () => sized.branches
     )
   val gates: Dense[Shared.Gated] =
-    Dense(n => carry && marks.gates.contains(n), _.gates, 3, () => sized.gates)
+    Dense(n => carry && marks.gates.contains(n), _.gates, 2, () => sized.gates)
 
   /** What `d` still holds at `at`, its session's own log being `own`: made
     * under `stamp`, less what either log names since, and what was kept for its
@@ -649,7 +669,7 @@ private[runtime] final class Decided(
     new Version(this, store, Held.nothing, null, SourceLog.empty).shared
 
   /** `frame`'s snapshot after `prev`'s, which this step made: what `prev` held
-    * or its readers made there, less what `dirty` names, which is what the log
+    * or the step wrote there, less what `dirty` names, which is what the log
     * names after `prev`, and `prev`'s derived log. A frame not after `prev`
     * carries nothing.
     */
@@ -661,15 +681,11 @@ private[runtime] final class Decided(
       val from = prev.here
       val h = from.held
       val s = sets.carry(from, dirty.sets)
-      val m = members.carry(from, dirty.members)
       val b = branches.carry(from, dirty.branches)
       val g = gates.carry(from, dirty.gates)
       val next =
-        if (
-          (s eq h.sets) && (m eq h.members) && (b eq h.branches) && (g eq h.gates)
-        )
-          h
-        else Held(s, m, b, g)
+        if ((s eq h.sets) && (b eq h.branches) && (g eq h.gates)) h
+        else Held(s, b, g)
       new Version(this, frame.state, next, dirty, prev.derived).shared
     }
 }
@@ -679,28 +695,23 @@ private[runtime] object Decided {
   /** What a snapshot carries in from the ones before it, each entry holding
     * there, by kind. Persistent, so a step shares what it does not change.
     */
-  final case class Held(
-      sets: Chunks,
-      members: Chunks,
-      branches: Chunks,
-      gates: Chunks
-  )
+  final case class Held(sets: Chunks, branches: Chunks, gates: Chunks)
 
   object Held {
-    val nothing: Held = Held(null, null, null, null)
+    val nothing: Held = Held(null, null, null)
   }
 
-  /** How many decisions of each kind the build numbered, in chunks: what a
-    * snapshot's readers make is kept in arrays that size, grown past it only
+  /** How many decisions of each kind the build numbered, in chunks: what the
+    * step writes at a snapshot is kept in arrays that size, grown past it only
     * for a fixture that numbered none ([[Shared.of]]).
     */
-  final case class Sizes(sets: Int, members: Int, branches: Int, gates: Int)
+  final case class Sizes(sets: Int, branches: Int, gates: Int)
 
   object Sizes {
-    val none: Sizes = Sizes(0, 0, 0, 0)
+    val none: Sizes = Sizes(0, 0, 0)
 
-    def numbered(sets: Int, members: Int, branches: Int, gates: Int): Sizes =
-      Sizes(chunks(sets), chunks(members), chunks(branches), chunks(gates))
+    def numbered(sets: Int, branches: Int, gates: Int): Sizes =
+      Sizes(chunks(sets), chunks(branches), chunks(gates))
   }
 
   // 64 a chunk, so a chunk's drops are one word of a [[Shared.Numbers]].
@@ -720,8 +731,8 @@ private[runtime] object Decided {
   type Made = AtomicReferenceArray[Chunk | Null]
 
   /** One kind of the dashboard's decisions, by number. `reusable` says whether
-    * one may hold past the version it was made at. What a snapshot's readers
-    * make is kept in its slot `made`, and only the reusable carried on.
+    * one may hold past the version it was made at. What the step writes at a
+    * snapshot is kept in its slot `made`, and only the reusable carried on.
     */
   final class Dense[V <: AnyRef](
       val reusable: Int => Boolean,
@@ -747,14 +758,11 @@ private[runtime] object Decided {
     private def kind(v: AnyRef): V =
       v.asInstanceOf[V] // scalafix:ok DisableSyntax
 
-    // The first made of each wins: a reader racing another takes the
-    // other's, so every reader of a snapshot agrees.
-    def once(n: Int, at: Version)(derive: => V): V = {
-      val v = derive
-      val c = at.chunk(made, n >>> Bits, size())
-      if (c.compareAndSet(n & Low, null, v)) v
-      else kind(c.get(n & Low).nn)
-    }
+    /** The step's `v` for `n` at `at`, written before it publishes `at`: only
+      * the step writes (principle 1).
+      */
+    def put(n: Int, at: Version, v: V): Unit =
+      at.chunk(made, n >>> Bits, size()).set(n & Low, v)
 
     /** What `at` hands the next snapshot: what it carried in and its readers
       * made there, less `gone` and what holds at `at` alone. A chunk this
@@ -789,8 +797,9 @@ private[runtime] object Decided {
       }
     }
 
-    // Chunk `i`: what it held, less `drop`, with what its readers made that
-    // may hold on. Held and made never share a number: one is made on a miss.
+    // Chunk `i`: what it held, less `drop`, with what the step wrote that may
+    // hold on. Held and made never share a number: the step writes only what
+    // its frame dropped, or what is kept for one version.
     private def merged(
         i: Int,
         hc: Array[AnyRef | Null] | Null,
@@ -829,7 +838,7 @@ private[runtime] object Decided {
     }
   }
 
-  private val Kinds = 4
+  private val Kinds = 3
 
   /** One snapshot as its readers see it: its store state and log, what it
     * carries in, and what they share for it alone. `dirty` is what its log
@@ -848,7 +857,7 @@ private[runtime] object Decided {
     // Written by the step alone, before it publishes this ([[logged]]).
     private var derivedLog = before
 
-    /** The step's log of what its picks and gates changed. */
+    /** The step's log of what its sets, picks and gates changed. */
     def derived: SourceLog = derivedLog
 
     /** `keys` changed at this number: the step's, before it publishes. */
@@ -861,8 +870,8 @@ private[runtime] object Decided {
 
     val shared: Shared = new Shared(store.entities, number, this, null, null)
 
-    // What readers made here, the first of each, by a kind's slot: made on
-    // its first entry, as most frames make none.
+    // What the step wrote here, by a kind's slot: made on its first entry, as
+    // most frames write none.
     private val made = new AtomicReferenceArray[Made | Null](Kinds)
 
     private val signalValues =
@@ -921,20 +930,20 @@ private[runtime] object Decided {
     */
   final class Joined(first: Shared.Dirty) {
     private val sets = Shared.Numbers.Join()
-    private val members = Shared.Numbers.Join()
+    private val orders = Shared.Numbers.Join()
     private val branches = Shared.Numbers.Join()
     private val gates = Shared.Numbers.Join()
     add(first)
 
     def add(r: Shared.Dirty): Unit = {
       sets.add(r.sets)
-      members.add(r.members)
+      orders.add(r.orders)
       branches.add(r.branches)
       gates.add(r.gates)
     }
 
     def result: Shared.Dirty =
-      Shared.Dirty(sets.result, members.result, branches.result, gates.result)
+      Shared.Dirty(sets.result, orders.result, branches.result, gates.result)
   }
 }
 

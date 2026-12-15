@@ -269,9 +269,10 @@ class MemberNodesSuite extends ServerHarness {
   }
 
   test(
-    "a member holding nodes that leaves and returns in one pull is sent only what changed in it"
+    "a member holding nodes that leaves and returns in one pull is placed once, as it is now"
   ) {
-    // Back as it was, so the page's subtree is still right: no leave, no place.
+    // Its key says only that it moved, so its current place is sent: the
+    // others are morphed, and nothing in it is sent beside its place.
     live(columns, allOn) { ts =>
       for {
         v <- ts.viewer()
@@ -281,16 +282,22 @@ class MemberNodesSuite extends ServerHarness {
         patches <- v.pull.map(elementPatches)
       } yield {
         val sent = patches.mkString("\n")
-        assert(sent.contains("22"), clue = patches)
-        assert(!sent.contains("mode remove"), clue = patches)
-        assert(!sent.contains("mode before"), clue = patches)
         assert(!sent.contains("mode inner"), clue = patches)
-        assert(!sent.contains("""id="c_light_a_0""""), clue = patches)
+        val List(morphs, leave, place) = patches: @unchecked
+        assert(morphs.contains("22"), clue = patches)
+        assert(!morphs.contains("""id="c_light_a"""), clue = patches)
+        assert(leave.contains("mode remove"), clue = patches)
+        assert(leave.contains("selector #c_light_a"), clue = patches)
+        assert(place.contains("mode before"), clue = patches)
+        assert(place.contains("selector #c_light_b"), clue = patches)
+        assert(place.contains("22"), clue = patches)
       }
     }
   }
 
-  test("a leaf member that leaves and returns in one pull is only morphed") {
+  test(
+    "a leaf member that leaves and returns in one pull is placed, not morphed"
+  ) {
     val notOff = Conds.cmp("state", Op.Ne, Json.fromString("off"))
     val leaves = Dashboard(
       cards = cards,
@@ -308,11 +315,12 @@ class MemberNodesSuite extends ServerHarness {
         _ <- ts.record(FixtureEntity("light.a", "idle"))
         patches <- v.pull.map(elementPatches)
       } yield {
-        assertEquals(patches.size, 1, clue = patches)
-        assert(patches.head.contains("idle"), clue = patches)
-        assert(patches.head.contains("""id="c_light_a""""), clue = patches)
-        assert(!patches.head.contains("mode remove"), clue = patches)
-        assert(!patches.head.contains("mode before"), clue = patches)
+        assertEquals(patches.size, 2, clue = patches)
+        assert(patches.head.contains("mode remove"), clue = patches)
+        assert(patches.head.contains("selector #c_light_a"), clue = patches)
+        assert(patches.last.contains("mode before"), clue = patches)
+        assert(patches.last.contains("""id="c_light_a""""), clue = patches)
+        assert(patches.last.contains("idle"), clue = patches)
       }
     }
   }

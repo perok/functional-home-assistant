@@ -238,7 +238,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       carry = caches,
       sizes = Decided.Sizes.numbered(
         members.setCount,
-        members.memberCount,
         picks.branchCount,
         dashboard.gateCount
       )
@@ -249,6 +248,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   def shared(store: StoreState): Shared = {
     val first = decided.at(store)
+    val _ = members.derive(
+      Shared.Dirty(sets = members.stepNumbers),
+      Nil,
+      null,
+      first
+    )
     val _ = picks.derive(picks.stepNumbers, null, first)
     val _ = deriveGates(stepGateNumbers, null, first)
     first
@@ -305,7 +310,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       if (g != null) {
         val holds = gateValue(g._1, g._2, next, Evaluator.unanswered)
         val was = if (prev == null) null else t.get(n, prev.here)
-        val _ = t.once(n, here)(
+        t.put(
+          n,
+          here,
           if (was != null && was.holds == holds) was
           else {
             if (prev != null) changed = SourceKey.Gate(n) :: changed
@@ -323,7 +330,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
     */
   def viewer(s: SessionState, at: Shared): Viewer =
-    new Viewer(vars.env(s.values), held(s.decisions, s.log, at))
+    new Viewer(vars.env(s.values), held(s.decisions, s.log, at), s.own + 1)
 
   /** What `d` still holds at `at`, its session's own log being `own`
     * ([[Decided.held]]).
@@ -333,32 +340,37 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   /** A dashboard's step on one frame of the store: `frame`'s snapshot, and
     * whether anything here reads a changed key, which is when a session can be
-    * owed something. Each changed key is looked up once. A stable set `prev`
-    * decided is decided at the new version from the changed entities alone
-    * ([[MemberGraph.keepWarm]]), and each pick and gate of the dashboard's it
-    * dirties worked out ([[PickGraph.derive]]); anything else dirty is made by
-    * its first reader.
+    * owed something. Each changed key is looked up once. Each set, pick and
+    * gate of the dashboard's it dirties is worked out before the snapshot is
+    * published, and what changed logged in one write ([[MemberGraph.derive]],
+    * [[PickGraph.derive]], [[deriveGates]]): sets first, as what reads one goes
+    * after it.
     */
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
-    val dirty =
-      if (frame.state.version == prev.version + 1)
-        decided.dirtiedBy(frame.keys)
-      else decided.dirtiedBy(frame.state.log.since(prev.version + 1))
+    val keys =
+      if (frame.state.version == prev.version + 1) frame.keys
+      else frame.state.log.since(prev.version + 1).toList
+    val dirty = decided.dirtiedBy(keys)
     val next = decided.advance(prev, frame, dirty)
     // One write: the log takes a number's keys at once.
     next.here.logged(
       if (next.here.carried)
-        picks.derive(dirty.branches | unmarkedPicks, prev, next) ++
+        members.derive(dirty, keys, prev, next) ++
+          picks.derive(dirty.branches | unmarkedPicks, prev, next) ++
           deriveGates(dirty.gates | unmarkedGates, prev, next)
       else {
         // Caches off, every one afresh, still logged only when it moved.
         val before = if (frame.state.version > prev.version) prev else null
-        picks.derive(picks.stepNumbers, before, next) ++
+        members.derive(
+          Shared.Dirty(sets = members.stepNumbers),
+          keys,
+          before,
+          next
+        ) ++
+          picks.derive(picks.stepNumbers, before, next) ++
           deriveGates(stepGateNumbers, before, next)
       }
     )
-    if (caches && dirty.sets.nonEmpty)
-      members.keepWarm(dirty.sets, frame.changes, prev, next)
     // A key the table dirtied was read; only an idle frame asks the pull's
     // index as well.
     Renderer.Stepped(
@@ -484,11 +496,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             val clause = dashboard.picks.get(gid).flatMap(_.clause)
             members.placesOf(host).filter(p => clause.forall(_ == p.clause))
 
-  // A pick computing over a variable is reached by its own key instead,
-  // logged only when its case changes.
+  // A pick computing over a variable, and a set, is reached by its own keys
+  // instead, logged only when it changes.
   private def varHosts: List[(SourceKey, Readers)] =
     vars.hostsByVariable
-      .filterNot((_, gid) => picks.viewerPicks(gid))
+      .filterNot((_, gid) =>
+        picks.viewerPicks(gid) || members.setContainer(gid).isDefined
+      )
       .flatMap((key, gid) =>
         hostPlaces(gid)
           .map(p => SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid)))
@@ -822,18 +836,21 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       case b: Boolean => b
       case _          => false
 
-  /** A session's owner at a pull, before reading its keys: each gate of its own
-    * that its logs dirtied is worked out again at every card on its screen
-    * reading its key, so one that changed, or that it never held (a page's walk
-    * keeps its own), is logged ([[Viewer.logged]]). One hidden waits for its
-    * reveal, a fill (principle 8). Its picks, all over variables, are worked
-    * out by [[PickGraph.chosen]].
+  /** A session's owner at a pull, before reading its keys: each set of its own
+    * that its logs dirtied and its screen shows is worked out again, then each
+    * such gate at every card on its screen reading its key, so one that
+    * changed, or that it never held (a page's walk keeps its own), is logged
+    * ([[Viewer.logged]]). One hidden waits for its reveal, a fill (principle
+    * 8). Its picks, all over variables, are worked out by [[PickGraph.chosen]].
     */
   private[runtime] def deriveSession(
       viewer: Viewer,
       open: BitSet,
       shared: Shared
   ): Unit = {
+    viewer.dirty.sets.foreach(
+      members.deriveShown(_, picks.visibleContainer(_, open, shared), shared)
+    )
     val dirty = viewer.dirty.gates
     if (dirty.nonEmpty) {
       var keys: List[SourceKey] = Nil
@@ -1262,7 +1279,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   }
 
   /** What `gid` shows as `shared` decides for its viewer, each key the root of
-    * a shown member or case: what its host's list is planned against.
+    * a shown member or case.
     */
   private[runtime] def decidedKeys(
       gid: NodeId,
@@ -1276,12 +1293,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             dashboard.picks.get(gid).flatMap(_.choice.cases.lift(i))
           )
           .fold(IArray.empty[Ix])(c => IArray(c.ix))
-
-  /** Whether `gid` hosts a set, planned against what the host shows, rather
-    * than a pick, whose host a key reaches only when it changed.
-    */
-  private[runtime] def hostsSet(gid: NodeId): Boolean =
-    members.setContainer(gid).isDefined
 
   /** The sets and picks a logged or static node hosts: a set by its own id, a
     * pick in a member's clause only while the member is in that clause.
@@ -2288,11 +2299,15 @@ object Renderer {
     val cards =
       new java.util.LinkedHashMap[NodeId, Owed.Card]()
     val hosts = scala.collection.mutable.LinkedHashSet.empty[NodeId]
+    // Each set's logged members, by host.
+    var members = Map.empty[NodeId, List[Int]]
 
     def add(card: NodeId, out: Out): Unit = out match
-      case Out.Nodes(gid) => hosts += gid
-      case Out.Html       => at(card).html = true
-      case Out.Signal(s)  =>
+      case Out.Nodes(gid)     => hosts += gid
+      case Out.Member(gid, n) =>
+        members = members.updated(gid, n :: members.getOrElse(gid, Nil))
+      case Out.Html      => at(card).html = true
+      case Out.Signal(s) =>
         val c = at(card)
         if (!c.signals.contains(s)) c.signals = s :: c.signals
 

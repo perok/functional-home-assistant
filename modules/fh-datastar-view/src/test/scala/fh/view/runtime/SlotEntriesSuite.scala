@@ -66,7 +66,9 @@ class SlotEntriesSuite extends munit.FunSuite {
     assert(owed.cards.get(card).nn.html, clue = owed.cards)
   }
 
-  test("an attribute no guard reads plans no set's host") {
+  test(
+    "an attribute no guard reads dirties no set, whose own key reaches its host"
+  ) {
     val member = LayoutNode.Component(
       "leaf",
       slots = Slots.values(
@@ -87,15 +89,17 @@ class SlotEntriesSuite extends munit.FunSuite {
       )
     )
     val r = Renderer.create(Dashboard(cards, box("root", set)))
-    assertEquals(
-      owe(
-        r,
-        SourceKey.Field("light.a", Field.Attr("linkquality"))
-      ).hosts.toList,
-      Nil
-    )
-    assert(owe(r, state("light.a")).hosts.nonEmpty)
-    assert(owe(r, SourceKey.Entity("light.a")).hosts.nonEmpty)
+    val decided = r
+      .shared(StoreState(Map.empty, 1L, SourceLog.empty))
+      .here
+      .decided
+    def dirties(key: SourceKey) = decided.dirtiedBy(List(key)).sets.nonEmpty
+    assert(!dirties(SourceKey.Field("light.a", Field.Attr("linkquality"))))
+    assert(dirties(state("light.a")))
+    assert(dirties(SourceKey.Entity("light.a")))
+    // Its owner logs it when it moves (plan step 6b).
+    assert(owe(r, state("light.a")).hosts.isEmpty)
+    assert(owe(r, SourceKey.Set(0)).hosts.nonEmpty)
   }
 
   test("a card whose HTML reads a variable is matched by key") {

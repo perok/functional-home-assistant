@@ -234,7 +234,7 @@ class SetMembershipSuite extends ServerHarness {
     }
   }
 
-  test("the LAST member leaving is a remove, and the host shows nothing") {
+  test("the LAST member leaving empties the host, which shows nothing") {
     viewing(dynDash, lit("light.a")) { v =>
       for {
         // Establishes the host, and puts it back at one member.
@@ -246,7 +246,7 @@ class SetMembershipSuite extends ServerHarness {
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.head
         assert(p.contains("mode remove"), clue = p)
-        assert(p.contains("selector #c_light_a"), clue = p)
+        assert(p.contains("selector #c > *"), clue = p)
         assert(!held.contains(dyn.ixOf("c_light_a")), clue = held)
       }
     }

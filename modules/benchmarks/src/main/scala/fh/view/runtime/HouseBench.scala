@@ -54,7 +54,9 @@ class HouseBench {
     // Nothing renders here, or `pageWalkCold` would not be cold.
     // A fresh session, as a page load opens one: the sliders read `control`.
     val env = renderer.vars.env(renderer.initialValuesFor(HouseShape.states))
-    shared = Shared.of(HouseShape.states).viewing(env)
+    shared = renderer
+      .shared(StoreState(HouseShape.states, 0L, SourceLog.empty))
+      .viewing(env)
     viewing = Viewing(FetchSnapshot.of(Map.empty, env))
   }
 

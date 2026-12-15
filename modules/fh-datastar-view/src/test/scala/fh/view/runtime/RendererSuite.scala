@@ -1911,7 +1911,13 @@ class RendererSuite extends munit.FunSuite {
     // A member that merely ticked is found through the reverse index, not here.
     assertEquals(
       r.affectedSets(
-        List(StateChange.Moved("s.b", Some(low("s.b")), low("s.b")))
+        List(
+          StateChange.Moved(
+            "s.b",
+            Some(st("s.b", "x", "battery" -> Json.fromInt(6))),
+            low("s.b")
+          )
+        )
       ),
       List("c")
     )

@@ -39,17 +39,24 @@ extension (r: Renderer)
       within: Ix => Boolean,
       shared: Shared = Shared.of(Map.empty)
   ): List[SetId] = {
-    // A loop that allocates only for a set it finds: the publish benches
-    // call this per frame, and a frame mostly reaches cards.
+    // The sets the step works out for them, as the step looks them up
+    // ([[Decided.dirtiedBy]]); each reached through its own key's host.
+    val decided =
+      if (r.owns(shared)) shared.here.decided
+      else r.shared(StoreState(Map.empty, 1L, SourceLog.empty)).here.decided
     var found: List[SetId] = Nil
     changes.foreach { c =>
-      var rs = readersOf(c.entityId)
-      while (rs.nonEmpty) {
-        val reader = rs.head
-        reader.out match
-          case Out.Nodes(gid) =>
-            r.members.setContainer(gid) match
-              case Some(set) if !found.contains(set) =>
+      val keys = c match
+        case StateChange.Moved(_, was, now) =>
+          StateStore.moved(r.watched, was, now, None)
+        case StateChange.Removed(e, _) => List(SourceKey.Entity(e))
+      decided.dirtiedBy(keys).sets.foreach { n =>
+        val set = r.members.setAt(n)
+        r.sourceIndex.readersOrNull(SourceKey.Set(n)) match
+          case null        => ()
+          case rs: Readers =>
+            rs.all.foreach { reader =>
+              if (!found.contains(set)) {
                 var on = false
                 reader.at match
                   case Place.Tree(c, _) => on = within(c)
@@ -58,9 +65,8 @@ extension (r: Renderer)
                   case p: Place.Members =>
                     r.members.reach(p, within, shared)(_ => on = true)
                 if (on) found = set :: found
-              case _ => ()
-          case _ => ()
-        rs = rs.tail
+              }
+            }
       }
     }
     if (found.isEmpty) Nil else found.sortBy(id => id: String)

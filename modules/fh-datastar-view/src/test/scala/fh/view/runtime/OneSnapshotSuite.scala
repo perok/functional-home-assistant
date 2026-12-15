@@ -111,9 +111,7 @@ class OneSnapshotSuite extends ServerHarness {
   private def chain(d: Decided): (WeakReference[Decided.Version], Shared) = {
     val first = d.at(StoreState(Map.empty, 1L, SourceLog.empty))
     // As the step writes its own ([[PickGraph.derive]]).
-    val _ = d.branches.once(0, first.here)(
-      Shared.Picked(Some(0))
-    )
+    d.branches.put(0, first.here, Shared.Picked(Some(0)))
     val next = d.advance(
       first,
       Frame(Nil, StoreState(Map.empty, 2L, SourceLog.empty), Nil),

@@ -372,7 +372,9 @@ private[runtime] final class PickGraph(
       if (p != null) {
         val shows = p.decide(p.by.run(null, next.states, Evaluator.unanswered))
         val was = if (prev == null) null else t.get(n, prev.here)
-        val _ = t.once(n, here)(
+        t.put(
+          n,
+          here,
           if (was != null && was.shows == shows) was
           else {
             if (prev != null) changed = SourceKey.Pick(n) :: changed

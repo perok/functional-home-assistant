@@ -32,6 +32,16 @@ enum SourceKey derives CanEqual:
     */
   case Gate(n: Int)
 
+  /** Member `n` (its number among every set's) came into its set's view, left
+    * it, moved or switched clause: logged by its set's owner.
+    */
+  case Member(n: Int)
+
+  /** Set `n` changed more than its members are worth placing one by one: its
+    * host is filled.
+    */
+  case Set(n: Int)
+
   /** A new renderer for the dashboard `slug`: a page painted before it is
     * repainted, since nothing in the log says what painted it.
     */
@@ -59,8 +69,13 @@ private[runtime] enum Out:
     */
   case Signal(slot: SlotKey)
 
-  /** A set's or a pick's nodes slot, hosted at `gid` ([[Patches.resume]]). */
+  /** A set's or a pick's nodes slot, hosted at `gid`, filled
+    * ([[Patches.resume]]).
+    */
   case Nodes(gid: NodeId)
+
+  /** Member `n` of the set hosted at `gid`, placed or left. */
+  case Member(gid: NodeId, n: Int)
 
 /** Where a card sits, which decides whether a session shows it. */
 private[runtime] enum Place:

@@ -421,13 +421,11 @@ page's root, in no pick, is never in it, so a walk over a screen's nodes adds it
 **Decisions** — what one state version decides: which members a set holds and in which clause,
 which branch a state group shows, whether each `valueWhile` holds. Read through that version's
 **`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
-snapshot (`Decided`), less what each frame dirties; the step works out the dashboard's picks
-and `valueWhile`s again itself, the rest are made by their first reader. Keeping a set is
-performance only: the pre-read, the walk and the paint agree because they read one snapshot, and
-decided afresh they come out the same. A pick's or a `valueWhile`'s number is its owner's state:
-decided afresh it changes at every snapshot, which costs sends, never correctness. A decision may read a fetch; it is then made in **rounds**: a
+snapshot (`Decided`), less what each frame dirties; the step works those out again itself before it
+publishes, and logs what changed; readers only read. The pre-read, the walk and the paint agree
+because they read one snapshot. A decision may read a fetch; it is then made in **rounds**: a
 walk that lacks its answers reads it as not shown and walks again once they are answered. One that
-reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
+reads a variable or a fetch is the session's (`Scope.Session`): made at its values and held by its owner
 in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it
 reads; a
 viewer's open popup is one such, a lookup of its `popups`.
@@ -437,7 +435,7 @@ version, its log and its decisions. Every pull, page and press reads it, never a
 state.
 
 **`Shared`** — one dashboard's state version for every viewer: the entity states and the
-decisions made from them, carried from the snapshot before or made on demand. `viewing(viewer)` reads
+decisions made from them, carried from the snapshot before or written by the step. `viewing(viewer)` reads
 it as one session's step (a `Viewer`: its values and its decisions); a decision that reads a
 variable raises with none. A decision that reads one is a pick (a **viewer pick**) or a candidate
 set whose guard or order does (a **viewer set**): each is the session's, a set at the values in
@@ -446,11 +444,9 @@ scope at its own node.
 **`Viewing`** — one viewer's part of one send, beside the `Shared` it was read against: its slot
 fetches' answers (at its node variables).
 
-**Dirty** — a decision a change touches, found in the index from the changed entity. A reader
-finds a kept decision dirty when its version's log names such a change after the decision's
-number; it is made again only when a reader reaches it shown,
-"shown" asked by that reader for its own screen when it reads. Work happens only where a dirty mark
-meets something shown.
+**Dirty** — a decision a change touches, found in the index from the changed entity. Its
+owner drops it and works it out again: the step each of the dashboard's before it publishes, a
+session's owner its own at a pull, where its screen shows it.
 
 **Plain tick** — a change that moves only what a node shows (a light from 40% to 50%): it dirties
 no decision, or one that comes out the same.
@@ -508,18 +504,19 @@ sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
 case, so a clause switch is another key. A host's **decided keys** are what it must show now; its
-**held list** (`Held.shows`) is what the session sent it, in order.
+**held list** (`Held.shows`) is what the session sent it, in order, read only to find what a fill
+drops from **holds**.
 
-**Planner** — `Patches.planHost`: turns a host's held list into its decided keys, as a fill (no
-list held, or nothing kept) or as leaves then places back to front, the moves being everything
-outside a longest increasing run of held positions.
+**Member key** — `SourceKey.Member`: logged by a set's owner when that member entered, left, moved
+or switched clause. A pull takes the member out and places it before its current successor. When
+more than half of what a set shows changed, its owner logs the **set key** (`SourceKey.Set`)
+instead, and the host is filled.
 
 **Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
 the node's bytes were rendered from, and a host's shown roots (`Held`); signal values are not
 held, a pull sends the signals its keys name. The answer to "does this client already have these
 bytes?", asked per session and nowhere else: equal values, equal bytes, so "unchanged" is decided
-without rendering or keeping the bytes. For bytes that is a cache, which only skips a morph that
-came out the same; the shown roots are not, since a host's leaves and places are planned from them.
+without rendering or keeping the bytes. It is a cache, which only skips a morph that came out the same.
 It says what was sent, not what arrived.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form

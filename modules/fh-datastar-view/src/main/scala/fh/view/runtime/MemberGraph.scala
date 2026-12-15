@@ -19,7 +19,7 @@ import fh.view.model.{
 
 /** A candidate set member materialised as an ordinary node. Its node is
   * state-derived (which clause matched), so it is replaced when the entity
-  * crosses a clause boundary ([[MemberGraph.keepWarm]], or its first reader).
+  * crosses a clause boundary ([[MemberGraph.derive]]).
   */
 private[runtime] object Member {
 
@@ -77,32 +77,76 @@ private[runtime] case class Member(
     nodes.toList.sortBy(_._1).flatMap((at, n) => n.fetching.map(at -> _))
 }
 
-/** Cached with its entity projection, so a frame that only ticks members costs
-  * the frame, not the set.
+/** When a member last came into its set's view and last left it, by its owner's
+  * numbers, `Long.MinValue` for never; `clean`: it changed at neither before
+  * the earlier of the two ([[GroupMembers.heldAt]]).
   */
-private[runtime] final case class GroupMembers(
-    members: Vector[Member],
-    entities: List[String],
-    presence: Presence
+private[runtime] final case class Seen(
+    entered: Long,
+    left: Long,
+    clean: Boolean
+)
+
+private[runtime] object Seen {
+  def entering(was: Option[Seen], at: Long): Seen = was match
+    case None    => Seen(at, Long.MinValue, true)
+    case Some(o) => Seen(at, o.left, o.entered == Long.MinValue)
+
+  def leaving(was: Option[Seen], at: Long): Seen = was match
+    case None    => Seen(Long.MinValue, at, true)
+    case Some(o) => Seen(o.entered, at, o.left == Long.MinValue)
+}
+
+/** A set as its owner holds it. `members` are those shown, in order; `all`
+  * every present member in order, a limited set's past its limit too, with its
+  * order key at the same index of `orderKeys` (`null` for a set in candidate
+  * order); `seen`, each member's last entry into view and exit, once it has
+  * moved in or out.
+  */
+private[runtime] final class GroupMembers(
+    val members: Vector[Member],
+    val presence: Presence,
+    val all: Vector[Member],
+    val orderKeys: Vector[Array[Any]] | Null,
+    val seen: Map[String, Seen]
 ) {
 
-  /** Each member's root in its clause: what the host shows, one array per
-    * decision however many sessions plan against it.
-    */
+  lazy val entities: List[String] = members.toList.map(_.entity)
+
+  def keyAt(i: Int): Array[Any] | Null =
+    if (orderKeys == null) null else orderKeys.nn(i)
+
+  /** Each member's root in its clause: what the host shows. */
   lazy val keys: IArray[Ix] = IArray.from(members.iterator.map(_.node.ix))
+
+  /** Whether a page that has every change up to `n` holds `entity`'s element,
+    * true where it cannot be told: a leave of what is not there only warns
+    * (`PatchElementsNoTargetsFound`), a member left standing is wrong.
+    */
+  def heldAt(entity: String, n: Long, shown: Boolean): Boolean =
+    seen.getOrElse(entity, null) match
+      case null => shown
+      case s    =>
+        val entersLast = s.entered > s.left
+        val earlier = if (entersLast) s.left else s.entered
+        if (n >= math.max(s.entered, s.left)) shown
+        else if (n >= earlier) !entersLast
+        else if (s.clean) entersLast
+        else true
 }
 
-private object GroupMembers {
-  val empty: GroupMembers = of(Vector.empty)
-
-  def of(members: Vector[Member]): GroupMembers =
-    arranged(members, Presence(members))
-
-  def arranged(members: Vector[Member], presence: Presence): GroupMembers =
-    GroupMembers(members, members.toList.map(_.entity), presence)
+private[runtime] object GroupMembers {
+  val empty: GroupMembers =
+    GroupMembers(
+      Vector.empty,
+      Presence(Vector.empty),
+      Vector.empty,
+      null,
+      Map.empty
+    )
 }
 
-/** Who is present, in no particular order: all [[byCandidate]] reads, so a
+/** Who is shown, in no particular order: all [[byCandidate]] reads, so a
   * decision that only reorders keeps its predecessor's.
   */
 private[runtime] final class Presence(val members: Vector[Member]) {
@@ -116,12 +160,6 @@ private[runtime] final class Presence(val members: Vector[Member]) {
     members.foreach(x => m.put(x.entity, x))
     m
   }
-
-  /** The same members, by reference: `memberOf` hands out each clause's one
-    * [[Member]], and a structural `==` would walk their nodes.
-    */
-  def same(others: Vector[Member]): Boolean =
-    members.corresponds(others)(_ eq _)
 }
 
 /** Who is in every candidate set, and in what order: the graph decides presence
@@ -180,12 +218,6 @@ private[runtime] final class MemberGraph(
     val movedReads: Map[EntityRead, List[String]] =
       movedByRead.groupMap(_._1)(_._2)
 
-    val movedBy: Map[String, List[String]] =
-      movedByRead
-        .map((read, cid) => read._1 -> cid)
-        .distinct
-        .groupMap(_._1)(_._2)
-
     val candidates: Vector[String] = s.candidates.toVector
 
     /** What dirties the ordering as a whole, beyond each member's own. */
@@ -196,28 +228,62 @@ private[runtime] final class MemberGraph(
     def ordinal(entityId: String): (Int, String) =
       (position.getOrElse(entityId, Int.MaxValue), entityId)
 
-    def stable: Boolean = s.order.isEmpty && s.limit.isEmpty
+    /** How many it shows of its ordered members. */
+    val shows: Int = s.limit.getOrElse(Int.MaxValue)
 
-    /** Over present members only: a hidden member's key moving emits nothing. A
-      * cut member is absent, like one whose clauses did not match.
+    /** The present members in order, with their order keys, `null` in candidate
+      * order. Stable over candidate order: the tiebreak that stops ties
+      * reshuffling on every tick.
       */
     def arrange(
         members: Vector[Member],
         states: Map[String, EntityState],
         fetched: Shared.Fetched
-    ): Vector[Member] = {
-      val ordered = s.order match
-        case None       => members
+    ): (Vector[Member], Vector[Array[Any]] | Null) =
+      s.order match
+        case None       => (members, null)
         case Some(keys) =>
-          // Stable over candidate order: the tiebreak that stops ties
-          // reshuffling on every tick.
-          members
+          val sorted = members
             .map(m => m -> keys.of(m.entity, states, fetched))
             .sortWith((a, b) => keys.compare(a._2, b._2) < 0)
-            .map(_._1)
-      s.limit.fold(ordered)(ordered.take)
+          (sorted.map(_._1), sorted.map(_._2))
+
+    /** By the order's terms alone; 0 in candidate order. */
+    def compare(a: Array[Any] | Null, b: Array[Any] | Null): Int =
+      if (a == null || b == null) 0
+      else s.order.fold(0)(_.compare(a.nn, b.nn))
+
+    /** As a full sort has them: candidate order breaks a tie. */
+    def before(
+        a: Member,
+        aKey: Array[Any] | Null,
+        b: Member,
+        bKey: Array[Any] | Null
+    ): Boolean = {
+      val c = compare(aKey, bKey)
+      c < 0 || c == 0 && Ordering[(Int, String)]
+        .lt(ordinal(a.entity), ordinal(b.entity))
     }
 
+    /** Where `m`, keyed `key`, goes among `all` (keyed `keys`): after every
+      * member it does not sort before, as a full sort would put it.
+      */
+    def insertAt(
+        all: Vector[Member],
+        keys: Vector[Array[Any]] | Null,
+        m: Member,
+        key: Array[Any] | Null
+    ): Int = {
+      def after(i: Int): Boolean =
+        before(all(i), if (keys == null) null else keys.nn(i), m, key)
+      var lo = 0
+      var hi = all.length
+      while (lo < hi) {
+        val mid = (lo + hi) >>> 1
+        if (after(mid)) lo = mid + 1 else hi = mid
+      }
+      lo
+    }
   }
 
   /** `owner`: the member a nested set hangs off. `root`: its host's container,
@@ -238,9 +304,13 @@ private[runtime] final class MemberGraph(
   ) {
     val gid: SetId = src.setId(at)
 
-    /** A session's when its guards or order read a variable. */
-    val scope: Scope =
-      if (src.variables.isEmpty) Scope.Shared else Scope.Session(at)
+    /** The step's when its guards and order read neither a variable nor a
+      * fetch, whose answer only a session's run has (ADR 0034); else a
+      * session's.
+      */
+    val stepped: Boolean = src.variables.isEmpty && src.reads.isEmpty
+
+    val scope: Scope = if (stepped) Scope.Shared else Scope.Session(at)
 
     /** Every member each candidate can be, one per case, built once: a snapshot
       * only picks which.
@@ -275,22 +345,91 @@ private[runtime] final class MemberGraph(
         }
     }
 
-    /** `was`'s presence kept when the same members are present: a limit cuts by
-      * order, so there it is the arranged members'.
-      */
+    /** Worked out afresh: every member's entry into view unknown. */
     def materialise(
         states: Map[String, EntityState],
-        fetched: Shared.Fetched,
-        was: GroupMembers = GroupMembers.empty
+        fetched: Shared.Fetched
     ): GroupMembers = {
       val present = src.candidates.flatMap(memberOf(_, states, fetched))
-      val members = src.arrange(present, states, fetched)
-      if (src.s.limit.nonEmpty) GroupMembers.of(members)
-      else
-        GroupMembers.arranged(
+      val (all, keys) = src.arrange(present, states, fetched)
+      val shown = cut(all)
+      GroupMembers(shown, Presence(shown), all, keys, Map.empty)
+    }
+
+    /** `all` up to its limit. */
+    def cut(all: Vector[Member]): Vector[Member] =
+      if (all.length <= src.shows) all else all.take(src.shows)
+
+    /** `was` with the candidates `touched` worked out again and put where a
+      * full sort would, the rest kept in their order (plan step 6b), noted at
+      * `at`, and the keys it logs.
+      */
+    def folded(
+        was: GroupMembers,
+        touched: List[String],
+        states: Map[String, EntityState],
+        at: Long
+    ): (GroupMembers, List[SourceKey]) = {
+      val wanted = new java.util.HashSet[String]()
+      touched.foreach(wanted.add)
+      val places = new java.util.HashMap[String, Integer]()
+      var i = 0
+      while (i < was.all.length && places.size < wanted.size) {
+        val e = was.all(i).entity
+        if (wanted.contains(e)) places.put(e, i): Unit
+        i += 1
+      }
+      // The candidates whose member or order key moved.
+      var out: List[Int] = Nil
+      var in: List[(Member, Array[Any] | Null)] = Nil
+      wanted.forEach { cid =>
+        val old = places.get(cid) match
+          case null       => -1
+          case p: Integer => p.intValue
+        memberOf(cid, states, Evaluator.unanswered) match
+          case None    => if (old >= 0) out = old :: out
+          case Some(m) =>
+            val key = src.s.order.fold[Array[Any] | Null](null)(
+              _.of(cid, states, Evaluator.unanswered)
+            )
+            val same = old >= 0 && (was.all(old) eq m) &&
+              src.compare(was.keyAt(old), key) == 0
+            if (!same) {
+              if (old >= 0) out = old :: out
+              in = (m, key) :: in
+            }
+      }
+      if (out.isEmpty && in.isEmpty) (was, Nil)
+      else {
+        val taken = out.toArray.sorted
+        val put = in.sortWith { case ((a, ka), (b, kb)) =>
+          src.before(a, ka, b, kb)
+        }.toVector
+        val none = Array.empty[Int]
+        val rest = SetChanges.merged(was.all, taken, Vector.empty, none)
+        val restKeys: Vector[Array[Any]] | Null =
+          if (was.orderKeys == null) null
+          else
+            SetChanges.merged(was.orderKeys.nn, taken, Vector.empty, none)
+        val places =
+          put.map((m, k) => src.insertAt(rest, restKeys, m, k)).toArray
+        val members = put.map(_._1)
+        val all = SetChanges.merged(rest, none, members, places)
+        val keys: Vector[Array[Any]] | Null =
+          if (restKeys == null) null
+          else
+            SetChanges.merged(restKeys.nn, none, put.map(_._2.nn), places)
+        val change = SetChanges.folded(
+          was.all,
+          all,
+          taken,
           members,
-          if (was.presence.same(present)) was.presence else Presence(present)
+          places,
+          src.shows,
+          entity
         )
+        noted(this, was, cut(all), all, keys, change, at)
+      }
     }
   }
 
@@ -420,16 +559,6 @@ private[runtime] final class MemberGraph(
       s.clauseMembers(e).flatMap(_.nodes.get(id))
     }
 
-  /** entity -> every set's candidates it can decide, so a frame visits only the
-    * sets it touched.
-    */
-  private val movedBy: Map[String, List[(Source, String)]] =
-    sourcesWithOwner
-      .flatMap(s =>
-        s.src.movedBy.toList.flatMap { case (e, cids) => cids.map(e -> (s, _)) }
-      )
-      .groupMap(_._1)(_._2)
-
   /** The sets each read moves: a candidate, a name a guard reads, a name an
     * order term reads.
     */
@@ -464,8 +593,9 @@ private[runtime] final class MemberGraph(
   /** What each key reaches through the sets, for the [[SourceIndex]]: each
     * member card's slots (one entry for every member where each candidate's
     * card at the same place reads the key alike, one per candidate otherwise),
-    * and each set's nodes slot on its host. `varKey` and `fetchKey` resolve a
-    * variable and a fetch a node reads.
+    * and each set's host, by the keys its owner logs alone: a member's, placed
+    * or left, and the set's, filled. `varKey` and `fetchKey` resolve a variable
+    * and a fetch a node reads.
     */
   private[runtime] def readersByKey(
       varKey: (NodeId, String) => Option[VarKey],
@@ -498,11 +628,12 @@ private[runtime] final class MemberGraph(
       }
     }
     val hosts = sourcesWithOwner.flatMap { s =>
-      val reads =
-        (s.src.movedReads.keys ++ s.src.orderFields).toList.distinct
-          .map(SourceKey.of) ++ fetchKeys(s)
       hostPlace(s.gid).toList.flatMap(p =>
-        reads.map(_ -> Readers.one(p, Out.Nodes(s.gid)))
+        (SourceKey.Set(s.number) -> Readers.one(p, Out.Nodes(s.gid))) ::
+          s.src.candidates.toList.map { e =>
+            val n = memberSlot(s.idOf(e))._3
+            SourceKey.Member(n) -> Readers.one(p, Out.Member(s.gid, n))
+          }
       )
     }
     slots ++ hosts
@@ -511,38 +642,20 @@ private[runtime] final class MemberGraph(
   private def fetchKeys(s: Source): List[SourceKey] =
     s.src.reads.toList.map(r => SourceKey.Fetch(r.key)).distinct
 
-  /** What each entity makes stale in the decision cache: the sets it moves, and
-    * its own candidates' member decisions, under a `limit` every member's,
-    * since one arrival can cut another.
+  /** What each key makes stale: the sets it moves, and the ordered sets whose
+    * order as a whole it moves, worked out whole rather than folded.
     */
   private[runtime] def staleByKey(
       keyAt: (NodeId, String) => Option[VarKey]
   ): List[(SourceKey, Shared.Dirty)] = {
-    def all(s: Source): List[Int] =
-      s.src.candidates.toList.map(e => memberSlot(s.idOf(e))._3)
-    val dirtiesMembers: Map[EntityRead, Set[Int]] =
+    val reorders: Map[EntityRead, List[Int]] =
       sourcesWithOwner
-        .flatMap { s =>
-          val limited = s.src.s.limit.isDefined
-          s.src.movedReads.toList.flatMap { (e, cids) =>
-            (if (limited) all(s)
-             else cids.map(c => memberSlot(s.idOf(c))._3))
-              .map(e -> _)
-          } ++ (if (limited)
-                  s.src.orderFields.flatMap(e => all(s).map(e -> _))
-                else Nil)
-        }
+        .flatMap(s => s.src.orderFields.map(_ -> s.number))
         .groupMap(_._1)(_._2)
-        .view
-        .mapValues(_.toSet)
-        .toMap
     // A fetch a set reads can move any of its members.
     val byFetch = sourcesWithOwner.flatMap(s =>
       fetchKeys(s).map(
-        _ -> Shared.Dirty(
-          sets = Shared.Numbers.of(List(s.number)),
-          members = Shared.Numbers.of(all(s))
-        )
+        _ -> Shared.Dirty(sets = Shared.Numbers.of(List(s.number)))
       )
     )
     val byVariable = sourcesWithOwner.flatMap(s =>
@@ -557,11 +670,25 @@ private[runtime] final class MemberGraph(
     KeyIndex.reads(dirtiesSets)(g =>
       Shared.Dirty(sets = Shared.Numbers.of(g))
     ) ++
-      KeyIndex.reads(dirtiesMembers)(m =>
-        Shared.Dirty(members = Shared.Numbers.of(m))
+      KeyIndex.reads(reorders)(g =>
+        Shared.Dirty(sets = Shared.Numbers.of(g), orders = Shared.Numbers.of(g))
       ) ++
       byFetch ++ byVariable
   }
+
+  /** Which candidates of which shared set each key moves, by the set's number:
+    * the step works out these alone ([[derive]]).
+    */
+  private lazy val touchedBy: KeyIndex[List[(Int, String)]] =
+    KeyIndex.of(
+      sourcesWithOwner
+        .filter(_.stepped)
+        .flatMap(s =>
+          s.src.movedReads.toList.flatMap((read, cids) =>
+            cids.map(c => SourceKey.of(read) -> List(s.number -> c))
+          )
+        )
+    )
 
   /** The cards `p` names that are on the page under a root `within` holds, as
     * `shared` has the set: a member present in the clause, a nested set's only
@@ -577,7 +704,7 @@ private[runtime] final class MemberGraph(
       case Place.Member(g, k, _, _) => (g, k)
       case Place.Members(g, k, _)   => (g, k)
     val s = sources.getOrElse(set, null)
-    if (s != null && within(s.root) && ownerPresent(s, shared)) {
+    if (s != null && onPage(s, within, shared)) {
       // Outside any case below its member, it is in the set's own.
       def shownIn(n: Ready.Component): Boolean = {
         val c = index.container(n.ix)
@@ -609,6 +736,23 @@ private[runtime] final class MemberGraph(
     }
   }
 
+  /** Set number `n` worked out again, where it is a session's and on the page
+    * under a root `within` holds.
+    */
+  private[runtime] def deriveShown(
+      n: Int,
+      within: Ix => Boolean,
+      shared: Shared
+  ): Unit = {
+    val s = byNumber(n)
+    if (!s.stepped && onPage(s, within, shared)) {
+      val _ = groupOf(s.gid, shared)
+    }
+  }
+
+  private def onPage(s: Source, within: Ix => Boolean, shared: Shared) =
+    within(s.root) && ownerPresent(s, shared)
+
   // Off the owner's set, which every walk decides, not `memberAt`: a member's
   // own decision is one the page may never have made, so it would ask again.
   private def ownerPresent(s: Source, shared: Shared): Boolean =
@@ -621,47 +765,169 @@ private[runtime] final class MemberGraph(
         )
     )
 
-  /** `next`'s decision of each stable set of `dirty` that `prev` made, from the
-    * changed entities alone, so a frame that ticks one member costs that member
-    * (277 µs a frame on a 2 000-entity house, against a 3.4 ms rescan). Upkeep
-    * of the decision cache, nothing more: a set left dirty is made whole by its
-    * first reader. An ordered or limited set would be rebuilt whole, which is a
-    * reader's work and not done for nobody; one reading a fetch or a variable
-    * needs the answers and values its readers hold.
+  /** The step works out each set of the dashboard's that `dirty` names at
+    * `next`, before publishing it, and returns the keys of what changed since
+    * `prev` (null for a first snapshot, which logs nothing: what paints from it
+    * paints whole). A set is folded from the candidates `keys` touched, so a
+    * frame ticking one member costs that member (277 µs a frame on a 2
+    * 000-entity house, against a 3.4 ms rescan); one whose order as a whole a
+    * key moved, or on a snapshot carrying nothing, is worked out whole. Only
+    * the step writes a set of the dashboard's (principle 1).
     */
-  def keepWarm(
-      dirty: Shared.Numbers,
-      changes: List[StateChange],
-      prev: Shared,
+  private[runtime] def derive(
+      dirty: Shared.Dirty,
+      keys: Iterable[SourceKey],
+      prev: Shared | Null,
       next: Shared
-  ): Unit = {
-    val warm = List.newBuilder[Source]
-    dirty.foreach { n =>
-      val s = byNumber(n)
-      if (
-        s.src.stable && s.src.reads.isEmpty && s.src.variables.isEmpty &&
-        prev.madeSet(n)
-      ) warm += s
+  ): List[SourceKey] = {
+    val here = next.here
+    val t = here.decided.sets
+    lazy val touched: Map[Int, List[String]] = {
+      val m = scala.collection.mutable.HashMap.empty[Int, List[String]]
+      keys.foreach { k =>
+        val ts = touchedBy.readersOrNull(k)
+        if (ts != null)
+          ts.foreach((n, c) => m.update(n, c :: m.getOrElse(n, Nil)))
+      }
+      m.toMap
     }
-    warmUp(warm.result(), changes, prev, next)
+    var logged: List[SourceKey] = Nil
+    dirty.sets.foreach { n =>
+      val s = if (n < byNumber.length) byNumber(n) else null
+      if (s != null && s.stepped) {
+        val was = if (prev == null) null else t.get(n, prev.here)
+        val now =
+          if (was == null) {
+            if (prev != null) logged = SourceKey.Set(n) :: logged
+            s.materialise(next.states, Evaluator.unanswered)
+          } else {
+            val (kept, keys) =
+              if (!here.carried || dirty.orders.contains(n))
+                compared(
+                  s,
+                  was,
+                  s.materialise(next.states, Evaluator.unanswered),
+                  next.version
+                )
+              else
+                s.folded(
+                  was,
+                  touched.getOrElse(n, Nil),
+                  next.states,
+                  next.version
+                )
+            logged = keys ++ logged
+            kept
+          }
+        t.put(n, here, now)
+      }
+    }
+    logged
   }
 
-  private def warmUp(
-      warm: List[Source],
-      changes: List[StateChange],
-      prev: Shared,
-      next: Shared
-  ): Unit = {
-    if (warm.nonEmpty) {
-      val touchedIn = changes
-        .flatMap(c => movedBy.getOrElse(c.entityId, Nil))
-        .distinct
-        .groupMap(_._1.at)(_._2)
-      warm.foreach(s =>
-        val _ = keysMoved(s, touchedIn.getOrElse(s.at, Nil), prev, next)
-      )
-    }
+  /** Every set of the dashboard's, for a snapshot carrying nothing. */
+  private[runtime] lazy val stepNumbers: Shared.Numbers =
+    Shared.Numbers.of(byNumber.indices.filter(byNumber(_).stepped))
+
+  private val entity: Member => String = _.entity
+
+  /** `s` now, `change` from `was`: its members' entries into and exits from
+    * view noted at the owner's number `at`, `was`'s presence kept while the
+    * same members show, and the keys it logs: each changed member's, or the
+    * set's when more than half of what it shows changed, a fill then costing
+    * less than the places.
+    */
+  private def noted(
+      s: Source,
+      was: GroupMembers,
+      shown: Vector[Member],
+      all: Vector[Member],
+      orderKeys: Vector[Array[Any]] | Null,
+      change: SetChanges.Change,
+      at: Long
+  ): (GroupMembers, List[SourceKey]) = {
+    var seen = was.seen
+    change.entered.foreach(e =>
+      seen = seen.updated(e, Seen.entering(seen.get(e), at))
+    )
+    change.left.foreach(e =>
+      seen = seen.updated(e, Seen.leaving(seen.get(e), at))
+    )
+    val now = GroupMembers(
+      shown,
+      if (change.samePresence) was.presence else Presence(shown),
+      all,
+      orderKeys,
+      seen
+    )
+    val keys =
+      if (change.isEmpty) Nil
+      else if (change.size * 2 > math.max(was.members.size, shown.size))
+        List(SourceKey.Set(s.number))
+      else change.keys.map(e => SourceKey.Member(memberSlot(s.idOf(e))._3))
+    (now, keys)
   }
+
+  /** `fresh`, worked out whole, against `was`. */
+  private def compared(
+      s: Source,
+      was: GroupMembers,
+      fresh: GroupMembers,
+      at: Long
+  ): (GroupMembers, List[SourceKey]) =
+    noted(
+      s,
+      was,
+      fresh.members,
+      fresh.all,
+      fresh.orderKeys,
+      SetChanges.whole(was.members, fresh.members, entity),
+      at
+    )
+
+  /** A session's set worked out again: `fresh` against `was`, the one it
+    * dropped, as [[noted]] has it at the session's number `at`.
+    */
+  private[runtime] def sessionChanges(
+      n: Int,
+      was: GroupMembers,
+      fresh: GroupMembers,
+      at: Long
+  ): (GroupMembers, List[SourceKey]) =
+    compared(byNumber(n), was, fresh, at)
+
+  /** What a pull whose page has every change up to `at` (the owner's number)
+    * does for the member keys `logged` of set `gid`, as `shared` has it now: a
+    * member it may hold leaves, and each shown is placed before its successor,
+    * back to front ([[SetChanges.steps]]). Every clause's id is one, so a leave
+    * names any.
+    */
+  private[runtime] def steps(
+      gid: SetId,
+      logged: List[Int],
+      at: Long,
+      shared: Shared
+  ): List[HostStep] = {
+    val g = groupOf(gid, shared)
+    val (leaves, places) = SetChanges.steps(
+      g.members,
+      logged.map(byMember(_)._2),
+      entity,
+      g.heldAt(_, at, _)
+    )
+    val s = sources(gid)
+    leaves.map(e => HostStep.Leave(s.clauseMembers(e).head.node.ix)) ++
+      places.map((m, before) =>
+        HostStep.Place(m.node.ix, before.map(_.node.ix))
+      )
+  }
+
+  /** Whether set `gid` is a session's, numbered in its own log. */
+  private[runtime] def sessions(gid: SetId): Boolean =
+    sources.get(gid).exists(!_.stepped)
+
+  /** Set number `n`'s id. */
+  private[runtime] def setAt(n: Int): SetId = byNumber(n).gid
 
   /** member id -> its set, candidate and number among the members. Exact, so an
     * id is never parsed for its parent: a prefix test cannot tell
@@ -674,6 +940,13 @@ private[runtime] final class MemberGraph(
       .zipWithIndex
       .map { case ((id, (s, e)), n) => id -> (s, e, n) }
       .toMap
+
+  // Member number -> its set and candidate: what a logged member key names.
+  private lazy val byMember: Array[(Source, String)] = {
+    val a = new Array[(Source, String)](memberSlot.size)
+    memberSlot.valuesIterator.foreach((s, e, n) => a(n) = (s, e))
+    a
+  }
 
   def memberCount: Int = memberSlot.size
 
@@ -713,7 +986,9 @@ private[runtime] final class MemberGraph(
   private def decided(s: Source, shared: Shared)(
       derive: Shared.Fetched => GroupMembers
   ): GroupMembers =
-    shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(derive)
+    shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(derive)(
+      sessionChanges(s.number, _, _, _)
+    )
 
   /** Each set whose decision reads variables, by the variables it reads. */
   val viewerSets: Map[NodeId, Set[String]] =
@@ -722,65 +997,11 @@ private[runtime] final class MemberGraph(
         (s.gid: NodeId) -> s.src.variables.toSet
     }.toMap
 
-  /** Only a set with a `limit` needs its neighbours: order alone never decides
-    * presence. A member of a set read per viewer is its set's, which the
-    * session keeps already.
-    */
+  /** The member at `id` as its set shows it: a cut one is absent. */
   def memberAt(id: NodeId, shared: Shared): Option[Member] =
-    memberSlot.get(id).flatMap { case (s, entityId, n) =>
-      if (s.src.variables.nonEmpty)
-        groupOf(s.gid, shared).members.find(_.id == id)
-      else
-        shared.member(n, s.src.reads)(f =>
-          if (s.src.s.limit.isEmpty) s.memberOf(entityId, shared.states, f)
-          else groupOf(s.gid, shared).members.find(_.id == id)
-        )
-    }
-
-  private def keysMoved(
-      s: Source,
-      touched: List[String],
-      prev: Shared,
-      next: Shared
-  ): Boolean = {
-    val was = groupOf(s.gid, prev)
-    // `was` stands in only while `next` does: one run answers both.
-    val now = decided(s, next) { f =>
-      if (s.src.stable)
-        touched.foldLeft(was)(applyOne(s, _, _, next.states, f))
-      else s.materialise(next.states, f, was)
-    }
-    !(now eq was) && !now.keys.sameElements(was.keys)
-  }
-
-  /** By clause, not by node: two clauses may hold equal nodes, and a switch
-    * between them is still another key.
-    */
-  private def applyOne(
-      s: Source,
-      group: GroupMembers,
-      entityId: String,
-      states: Map[String, EntityState],
-      fetched: Shared.Fetched
-  ): GroupMembers = {
-    val existing = group.members.find(_.entity == entityId)
-    val arriving = s.memberOf(entityId, states, fetched)
-    if (existing.map(_.clause) == arriving.map(_.clause)) group
-    else {
-      val without = group.members.filterNot(_.entity == entityId)
-      GroupMembers.of(arriving.fold(without)(insertOrdered(s.src, without, _)))
-    }
-  }
-
-  /** Where a full materialisation would put it. */
-  private def insertOrdered(
-      src: MemberSource,
-      members: Vector[Member],
-      arriving: Member
-  ): Vector[Member] = {
-    val ord = Ordering[(Int, String)]
-    def at(m: Member) = src.ordinal(m.entity)
-    val i = members.indexWhere(m => ord.gt(at(m), at(arriving)))
-    if (i < 0) members :+ arriving else members.patch(i, List(arriving), 0)
-  }
+    memberSlot
+      .get(id)
+      .flatMap((s, entityId, _) =>
+        Option(groupOf(s.gid, shared).presence.byCandidate.get(entityId))
+      )
 }

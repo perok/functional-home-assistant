@@ -9,8 +9,8 @@ import fh.view.model.Ix
   * the signals a key names (ADR 0017).
   *
   * `shows`, on a host (a set or a pick): the root of each thing it shows, in
-  * the order sent. `None` is unknown, never empty; arrays compare by reference,
-  * so read it through `toList`.
+  * the order sent, which tells a fill what it drops. `None` is unknown, never
+  * empty; arrays compare by reference, so read it through `toList`.
   */
 private[runtime] case class Held(
     values: Option[ByteValues] = None,

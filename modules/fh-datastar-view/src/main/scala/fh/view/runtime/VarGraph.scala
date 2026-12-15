@@ -201,8 +201,8 @@ private[runtime] final class VarGraph(
   private def cardsOf(r: Readers): List[NodeId] =
     r.all.flatMap { r =>
       r.out match
-        case Out.Nodes(_) => None
-        case _            =>
+        case Out.Nodes(_) | Out.Member(_, _) => None
+        case _                               =>
           r.at match
             case Place.Tree(_, card)         => Some(card)
             case Place.Member(_, _, _, card) => Some(card)

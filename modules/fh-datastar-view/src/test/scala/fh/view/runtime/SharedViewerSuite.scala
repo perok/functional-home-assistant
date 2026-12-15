@@ -154,15 +154,14 @@ class SharedViewerSuite extends ServerHarness {
     "a snapshot carries what the one before held or made, less what its frame dirties, and never a newer one's"
   ) {
     val d = decided()
-    // A first reader of the step's table, as sets and fetch-reading picks
-    // still have one: the step's own picks keep theirs (PickGraph.derive).
+    // Written as the step writes its own ([[PickGraph.derive]]).
     def plain(s: Shared, derived: AtomicInteger) =
       d.branches.get(pick, s.here) match
         case null =>
           val _ = derived.incrementAndGet()
-          d.branches.once(pick, s.here)(
-            Shared.Picked(Some(0))
-          )
+          val p = Shared.Picked(Some(0))
+          d.branches.put(pick, s.here, p)
+          p
         case p: Shared.Picked => p
     val derived = AtomicInteger(0)
     val v1 = d.at(StoreState(states0, 1L, log1))
