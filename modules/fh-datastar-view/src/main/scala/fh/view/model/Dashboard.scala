@@ -214,11 +214,16 @@ final case class BoundSlot(
   /** [[valueFields]] less its `valueWhile`'s: what moves the value it gives
     * while that holds.
     */
-  def readFields: List[EntityRead] =
+  def readFields: List[EntityRead] = readsBy(_ => None).flatMap(_.toOption)
+
+  /** [[readFields]] as [[ValueExpr.readsBy]] names them. */
+  def readsBy(
+      number: ValueExpr => Option[Int]
+  ): List[Either[Int, EntityRead]] =
     (expr.source match
-      case _: Value.Entity => expr.partFields
-      case _               => expr.fields
-    ) ++ inputs.values.toList.flatMap(_.fields)
+      case _: Value.Entity => expr.partReads(number)
+      case _               => expr.readsBy(number)
+    ) ++ inputs.values.toList.flatMap(_.readsBy(number))
 
   /** The node variables it reads, its inputs' and `valueWhile`'s included. */
   def variables: List[String] =

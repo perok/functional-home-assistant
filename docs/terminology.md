@@ -287,6 +287,13 @@ it, `.present()` hands the ids to CEL, `first()` picks its leader, and a set cal
 Its candidates are entities, or areas or floors (`of`, an `IdKind`); an area or a floor has no
 state, so its guard names every entity it reads, and only those move it.
 
+**Aggregate** — what a value reads of a whole candidate list: the ids **present** under it, or, for
+`first()`, their leader (`Evaluator.Aggregate`). Equal ones are one, whatever each value then does
+with the answer. Its owner holds it (the step, or a session where a guard or the order reads a
+variable) and logs its key (`SourceKey.Aggregate`) only when the answer differs, so a light
+ticking under a count wakes nothing. One reading a fetch is held by nobody: each value works it
+out. Not a rendered **set**, which has members, clauses and a limit of its own.
+
 **Member** — one materialised entity inside a candidate set, or one row inside a grouped slider.
 Members are addressable nodes in their own right, and so is every node below a member, under an id
 below the member's. A set's member is its node's own root, placed straight into the set's card
@@ -419,7 +426,7 @@ a viewer's open set (`PickGraph.chosen`) is a `BitSet` of them, the cases its va
 page's root, in no pick, is never in it, so a walk over a screen's nodes adds it itself.
 
 **Decisions** — what one state version decides: which members a set holds and in which clause,
-which branch a state group shows, whether each `valueWhile` holds. Read through that version's
+which branch a state group shows, whether each `valueWhile` holds, what each aggregate answers. Read through that version's
 **`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
 snapshot (`Decided`), less what each frame dirties; the step works those out again itself before it
 publishes, and logs what changed; readers only read. The pre-read, the walk and the paint agree

@@ -47,6 +47,11 @@ private[view] object Evaluator {
     def fetched(f: FetchTemplate): Object
     def variable(name: String): String | Null
 
+    /** Aggregate `n` as the step holds it at the states run over, or `null`
+      * where none is in hand, and it is worked out.
+      */
+    def aggregate(n: Int): Aggregate.Value | Null = null
+
     /** Only a press has a posted value, and only its call reads one. */
     def posted(key: String): Any =
       throw FHError.internal(s"a value read the posted '$key' outside a press")
@@ -101,6 +106,27 @@ private[view] object Evaluator {
       built: java.util.concurrent.ConcurrentHashMap[Cel.Key, Built[Cel.Program]]
   ):
 
+    // By content, in the order compiled, so each comes after those its guards
+    // read. A call's are its press's, so none is the step's.
+    private val numbered =
+      scala.collection.mutable.LinkedHashMap.empty[String, Aggregate]
+
+    def aggregates: Vector[Aggregate] = numbered.values.toVector
+
+    /** The number of the aggregate `e`, where the step holds it. */
+    def aggregateNumber(e: ValueExpr): Option[Int] =
+      numbered.get(e.inputKey).map(_.number)
+
+    /** `e` numbered, unless it reads a fetch, whose answers a pull has only
+      * once its keys are read, or is a press's.
+      */
+    private[Evaluator] def number(e: ValueExpr)(
+        of: Int => Aggregate
+    ): Option[Aggregate] =
+      Option.unless(posts || e.fetches.nonEmpty)(
+        numbered.getOrElseUpdate(e.inputKey, of(numbered.size))
+      )
+
     /** What a call compiles in, the one place a posted value can be read: a
       * press is the only run that has one.
       */
@@ -115,6 +141,90 @@ private[view] object Evaluator {
   object Scope:
     def apply(slug: String): Scope =
       new Scope(slug, false, java.util.concurrent.ConcurrentHashMap())
+
+  /** A set's present ids ([[Value.Present]]), or their leader, read by any
+    * number of values: worked out by its owner, the step ([[AggregateGraph]])
+    * or, reading a variable, a session at each node ([[Shared.aggregate]]),
+    * which logs its key only when it changed.
+    */
+  sealed trait Aggregate:
+    def number: Int
+
+    /** The node variables it reads: any, and it is a session's. */
+    def variables: List[String]
+
+    /** Afresh. */
+    def of(states: Map[String, EntityState], in: Lookup): Aggregate.Value
+
+    /** What can move it. */
+    def fields: List[EntityRead]
+
+  object Aggregate:
+    final class Ids(
+        val number: Int,
+        val candidates: Vector[String],
+        // Each candidate's reads, by its place.
+        val moved: Vector[List[EntityRead]],
+        val is: (String, Map[String, EntityState], Lookup) => Boolean,
+        val variables: List[String]
+    ) extends Aggregate:
+      def of(states: Map[String, EntityState], in: Lookup): Present =
+        present(
+          scala.collection.immutable.BitSet.fromSpecific(
+            candidates.indices.filter(i => is(candidates(i), states, in))
+          )
+        )
+
+      def fields: List[EntityRead] = moved.toList.flatten
+
+      def present(at: scala.collection.immutable.BitSet): Present =
+        Present(at, at.iterator.map(candidates).toList)
+
+    final class Leader(
+        val number: Int,
+        val over: Ids,
+        val keys: Keys,
+        val fields: List[EntityRead],
+        val variables: List[String]
+    ) extends Aggregate:
+      def of(states: Map[String, EntityState], in: Lookup): Led =
+        val ids = in.aggregate(over.number) match
+          case p: Present => p.ids
+          case _          => over.of(states, in).ids
+        leader(ids, keys, states, in) match
+          case id: String => Led(id)
+          case _          => Led(null)
+
+    sealed trait Value:
+      def same(o: Value | Null): Boolean
+
+    /** `at`: the places among the candidates of those present, `ids`. */
+    final class Present(
+        val at: scala.collection.immutable.BitSet,
+        val ids: List[String]
+    ) extends Value:
+      val size: Int = ids.size
+      def same(o: Value | Null): Boolean = o match
+        case p: Present => p.at == at
+        case _          => false
+
+    /** `null` where none is present. */
+    final class Led(val id: String | Null) extends Value:
+      def same(o: Value | Null): Boolean = o match
+        case l: Led => l.id == id
+        case _      => false
+
+    /** `g` over `in`, or worked out among `states`. */
+    private[Evaluator] def ids(
+        p: fh.view.model.Value.Present,
+        g: Option[Aggregate],
+        is: (String, Map[String, EntityState], Lookup) => Boolean
+    ): Run =
+      val n = g.fold(-1)(_.number)
+      (_, states, in) =>
+        (if (n < 0) null else in.aggregate(n)) match
+          case held: Present => held.ids
+          case _             => p.candidates.filter(is(_, states, in))
 
   /** An expression made ready to run, and the type it answers. */
   final case class Compiled(run: Run, out: ValueType)
@@ -216,7 +326,42 @@ private[view] object Evaluator {
             p: Value.Present,
             Step.Count :: Step.Compare(op, Value.Literal(Lit.Whole(n))) :: r
           ) =>
-        present(p, scope).map(is => (countIs(p.candidates, is, op, n), r))
+        present(p, scope).map((is, held) =>
+          val scan = countIs(p.candidates, is, op, n)
+          val run: Run = held match
+            case None    => scan
+            case Some(a) =>
+              (subject, states, in) =>
+                in.aggregate(a.number) match
+                  case ids: Aggregate.Present =>
+                    countHolds(op, ids.size.toLong, n)
+                  case _ => scan(subject, states, in)
+          (run, r)
+        )
+      case (p: Value.Present, (first: Step.First) :: r) =>
+        for
+          (is, held) <- present(p, scope)
+          keys <- Keys.of(first.orderBy, scope)
+        yield
+          val ids = Aggregate.ids(p, held, is)
+          val e = ValueExpr(p, List(first))
+          val leads = held.flatMap(over =>
+            scope.number(e)(
+              Aggregate.Leader(_, over, keys, e.fields, e.variables)
+            )
+          )
+          val scan: Run = (subject, states, in) =>
+            ids(subject, states, in) match
+              case found: List[?] => leader(found, keys, states, in)
+              case _              => null
+          val run: Run = leads match
+            case None    => scan
+            case Some(a) =>
+              (subject, states, in) =>
+                in.aggregate(a.number) match
+                  case l: Aggregate.Led => l.id
+                  case _                => scan(subject, states, in)
+          (run, r)
       case (Value.List(_, items), Step.AllOf :: r) =>
         runs(items, scope, named).map(rs => (junction(rs, decides = false), r))
       case (Value.List(_, items), Step.AnyOf :: r) =>
@@ -386,9 +531,7 @@ private[view] object Evaluator {
       val c = l.raw
       Right((_, _, _) => c)
     case p: Value.Present =>
-      present(p, scope).map(is =>
-        (_, states, fetched) => p.candidates.filter(is(_, states, fetched))
-      )
+      present(p, scope).map((is, held) => Aggregate.ids(p, held, is))
     case Value.List(_, items) =>
       runs(items, scope, named).map(rs =>
         (subject, states, fetched) => rs.map(_(subject, states, fetched))
@@ -512,27 +655,53 @@ private[view] object Evaluator {
     case other                    => other
 
   /** Whether a candidate is present: one HA knows, unguarded or its guard
-    * holding over it.
+    * holding over it; and the aggregate, where the step holds it.
     */
   private def present(
       p: Value.Present,
       scope: Scope
   ): Built[
-    (String, Map[String, EntityState], Lookup) => Boolean
+    (
+        (String, Map[String, EntityState], Lookup) => Boolean,
+        Option[Aggregate.Ids]
+    )
   ] =
     p.when.toList
       .traverse((id, g) => inner(g, scope).map(id -> _.run))
       .map { list =>
         val guards = list.toMap
         val ofEntities = p.of == IdKind.Entity
-        (id, states, fetched) =>
-          val g = guards.getOrElse(id, null)
-          // An area or a floor has no state; its guard names what it reads.
-          if (ofEntities) {
-            val st = states.getOrElse(id, null)
-            st != null && (g == null || holds(g(st, states, fetched)))
-          } else g == null || holds(g(null, states, fetched))
+        val is: (String, Map[String, EntityState], Lookup) => Boolean =
+          (id, states, fetched) =>
+            val g = guards.getOrElse(id, null)
+            // An area or a floor has no state; its guard names what it reads.
+            if (ofEntities) {
+              val st = states.getOrElse(id, null)
+              st != null && (g == null || holds(g(st, states, fetched)))
+            } else g == null || holds(g(null, states, fetched))
+        val held = scope
+          .number(ValueExpr(p))(
+            Aggregate.Ids(
+              _,
+              p.candidates.toVector,
+              p.candidates
+                .map(id => ValueExpr.movesPresence(id, p))
+                .toVector,
+              is,
+              ValueExpr(p).variables
+            )
+          )
+          .collect { case ids: Aggregate.Ids => ids }
+        (is, held)
       }
+
+  private def countHolds(op: Op, v: Long, n: Long): Boolean = op match
+    case Op.Eq  => v == n
+    case Op.Ne  => v != n
+    case Op.Lt  => v < n
+    case Op.Lte => v <= n
+    case Op.Gt  => v > n
+    case Op.Gte => v >= n
 
   /** `present op n`, stopping once the candidates left cannot change it: `> 0`
     * at the first present, `== length` at the first absent.
@@ -547,13 +716,7 @@ private[view] object Evaluator {
       op: Op,
       n: Long
   ): Run = {
-    def holdsAt(v: Long): Boolean = op match
-      case Op.Eq  => v == n
-      case Op.Ne  => v != n
-      case Op.Lt  => v < n
-      case Op.Lte => v <= n
-      case Op.Gt  => v > n
-      case Op.Gte => v >= n
+    def holdsAt(v: Long): Boolean = countHolds(op, v, n)
     // Every count in [lo, hi] is still reachable; settled when they all agree.
     def settled(lo: Long, hi: Long): Boolean = op match
       case Op.Eq | Op.Ne => lo == hi || n < lo || n > hi

@@ -32,6 +32,11 @@ enum SourceKey derives CanEqual:
     */
   case Gate(n: Int)
 
+  /** Aggregate `n`'s answer changed, whatever moved its candidates: logged by
+    * the step.
+    */
+  case Aggregate(n: Int)
+
   /** Member `n` (its number among every set's) came into its set's view, left
     * it, moved or switched clause: logged by its set's owner.
     */
@@ -249,7 +254,15 @@ private[runtime] object SlotReads:
         }
         // Through its `valueWhile`'s own key, logged only when it changed,
         // never through the keys only that reads.
-        (keys(b.ownFields ++ b.readFields, b.readVariables, b.fetches) ++
+        // An aggregate the step holds is reached the same way.
+        (keys(
+          b.ownFields ++ s.moved.flatMap(_.toOption),
+          b.readVariables,
+          b.fetches
+        ) ++ s.moved
+          .flatMap(_.left.toOption)
+          .distinct
+          .map(SourceKey.Aggregate(_)) ++
           s.gate.map(g => SourceKey.Gate(g.number))).map(_ -> out)
       }
     }.distinct

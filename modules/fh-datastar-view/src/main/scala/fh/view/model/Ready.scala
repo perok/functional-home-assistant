@@ -164,7 +164,10 @@ object Ready:
       bound: BoundSlot,
       run: Evaluator.Run,
       valueWhile: Option[Slot],
-      gate: Option[Fetching.Gate]
+      gate: Option[Fetching.Gate],
+      // What moves its value besides its own entity: an aggregate the step
+      // holds by its number.
+      moved: List[Either[Int, EntityRead]]
   ):
     val entityId: Option[String] = bound.entityId
     val reads: Reads = bound.reads
@@ -300,7 +303,8 @@ object Ready:
           choices.toMap,
           d.varScopes,
           openFetches(card, d.varScopes, d.slug),
-          gates.size
+          gates.size,
+          scope.aggregates
         )
       )
 
@@ -507,7 +511,13 @@ object Ready:
         named <- Evaluator.named(b.inputs, scope)
         c <- Evaluator.compiled(b.expr, typed, scope, named)
         valueWhile <- b.valueWhile.traverse(slot)
-      yield Slot(b, c.run, valueWhile, valueWhile.map(gate))
+      yield Slot(
+        b,
+        c.run,
+        valueWhile,
+        valueWhile.map(gate),
+        b.readsBy(scope.aggregateNumber)
+      )
 
     private def condition(e: ValueExpr): Built[Condition] =
       Evaluator
@@ -546,7 +556,9 @@ object Ready:
       // Each chosen fetch's key, by the node reading it and its content.
       openFetches: Map[NodeId, Map[String, FetchKey]],
       // How many `valueWhile` gates the walk numbered ([[Fetching.Gate]]).
-      gateCount: Int
+      gateCount: Int,
+      // The aggregates the step holds, each after those it reads.
+      aggregates: Vector[Evaluator.Aggregate]
   ):
     /** The key of the fetch `f` read at `node`. */
     def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.window match

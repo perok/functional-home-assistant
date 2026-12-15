@@ -368,6 +368,7 @@ private[runtime] final class MemberGraph(
         was: GroupMembers,
         touched: List[String],
         states: Map[String, EntityState],
+        lookup: Evaluator.Lookup,
         at: Long
     ): (GroupMembers, List[SourceKey]) = {
       val wanted = new java.util.HashSet[String]()
@@ -386,11 +387,11 @@ private[runtime] final class MemberGraph(
         val old = places.get(cid) match
           case null       => -1
           case p: Integer => p.intValue
-        memberOf(cid, states, Evaluator.unanswered) match
+        memberOf(cid, states, lookup) match
           case None    => if (old >= 0) out = old :: out
           case Some(m) =>
             val key = src.s.order.fold[Array[Any] | Null](null)(
-              _.of(cid, states, Evaluator.unanswered)
+              _.of(cid, states, lookup)
             )
             val same = old >= 0 && (was.all(old) eq m) &&
               src.compare(was.keyAt(old), key) == 0
@@ -799,14 +800,14 @@ private[runtime] final class MemberGraph(
         val now =
           if (was == null) {
             if (prev != null) logged = SourceKey.Set(n) :: logged
-            s.materialise(next.states, Evaluator.unanswered)
+            s.materialise(next.states, here)
           } else {
             val (kept, keys) =
               if (!here.carried || dirty.orders.contains(n))
                 compared(
                   s,
                   was,
-                  s.materialise(next.states, Evaluator.unanswered),
+                  s.materialise(next.states, here),
                   next.version
                 )
               else
@@ -814,6 +815,7 @@ private[runtime] final class MemberGraph(
                   was,
                   touched.getOrElse(n, Nil),
                   next.states,
+                  here,
                   next.version
                 )
             logged = keys ++ logged

@@ -222,7 +222,10 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   private lazy val staleParts: List[(SourceKey, Shared.Dirty)] =
     members.staleByKey(vars.keyAt) ++ picks.staleByKey(vars.keyAt) ++
-      gatesByKey
+      gatesByKey ++ aggregates.staleByKey
+
+  private val aggregates =
+    AggregateGraph(dashboard.aggregates, vars.defaults.keys)
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
@@ -239,8 +242,10 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       sizes = Decided.Sizes.numbered(
         members.setCount,
         picks.branchCount,
-        dashboard.gateCount
-      )
+        dashboard.gateCount,
+        dashboard.aggregates.size
+      ),
+      sessionAggregate = aggregates.session(_)
     )
 
   /** `store` as a first snapshot, carrying nothing: what a step starts from,
@@ -248,6 +253,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   def shared(store: StoreState): Shared = {
     val first = decided.at(store)
+    val _ = aggregates.derive(aggregates.all, Nil, null, first)
     val _ = members.derive(
       Shared.Dirty(sets = members.stepNumbers),
       Nil,
@@ -308,7 +314,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     ns.foreach { n =>
       val g = if (n < stepGates.length) stepGates(n) else null
       if (g != null) {
-        val holds = gateValue(g._1, g._2, next, Evaluator.unanswered)
+        val holds = gateValue(g._1, g._2, next, here)
         val was = if (prev == null) null else t.get(n, prev.here)
         t.put(
           n,
@@ -343,8 +349,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * owed something. Each changed key is looked up once. Each set, pick and
     * gate of the dashboard's it dirties is worked out before the snapshot is
     * published, and what changed logged in one write ([[MemberGraph.derive]],
-    * [[PickGraph.derive]], [[deriveGates]]): sets first, as what reads one goes
-    * after it.
+    * [[PickGraph.derive]], [[deriveGates]]): aggregates first, then sets, as
+    * what reads one goes after it.
     */
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
     val keys =
@@ -355,18 +361,20 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     // One write: the log takes a number's keys at once.
     next.here.logged(
       if (next.here.carried)
-        members.derive(dirty, keys, prev, next) ++
+        aggregates.derive(dirty.aggregates, keys, prev, next) ++
+          members.derive(dirty, keys, prev, next) ++
           picks.derive(dirty.branches | unmarkedPicks, prev, next) ++
           deriveGates(dirty.gates | unmarkedGates, prev, next)
       else {
         // Caches off, every one afresh, still logged only when it moved.
         val before = if (frame.state.version > prev.version) prev else null
-        members.derive(
-          Shared.Dirty(sets = members.stepNumbers),
-          keys,
-          before,
-          next
-        ) ++
+        aggregates.derive(aggregates.all, keys, before, next) ++
+          members.derive(
+            Shared.Dirty(sets = members.stepNumbers),
+            keys,
+            before,
+            next
+          ) ++
           picks.derive(picks.stepNumbers, before, next) ++
           deriveGates(stepGateNumbers, before, next)
       }
@@ -838,10 +846,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   /** A session's owner at a pull, before reading its keys: each set of its own
     * that its logs dirtied and its screen shows is worked out again, then each
-    * such gate at every card on its screen reading its key, so one that
-    * changed, or that it never held (a page's walk keeps its own), is logged
-    * ([[Viewer.logged]]). One hidden waits for its reveal, a fill (principle
-    * 8). Its picks, all over variables, are worked out by [[PickGraph.chosen]].
+    * such aggregate and gate at every card on its screen reading its key, so
+    * one that changed, or that it never held (a page's walk keeps its own), is
+    * logged ([[Viewer.logged]]). One hidden waits for its reveal, a fill
+    * (principle 8). Its picks, all over variables, are worked out by
+    * [[PickGraph.chosen]].
     */
   private[runtime] def deriveSession(
       viewer: Viewer,
@@ -851,6 +860,23 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     viewer.dirty.sets.foreach(
       members.deriveShown(_, picks.visibleContainer(_, open, shared), shared)
     )
+    var read: List[SourceKey] = Nil
+    viewer.dirty.aggregates.foreach(n =>
+      if (aggregates.session(n) != null) read = SourceKey.Aggregate(n) :: read
+    )
+    if (read.nonEmpty)
+      owedBy(read, open, shared).cards.keySet.asScala.foreach { card =>
+        val in = shared.lookup(card)
+        componentAt(card, shared).foreach(
+          _.slots.values.foreach(
+            _.moved.foreach {
+              case Left(n) if viewer.dirty.aggregates.contains(n) =>
+                val _ = in.aggregate(n)
+              case _ => ()
+            }
+          )
+        )
+      }
     val dirty = viewer.dirty.gates
     if (dirty.nonEmpty) {
       var keys: List[SourceKey] = Nil
@@ -1398,7 +1424,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       shared: Shared,
       fragments: FetchSnapshot
   ): ByteValues = {
-    val in = lookupAt(fragments, plan.id, shared.states)
+    val in = lookupAt(fragments, plan.id, shared)
     byteValues(plan)(s =>
       resolveSlotValue(s.entity, s.live, shared, fragments, plan.id, in)
     )
@@ -2076,7 +2102,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       if (plan.signalNameBySlot.isEmpty) None
       else Some(Map.newBuilder[SignalId, SlotValue])
     // One per node: its slots read the same answers and variables.
-    val in = lookupAt(fragments, plan.id, shared.states)
+    val in = lookupAt(fragments, plan.id, shared)
     plan.dynamic.foreach { case (slot, srcEntity, source) =>
       val value =
         resolveSlotValue(srcEntity, source, shared, fragments, plan.id, in)
@@ -2150,7 +2176,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       else {
         val b = Map.newBuilder[SignalId, SlotValue]
         b.sizeHint(plan.signalNameBySlot.size)
-        val in = lookupAt(fragments, id, shared.states)
+        val in = lookupAt(fragments, id, shared)
         plan.dynamic.foreach { case (slot, srcEntity, source) =>
           plan.signalNameBySlot
             .get(slot)
@@ -2218,13 +2244,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private def lookupAt(
       fragments: FetchSnapshot,
       node: NodeId,
-      states: Map[String, EntityState]
+      shared: Shared
   ): Evaluator.Lookup = new Evaluator.Lookup:
     def fetched(f: FetchTemplate): Object =
-      readOf(SlotAsk(f, Step.Json), states, fragments.varsAt(node), node)
+      readOf(SlotAsk(f, Step.Json), shared.states, fragments.varsAt(node), node)
         .fold(null)(r => Series.celPoints(fragments.staged(r).value))
     def variable(name: String): String | Null =
       Evaluator.held(fragments.varsAt(node), name)
+    override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =
+      shared.aggregate(n, node, this)
 
   private def resolveStateSlotValue(
       srcEntity: Option[String],

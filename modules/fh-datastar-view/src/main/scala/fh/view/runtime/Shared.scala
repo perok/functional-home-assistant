@@ -80,7 +80,7 @@ private[runtime] final class Shared private[runtime] (
     scope match
       case Scope.Shared =>
         val held = here.decided.sets.get(n, here)
-        if (held != null) held else derive(Evaluator.unanswered)
+        if (held != null) held else derive(here)
       case Scope.Session(at) =>
         val v = viewer
         val held = v.sets.getOrElse(n, null)
@@ -113,13 +113,13 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.branches.get(n, here)
         if (held != null) held
-        else Shared.Picked(derive(Evaluator.unanswered))
+        else Shared.Picked(derive(here))
       case Scope.Session(at) =>
         val v = viewer
         val held = v.branches.getOrElse(n, null)
         if (held != null) held
         else {
-          val shows = derive(lookupAt(at, Evaluator.unanswered))
+          val shows = derive(lookupAt(at, here))
           val made = v.was.getOrElse(n, null) match
             case was: Shared.Picked if was.shows == shows => was
             case _                                        =>
@@ -158,7 +158,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.gates.get(n, here)
         if (held != null) held
-        else Shared.Gated(derive(Evaluator.unanswered))
+        else Shared.Gated(derive(here))
       case Scope.Session(_) =>
         val v = viewer
         val k = (n, at)
@@ -189,13 +189,51 @@ private[runtime] final class Shared private[runtime] (
     new Evaluator.Lookup:
       def fetched(t: fh.view.model.FetchTemplate): Object = f.fetched(t)
       def variable(name: String): String | Null = Evaluator.held(scope, name)
+      override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =
+        Shared.this.aggregate(n, at, this)
   }
+
+  /** Aggregate `n` read at the node `at` through `in`: the step's, or the
+    * viewer's, kept as a gate of its is ([[gate]]). `null` where neither holds
+    * it, which works it out.
+    */
+  def aggregate(
+      n: Int,
+      at: NodeId,
+      in: Evaluator.Lookup
+  ): Evaluator.Aggregate.Value | Null = {
+    val held = here.aggregate(n)
+    val v = viewedBy
+    if (held != null || v == null) held
+    else
+      here.decided.sessionAggregate(n) match
+        case null                   => null
+        case a: Evaluator.Aggregate =>
+          val k = (n, at)
+          val mine = v.aggregates.getOrElse(k, null)
+          if (mine != null) mine
+          else {
+            val fresh = a.of(states, in)
+            val was = v.aggregatesWas.getOrElse(k, null)
+            val made =
+              if (was != null && fresh.same(was)) was
+              else {
+                v.log(SourceKey.Aggregate(n))
+                fresh
+              }
+            v.aggregates = v.aggregates.updated(k, made)
+            made
+          }
+  }
+
+  /** What a value at `at` reads of the viewer, no fetch among it. */
+  def lookup(at: NodeId): Evaluator.Lookup = lookupAt(at, here)
 
   /** `reads`' answers, or `None` while this run lacks them: noted as needed, so
     * the walk reads what waits on them as not shown.
     */
   def answered(reads: Set[SlotRead]): Option[Shared.Fetched] =
-    if (reads.isEmpty) Some(Evaluator.unanswered)
+    if (reads.isEmpty) Some(here)
     else
       run match
         case null =>
@@ -268,7 +306,8 @@ private[runtime] object Shared {
       sets: Numbers = Numbers.none,
       orders: Numbers = Numbers.none,
       branches: Numbers = Numbers.none,
-      gates: Numbers = Numbers.none
+      gates: Numbers = Numbers.none,
+      aggregates: Numbers = Numbers.none
   ) {
     def ++(o: Dirty): Dirty =
       if (!o.nonEmpty) this
@@ -278,11 +317,13 @@ private[runtime] object Shared {
           sets | o.sets,
           orders | o.orders,
           branches | o.branches,
-          gates | o.gates
+          gates | o.gates,
+          aggregates | o.aggregates
         )
 
     def nonEmpty: Boolean =
-      sets.nonEmpty || branches.nonEmpty || gates.nonEmpty
+      sets.nonEmpty || branches.nonEmpty || gates.nonEmpty ||
+        aggregates.nonEmpty
   }
 
   object Dirty {
@@ -407,7 +448,9 @@ final class SessionDecisions private[runtime] (
     private[runtime] val was: Map[Int, Shared.Picked],
     private[runtime] val gatesWas: Map[(Int, NodeId), Shared.Gated],
     private[runtime] val setsWas: Map[Int, GroupMembers] = Map.empty,
-    private[runtime] val dirty: Shared.Dirty = Shared.Dirty.none
+    private[runtime] val dirty: Shared.Dirty = Shared.Dirty.none,
+    private[runtime] val aggregates: SessionDecisions.Aggregates = Map.empty,
+    private[runtime] val aggregatesWas: SessionDecisions.Aggregates = Map.empty
 ) {
 
   /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
@@ -434,7 +477,9 @@ final class SessionDecisions private[runtime] (
         Map.empty,
         Map.empty,
         setsWas ++ sets,
-        this.dirty ++ dirty
+        this.dirty ++ dirty,
+        Map.empty,
+        aggregatesWas ++ aggregates
       )
     else {
       val expire = moved && transient
@@ -473,6 +518,15 @@ final class SessionDecisions private[runtime] (
             droppedSets = droppedSets.updated(k, v)
           }
         )
+      var keptAggregates = aggregates
+      var droppedAggregates = aggregatesWas
+      if (!dirty.aggregates.isEmpty)
+        aggregates.foreach((k, v) =>
+          if (dirty.aggregates.contains(k._1)) {
+            keptAggregates = keptAggregates.removed(k)
+            droppedAggregates = droppedAggregates.updated(k, v)
+          }
+        )
       new SessionDecisions(
         stamp,
         logAt,
@@ -490,13 +544,20 @@ final class SessionDecisions private[runtime] (
                        else
                          dirty.copy(gates =
                            dirty.gates | Shared.Numbers.of(expired)
-                         ))
+                         )),
+        keptAggregates,
+        droppedAggregates
       )
     }
   }
 }
 
 object SessionDecisions {
+
+  /** By number, at each node reading one. */
+  private[runtime] type Aggregates =
+    Map[(Int, NodeId), Evaluator.Aggregate.Value]
+
   val none: SessionDecisions =
     new SessionDecisions(
       null,
@@ -544,6 +605,9 @@ private[runtime] final class Viewer(
   private[runtime] var sets = held.sets
   private[runtime] var branches = held.branches
   private[runtime] var gates = held.gates
+  private[runtime] var aggregates = held.aggregates
+  private[runtime] def aggregatesWas: SessionDecisions.Aggregates =
+    held.aggregatesWas
   private[runtime] var transient = held.transient
   private[runtime] def was: Map[Int, Shared.Picked] = held.was
   private[runtime] def gatesWas: Map[(Int, NodeId), Shared.Gated] =
@@ -561,7 +625,8 @@ private[runtime] final class Viewer(
   def result: SessionDecisions =
     if (
       (sets eq held.sets) && (branches eq held.branches) &&
-      (gates eq held.gates) && (dirty eq held.dirty)
+      (gates eq held.gates) && (dirty eq held.dirty) &&
+      (aggregates eq held.aggregates)
     )
       held
     else
@@ -576,7 +641,9 @@ private[runtime] final class Viewer(
         held.was,
         held.gatesWas,
         held.setsWas,
-        dirty
+        dirty,
+        aggregates,
+        held.aggregatesWas
       )
 }
 
@@ -596,7 +663,9 @@ private[runtime] final class Decided(
       Shared.Marked(Shared.Numbers.none, Shared.Numbers.none),
     stale: => KeyIndex[Shared.Dirty] = KeyIndex.empty[Shared.Dirty],
     carry: Boolean = true,
-    sizes: => Decided.Sizes = Decided.Sizes.none
+    sizes: => Decided.Sizes = Decided.Sizes.none,
+    // Aggregate `n`, where it is a session's.
+    val sessionAggregate: Int => Evaluator.Aggregate | Null = _ => null
 ) {
   import Decided.*
 
@@ -638,6 +707,8 @@ private[runtime] final class Decided(
     )
   val gates: Dense[Shared.Gated] =
     Dense(n => carry && marks.gates.contains(n), _.gates, 2, () => sized.gates)
+  val aggregates: Dense[Evaluator.Aggregate.Value] =
+    Dense(_ => carry, _.aggregates, 3, () => sized.aggregates)
 
   /** What `d` still holds at `at`, its session's own log being `own`: made
     * under `stamp`, less what either log names since, and what was kept for its
@@ -683,9 +754,13 @@ private[runtime] final class Decided(
       val s = sets.carry(from, dirty.sets)
       val b = branches.carry(from, dirty.branches)
       val g = gates.carry(from, dirty.gates)
+      val a = aggregates.carry(from, dirty.aggregates)
       val next =
-        if ((s eq h.sets) && (b eq h.branches) && (g eq h.gates)) h
-        else Held(s, b, g)
+        if (
+          (s eq h.sets) && (b eq h.branches) && (g eq h.gates) &&
+          (a eq h.aggregates)
+        ) h
+        else Held(s, b, g, a)
       new Version(this, frame.state, next, dirty, prev.derived).shared
     }
 }
@@ -695,23 +770,33 @@ private[runtime] object Decided {
   /** What a snapshot carries in from the ones before it, each entry holding
     * there, by kind. Persistent, so a step shares what it does not change.
     */
-  final case class Held(sets: Chunks, branches: Chunks, gates: Chunks)
+  final case class Held(
+      sets: Chunks,
+      branches: Chunks,
+      gates: Chunks,
+      aggregates: Chunks
+  )
 
   object Held {
-    val nothing: Held = Held(null, null, null)
+    val nothing: Held = Held(null, null, null, null)
   }
 
   /** How many decisions of each kind the build numbered, in chunks: what the
     * step writes at a snapshot is kept in arrays that size, grown past it only
     * for a fixture that numbered none ([[Shared.of]]).
     */
-  final case class Sizes(sets: Int, branches: Int, gates: Int)
+  final case class Sizes(sets: Int, branches: Int, gates: Int, aggregates: Int)
 
   object Sizes {
-    val none: Sizes = Sizes(0, 0, 0)
+    val none: Sizes = Sizes(0, 0, 0, 0)
 
-    def numbered(sets: Int, branches: Int, gates: Int): Sizes =
-      Sizes(chunks(sets), chunks(branches), chunks(gates))
+    def numbered(
+        sets: Int,
+        branches: Int,
+        gates: Int,
+        aggregates: Int
+    ): Sizes =
+      Sizes(chunks(sets), chunks(branches), chunks(gates), chunks(aggregates))
   }
 
   // 64 a chunk, so a chunk's drops are one word of a [[Shared.Numbers]].
@@ -838,12 +923,13 @@ private[runtime] object Decided {
     }
   }
 
-  private val Kinds = 3
+  private val Kinds = 4
 
   /** One snapshot as its readers see it: its store state and log, what it
     * carries in, and what they share for it alone. `dirty` is what its log
     * names after the one before it, when the step made it; `before`, the
-    * derived log up to it.
+    * derived log up to it. As a lookup, what a decision of the dashboard's
+    * reads besides state: its aggregates.
     */
   final class Version(
       val decided: Decided,
@@ -851,8 +937,15 @@ private[runtime] object Decided {
       val held: Held,
       dirty: Shared.Dirty | Null,
       before: SourceLog
-  ) {
+  ) extends Evaluator.Lookup {
     def number: Long = store.version
+
+    def fetched(f: fh.view.model.FetchTemplate): Object =
+      Evaluator.unanswered.fetched(f)
+    def variable(name: String): String | Null =
+      Evaluator.unanswered.variable(name)
+    override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =
+      decided.aggregates.get(n, this)
 
     // Written by the step alone, before it publishes this ([[logged]]).
     private var derivedLog = before
@@ -933,6 +1026,7 @@ private[runtime] object Decided {
     private val orders = Shared.Numbers.Join()
     private val branches = Shared.Numbers.Join()
     private val gates = Shared.Numbers.Join()
+    private val aggregates = Shared.Numbers.Join()
     add(first)
 
     def add(r: Shared.Dirty): Unit = {
@@ -940,10 +1034,17 @@ private[runtime] object Decided {
       orders.add(r.orders)
       branches.add(r.branches)
       gates.add(r.gates)
+      aggregates.add(r.aggregates)
     }
 
     def result: Shared.Dirty =
-      Shared.Dirty(sets.result, orders.result, branches.result, gates.result)
+      Shared.Dirty(
+        sets.result,
+        orders.result,
+        branches.result,
+        gates.result,
+        aggregates.result
+      )
   }
 }
 

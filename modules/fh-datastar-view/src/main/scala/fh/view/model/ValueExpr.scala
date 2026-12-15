@@ -329,12 +329,43 @@ final case class ValueExpr(
     * reader by field. Walked beside it, which the fixture property pins: the
     * entity ids of one are the other's.
     */
-  def partFields: List[EntityRead] = parts.flatMap {
-    case ValueExpr.Inner.Operand(v)   => Value.Operand.fields(v)
-    case ValueExpr.Inner.Item(e)      => e.fields
-    case ValueExpr.Inner.PerMember(e) => e.fields
-    case ValueExpr.Inner.Input(e)     => e.fields
-  } ++ dependsOn.map(_ -> Part.Whole)
+  def partFields: List[EntityRead] = partReads(_ => None).flatMap(_.toOption)
+
+  /** [[partFields]], an aggregate `number` knows named by its number. */
+  def partReads(
+      number: ValueExpr => Option[Int]
+  ): List[Either[Int, EntityRead]] = parts.flatMap {
+    case ValueExpr.Inner.Operand(v)   => Value.Operand.fields(v).map(Right(_))
+    case ValueExpr.Inner.Item(e)      => e.readsBy(number)
+    case ValueExpr.Inner.PerMember(e) => e.readsBy(number)
+    case ValueExpr.Inner.Input(e)     => e.readsBy(number)
+  } ++ dependsOn.map(id => Right(id -> Part.Whole))
+
+  /** The present ids it starts from, or their leader, and the rest of it over a
+    * value that reads nothing.
+    */
+  def aggregate: Option[(ValueExpr, ValueExpr)] = source match
+    case p: Value.Present =>
+      val (own, rest) = steps match
+        case (first: Step.First) :: rest => (List(first), rest)
+        case all                         => (Nil, all)
+      Some(
+        (
+          ValueExpr(p, own),
+          copy(source = Value.Literal(Lit.Bool(false)), steps = rest)
+        )
+      )
+    case _ => None
+
+  /** [[fields]], an aggregate `number` knows named by its number instead of
+    * what it reads: its owner says when it changed.
+    */
+  def readsBy(
+      number: ValueExpr => Option[Int]
+  ): List[Either[Int, EntityRead]] =
+    aggregate
+      .flatMap((a, rest) => number(a).map(n => Left(n) :: rest.readsBy(number)))
+      .getOrElse(sourceFields.map(Right(_)) ++ partReads(number))
 
   /** What its own entity source `e` reads. A whole entity handed to CEL narrows
     * to the fields that CEL names as `value` ([[Cel.valueFields]]), so an
@@ -367,8 +398,10 @@ final case class ValueExpr(
   /** [[entities]] with the part each read takes. What the build cannot pin to a
     * field (a dependency) reads the whole entity.
     */
-  def fields: List[EntityRead] =
-    (source match
+  def fields: List[EntityRead] = readsBy(_ => None).flatMap(_.toOption)
+
+  private def sourceFields: List[EntityRead] =
+    source match
       case e: Value.Entity             => sourceReads(e)
       case Value.Present(cs, when, of) =>
         if (of == IdKind.Entity) {
@@ -382,7 +415,6 @@ final case class ValueExpr(
       case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
           Value.Var(_) | Value.Posted(_, _) =>
         Nil
-    ) ++ partFields
 
   /** What deciding `id`'s presence and its place under a [[Step.First]]'s
     * `order` read of it: its guard's and the order terms' own reads, each run
@@ -416,6 +448,15 @@ object ValueExpr:
   def candidateReads(id: String, own: List[EntityRead]): List[EntityRead] =
     val reads = own.distinct
     if (reads.exists(_._1 == id)) reads else (id -> Part.State) :: reads
+
+  /** What can move `id`'s presence among `p`'s: an area or a floor has no
+    * state, so only what its guard names.
+    */
+  def movesPresence(id: String, p: Value.Present): List[EntityRead] =
+    val guard = p.when.get(id).toList
+    if (p.of == IdKind.Entity)
+      candidateReads(id, guard.flatMap(_.about(Some(id)).fields))
+    else guard.flatMap(_.fields).distinct
 
   val MisplacedBypass: String =
     "bypassUnavailable shows an unavailable entity's word in place of a " +

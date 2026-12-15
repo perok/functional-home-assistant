@@ -51,6 +51,10 @@ A runtime query over every entity in the house was the first design and is rejec
   reads only registry facts sorts at build, so the runtime compares nothing. A value compares as a
   number when both sides are numbers, else as text; NO value (`unknown`, `unavailable`, an
   unreported attribute) sorts last in either direction.
+- **Aggregates** — a `count()`, `any()`, `present()` or `first()` reads the present ids of its own
+  candidate list and guards, or their leader, held once per distinct one by its owner and logged
+  when the answer differs. It is not tied to a rendered set over the same candidates, whose members
+  also depend on its clauses; a list both shown and counted runs its guards twice (#787).
 - **`limit`** — at most this many present members, after ordering; every candidate still ships.
 
 A member appearing, disappearing or moving is a leave and a place; there is no separate visibility

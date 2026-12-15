@@ -370,7 +370,7 @@ private[runtime] final class PickGraph(
     ns.foreach { n =>
       val p = if (n < stepPicks.length) stepPicks(n) else null
       if (p != null) {
-        val shows = p.decide(p.by.run(null, next.states, Evaluator.unanswered))
+        val shows = p.decide(p.by.run(null, next.states, here))
         val was = if (prev == null) null else t.get(n, prev.here)
         t.put(
           n,

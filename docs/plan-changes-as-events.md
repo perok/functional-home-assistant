@@ -288,13 +288,8 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    refuses a pick chosen by a fetch, so this is the `valueWhile` (`Renderer.sharedGate`); a slot
    reaches it through the gate as in 3b. A set reading a fetch is step 6's. Test: the owner keeps
    it and a snapshot none, and a tick that leaves it equal keeps its number
-   (`FetchDecisionOwnerSuite`). Benches: `FetchBench`, `viewerPull`, `resumeSignals`.
-
-   Later, measured first:
-   - **Derived by the step once read.** The step would derive such a decision only after some
-     session has read it, keeping it shared: a scope switch plus a read signal to the step; the
-     pull, the fills and the tests stay as they are. Worth it only if many sessions showing one
-     fetch decision cost more than the per-session work.
+   (`FetchDecisionOwnerSuite`). Benches: `FetchBench`, `viewerPull`, `resumeSignals`. 6c moves
+   the ones over a fixed window to the step.
 5. **What a replay sends repeats safely** (built). No code: a move stays leave + place (a), every
    leave first, and only a live send places, which is never repeated. The Repeat test in the
    oracle and the "a move keeps signals" smoke test pin it. No benches: nothing sent changed.
@@ -337,9 +332,21 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      `SetChangesPropertySuite` (a diff run on the page shows the set now, whole and folded; a page
      at any number; held exactly up to two changes), `ResumePatchesSuite` over the step's chain,
      `DecisionFetchSuite` (a session keeps its fetch decisions and shares none).
-     **Presence** (next): counts, `present()` and the other readers of a set read what its owner
-     holds, one presence key per set logged only when the present ids differ. Benches: `publishSet*`, `publishManySets`, `publishClauseSwitch*`,
-     `resumeMembers`, `resumeEveryMember`, `SessionStepBench`.
+     **Presence** (built): the ids present under each distinct candidate list and guards that a
+     `count()`, `any()` or `present()` reads, and each `first()`'s leader, are an **aggregate** its
+     owner holds: the step, folding the candidates a frame touched, or a session where one reads a
+     variable, at each node. `SourceKey.Aggregate(n)` is logged only when the answer differs, and a
+     slot reads that key. It is not tied to a rendered set (#787). Picks, gates and sets over one
+     are still dirtied by its entities: they read the held answer and log nothing when equal. One
+     reading a fetch stays with each value until the fetch switch makes it the step's. Tests:
+     `AggregatePropertySuite`. Benches: `AggregateBench`, `publishSet*`, `resumeMembers`,
+     `viewerPull`, `HouseBench`.
+   - **6c. Fetch readers move to the step** (next), picks, gates, sets and aggregates at once. A
+     provider logs each new answer **with its value** as a store frame: a first ask's, through a
+     page's prepass, and a roll's, fetched at the roll. The step keeps the latest answer of each
+     fetch whose window reads no variable and derives its readers synchronously; its first
+     derivation logs a fill. A page whose snapshot predates its answer works the thing out unkept.
+     A fetch whose window reads a variable stays the session's.
 7. **`holds` goes** (nothing is planned from its `shows` half since 3a and 6b). No byte compare: a key's
    morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
    ADR 0011's rules for distrusting it go.
