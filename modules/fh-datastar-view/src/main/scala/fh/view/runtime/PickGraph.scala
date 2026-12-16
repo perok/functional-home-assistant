@@ -301,13 +301,11 @@ private[runtime] final class PickGraph(
       viewerPicks.map(gid => gid -> Scope.Session(gid))).toMap
 
   // Each pick with its scope (`null`: looked up) and its decision's number
-  // among the branches ([[Decided.Sizes]]), so a walk asks one map.
+  // among the branches, so a walk asks one map.
   private val decisions: Map[NodeId, (Ready.Pick, Scope | Null, Int)] =
     picks.keys.toList.sorted.zipWithIndex
       .map((gid, n) => gid -> (picks(gid), scopes.getOrElse(gid, null), n))
       .toMap
-
-  def branchCount: Int = decisions.size
 
   private[runtime] def numberOf(gid: NodeId): Int = decisions(gid)._3
 
@@ -343,47 +341,26 @@ private[runtime] final class PickGraph(
     a
   }
 
-  /** The step's pick numbers that no key marks dirty: worked out every step,
-    * since none can say when they change.
-    */
-  private[runtime] def unmarked(marked: Shared.Numbers): Shared.Numbers =
-    Shared.Numbers.of(
-      stepPicks.indices.filter(n => stepPicks(n) != null && !marked.contains(n))
-    )
-
-  /** The step works out its picks numbered in `ns` at `next`, before publishing
-    * it: the keys of those that differ from `prev`'s, the snapshot before (null
-    * for a first, which names none: what paints from it paints whole). Only the
-    * step writes a pick of its own (principle 3).
+  /** The step works out its picks numbered in `ns` at `next`
+    * ([[Decided.Dense.derive]]).
     */
   private[runtime] def derive(
       ns: Shared.Numbers,
       prev: Shared | Null,
-      next: Shared
-  ): List[SourceKey] = {
+      next: Shared,
+      to: Changes
+  ): Unit = {
     val here = next.here
-    val t = here.decided.branches
-    var changed: List[SourceKey] = Nil
-    ns.foreach { n =>
-      val p = if (n < stepPicks.length) stepPicks(n) else null
-      if (p != null) {
-        val shows = p.decide(p.by.run(null, next.states, here))
-        val was = if (prev == null) null else t.get(n, prev.here)
-        t.put(
-          n,
-          here,
-          if (was != null && was.shows == shows) was
-          else {
-            if (prev != null) changed = SourceKey.Pick(n) :: changed
-            Shared.Picked(shows)
-          }
-        )
-      }
+    val kind = here.decided.branches
+    // `validate` refuses a pick over a fetch.
+    kind.derive(ns, stepNumbers, prev, next, to)(_ => Set.empty) { (n, was) =>
+      val p = stepPicks(n).nn
+      val shows = p.decide(p.by.run(null, next.states, here))
+      kind.settle(n, was, Shared.Picked(shows), to)
     }
-    changed
   }
 
-  /** Every pick of the step's, for a snapshot carrying nothing. */
+  /** Every pick of the step's. */
   private[runtime] lazy val stepNumbers: Shared.Numbers =
     Shared.Numbers.of(stepPicks.indices.filter(stepPicks(_) != null))
 }

@@ -297,7 +297,7 @@ private[runtime] final class MemberGraph(
       val src: MemberSource,
       val owner: Option[NodeId],
       val root: Ix,
-      // Its decision's number among the sets ([[Decided.Sizes]]).
+      // Its decision's number among the sets.
       val number: Int,
       // The owner's clause it is inside; 0 for a set no member owns.
       val clause: Int = 0
@@ -360,16 +360,15 @@ private[runtime] final class MemberGraph(
       if (all.length <= src.shows) all else all.take(src.shows)
 
     /** `was` with the candidates `touched` worked out again and put where a
-      * full sort would, the rest kept in their order (plan step 6b), noted at
-      * `at`, and the keys it logs.
+      * full sort would, the rest kept in their order, and noted.
       */
     def folded(
         was: GroupMembers,
         touched: List[String],
         states: Map[String, EntityState],
         lookup: Evaluator.Lookup,
-        at: Long
-    ): (GroupMembers, List[SourceKey]) = {
+        to: Changes
+    ): GroupMembers = {
       val wanted = new java.util.HashSet[String]()
       touched.foreach(wanted.add)
       val places = new java.util.HashMap[String, Integer]()
@@ -399,7 +398,7 @@ private[runtime] final class MemberGraph(
               in = (m, key) :: in
             }
       }
-      if (out.isEmpty && in.isEmpty) (was, Nil)
+      if (out.isEmpty && in.isEmpty) was
       else {
         val taken = out.toArray.sorted
         val put = in.sortWith { case ((a, ka), (b, kb)) =>
@@ -428,7 +427,7 @@ private[runtime] final class MemberGraph(
           src.shows,
           entity
         )
-        noted(this, was, cut(all), all, keys, change, at)
+        noted(this, was, cut(all), all, keys, change, to)
       }
     }
   }
@@ -510,8 +509,6 @@ private[runtime] final class MemberGraph(
 
   private val byNumber: Array[Source] =
     sourcesWithOwner.sortBy(_.number).toArray
-
-  def setCount: Int = byNumber.length
 
   /** Set `gid`'s decision's number. Only a test asks: the walk reaches a set
     * through its [[Source]], which carries it.
@@ -765,22 +762,20 @@ private[runtime] final class MemberGraph(
     )
 
   /** The step works out each set of the dashboard's that `dirty` names at
-    * `next`, before publishing it, and returns the keys of what changed since
-    * `prev` (null for a first snapshot, which logs nothing: what paints from it
-    * paints whole). A set is folded from the candidates `keys` touched, so a
-    * frame ticking one member costs that member (277 µs a frame on a 2
-    * 000-entity house, against a 3.4 ms rescan); one whose order as a whole a
-    * key moved, or on a snapshot carrying nothing, is worked out whole. Only
-    * the step writes a set of the dashboard's (principle 1).
+    * `next` ([[Decided.Dense.derive]]). A set is folded from the candidates
+    * `keys` touched, so a frame ticking one member costs that member (277 µs a
+    * frame on a 2 000-entity house, against a 3.4 ms rescan); one whose order
+    * as a whole a key moved, or on a snapshot carrying nothing, is worked out
+    * whole.
     */
   private[runtime] def derive(
       dirty: Shared.Dirty,
       keys: Iterable[SourceKey],
       prev: Shared | Null,
-      next: Shared
-  ): List[SourceKey] = {
+      next: Shared,
+      to: Changes
+  ): Unit = {
     val here = next.here
-    val t = here.decided.sets
     lazy val touched: Map[Int, List[String]] = {
       val m = scala.collection.mutable.HashMap.empty[Int, List[String]]
       keys.foreach { k =>
@@ -790,54 +785,30 @@ private[runtime] final class MemberGraph(
       }
       m.toMap
     }
-    var logged: List[SourceKey] = Nil
-    dirty.sets.foreach { n =>
-      val s = if (n < byNumber.length) byNumber(n) else null
-      if (s != null && s.stepped && !here.answers(s.src.reads)) {
-        if (prev != null) logged = SourceKey.Set(n) :: logged
-      } else if (s != null && s.stepped) {
-        val was = if (prev == null) null else t.get(n, prev.here)
-        val now =
-          if (was == null) {
-            if (prev != null) logged = SourceKey.Set(n) :: logged
-            s.materialise(next.states, here)
-          } else {
-            val (kept, keys) =
-              if (!here.carried || dirty.orders.contains(n))
-                compared(
-                  s,
-                  was,
-                  s.materialise(next.states, here),
-                  next.version
-                )
-              else
-                s.folded(
-                  was,
-                  touched.getOrElse(n, Nil),
-                  next.states,
-                  here,
-                  next.version
-                )
-            logged = keys ++ logged
-            kept
-          }
-        t.put(n, here, now)
-      }
+    here.decided.sets.derive(dirty.sets, stepNumbers, prev, next, to)(
+      byNumber(_).src.reads
+    ) { (n, was) =>
+      val s = byNumber(n)
+      if (was == null) {
+        to.log(SourceKey.Set(n))
+        s.materialise(next.states, here)
+      } else if (!here.carried || dirty.orders.contains(n))
+        compared(n, was.nn, s.materialise(next.states, here), to)
+      else
+        s.folded(was.nn, touched.getOrElse(n, Nil), next.states, here, to)
     }
-    logged
   }
 
-  /** Every set of the dashboard's, for a snapshot carrying nothing. */
+  /** Every set of the dashboard's. */
   private[runtime] lazy val stepNumbers: Shared.Numbers =
     Shared.Numbers.of(byNumber.indices.filter(byNumber(_).stepped))
 
   private val entity: Member => String = _.entity
 
   /** `s` now, `change` from `was`: its members' entries into and exits from
-    * view noted at the owner's number `at`, `was`'s presence kept while the
-    * same members show, and the keys it logs: each changed member's, or the
-    * set's when more than half of what it shows changed, a fill then costing
-    * less than the places.
+    * view noted at the owner's number, `was`'s presence kept while the same
+    * members show. Logs each changed member's key, or the set's when more than
+    * half of what it shows changed, a fill then costing less than the places.
     */
   private def noted(
       s: Source,
@@ -846,8 +817,9 @@ private[runtime] final class MemberGraph(
       all: Vector[Member],
       orderKeys: Vector[Array[Any]] | Null,
       change: SetChanges.Change,
-      at: Long
-  ): (GroupMembers, List[SourceKey]) = {
+      to: Changes
+  ): GroupMembers = {
+    val at = to.at
     var seen = was.seen
     change.entered.foreach(e =>
       seen = seen.updated(e, Seen.entering(seen.get(e), at))
@@ -855,48 +827,39 @@ private[runtime] final class MemberGraph(
     change.left.foreach(e =>
       seen = seen.updated(e, Seen.leaving(seen.get(e), at))
     )
-    val now = GroupMembers(
+    if (!change.isEmpty)
+      if (change.size * 2 > math.max(was.members.size, shown.size))
+        to.log(SourceKey.Set(s.number))
+      else
+        change.keys
+          .foreach(e => to.log(SourceKey.Member(memberSlot(s.idOf(e))._3)))
+    GroupMembers(
       shown,
       if (change.samePresence) was.presence else Presence(shown),
       all,
       orderKeys,
       seen
     )
-    val keys =
-      if (change.isEmpty) Nil
-      else if (change.size * 2 > math.max(was.members.size, shown.size))
-        List(SourceKey.Set(s.number))
-      else change.keys.map(e => SourceKey.Member(memberSlot(s.idOf(e))._3))
-    (now, keys)
   }
 
-  /** `fresh`, worked out whole, against `was`. */
-  private def compared(
-      s: Source,
+  /** Set number `n` worked out whole, `fresh`, against `was`, the one its owner
+    * held.
+    */
+  private[runtime] def compared(
+      n: Int,
       was: GroupMembers,
       fresh: GroupMembers,
-      at: Long
-  ): (GroupMembers, List[SourceKey]) =
+      to: Changes
+  ): GroupMembers =
     noted(
-      s,
+      byNumber(n),
       was,
       fresh.members,
       fresh.all,
       fresh.orderKeys,
       SetChanges.whole(was.members, fresh.members, entity),
-      at
+      to
     )
-
-  /** A session's set worked out again: `fresh` against `was`, the one it
-    * dropped, as [[noted]] has it at the session's number `at`.
-    */
-  private[runtime] def sessionChanges(
-      n: Int,
-      was: GroupMembers,
-      fresh: GroupMembers,
-      at: Long
-  ): (GroupMembers, List[SourceKey]) =
-    compared(byNumber(n), was, fresh, at)
 
   /** What a pull whose page has every change up to `at` (the owner's number)
     * does for the member keys `logged` of set `gid`, as `shared` has it now: a
@@ -987,7 +950,7 @@ private[runtime] final class MemberGraph(
       derive: Shared.Fetched => GroupMembers
   ): GroupMembers =
     shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(derive)(
-      sessionChanges(s.number, _, _, _)
+      compared(s.number, _, _, _)
     )
 
   /** Each set whose decision reads variables, by the variables it reads. */

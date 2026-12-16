@@ -287,7 +287,7 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      case. A pull fills a pick's host when its number is after the pull's `from`; `shows` and
      `planHost` stay only for sets. An emptied case is a fill with
      nothing (`remove #host > *`), not a leave of the case's root. Tests: Only the owner writes
-     (`OneSnapshotSuite`), Equal logs nothing (`PickNumbersPropertySuite`, both owners); the four
+     (`OneSnapshotSuite`), Equal logs nothing (`DecisionNumbersPropertySuite`, both owners); the four
      tests that asserted planning against `shows` (A, B, A within one pull; an emptied branch; a
      closed popup) now assert the fill.
    - **3b. Values while** (built). A `valueWhile` is kept as a pick is (`Shared.Gated`): the
@@ -296,7 +296,7 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      nothing (through a number in the value then, through the gate's key since 6a).
      Tests: Only the owner writes
      (`ValueWhileSuite`'s one-snapshot test now reads the step's record), Equal logs nothing
-     (`GateNumbersPropertySuite`, both owners), and `GateReachSuite`.
+     (`DecisionNumbersPropertySuite`, both owners), and `GateReachSuite`.
 4. **Decisions that read a fetch are the session's** (built). Providers stay lazy (ADR 0034):
    when one fetches is its own, so the step cannot derive a decision that reads a fetch without
    making its provider fetch for something nobody may show. Such a decision is each session's,
@@ -328,7 +328,7 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      `Shared.Gated`, `Renderer.pickChanged`, `Renderer.gateChanged`, `Out.Gated`, `Owed.gated`,
      and a viewer pick's host filled at every write of its variable. A lost send is unchanged: the
      keys after the echo are read again, both logs, and their hosts filled. Tests: Equal logs
-     nothing (`PickNumbersPropertySuite`, `GateNumbersPropertySuite`, `FetchDecisionOwnerSuite`
+     nothing (`DecisionNumbersPropertySuite`, `FetchDecisionOwnerSuite`
      on the logs), `SourceLogSuite` (two writes at one number keep both), and the index tests
      reaching a host or a slot through the key (`PickGraphSuite`, `ValueWhileSuite`,
      `SlotEntriesSuite`, `StateFlipIndexSuite` over the step's chain). Benches: `viewerPull`,
@@ -375,7 +375,16 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
    sends, drops and forgotten sessions equal a fresh load's), `ByteSlotKeySuite`, `SignalSlotSuite`
    (a key whose change renders the same sends an equal morph).
    Benches: `wireTick`, `publish*`, `viewerPull`, `resume*`, `popup*`, the page walks.
-8. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
+8. **One cycle** (built). Each kind of decision (sets, picks, values while, aggregates) had its own
+   copy, per owner, of: drop it when dirty, work it out again, compare with the one before, keep
+   that or log the key. Now one (`Decided.Dense.settle`, `.derive`), a kind giving only how it is
+   worked out and when two are the same; a session's kinds are each a `Kept`. A snapshot's table is
+   one array of chunks copied on write: what it carried and what the step wrote are no longer two
+   stores merged at the next step, and the atomics and the lock went with the readers that wrote.
+   Tests: the decision suites as they were, the pick and gate properties as one
+   (`DecisionNumbersPropertySuite`). Benches: `publish*`, `viewerPull`, `resume*`,
+   `AggregateBench`.
+9. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
    regressions listed (`publishClauseSwitch`'s +10% from 2c revisited here); the plan deleted.
 
 Step 2 comes before every structure that logs, because the owner is where a structure's changes are

@@ -284,11 +284,14 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   read.** Each snapshot holds what the one before held or the step wrote there, less what
   its frame dirties, looked up in `Decided`'s table of what each key makes stale (§3)
   (`Decided.advance`). Every decision is asked for by a number the build gave it, dense in its
-  kind, so a lookup is two array reads: what a snapshot carries is an array of 64-wide chunks per
-  kind (`Decided.Held`), shared with the one before where nothing changed; what the step writes goes in
-  chunk arrays made on first write, which the next step merges in,
-  copying only the chunks it changes. What a frame dirties is a 64-bit mask per chunk
-  (`Shared.Numbers`). A reader never checks a decision: what it finds holds at its snapshot. A
+  kind, so a lookup is two array reads: a snapshot has an array per kind (`Decided.Chunks`) of
+  64-wide chunks, shared with the one before until the step drops or writes something in one, which
+  copies that chunk alone. Plain arrays: only the step writes, before it publishes. What a frame
+  dirties is a 64-bit mask per chunk (`Shared.Numbers`). Sets, picks, `valueWhile`s and aggregates
+  go through one cycle, for the step and for a session's owner alike: dropped when dirty, worked
+  out again, settled against the one before (`Decided.Dense.settle`), which keeps that one where
+  nothing changed and logs the key otherwise; a set settles member by member
+  (`MemberGraph.compared`). A reader never checks a decision: what it finds holds at its snapshot. A
   change nothing reads costs the step one key lookup (`RenderBench.publishUnreadAttr`). It
   is the dependency-driven invalidation of an incremental build, done eagerly by the one writer,
   so readers only look up. A decision no key reaches is kept for its own snapshot alone, and with
@@ -653,8 +656,8 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
       decision). A session's decisions are not the step's: its owner keeps
       them (`SessionDecisions`). Each set,
       then each pick and `valueWhile`, of the dashboard's the frame dirties is
-      worked out (`MemberGraph.derive`, `PickGraph.derive`,
-      `Renderer.deriveGates`), and what differs from the snapshot before is
+      worked out (`Renderer.derive`, each kind through
+      `Decided.Dense.derive`), and what differs from the snapshot before is
       logged under its key in the snapshot's derived log at the frame's
       number, in one write
   ring the doorbell IF some derivation reads a changed key   // the house's
@@ -1746,7 +1749,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |
 | what a count, a `present()` or a `first()` reads | `runtime/AggregateGraph.scala` · `derive`; `runtime/Evaluator.scala` · `Aggregate`, `Lookup.aggregate`; a session's, `runtime/Shared.scala` · `aggregate` |
 | the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/SetChanges.scala` |
-| what a snapshot decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; signal values, for its snapshot only), `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Scope` (whose a decision is), `Shared.Run` (one decide run's answers and needs), `Shared.Numbers` (a frame's dirties, a mask per chunk), `Decided` (the dashboard's tables: `Held`, carried by `advance` less what a frame dirties; `Dense`, one kind by build-time number; `Version`, one snapshot and what the step wrote there; `held`, a session's decisions less what either log names), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `held`, `owns`, `gateHolds`, `withheld`; `runtime/Server.scala` · `snapshot` (the step's newest, `LiveSlug.published`) |
+| what a snapshot decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; signal values, for its snapshot only), `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept` (one kind of a session's, and what it dropped), `Changes` (what an owner logs), `Scope` (whose a decision is), `Shared.Run` (one decide run's answers and needs), `Shared.Numbers` (a frame's dirties, a mask per chunk), `Decided` (the dashboard's: `Dense`, one kind by build-time number and the cycle both owners run; `Version`, one snapshot and its values, carried by `advance` less what a frame dirties; `held`, a session's decisions less what either log names), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `held`, `owns`, `gateHolds`, `withheld`; `runtime/Server.scala` · `snapshot` (the step's newest, `LiveSlug.published`) |
 | what a render reads before its walk | `runtime/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
 | which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decide` (in the pick's scope; a plain variable's a lookup), `chosen` (the cases a viewer's values pick; its open set), `visibleNode`, `visibleContainer` (the one test of shown, by `Ix`: a pull, a write and page open), `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`), `VarKey` (every wire spelling); `runtime/Server.scala` · `setVar`, `adoptCarriedVars`; `runtime/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |

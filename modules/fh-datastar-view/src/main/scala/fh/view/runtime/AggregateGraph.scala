@@ -52,54 +52,40 @@ private[runtime] final class AggregateGraph(
     a.reads.nonEmpty &&
       a.reads.exists(r => keys.exists(_ == SourceKey.Fetch(r.key)))
 
-  /** The step works out those numbered in `ns` at `next`, before publishing it:
-    * the keys of those that differ from `prev`'s (null for a first snapshot,
-    * which names none). One reads only those numbered before it. One whose
-    * fetch has no answer held is left out and named: whoever shows it works it
-    * out for itself.
+  /** The step works out those numbered in `ns` at `next`
+    * ([[Decided.Dense.derive]]). One reads only those numbered before it.
     */
   def derive(
       ns: Shared.Numbers,
       keys: Iterable[SourceKey],
       prev: Shared | Null,
-      next: Shared
-  ): List[SourceKey] =
-    if (ns.isEmpty) Nil
-    else {
-      val here = next.here
-      val t = here.decided.aggregates
-      lazy val touched: Map[Int, List[Int]] =
-        keys.iterator
-          .flatMap(k =>
-            touchedBy.readersOrNull(k) match
-              case null                 => Nil
-              case ts: List[(Int, Int)] => ts
-          )
-          .toList
-          .groupMap(_._1)(_._2)
-      var changed: List[SourceKey] = Nil
-      ns.foreach { n =>
-        if (session(n) == null && !here.answers(numbered(n).reads)) {
-          if (prev != null) changed = SourceKey.Aggregate(n) :: changed
-        } else if (session(n) == null) {
-          val was = if (prev == null) null else t.get(n, prev.here)
-          val made = (numbered(n), was) match
-            case (a: Aggregate.Ids, w: Aggregate.Present)
-                if here.carried && !rolled(a, keys) =>
-              val at = touched
-                .getOrElse(n, Nil)
-                .foldLeft(w.at)((at, i) =>
-                  if (a.is(a.candidates(i), next.states, here)) at.incl(i)
-                  else at.excl(i)
-                )
-              if (at == w.at) w else a.present(at)
-            case (a, _) => a.of(next.states, here)
-          val kept = if (was != null && made.same(was)) was else made
-          t.put(n, here, kept)
-          if (prev != null && !(kept eq was))
-            changed = SourceKey.Aggregate(n) :: changed
-        }
-      }
-      changed
+      next: Shared,
+      to: Changes
+  ): Unit = {
+    val here = next.here
+    val kind = here.decided.aggregates
+    lazy val touched: Map[Int, List[Int]] =
+      keys.iterator
+        .flatMap(k =>
+          touchedBy.readersOrNull(k) match
+            case null                 => Nil
+            case ts: List[(Int, Int)] => ts
+        )
+        .toList
+        .groupMap(_._1)(_._2)
+    kind.derive(ns, all, prev, next, to)(numbered(_).reads) { (n, was) =>
+      val made = (numbered(n), was) match
+        case (a: Aggregate.Ids, w: Aggregate.Present)
+            if here.carried && !rolled(a, keys) =>
+          val at = touched
+            .getOrElse(n, Nil)
+            .foldLeft(w.at)((at, i) =>
+              if (a.is(a.candidates(i), next.states, here)) at.incl(i)
+              else at.excl(i)
+            )
+          if (at == w.at) w else a.present(at)
+        case (a, _) => a.of(next.states, here)
+      kind.settle(n, was, made, to)
     }
+  }
 }

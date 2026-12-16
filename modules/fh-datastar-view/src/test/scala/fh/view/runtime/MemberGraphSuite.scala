@@ -290,11 +290,12 @@ class MemberGraphSuite extends munit.FunSuite {
   ): (List[Ix], List[Ix]) = {
     val (prev, next) = (Shared.of(before), Shared.of(after))
     val was = g.membersOf(gid, prev).map(_.node.ix).toList
-    val _ = g.derive(
+    g.derive(
       Shared.Dirty(sets = Shared.Numbers.of(List(g.setNumber(gid)))),
       List(SourceKey.Entity(e)),
       prev,
-      next
+      next,
+      new Changes(next.version)
     )
     (was, g.membersOf(gid, next).map(_.node.ix).toList)
   }

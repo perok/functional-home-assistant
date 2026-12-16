@@ -188,22 +188,19 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
-  // Its marks, table and sizes are read only once the graphs are built.
+  // The picks and gates some key marks dirty.
+  private lazy val marked: Shared.Marked = Shared.Marked(
+    staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches),
+    staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.gates)
+  )
+
+  // Its marks and table are read only once the graphs are built.
   // Caches off, nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
-      Shared.Marked(
-        staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches),
-        staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.gates)
-      ),
+      marked,
       staleIndex,
       carry = caches,
-      sizes = Decided.Sizes.numbered(
-        members.setCount,
-        picks.branchCount,
-        dashboard.gateCount,
-        dashboard.aggregates.size
-      ),
       sessionAggregate = aggregates.session(_)
     )
 
@@ -212,23 +209,46 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   def shared(store: StoreState): Shared = {
     val first = decided.at(store)
-    val _ = aggregates.derive(aggregates.all, Nil, null, first)
-    val _ = members.derive(
-      Shared.Dirty(sets = members.stepNumbers),
-      Nil,
-      null,
-      first
-    )
-    val _ = picks.derive(picks.stepNumbers, null, first)
-    val _ = deriveGates(stepGateNumbers, null, first)
+    val _ = derive(stepsOwn, Nil, null, first)
     first
   }
 
-  // The step's picks no key marks: worked out on every step.
-  private lazy val unmarkedPicks: Shared.Numbers =
-    picks.unmarked(
-      staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches)
-    )
+  // Everything the step works out.
+  private lazy val stepsOwn: Shared.Dirty = Shared.Dirty(
+    sets = members.stepNumbers,
+    branches = picks.stepNumbers,
+    gates = stepGateNumbers,
+    aggregates = aggregates.all
+  )
+
+  // What no key marks: worked out on every step.
+  private lazy val unmarked: Shared.Dirty = Shared.Dirty(
+    branches = picks.stepNumbers.without(marked.branches),
+    gates = stepGateNumbers.without(marked.gates)
+  )
+
+  /** The step works out what `dirty` names at `next`, before publishing it: the
+    * keys of what differs from `prev`'s ([[Decided.Dense.derive]]), none where
+    * that is null, since what paints from a first snapshot paints whole.
+    * Aggregates first, then sets, as what reads one goes after it.
+    */
+  private def derive(
+      dirty: Shared.Dirty,
+      keys: List[SourceKey],
+      prev: Shared | Null,
+      next: Shared
+  ): List[SourceKey] =
+    // Most frames dirty nothing, and most others one kind.
+    if (!dirty.nonEmpty) Nil
+    else {
+      val to = new Changes(next.version)
+      if (dirty.aggregates.nonEmpty)
+        aggregates.derive(dirty.aggregates, keys, prev, next, to)
+      if (dirty.sets.nonEmpty) members.derive(dirty, keys, prev, next, to)
+      if (dirty.branches.nonEmpty) picks.derive(dirty.branches, prev, next, to)
+      if (dirty.gates.nonEmpty) deriveGates(dirty.gates, prev, next, to)
+      if (prev == null) Nil else to.logged
+    }
 
   // The step's gates: the dashboard's reading no variable, by number, each with
   // a node it gates.
@@ -250,45 +270,19 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private lazy val stepGateNumbers: Shared.Numbers =
     Shared.Numbers.of(stepGates.indices.filter(stepGates(_) != null))
 
-  // Those no key marks: worked out on every step.
-  private lazy val unmarkedGates: Shared.Numbers = {
-    val marked = staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.gates)
-    Shared.Numbers.of(
-      stepGates.indices.filter(n => stepGates(n) != null && !marked.contains(n))
-    )
-  }
-
-  /** The step works out its gates numbered in `ns` at `next` before publishing
-    * it: the keys of those that differ from `prev`'s, as for its picks
-    * ([[PickGraph.derive]]).
-    */
   private def deriveGates(
       ns: Shared.Numbers,
       prev: Shared | Null,
-      next: Shared
-  ): List[SourceKey] = {
+      next: Shared,
+      to: Changes
+  ): Unit = {
     val here = next.here
-    val t = here.decided.gates
-    var changed: List[SourceKey] = Nil
-    ns.foreach { n =>
-      val g = if (n < stepGates.length) stepGates(n) else null
-      if (g != null && !here.answers(g._1.reads)) {
-        if (prev != null) changed = SourceKey.Gate(n) :: changed
-      } else if (g != null) {
-        val holds = gateValue(g._1, g._2, next, here)
-        val was = if (prev == null) null else t.get(n, prev.here)
-        t.put(
-          n,
-          here,
-          if (was != null && was.holds == holds) was
-          else {
-            if (prev != null) changed = SourceKey.Gate(n) :: changed
-            Shared.Gated(holds)
-          }
-        )
-      }
+    val kind = here.decided.gates
+    kind.derive(ns, stepGateNumbers, prev, next, to)(stepGates(_).nn._1.reads) {
+      (n, was) =>
+        val (g, at) = stepGates(n).nn
+        kind.settle(n, was, Shared.Gated(gateValue(g, at, next, here)), to)
     }
-    changed
   }
 
   /** Whether `at` is one of this renderer's snapshots. */
@@ -309,9 +303,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * whether anything here reads a changed key, which is when a session can be
     * owed something. Each changed key is looked up once. Each set, pick and
     * gate of the dashboard's it dirties is worked out before the snapshot is
-    * published, and what changed logged in one write ([[MemberGraph.derive]],
-    * [[PickGraph.derive]], [[deriveGates]]): aggregates first, then sets, as
-    * what reads one goes after it.
+    * published, and what changed logged in one write ([[derive]]).
     */
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
     val keys =
@@ -321,24 +313,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     val next = decided.advance(prev, frame, dirty)
     // One write: the log takes a number's keys at once.
     next.here.logged(
-      if (next.here.carried)
-        aggregates.derive(dirty.aggregates, keys, prev, next) ++
-          members.derive(dirty, keys, prev, next) ++
-          picks.derive(dirty.branches | unmarkedPicks, prev, next) ++
-          deriveGates(dirty.gates | unmarkedGates, prev, next)
-      else {
+      if (next.here.carried) derive(dirty ++ unmarked, keys, prev, next)
+      else
         // Caches off, every one afresh, still logged only when it moved.
-        val before = if (frame.state.version > prev.version) prev else null
-        aggregates.derive(aggregates.all, keys, before, next) ++
-          members.derive(
-            Shared.Dirty(sets = members.stepNumbers),
-            keys,
-            before,
-            next
-          ) ++
-          picks.derive(picks.stepNumbers, before, next) ++
-          deriveGates(stepGateNumbers, before, next)
-      }
+        derive(
+          stepsOwn,
+          keys,
+          if (frame.state.version > prev.version) prev else null,
+          next
+        )
     )
     // A key the table dirtied was read; only an idle frame asks the pull's
     // index as well.
