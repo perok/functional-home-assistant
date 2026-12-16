@@ -822,19 +822,25 @@ class RenderBench {
     def kinds(
         r: Renderer,
         held: Map[Ix, Held],
-        tick: Int => Map[String, EntityState]
+        tick: Int => Map[String, EntityState],
+        keyed: String => List[SourceKey]
     ): List[Patch] = {
       wireRot += 1
-      pull(r, held, tick(wireRot), 1).head.map(_.patch)
+      pull(r, held, tick(wireRot), 1, keyed = keyed).head.map(_.patch)
     }
-    val sig = kinds(signalled, heldAfterPaint, signalTick)
+    val sig = kinds(signalled, heldAfterPaint, signalTick, signalKeys)
     if (sig.exists(_.isInstanceOf[Patch.Morph]))
       sys.error(
         s"signalTick must suppress every morph; got ${sig.map(_.getClass.getSimpleName)}"
       )
     if (!sig.exists(_.isInstanceOf[Patch.Signals]))
       sys.error("signalTick produced no signals frame — nothing is measured")
-    val bytes = kinds(signalled, heldAfterPaint, byteTick)
+    val bytes = kinds(
+      signalled,
+      heldAfterPaint,
+      byteTick,
+      id => List(SourceKey.Entity(id))
+    )
     if (!bytes.exists(_.isInstanceOf[Patch.Morph]))
       sys.error(
         "byteTick must produce morphs; the name slot is not in the bytes"
@@ -843,14 +849,14 @@ class RenderBench {
     // the point of it is that it gets there without re-rendering, not that it
     // sends something different. A divergence here would mean the literal name
     // changed what the tick MEANS, and the comparison would be meaningless.
-    val purest = kinds(pure, heldPure, signalTick)
+    val purest = kinds(pure, heldPure, signalTick, signalKeys)
     if (purest.exists(_.isInstanceOf[Patch.Morph]))
       sys.error("resumeSignalsPure must suppress every morph too")
     if (!purest.exists(_.isInstanceOf[Patch.Signals]))
       sys.error("resumeSignalsPure produced no signals frame")
     if (tickMemberIds.sizeIs != TickEntities)
       sys.error(s"resumeMembers ticks ${tickMemberIds.size} members")
-    val members = kinds(set, heldAfterSetPaint, signalTick)
+    val members = kinds(set, heldAfterSetPaint, signalTick, signalKeys)
     if (!members.exists(_.isInstanceOf[Patch.Signals]))
       sys.error("resumeMembers produced no signals frame")
   }
@@ -1433,27 +1439,12 @@ class RenderBench {
   def resumeSignals(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(signalled, heldAfterPaint, signalTick(wireRot), 1)
-    )
-  }
-
-  /** [[resumeSignals]] with the keys the store logs for that tick, the fields
-    * that moved: no byte slot reads one, so no node's HTML is worked out.
-    */
-  @Benchmark
-  def resumeSignalFields(bh: Blackhole): Unit = {
-    wireRot += 1
-    bh.consume(
       pull(
         signalled,
         heldAfterPaint,
         signalTick(wireRot),
         1,
-        keyed = id =>
-          List(
-            SourceKey.Field(id, Field.State),
-            SourceKey.Field(id, Field.Attr("brightness"))
-          )
+        keyed = signalKeys
       )
     )
   }
@@ -1469,7 +1460,8 @@ class RenderBench {
         signalled,
         heldAfterPaint,
         signalTick(wireRot, LightAttributes),
-        1
+        1,
+        keyed = signalKeys
       )
     )
   }
@@ -1482,7 +1474,7 @@ class RenderBench {
   def resumeMembers(bh: Blackhole): Unit = {
     wireRot += 1
     bh.consume(
-      pull(set, heldAfterSetPaint, signalTick(wireRot), 1)
+      pull(set, heldAfterSetPaint, signalTick(wireRot), 1, keyed = signalKeys)
     )
   }
 
@@ -1505,7 +1497,9 @@ class RenderBench {
   @Benchmark
   def resumeSignalsPure(bh: Blackhole): Unit = {
     wireRot += 1
-    bh.consume(pull(pure, heldPure, signalTick(wireRot), 1))
+    bh.consume(
+      pull(pure, heldPure, signalTick(wireRot), 1, keyed = signalKeys)
+    )
   }
 
   /** [[resumeSignals]] fanned to [[WireClients]] connections off ONE ring of
@@ -1525,7 +1519,8 @@ class RenderBench {
         signalled,
         heldAfterPaint,
         signalTick(wireRot),
-        WireClients
+        WireClients,
+        keyed = signalKeys
       )
     )
   }
@@ -2222,6 +2217,13 @@ class RenderBench {
       }
       .unsafeRunSync()
   }
+
+  /** What the store logs for a [[signalTick]]: the fields that moved. */
+  private def signalKeys(id: String): List[SourceKey] =
+    List(
+      SourceKey.Field(id, Field.State),
+      SourceKey.Field(id, Field.Attr("brightness"))
+    )
 
   /** A tick that moves ONLY what signal slots read (`brightness`, and the state
     * word), so the patch form is byte-identical and the morph is suppressed.
