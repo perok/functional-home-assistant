@@ -27,6 +27,7 @@ private[runtime] final class AggregateGraph(
     numbered.toList
       .flatMap(a =>
         (a.fields.distinct.map(SourceKey.of) ++
+          a.reads.toList.map(r => SourceKey.Fetch(r.key)).distinct ++
           variables
             .filter(k => a.variables.contains(k.name))
             .map(SourceKey.Var(_)))
@@ -46,9 +47,16 @@ private[runtime] final class AggregateGraph(
       case _: Aggregate.Leader => Nil
     })
 
+  // A moved answer can move any candidate.
+  private def rolled(a: Aggregate, keys: Iterable[SourceKey]): Boolean =
+    a.reads.nonEmpty &&
+      a.reads.exists(r => keys.exists(_ == SourceKey.Fetch(r.key)))
+
   /** The step works out those numbered in `ns` at `next`, before publishing it:
     * the keys of those that differ from `prev`'s (null for a first snapshot,
-    * which names none). One reads only those numbered before it.
+    * which names none). One reads only those numbered before it. One whose
+    * fetch has no answer held is left out and named: whoever shows it works it
+    * out for itself.
     */
   def derive(
       ns: Shared.Numbers,
@@ -71,10 +79,13 @@ private[runtime] final class AggregateGraph(
           .groupMap(_._1)(_._2)
       var changed: List[SourceKey] = Nil
       ns.foreach { n =>
-        if (session(n) == null) {
+        if (session(n) == null && !here.answers(numbered(n).reads)) {
+          if (prev != null) changed = SourceKey.Aggregate(n) :: changed
+        } else if (session(n) == null) {
           val was = if (prev == null) null else t.get(n, prev.here)
           val made = (numbered(n), was) match
-            case (a: Aggregate.Ids, w: Aggregate.Present) if here.carried =>
+            case (a: Aggregate.Ids, w: Aggregate.Present)
+                if here.carried && !rolled(a, keys) =>
               val at = touched
                 .getOrElse(n, Nil)
                 .foldLeft(w.at)((at, i) =>

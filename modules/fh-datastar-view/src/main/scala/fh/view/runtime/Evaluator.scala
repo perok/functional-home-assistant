@@ -117,13 +117,16 @@ private[view] object Evaluator {
     def aggregateNumber(e: ValueExpr): Option[Int] =
       numbered.get(e.inputKey).map(_.number)
 
-    /** `e` numbered, unless it reads a fetch, whose answers a pull has only
-      * once its keys are read, or is a press's.
+    /** `e` numbered, unless it is a press's, or reads a fetch at a viewer's
+      * values: the step holds the answers of the closed ones alone.
       */
     private[Evaluator] def number(e: ValueExpr)(
         of: Int => Aggregate
     ): Option[Aggregate] =
-      Option.unless(posts || e.fetches.nonEmpty)(
+      val fetches = e.fetches
+      val viewers = fetches.nonEmpty &&
+        (e.variables.nonEmpty || !fetches.forall(_.closed))
+      Option.unless(posts || viewers)(
         numbered.getOrElseUpdate(e.inputKey, of(numbered.size))
       )
 
@@ -159,6 +162,9 @@ private[view] object Evaluator {
     /** What can move it. */
     def fields: List[EntityRead]
 
+    /** The fetches it reads, each of a window written down. */
+    def reads: Set[SlotRead]
+
   object Aggregate:
     final class Ids(
         val number: Int,
@@ -166,7 +172,8 @@ private[view] object Evaluator {
         // Each candidate's reads, by its place.
         val moved: Vector[List[EntityRead]],
         val is: (String, Map[String, EntityState], Lookup) => Boolean,
-        val variables: List[String]
+        val variables: List[String],
+        val reads: Set[SlotRead]
     ) extends Aggregate:
       def of(states: Map[String, EntityState], in: Lookup): Present =
         present(
@@ -185,7 +192,8 @@ private[view] object Evaluator {
         val over: Ids,
         val keys: Keys,
         val fields: List[EntityRead],
-        val variables: List[String]
+        val variables: List[String],
+        val reads: Set[SlotRead]
     ) extends Aggregate:
       def of(states: Map[String, EntityState], in: Lookup): Led =
         val ids = in.aggregate(over.number) match
@@ -347,7 +355,14 @@ private[view] object Evaluator {
           val e = ValueExpr(p, List(first))
           val leads = held.flatMap(over =>
             scope.number(e)(
-              Aggregate.Leader(_, over, keys, e.fields, e.variables)
+              Aggregate.Leader(
+                _,
+                over,
+                keys,
+                e.fields,
+                e.variables,
+                SlotAsk.decision(e.fetches)
+              )
             )
           )
           val scan: Run = (subject, states, in) =>
@@ -688,7 +703,8 @@ private[view] object Evaluator {
                 .map(id => ValueExpr.movesPresence(id, p))
                 .toVector,
               is,
-              ValueExpr(p).variables
+              ValueExpr(p).variables,
+              SlotAsk.decision(ValueExpr(p).fetches)
             )
           )
           .collect { case ids: Aggregate.Ids => ids }

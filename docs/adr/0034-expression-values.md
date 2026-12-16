@@ -50,8 +50,11 @@ its card is drawn, and the answer is whatever the provider's cache holds. The an
 the CEL runs, as a fetch slot's is, and a site that reads no snapshot refuses one at build. The
 cost is rows, not calls: a countdown's day of history is 15–30 ms.
 
-A decision (a set's guard and order, a pick's `by`, a `valueWhile`, a call's set) may read one too.
-Only a decision a walk reaches asks for its fetches; one whose answers are missing reads as not
+A decision (a set's guard and order, a `valueWhile`, a call's set) may read one too, at a window
+written down, so its answer is the same for every viewer and the decision is the step's. **The store
+holds the answer**, put there by the first page to ask and replaced at each roll (ADR 0031), so the
+step decides without waiting. Where none is held, the step leaves the decision unmade and each page
+that shows it works it out for itself: only a decision a walk reaches asks for its fetches; one whose answers are missing reads as not
 shown, and the walk runs again once a batch has answered, so a hidden branch's fetch is never asked.
 Resuming a blocked walk instead (Haxl-style) needs a second description of what is shown; reopen if
 a walk's cost ever shows beside its fetches.
@@ -74,11 +77,9 @@ the card's subject. An aggregate the build can settle IS a `Boolean`, leaving no
 A slot's `valueWhile` is a boolean input: while it does not hold, the value is `""`, the transform
 does not run and **its fetches are not asked** — the slot-sized case of what a branch not shown
 already gets. It is decided once per state snapshot, keyed by content so two slots gated alike
-share one, or per viewer when it reads a variable or a fetch, by its owner as a pick is (ADR
-0007): the step the dashboard's, a session's owner the viewer's, each keeping the number of one
-that came out equal. One reading a fetch is the viewer's because providers are lazy: the step
-cannot work it out without its provider fetching for someone who may never show it, so each
-session works it out where it is shown, from the answers its view already asks. The slot reads it, not the keys only it reads, so a gate that came out the same moves
+share one, or per viewer when it reads a variable, by its owner as a pick is (ADR
+0007): the step the dashboard's, a session's owner the viewer's, each keeping one
+that came out equal. The slot reads it, not the keys only it reads, so a gate that came out the same moves
 nothing. `""` is the empty value because a `null` in a
 signals frame deletes the signal (ADR 0017); what it means is the card's to say.
 

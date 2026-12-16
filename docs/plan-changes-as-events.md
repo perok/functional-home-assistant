@@ -340,7 +340,7 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      among the changed ones: no longest-run search, except where a set is worked out whole (its order
      read another entity, a session's set, caches off). Entered, left, moved and clause-switched
      member keys are logged, or the set's own key, a fill, when more than half of what it shows
-     changed; a session's sets (over a variable or a fetch) by its owner in its own log. A pull takes
+     changed; a session's sets (over a variable) by its owner in its own log. A pull takes
      each logged member its page may hold out (`GroupMembers.heldAt`) and places each it shows before
      its current successor, back to front; a lost send fills the hosts the logs name after `n`. So a
      member that left and came back within one pull is sent again, and the last member leaving
@@ -359,17 +359,16 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      reading a fetch stays with each value until the fetch switch makes it the step's. Tests:
      `AggregatePropertySuite`. Benches: `AggregateBench`, `publishSet*`, `resumeMembers`,
      `viewerPull`, `HouseBench`.
-   - **6c. Fetch readers move to the step** (next), picks, gates, sets and aggregates at once. A
-     provider logs each new answer **with its value** as a store frame: a first ask's, through a
-     page's prepass, and a roll's, fetched at the roll. The step keeps the latest answer of each
-     fetch whose window reads no variable and derives its readers synchronously; its first
-     derivation logs a fill. A page whose snapshot predates its answer works the thing out unkept.
-     A fetch whose window reads a variable stays the session's. At a roll, a key no open page shows
-     a reader of is not fetched, and the step drops its answer (principle 10). The check runs beside
-     the step, which decides no visibility. A session counts until it is reaped, lingering
-     included. Only history is built; unsubscribing a pushed provider waits for the first one.
-     Property test: a key is fetched at a roll exactly when some open page shows a reader of it.
-     Benches: the check itself, `FetchBench`, `viewerPull`, `resumeSignals`.
+   - **6c. Fetch readers moved to the step** (built): gates, sets and aggregates at once (a pick over
+     a fetch is refused). The store's state holds the latest answer of each fetch a decision reads: a
+     first ask's, through a page's prepass, and a roll's, fetched at the roll and logged with it in
+     one frame. The step derives from those; without one it leaves the thing unmade, logging its key
+     when dirtied, and a page works it out unkept. A roll follows principle 10 (`Server.rolled`,
+     `Renderer.showsReader`). A failed answer is never held, so it is asked for again at the next
+     pull or roll. An aggregate over a viewer's window stays with each value. Tests:
+     `FetchDecisionOwnerSuite` (a fetch is wanted exactly when the page drawn has a reader of it),
+     `DecisionFetchServedSuite` over a real roll, `AggregatePropertySuite`.
+     Benches: `FetchBench`, `viewerPull`, `resumeSignals`.
 7. **`holds` goes** (nothing is planned from its `shows` half since 3a and 6b). No byte compare: a key's
    morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
    ADR 0011's rules for distrusting it go.

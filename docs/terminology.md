@@ -114,7 +114,7 @@ the slot and nowhere else (ADR 0034).
 
 **Value while** — a slot's `valueWhile`: a boolean input deciding whether the slot has a value at
 all. While it does not hold the value is `""`, and the slot's steps and fetches are not run. It
-may read a node variable or a fetch, and is then the viewer's own. The slot reads it, not its
+may read a node variable, and is then the viewer's own, or a fetch. The slot reads it, not its
 keys: one that came out the same moves nothing.
 Not a **guard**, which is a tap's (ADR 0019), and not `c.iff`, which shows or hides a region's
 content, a card's own part included.
@@ -291,8 +291,8 @@ state, so its guard names every entity it reads, and only those move it.
 `first()`, their leader (`Evaluator.Aggregate`). Equal ones are one, whatever each value then does
 with the answer. Its owner holds it (the step, or a session where a guard or the order reads a
 variable) and logs its key (`SourceKey.Aggregate`) only when the answer differs, so a light
-ticking under a count wakes nothing. One reading a fetch is held by nobody: each value works it
-out. Not a rendered **set**, which has members, clauses and a limit of its own.
+ticking under a count wakes nothing. One reading a fetch at a viewer's window is
+held by nobody: each value works it out. Not a rendered **set**, which has members, clauses and a limit of its own.
 
 **Member** — one materialised entity inside a candidate set, or one row inside a grouped slider.
 Members are addressable nodes in their own right, and so is every node below a member, under an id
@@ -431,8 +431,9 @@ which branch a state group shows, whether each `valueWhile` holds, what each agg
 snapshot (`Decided`), less what each frame dirties; the step works those out again itself before it
 publishes, and logs what changed; readers only read. The pre-read, the walk and the paint agree
 because they read one snapshot. A decision may read a fetch; it is then made in **rounds**: a
-walk that lacks its answers reads it as not shown and walks again once they are answered. One that
-reads a variable or a fetch is the session's (`Scope.Session`): made at its values and held by its owner
+walk that lacks its answers reads it as not shown and walks again once they are answered, unless the
+store has a **held answer**. One that
+reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
 in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it
 reads; a
 viewer's open popup is one such, a lookup of its `popups`.
@@ -612,6 +613,10 @@ table.
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
+
+**Held answer** — the latest answer of a fetch some decision reads, in the store's state
+(`StoreState.answers`), so the step decides from it without waiting. A page's first ask puts it there,
+a roll replaces it while a page shows a reader of it, and otherwise drops it (ADR 0031).
 
 **Fetch slot** — a slot whose value comes from a fetch rather than from live state. It is the
 other half of `SlotShape`, opposite a state slot, and it has no `reads` and no signal: where a value

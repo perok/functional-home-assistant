@@ -82,7 +82,7 @@ passes the suites.
 1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
    current value, and reports only real changes: it owns its "is different". It knows which of its
    keys are read and nothing else about a dashboard (the store is told by each dashboard,
-   `StateStore.watch`; a fetch provider learns its keys from the requests it answers). Adding a
+   `StateStore.watch`; a fetch provider learns its keys from the requests it answers, and is asked again at a roll only while a page shows a reader, ADR 0031). Adding a
    source touches the source and the index, nothing in the core. The core asks a key for its scope,
    never its kind.
 2. **The logs are on the source side and blind to screens.** A source key → the number it last
@@ -183,7 +183,7 @@ flowchart TB
     direction TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
     RES["FetchResolver · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
-    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: logs a key when a bucket asked<br/>under it rolls (StateStore.changed)"]
+    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Server.rolled)"]
     CHART["ChartRenderer<br/>ECharts SSR in a GraalJS isolate<br/>one context behind a Mutex (ADR 0032)"]
   end
 
@@ -276,7 +276,7 @@ layers only look it up.
 |---|---|---|---|
 | **Build** | evaluation | the dashboard's JSON | `Dashboard.Validated`, through the build passes (`docs/terminology.md`): decoded, checked, CEL and card templates compiled (`Validated.templates`, the same tree the checks read), fetches parsed, and the tree walked into the compiled one (`Validated.ready`, `Ready.Compile`): every slot, guard, state condition and order beside its run. Everything below reads only that tree |
 | **Index** | renderer | the validated tree | everything the tree alone decides: ids, parents and each node's fetching slots with the `valueWhile` each waits for (`Renderer`'s `Index`, one for the body and one per popup, a choice's every case included, each node with the container holding it; `Component.fetching`), one source index, `SourceIndex` (`Readers` per source key, an entity, a variable or a fetch: the static nodes binding it by container, the `valueWhile`s, the sets, member decisions and picks it dirties, the sets whose members read it, and a variable's readers and hosts a write moves; built from the tree, `MemberGraph`, `PickGraph` and `VarGraph`, which narrow what it says by presence and visibility), every member a candidate can be in each clause with its nodes and fetches (`MemberGraph`, `Member.fetching`), the sets inside each clause (`MemberGraph.setsIn`), each choice's pick and its cases' node ids (`PickGraph`), node variables and their scopes (`VarGraph`), and each node's plan, built on first paint and kept (`nodePlans`) |
-| **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick shows, its `by` read once (`Shared.Picked`), and whether each `valueWhile` holds (`Shared.Gated`), each logged by its owner when it changes, a set by its members' keys. The dashboard's are the step's: it works out each its frame dirties before it publishes, every one on a snapshot carrying nothing, and logs only what came out different (`AggregateGraph.derive`, then `MemberGraph.derive`, `PickGraph.derive`, `Renderer.deriveGates`, which may read one); a reader only reads them. A set or a `valueWhile` reading a fetch is each session's instead, made by its owner from the answers its view asks, where it is shown: the step cannot work one out without its provider fetching for nobody (`MemberGraph`'s `stepped`, `Renderer.sharedGate`). `validate` refuses a pick chosen by a fetch. The step carries a decision into the next snapshot unless that frame DIRTIED it (an edge in the index, read off the expression that decides it). Each has a scope from the build (`Scope`): what reads a variable or a fetch is the SESSION's, made at its values at the set's, pick's or slot's node and held in its `SessionState` (`SessionDecisions`) by its owner, which reaches it through a `Viewer` (`Shared.viewing`, made by `Renderer.viewer` at each step and its `result` kept). Its owner drops it when the store's log or the session's own names a key it reads since the numbers it holds (`Decided.held`; a variable's key is its declarer and name; the source index holds each variable's key, declarer and name, for the picks, sets and gates reading it). So a decision lives exactly as long as its owner: nothing outside a session keeps its, and two sessions on equal values each make their own. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, the dashboard's), computing over a variable, alone or with state (`viewerPicks`, the session's), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value), all through one `PickGraph.decide`. Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and kept for that version alone; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
+| **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick shows, its `by` read once (`Shared.Picked`), and whether each `valueWhile` holds (`Shared.Gated`), each logged by its owner when it changes, a set by its members' keys. The dashboard's are the step's: it works out each its frame dirties before it publishes, every one on a snapshot carrying nothing, and logs only what came out different (`AggregateGraph.derive`, then `MemberGraph.derive`, `PickGraph.derive`, `Renderer.deriveGates`, which may read one); a reader only reads them. One reading a fetch is worked out from the answer the store holds, and left unmade where none is held (§1a). `validate` refuses a pick chosen by a fetch. The step carries a decision into the next snapshot unless that frame DIRTIED it (an edge in the index, read off the expression that decides it). Each has a scope from the build (`Scope`): what reads a variable is the SESSION's, made at its values at the set's, pick's or slot's node and held in its `SessionState` (`SessionDecisions`) by its owner, which reaches it through a `Viewer` (`Shared.viewing`, made by `Renderer.viewer` at each step and its `result` kept). Its owner drops it when the store's log or the session's own names a key it reads since the numbers it holds (`Decided.held`; a variable's key is its declarer and name; the source index holds each variable's key, declarer and name, for the picks, sets and gates reading it). So a decision lives exactly as long as its owner: nothing outside a session keeps its, and two sessions on equal values each make their own. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, the dashboard's), computing over a variable, alone or with state (`viewerPicks`, the session's), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value), all through one `PickGraph.decide`. Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and kept for that version alone; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
 
 Three rules keep the layers apart, and building on them is how new work stays cheap:
 
@@ -309,7 +309,10 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   thing once per snapshot is what makes it cheap, and the
   caches-off oracle, deciding afresh, ends at the same pages. A new per-update decision joins
   `Shared`, with its dirty edges; it does not get a record of its own.
-- **A decision that reads a fetch is made in rounds** (`Renderer.decide`): a walk that reaches
+- **A decision that reads a fetch is the step's while the store holds its answers**
+  (`StoreState.answers`), like any other. With one missing (nobody has asked yet, the recorder
+  failed, or it was dropped) the step leaves it unmade and logs its key when dirtied, and each page
+  makes it for itself, keeping nothing, in **rounds** (`Renderer.decide`): a walk that reaches
   one it lacks the answers for notes them, reads it as not shown, and walks again once they are
   answered in one batch. Siblings share a round, so the rounds are the nesting depth of such
   decisions, and a hidden one's fetch is never asked. Outside a run, such a decision raises.
@@ -798,8 +801,8 @@ whole-entity inputs are not narrowed. A `present()` or count input reads, per ca
 fields its guard and a `first()`'s order terms read of it (`ValueExpr.fields`), or its state where
 they name none, so a candidate that appears or leaves is still heard. Those fields dirty the
 aggregate; a slot is indexed under the aggregate's own key instead (`ValueExpr.readsBy`,
-`Ready.Slot.moved`), except one whose aggregate reads a fetch, which nobody holds: it is reached by
-the fields and works it out itself. `FieldKeysSuite` holds every
+`Ready.Slot.moved`), and not under a fetch only the aggregate reads (`Ready.Slot.movedByFetch`). One
+reading a fetch at a viewer's window is held by nobody: the slot is reached by the fields and works it out itself. `FieldKeysSuite` holds every
 slot, pick and guard to it: a field outside what it declares never moves its value. A lookup is one map get: `Field(id, f)` answers `f`'s readers
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
@@ -1235,7 +1238,8 @@ over state, a `valueWhile`, a press on a set) reads one too, and is made in roun
 `Renderer.decide`): each decision's reads come off its compiled expression (`SlotAsk.decision`,
 at no variable's window, which the build refuses there; a decision reading a variable otherwise
 is made at the viewer's values), only a decision the walk reaches asks,
-and its answers live in the run, not in `Shared`, since the resolver caches them. As for a
+and its answers live in the run. The server then puts them in the store (`StateStore.asked`), logged
+under their keys, so the step makes the decision from there on. As for a
 slot's, a moved answer is its fetch's key (below), which the decision cache's table holds beside
 the entities: the decision is made again when the key ticks, its entities change, or one a fetch
 names with `updateOnEntityChange()` (`dependsOn`) does. A value's fetch
@@ -1255,11 +1259,15 @@ dashboard, declarer and name. A reader's values close it into a `SlotRead`, whic
 fetches it reads, a set's and a pick's host under those of the fetches deciding them, and the
 decision cache's table takes them too. **A request starts the ticks**: `FetchSnapshot.resolve`
 hands each request's keys to `FetchResolver.answer`, history keeps each key's first roll, and one
-fiber for the server's life (`History.ticks`, in `Server.historyFetches`) sleeps to the earliest,
-logs every key due then in one `StateStore.changed` (a frame with no entity moved, at a number
-of its own) and forgets their requests. The readers
-it dirtied ask again; a window nobody asks for stops after at most one more tick, so the provider
-is told nothing about dashboards.
+fiber for the server's life (`FetchResolver.ticks`, started in `Server.withSite`) sleeps to the
+earliest, hands every key due then to `Server.rolled` and forgets their requests. A key no decision
+reads is logged at once (a frame with no entity moved, at a number of its own) and the readers it
+dirtied ask again; a window nobody asks for stops after at most one more tick. A key a decision
+reads is fetched first, if an open page shows a reader of it (`Renderer.showsReader`: the key's
+readers and those of what it decides, through `owedBy`, for each session's last state), and logged
+with its answer in one frame; shown by none, or failed, its answer is dropped in that frame. So the
+step logs only what the answer changed, and nothing shown goes stale for want of a pull to ask. The
+provider is told nothing about dashboards.
 
 **The pre-read follows what will render.** `fetchesForPage` and `readsForPull` walk the index,
 not the tree: the body and the cases shown, and for each set
@@ -1289,9 +1297,9 @@ logs nothing when it comes out equal.
 the gate's key (`SourceKey.Gate`), which its owner logs only when the gate changes, so a gate that
 came out the same reaches nothing. The keys only the gate reads dirty it (the decision index); a
 variable it reads still counts the card as its reader for a write's check (`SlotReads.viaGate`,
-`VarGraph.readersOf`). One reading a fetch is the session's: the fetch's tick dirties it, and the
-session's owner works it out again from the answer at its next pull, logging it only when it
-comes out different.
+`VarGraph.readersOf`). One reading a fetch is the step's, dirtied by the fetch's key and worked out
+from the held answer. A slot whose `valueWhile` alone reads a fetch is pre-read for it all the same
+(`Component.fetching`).
 
 Both halves are closed sums matched, not registries — there is no plugin story here, and a
 name→instance map would say only what somebody remembered to wire up. Both decode PURE, so

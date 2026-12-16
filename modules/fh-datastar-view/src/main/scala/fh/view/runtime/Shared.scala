@@ -15,14 +15,15 @@ import java.util.concurrent.atomic.{AtomicReference, AtomicReferenceArray}
   *
   * Each decision has a scope from the build ([[Scope]]): one reading only state
   * and literals is the dashboard's, held by the slug's step from one snapshot
-  * to the next ([[Decided]]); one reading a session's variables, or a fetch, is
-  * that session's, kept in its [[SessionDecisions]] by its owner and reached
-  * through the [[Viewer]] this is [[viewing]] for. Asked with no viewer, a
-  * session's decision raises. Each owner drops what its logs dirty as it moves
-  * on, so whatever either holds holds here.
+  * to the next ([[Decided]]); one reading a session's variables is that
+  * session's, kept in its [[SessionDecisions]] by its owner and reached through
+  * the [[Viewer]] this is [[viewing]] for. Asked with no viewer, a session's
+  * decision raises. Each owner drops what its logs dirty as it moves on, so
+  * whatever either holds holds here.
   *
-  * A decision that reads a fetch is made only inside a run
-  * ([[Renderer.decide]]), from its answers; read [[asking]] one.
+  * One reading a fetch is made from the answers the store holds. With one
+  * missing it is nobody's to keep, and made only inside a run
+  * ([[Renderer.decide]]), from the run's answers; read [[asking]] one.
   */
 private[runtime] final class Shared private[runtime] (
     val states: Map[String, EntityState],
@@ -80,7 +81,14 @@ private[runtime] final class Shared private[runtime] (
     scope match
       case Scope.Shared =>
         val held = here.decided.sets.get(n, here)
-        if (held != null) held else derive(here)
+        if (held != null) held
+        else
+          answered(reads) match
+            case None    => missing
+            case Some(f) =>
+              run match
+                case null          => derive(f)
+                case r: Shared.Run => r.set(n)(derive(f))
       case Scope.Session(at) =>
         val v = viewer
         val held = v.sets.getOrElse(n, null)
@@ -158,7 +166,8 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Shared =>
         val held = here.decided.gates.get(n, here)
         if (held != null) held
-        else Shared.Gated(derive(here))
+        else
+          answered(reads).fold(Shared.Gated.no)(f => Shared.Gated(derive(f)))
       case Scope.Session(_) =>
         val v = viewer
         val k = (n, at)
@@ -233,7 +242,7 @@ private[runtime] final class Shared private[runtime] (
     * the walk reads what waits on them as not shown.
     */
   def answered(reads: Set[SlotRead]): Option[Shared.Fetched] =
-    if (reads.isEmpty) Some(here)
+    if (here.answers(reads)) Some(here)
     else
       run match
         case null =>
@@ -276,6 +285,19 @@ private[runtime] object Shared {
   final class Run(have: FetchSnapshot) {
     private var wanted = Set.empty[SlotRead]
     private var done = false
+    private var sets = Map.empty[Int, GroupMembers]
+
+    /** A set of the dashboard's the step could not work out, lacking an answer:
+      * this run's, read once per member on a walk.
+      */
+    private[Shared] def set(n: Int)(derive: => GroupMembers): GroupMembers =
+      sets.getOrElse(
+        n, {
+          val made = derive
+          sets = sets.updated(n, made)
+          made
+        }
+      )
 
     def needs: Set[SlotRead] = wanted
 
@@ -941,7 +963,13 @@ private[runtime] object Decided {
     def number: Long = store.version
 
     def fetched(f: fh.view.model.FetchTemplate): Object =
-      Evaluator.unanswered.fetched(f)
+      store.answers.getOrElse(SlotAsk(f, Step.Json).fixed.fetch, null) match
+        case null          => Evaluator.unanswered.fetched(f)
+        case a: HeldAnswer => a.points
+
+    /** Whether it holds an answer to each of `reads`. */
+    def answers(reads: Set[SlotRead]): Boolean =
+      reads.isEmpty || reads.forall(r => store.answers.contains(r.fetch))
     def variable(name: String): String | Null =
       Evaluator.unanswered.variable(name)
     override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =

@@ -109,6 +109,13 @@ final class TestServer(
     */
   def forgetConnections: IO[Int] = server.forgetSessions
 
+  /** How many fetches' answers the store holds for the steps. */
+  def answersHeld: IO[Int] = store.current.map(_.answers.size)
+
+  /** [[answersHeld]] at every version from here on. */
+  def answersHeldEach: fs2.Stream[IO, Int] =
+    store.frames.map(_.state.answers.size)
+
   /** After [[forgetConnections]]: the browser has noticed. */
   def awaitNoConnections: IO[Unit] =
     server.connectedSessions.filter(_ == 0).head.compile.drain

@@ -304,11 +304,10 @@ private[runtime] final class MemberGraph(
   ) {
     val gid: SetId = src.setId(at)
 
-    /** The step's when its guards and order read neither a variable nor a
-      * fetch, whose answer only a session's run has (ADR 0034); else a
-      * session's.
+    /** The step's unless its guards or order read a variable: the store holds
+      * the answers of the fetches they read (ADR 0034).
       */
-    val stepped: Boolean = src.variables.isEmpty && src.reads.isEmpty
+    val stepped: Boolean = src.variables.isEmpty
 
     val scope: Scope = if (stepped) Scope.Shared else Scope.Session(at)
 
@@ -653,12 +652,11 @@ private[runtime] final class MemberGraph(
       sourcesWithOwner
         .flatMap(s => s.src.orderFields.map(_ -> s.number))
         .groupMap(_._1)(_._2)
-    // A fetch a set reads can move any of its members.
-    val byFetch = sourcesWithOwner.flatMap(s =>
-      fetchKeys(s).map(
-        _ -> Shared.Dirty(sets = Shared.Numbers.of(List(s.number)))
-      )
-    )
+    // A fetch a set reads can move any of its members, so never folded.
+    val byFetch = sourcesWithOwner.flatMap { s =>
+      val n = Shared.Numbers.of(List(s.number))
+      fetchKeys(s).map(_ -> Shared.Dirty(sets = n, orders = n))
+    }
     val byVariable = sourcesWithOwner.flatMap(s =>
       s.src.variables
         .flatMap(keyAt(s.at, _))
@@ -795,7 +793,9 @@ private[runtime] final class MemberGraph(
     var logged: List[SourceKey] = Nil
     dirty.sets.foreach { n =>
       val s = if (n < byNumber.length) byNumber(n) else null
-      if (s != null && s.stepped) {
+      if (s != null && s.stepped && !here.answers(s.src.reads)) {
+        if (prev != null) logged = SourceKey.Set(n) :: logged
+      } else if (s != null && s.stepped) {
         val was = if (prev == null) null else t.get(n, prev.here)
         val now =
           if (was == null) {

@@ -41,7 +41,7 @@ class DecisionFetchSuite extends munit.FunSuite {
 
   private def answeringBy(
       json: SlotRead => String,
-      asked: ListBuffer[Set[SlotRead]] = ListBuffer.empty
+      asked: ListBuffer[Set[SlotRead]]
   ): Set[SlotRead] => IO[FetchSnapshot] = reads =>
     IO {
       asked += reads
@@ -110,6 +110,10 @@ class DecisionFetchSuite extends munit.FunSuite {
     ),
     orderBy = orderBy
   )
+
+  /** What the store holds, as a page's first ask or a roll left it. */
+  private def holding(answers: (SlotRead, String)*) =
+    answers.map((r, json) => r.fetch -> HeldAnswer(json)).toMap
 
   // A fresh map each call: decisions are kept by the snapshot's identity.
   private def states() = Map(
@@ -181,14 +185,21 @@ class DecisionFetchSuite extends munit.FunSuite {
     // after the answer has gone `empty`.
     def afterMove(when: ValueExpr): String = {
       val r = Renderer.create(dashboard(set(Some(when))))
-      val before = r.shared(StoreState(states(), 1L, SourceLog.empty))
-      val first = session(r, before)
-      assert(
-        body(r, answering(some), before, Some(first)).contains("member-b")
+      def answer(json: String) =
+        holding(SlotAsk(history, Step.Json).fixed -> json)
+      val before = r.shared(
+        StoreState(states(), 1L, SourceLog.empty, answers = answer(some))
       )
+      val first = session(r, before)
+      assert(body(r, unasked, before, Some(first)).contains("member-b"))
       val left = EntityState("sensor.left", "3", Map.empty)
       val moved =
-        StoreState(states() + ("sensor.left" -> left), 2L, SourceLog.empty)
+        StoreState(
+          states() + ("sensor.left" -> left),
+          2L,
+          SourceLog.empty,
+          answers = answer(empty)
+        )
       val after = r.advance(
         before,
         loggedFrame(
@@ -197,12 +208,7 @@ class DecisionFetchSuite extends munit.FunSuite {
           List(SourceKey.Entity("sensor.left"))
         )
       )
-      body(
-        r,
-        answering(empty),
-        after,
-        Some(session(r, after, Some(first)))
-      )
+      body(r, unasked, after, Some(session(r, after, Some(first))))
     }
     assert(
       !afterMove(hasPast.copy(dependsOn = List("sensor.left")))
@@ -372,16 +378,27 @@ class DecisionFetchSuite extends munit.FunSuite {
     )
   }
 
-  test("a session keeps its decisions over a fetch, and shares none") {
+  test("every session reads the step's decisions over a held answer") {
+    val r = Renderer.create(nested)
+    val shared = r.shared(
+      StoreState(
+        states(),
+        1L,
+        SourceLog.empty,
+        answers = holding(left -> some, right -> some)
+      )
+    )
+    for (_ <- 1 to 2) assert(body(r, unasked, shared).contains("inner"))
+  }
+
+  test("what no answer is held for, each session works out and nobody keeps") {
     val r = Renderer.create(nested)
     val shared = r.shared(StoreState(states(), 1L, SourceLog.empty))
-    val one = session(r, shared)
-    assert(body(r, answering(some), shared, Some(one)).contains("inner"))
-    val again = session(r, shared, Some(one))
-    assert(body(r, unasked, shared, Some(again)).contains("inner"))
-    val asked = ListBuffer.empty[Set[SlotRead]]
-    assert(body(r, answering(some, asked), shared).contains("inner"))
-    assertEquals(asked.toList, List(Set(left), Set(right)))
+    for (_ <- 1 to 2) {
+      val asked = ListBuffer.empty[Set[SlotRead]]
+      assert(body(r, answering(some, asked), shared).contains("inner"))
+      assertEquals(asked.toList, List(Set(left), Set(right)))
+    }
   }
 
   /** A pull, by the session whose step before was `was`, of a frame that moves
@@ -392,12 +409,18 @@ class DecisionFetchSuite extends munit.FunSuite {
       before: Shared,
       was: Viewer,
       moved: String,
-      answer: Set[SlotRead] => IO[FetchSnapshot]
+      answer: Set[SlotRead] => IO[FetchSnapshot],
+      held: Map[fh.view.fetch.FetchRequest, HeldAnswer]
   ): Unit = {
     val st = EntityState(moved, "3", Map.empty)
     val frame = loggedFrame(
       List(StateChange.Moved(moved, None, st)),
-      StoreState(states() + (moved -> st), before.version + 1, SourceLog.empty),
+      StoreState(
+        states() + (moved -> st),
+        before.version + 1,
+        SourceLog.empty,
+        answers = held
+      ),
       List(SourceKey.Entity(moved))
     )
     val after = r.advance(before, frame)
@@ -406,7 +429,8 @@ class DecisionFetchSuite extends munit.FunSuite {
         Patches.resume(
           r,
           _,
-          List(SourceKey.Entity(moved)),
+          SourceKey.Entity(moved) ::
+            after.derived.since(after.version).toList,
           Map.empty,
           after,
           answer,
@@ -418,23 +442,26 @@ class DecisionFetchSuite extends munit.FunSuite {
       .unsafeRunSync()
   }
 
-  test("a pull asks only for the dirty decisions shown") {
+  test("a pull asks only for the decisions shown that no answer is held for") {
     val r = Renderer.create(siblings)
-    val before = r.shared(StoreState(states(), 1L, SourceLog.empty))
+    val held = holding(right -> some)
+    val before =
+      r.shared(StoreState(states(), 1L, SourceLog.empty, answers = held))
     val page = session(r, before)
     assert(body(r, answering(some), before, Some(page)).contains("right"))
     val asked = ListBuffer.empty[Set[SlotRead]]
-    record(r, before, page, "sensor.left", answering(some, asked))
+    record(r, before, page, "sensor.left", answering(some, asked), held)
     assertEquals(asked.toList, List(Set(left)))
   }
 
   test("a hidden dirty decision asks nothing") {
     val r = Renderer.create(nested)
-    val before = r.shared(StoreState(states(), 1L, SourceLog.empty))
-    val hidden = answeringBy(r => if (r == left) empty else some)
+    val held = holding(left -> empty)
+    val before =
+      r.shared(StoreState(states(), 1L, SourceLog.empty, answers = held))
     val page = session(r, before)
-    assert(!body(r, hidden, before, Some(page)).contains("outer"))
-    record(r, before, page, "sensor.right", unasked)
+    assert(!body(r, unasked, before, Some(page)).contains("outer"))
+    record(r, before, page, "sensor.right", unasked, held)
   }
 
   test("a dashboard whose decisions read no fetch answers nothing") {

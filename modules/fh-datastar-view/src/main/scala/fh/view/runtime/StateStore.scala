@@ -3,6 +3,8 @@ package fh.view.runtime
 import api.homeassistant.ws.domain.EntitiesEvent
 import cats.effect.IO
 import cats.effect.kernel.Ref
+import fh.view.fetch.{FetchKey, FetchRequest}
+import fh.view.history.Series
 import dev.cel.common.exceptions.CelAttributeNotFoundException
 import dev.cel.common.types.{CelType, MapType, SimpleType}
 import dev.cel.common.values.{CelValue, SelectableValue}
@@ -243,15 +245,24 @@ private[runtime] enum Ingest(val entityId: String) {
   * changed anything — one coalesced HA frame — takes the next; a session
   * numbers its own ([[SessionState.own]]). `log` names each watched field a
   * batch moved, at its number. `watching` is what each slug's renderer reads,
-  * `watched` their union.
+  * `watched` their union. `answers`: the latest of each fetch a decision reads
+  * that some page shows a reader of ([[StateStore.rolled]]).
   */
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
     version: Long,
     log: SourceLog,
     watching: Map[String, Watched] = Map.empty,
-    watched: Watched = Watched.none
+    watched: Watched = Watched.none,
+    answers: Map[FetchRequest, HeldAnswer] = Map.empty
 )
+
+/** A provider's answer as a decision reads it: its points, parsed once however
+  * many decisions read it.
+  */
+private[runtime] final class HeldAnswer(json: String) {
+  lazy val points: Object = Series.celPoints(json)
+}
 
 /** All entity state, driven by [[HaFeed]]; each change is published as a
   * [[Frame]] for each dashboard's step ([[Server]]'s `stepFor`). `start` is the
@@ -392,6 +403,53 @@ class StateStore private (
         (n, Frame(Nil, n, keys))
       }
       .flatMap(f => topic.publish1(f).as(f.state.version))
+      .uncancelable
+
+  /** Each fetch of `keys` has moved: logged as [[changed]] is, with its new
+    * answer where `answers` has one. One without has none held any more, and
+    * whoever still shows a reader asks for it again.
+    */
+  private[runtime] def rolled(
+      keys: List[FetchKey],
+      answers: Map[FetchRequest, HeldAnswer]
+  ): IO[Unit] =
+    logged(s =>
+      keys -> keys.foldLeft(s.answers) {
+        case (held, FetchKey.Closed(q)) =>
+          answers.get(q).fold(held - q)(held.updated(q, _))
+        case (held, _) => held
+      }
+    )
+
+  /** A page's answers to fetches no answer was held of, each logged as moved.
+    * One already held stays: only a roll replaces it, so an answer that was
+    * slow to arrive never undoes a newer one.
+    */
+  private[runtime] def asked(answers: Map[FetchRequest, HeldAnswer]): IO[Unit] =
+    logged { s =>
+      val fresh = answers -- s.answers.keySet
+      fresh.keys.map(FetchKey.Closed(_)).toList -> (s.answers ++ fresh)
+    }
+
+  // Nothing at all where there is no key.
+  private def logged(
+      f: StoreState => (List[FetchKey], Map[FetchRequest, HeldAnswer])
+  ): IO[Unit] =
+    ref
+      .modify { s =>
+        val (moved, answers) = f(s)
+        if (moved.isEmpty) (s, None)
+        else {
+          val keys = moved.map(SourceKey.Fetch(_))
+          val n = s.copy(
+            version = s.version + 1,
+            log = s.log.written(keys, s.version + 1),
+            answers = answers
+          )
+          (n, Some(Frame(Nil, n, keys)))
+        }
+      }
+      .flatMap(_.fold(IO.unit)(topic.publish1(_).void))
       .uncancelable
 
   /** `slug`'s renderer reads `reads` from now on, in place of what it read. A

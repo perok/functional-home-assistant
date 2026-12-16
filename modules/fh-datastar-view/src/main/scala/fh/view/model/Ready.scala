@@ -60,19 +60,20 @@ object Ready:
 
     /** Per slot, each with the `valueWhile` it waits for. Not in
       * [[liveEntities]]: otherwise a sensor ticking every second would refetch
-      * its history every second. Ungated without an entity or a variable to
-      * decide over: asking too much is safe where too little raises.
+      * its history every second. One whose `valueWhile` alone reads a fetch is
+      * here for that one. Ungated where its `valueWhile` reads nothing: asking
+      * too much is safe where too little raises.
       */
     lazy val fetching: List[Fetching] =
       slots.values.toList.flatMap { s =>
         val asks = s.shape match
           case SlotShape.State(src) => src.fetches
           case SlotShape.Fetch(q)   => List(q)
-        Option.when(asks.nonEmpty)(
-          Fetching(
-            asks,
-            s.gate.filter(g => g.entity.isDefined || g.variables.nonEmpty)
-          )
+        val gate = s.gate.filter(g =>
+          g.entity.isDefined || g.variables.nonEmpty || g.reads.nonEmpty
+        )
+        Option.when(asks.nonEmpty || gate.exists(_.reads.nonEmpty))(
+          Fetching(asks, gate)
         )
       }
 
@@ -167,7 +168,9 @@ object Ready:
       gate: Option[Fetching.Gate],
       // What moves its value besides its own entity: an aggregate the step
       // holds by its number.
-      moved: List[Either[Int, EntityRead]]
+      moved: List[Either[Int, EntityRead]],
+      // The fetches that move it, none read only inside such an aggregate.
+      movedByFetch: List[FetchTemplate]
   ):
     val entityId: Option[String] = bound.entityId
     val reads: Reads = bound.reads
@@ -516,7 +519,8 @@ object Ready:
         c.run,
         valueWhile,
         valueWhile.map(gate),
-        b.readsBy(scope.aggregateNumber)
+        b.readsBy(scope.aggregateNumber),
+        b.movedByFetch(scope.aggregateNumber)
       )
 
     private def condition(e: ValueExpr): Built[Condition] =

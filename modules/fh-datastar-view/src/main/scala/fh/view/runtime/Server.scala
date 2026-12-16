@@ -20,7 +20,14 @@ import fh.view.build.{
 import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{ChartRenderer, History, SeriesSource}
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{
+  FetchIdentity,
+  FetchKey,
+  FetchRequest,
+  FetchResolver,
+  FetchSnapshot,
+  Staged
+}
 import fh.view.model.{
   Access,
   Ready,
@@ -433,9 +440,75 @@ class Server(
       walk(at) -> at
     }
 
-  // A decision reads no viewer's variable (refused at build).
+  // A decision reads no viewer's variable (refused at build). The step gets
+  // what a page asked first, so the next reads it from the snapshot.
   private def decisionAnswers(reads: Set[SlotRead]): IO[FetchSnapshot] =
-    answer(reads.toList, Map.empty)
+    answer(reads.toList, Map.empty).flatTap(got =>
+      servedRenderers.flatMap { rs =>
+        val deciding =
+          reads.filter(r => rs.exists((_, _, d) => d.decidesBy(r.key)))
+        hold(deciding, got)(stateStore.asked)
+      }
+    )
+
+  // Asks again once they are held, as a rule a cache hit: a bucket that rolled
+  // while the answer was on its way had its tick then, and an answer held with
+  // no tick to come is never replaced, since nobody asks for what is held.
+  private def hold(reads: Set[SlotRead], got: FetchSnapshot)(
+      put: Map[FetchRequest, HeldAnswer] => IO[Unit]
+  ): IO[Unit] =
+    put(Server.heldAnswers(reads, got)) *>
+      IO.whenA(reads.nonEmpty)(answer(reads.toList, Map.empty).void)
+
+  private def servedRenderers: IO[List[(String, Server.LiveSlug, Renderer)]] =
+    site.live
+      .flatMap(
+        _.toList.traverse((slug, live) =>
+          live.renderer.get.map(_.rendererOf.map((slug, live, _)))
+        )
+      )
+      .map(_.flatten)
+
+  /** `keys` are about to move: each some decision reads is answered first, so
+    * the step has the value with the change, but only while an open page shows
+    * a reader of it. The answer of one nobody shows is dropped (ADR 0031).
+    */
+  private def rolled(keys: List[FetchKey]): IO[Unit] =
+    servedRenderers.flatMap { served =>
+      val (deciding, plain) =
+        keys.partition(k => served.exists((_, _, r) => r.decidesBy(k)))
+      def shown(k: FetchKey): IO[Boolean] =
+        served.existsM((slug, live, r) =>
+          if (!r.decidesBy(k)) IO.pure(false)
+          else
+            snapshot(live, r).flatMap(at =>
+              sessions
+                .forSlug(slug)
+                .flatMap(
+                  _.existsM(
+                    _.state.map(r.showsReader(SourceKey.Fetch(k), _, at))
+                  )
+                )
+            )
+        )
+      IO.whenA(plain.nonEmpty)(stateStore.rolled(plain, Map.empty)) *>
+        IO.whenA(deciding.nonEmpty)(
+          deciding
+            .filterA(shown)
+            .flatMap { wanted =>
+              val reads = wanted.collect { case FetchKey.Closed(q) =>
+                SlotRead(q, Step.Json)
+              }
+              answer(reads, Map.empty)
+                .flatMap(hold(reads.toSet, _)(stateStore.rolled(deciding, _)))
+            }
+            // Dropped, whoever shows one asks again.
+            .handleErrorWith(e =>
+              logger.error(e)("a rolled fetch could not be refreshed") *>
+                stateStore.rolled(deciding, Map.empty)
+            )
+        )
+    }
 
   /** Handled here rather than by [[FHError.handle]], so a test driving the
     * routes without it sees the same response.
@@ -2118,6 +2191,9 @@ object Server {
           .map(_.flatten.toMap)
       )
 
+    def live: IO[Map[String, LiveSlug]] =
+      entries.get.map(_.view.mapValues(_.live).toMap)
+
     def changes: Stream[IO, Map[String, LiveSlug]] =
       entries.discrete.map(_.view.mapValues(_.live).toMap)
 
@@ -2358,6 +2434,12 @@ object Server {
         minifier
       )
       _ <- server.dashboardSteps.compile.drain.background
+      // Beside the ticks, so one slow answer holds up no other key's.
+      _ <- fetches
+        .traverse_(
+          _.ticks(keys => supervisor.supervise(server.rolled(keys)).void)
+        )
+        .background
     } yield server
 
   /** Api, store and health all from one feed, so no caller can forget to
@@ -2381,7 +2463,7 @@ object Server {
       minifier: Minifier,
       historyClock: IO[java.time.Instant]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, feed.store, chart, loggerFactory, historyClock)
+    historyFetches(feed.api, chart, loggerFactory, historyClock)
       .flatMap(fetches =>
         withSite(
           actions(feed.api),
@@ -2404,7 +2486,6 @@ object Server {
 
   private def historyFetches(
       api: HomeAssistantApi[IO],
-      store: StateStore,
       charts: Resource[IO, IO[ChartRenderer]],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
@@ -2423,9 +2504,6 @@ object Server {
           now = clock
         )
         .toResource
-      _ <- history
-        .ticks(keys => store.changed(keys.map(SourceKey.Fetch(_))).void)
-        .background
       resolver <- FetchResolver
         .create(
           history,
@@ -2438,6 +2516,22 @@ object Server {
         )
         .toResource
     } yield resolver
+
+  /** The answers among `got` to `reads`, as the step holds them; a failed one
+    * is the page's alone.
+    */
+  private def heldAnswers(
+      reads: Set[SlotRead],
+      got: FetchSnapshot
+  ): Map[FetchRequest, HeldAnswer] =
+    reads.iterator
+      .filter(got.has)
+      .map(r => r.fetch -> got.staged(r))
+      .collect {
+        case (q, s) if s.version != Staged.FailedVersion =>
+          q -> HeldAnswer(s.value)
+      }
+      .toMap
 
   def dumpRefreshJson(result: DumpRefresh.Result): Json = {
     result match {

@@ -33,7 +33,7 @@ enum SourceKey derives CanEqual:
   case Gate(n: Int)
 
   /** Aggregate `n`'s answer changed, whatever moved its candidates: logged by
-    * the step.
+    * its owner.
     */
   case Aggregate(n: Int)
 
@@ -243,22 +243,20 @@ private[runtime] object SlotReads:
         def keys(
             fields: List[EntityRead],
             vars: List[String],
-            fetches: List[fh.view.model.SlotAsk]
-        ): List[SourceKey] = {
-          val asks = fetches.map(_.fetch).distinct
+            asks: List[fh.view.model.FetchTemplate]
+        ): List[SourceKey] =
           fields.distinct.map(SourceKey.of) ++
             (vars ++ asks.flatMap(_.variables)).distinct
               .flatMap(varKey)
               .map(SourceKey.Var(_)) ++
             asks.map(f => SourceKey.Fetch(fetchKey(f)))
-        }
         // Through its `valueWhile`'s own key, logged only when it changed,
         // never through the keys only that reads.
         // An aggregate the step holds is reached the same way.
         (keys(
           b.ownFields ++ s.moved.flatMap(_.toOption),
           b.readVariables,
-          b.fetches
+          s.movedByFetch
         ) ++ s.moved
           .flatMap(_.left.toOption)
           .distinct

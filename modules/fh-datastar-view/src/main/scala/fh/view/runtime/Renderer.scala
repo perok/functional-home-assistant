@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.syntax.all.*
 import com.github.mustachejava.Mustache
 import fh.view.build.LibPackage
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot, Staged}
 import fh.view.history.Series
 import fh.view.model.{
   Access,
@@ -271,8 +271,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches)
     )
 
-  // The step's gates: the dashboard's reading no fetch and no variable, by
-  // number, each with a node it gates.
+  // The step's gates: the dashboard's reading no variable, by number, each with
+  // a node it gates.
   private lazy val stepGates: Array[(Fetching.Gate, NodeId) | Null] = {
     val a = new Array[(Fetching.Gate, NodeId) | Null](dashboard.gateCount)
     Ready
@@ -313,7 +313,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     var changed: List[SourceKey] = Nil
     ns.foreach { n =>
       val g = if (n < stepGates.length) stepGates(n) else null
-      if (g != null) {
+      if (g != null && !here.answers(g._1.reads)) {
+        if (prev != null) changed = SourceKey.Gate(n) :: changed
+      } else if (g != null) {
         val holds = gateValue(g._1, g._2, next, here)
         val was = if (prev == null) null else t.get(n, prev.here)
         t.put(
@@ -388,6 +390,35 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   }
 
   def advance(prev: Shared, frame: Frame): Shared = step(prev, frame).next
+
+  /** Whether a set, gate or aggregate here reads `key`, so the step wants its
+    * answer held.
+    */
+  def decidesBy(key: FetchKey): Boolean =
+    staleIndex.reads(SourceKey.Fetch(key))
+
+  /** Whether the page of `s` shows a reader of `key` at `at`, itself or through
+    * what is decided by it. Where that waits on an answer not held, it counts
+    * as shown: asking once too often is the cheaper mistake.
+    */
+  def showsReader(key: SourceKey, s: SessionState, at: Shared): Boolean = {
+    val run = Shared.Run(FetchSnapshot.empty)
+    val view = at.asking(run).viewing(viewer(recheck(s)._1, at))
+    val owed = owedBy(key :: decidedBy(key), picks.chosen(view), view)
+    owed.reached || run.needs.nonEmpty
+  }
+
+  // The keys what `key` decides is logged under.
+  private def decidedBy(key: SourceKey): List[SourceKey] =
+    staleIndex.readersOrNull(key) match
+      case null            => Nil
+      case d: Shared.Dirty =>
+        var keys: List[SourceKey] = Nil
+        d.sets.foreach(n => keys = SourceKey.Set(n) :: keys)
+        d.branches.foreach(n => keys = SourceKey.Pick(n) :: keys)
+        d.gates.foreach(n => keys = SourceKey.Gate(n) :: keys)
+        d.aggregates.foreach(n => keys = SourceKey.Aggregate(n) :: keys)
+        keys
 
   /** What the store must compare for this dashboard to be woken. */
   private[runtime] lazy val watched: Watched =
@@ -2308,10 +2339,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 object Renderer {
 
   /** Whether `g` is the dashboard's, the step's to work out: one reading a
-    * variable or a fetch is each session's (ADR 0034).
+    * variable is each session's (ADR 0034).
     */
-  def sharedGate(g: Fetching.Gate): Boolean =
-    g.variables.isEmpty && g.reads.isEmpty
+  def sharedGate(g: Fetching.Gate): Boolean = g.variables.isEmpty
 
   /** A dashboard's step ([[Renderer.step]]): the next version's decisions, and
     * whether the frame changed a key anything here reads.
@@ -2329,6 +2359,9 @@ object Renderer {
     val hosts = scala.collection.mutable.LinkedHashSet.empty[NodeId]
     // Each set's logged members, by host.
     var members = Map.empty[NodeId, List[Int]]
+
+    def reached: Boolean =
+      !cards.isEmpty || hosts.nonEmpty || members.nonEmpty
 
     def add(card: NodeId, out: Out): Unit = out match
       case Out.Nodes(gid)     => hosts += gid

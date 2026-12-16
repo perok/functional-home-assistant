@@ -78,10 +78,9 @@ final class History private (
   ): Map[FetchKey, Instant] =
     m.updated(k, m.get(k).filter(_.isBefore(rolls)).getOrElse(rolls))
 
-  /** Logs each key once a bucket asked under it rolls, every key due at one
-    * instant in one `changed`, without fetching, and forgets its requests: the
-    * readers it reruns ask again, and a key nobody asks for stops. Runs for the
-    * provider's life.
+  /** Names each key once a bucket asked under it rolls, every key due at one
+    * instant in one `changed`, without fetching, and forgets its requests: a
+    * key nobody asks for again stops. Runs for the provider's life.
     */
   def ticks(changed: List[FetchKey] => IO[Unit]): IO[Unit] =
     asked.discrete
@@ -103,7 +102,7 @@ final class History private (
           tickAt(roll, changed)
       else
         // Whole: forgetting the requests wakes the stream, which would cancel
-        // the log.
+        // `changed`.
         asked
           .modify { m =>
             val (due, rest) = m.partition((_, r) => !r.isAfter(t))

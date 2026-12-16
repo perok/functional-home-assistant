@@ -257,6 +257,15 @@ final case class BoundSlot(
         SlotAsk(f, Step.Json)
       }
 
+  /** The fetches of [[fetches]] whose answer moves it itself: one read inside
+    * an aggregate `number` knows moves that instead.
+    */
+  def movedByFetch(number: ValueExpr => Option[Int]): List[FetchTemplate] =
+    shape match
+      case SlotShape.Fetch(ask) => List(ask.fetch)
+      case SlotShape.State(_)   =>
+        (expr :: inputs.values.toList).flatMap(_.fetchesBy(number)).distinct
+
   /** Every named input it reads, at any depth: the node's inputs, each CEL's
     * own, and theirs.
     */
@@ -468,6 +477,11 @@ case class FetchTemplate(entity: String, window: Choice[Window])
     derives CanEqual:
 
   def variables: List[String] = window.variables
+
+  /** Its window written down, so its answer is the same for every viewer. */
+  def closed: Boolean = window match
+    case Choice.Fixed(_) => true
+    case _               => false
 
   /** No value where its window's choice decides none: it asks nothing. */
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] =

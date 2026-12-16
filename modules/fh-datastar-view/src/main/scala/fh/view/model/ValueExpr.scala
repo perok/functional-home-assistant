@@ -367,6 +367,22 @@ final case class ValueExpr(
       .flatMap((a, rest) => number(a).map(n => Left(n) :: rest.readsBy(number)))
       .getOrElse(sourceFields.map(Right(_)) ++ partReads(number))
 
+  /** [[fetches]], less those read only inside an aggregate `number` knows. */
+  def fetchesBy(number: ValueExpr => Option[Int]): List[FetchTemplate] =
+    aggregate
+      .flatMap((a, rest) => number(a).map(_ => rest.fetchesBy(number)))
+      .getOrElse(
+        (source match
+          case Value.Fetch(f) => List(f)
+          case _              => Nil
+        ) ++ parts.flatMap {
+          case ValueExpr.Inner.Operand(_)   => Nil
+          case ValueExpr.Inner.Item(e)      => e.fetchesBy(number)
+          case ValueExpr.Inner.PerMember(e) => e.fetchesBy(number)
+          case ValueExpr.Inner.Input(e)     => e.fetchesBy(number)
+        }
+      )
+
   /** What its own entity source `e` reads. A whole entity handed to CEL narrows
     * to the fields that CEL names as `value` ([[Cel.valueFields]]), so an
     * attribute it does not read wakes nothing; whatever else it does with

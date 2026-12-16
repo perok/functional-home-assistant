@@ -342,17 +342,79 @@ class AggregatePropertySuite extends HedgehogSuite {
     for ops <- genOps.forAll yield runSession(ops)
   }
 
-  test("an aggregate reading a fetch is numbered by nobody") {
-    val history = ValueExpr(
-      Value.Fetch(
-        FetchTemplate("sensor.t", Choice.Fixed(fh.view.history.Windows.day))
-      ),
-      List(Step.Cel("size(value) > 0"))
+  private def pastOf(window: Choice[fh.view.history.Window]) =
+    ValueExpr(
+      Value.Cel(
+        "size(past) > 0",
+        Map("past" -> ValueExpr(Value.Fetch(FetchTemplate("sensor.t", window))))
+      )
     )
-    val over =
-      ValueExpr(Value.Present(lights, lights.map(_ -> history).toMap))
+
+  private def present(guard: ValueExpr) =
+    ValueExpr(Value.Present(lights, lights.map(_ -> guard).toMap))
+
+  private val closed = pastOf(Choice.Fixed(fh.view.history.Windows.day))
+
+  test("one reading a fetch at a viewer's window is numbered by nobody") {
     val scope = Evaluator.Scope("")
-    val _ = Conds.compiled(Evaluator.compile(over, scope))
-    same(scope.aggregateNumber(over), None)
+    val chosen = present(
+      pastOf(
+        fh.view.testkit.DashboardBuilders
+          .chosenBy("window", fh.view.history.Windows.presets)
+      )
+    )
+    val _ = Conds.compiled(Evaluator.compile(chosen, scope))
+    val _ = Conds.compiled(Evaluator.compile(present(closed), scope))
+    same(scope.aggregateNumber(chosen), None)
+    same(scope.aggregateNumber(present(closed)), Some(0))
+  }
+
+  test("one reading a fetch is the step's: logged when its answer moves it") {
+    val page1 = page(List(shown(present(closed))))
+    val (card, slot) = slots(page1).head
+    val n = slot.moved.collectFirst { case Left(n) => n }.get
+    val key = SourceKey.Fetch(SlotAsk.decision(closed.fetches).head.key)
+    val states = lights.map(id => id -> EntityState(id, "on", Map.empty)).toMap
+    var snap = page1.shared(StoreState(states, 1L, SourceLog.empty))
+    def roll(json: Option[String]): List[SourceKey] = {
+      val version = snap.version + 1
+      snap = page1
+        .step(
+          snap,
+          loggedFrame(
+            Nil,
+            StoreState(
+              states,
+              version,
+              snap.log,
+              answers = json
+                .map(j =>
+                  SlotAsk.decision(closed.fetches).head.fetch -> HeldAnswer(j)
+                )
+                .toMap
+            ),
+            List(key)
+          )
+        )
+        .next
+      snap.derived.since(version).toList
+    }
+    val logs = List(SourceKey.Aggregate(n))
+    same(snap.here.aggregate(n), null)
+    same(roll(Some("""{"points":[[0,1.0]]}""")), logs)
+    same(heldAt(n, snap), lights)
+    same(roll(Some("""{"points":[[0,1.0],[60000,2.0]]}""")), Nil)
+    same(roll(Some("""{"points":[]}""")), logs)
+    same(heldAt(n, snap), Nil)
+    same(roll(None), logs)
+    same(snap.here.aggregate(n), null)
+    // Its card waits for the aggregate, not for every roll.
+    same(
+      page1
+        .owedBy(List(key), BitSet.empty, Shared.of(Map.empty))
+        .cards
+        .containsKey(card),
+      false
+    )
   }
 }
