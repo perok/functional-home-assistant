@@ -47,6 +47,24 @@ there the principles it makes true, in the same commit, and this section goes wi
 9. **A lost send is replayed from the echo, and what a replay sends is safe to repeat** (ADR
    0011's statement 4), so no owner keeps anything per send. A replay is signals, morphs, fills
    and leaves; a place goes only on a live send, which is never repeated.
+10. **An answer from outside is kept current only while a page shows a reader of it.** Principle 7
+    derives shown or not because deriving is cheap; asking a provider is not.
+    - **An ask starts it, and only another ask continues it.** Before a provider gets a new answer
+      for a key (history at its roll, one that is pushed data at a push) the dashboards reading the
+      key are asked whether an open page still shows a reader. If none does, nothing is requested.
+    - **The provider knows keys, never pages or nodes.** It hands over the key; each dashboard
+      answers for itself. Node numbers hold for one build of one dashboard, and dashboards share
+      keys.
+    - **Who reads a key comes from the build, not from who asked.** A second reader is served by
+      the held answer and never asks, so a record of askers would miss it.
+    - **Shown is asked when it matters, never tracked.** Nothing is recorded when a node leaves a
+      page, so no count can drift. The check walks only what can hide a reader, over choices
+      already made, and stops at the first page showing one.
+    - **The reader is what stays on the page.** A card hidden by its own fetch condition is read
+      by its set's host, so the fetch goes on and the card can come back.
+    - **An answer nobody shows is dropped, not kept stale.** A reveal asks again before it paints.
+    - **The check takes a source key, whatever its kind,** so a new provider adds nothing to it,
+      and pruning what a host hides (Open) can use it.
 
 ## Where plan-live-sources went wrong
 
@@ -346,7 +364,12 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      page's prepass, and a roll's, fetched at the roll. The step keeps the latest answer of each
      fetch whose window reads no variable and derives its readers synchronously; its first
      derivation logs a fill. A page whose snapshot predates its answer works the thing out unkept.
-     A fetch whose window reads a variable stays the session's.
+     A fetch whose window reads a variable stays the session's. At a roll, a key no open page shows
+     a reader of is not fetched, and the step drops its answer (principle 10). The check runs beside
+     the step, which decides no visibility. A session counts until it is reaped, lingering
+     included. Only history is built; unsubscribing a pushed provider waits for the first one.
+     Property test: a key is fetched at a roll exactly when some open page shows a reader of it.
+     Benches: the check itself, `FetchBench`, `viewerPull`, `resumeSignals`.
 7. **`holds` goes** (nothing is planned from its `shows` half since 3a and 6b). No byte compare: a key's
    morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
    ADR 0011's rules for distrusting it go.
@@ -389,4 +412,5 @@ still planned against what the session shows.
 - `docs/terminology.md`: Decisions, Dirty, Key and held list, Planner, Pick (viewer pick).
 - ADR 0011 (one numbering per owner and the cursor pair; statement 4's exception; moves (b) and
   (c)), ADR 0003 (how a set reaches a page),
-  ADR 0012 (`shows`, then `holds` as a whole), ADR 0034 (decisions that read a fetch).
+  ADR 0012 (`shows`, then `holds` as a whole), ADR 0034 (decisions that read a fetch),
+  ADR 0031 (decision 5: what continues a tick, and that a tick carries its answer), in 6c.
