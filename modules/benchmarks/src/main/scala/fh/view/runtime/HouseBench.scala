@@ -66,13 +66,13 @@ class HouseBench {
       new java.io.OutputStreamWriter(sink, UTF_8),
       Server.PageChunkBytes
     )
-    val own = renderer.renderPageInto(
+    val painted = renderer.renderPageInto(
       Sink.streaming(w),
       shared,
       viewing
     )
     w.flush()
-    (sink.count, own.size)
+    (sink.count, painted)
   }
 
   private def repaintFrames() =
@@ -83,9 +83,7 @@ class HouseBench {
 
   @Benchmark
   def repaint(bh: Blackhole): Unit = {
-    val (frames, held) = repaintFrames()
-    bh.consume(frames.foldLeft(0)(_ + _.bytes.size))
-    bh.consume(held.size)
+    bh.consume(repaintFrames().foldLeft(0)(_ + _.bytes.size))
   }
 
   /** `Dashboard.validated` and the renderer's construction, the source index

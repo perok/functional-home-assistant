@@ -57,7 +57,7 @@ users already know.
   same from the other side: a live BYTES slot on structure is refused because there is nothing to
   patch.
 
-A node's DOM id is its node id, and nothing maps back, so a DOM id never enters `holds`, the index
+A node's DOM id is its node id, and nothing maps back, so a DOM id never enters the index
 or a cursor (ADR 0022). A choice's host gets a cell like anything else: denying it the layout job
 because it fails the patch job is what once silently dropped `.columns(n)` on tabs.
 

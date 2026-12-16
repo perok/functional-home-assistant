@@ -5,7 +5,6 @@ import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
-import fh.view.runtime.RendererTestOps.renderPageTraced
 import fh.view.testkit.{Conds, Slots, TestCard}
 import io.circe.Json
 import org.openjdk.jmh.annotations.*
@@ -18,7 +17,8 @@ import java.util.concurrent.TimeUnit
   * by ten sessions. One op is the dashboard's step on a light's change and
   * every session's pull of it.
   *
-  *   - `toggled` — a light goes on or off: the count moves.
+  *   - `toggled` — a light goes on or off: the count moves, and the cards
+  *     reading it are sent.
   *   - `dimmed` — a light's brightness moves and the brightest stays, so no
   *     card changes: the common case, a house ticking under a header.
   *   - `steps` — `dimmed`'s step alone.
@@ -38,7 +38,6 @@ class AggregateBench {
     ids.zipWithIndex.map((id, i) => id -> light(id, i % 2 == 0, i)).toMap
   private var log = SourceLog.empty
   private var snap = renderer.shared(StoreState(states, 0L, log))
-  private val holds = renderer.renderPageTraced(states).claims
   private var turn = 0
 
   private def step(now: EntityState): List[SourceKey] = {
@@ -62,7 +61,6 @@ class AggregateBench {
           renderer,
           cache,
           keys,
-          holds,
           snap,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.of(Map.empty, Map.empty)),
@@ -87,8 +85,9 @@ class AggregateBench {
   @Setup(Level.Trial)
   def check(): Unit = {
     val moved = pull(step(toggle()))
-    if (!moved.forall(_.sizeIs == 1))
-      sys.error(s"a toggle moves the count's card alone; got $moved")
+    // The two comparisons read the count, so theirs are sent as they were.
+    if (!moved.forall(_.sizeIs == 3))
+      sys.error(s"a toggle reaches the count's three cards; got $moved")
     val _ = step(dim())
     val kept = pull(step(dim()))
     // Its op's first toggle is undone, so the page's bytes hold again.

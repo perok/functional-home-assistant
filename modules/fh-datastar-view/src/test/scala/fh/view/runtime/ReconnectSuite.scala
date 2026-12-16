@@ -87,8 +87,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
     }
   }
 
-  // `holds` is what was sent; the log names what changed since the number the
-  // page reached, so the opening sends that again instead of repainting.
+  // The log names what changed since the number the page reached, so the opening sends that again instead of repainting.
   test("a tick lost in flight resumes") {
     served(FixtureEntries.sets).use { (ts, a) =>
       for {

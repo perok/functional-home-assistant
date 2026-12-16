@@ -356,10 +356,7 @@ class OracleSuite extends HedgehogSuite {
             IO.defer(action) *> viewers.traverse_(_.deliver) *> IO.defer(
               viewers
                 .filter(_.up)
-                .traverse(v =>
-                  (v.listsInPage, v.listsAsFresh, v.heldUnderLists)
-                    .mapN(_.and(_).and(_))
-                )
+                .traverse(_.check)
             )
           }
           _ <- viewers.traverse_(v => IO.defer(IO.unlessA(v.up)(v.connect)))

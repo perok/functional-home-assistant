@@ -77,7 +77,6 @@ class VarEnvBench {
           renderer
             .entitiesForNode(FetchBench.PlainId, st)
             .map(SourceKey.Entity(_)),
-          Map.empty,
           st,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.of(Map.empty)),

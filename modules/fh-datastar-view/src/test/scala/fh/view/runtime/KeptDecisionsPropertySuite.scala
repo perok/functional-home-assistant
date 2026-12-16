@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.runtime.RendererTestOps.own
+import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.model.Dashboard
 import fh.view.testkit.{FixtureEntries, PklFixture}
@@ -98,7 +98,7 @@ class KeptDecisionsPropertySuite extends HedgehogSuite {
           shared,
           Viewing(RenderGoldenSuite.answers(f.r, f.d, shared, Nil))
         )
-        val nodes = body.own.keys.toList.sorted
+        val nodes = f.r.ownNodes(body.html, shared).toList.sorted
         val answers = RenderGoldenSuite.answers(f.r, f.d, shared, nodes)
         (body.html ::
           nodes.flatMap(

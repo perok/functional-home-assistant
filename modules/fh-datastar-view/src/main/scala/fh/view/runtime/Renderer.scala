@@ -45,73 +45,32 @@ import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
 
 /** What a node's patch form is rendered from, and so, beside the node's `Ix`,
-  * the render cache's key and what a session's `holds` compares (ADR 0012):
-  * each byte slot's value. The clause is not here: every clause of a candidate
-  * mints the same ids, but each has its own `Ix`.
+  * the render cache's key (ADR 0012): each byte slot's value. The clause is not
+  * here: every clause of a candidate mints the same ids, but each has its own
+  * `Ix`.
   */
 private[runtime] final case class ByteValues(
     slots: Map[SlotKey, SlotValue]
 ) derives CanEqual
 
-/** One node as a wholesale render left it: the byte-slot values its patch form
-  * was rendered from (what [[Renderer.byteSlotValues]] answers for it) and the
-  * signals its seed set.
-  */
-private[runtime] case class Painted(
-    values: ByteValues,
-    signals: Map[SignalId, SlotValue]
-) {
-  def held: Held = Held(Some(values))
-}
-
-/** A walk's accumulator: what each own-rendering node painted, and the signals
-  * a structural node's root seeded, which a fill or repaint then sends as a
-  * frame ([[Trace.seeds]]).
+/** A walk's accumulator: how many nodes with a rendering of their own it
+  * painted, and every signal its bytes seeded, a map per node. A fill or
+  * repaint sends those as a frame, since a morph re-applies a seed only where
+  * its text changed.
   */
 private[runtime] final class Trace {
-  val own = new java.util.HashMap[Ix, Painted]()
-  val seeded = new java.util.HashMap[Ix, Map[SignalId, SlotValue]]()
-  // Each live hole's host, with the root of what the walk put in it.
-  val shown = new java.util.HashMap[Ix, IArray[Ix]]()
-  def holds: Map[Ix, Held] = Trace.held(own.asScala, shown.asScala)
-  def seeds: List[Map[SignalId, SlotValue]] =
-    Trace.seeds(own.asScala, seeded.asScala)
+  var painted = 0
+  private val seeded = List.newBuilder[Map[SignalId, SlotValue]]
+  def seed(signals: Map[SignalId, SlotValue]): Unit =
+    if (signals.nonEmpty) { val _ = seeded += signals }
+  def seeds: List[Map[SignalId, SlotValue]] = seeded.result()
 }
 
-private[runtime] object Trace {
-
-  /** A host holds its shown roots beside its own bytes, in one entry. */
-  def held(
-      painted: collection.Map[Ix, Painted],
-      shown: collection.Map[Ix, IArray[Ix]]
-  ): Map[Ix, Held] =
-    shown.foldLeft(painted.view.map { case (ix, p) => ix -> p.held }.toMap) {
-      case (acc, (ix, roots)) =>
-        acc.updated(ix, acc.getOrElse(ix, Held()).copy(shows = Some(roots)))
-    }
-
-  /** Every signal the walk's bytes seeded, held by nothing: a fill or repaint
-    * sends them, since a morph re-applies a seed only where its text changed.
-    * Per node, unmerged: the frame's own map is the only one built.
-    */
-  def seeds(
-      painted: collection.Map[Ix, Painted],
-      seeded: collection.Map[Ix, Map[SignalId, SlotValue]]
-  ): List[Map[SignalId, SlotValue]] =
-    (painted.valuesIterator.map(_.signals) ++ seeded.valuesIterator)
-      .filter(_.nonEmpty)
-      .toList
-}
-
-/** A host's rendering, the root of each part, and what each node inside them
-  * now holds: a part per set member, or a state group's branch as one walk
-  * under a root with no rendering of its own ([[Renderer.Traced]]), and the
-  * signals its bytes seeded.
+/** A host's rendering, a part per set member or a pick's case, and the signals
+  * its bytes seeded.
   */
 private[runtime] case class HostContent(
     html: String,
-    shown: IArray[Ix],
-    claims: Map[Ix, Held],
     seeds: List[Map[SignalId, SlotValue]]
 )
 
@@ -1010,19 +969,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private[runtime] def nodeAt(id: NodeId, shared: Shared): Option[Ready.Node] =
     allIndexed.get(id).orElse(members.nodeAt(id, shared).map(_._2))
 
-  /** Where `id` sits as `shared` shows it. A set nested in a member is no node
-    * of the member, but its id carries the clause, so it has the one place.
-    */
-  private[runtime] def ixAt(id: NodeId, shared: Shared): Option[Ix] =
-    nodeAt(id, shared)
-      .map(_.ix)
-      .orElse(
-        if members.setContainer(id).isDefined then
-          dashboard.index.ixsOf(id).headOption
-        else None
-      )
-
-  /** The dashboard's tree, which a session's `holds` is keyed into. */
+  /** The dashboard's tree. */
   private[runtime] def index: TreeIndex = dashboard.index
 
   /** Every node spelled any of `ids`: a static node has one. */
@@ -1050,9 +997,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       members
     )
 
-  /** This renderer's identity, which a session's `holds` and a [[RenderCache]]
-    * entry are stamped with. Not the renderer itself: either would pin a whole
-    * replaced dashboard.
+  /** This renderer's identity, which a session's page ([[Painter]]) and a
+    * [[RenderCache]] entry are stamped with. Not the renderer itself: either
+    * would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
     Renderer.Stamp(headHash, styleHash)
@@ -1149,64 +1096,42 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** The tree's root, `root` on a built dashboard: what a repaint morphs. */
   private[runtime] val rootId: NodeId = dashboard.index.id(Ix(0))
 
-  /** What a repaint morphs over the root, with the per-node trace of everything
-    * baked into it.
-    */
+  /** What a repaint morphs over the root, with the signals baked into it. */
   private[runtime] def renderBodyTraced(
       shared: Shared,
       viewing: Viewing
   ): Traced =
     traced(dashboard.card, shared, viewing)
 
-  /** [[renderBodyTraced]] walked into `out`, answering what it claims and the
-    * signals it seeded.
+  /** [[renderBodyTraced]] walked into `out`, answering the signals it seeded.
     */
   private[runtime] def renderBodyInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): (Map[Ix, Held], List[Map[SignalId, SlotValue]]) = {
+  ): List[Map[SignalId, SlotValue]] = {
     val trace = new Trace
     tracedInto(out, dashboard.card, shared, viewing, trace)
-    (trace.holds, trace.seeds)
+    trace.seeds
   }
 
   private[runtime] def pageBytesHint: Int =
     themeStyleTag.length + Renderer.NodeBytesHint * nodeCount(dashboard.card) +
       4096
 
-  /** The document path: the page walked straight into `out`, returning the
-    * per-node trace. A restored popup is the page's case like any other, so a
-    * refresh does not paint the dialog late.
+  /** The document path: the page walked straight into `out`, returning how many
+    * nodes with a rendering of their own it painted. A restored popup is the
+    * page's case like any other, so a refresh does not paint the dialog late.
     */
   private[runtime] def renderPageInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): Map[NodeId, Painted] =
-    pageInto(out, shared, viewing).own.asScala.map { (ix, p) =>
-      dashboard.index.id(ix) -> p
-    }.toMap
-
-  /** [[renderPageInto]], returning what the client now holds, structure's seeds
-    * included: what a page load commits as the session's `holds`.
-    */
-  private[runtime] def renderPageHolds(
-      out: Sink,
-      shared: Shared,
-      viewing: Viewing
-  ): Map[Ix, Held] =
-    pageInto(out, shared, viewing).holds
-
-  private[runtime] def pageInto(
-      out: Sink,
-      shared: Shared,
-      viewing: Viewing
-  ): Trace = {
-    val own = new Trace
+  ): Int = {
+    val trace = new Trace
     val _ = out.append(themeStyleTag)
-    tracedInto(out, dashboard.card, shared, viewing, own)
-    own
+    tracedInto(out, dashboard.card, shared, viewing, trace)
+    trace.painted
   }
 
   /** A node rendered from the state by the full walk, never from its byte-slot
@@ -1230,9 +1155,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def memberIsTarget(id: NodeId): Boolean =
     members.clauseNodesAt(id).forall(ownRenderingOf)
 
-  /** A member's whole element in document form, with what it claims for the
-    * record: what an arrival or a clause switch inserts. Per viewer, since a
-    * member holding regions can show a viewer's choice.
+  /** A member's whole element in document form: what an arrival or a clause
+    * switch inserts. Per viewer, since a member holding regions can show a
+    * viewer's choice.
     */
   def renderMemberTraced(
       id: NodeId,
@@ -1315,16 +1240,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
           .map(memberTraced(_, shared, viewing))
         HostContent(
           traced.map(_.html).mkString,
-          IArray.from(traced.map(_.root)),
-          traced.flatMap(_.claims).toMap,
           traced.flatMap(_.seeds)
         )
       case None =>
         pickedCase(container, shared)
           .flatMap(renderCaseTraced(container, _, shared, viewing))
-          .fold(HostContent("", IArray.empty, Map.empty, Nil))((_, t) =>
-            HostContent(t.html, IArray(t.root), t.claims, t.seeds)
-          )
+          .fold(HostContent("", Nil))((_, t) => HostContent(t.html, t.seeds))
     }
 
   /** The node a pick's or a set's patches go into, as `shared` has it where it
@@ -1334,30 +1255,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     val host = picks.hostOf(container)
     nodeAt(host, shared).fold(index.ixsOf(host).head)(_.ix)
   }
-
-  /** What `gid` shows as `shared` decides for its viewer, each key the root of
-    * a shown member or case.
-    */
-  private[runtime] def decidedKeys(
-      gid: NodeId,
-      shared: Shared
-  ): IArray[Ix] =
-    members.setContainer(gid) match
-      case Some(setId) => members.keysOf(setId, shared)
-      case None        =>
-        pickedCase(gid, shared)
-          .flatMap(i =>
-            dashboard.picks.get(gid).flatMap(_.choice.cases.lift(i))
-          )
-          .fold(IArray.empty[Ix])(c => IArray(c.ix))
-
-  /** The sets and picks a logged or static node hosts: a set by its own id, a
-    * pick in a member's clause only while the member is in that clause.
-    */
-  private[runtime] def hostsAt(id: NodeId, shared: Shared): List[NodeId] =
-    members.setContainer(id) match
-      case Some(setId) => List(setId)
-      case None        => picks.picksAt(id).filter(picks.groupShown(_, shared))
 
   /** Case `i` of the pick `gid`, under its node id, as the host's walk would
     * place it.
@@ -1424,9 +1321,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   ): Option[ByteValues] =
     ownValues(id, shared, fragments).map(_.values)
 
-  /** [[byteSlotValues]] with the node's place, which is what a session's
-    * `holds` is keyed by.
-    */
+  /** [[byteSlotValues]] with the node's place, the render cache's key. */
   private[runtime] def ownValues(
       id: NodeId,
       shared: Shared,
@@ -1438,8 +1333,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
           sys.error(
             s"node $id has its own rendering AND a pick; ADR 0012 holds " +
               "these are exclusive (a pick's host holds regions, so it is " +
-              "structure). A session's byte-value check cannot see a " +
-              "selection, so this must be fixed rather than tolerated."
+              "structure). The render cache's key cannot see a selection, " +
+              "so this must be fixed rather than tolerated."
           )
         Some(Own(c.ix, valuesOf(planOf(id, c, shared), shared, fragments)))
       case Some(_) => None
@@ -1461,10 +1356,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     )
   }
 
-  /** The one place a node's byte-slot values are put together, for the walk's
-    * `holds` and for the live path that compares with them: two builders could
-    * drift, and a session would then skip a node whose bytes moved.
-    */
   private def byteValues(plan: NodePlan)(
       valueOf: ByteSlot => SlotValue
   ): ByteValues = {
@@ -1489,11 +1380,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     }
 
   /** A leaf's patch form is written directly, not taken from a [[traced]] walk,
-    * which builds the document form and the trace maps a tick throws away. A
-    * leaf has no children and no pick (its card declares no region), so this is
-    * its whole body; its root's holes are the walk's
-    * ([[NodeContext.writeHole]]). The patch form reads no signal value and no
-    * at-render class, so only the byte slots are painted.
+    * which builds the document form and the trace a tick throws away. A leaf
+    * has no children and no pick (its card declares no region), so this is its
+    * whole body; its root's holes are the walk's ([[NodeContext.writeHole]]).
+    * The patch form reads no signal value and no at-render class, so only the
+    * byte slots are painted.
     */
   private def patchOf(plan: NodePlan, values: ByteValues): String =
     Sink.scratched { buf =>
@@ -1522,26 +1413,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       Some(traced(node, shared, viewing).html)
   }
 
-  /** The composed rendering and what each node in it now holds, kept from the
-    * one walk so a fill or page load need not re-walk the subtree. `painted`
-    * holds exactly the nodes with their own rendering.
-    */
+  /** A subtree's document bytes, and the signals they seed. */
   private[runtime] case class Traced(
       html: String,
-      root: Ix,
-      painted: Map[Ix, Painted],
-      seededAt: Map[Ix, Map[SignalId, SlotValue]] = Map.empty,
-      shownAt: Map[Ix, IArray[Ix]] = Map.empty
-  ) {
-
-    def claims: Map[Ix, Held] = Trace.held(painted, shownAt)
-
-    def seeds: List[Map[SignalId, SlotValue]] =
-      Trace.seeds(painted, seededAt)
-
-    /** The tree its [[Ix]] keys are in. */
-    private[runtime] def index: TreeIndex = Renderer.this.index
-  }
+      seeds: List[Map[SignalId, SlotValue]]
+  )
 
   // A static floor for sizing a buffer; a set's live membership is bounded by
   // its candidates and members.
@@ -1564,13 +1440,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   ): Traced = {
     val trace = new Trace
     val html = tracedHtml(node, shared, viewing, trace)
-    Traced(
-      html,
-      node.ix,
-      trace.own.asScala.toMap,
-      trace.seeded.asScala.toMap,
-      trace.shown.asScala.toMap
-    )
+    Traced(html, trace.seeds)
   }
 
   /** A subtree's document bytes, its trace into the caller's accumulator. The
@@ -1628,19 +1498,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             case Ready.Content
                   .Live(slot, Ready.LiveFill.Pick(cases, _, _, _, _)) =>
               hole(slot) {
-                val shown = pickedCase(gid, shared)
-                  .flatMap(cases.lift)
-                val _ = trace.shown.put(c.ix, IArray.from(shown.map(_.ix)))
-                shown.foreach(child)
+                pickedCase(gid, shared).flatMap(cases.lift).foreach(child)
               }
-            // Each member is walked like any node, so the trace holds each
-            // patch target inside it; the set's root has no rendering.
             case Ready.Content.Live(slot, Ready.LiveFill.Set(s)) =>
               hole(slot) {
-                val present = members.membersOf(SetId.of(id, s), shared)
-                val _ =
-                  trace.shown.put(c.ix, IArray.from(present.map(_.node.ix)))
-                present.foreach(m => child(m.node))
+                members
+                  .membersOf(SetId.of(id, s), shared)
+                  .foreach(m => child(m.node))
               }
           if holes.isEmpty then
             Templates.run(tpl, buf, NodeContext(resolved, form, buf))
@@ -1649,17 +1513,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
         bodyInto(out, SlotForm.Document)
 
-        val own = Option.when(plan.ownRendering) {
-          Painted(
-            byteValues(plan)(s => resolved.paint(s.key)),
-            resolved.signals
-          )
-        }
-        own match
-          case Some(p) => val _ = trace.own.put(c.ix, p)
-          case None if resolved.signals.nonEmpty =>
-            val _ = trace.seeded.put(c.ix, resolved.signals)
-          case None => ()
+        if (plan.ownRendering) trace.painted += 1
+        trace.seed(resolved.signals)
     }
 
   /** The root's `{{{cell}}}` hole, after its `class`: a live style inline in
@@ -2390,9 +2245,9 @@ object Renderer {
     }
   }
 
-  /** What painted a session's `holds`, compared by reference: they are read
-    * only under it ([[Painter]]). It keeps what a swap's answer reads of the
-    * renderer it replaces: whether the head moved.
+  /** What painted a session's page, compared by reference ([[Painter]]). It
+    * keeps what a swap's answer reads of the renderer it replaces: whether the
+    * head moved.
     */
   private[runtime] final class Stamp(
       val headHash: String,

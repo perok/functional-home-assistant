@@ -102,8 +102,8 @@ class VarWriteBench {
     else FetchSnapshot.resolve(resolver, reads, env, FetchIdentity.Instance)
 
   /** What `Server.commitVars` sends for a write of `key`, its readers through
-    * the slug's cache and its hosts onto holds with no list: a panel group's
-    * fill, a chart's morph.
+    * the slug's cache and its hosts filled: a panel group's fill, a chart's
+    * morph.
     */
   private def write(key: VarKey, value: String): List[Addressed] = {
     val proposed = Map(key -> value)
@@ -114,7 +114,6 @@ class VarWriteBench {
         renderer,
         cache,
         List(SourceKey.Var(key)),
-        Map.empty,
         st,
         _ => IO.pure(FetchSnapshot.empty),
         answer(_, env),

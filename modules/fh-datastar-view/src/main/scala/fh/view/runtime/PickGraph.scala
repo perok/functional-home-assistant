@@ -73,9 +73,6 @@ private[runtime] final class PickGraph(
   private val picksByHost: Map[NodeId, List[NodeId]] =
     pickHosts.toList.groupMap(_._2._1)(_._1)
 
-  def caseOf(ix: Ix): Option[(NodeId, Int)] =
-    Option(caseGid(ix.toInt)).map(_ -> caseIdx(ix.toInt))
-
   // Asked for every pick a shown check passes, so no `Some` per lookup.
   def clauseOf(gid: NodeId): Option[Int] = {
     val h = pickHosts.getOrElse(gid, null)

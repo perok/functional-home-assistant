@@ -6,7 +6,6 @@ import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
 import fh.view.FHError
-import fh.view.model.Ix
 import fs2.concurrent.SignallingRef
 import org.typelevel.log4cats.Logger
 
@@ -38,8 +37,6 @@ enum Tenure derives CanEqual {
   *   - `initialValues`: where the document opened a variable that has an
   *     initial transform, decided once from the state it was rendered on. Not a
   *     choice: no `v.` param, and a reconnect does not carry it.
-  *   - `holds`: per node's `Ix`, what this DOM was last sent; a member's
-  *     clauses share DOM ids, not an entry.
   *   - `position`, `sent`: the last store number this session processed, and
   *     the last [[Reached]] it put on its wire, the most its client can echo.
   *     They differ when a processed change sent nothing.
@@ -49,14 +46,13 @@ enum Tenure derives CanEqual {
   *     happen, so `own` is also how far it has processed its own log.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
-  *   - `painter`: what `holds` was painted under, and at which number
+  *   - `painter`: what this DOM was painted under, and at which number
   *     ([[Painter]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
   */
 final case class SessionState(
     vars: Map[VarKey, String],
-    holds: Map[Ix, Held],
     position: Long,
     sent: Reached,
     own: Long = 0L,
@@ -72,13 +68,11 @@ final case class SessionState(
     */
   private[runtime] def painted(
       by: Renderer.Stamp,
-      store: Long,
-      held: Map[Ix, Held]
+      store: Long
   ): SessionState = {
     val next = ownEvent(Nil)
     val at = Reached(store, next.own)
     next.copy(
-      holds = held,
       position = store,
       sent = at,
       painter = Painter.By(by, at)
@@ -108,13 +102,13 @@ final case class SessionState(
   def values: Map[VarKey, String] = initialValues ++ vars
 }
 
-/** What a session's `holds` was painted under. A step under any other installed
+/** What a session's DOM was painted under. A step under any other installed
   * renderer answers as a swap does, a repaint or a reload, and never diffs: an
   * `Ix` is one renderer's ([[Server.swapAnswer]]).
   */
 enum Painter {
 
-  /** Nothing yet: `holds` is empty. */
+  /** Nothing yet. */
   case Unpainted
 
   /** `at`: the painting's numbers, the oldest a reconnect may echo; one behind
@@ -123,14 +117,14 @@ enum Painter {
   case By(stamp: Renderer.Stamp, at: Reached)
 
   /** Told to reload while `installed` was (a renderer's stamp or a failure);
-    * `holds` is empty, and nothing more is sent until that changes.
+    * nothing more is sent until that changes.
     */
   case Reloading(installed: AnyRef)
 }
 
 object SessionState {
   val initial: SessionState =
-    SessionState(Map.empty, Map.empty, 0L, Reached(0L, 0L))
+    SessionState(Map.empty, 0L, Reached(0L, 0L))
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the
@@ -174,8 +168,7 @@ object Outlet {
 
 /** One dashboard client, normally created by the document it loaded: the page
   * render is the only place that knows what it put in the DOM. A stream naming
-  * an unknown `conn` mints one ([[Server.adoptOrMint]]), with empty `holds`, so
-  * its resume re-sends rather than under-sends; a tap never does.
+  * an unknown `conn` mints one ([[Server.adoptOrMint]]); a tap never does.
   *
   * '''One owner.''' Its [[SessionState]] is a value only the owner fiber moves,
   * one [[Session.run]] at a time, and a step's frames reach the client in the
@@ -190,7 +183,7 @@ object Outlet {
   * '''What others read''' ([[state]]) is the last state a step left.
   *
   *   - `haDown`: the liveness last told, `None` for nothing. Outside the owner:
-  *     a signal frame no `holds` depends on.
+  *     a signal frame no number covers.
   */
 final class Session private (
     val slug: String,
@@ -243,7 +236,7 @@ final class Session private (
   def detach(outlet: Outlet): IO[Unit] = submit(Command.Detach(outlet))
 
   /** The new epoch, or `None` if reaped. Every earlier epoch must stop: two
-    * streams on one `holds` suppress what the other was owed.
+    * streams on one position each skip what the other was sent.
     */
   def adopt: IO[Option[Int]] =
     tenure.modify {

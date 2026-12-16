@@ -2,7 +2,6 @@ package fh.view.runtime
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import fh.view.model.{Ix, TreeIndex}
 import fh.view.testkit.FakePage
 import org.http4s.{Method, Request, ServerSentEvent, Uri}
 
@@ -208,104 +207,22 @@ final class FakeBrowser private (
         .map(v => FakeBrowser.load(ts, js, v.document.html, query))
     })
 
-  /** The oracle's check: once delivered, this page equals a fresh one, and each
-    * host list its session holds is on the page and is the fresh page's own.
-    */
+  /** The oracle's check: once delivered, this page equals a fresh one. */
   def check: IO[hedgehog.Result] =
-    (
-      fresh.use(f => IO(FakePage.matches(current, f))),
-      listsInPage,
-      listsAsFresh
-    ).mapN((same, inPage, asFresh) =>
-      same
-        .and(inPage)
-        .and(asFresh)
-        .and(
+    fresh
+      .use(f => IO(FakePage.matches(current, f)))
+      .map(
+        _.and(
           hedgehog.Result
             .assert(placedAfterLoss.result().isEmpty)
             .log(s"placed after a lost send: ${placedAfterLoss.result()}")
         )
-        .log(s"conn $conn at ${current.query}")
-    )
+          .log(s"conn $conn at ${current.query}")
+      )
 
   /** The page this browser shows goes with it. */
   def close: IO[Unit] = IO(current.close())
 
-  /** Each host this session holds a list for has the list a fresh load's
-    * session holds, compared as [[Ix]] so a case's or clause's identity counts,
-    * which the page's ids cannot show. A host it holds none for is allowed: a
-    * forgotten page.
-    */
-  def listsAsFresh: IO[hedgehog.Result] = IO.defer {
-    for {
-      v <- ts.viewer(current.query)
-      expected <- FakeBrowser.lists(v.session)
-      _ <- v.leave
-      held <- ts.sessions.get(conn).flatMap(_.traverse(FakeBrowser.lists))
-    } yield {
-      val wrong = held.toList.flatMap(_.toList).collect {
-        case (host, shown) if !expected.get(host).contains(shown) =>
-          s"$host: held $shown, fresh ${expected.get(host)}"
-      }
-      hedgehog.Result
-        .assert(wrong.isEmpty)
-        .log(
-          wrong.mkString("host lists differ from a fresh load's:\n", "\n", "")
-        )
-    }
-  }
-
-  private def index: IO[TreeIndex] =
-    ts.server
-      .liveSlug(ts.slug)
-      .flatMap(_.renderer.get)
-      .map(_.rendererOf.fold(sys.error("no renderer"))(_.index))
-
-  /** After a settle, each list this session holds is its host's children on the
-    * page, in order.
-    */
-  def listsInPage: IO[hedgehog.Result] = IO.defer {
-    (
-      index,
-      ts.sessions.get(conn).flatMap(_.traverse(FakeBrowser.lists))
-    ).mapN { (index, held) =>
-      val wrong = held.toList.flatMap(_.toList).collect {
-        case (host, shown @ (first :: _))
-            if current.siblingIds(index.id(first)) !=
-              Some(shown.map(index.id)) =>
-          s"${index.id(host)}: held ${shown.map(index.id)}, page ${current
-              .siblingIds(index.id(first))}"
-      }
-      hedgehog.Result
-        .assert(wrong.isEmpty)
-        .log(wrong.mkString("host lists off the page:\n", "\n", ""))
-    }
-  }
-
-  /** Everything this session holds below a host with a list is below one of its
-    * keys, some clause of it: what lets a fill drop only those
-    * ([[Patches.applied]]).
-    */
-  def heldUnderLists: IO[hedgehog.Result] = IO.defer {
-    (index, ts.sessions.get(conn).flatMap(_.traverse(_.state.map(_.holds))))
-      .mapN { (index, held) =>
-        val holds = held.getOrElse(Map.empty)
-        val wrong = holds.toList.flatMap { (host, h) =>
-          h.shows.toList.flatMap { listed =>
-            val under = listed.toList.flatMap(k => index.ixsOf(index.id(k)))
-            holds.keysIterator
-              .filter(ix =>
-                ix != host && index.contains(host, ix) &&
-                  !under.exists(index.contains(_, ix))
-              )
-              .map(ix => s"${index.id(ix)} under ${index.id(host)}")
-          }
-        }
-        hedgehog.Result
-          .assert(wrong.isEmpty)
-          .log(wrong.mkString("held under no listed key:\n", "\n", ""))
-      }
-  }
 }
 
 object FakeBrowser {
@@ -330,9 +247,6 @@ object FakeBrowser {
       query: String
   ): FakePage =
     js.load(html, s"http://fake.test/d/${ts.slug}$query")
-
-  private def lists(s: Session): IO[Map[Ix, List[Ix]]] =
-    s.state.map(_.holds.flatMap((ix, h) => h.shows.map(l => ix -> l.toList)))
 
   /** Every session reaped, every stream cut. */
   def forgetAll(ts: TestServer, browsers: List[FakeBrowser]): IO[Unit] =

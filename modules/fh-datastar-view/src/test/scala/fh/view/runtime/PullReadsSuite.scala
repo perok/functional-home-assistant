@@ -106,7 +106,6 @@ class PullReadsSuite extends munit.FunSuite {
         renderer,
         cache,
         keys,
-        Map.empty,
         Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty))),
         noDecisionFetches,
         reads => seen.update(_ ++ reads).as(snapshot),

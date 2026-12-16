@@ -431,7 +431,6 @@ class DecisionFetchSuite extends munit.FunSuite {
           _,
           SourceKey.Entity(moved) ::
             after.derived.since(after.version).toList,
-          Map.empty,
           after,
           answer,
           _ => IO.pure(FetchSnapshot.empty),

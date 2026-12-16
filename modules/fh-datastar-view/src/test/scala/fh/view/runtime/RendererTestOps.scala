@@ -1,9 +1,9 @@
 package fh.view.runtime
 
-import fh.view.model.{Ix, NodeId}
-import fh.view.fetch.FetchSnapshot
-
+import org.jsoup.Jsoup
 import scala.jdk.CollectionConverters.*
+import fh.view.model.{Ix, NodeId, Ready}
+import fh.view.fetch.FetchSnapshot
 
 /** A standalone [[Shared]] for a suite outside the package, which cannot name
   * the type.
@@ -60,14 +60,6 @@ val noDecisionFetches: Set[fh.view.model.SlotRead] => cats.effect.IO[
   */
 private[runtime] object RendererTestOps {
 
-  extension (t: Renderer#Traced) {
-
-    /** What each own-rendering node painted, by the id a suite names it with.
-      */
-    def own: Map[NodeId, Painted] =
-      t.painted.map { case (ix, p) => t.index.id(ix) -> p }
-  }
-
   extension (r: Renderer) {
 
     /** Without the page shell and without the theme: the root a repaint morphs.
@@ -89,15 +81,23 @@ private[runtime] object RendererTestOps {
         vars: VarEnv = r.vars.env(Map.empty)
     ): String = r.renderPageTraced(states, vars).html
 
-    /** What a client holds for `id` once sent that node's patch alone: the
-      * byte-slot values its bytes came from.
+    /** The nodes of `html` with a rendering of their own: what a morph can
+      * target.
       */
-    def heldFor(id: NodeId, states: Map[String, EntityState]): Option[Held] =
-      r.byteSlotValues(id, Shared.of(states), FetchSnapshot.empty)
-        .map(v => Held(Some(v)))
+    def ownNodes(html: String, shared: Shared): Set[NodeId] =
+      Jsoup
+        .parse(html)
+        .select("[id]")
+        .eachAttr("id")
+        .asScala
+        .map(NodeId.derived)
+        .filter(r.nodeAt(_, shared).exists { case c: Ready.Component =>
+          !r.validated.dashboard.cards(c.card).isStructure
+        })
+        .toSet
 
-    /** Where the node a suite names by id sits in the tree, which is what a
-      * session's `holds` is keyed by. The one node, not a member's clause.
+    /** Where the node a suite names by id sits in the tree: the one node, not a
+      * member's clause.
       */
     def ixOf(id: NodeId): Ix = r.index.ixsOf(id) match
       case List(only) => only
@@ -113,27 +113,18 @@ private[runtime] object RendererTestOps {
     ): Option[(Ix, ByteValues)] =
       r.ownValues(id, shared, fragments).map(o => (o.ix, o.values))
 
-    /** The whole document into a buffer, bytes and trace both. */
+    /** The whole document into a buffer. */
     def renderPageTraced(
         states: Map[String, EntityState],
         vars: VarEnv = r.vars.env(Map.empty)
     ): r.Traced = {
       val out = Sink.buffer(r.pageBytesHint)
-      val trace = r.pageInto(
+      val _ = r.renderPageInto(
         out,
         Shared.of(states).viewing(vars),
         Viewing(FetchSnapshot.empty)
       )
-      // The whole page is never a patch target — a repaint morphs the root
-      // wholesale — so it has no second form of its own. Its NODES do, and
-      // those are in `own`.
-      r.Traced(
-        out.result,
-        r.index.root,
-        trace.own.asScala.toMap,
-        trace.seeded.asScala.toMap,
-        trace.shown.asScala.toMap
-      )
+      r.Traced(out.result, Nil)
     }
   }
 }

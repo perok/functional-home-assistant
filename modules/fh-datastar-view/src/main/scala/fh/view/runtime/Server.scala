@@ -36,7 +36,6 @@ import fh.view.model.{
   CallId,
   ChromeColors,
   Dashboard,
-  Ix,
   NodeId,
   Permission,
   SignalId,
@@ -758,8 +757,7 @@ class Server(
             Server
               .untilRevoked(allowed)(stream)
               // A second stream for one session displaces the first: two
-              // sharing one `holds` would each record bytes the other sent,
-              // and suppress changes the client never received.
+              // sharing one position would each skip what the other was sent.
               //
               // OUTSIDE `untilRevoked`: fs2 interruption is scoped, so
               // interrupting a branch of that merge ends the branch without the
@@ -901,7 +899,6 @@ class Server(
           renderer,
           live.cache,
           keys,
-          s.holds,
           at,
           decisionAnswers,
           answer(_, viewer.env),
@@ -912,7 +909,6 @@ class Server(
     read.map { patches =>
       val next = s.decided(viewer)
       patches -> next.copy(
-        holds = patches.foldLeft(s.holds)(Patches.applied(renderer.index)),
         position = at.version,
         sent = if (patches.isEmpty) s.sent else Reached(at.version, next.own)
       )
@@ -1019,14 +1015,12 @@ class Server(
             viewer = renderer.viewer(base, snap)
             page <- pageAnswers(renderer, snap, viewer)
             (fragments, at) = page
-            // Traced, so the repaint claims what it painted; clearing `holds`
-            // instead would re-send the whole page on the next pull.
-            (frames, held) = Patches.repaint(renderer, at, Viewing(fragments))
+            frames = Patches.repaint(renderer, at, Viewing(fragments))
             step <- opened(
               renderer,
               base
                 .decided(viewer)
-                .painted(renderer.generation, snap.version, held),
+                .painted(renderer.generation, snap.version),
               frames
             )
           } yield step
@@ -1064,11 +1058,11 @@ class Server(
       }
       .flatMap(openingPatches(slug, live, session, req, _))
 
-  /** A step under a renderer other than the one `s.holds` was painted under
+  /** A step under a renderer other than the one `s`'s page was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
     * ([[Renderer.headHash]], a morph leaves old stylesheets and scripts in
     * place) or to or from the error page, which has no root; else the repaint.
-    * `None` when `holds` is this renderer's, or empty.
+    * `None` when the page is this renderer's, or not painted yet.
     */
   private def swapAnswer(
       session: Session,
@@ -1100,11 +1094,11 @@ class Server(
             if (prev.styleHash != r.styleHash)
               Server.headPatches(r, session.slug)
             else Nil
-          val (painted, held) =
+          val painted =
             Patches.repaint(r, shared, Viewing(fragments))
           val next = s
             .decided(viewer)
-            .painted(r.generation, snap.version, held)
+            .painted(r.generation, snap.version)
           Session.Step(
             next,
             head ++ painted ++
@@ -1711,8 +1705,8 @@ class Server(
   }
 
   /** The dashboard document for a `Ready` slug. The document mints this
-    * client's session: it is the first and largest thing that puts fragments in
-    * the DOM, so `holds` means "bytes this client was sent" for its whole life.
+    * client's session: it is the first send, and the numbers it was painted at
+    * are what its stream resumes from.
     */
   private def renderPage(
       slug: String,
@@ -1731,7 +1725,7 @@ class Server(
         initialValues = initialValues,
         checkedBy = Some(renderer.generation)
       )
-      .painted(renderer.generation, snap.version, Map.empty)
+      .painted(renderer.generation, snap.version)
     val viewer = renderer.viewer(opened, snap)
     val env = viewer.env
     val editMode = req.uri.query.params.get("edit").contains("1")
@@ -1759,9 +1753,6 @@ class Server(
       // Captured now: the walk runs when the body is pulled, after this `for`
       // returns, and would otherwise open its own trace (#75).
       parentSpan <- tracer.currentSpanContext
-      // Filled by the walk; `holds` is committed in the finalizer, once the
-      // bytes are out.
-      ownRef <- IO.ref(Map.empty[Ix, Held])
       _ <- warnAnomalies(renderer, env)
       restore = Server.Restore(
         conn,
@@ -1797,14 +1788,14 @@ class Server(
               new java.io.OutputStreamWriter(os, UTF_8),
               Server.PageChunkBytes
             )
-            var own = Map.empty[Ix, Held]
+            var painted = 0
             pageInto(
               Sink.streaming(w),
               slug,
               sink => {
                 // Out of the buffer, or the head waits for the answers too.
                 if (!pending.isDone) w.flush()
-                own = renderer.renderPageHolds(
+                painted = renderer.renderPageInto(
                   sink,
                   shared,
                   Viewing(Server.awaitAnswers(pending))
@@ -1832,34 +1823,23 @@ class Server(
             )
             // Flush, not close: `readOutputStream` owns the stream.
             w.flush()
-            own
-          }.flatMap { own =>
-            // Nodes with a rendering of their own, as before structure's seeds
-            // joined the holds.
-            val painted = own.count(_._2.values.isDefined).toLong
-            ownRef.set(own) *>
-              tracer.currentSpanOrNoop.flatMap(
-                _.addAttribute(Attribute("fh.nodes", painted))
-              ) *> meters.pageNodes.record(painted)
+            painted.toLong
+          }.flatMap { painted =>
+            tracer.currentSpanOrNoop.flatMap(
+              _.addAttribute(Attribute("fh.nodes", painted))
+            ) *> meters.pageNodes.record(painted)
           }.pipe(walk =>
             tracer.childOrContinue(parentSpan)(
               tracer.span("dashboard.page.walk").surround(walk)
             )
           )
         }
-        // On success only: a truncated page leaves `holds` empty, which reads
-        // as "send it". A throw mid-walk is a bug (the walk is pure over a
-        // `Validated`), so it is only logged.
+        // A throw mid-walk is a bug (the walk is pure over a `Validated`), so
+        // it is only logged.
         .onFinalizeCase {
-          case Resource.ExitCase.Succeeded =>
-            // A load abandoned past its adoption window has no session left to
-            // record for.
-            ownRef.get
-              .flatMap(held => session.update(_.copy(holds = held)))
-              .recover { case e if Session.isEnded(e) => () }
           case Resource.ExitCase.Errored(e) =>
             logger.warn(e)(s"page render for '$slug' failed mid-walk")
-          case Resource.ExitCase.Canceled => IO.unit
+          case _ => IO.unit
         }
         .onFinalize(fetch.cancel)
       resp <- Ok(body)
@@ -2864,13 +2844,13 @@ object Server {
   private[runtime] val reloadPatch: SseFrame =
     Datastar.patchSignals(Map(ReloadSignal -> Json.True))
 
-  /** `s` told to reload while `installed` is: nothing it holds is kept. */
+  /** `s` told to reload while `installed` is. */
   private[runtime] def reloaded(
       s: SessionState,
       installed: AnyRef
   ): Session.Step[Unit] =
     Session.Step(
-      s.copy(holds = Map.empty, painter = Painter.Reloading(installed)),
+      s.copy(painter = Painter.Reloading(installed)),
       List(reloadPatch),
       ()
     )

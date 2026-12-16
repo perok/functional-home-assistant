@@ -1,7 +1,5 @@
 package fh.view.runtime
 
-import fh.view.runtime.RendererTestOps.own
-
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -13,12 +11,10 @@ import fh.view.testkit.TestIds.setId
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite
 
-/** A node's byte-slot values are its render key and what a session compares
-  * (ADR 0012): `holds` is seeded from [[Renderer.Traced.painted]], and
-  * `Patches.morph` compares against [[Renderer.byteSlotValues]]. So the two
-  * must agree, and equal values must mean equal bytes; pinned over generated
-  * shapes from an awkward-character pool (the escape set, mustache tags,
-  * newlines, unicode, empties).
+/** A node's byte-slot values are its render key (ADR 0012), so equal values
+  * must mean equal bytes; pinned over generated shapes from an
+  * awkward-character pool (the escape set, mustache tags, newlines, unicode,
+  * empties).
   *
   * A failing run names its seed; `HEDGEHOG_SEED=<seed>` replays it exactly.
   */
@@ -103,10 +99,8 @@ class ByteValuesPropertySuite extends HedgehogSuite {
   }
 
   property(
-    "a leaf's recorded values are the live path's, and decide its bytes"
+    "a leaf's values decide its bytes"
   ) {
-    // `Patches.morph` skips a node whose held values equal the live ones, so
-    // the walk's values must be the live path's, and equal values equal bytes.
     for {
       v <- genValue.forAll
       w <- genValue.forAll
@@ -115,12 +109,11 @@ class ByteValuesPropertySuite extends HedgehogSuite {
       val r = Renderer.create(dashboard(signal))
       val id = NodeId.derived("c")
       val viewing = Viewing(FetchSnapshot.empty)
-      val recorded = r.renderBodyTraced(at(v), viewing).own.values.head.values
       def values(s: String) = r.byteSlotValues(id, at(s), FetchSnapshot.empty)
       def bytes(s: String) = r.renderIndependently(id, at(s), viewing)
       Result.all(
         List(
-          Result.assert(values(v).contains(recorded)),
+          Result.assert(values(v).isDefined),
           Result.assert(values(v) != values(w) || bytes(v) == bytes(w))
         )
       )
@@ -128,7 +121,7 @@ class ByteValuesPropertySuite extends HedgehogSuite {
   }
 
   property(
-    "a member's recorded values are the live path's, and decide its bytes"
+    "a member's values decide its bytes"
   ) {
     for {
       v <- genValue.forAll
@@ -138,12 +131,10 @@ class ByteValuesPropertySuite extends HedgehogSuite {
       val r = Renderer.create(setDashboard(signal))
       val mid = NodeId.derived(r.members.memberIdOf(setId("c"), "alpha"))
       val viewing = Viewing(FetchSnapshot.empty)
-      val recorded = r.renderBodyTraced(at(v), viewing).own.get(mid)
       def values(s: String) = r.byteSlotValues(mid, at(s), FetchSnapshot.empty)
       def bytes(s: String) = r.renderIndependently(mid, at(s), viewing)
       Result.all(
         List(
-          Result.assert(recorded.map(_.values) == values(v)),
           Result.assert(values(v).isDefined),
           Result.assert(values(v) != values(w) || bytes(v) == bytes(w))
         )

@@ -7,11 +7,11 @@ import org.http4s.*
 
 import scala.concurrent.duration.*
 
-/** '''The client's cursor is the only proof bytes were applied.''' `holds`
-  * records what was sent: a stream broken mid-batch, or a frozen tab whose
-  * socket kept filling, leaves a session claiming bytes the DOM never got, and
-  * every resume computes "nothing owed". That shipped: a backgrounded tab never
-  * caught up.
+/** '''The client's cursor is the only proof bytes were applied.''' A session's
+  * position says what was sent: a stream broken mid-batch, or a frozen tab
+  * whose socket kept filling, leaves it past bytes the DOM never got, and every
+  * resume from it computes "nothing owed". That shipped: a backgrounded tab
+  * never caught up.
   *
   * The number rides last in its send ([[Server.pull]]), so an echo of it means
   * everything before it applied, and what changed after it is owed again. A
@@ -120,8 +120,8 @@ class AckedResumeSuite extends ServerHarness {
   }
 
   /** The server sent "hot" in a batch this client never acknowledges, so what
-    * changed after its echo is sent again: never a resume over `holds` as they
-    * stand, never a repaint.
+    * changed after its echo is sent again: never a resume from what was sent,
+    * never a repaint.
     */
   test("an echo behind what we sent resends what came after it") {
     withTab { (tab, ts) =>

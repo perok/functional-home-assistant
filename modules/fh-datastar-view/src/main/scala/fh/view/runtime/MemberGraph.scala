@@ -971,8 +971,6 @@ private[runtime] final class MemberGraph(
   def membersOf(gid: SetId, shared: Shared): Vector[Member] =
     groupOf(gid, shared).members
 
-  def keysOf(gid: SetId, shared: Shared): IArray[Ix] = groupOf(gid, shared).keys
-
   def memberEntities(gid: SetId, shared: Shared): List[String] =
     groupOf(gid, shared).entities
 

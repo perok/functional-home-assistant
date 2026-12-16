@@ -80,9 +80,9 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** The batch that took the member out was lost, so the list the session holds
-    * is not trusted and the host filled without the departed member: one host,
-    * not the body. A page whose list is held gets the remove alone ("a
+  /** The batch that took the member out was lost, so which members the page
+    * shows is not known and the host is filled without the departed one: one
+    * host, not the body. A page that lost nothing gets the remove alone ("a
     * returning page, its position ahead of its cursor included, ...").
     */
   test("a member that LEFT in a batch lost in flight is filled out") {
@@ -128,9 +128,9 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** The source log names no member's arrival or departure, so a page catching
-    * up is sent by comparing the list it holds to the decided one, however far
-    * its position is ahead of the cursor it last sent.
+  /** The set logs each member's arrival and departure, so a page catching up is
+    * sent those since its position, however far that is ahead of the cursor it
+    * last sent.
     */
   test(
     "a returning page, its position ahead of its cursor included, gets only the members that changed"
@@ -158,7 +158,7 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** A page's members are those of the snapshot it renders, which it claims. */
+  /** A page's members are those of the snapshot it renders. */
   test("a page shows the step's members") {
     val off = Map("light.a" -> es("light.a", "off"))
     val dash = Dashboard(

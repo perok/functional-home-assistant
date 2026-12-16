@@ -146,7 +146,6 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
           one,
           _,
           logged(dropped),
-          Map.empty,
           dropped,
           reads =>
             IO {

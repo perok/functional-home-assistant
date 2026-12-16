@@ -18,7 +18,6 @@ import cats.syntax.all.*
 import fh.view.model.{
   CardDef,
   Dashboard,
-  Ix,
   LayoutNode,
   Op,
   Value,
@@ -130,15 +129,14 @@ trait ServerHarness extends munit.CatsEffectSuite {
   )(body: => Unit)(using loc: munit.Location): Unit =
     super.test(name)(body)
 
-  /** What a session holding `holds` is owed for `changed` entities at `states`,
-    * for its own changed `vars`, and for `ticked` fetches. Given `was`, the
-    * page is at the states before, and the dashboard steps to `states` as
-    * production's does, logging what its sets, picks and gates changed.
+  /** What a session is owed for `changed` entities at `states`, for its own
+    * changed `vars`, and for `ticked` fetches. Given `was`, the page is at the
+    * states before, and the dashboard steps to `states` as production's does,
+    * logging what its sets, picks and gates changed.
     */
   def resumeNow(
       renderer: Renderer,
       changed: List[String],
-      holds: Map[Ix, Held],
       states: Map[String, EntityState],
       env: VarEnv = Map.empty,
       // The states before: keys are then what the store logs for the move
@@ -178,7 +176,6 @@ trait ServerHarness extends munit.CatsEffectSuite {
           renderer,
           _,
           keys,
-          holds,
           at,
           noDecisionFetches,
           _ => IO.pure(fetched),
@@ -336,11 +333,6 @@ trait ServerHarness extends munit.CatsEffectSuite {
 
   def es(id: String, state: String): EntityState = st(id, state)
 
-  /** One viewer over an evolving store: each [[step]] applies one update,
-    * deriving the StateChange as the WS ingest does, records the frame, and
-    * returns what this viewer's pull emits. `holds` and `position` accumulate
-    * across steps.
-    */
   /** A repaint: the morph over the page card's root. */
   val BodyRepaint = s"selector #${Dashboard.PageRootId}"
 

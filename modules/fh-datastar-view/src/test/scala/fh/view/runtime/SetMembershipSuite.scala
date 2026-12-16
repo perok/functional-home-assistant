@@ -21,9 +21,7 @@ import fh.view.model.{
   TemplateSlot
 }
 import fh.view.testkit.DashboardBuilders.st
-import fh.view.runtime.RendererTestOps.ixOf
 import fh.view.testkit.{FixtureEntity, PklFixture}
-import fh.view.testkit.TestIds.given
 import io.circe.Json
 
 /** Candidate sets on the recording pass (ADR 0003): a member switching case,
@@ -32,8 +30,6 @@ import io.circe.Json
   * in place are `SetSuite`'s and `DashboardBehaviourSuite`'s.
   */
 class SetMembershipSuite extends ServerHarness {
-
-  private val dyn = Renderer.create(dynDash)
 
   private def viewing(dash: Dashboard, states: Map[String, EntityState])(
       f: TestServer.Viewer => IO[Unit]
@@ -178,31 +174,13 @@ class SetMembershipSuite extends ServerHarness {
     lights.map(id => id -> (if (ids.contains(id)) on(id) else off(id))).toMap
 
   test("a departure from a group nothing has logged yet is one remove") {
-    // The page's own list is held from the load, so no fill is needed to set a
-    // base.
     viewing(dynDash, lit("light.a", "light.b", "light.c", "light.d")) { v =>
       for {
         patches <- step(v, off("light.b"))
-        held <- v.session.state.map(_.holds)
       } yield {
         assertEquals(patches.size, 1, clue = patches)
         assert(patches.head.contains("mode remove"), clue = patches)
         assert(patches.head.contains("selector #c_light_b"), clue = patches)
-        // Established by its members' entries; the host's own entry holds only
-        // what it shows, in order.
-        assert(held.contains(dyn.ixOf("c_light_a")), clue = held)
-        assertEquals(
-          held.get(dyn.ixOf("c")).map(h => (h.values, h.shows.map(_.toList))),
-          Some(
-            (
-              None,
-              Some(
-                List("c_light_a", "c_light_c", "c_light_d").map(dyn.ixOf(_))
-              )
-            )
-          ),
-          clue = held
-        )
       }
     }
   }
@@ -218,18 +196,12 @@ class SetMembershipSuite extends ServerHarness {
         _ <- step(v, on("light.c"))
         _ <- step(v, off("light.c"))
         patches <- step(v, off("light.b"))
-        held <- v.session.state.map(_.holds)
       } yield {
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.head
         assert(p.contains("mode remove"), clue = p)
         assert(p.contains("selector #c_light_b"), clue = p)
         assert(!p.contains("data: elements"), clue = p)
-        assertEquals(
-          held.get(dyn.ixOf("c")).map(h => (h.values, h.shows.map(_.toList))),
-          Some((None, Some(List(dyn.ixOf("c_light_a"))))),
-          clue = held
-        )
       }
     }
   }
@@ -241,20 +213,18 @@ class SetMembershipSuite extends ServerHarness {
         _ <- step(v, on("light.b"))
         _ <- step(v, off("light.b"))
         patches <- step(v, off("light.a"))
-        held <- v.session.state.map(_.holds)
       } yield {
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.head
         assert(p.contains("mode remove"), clue = p)
         assert(p.contains("selector #c > *"), clue = p)
-        assert(!held.contains(dyn.ixOf("c_light_a")), clue = held)
       }
     }
   }
 
   // The oracle's runs reach no `Place`: every membership change in them fills.
   test(
-    "a member arriving between two is placed before its successor, held so"
+    "a member arriving between two is placed before its successor"
   ) {
     viewing(dynDash, lit("light.a", "light.c")) { v =>
       for {
@@ -262,19 +232,12 @@ class SetMembershipSuite extends ServerHarness {
         _ <- step(v, on("light.d"))
         _ <- step(v, off("light.d"))
         patches <- step(v, on("light.b"))
-        held <- v.session.state.map(_.holds)
       } yield {
-        // An arrival is one insert: the list this viewer holds says it was
-        // not on the page.
+        // An arrival is one insert.
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.last
         assert(p.contains("mode before"), clue = p)
         assert(p.contains("selector #c_light_c"), clue = p)
-        assertEquals(
-          held.get(dyn.ixOf("c")).flatMap(_.shows).map(_.toList),
-          Some(List("c_light_a", "c_light_b", "c_light_c").map(dyn.ixOf(_))),
-          clue = held
-        )
       }
     }
   }

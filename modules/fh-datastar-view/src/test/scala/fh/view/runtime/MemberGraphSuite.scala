@@ -289,14 +289,14 @@ class MemberGraphSuite extends munit.FunSuite {
       e: String
   ): (List[Ix], List[Ix]) = {
     val (prev, next) = (Shared.of(before), Shared.of(after))
-    val was = g.keysOf(gid, prev).toList
+    val was = g.membersOf(gid, prev).map(_.node.ix).toList
     val _ = g.derive(
       Shared.Dirty(sets = Shared.Numbers.of(List(g.setNumber(gid)))),
       List(SourceKey.Entity(e)),
       prev,
       next
     )
-    (was, g.keysOf(gid, next).toList)
+    (was, g.membersOf(gid, next).map(_.node.ix).toList)
   }
 
   test("an arrival lands where a full materialisation would have put it") {
@@ -312,7 +312,7 @@ class MemberGraphSuite extends munit.FunSuite {
       snapshot(st("light.a", "on"), st("light.b", "on"), st("light.c", "on"))
     val (was, now) = stepped(g, before, after, "light.b")
     assertNotEquals(now, was)
-    assertEquals(now, g.keysOf(gid, Shared.of(after)).toList)
+    assertEquals(now, g.membersOf(gid, Shared.of(after)).map(_.node.ix).toList)
     assertEquals(
       g.membersOf(gid, Shared.of(after)).map(_.entity).toList,
       List("light.a", "light.b", "light.c")

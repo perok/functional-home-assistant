@@ -117,7 +117,6 @@ class FetchBench {
         renderer,
         cache,
         renderer.entitiesForNode(node, at._1).map(SourceKey.Entity(_)),
-        Map.empty,
         at._1,
         reads => answer(reads.toList),
         answer,

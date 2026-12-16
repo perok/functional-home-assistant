@@ -66,7 +66,7 @@ object SourceKey:
   * (plan principle 7).
   */
 private[runtime] enum Out:
-  /** A slot in its card's HTML: the card is compared and morphed. */
+  /** A slot in its card's HTML: the card is morphed. */
   case Html
 
   /** A signal slot: its signal goes in the frame, named at the pull from the

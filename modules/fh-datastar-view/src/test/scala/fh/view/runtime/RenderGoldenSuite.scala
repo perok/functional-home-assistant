@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.runtime.RendererTestOps.own
+import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.model.{Dashboard, NodeId, SlotRead}
@@ -72,7 +72,7 @@ class RenderGoldenSuite extends munit.FunSuite {
           Viewing(RenderGoldenSuite.answers(r, d, shared, Nil))
         )
       val nodes =
-        (body.own.keys ++ caseIds.flatMap(
+        (r.ownNodes(body.html, shared) ++ caseIds.flatMap(
           r.caseNodeIds
         )).toList.distinct.sorted
       val f = RenderGoldenSuite.answers(r, d, shared, nodes)

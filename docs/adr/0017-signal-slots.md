@@ -141,12 +141,12 @@ Both styles bind the `<span>`, not the wrapper: BeerCSS's script rewrites the wr
 fill on the wrapper snapped back on every move of a drag. The drag paints the fill itself from
 `data-on:input`, optimistically; the server's next value overwrites it.
 
-### Signal values are not held
+### Signal values are sent, never compared
 
-A session's record holds a node's byte-slot values and a host's list, never signal values. A pull
+A pull
 sends a signal, as computed now and compared with nothing, when a key the pull got names one of
 that signal's own reads; and every signal of a member placed in that pull, since its patch-form
-bytes carry no seed. A repeat is rare and cheaper than the per-session record that would stop it.
+bytes carry no seed. A repeat is rare and cheaper than a per-session record that would stop it (ADR 0012).
 A frame lost in flight is owed again by the logs (ADR 0011). What a fill or repaint seeds is also
 sent as frame entries, since a morph re-applies a seed only where its text changed.
 

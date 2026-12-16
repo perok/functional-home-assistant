@@ -346,7 +346,7 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      member that left and came back within one pull is sent again, and the last member leaving
      empties the host with a fill. Went: `planHost`, the per-candidate lookups and the first-reader
      memo (`Dense.once`, the member decisions). `Held.shows` decides nothing any more and stays only
-     to find what a fill drops from `holds`; it goes with `holds` in 7. Tests:
+     to find what a fill drops from `holds`; it went in 7. Tests:
      `SetChangesPropertySuite` (a diff run on the page shows the set now, whole and folded; a page
      at any number; held exactly up to two changes), `ResumePatchesSuite` over the step's chain,
      `DecisionFetchSuite` (a session keeps its fetch decisions and shares none).
@@ -369,10 +369,12 @@ whole sweep at `-f 3`. Each stage ends with the next one's start instructions.
      `FetchDecisionOwnerSuite` (a fetch is wanted exactly when the page drawn has a reader of it),
      `DecisionFetchServedSuite` over a real roll, `AggregatePropertySuite`.
      Benches: `FetchBench`, `viewerPull`, `resumeSignals`.
-7. **`holds` goes** (nothing is planned from its `shows` half since 3a and 6b). No byte compare: a key's
-   morphs and signals are sent as the build says (principle 6). ADR 0012's record per session and
-   ADR 0011's rules for distrusting it go.
-   Benches: `wireTick`, `publish*`, `viewerPull`, `resumeMembers`, with the bytes sent per tick.
+7. **`holds` goes** (built): a key's morphs and signals are sent as the build says (principle 6),
+   compared with nothing. The record per session went, with the rules for distrusting it: only
+   `lost` stays, to fill a set's host rather than place into it. Tests: the oracle (pages after lost
+   sends, drops and forgotten sessions equal a fresh load's), `ByteSlotKeySuite`, `SignalSlotSuite`
+   (a key whose change renders the same sends an equal morph).
+   Benches: `wireTick`, `publish*`, `viewerPull`, `resume*`, `popup*`, the page walks.
 8. **Sweep and docs.** The whole-plan bench sweep against #769's last commit, with accepted
    regressions listed (`publishClauseSwitch`'s +10% from 2c revisited here); the plan deleted.
 

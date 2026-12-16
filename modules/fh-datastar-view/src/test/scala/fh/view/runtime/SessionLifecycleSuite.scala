@@ -6,8 +6,6 @@ import cats.effect.kernel.{Deferred, Ref}
 import cats.syntax.all.*
 import fh.view.telemetry.Logging
 import fh.view.testkit.FixtureEntity
-import fh.view.testkit.TestIds.given
-import RendererTestOps.{heldFor, ixOf}
 import io.circe.Json
 import org.http4s.*
 
@@ -92,34 +90,23 @@ class SessionLifecycleSuite extends ServerHarness {
       for {
         doc <- ts.load()
         established <- ts.sessions.get(doc.conn)
-        held <- established.traverse(_.state.map(_.holds))
         _ <- ts.get(doc.stream).flatMap(sseFrom(_)(isCursor))
         // A first epoch on the document's object proves the stream took that
         // session. Lingering by now: the stream read its opening block and
         // ended.
         epoch <- established.traverse(_.tenure.get)
-        snapshot <- ts.store.current
-      } yield {
-        val r = Renderer.create(mixedTabsDash)
-        assertEquals(
-          held.flatMap(_.get(r.ixOf("c_0"))),
-          r.heldFor("c_0", snapshot.entities),
-          clue = held
-        )
-        assertEquals(
-          epoch,
-          Some(Tenure.Lingering(1): Tenure),
-          clue = "the stream adopted it"
-        )
-      }
+      } yield assertEquals(
+        epoch,
+        Some(Tenure.Lingering(1): Tenure),
+        clue = "the stream adopted it"
+      )
     }
   }
 
-  /** Two live streams on one session would record each other's bytes into one
-    * `holds`, and each would suppress a change the client never got, so the
-    * second displaces the first. The `join` guards where `sseStream` applies
-    * its displacement `interruptWhen`: inside `Server.untilRevoked`'s merge the
-    * body never ends and this hangs.
+  /** Two live streams on one session would each move the one position past
+    * changes the other sent, so the second displaces the first. The `join`
+    * guards where `sseStream` applies its displacement `interruptWhen`: inside
+    * `Server.untilRevoked`'s merge the body never ends and this hangs.
     */
   test("a second stream for one session displaces the first") {
     live(liveLeafDash, warm) { ts =>
@@ -290,7 +277,7 @@ class SessionLifecycleSuite extends ServerHarness {
 
   /** A dropped stream is normal: a sleeping phone, a wifi handover. The same
     * session must come back, since a new one under the same `conn` would have
-    * an empty `holds`.
+    * lost its numbers.
     */
   test(
     "a dropped stream leaves its session lingering, and a reconnect takes it back"
@@ -301,7 +288,6 @@ class SessionLifecycleSuite extends ServerHarness {
         _ <- openThenDrop(ts, doc.stream)
         _ <- awaitTenure(ts, doc.conn, Tenure.Lingering(1))
         before <- ts.sessions.get(doc.conn)
-        heldBefore <- before.traverse(_.state.map(_.holds))
         // The same URL, as Datastar's retry does.
         second <- ts.get(doc.stream)
         current <- second.body.compile.drain.start
@@ -313,9 +299,6 @@ class SessionLifecycleSuite extends ServerHarness {
           before.isDefined && after.exists(a => before.exists(_ eq a)),
           clue = "the reconnect adopted the very session the drop left behind"
         )
-        // The record of this client's DOM, which a fresh session could not
-        // have.
-        assert(heldBefore.exists(_.nonEmpty), clue = heldBefore)
       }
     }
   }

@@ -127,7 +127,7 @@ class OpeningSuite extends munit.FunSuite {
       Opening.Repaint(Unpainted)
     ),
     (
-      "holds painted by another renderer",
+      "a page painted by another renderer",
       Row(session = session.copy(painter = Painter.By(other, at(3, 1)))),
       Opening.Repaint(HeldElsewhere)
     )

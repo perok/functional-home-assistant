@@ -82,16 +82,13 @@ A session's variables are a source too, logged in the session's own log, which g
 holds nothing about a dashboard, a node or a screen, and no value.
 
 A pull reads the keys after its `position` from both logs and asks the index what they reach on
-ITS screen; the slots that read a key pick the patch from the current snapshot. What a client
-HOLDS is that session's own record (ADR 0012).
+ITS screen; the slots that read a key pick the patch from the current snapshot. What was
+sent is not recorded (ADR 0012).
 
 Consequences that hold by construction:
 
 - **The log cannot go stale against a renderer**: it stores nothing a swap could invalidate. A
   client that missed five ticks gets the fifth, not the first.
-- **A path unsure of what it put in a client's DOM drops that `holds` entry.** Absent reads as
-  "send it": the worst outcome is a redundant re-send, where a wrong entry suppresses a change
-  silently and for good.
 - **A source whose content did not change must not be logged**, or every pull recomputes nodes
   that never moved.
 - **Nothing needs pruning, and nothing reads a clock.** The log is bounded by the house's keys.
@@ -104,12 +101,12 @@ Consequences that hold by construction:
 
 | Away for | What is still true | The answer |
 |---|---|---|
-| **< linger (2 min)** | its session (`holds`, `sent`, `position`, its own log) | what both logs name after its position, or after its echo when a send was lost |
+| **< linger (2 min)** | its session (`sent`, `position`, its own log) | what both logs name after its position, or after its echo when a send was lost |
 | **beyond that, same renderer** | a fresh session takes the page's values and URL | what the logs name after the echo, whole; every variable is sent again |
 | **past an edit or a restart** | the echo is before the renderer's marker | body repaint |
 
 All are correct; each costs more than the one before. **Two minutes, not ten**: a lingering
-session costs its record per absent viewer, and two minutes covers what the constant was sized
+session costs its state per absent viewer, and two minutes covers what the constant was sized
 for — a wifi handover, a lid, a phone waking. A deliberate absence is where a repaint is right.
 
 ### Structural changes: a key leaves, a key is placed
@@ -129,8 +126,8 @@ counter so a restart with an identical theme refreshes no browser.
 
 ### A session is resumed only against what the client ACKNOWLEDGED
 
-`holds` records what was *sent*, not what was *applied*. A stream that breaks mid-batch leaves a
-session claiming bytes the DOM never received, and a resume from it computes "nothing owed" — a tab
+A session's position says what was *sent*, not what was *applied*. A stream that breaks mid-batch
+leaves it past bytes the DOM never received, and a resume from it computes "nothing owed" — a tab
 stale until reloaded, reported as "a backgrounded tab never catches up". The send number is the
 ack: it rides **last**, so a client echoing it demonstrably applied everything before it.
 
@@ -142,9 +139,8 @@ also stops acking, so the server sees only silence.
 The yardstick is `sent`, never `position`: a pull owing nothing advances the position and sends
 no number, so the echo legitimately trails it.
 
-**A send lost midway is safe (statement 4).** What the logs name after the echo is sent again,
-with nothing of `holds` trusted for what it reaches: a signal is sent, a node whose HTML may have
-moved is morphed uncompared, a host is filled. A signal, a morph, a fill and a leave end the same
+**A send lost midway is safe (statement 4).** What the logs name after the echo is sent again
+as it is now. A signal, a morph, a fill and a leave end the same
 however often applied; placing a member does not, so after a lost send no member is placed — its
 host is filled. **Every repaint takes an own number of its own**, or a lost repaint in a quiet
 house would look applied.
@@ -216,8 +212,8 @@ arbitrarily stale one.
 
 - **A server-side mirror of each DOM that must survive.** The record is in memory and dies with
   the linger; losing it costs bytes, never correctness.
-- **Keeping `holds` per recent send**, with a backlog for a streamless session. The logs answer
-  the same question with nothing kept per send.
+- **A record of what each session was sent** (ADR 0012), alone or per recent send. The logs answer
+  the same question with nothing kept.
 - **One counter for both logs**, a session's change taking the store's next version. A session
   then held store numbers no store snapshot was published at, and asked the store for every
   change of its own.
@@ -228,7 +224,7 @@ arbitrarily stale one.
   numbers start from the clock (about 1.8·10^12), which leaves about 12 bits for a session's part.
 - **A counter that wraps to 0.** Every comparison is a plain `<` or a `since`, and 2^53 at a
   thousand changes a second lasts about 285,000 years.
-- **A send number of its own, and a stamp per `holds` entry.** The number says nothing about what
+- **A send number of its own, and a stamp per node sent.** The number says nothing about what
   changed, so every node had to remember it; the source log answers alone.
 - **A whole send as one event** (an event type of our own). It works and buys little: the number
   is last already, and a list is filled either way (`docs/experiments.md`).

@@ -20,17 +20,17 @@ entries) for what one sentence says.
 
 **The store logs what changed; each session renders what it is owed.** A change is logged once, as
 a source key, with nothing planned, rendered or pushed. Each session wakes on a doorbell, reads the
-keys after its own position, asks what they reach on its own screen, and patches against its own
-record and its own values. A live tick, a variable's change and a reconnect are the same operation
+keys after its own position, asks what they reach on its own screen, and renders that at its own
+values. A live tick, a variable's change and a reconnect are the same operation
 (ADR 0011). No patch carries an audience tag: it exists because the session that sends it asked.
 
-**"Does this client already have these bytes?" is a per-session question.** A session's `holds`
-records, per node, the byte-slot values its bytes were rendered from — seeded by the document that
-created the session and written only where bytes are SENT to this client. That
-record is a cache: it only saves a morph that would change nothing. What a host shows is compared
-with nothing: a pick's owner logs its key when its case changes, and a set's the keys of the members
-that changed, so a pull fills, leaves and places from the keys logged after its own numbers (ADRs
-0007, 0003).
+**What was sent is never recorded or compared.** A key names a real change (each source owns its
+"is different"), and the build knows which slots read it, so the signals and the cards a key reaches
+are sent as they are now. A host is the same: a pick's owner logs its key when its case changes, and
+a set's the keys of the members that changed, so a pull fills, leaves and places from the keys logged
+after its own numbers (ADRs 0007, 0003). The cost is a morph equal to what the page shows, when a
+changed input renders the same (a reading rounded in the card's HTML): bytes on the wire, and
+nothing changes in the DOM.
 
 **N viewers still cost one render, via a cache rather than a shared pass.** The render cache is per
 slug, one entry per node, keyed by the renderer and the node's byte-slot values. Sessions woken by
@@ -39,14 +39,12 @@ together, and a race costs a render, never wrong bytes.
 
 **The key is the values.** A node's patch form is a function of its renderer, its id and the
 resolved values of its byte slots; everything else it reads is fixed per renderer, and a fetch or a
-variable reaches the bytes only through a slot. So one value answers both questions: a session
-compares its `holds` before rendering anything, and the cache is keyed by the same map. Compared as
+variable reaches the bytes only through a slot. So the cache is keyed by those values, compared as
 values, not text, since a section reads `false` and `"false"` differently.
 
-**`holds` never outlives its renderer.** A session's record is stamped with the renderer that
-painted it, and every step compares the stamp first: under another renderer it answers as a swap —
-a reload when the unpatchable head moved, else a repaint — and never diffs, so values held under
-one template are never taken for another's bytes.
+**A page never outlives its renderer.** A session is stamped with the renderer that painted its
+page, and every step compares the stamp first: under another renderer it answers as a swap — a reload
+when the unpatchable head moved, else a repaint — since the keys say nothing about changed markup.
 
 **No selection is in a key.** A choice fills a nodes slot, which makes its host structure, and
 structure is never a patch target and so never cached; the live part is a leaf beside it whose
@@ -75,19 +73,18 @@ This is a **correctness** design, not a performance one. A slug nobody watches l
 keys and renders nothing; a slug with N viewers costs one lookup and N pulls whose renders are
 shared. The pull's cost is *proportional to viewers* — a clear win for a household, whose idle case
 dominates, and a loss at fifty simultaneous tabs, which is worth stating rather than discovering.
-Memory: the log is bounded by the house's keys, `holds` is per session, the render cache one entry
-per node. The complexity moved from shared-state reasoning, where a wrong answer is silent and hits
+Memory: the log is bounded by the house's keys, a session is its numbers and choices, the render
+cache one entry per node. The complexity moved from shared-state reasoning, where a wrong answer is silent and hits
 everyone, to per-session bookkeeping, which fails one client at a time and visibly.
 
 **If viewer count ever matters**, the unit of sharing is the class of sessions that would receive
 the same bytes (same position, same values), and the class is the tunable: memoise a pull per
-class, hoist what does not depend on a session into the dashboard step, or keep one baseline
-`holds` with per-session divergence.
+class, or hoist what does not depend on a session into the dashboard step.
 
 ## A session is a tab, never a user
 
-A session owns a record of what ONE DOM contains, and a user has many tabs, so `conn` is never the
-user's id: one identity for two tabs either throws one out or shares a record that describes two
+A session's numbers say how far ONE DOM has come, and a user has many tabs, so `conn` is never the
+user's id: one identity for two tabs either throws one out or shares numbers that describe two
 DOMs. Who the user is lives in a separate registry (ADR 0023).
 
 ## Rejected
@@ -98,7 +95,11 @@ DOMs. Who the user is lives in a separate registry (ADR 0023).
 - **A tag on every patch, and a variant dimension in the log** — machinery for a question each
   session answers itself.
 - **Keying the render cache by `(node, values)` in full** — unbounded; one entry per node, replaced.
-- **Entity and fetch versions as the key, with a digest of the bytes in `holds`** — needed a value
+- **A record of what each session was sent** (`holds`: each node's byte-slot values, about 75 KB for
+  200 nodes), so that an equal morph is skipped. It saved only the rounded-reading case above, and it
+  needed rules for when a lost send, a swap or a fill made it wrong, each of which failed by
+  silently sending nothing.
+- **Entity and fetch versions as the render cache's key** — needed a value
   pre-check, an order against stragglers and a hash of every send; the values answer all three and
   measured cheaper (`page` −17% B/op, `resumeMembers` −41%).
 - **Keeping N generations per node** — N−1 of them stale values nobody asks for.

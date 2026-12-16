@@ -511,29 +511,16 @@ it has chosen. The runtime docs say "per session" for what is one tab's, not "pe
 sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
-case, so a clause switch is another key. A host's **decided keys** are what it must show now; its
-**held list** (`Held.shows`) is what the session sent it, in order, read only to find what a fill
-drops from **holds**.
+case, so a clause switch is another key. A host's **decided keys** are what it must show now.
 
 **Member key** — `SourceKey.Member`: logged by a set's owner when that member entered, left, moved
 or switched clause. A pull takes the member out and places it before its current successor. When
 more than half of what a set shows changed, its owner logs the **set key** (`SourceKey.Set`)
 instead, and the host is filled.
 
-**Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
-the node's bytes were rendered from, and a host's shown roots (`Held`); signal values are not
-held, a pull sends the signals its keys name. The answer to "does this client already have these
-bytes?", asked per session and nowhere else: equal values, equal bytes, so "unchanged" is decided
-without rendering or keeping the bytes. It is a cache, which only skips a morph that came out the same.
-It says what was sent, not what arrived.
-
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
-is rendered from, so, beside the node's `Ix`, both what a session holds and the render cache's
+is rendered from, so, beside the node's `Ix`, the render cache's
 key (`Renderer.byteSlotValues`, ADR 0012).
-
-**Claims** — what a patch reports about itself: the nodes whose bytes it just wrote, so the session
-can record them (`Addressed.establishes`). What it displaced needs no report: applying a fill or a
-leave drops every record below what it replaced (`Patches.applied`).
 
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.

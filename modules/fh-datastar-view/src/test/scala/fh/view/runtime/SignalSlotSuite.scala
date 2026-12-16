@@ -17,7 +17,6 @@ import fh.view.model.{
   SlotType,
   CardDef,
   Dashboard,
-  Ix,
   LayoutNode,
   NodeId,
   Reads,
@@ -173,53 +172,27 @@ class SignalSlotSuite extends ServerHarness {
     assert(plain.contains("data-on:x=\"\""), clue = plain)
   }
 
-  test("a walk records a node's byte-slot values, never its signal slots") {
-    // What a session compares a tick against: the patch form's inputs, which
-    // leave a signal slot's value out (it moves by a signal frame).
-    val signalled =
-      renderer.renderBodyTraced(
-        Shared.of(at("21.4")),
-        Viewing(FetchSnapshot.empty)
-      )
-    val signalledId = signalled.own.keys.head
-    assertEquals(
-      Some(signalled.own(signalledId).values),
-      renderer.byteSlotValues(
-        signalledId,
-        Shared.of(at("21.4")),
-        FetchSnapshot.empty
-      )
-    )
+  test("a signal slot's value is in the document, never a node's patch") {
+    val now = Shared.of(at("21.4"))
+    val values = renderer.byteSlotValues(leaf, now, FetchSnapshot.empty)
+    assert(values.isDefined)
     assert(
-      !signalled.own(signalledId).values.slots.values.toList.contains("21.4"),
-      clue = signalled.own(signalledId).values
+      !values.exists(_.slots.values.toList.contains("21.4")),
+      clue = values
     )
-    val signalledPatch = renderer
-      .renderIndependently(
-        signalledId,
-        Shared.of(at("21.4")),
-        Viewing(FetchSnapshot.empty)
-      )
-      .get
-    assert(signalled.html.contains("21.4"), clue = signalled.html)
-    assertEquals(signalledPatch.contains("21.4"), false, signalledPatch)
+    val viewing = Viewing(FetchSnapshot.empty)
+    val html = renderer.renderBodyTraced(now, viewing).html
+    assert(html.contains("21.4"), clue = html)
+    val patch = renderer.renderIndependently(leaf, now, viewing).get
+    assert(!patch.contains("21.4"), clue = patch)
   }
-
-  /** What a real client starts from. */
-  private def documentHolds(
-      r: Renderer,
-      states: Map[String, EntityState]
-  ): Map[Ix, Held] =
-    r.renderPageTraced(states).painted.map { case (ix, p) =>
-      ix -> p.held
-    }
 
   private def resumeFrom(
       r: Renderer,
       was: Map[String, EntityState],
       now: Map[String, EntityState]
   ): List[Addressed] = {
-    resumeNow(r, List("sensor.a"), documentHolds(r, was), now, was = was)
+    resumeNow(r, List("sensor.a"), now, was = was)
   }
 
   test("a signal-only change sends a frame and NO element patch") {
@@ -242,7 +215,7 @@ class SignalSlotSuite extends ServerHarness {
     assertEquals(out.map(_.patch).collect { case s: Patch.Signals => s }, Nil)
   }
 
-  test("a frame is not re-sent for a value the client already holds") {
+  test("nothing is sent when no key was logged") {
     val r = renderer
     assertEquals(resumeFrom(r, at("21.4"), at("21.4")), Nil)
   }
@@ -256,17 +229,23 @@ class SignalSlotSuite extends ServerHarness {
     val fromA = resumeNow(
       r,
       List("sensor.a"),
-      documentHolds(r, at("21.4")),
       at("21.4")
     )
-    val expected = List(frame(sig("sensor.a") -> "21.4"))
-    assertEquals(viaB.map(_.patch), expected)
-    assertEquals(fromA.map(_.patch), expected)
+    val now = frame(sig("sensor.a") -> "21.4")
+    assertEquals(viaB.map(_.patch), List(now))
+    // The name's slot hears it too, and its bytes are today's, sent unasked
+    // whether they differ from the client's.
+    val card = r
+      .renderIndependently(
+        leaf,
+        Shared.of(at("21.4")),
+        Viewing(FetchSnapshot.empty)
+      )
+      .get
+    assertEquals(fromA.map(_.patch), List(now, Patch.Morph(card)))
   }
 
-  test("the document's holds suppress the first tick's morph") {
-    // Seeded from the document form while the pull renders the patch form, a
-    // mismatch would send one pointless morph per signal node per page load.
+  test("a signal slot's tick after a page load morphs nothing") {
     val r = renderer
     val out = resumeFrom(r, at("21.4"), at("21.5"))
     assertEquals(elementPatches(events(out)), Nil)
@@ -592,11 +571,10 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test(
-    "a page load holds structure's seeds, so its first frame sends what moved"
+    "structure's signals are seeded, and a frame after a load sends what moved"
   ) {
     // Structure has no bytes of its own, but its wrapper seeds its
-    // signals like any node's. Left out of the page's holds, the first frame
-    // after a load re-sent every value the client already had.
+    // signals like any node's.
     val boxed = Dashboard(
       Map(
         "box" -> TestCard(
@@ -626,15 +604,9 @@ class SignalSlotSuite extends ServerHarness {
       )
     )
     val r = Renderer.create(boxed)
-    val holds = r.renderPageHolds(
-      Sink.buffer(r.pageBytesHint),
-      Shared.of(lit(40)),
-      Viewing(FetchSnapshot.empty)
-    )
     val out = resumeNow(
       r,
       List("light.a"),
-      holds,
       lit(41),
       was = lit(40)
     )
@@ -649,9 +621,6 @@ class SignalSlotSuite extends ServerHarness {
     val out = resumeNow(
       r,
       List("light.a"),
-      r.renderPageTraced(lit(40)).painted.map { case (ix, p) =>
-        ix -> p.held
-      },
       lit(41),
       was = lit(40)
     )
@@ -724,7 +693,6 @@ class SignalSlotSuite extends ServerHarness {
     resumeNow(
       r,
       moved.toList,
-      Map.empty,
       moved.fold(was)(m => was.updated(m, st(m, "2"))),
       was = was,
       fetched = FetchSnapshot.of(
@@ -838,9 +806,6 @@ class SignalSlotSuite extends ServerHarness {
     val out = resumeNow(
       r,
       List("lock.front"),
-      r.renderPageTraced(lock("locked")).painted.map { case (ix, p) =>
-        ix -> p.held
-      },
       lock("unlocked"),
       was = lock("locked")
     )
@@ -893,7 +858,6 @@ class SignalSlotSuite extends ServerHarness {
       resumeNow(
         r,
         List("sensor.a"),
-        documentHolds(r, at("21.4")),
         at("21.5"),
         was = at("21.4")
       )
@@ -975,7 +939,6 @@ class SignalSlotSuite extends ServerHarness {
     val out = resumeNow(
       r,
       List("light.a"),
-      documentHolds(r, lightAt(40, "on", "warm")),
       lightAt(41, "dim", "cool"),
       was = lightAt(40, "on", "warm")
     )
@@ -1033,14 +996,10 @@ class SignalSlotSuite extends ServerHarness {
     // `signalFrame` collects across all candidates, so two entities moving in
     // one HA frame are one frame.
     val r = Renderer.create(twoNodes)
-    val held = r.renderPageTraced(both("1", "2")).painted.map { case (ix, p) =>
-      ix -> p.held
-    }
     val out =
       resumeNow(
         r,
         List("sensor.a", "sensor.b"),
-        held,
         both("9", "8"),
         was = both("1", "2")
       )
@@ -1064,7 +1023,6 @@ class SignalSlotSuite extends ServerHarness {
     val out = resumeNow(
       r,
       List("sensor.a", "sensor.a"),
-      documentHolds(r, at("21.4")),
       at("21.6"), // where it ended up, two moves later
       was = at("21.4")
     )
@@ -1196,8 +1154,7 @@ class SignalSlotSuite extends ServerHarness {
     val on =
       Map("light.a" -> st("light.a", "on"), "light.b" -> st("light.b", "on"))
     val gone = on.updated("light.a", st("light.a", "off"))
-    val held = r.renderPageTraced(on).claims
-    val out = resumeNow(r, List("light.a"), held, gone, was = on)
+    val out = resumeNow(r, List("light.a"), gone, was = on)
     assertEquals(
       out.map(_.patch.toSse),
       List(Datastar.remove(r.elementId("c_light_a").selector)),
@@ -1456,9 +1413,8 @@ class SignalSlotSuite extends ServerHarness {
 
   test("a change to structure's signal sends a frame and patches nothing") {
     val r = Renderer.create(structural)
-    val holds = documentHolds(r, tinted("red"))
     val out =
-      resumeNow(r, List("sensor.a"), holds, tinted("blue"), was = tinted("red"))
+      resumeNow(r, List("sensor.a"), tinted("blue"), was = tinted("red"))
     assertEquals(
       out.map(_.patch),
       List(frame(sig("sensor.a", tintRead) -> "blue")),

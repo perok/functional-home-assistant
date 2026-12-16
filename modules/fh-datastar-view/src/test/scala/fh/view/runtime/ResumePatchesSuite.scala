@@ -112,7 +112,6 @@ class ResumePatchesSuite extends munit.FunSuite {
             by,
             _,
             keys,
-            Map.empty,
             at,
             noDecisionFetches,
             _ => IO.pure(FetchSnapshot.empty),
@@ -272,8 +271,8 @@ class ResumePatchesSuite extends munit.FunSuite {
   }
 
   test("a set more than half of whose shown members changed is filled") {
-    // A fill carries what is under its host, and is never suppressed by
-    // covering itself; its members are not morphed.
+    // A fill carries what is under its host and does not cover itself; its
+    // members are not morphed.
     val out = resume(List(without(all*), states))
     assertEquals(out.size, 1, clue = out)
     assert(out(0).contains("mode inner"), clue = out)
