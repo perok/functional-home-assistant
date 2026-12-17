@@ -69,6 +69,15 @@ class PopupHistorySmokeSuite extends SmokeSuite {
   private def showing(page: Page, title: String): IO[Unit] =
     IO.blocking(assertThat(dialog(page)).containsText(title))
 
+  /** Opens popup `name`, until its history entry is there too: the dialog is
+    * filled before the URL moves, and a Back in between leaves from the entry
+    * below.
+    */
+  private def open(page: Page, name: String): IO[Unit] =
+    click(page, s"Open $name") *>
+      showing(page, s"${name.capitalize} popup") *>
+      eventually(href(page))(_.contains(s"v.popups=$name")).void
+
   private def closed(page: Page): IO[Unit] =
     IO.blocking(assertThat(dialog(page)).hasCount(0))
 
@@ -136,10 +145,8 @@ class PopupHistorySmokeSuite extends SmokeSuite {
     withPageOn(served) { (page, _) =>
       for {
         start <- href(page)
-        _ <- click(page, "Open first")
-        _ <- showing(page, "First popup")
-        _ <- click(page, "Open second")
-        _ <- showing(page, "Second popup")
+        _ <- open(page, "first")
+        _ <- open(page, "second")
         _ <- IO.blocking(page.goBack())
         _ <- showing(page, "First popup")
         _ <- IO.blocking(page.goBack())
@@ -158,8 +165,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         _ <- nextTab(page)
         _ <- tabShows(page, "b")
         _ <- eventually(href(page))(_.contains("v.c.tab=b"))
-        _ <- click(page, "Open first")
-        _ <- showing(page, "First popup")
+        _ <- open(page, "first")
         _ <- IO.blocking(page.goBack())
         _ <- closed(page)
         _ <- tabShows(page, "b")
@@ -201,14 +207,11 @@ class PopupHistorySmokeSuite extends SmokeSuite {
     withPageOn(served) { (page, _) =>
       for {
         start <- href(page)
-        _ <- click(page, "Open first")
-        _ <- showing(page, "First popup")
-        _ <- click(page, "Open second")
-        _ <- showing(page, "Second popup")
+        _ <- open(page, "first")
+        _ <- open(page, "second")
         _ <- click(page, "Close")
         _ <- showing(page, "First popup")
-        _ <- click(page, "Open second")
-        _ <- showing(page, "Second popup")
+        _ <- open(page, "second")
         _ <- IO.blocking(page.locator(".fh-popup-close").click())
         _ <- showing(page, "First popup")
         _ <- IO.blocking(page.keyboard().press("Escape"))
