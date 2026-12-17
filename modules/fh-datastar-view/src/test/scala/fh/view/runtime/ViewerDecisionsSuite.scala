@@ -310,9 +310,15 @@ class ViewerDecisionsSuite extends ServerHarness {
         pageA <- ts.page()
         pageB <- ts.page("?v.c_0.mode=b")
       } yield {
-        assert(domEvents(a).nonEmpty, clue = ("a", a))
-        assert(domEvents(b).nonEmpty, clue = ("b", b))
-        assertNotEquals(domEvents(a), domEvents(b))
+        // Each moves the member that changed, the desk, before the shelf: on
+        // a's page (Shelf, Desk, Sofa) and on b's (Desk, Sofa, Shelf) that is
+        // each viewer's own new order.
+        val movedDesk = List(
+          "remove" -> Some("#c_0_3_light_desk"),
+          "before" -> Some("#c_0_3_light_shelf")
+        )
+        assertEquals(domEvents(a).map(e => (e._1, e._2)), movedDesk, clue = a)
+        assertEquals(domEvents(b).map(e => (e._1, e._2)), movedDesk, clue = b)
         assertEquals(listed(pageA, sofas*), List("Desk", "Shelf", "Sofa"))
         assertEquals(listed(pageB, sofas*), List("Sofa", "Desk", "Shelf"))
       }

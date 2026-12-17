@@ -1000,10 +1000,16 @@ are taken out and put back where a full sort would put them (`insertAt`), so the
 order, and whatever moved is among the touched, crossed the cut, or is outside the longest run of
 those put back between the same two of the rest (`SetChanges.folded`). Where every candidate is
 touched (a key moving its order as a whole, an order term reading another entity, a fetch, a
-session's set over a variable, or caches off) the same fold runs over every candidate, and once any
-moved, every member is taken out, so what stays is the whole set's longest run
-(`MemberGraph.Source.foldedWhole`). More than half of what it shows changing logs the set's key
-instead, a fill then costing less than the places.
+variable, or caches off) the same fold runs over every candidate, and once any moved, every member
+is taken out, so what stays is the whole set's longest run (`MemberGraph.Source.foldedWhole`). More
+than half of what it shows changing logs the set's key instead, a fill then costing less than the
+places.
+
+**Both owners fold the same way** (`MemberGraph.next`, `AggregateGraph.next`): from what the owner
+held and the keys logged since. The step's keys are its frame's. A session's are read when its
+page shows the decision: a pull that drops one keeps where it held (`Kept.since`, the store's
+version and the session's own number), and the keys are the store's log and the session's own
+after that.
 
 A pull may be any number of changes behind, so it asks whether its page may hold a logged member
 (`GroupMembers.heldAt`, from the member's last entry and exit, `Seen`). It is exact for a member that
@@ -1268,8 +1274,8 @@ ask of every clause: what a node may read does not depend on what it reads now.
 **An aggregate is held by content** (`Evaluator.Aggregate`, numbered as the build compiles it, each
 after those its guards read): the ids present under one candidate list and its guards, and, for a
 `first()`, their leader. The step folds into the ids only the candidates a frame touched
-(`AggregateGraph`); one reading a variable is a session's, at each node reading it, worked out whole
-at a pull whose logs dirtied it (`Shared.aggregate`). Every run reads the one held through its
+(`AggregateGraph`); one reading a variable is a session's, at each node reading it, folded the same
+way from the keys since it held, where its page shows it (`Shared.aggregate`). Every run reads the one held through its
 `Evaluator.Lookup`, and scans the candidates where none is in hand (a press, a fetch's). A pick, a set
 or a `valueWhile` over one is still dirtied by the entities under it, reads the held answer, and
 logs nothing when it comes out equal.

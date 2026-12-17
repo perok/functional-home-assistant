@@ -47,10 +47,13 @@ private[runtime] final class AggregateGraph(
       case _: Aggregate.Leader => Nil
     })
 
-  // A moved answer can move any candidate.
+  // A moved answer, or a variable it reads, can move any candidate.
   private def rolled(a: Aggregate, keys: Iterable[SourceKey]): Boolean =
-    a.reads.nonEmpty &&
-      a.reads.exists(r => keys.exists(_ == SourceKey.Fetch(r.key)))
+    keys.exists {
+      case SourceKey.Fetch(k) => a.reads.exists(_.key == k)
+      case SourceKey.Var(k)   => a.variables.contains(k.name)
+      case _                  => false
+    }
 
   /** The step works out those numbered in `ns` at `next`
     * ([[Decided.Dense.derive]]). One reads only those numbered before it.
@@ -64,28 +67,40 @@ private[runtime] final class AggregateGraph(
   ): Unit = {
     val here = next.here
     val kind = here.decided.aggregates
-    lazy val touched: Map[Int, List[Int]] =
-      keys.iterator
-        .flatMap(k =>
-          touchedBy.readersOrNull(k) match
-            case null                 => Nil
-            case ts: List[(Int, Int)] => ts
-        )
-        .toList
-        .groupMap(_._1)(_._2)
     kind.derive(ns, all, prev, next, to)(numbered(_).reads) { (n, was) =>
-      val made = (numbered(n), was) match
-        case (a: Aggregate.Ids, w: Aggregate.Present)
-            if here.carried && !rolled(a, keys) =>
-          val at = touched
-            .getOrElse(n, Nil)
-            .foldLeft(w.at)((at, i) =>
-              if (a.is(a.candidates(i), next.states, here)) at.incl(i)
-              else at.excl(i)
-            )
-          if (at == w.at) w else a.present(at)
-        case (a, _) => a.of(next.states, here)
+      val made =
+        if (was == null) numbered(n).of(next.states, here)
+        else this.next(n, was.nn, keys, !here.carried, next.states, here)
       kind.settle(n, was, made, to)
     }
   }
+
+  /** Aggregate `n` after `was`, its owner's, moved by `keys`: the step's at a
+    * frame, a session's since it held it. The ids are folded from the
+    * candidates the keys touch, unless `whole` or a key moves any of them.
+    */
+  def next(
+      n: Int,
+      was: Aggregate.Value,
+      keys: Iterable[SourceKey],
+      whole: Boolean,
+      states: Map[String, EntityState],
+      in: Evaluator.Lookup
+  ): Aggregate.Value =
+    (numbered(n), was) match
+      case (a: Aggregate.Ids, w: Aggregate.Present)
+          if !whole && !rolled(a, keys) =>
+        var at = w.at
+        keys.foreach { k =>
+          val ts = touchedBy.readersOrNull(k)
+          if (ts != null)
+            ts.foreach((m, i) =>
+              if (m == n)
+                at =
+                  if (a.is(a.candidates(i), states, in)) at.incl(i)
+                  else at.excl(i)
+            )
+        }
+        if (at == w.at) w else a.present(at)
+      case (a, _) => a.of(states, in)
 }

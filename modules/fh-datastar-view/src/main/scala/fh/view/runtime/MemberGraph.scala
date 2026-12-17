@@ -699,15 +699,14 @@ private[runtime] final class MemberGraph(
       val n = Shared.Numbers.of(List(s.number))
       fetchKeys(s).map(_ -> Shared.Dirty(sets = n, orders = n))
     }
-    val byVariable = sourcesWithOwner.flatMap(s =>
+    // A variable every candidate's guard reads, so never folded either.
+    val byVariable = sourcesWithOwner.flatMap { s =>
+      val n = Shared.Numbers.of(List(s.number))
       s.src.variables
         .flatMap(keyAt(s.at, _))
         .distinct
-        .map(k =>
-          SourceKey.Var(k) -> Shared
-            .Dirty(sets = Shared.Numbers.of(List(s.number)))
-        )
-    )
+        .map(k => SourceKey.Var(k) -> Shared.Dirty(sets = n, orders = n))
+    }
     KeyIndex.reads(dirtiesSets)(g =>
       Shared.Dirty(sets = Shared.Numbers.of(g))
     ) ++
@@ -717,13 +716,12 @@ private[runtime] final class MemberGraph(
       byFetch ++ byVariable
   }
 
-  /** Which candidates of which shared set each key moves, by the set's number:
-    * the step works out these alone ([[derive]]).
+  /** Which candidates of which set each key moves, by the set's number: its
+    * owner works out these alone ([[next]]).
     */
   private lazy val touchedBy: KeyIndex[List[(Int, String)]] =
     KeyIndex.of(
       sourcesWithOwner
-        .filter(_.stepped)
         .flatMap(s =>
           s.src.movedReads.toList.flatMap((read, cids) =>
             cids.map(c => SourceKey.of(read) -> List(s.number -> c))
@@ -821,26 +819,47 @@ private[runtime] final class MemberGraph(
       to: Changes
   ): Unit = {
     val here = next.here
-    lazy val touched: Map[Int, List[String]] = {
-      val m = scala.collection.mutable.HashMap.empty[Int, List[String]]
-      keys.foreach { k =>
-        val ts = touchedBy.readersOrNull(k)
-        if (ts != null)
-          ts.foreach((n, c) => m.update(n, c :: m.getOrElse(n, Nil)))
-      }
-      m.toMap
-    }
     here.decided.sets.derive(dirty.sets, stepNumbers, prev, next, to)(
       byNumber(_).src.reads
     ) { (n, was) =>
-      val s = byNumber(n)
       if (was == null) {
         to.log(SourceKey.Set(n))
-        s.materialise(next.states, here)
-      } else if (!here.carried || dirty.orders.contains(n))
-        s.foldedWhole(was.nn, next.states, here, to)
-      else
-        s.folded(was.nn, touched.getOrElse(n, Nil), next.states, here, to)
+        byNumber(n).materialise(next.states, here)
+      } else
+        this.next(
+          n,
+          was.nn,
+          keys,
+          !here.carried || dirty.orders.contains(n),
+          next.states,
+          here,
+          to
+        )
+    }
+  }
+
+  /** Set `n` after `was`, its owner's, moved by `keys`: the step's at a frame,
+    * a session's since it held it. Folded over the candidates the keys touch,
+    * or over every one where `whole` (a key every candidate reads).
+    */
+  private[runtime] def next(
+      n: Int,
+      was: GroupMembers,
+      keys: Iterable[SourceKey],
+      whole: Boolean,
+      states: Map[String, EntityState],
+      lookup: Evaluator.Lookup,
+      to: Changes
+  ): GroupMembers = {
+    val s = byNumber(n)
+    if (whole) s.foldedWhole(was, states, lookup, to)
+    else {
+      var touched: List[String] = Nil
+      keys.foreach { k =>
+        val ts = touchedBy.readersOrNull(k)
+        if (ts != null) ts.foreach((m, c) => if (m == n) touched = c :: touched)
+      }
+      s.folded(was, touched, states, lookup, to)
     }
   }
 
@@ -975,7 +994,17 @@ private[runtime] final class MemberGraph(
   private def decided(s: Source, shared: Shared): GroupMembers =
     shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(
       s.materialise(shared.states, _)
-    )(s.foldedWhole(_, shared.states, _, _))
+    )((was, keys, f, to) =>
+      next(
+        s.number,
+        was,
+        keys,
+        shared.here.decided.movesEvery(keys, s.number),
+        shared.states,
+        f,
+        to
+      )
+    )
 
   /** Each set whose decision reads variables, by the variables it reads. */
   val viewerSets: Map[NodeId, Set[String]] =

@@ -201,7 +201,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       marked,
       staleIndex,
       carry = caches,
-      sessionAggregate = aggregates.session(_)
+      aggregateGraph = aggregates
     )
 
   /** `store` as a first snapshot, carrying nothing: what a step starts from,
@@ -291,7 +291,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
     */
   def viewer(s: SessionState, at: Shared): Viewer =
-    new Viewer(vars.env(s.values), held(s.decisions, s.log, at), s.own + 1)
+    new Viewer(
+      vars.env(s.values),
+      held(s.decisions, s.log, at),
+      s.own + 1,
+      s.log
+    )
 
   /** What `d` still holds at `at`, its session's own log being `own`
     * ([[Decided.held]]).

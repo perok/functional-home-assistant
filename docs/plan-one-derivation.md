@@ -43,9 +43,11 @@ rebuild.
 
 ## Tests
 
-- A property over both owners: a session's set and aggregate, worked out from any held one and
-  the keys since, equal one worked out whole at the same snapshot and viewer.
-- A session's set after a tick of one candidate asks that candidate alone (a counting lookup).
+- `SessionFoldPropertySuite`: a session carried over random light changes and `mode` writes, read
+  at some versions and not others, renders as a fresh viewer does. Mutation-checked: a session that
+  never folds whole on a variable, and one that reads no keys, both fail it; a session aggregate
+  reading no keys fails `AggregatePropertySuite`.
+- That a tick costs the touched candidate alone is the perf gate's to show, not a test's.
 
 ## Perf gate
 

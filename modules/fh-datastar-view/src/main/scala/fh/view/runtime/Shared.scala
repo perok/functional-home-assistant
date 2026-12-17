@@ -77,7 +77,8 @@ private[runtime] final class Shared private[runtime] (
       val f = fresh
       if (f == null) null
       else {
-        val made = settle(kept.was.getOrElse(k, null), f.nn)
+        val dropped = kept.was.getOrElse(k, null)
+        val made = settle(if (dropped == null) null else dropped.value, f.nn)
         keep(kept.updated(k, made))
         if (!kind.reusable(n)) v.transient = true
         made
@@ -85,10 +86,21 @@ private[runtime] final class Shared private[runtime] (
     }
   }
 
+  /** What the logs name after `at`, a session's numbers: the store's and the
+    * session's own.
+    */
+  private def keysSince(at: Kept.Since, v: Viewer): List[SourceKey] = {
+    val b = List.newBuilder[SourceKey]
+    log.since(at.store + 1).foreach(b += _)
+    v.own.since(at.log + 1).foreach(b += _)
+    b.result()
+  }
+
   /** Set `n`. One of the dashboard's is the step's ([[MemberGraph.derive]]): a
     * reader finding none (a snapshot no step made, or an answer missing) works
-    * it out without keeping it. A session's folds the one it held (`fold`); one
-    * it never held, dropped as dirty, is logged whole.
+    * it out without keeping it. A session's folds the one it held with the keys
+    * since it held (`fold`), as the step does; one it never held, dropped as
+    * dirty, is logged whole.
     */
   def set(
       n: Int,
@@ -98,7 +110,12 @@ private[runtime] final class Shared private[runtime] (
   )(
       derive: Shared.Fetched => GroupMembers
   )(
-      fold: (GroupMembers, Shared.Fetched, Changes) => GroupMembers
+      fold: (
+          GroupMembers,
+          Iterable[SourceKey],
+          Shared.Fetched,
+          Changes
+      ) => GroupMembers
   ): GroupMembers =
     scope match
       case Scope.Shared =>
@@ -114,11 +131,11 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Session(at) =>
         val v = viewer
         mine(v, n, n, here.decided.sets, v.sets)(v.sets = _)(
-          answer(at, reads)(f =>
-            v.sets.was.getOrElse(n, null) match
-              case null              => derive(f)
-              case was: GroupMembers => fold(was, f, v)
-          )
+          answer(at, reads) { f =>
+            val dropped = v.sets.was.getOrElse(n, null)
+            if (dropped == null) derive(f)
+            else fold(dropped.value, keysSince(dropped.since, v), f, v)
+          }
         ) {
           case (null, fresh) =>
             if (v.dirty.sets.contains(n)) v.log(SourceKey.Set(n))
@@ -215,13 +232,23 @@ private[runtime] final class Shared private[runtime] (
     val v = viewedBy
     if (held != null || v == null) held
     else
-      here.decided.sessionAggregate(n) match
-        case null                   => null
-        case a: Evaluator.Aggregate =>
+      here.decided.aggregateGraph match
+        case g: AggregateGraph if g.session(n) != null =>
           val kind = here.decided.aggregates
-          mine(v, n, (n, at), kind, v.aggregates)(v.aggregates = _)(
-            a.of(states, in)
-          )(kind.settle(n, _, _, v))
+          mine(v, n, (n, at), kind, v.aggregates)(v.aggregates = _) {
+            val dropped = v.aggregates.was.getOrElse((n, at), null)
+            if (dropped == null) g.session(n).nn.of(states, in)
+            else
+              g.next(
+                n,
+                dropped.value,
+                keysSince(dropped.since, v),
+                false,
+                states,
+                in
+              )
+          }(kind.settle(n, _, _, v))
+        case _ => null
   }
 
   /** What a value at `at` reads of the viewer, no fetch among it. */
@@ -311,7 +338,8 @@ private[runtime] object Shared {
   }
 
   /** The decisions a change makes stale, of each kind by number; `orders`, the
-    * sets among `sets` whose order as a whole it moves, worked out whole.
+    * sets among `sets` every candidate of which it can move (an order term, a
+    * fetch, a variable), folded over every candidate.
     */
   final case class Dirty(
       sets: Numbers = Numbers.none,
@@ -478,13 +506,14 @@ final class SessionDecisions private[runtime] (
   ): SessionDecisions = {
     val moved = storeAt != this.storeAt
     val expire = moved && transient
+    val at = Kept.Since(this.storeAt, this.logAt)
     def less[K, V <: AnyRef](kept: Kept[K, V], kind: Decided.Dense[V])(
         number: K => Int
     ): Kept[K, V] = {
       val gone = kind.dirtied(dirty)
       if (gone.isEmpty && !expire) kept
       else
-        kept.dropping { k =>
+        kept.dropping(at) { k =>
           val n = number(k)
           gone.contains(n) || (expire && !kind.reusable(n))
         }
@@ -530,15 +559,19 @@ object SessionDecisions {
 }
 
 /** One kind of a session's decisions: those that hold, and each dropped since
-  * it was last made, which a new one is settled against.
+  * it was last made, with where it held, which a new one is folded from or
+  * settled against. A key is in one or the other: one dropped twice before it
+  * is made again keeps where it held first.
   */
 private[runtime] final class Kept[K, V](
     val now: Map[K, V],
-    val was: Map[K, V]
+    val was: Map[K, Kept.Dropped[V]]
 ) {
-  def updated(k: K, v: V): Kept[K, V] = Kept(now.updated(k, v), was)
+  def updated(k: K, v: V): Kept[K, V] =
+    Kept(now.updated(k, v), was.removed(k))
 
-  def dropping(gone: K => Boolean): Kept[K, V] = {
+  /** Those `gone` names, dropped as they held at `at`. */
+  def dropping(at: Kept.Since)(gone: K => Boolean): Kept[K, V] = {
     // Updated per one dropped, since few are: a filter rebuilds both maps on
     // every pull (RenderBench.viewerPull).
     var kept = now
@@ -546,7 +579,7 @@ private[runtime] final class Kept[K, V](
     now.foreachEntry((k, v) =>
       if (gone(k)) {
         kept = kept.removed(k)
-        dropped = dropped.updated(k, v)
+        dropped = dropped.updated(k, Kept.Dropped(v, at))
       }
     )
     if (kept eq now) this else Kept(kept, dropped)
@@ -555,6 +588,14 @@ private[runtime] final class Kept[K, V](
 
 private[runtime] object Kept {
   def none[K, V]: Kept[K, V] = Kept(Map.empty, Map.empty)
+
+  /** A session's numbers: the store's version and its own log's. */
+  final case class Since(store: Long, log: Long)
+
+  /** A decision dropped as it held at `since`: what the logs name after that is
+    * what moved it.
+    */
+  final case class Dropped[V](value: V, since: Since)
 }
 
 /** What an owner's decisions changed at its number `at`, each under its own
@@ -576,7 +617,9 @@ private[runtime] class Changes(val at: Long) {
 private[runtime] final class Viewer(
     val env: VarEnv,
     held: SessionDecisions,
-    next: Long = 0L
+    next: Long = 0L,
+    // The session's own log, which a dropped decision's keys are read from.
+    val own: SourceLog = SourceLog.empty
 ) extends Changes(next) {
   private[runtime] var sets = held.keptSets
   private[runtime] var branches = held.keptBranches
@@ -621,13 +664,24 @@ private[runtime] final class Decided(
       Shared.Marked(Shared.Numbers.none, Shared.Numbers.none),
     stale: => KeyIndex[Shared.Dirty] = KeyIndex.empty[Shared.Dirty],
     carry: Boolean = true,
-    // Aggregate `n`, where it is a session's.
-    val sessionAggregate: Int => Evaluator.Aggregate | Null = _ => null
+    // What works out an aggregate, the step's or a session's.
+    val aggregateGraph: AggregateGraph | Null = null
 ) {
   import Decided.*
 
   /** Whether anything outlives the version it was made at. */
   def carries: Boolean = carry
+
+  /** Whether one of `keys` moves every candidate of set `n`
+    * ([[Shared.Dirty.orders]]).
+    */
+  def movesEvery(keys: Iterable[SourceKey], n: Int): Boolean = {
+    val index = stale
+    keys.exists { k =>
+      val r = index.readersOrNull(k)
+      r != null && r.orders.contains(n)
+    }
+  }
 
   /** The decisions `keys` make stale. */
   def dirtiedBy(keys: IterableOnce[SourceKey]): Shared.Dirty = {

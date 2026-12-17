@@ -453,8 +453,9 @@ scope at its own node.
 fetches' answers (at its node variables).
 
 **Dirty** — a decision a change touches, found in the index from the changed entity. Its
-owner drops it and works it out again: the step each of the dashboard's before it publishes, a
-session's owner its own at a pull, where its screen shows it.
+owner drops it and works it out again from the one it held and the keys since, one way for both
+owners: the step each of the dashboard's before it publishes, a session's owner its own where its
+screen shows it.
 
 **Plain tick** — a change that moves only what a node shows (a light from 40% to 50%): it dirties
 no decision, or one that comes out the same.
