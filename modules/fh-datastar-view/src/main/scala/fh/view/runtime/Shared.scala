@@ -89,12 +89,8 @@ private[runtime] final class Shared private[runtime] (
   /** What the logs name after `at`, a session's numbers: the store's and the
     * session's own.
     */
-  private def keysSince(at: Kept.Since, v: Viewer): List[SourceKey] = {
-    val b = List.newBuilder[SourceKey]
-    log.since(at.store + 1).foreach(b += _)
-    v.own.since(at.log + 1).foreach(b += _)
-    b.result()
-  }
+  private def keysSince(at: Kept.Since, v: Viewer): Iterator[SourceKey] =
+    log.since(at.store + 1) ++ v.own.since(at.log + 1)
 
   /** Set `n`. One of the dashboard's is the step's ([[MemberGraph.derive]]): a
     * reader finding none (a snapshot no step made, or an answer missing) works
@@ -112,7 +108,7 @@ private[runtime] final class Shared private[runtime] (
   )(
       fold: (
           GroupMembers,
-          Iterable[SourceKey],
+          Iterator[SourceKey],
           Shared.Fetched,
           Changes
       ) => GroupMembers
@@ -242,7 +238,7 @@ private[runtime] final class Shared private[runtime] (
               g.next(
                 n,
                 dropped.value,
-                keysSince(dropped.since, v),
+                keysSince(dropped.since, v).toList,
                 false,
                 states,
                 in
@@ -672,15 +668,13 @@ private[runtime] final class Decided(
   /** Whether anything outlives the version it was made at. */
   def carries: Boolean = carry
 
-  /** Whether one of `keys` moves every candidate of set `n`
-    * ([[Shared.Dirty.orders]]).
+  /** Whether a key moves every candidate of set `n` ([[Shared.Dirty.orders]]).
     */
-  def movesEvery(keys: Iterable[SourceKey], n: Int): Boolean = {
+  def movesEvery(n: Int): SourceKey => Boolean = {
     val index = stale
-    keys.exists { k =>
+    k =>
       val r = index.readersOrNull(k)
       r != null && r.orders.contains(n)
-    }
   }
 
   /** The decisions `keys` make stale. */

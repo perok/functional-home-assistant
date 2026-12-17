@@ -265,19 +265,31 @@ private[runtime] final class MemberGraph(
         .lt(ordinal(a.entity), ordinal(b.entity))
     }
 
-    /** Where `m`, keyed `key`, goes among `all` (keyed `keys`): after every
-      * member it does not sort before, as a full sort would put it.
+    /** Where `m`, keyed `key`, goes among `all` (keyed `keys`) less those at
+      * `out` (ascending): after as many of the rest as it does not sort before,
+      * as a full sort would put it. The rest are read in place, not copied: a
+      * fold costs what it touched.
       */
     def insertAt(
         all: Vector[Member],
         keys: Vector[Array[Any]] | Null,
+        out: Array[Int],
         m: Member,
         key: Array[Any] | Null
     ): Int = {
-      def after(i: Int): Boolean =
+      // The rest's `r`th, by its index in `all`.
+      def at(r: Int): Int = {
+        var i = r
+        var o = 0
+        while (o < out.length && out(o) <= i) { i += 1; o += 1 }
+        i
+      }
+      def after(r: Int): Boolean = {
+        val i = at(r)
         before(all(i), if (keys == null) null else keys.nn(i), m, key)
+      }
       var lo = 0
-      var hi = all.length
+      var hi = all.length - out.length
       while (lo < hi) {
         val mid = (lo + hi) >>> 1
         if (after(mid)) lo = mid + 1 else hi = mid
@@ -414,22 +426,15 @@ private[runtime] final class MemberGraph(
         lookup: Evaluator.Lookup,
         to: Changes
     ): GroupMembers = {
-      val wanted = new java.util.HashSet[String]()
-      touched.foreach(wanted.add)
-      val places = new java.util.HashMap[String, Integer]()
-      var i = 0
-      while (i < was.all.length && places.size < wanted.size) {
-        val e = was.all(i).entity
-        if (wanted.contains(e)) places.put(e, i): Unit
-        i += 1
-      }
+      val (cids, olds) = MemberGraph.placesOf(was.all, touched)
       // The candidates whose member or order key moved.
       var out: List[Int] = Nil
       var in: List[(Member, Array[Any] | Null)] = Nil
-      wanted.forEach { cid =>
-        val old = places.get(cid) match
-          case null       => -1
-          case p: Integer => p.intValue
+      var j = 0
+      while (j < cids.length) {
+        val cid = cids(j)
+        val old = olds(j)
+        j += 1
         memberOf(cid, states, lookup) match
           case None    => if (old >= 0) out = old :: out
           case Some(m) =>
@@ -449,20 +454,15 @@ private[runtime] final class MemberGraph(
         val put = in.sortWith { case ((a, ka), (b, kb)) =>
           src.before(a, ka, b, kb)
         }.toVector
-        val none = Array.empty[Int]
-        val rest = SetChanges.merged(was.all, taken, Vector.empty, none)
-        val restKeys: Vector[Array[Any]] | Null =
+        val places = put
+          .map((m, k) => src.insertAt(was.all, was.orderKeys, taken, m, k))
+          .toArray
+        val members = put.map(_._1)
+        val all = SetChanges.merged(was.all, taken, members, places)
+        val keys: Vector[Array[Any]] | Null =
           if (was.orderKeys == null) null
           else
-            SetChanges.merged(was.orderKeys.nn, taken, Vector.empty, none)
-        val places =
-          put.map((m, k) => src.insertAt(rest, restKeys, m, k)).toArray
-        val members = put.map(_._1)
-        val all = SetChanges.merged(rest, none, members, places)
-        val keys: Vector[Array[Any]] | Null =
-          if (restKeys == null) null
-          else
-            SetChanges.merged(restKeys.nn, none, put.map(_._2.nn), places)
+            SetChanges.merged(was.orderKeys.nn, taken, put.map(_._2.nn), places)
         val change = SetChanges.folded(
           was.all,
           all,
@@ -845,22 +845,27 @@ private[runtime] final class MemberGraph(
   private[runtime] def next(
       n: Int,
       was: GroupMembers,
-      keys: Iterable[SourceKey],
+      keys: IterableOnce[SourceKey],
       whole: Boolean,
       states: Map[String, EntityState],
       lookup: Evaluator.Lookup,
-      to: Changes
+      to: Changes,
+      every: SourceKey => Boolean = _ => false
   ): GroupMembers = {
     val s = byNumber(n)
-    if (whole) s.foldedWhole(was, states, lookup, to)
-    else {
-      var touched: List[String] = Nil
-      keys.foreach { k =>
+    var all = whole
+    var touched: List[String] = Nil
+    val it = keys.iterator
+    while (!all && it.hasNext) {
+      val k = it.next()
+      if (every(k)) all = true
+      else {
         val ts = touchedBy.readersOrNull(k)
         if (ts != null) ts.foreach((m, c) => if (m == n) touched = c :: touched)
       }
-      s.folded(was, touched, states, lookup, to)
     }
+    if (all) s.foldedWhole(was, states, lookup, to)
+    else s.folded(was, touched, states, lookup, to)
   }
 
   /** Every set of the dashboard's. */
@@ -999,10 +1004,11 @@ private[runtime] final class MemberGraph(
         s.number,
         was,
         keys,
-        shared.here.decided.movesEvery(keys, s.number),
+        false,
         shared.states,
         f,
-        to
+        to,
+        shared.here.decided.movesEvery(s.number)
       )
     )
 
@@ -1020,4 +1026,59 @@ private[runtime] final class MemberGraph(
       .flatMap((s, entityId, _) =>
         Option(groupOf(s.gid, shared).presence.byCandidate.get(entityId))
       )
+}
+
+private[runtime] object MemberGraph {
+
+  // Up to this many touched, a scan beats a table: a tick touches one or two,
+  // and hash tables made a session's fold cost more than folding every
+  // candidate (RenderBench.viewerPull).
+  private val Few = 8
+
+  /** Each of `touched` once, and where it is among `all` by entity, -1 for
+    * none.
+    */
+  def placesOf(
+      all: Vector[Member],
+      touched: List[String]
+  ): (Array[String], Array[Int]) = {
+    val n = touched.length
+    var cids = new Array[String](n)
+    var k = 0
+    val index: java.util.HashMap[String, Integer] | Null =
+      if (n <= Few) {
+        touched.foreach { x =>
+          var j = 0
+          while (j < k && cids(j) != x) j += 1
+          if (j == k) { cids(k) = x; k += 1 }
+        }
+        null
+      } else {
+        val m = new java.util.HashMap[String, Integer](n * 2)
+        touched.foreach(x =>
+          if (m.putIfAbsent(x, k) == null) { cids(k) = x; k += 1 }
+        )
+        m
+      }
+    if (k < n) cids = java.util.Arrays.copyOf(cids, k)
+    val at = new Array[Int](k)
+    java.util.Arrays.fill(at, -1)
+    var found = 0
+    var i = 0
+    while (i < all.length && found < k) {
+      val e = all(i).entity
+      val j =
+        if (index == null) {
+          var j = 0
+          while (j < k && cids(j) != e) j += 1
+          if (j < k) j else -1
+        } else
+          index.nn.get(e) match
+            case null       => -1
+            case p: Integer => p.intValue
+      if (j >= 0) { at(j) = i; found += 1 }
+      i += 1
+    }
+    (cids, at)
+  }
 }
