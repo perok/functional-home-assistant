@@ -928,7 +928,7 @@ class OracleSuite extends HedgehogSuite {
         .map(run(both, e, _))
     }
     // The same generator and size with the caches off: a cache is performance
-    // only (plan principle 8), so the pages still equal a fresh render's. One
+    // only (architecture §0a, 8), so the pages still equal a fresh render's. One
     // `HEDGEHOG_SEED` replays both properties over the same steps.
     property(
       s"${e.slug}: with the caches off the same steps end at the same pages",

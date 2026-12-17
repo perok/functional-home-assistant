@@ -208,7 +208,7 @@ class ValueWhileSuite extends munit.FunSuite {
 
   test("a condition on another entity wakes the slot") {
     // Through the gate: the entity dirties it, and its key, logged when it
-    // moves, reaches the slot (plan step 6a). The dashboard's only gate is 0.
+    // moves, reaches the slot. The dashboard's only gate is 0.
     val d = dashboard(node(peak(Some(above0(Some("binary_sensor.door"))))))
     val r = Renderer.create(d)
     assert(r.componentsFor("binary_sensor.door").isEmpty)
@@ -247,7 +247,7 @@ class ValueWhileSuite extends munit.FunSuite {
       )(run =>
         r.signalsFor(
           idOf(d, 0),
-          // A session's, from the answers its view asks (plan step 4).
+          // A session's, from the answers its view asks.
           Shared.of(states("46")).asking(run).viewing(Map.empty),
           answered
         ).values

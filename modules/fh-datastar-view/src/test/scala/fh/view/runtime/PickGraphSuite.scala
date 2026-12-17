@@ -213,7 +213,7 @@ class PickGraphSuite extends munit.FunSuite {
     assertEquals(owed("sensor.z"), Nil)
     assert(!r.reads(List(SourceKey.Entity("sensor.z"))))
     // light.a dirties the pick, whose key, logged when its case moves, reaches
-    // the host (plan step 6a).
+    // the host.
     assert(r.reads(List(SourceKey.Entity("light.a"))))
     val pick = SourceKey.Pick(g.numberOf(g.gid))
     assert(

@@ -766,7 +766,7 @@ private[runtime] object Decided {
     }
 
     /** The step's `v` for `n` at `at`, written before it publishes `at`: only
-      * the step writes (principle 1).
+      * the step writes.
       */
     def put(n: Int, at: Version, v: V): Unit = {
       at.owned(slot, n >>> Bits)(n & Low) = v

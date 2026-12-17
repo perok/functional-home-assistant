@@ -100,7 +100,7 @@ type VarEnv = Map[NodeId, Map[String, String]]
 /** Container kinds are templates splicing `children`, not cases here; a
   * choice's case, a popup among them, is a node of the tree holding it.
   */
-// `caches = false` exists for the caches-off oracle run (plan principle 8).
+// `caches = false` exists for the caches-off oracle run (architecture §0a, 8).
 class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private val dashboard = validated.ready
@@ -826,7 +826,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * such aggregate and gate at every card on its screen reading its key, so
     * one that changed, or that it never held (a page's walk keeps its own), is
     * logged ([[Viewer.logged]]). One hidden waits for its reveal, a fill
-    * (principle 8). Its picks, all over variables, are worked out by
+    * (architecture §0a, 3). Its picks, all over variables, are worked out by
     * [[PickGraph.chosen]].
     */
   private[runtime] def deriveSession(

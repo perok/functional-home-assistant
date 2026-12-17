@@ -120,7 +120,7 @@ class StatePickSuite extends ServerHarness {
 
   test("a pick flipped A, B, A within one pull fills A once, as it is now") {
     // The pick changed after the page's number, so its host is filled with
-    // the A of now (principle 3): the change made while A was hidden rides in
+    // the A of now (architecture §0a, 3): the change made while A was hidden rides in
     // it, and nothing inside it is patched as well.
     val boxed = """(c.column) { children { t.state("sensor.a") } }"""
     live(

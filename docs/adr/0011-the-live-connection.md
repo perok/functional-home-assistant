@@ -113,7 +113,7 @@ for — a wifi handover, a lid, a phone waking. A deliberate absence is where a 
 
 Every structural patch names its host and a key: `Fill` (everything under the host), `Place`
 (before the next decided key, or append) and `Leave`. A `remove` is idempotent; an insert is
-position-dependent, so the planner sends every leave first and places back to front, each anchor a
+position-dependent, so a send puts every leave first and places back to front, each anchor a
 key the client keeps or one placed a moment ago. A move is a leave and a place.
 
 ### The head splits in two
@@ -231,6 +231,15 @@ arbitrarily stale one.
 - **A changelog of places, recorded against the screens being watched.** Every gap in it needed a
   rule of its own; a log blind to screens has none.
 - **Filling a set's host on every membership change** — the exact cost this exists to remove.
+- **A move as one script line** (`fhMove(host, key, before)` appended to `body`) instead of a leave
+  and a place. Datastar's MutationObserver treats a move as a removal and an addition and
+  re-applies every `data-*` under it, so the first paint's `data-signals` seed resets the
+  member's signals: the send would have to carry the current signals, or the seed go
+  `__ifmissing` (against ADR 0017's re-seeding). `moveBefore` keeps focus on newer browsers only.
+- **A member's place as a CSS `order` signal**, latest wins, so it repeats safely with no DOM
+  move. Only flex and grid hosts can take it, which `group.pkl` does not guarantee, and DOM order
+  (tab order, screen readers) then differs from what is shown. A candidate opt-in for clients that
+  can.
 - **Exponential backoff, a bounded or dropping subscription, a stall watchdog.**
 
 ## Consequences

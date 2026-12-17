@@ -63,7 +63,7 @@ object SourceKey:
     case (id, Part.Whole)      => Entity(id)
 
 /** What a slot moves when a key it reads changes; its kind picks the patch
-  * (plan principle 7).
+  * (architecture §0a, 7).
   */
 private[runtime] enum Out:
   /** A slot in its card's HTML: the card is morphed. */

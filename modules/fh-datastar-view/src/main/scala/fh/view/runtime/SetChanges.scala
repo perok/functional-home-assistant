@@ -1,11 +1,11 @@
 package fh.view.runtime
 
 /** What a set's owner logs when its shown list moves, and what a pull does with
-  * it (plan step 6b): the members a page holding `was`'s list must place or
-  * leave to show `now`'s. A member is its key; one is the same member only
-  * while it is the same object, so a clause switch is a change. Every member
-  * not logged keeps its place among the others, which is what lets a pull place
-  * each logged one before its current successor, back to front.
+  * it: the members a page holding `was`'s list must place or leave to show
+  * `now`'s. A member is its key; one is the same member only while it is the
+  * same object, so a clause switch is a change. Every member not logged keeps
+  * its place among the others, which is what lets a pull place each logged one
+  * before its current successor, back to front.
   */
 private[runtime] object SetChanges {
 

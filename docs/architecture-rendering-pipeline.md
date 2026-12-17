@@ -518,7 +518,7 @@ on disconnect
   release the session into a LINGER (Tenure.Lingering), but only if this stream
     still OWNS it — a displaced stream must not put the live one out to pasture
   it stays registered, so a client back inside LingerWindow
-    resumes against its own holds instead of paying for a repaint
+    resumes from its own position instead of paying for a repaint
   after the window, the reaper drops it — but only from exactly the tenure it
     expected, so a reconnect that lands while the reaper sleeps simply wins
 ```
@@ -798,9 +798,8 @@ slot, pick and guard to it: a field outside what it declares never moves its val
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 
-A slot's output (`Out`) picks its patch (the plan's principle 7): `Html`, a slot in its card's
-HTML, morphs the card once however many of its slots the keys reach, unless its values equal what
-the session holds; `Signal(slot)` goes in the signal frame, named from the card's plan at the pull
+A slot's output (`Out`) picks its patch (§0a, 7): `Html`, a slot in its card's
+HTML, morphs the card once however many of its slots the keys reach; `Signal(slot)` goes in the signal frame, named from the card's plan at the pull
 (a member's names are its candidate's); `Nodes(gid)` fills that set's
 or pick's host, and `Member(gid, n)` places or leaves one member of it. Where the card sits (`Place`) decides whether the session shows it:
 
@@ -864,7 +863,6 @@ flowchart LR
   CARD -->|no| STRUCT["STRUCTURE<br/>its element contains what it holds"]
 
   LEAF --> L1["a patch target · elementId = the node's .fh-cell"]
-  LEAF --> L2["its byte-slot values in every session's holds"]
   LEAF --> L3["cacheable · byteSlotValues is Some"]
 
   STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
@@ -875,7 +873,7 @@ flowchart LR
   classDef leaf fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef struct fill:#fee2e2,stroke:#b91c1c,color:#0f172a
   classDef q fill:#fef3c7,stroke:#b45309,color:#0f172a
-  class LEAF,L1,L2,L3 leaf
+  class LEAF,L1,L3 leaf
   class STRUCT,S1,S2,S3,S4 struct
   class CARD q
 ```

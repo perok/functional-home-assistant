@@ -8,8 +8,8 @@ import io.circe.Json
 
 import scala.collection.immutable.BitSet
 
-/** The source index holds slots (plan step 11): a key reaches each slot that
-  * reads it, by what the slot moves. One test per behaviour that moved with it.
+/** The source index holds slots: a key reaches each slot that reads it, by what
+  * the slot moves. One test per behaviour that moved with it.
   */
 class SlotEntriesSuite extends munit.FunSuite {
 
@@ -54,7 +54,7 @@ class SlotEntriesSuite extends munit.FunSuite {
     val root = box("root", chart)
     val r = Renderer.create(Dashboard(cards, root))
     // The key is the gate's alone; the card reads the gate's key, which its
-    // owner logs when the gate moves (plan step 6a).
+    // owner logs when the gate moves.
     val card = firstChild("root", chart)
     val gate = r
       .componentAt(card, Shared.of(Map.empty))
@@ -97,7 +97,7 @@ class SlotEntriesSuite extends munit.FunSuite {
     assert(!dirties(SourceKey.Field("light.a", Field.Attr("linkquality"))))
     assert(dirties(state("light.a")))
     assert(dirties(SourceKey.Entity("light.a")))
-    // Its owner logs it when it moves (plan step 6b).
+    // Its owner logs it when it moves.
     assert(owe(r, state("light.a")).hosts.isEmpty)
     assert(owe(r, SourceKey.Set(0)).hosts.nonEmpty)
   }
