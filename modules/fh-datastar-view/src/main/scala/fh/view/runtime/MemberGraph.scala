@@ -359,6 +359,51 @@ private[runtime] final class MemberGraph(
     def cut(all: Vector[Member]): Vector[Member] =
       if (all.length <= src.shows) all else all.take(src.shows)
 
+    /** `was` after a key every candidate reads (a variable, a fetch, an order
+      * term naming another entity, or a snapshot with no list of keys). Once
+      * any member moved, every one is taken out, so what stays is the longest
+      * run of the whole set: a few members dropping below one that stood still
+      * move that one alone.
+      */
+    def foldedWhole(
+        was: GroupMembers,
+        states: Map[String, EntityState],
+        lookup: Evaluator.Lookup,
+        to: Changes
+    ): GroupMembers = {
+      val (all, keys) =
+        src.arrange(
+          src.candidates.flatMap(memberOf(_, states, lookup)),
+          states,
+          lookup
+        )
+      var i = 0
+      if (all.length == was.all.length)
+        while (
+          i < all.length && (all(i) eq was.all(i)) &&
+          src.compare(was.keyAt(i), if (keys == null) null else keys(i)) == 0
+        ) i += 1
+      if (i == was.all.length && i == all.length) was
+      else
+        noted(
+          this,
+          was,
+          cut(all),
+          all,
+          keys,
+          SetChanges.folded(
+            was.all,
+            all,
+            Array.range(0, was.all.length),
+            all,
+            new Array[Int](all.length),
+            src.shows,
+            entity
+          ),
+          to
+        )
+    }
+
     /** `was` with the candidates `touched` worked out again and put where a
       * full sort would, the rest kept in their order, and noted.
       */
@@ -640,7 +685,7 @@ private[runtime] final class MemberGraph(
     s.src.reads.toList.map(r => SourceKey.Fetch(r.key)).distinct
 
   /** What each key makes stale: the sets it moves, and the ordered sets whose
-    * order as a whole it moves, worked out whole rather than folded.
+    * order as a whole it moves, folded over every candidate.
     */
   private[runtime] def staleByKey(
       keyAt: (NodeId, String) => Option[VarKey]
@@ -765,8 +810,8 @@ private[runtime] final class MemberGraph(
     * `next` ([[Decided.Dense.derive]]). A set is folded from the candidates
     * `keys` touched, so a frame ticking one member costs that member (277 µs a
     * frame on a 2 000-entity house, against a 3.4 ms rescan); one whose order
-    * as a whole a key moved, or on a snapshot carrying nothing, is worked out
-    * whole.
+    * as a whole a key moved, or on a snapshot carrying nothing, is folded over
+    * every candidate.
     */
   private[runtime] def derive(
       dirty: Shared.Dirty,
@@ -793,7 +838,7 @@ private[runtime] final class MemberGraph(
         to.log(SourceKey.Set(n))
         s.materialise(next.states, here)
       } else if (!here.carried || dirty.orders.contains(n))
-        compared(n, was.nn, s.materialise(next.states, here), to)
+        s.foldedWhole(was.nn, next.states, here, to)
       else
         s.folded(was.nn, touched.getOrElse(n, Nil), next.states, here, to)
     }
@@ -841,25 +886,6 @@ private[runtime] final class MemberGraph(
       seen
     )
   }
-
-  /** Set number `n` worked out whole, `fresh`, against `was`, the one its owner
-    * held.
-    */
-  private[runtime] def compared(
-      n: Int,
-      was: GroupMembers,
-      fresh: GroupMembers,
-      to: Changes
-  ): GroupMembers =
-    noted(
-      byNumber(n),
-      was,
-      fresh.members,
-      fresh.all,
-      fresh.orderKeys,
-      SetChanges.whole(was.members, fresh.members, entity),
-      to
-    )
 
   /** What a pull whose page has every change up to `at` (the owner's number)
     * does for the member keys `logged` of set `gid`, as `shared` has it now: a
@@ -940,18 +966,16 @@ private[runtime] final class MemberGraph(
   private def groupOf(gid: SetId, shared: Shared): GroupMembers =
     sources.get(gid) match
       case None    => GroupMembers.empty
-      case Some(s) => decided(s, shared)(s.materialise(shared.states, _))
+      case Some(s) => decided(s, shared)
 
   /** In its scope: reading a variable, at the values in scope at the set's node
     * for `shared`'s viewer, since a member's own declarations exist only once
     * it does.
     */
-  private def decided(s: Source, shared: Shared)(
-      derive: Shared.Fetched => GroupMembers
-  ): GroupMembers =
-    shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(derive)(
-      compared(s.number, _, _, _)
-    )
+  private def decided(s: Source, shared: Shared): GroupMembers =
+    shared.set(s.number, s.scope, s.src.reads, GroupMembers.empty)(
+      s.materialise(shared.states, _)
+    )(s.foldedWhole(_, shared.states, _, _))
 
   /** Each set whose decision reads variables, by the variables it reads. */
   val viewerSets: Map[NodeId, Set[String]] =

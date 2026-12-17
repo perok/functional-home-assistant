@@ -30,6 +30,20 @@ class SetChangesPropertySuite extends HedgehogSuite {
   private def ms(letters: String): Vector[M] =
     letters.toVector.filter(_ != ' ').map(c => pool(c - 'a')(0))
 
+  /** The change a fold over every candidate logs ([[MemberGraph]]'s
+    * `foldedWhole`): every member taken out and put back in `now`'s order.
+    */
+  private def whole(was: Vector[M], now: Vector[M]): SetChanges.Change =
+    SetChanges.folded(
+      was,
+      now,
+      was.indices.toArray,
+      now,
+      new Array[Int](now.length),
+      Int.MaxValue,
+      key
+    )
+
   private def show(leaves: List[String], places: List[(M, Option[M])]) =
     leaves.map(k => s"Leave(${pool(k.toInt)(0)})") ++
       places.map((m, b) => s"Place($m, ${b.fold("end")(_.toString)})")
@@ -39,7 +53,7 @@ class SetChangesPropertySuite extends HedgehogSuite {
     val (w, n) = (ms(was), ms(now))
     val (leaves, places) = SetChanges.steps(
       n,
-      SetChanges.whole(w, n, key).keys,
+      whole(w, n).keys,
       key,
       (k, _) => w.exists(key(_) == k)
     )
@@ -127,7 +141,7 @@ class SetChangesPropertySuite extends HedgehogSuite {
     } yield out.toVector
 
   private final case class Whole(was: Vector[M], now: Vector[M]) {
-    val logged: List[String] = SetChanges.whole(was, now, key).keys
+    val logged: List[String] = whole(was, now).keys
     val (leaves, places) =
       SetChanges.steps(now, logged, key, (k, _) => was.exists(key(_) == k))
     // Kept in the same clause: the members a diff may leave standing.
@@ -265,6 +279,18 @@ class SetChangesPropertySuite extends HedgehogSuite {
     same(run(f.page, f.leaves, f.places), Right(f.now))
   }
 
+  test("members put back at one place move only outside their longest run") {
+    val List(a, b, c, d, e) = List.range(0, 5).map(pool(_)(0)): @unchecked
+    val f = Folded(
+      Vector(a, b, c, d, e),
+      Vector(a, e, b, c, d),
+      Set(b, c, d, e).map(key),
+      5
+    )
+    same(f.logged, List(key(e)))
+    same(run(f.page, f.leaves, f.places), Right(f.now))
+  }
+
   check(
     genFolded,
     "a folded diff logs no untouched member that stayed in view"
@@ -337,7 +363,7 @@ class SetChangesPropertySuite extends HedgehogSuite {
         )
       }
     val logged: List[String] = (n + 1 until lists.size)
-      .flatMap(v => SetChanges.whole(lists(v - 1), lists(v), key).keys)
+      .flatMap(v => whole(lists(v - 1), lists(v)).keys)
       .toList
     val group = GroupMembers(
       Vector.empty,

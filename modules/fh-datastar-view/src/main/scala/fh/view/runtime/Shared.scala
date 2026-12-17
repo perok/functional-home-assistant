@@ -87,8 +87,8 @@ private[runtime] final class Shared private[runtime] (
 
   /** Set `n`. One of the dashboard's is the step's ([[MemberGraph.derive]]): a
     * reader finding none (a snapshot no step made, or an answer missing) works
-    * it out without keeping it. A session's is compared member by member
-    * (`changed`); one it never held, dropped as dirty, is logged whole.
+    * it out without keeping it. A session's folds the one it held (`fold`); one
+    * it never held, dropped as dirty, is logged whole.
     */
   def set(
       n: Int,
@@ -98,7 +98,7 @@ private[runtime] final class Shared private[runtime] (
   )(
       derive: Shared.Fetched => GroupMembers
   )(
-      changed: (GroupMembers, GroupMembers, Changes) => GroupMembers
+      fold: (GroupMembers, Shared.Fetched, Changes) => GroupMembers
   ): GroupMembers =
     scope match
       case Scope.Shared =>
@@ -114,12 +114,16 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Session(at) =>
         val v = viewer
         mine(v, n, n, here.decided.sets, v.sets)(v.sets = _)(
-          answer(at, reads)(derive)
+          answer(at, reads)(f =>
+            v.sets.was.getOrElse(n, null) match
+              case null              => derive(f)
+              case was: GroupMembers => fold(was, f, v)
+          )
         ) {
           case (null, fresh) =>
             if (v.dirty.sets.contains(n)) v.log(SourceKey.Set(n))
             fresh
-          case (was: GroupMembers, fresh) => changed(was, fresh, v)
+          case (_, folded) => folded
         } match
           case null            => missing
           case m: GroupMembers => m

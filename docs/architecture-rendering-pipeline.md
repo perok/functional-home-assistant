@@ -997,11 +997,13 @@ markup shows is one the graph registered, two levels deep.
 **A set is folded, not rebuilt.** Its owner holds every present member in order, a limited set's past
 its cut too, each with its order key (`GroupMembers.all`, `orderKeys`). A frame's touched candidates
 are taken out and put back where a full sort would put them (`insertAt`), so the rest keep their
-order, and whatever moved is among the touched or crossed the cut: what to log needs no search
-(`SetChanges.folded`). A set is worked out whole when a key moves its order as a whole (an order
-term reading another entity), when it is a session's, or with caches off; the two lists are then
-compared, and the members outside their longest common run are logged (`SetChanges.whole`). More than
-half of what it shows changing logs the set's key instead, a fill then costing less than the places.
+order, and whatever moved is among the touched, crossed the cut, or is outside the longest run of
+those put back between the same two of the rest (`SetChanges.folded`). Where every candidate is
+touched (a key moving its order as a whole, an order term reading another entity, a fetch, a
+session's set over a variable, or caches off) the same fold runs over every candidate, and once any
+moved, every member is taken out, so what stays is the whole set's longest run
+(`MemberGraph.Source.foldedWhole`). More than half of what it shows changing logs the set's key
+instead, a fill then costing less than the places.
 
 A pull may be any number of changes behind, so it asks whether its page may hold a logged member
 (`GroupMembers.heldAt`, from the member's last entry and exit, `Seen`). It is exact for a member that

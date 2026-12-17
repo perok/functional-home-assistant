@@ -29,57 +29,6 @@ private[runtime] object SetChanges {
 
   val none: Change = Change(Nil, Nil, Nil, false)
 
-  /** Worked out whole: each member that entered, left or switched, and each
-    * kept one outside the longest run the two lists keep in order. Only what
-    * lies between their common start and end is searched: those are in such a
-    * run, and most changes are to one member of many.
-    */
-  def whole[A <: AnyRef](
-      was: Vector[A],
-      now: Vector[A],
-      key: A => String
-  ): Change = {
-    val most = math.min(was.length, now.length)
-    var from = 0
-    while (from < most && (was(from) eq now(from))) from += 1
-    var ends = 0
-    while (
-      ends < most - from &&
-      (was(was.length - 1 - ends) eq now(now.length - 1 - ends))
-    ) ends += 1
-    val same = from + ends
-    def rest(of: Vector[A]): List[String] =
-      of.iterator.slice(from, of.length - ends).map(key).toList
-    if (same == was.length && same == now.length) none
-    else if (same == was.length) Change(rest(now), Nil, Nil, false)
-    else if (same == now.length) Change(Nil, rest(was), Nil, false)
-    else
-      between(
-        was.slice(from, was.length - ends),
-        now.slice(from, now.length - ends),
-        key
-      )
-  }
-
-  private def between[A <: AnyRef](
-      was: Vector[A],
-      now: Vector[A],
-      key: A => String
-  ): Change = {
-    val wasAt = was.indices.iterator.map(i => key(was(i)) -> i).toMap
-    val nowKeys = now.iterator.map(key).toSet
-    val (held, entered) = now.toList.partition(m => wasAt.contains(key(m)))
-    val (kept, switched) = held.partition(m => was(wasAt(key(m))) eq m)
-    val run = longestRun(kept.map(m => wasAt(key(m))).toArray)
-    Change(
-      entered.map(key),
-      was.iterator.map(key).filterNot(nowKeys).toList,
-      switched.map(key) ++
-        kept.zipWithIndex.collect { case (m, i) if !run(i) => key(m) },
-      switched.nonEmpty
-    )
-  }
-
   /** `list` less the members at `out` (ascending), with `in(j)` put after the
     * first `at(j)` of the rest (`at` never falling).
     */
@@ -110,8 +59,9 @@ private[runtime] object SetChanges {
   /** Folded: `now` is `was` [[merged]] with `out`, `in` and `at`, so the rest
     * keep their order, and what changed among the first `shows` follows from
     * positions alone. A member taken out and put back is logged if it switched,
-    * has another number of the rest before it, or passed another put back
-    * beside it; one of the rest only by crossing the cut.
+    * has another number of the rest before it, or is outside the longest run of
+    * those put back at its place in their old order; one of the rest only by
+    * crossing the cut.
     */
   def folded[A <: AnyRef](
       was: Vector[A],
@@ -135,15 +85,15 @@ private[runtime] object SetChanges {
     var moved: List[String] = Nil
     var switched = false
     var inShown = 0
-    // The last of `out` left standing at this place.
-    var place = -1
-    var last = -1
+    // Put back among the same rest as before, by `in`'s index and `out`'s.
+    val stay = if (in.length > 1) new Array[Int](in.length) else null
+    val stayWas = if (stay == null) null else new Array[Int](in.length)
+    var stays = 0
     var j = 0
     while (j < in.length) {
       val k = key(in(j))
       val shown = at(j) + j < shows
       if (shown) inShown += 1
-      if (at(j) != place) { place = at(j); last = -1 }
       outAt.remove(k) match
         case null       => if (shown) entered = k :: entered
         case i: Integer =>
@@ -153,11 +103,36 @@ private[runtime] object SetChanges {
           else if (!(was(out(p)) eq in(j))) {
             switched = true
             moved = k :: moved
-          } else if (out(p) - p != at(j) || p < last) moved = k :: moved
-          else last = p
+          } else if (out(p) - p != at(j)) moved = k :: moved
+          else if (stay != null) {
+            stay(stays) = j
+            stayWas.nn(stays) = p
+            stays += 1
+          }
       j += 1
     }
-    outAt.forEach((k, p) => if (out(p.intValue) < shows) left = k :: left)
+    var g = 0
+    while (g < stays) {
+      var e = g + 1
+      while (e < stays && at(stay.nn(e)) == at(stay.nn(g))) e += 1
+      if (e - g > 1) {
+        val run = longestRun(java.util.Arrays.copyOfRange(stayWas.nn, g, e))
+        var r = 0
+        while (r < run.length) {
+          if (!run(r)) moved = key(in(stay.nn(g + r))) :: moved
+          r += 1
+        }
+      }
+      g = e
+    }
+    o = out.length - 1
+    while (o >= 0) {
+      if (out(o) < shows) {
+        val k = key(was(out(o)))
+        if (outAt.containsKey(k)) left = k :: left
+      }
+      o -= 1
+    }
     // How many of the rest are shown on each side: the cut moved over those
     // between.
     var crossed = (math.min(shows, was.length) - outShown) -
@@ -211,36 +186,32 @@ private[runtime] object SetChanges {
     (keys.toList.filter(k => held(k, shown(k))), places.result())
   }
 
-  /** The indices of a longest increasing run of `positions`, the members that
+  /** Which of `positions` are in a longest increasing run: the members that
     * need no move. A set ordered on a live value reorders on every crossing,
-    * and moving everything is a patch storm. O(n²) on purpose: n is a room's
-    * lights, and this version is checkable.
+    * and moving everything is a patch storm.
     */
-  def longestRun(positions: Array[Int]): Set[Int] = {
+  def longestRun(positions: Array[Int]): Array[Boolean] = {
     val n = positions.length
-    if (n == 0) Set.empty
-    else {
-      // len(i): longest increasing run ending at i. prev(i): its predecessor.
-      val len = Array.fill(n)(1)
-      val prev = Array.fill(n)(-1)
-      // Loops, not a guarded `for`: its closure per step was over a third of
-      // a reorder's plan (RenderBench.publishSetOrderedFanout).
-      var i = 1
-      while (i < n) {
-        var j = 0
-        while (j < i) {
-          if (positions(j) < positions(i) && len(j) + 1 > len(i)) {
-            len(i) = len(j) + 1
-            prev(i) = j
-          }
-          j += 1
-        }
-        i += 1
+    val run = new Array[Boolean](n)
+    // tails(l): the index ending the run of length l + 1 whose last is least.
+    val tails = new Array[Int](n)
+    val prev = new Array[Int](n)
+    var len = 0
+    var i = 0
+    while (i < n) {
+      var lo = 0
+      var hi = len
+      while (lo < hi) {
+        val mid = (lo + hi) >>> 1
+        if (positions(tails(mid)) < positions(i)) lo = mid + 1 else hi = mid
       }
-      Iterator
-        .iterate((0 until n).maxBy(len))(prev(_))
-        .takeWhile(_ >= 0)
-        .toSet
+      prev(i) = if (lo > 0) tails(lo - 1) else -1
+      tails(lo) = i
+      if (lo == len) len += 1
+      i += 1
     }
+    var k = if (len > 0) tails(len - 1) else -1
+    while (k >= 0) { run(k) = true; k = prev(k) }
+    run
   }
 }
