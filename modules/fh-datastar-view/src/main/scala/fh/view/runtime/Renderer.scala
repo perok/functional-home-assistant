@@ -532,14 +532,18 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         .map(gid => gid -> picks.viewerVariables(gid).toSet)
         .toMap ++ members.viewerSets,
       sourceIndex,
-      SourceIndex.of(
-        treeReaders(SlotReads.viaGate) ++
-          members.readersByKey(
-            vars.keyAt,
-            dashboard.fetchKey,
-            SlotReads.viaGate
-          )
-      )
+      gateIndex
+    )
+
+  // Kept: `VarGraph` takes it by name and every variable write asks it.
+  private lazy val gateIndex: SourceIndex =
+    SourceIndex.of(
+      treeReaders(SlotReads.viaGate) ++
+        members.readersByKey(
+          vars.keyAt,
+          dashboard.fetchKey,
+          SlotReads.viaGate
+        )
     )
 
   /** Where a session opening on `states` opens each variable with an initial
