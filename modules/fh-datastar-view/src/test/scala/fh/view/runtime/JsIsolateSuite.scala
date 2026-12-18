@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import cats.effect.IO
 
+import scala.concurrent.duration.*
 import java.nio.charset.StandardCharsets.UTF_8
 import scala.util.Using
 
@@ -31,5 +32,22 @@ class JsIsolateSuite extends munit.CatsEffectSuite {
             if e.getMessage.contains("already loaded in another classloader") =>
           assume(false, "isolate held by an earlier run; restart sbt")
       }
+  }
+
+  test("a context closes while a script still runs on it") {
+    JsIsolate.engineOrInHeap(_ => IO.unit).use { engine =>
+      JsIsolate.context(engine).allocated.flatMap { (ctx, release) =>
+        for {
+          running <- IO
+            .blocking(ctx.eval("js", "while (true) {}"))
+            .attempt
+            .start
+          // Long enough for the loop to be running: too short passes falsely.
+          _ <- IO.sleep(500.millis)
+          _ <- release
+          ended <- running.joinWithNever.timeout(10.seconds)
+        } yield assert(ended.isLeft, "the loop ended by itself")
+      }
+    }
   }
 }
