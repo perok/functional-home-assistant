@@ -8,7 +8,7 @@ addSbtPlugin("nl.gn0s1s" % "sbt-dotenv" % "3.3.0")
 // sbt 2.1.0 stopped, so loading a build with a `.env` failed with
 // `NoClassDefFoundError: com/sun/jna/Platform`. CI has no `.env`, so only a
 // local load shows it.
-libraryDependencies += "net.java.dev.jna" % "jna" % "5.19.0"
+libraryDependencies += "net.java.dev.jna" % "jna" % "5.19.1"
 
 addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.6.1")
 

@@ -133,7 +133,7 @@ val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
     "org.typelevel" %% "cats-effect" % "3.7.1",
-    "io.scalaland" %% "chimney" % "2.1.1",
+    "io.scalaland" %% "chimney" % "2.1.2",
     "com.lihaoyi" %% "pprint" % "0.9.6"
   )
 )
@@ -599,7 +599,7 @@ lazy val `fh-datastar-view` = project
       "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
       // Browser smoke tests (docs/plan-playwright-smoke-tests.md): drives a
       // real Chromium in-JVM against the fixture-backed TestServer.
-      "com.microsoft.playwright" % "playwright" % "1.65.1" % Test
+      "com.microsoft.playwright" % "playwright" % "1.65.2" % Test
     )
   )
 
