@@ -277,12 +277,17 @@ private[runtime] final class MemberGraph(
         m: Member,
         key: Array[Any] | Null
     ): Int = {
-      // The rest's `r`th, by its index in `all`.
+      // The rest's `r`th, by its index in `all`: `r` plus the taken-out before
+      // it, those whose `out(o) - o` (the rest before them) is at most `r`.
+      // Searched, not walked: a bulk fold probes once per member it puts back.
       def at(r: Int): Int = {
-        var i = r
-        var o = 0
-        while (o < out.length && out(o) <= i) { i += 1; o += 1 }
-        i
+        var lo = 0
+        var hi = out.length
+        while (lo < hi) {
+          val mid = (lo + hi) >>> 1
+          if (out(mid) - mid <= r) lo = mid + 1 else hi = mid
+        }
+        r + lo
       }
       def after(r: Int): Boolean = {
         val i = at(r)
