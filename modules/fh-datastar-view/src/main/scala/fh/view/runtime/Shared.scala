@@ -237,7 +237,8 @@ private[runtime] final class Shared private[runtime] (
                 keysSince(dropped.since, v),
                 false,
                 states,
-                in
+                in,
+                here.decided.movesEvery(n)(_.wholeAggregates)
               )
           }(kind.settle(n, _, _, v))
         case _ => null
@@ -329,16 +330,18 @@ private[runtime] object Shared {
       }
   }
 
-  /** The decisions a change makes stale, of each kind by number; `orders`, the
-    * sets among `sets` every candidate of which it can move (an order term, a
-    * fetch, a variable), folded over every candidate.
+  /** The decisions a change makes stale, of each kind by number; `wholeSets`
+    * and `wholeAggregates`, those among `sets` and `aggregates` every candidate
+    * of which it can move (a fetch, a variable, a set's order term), folded
+    * over every candidate.
     */
   final case class Dirty(
       sets: Numbers = Numbers.none,
-      orders: Numbers = Numbers.none,
+      wholeSets: Numbers = Numbers.none,
       branches: Numbers = Numbers.none,
       gates: Numbers = Numbers.none,
-      aggregates: Numbers = Numbers.none
+      aggregates: Numbers = Numbers.none,
+      wholeAggregates: Numbers = Numbers.none
   ) {
     def ++(o: Dirty): Dirty =
       if (!o.nonEmpty) this
@@ -346,10 +349,11 @@ private[runtime] object Shared {
       else
         Dirty(
           sets | o.sets,
-          orders | o.orders,
+          wholeSets | o.wholeSets,
           branches | o.branches,
           gates | o.gates,
-          aggregates | o.aggregates
+          aggregates | o.aggregates,
+          wholeAggregates | o.wholeAggregates
         )
 
     def nonEmpty: Boolean =
@@ -641,13 +645,16 @@ private[runtime] final class Decided(
   /** Whether anything outlives the version it was made at. */
   def carries: Boolean = carry
 
-  /** Whether a key moves every candidate of set `n` ([[Shared.Dirty.orders]]).
+  /** Whether a key moves every candidate of decision `n`, those `whole` names
+    * ([[Shared.Dirty.wholeSets]], [[Shared.Dirty.wholeAggregates]]).
     */
-  def movesEvery(n: Int): SourceKey => Boolean = {
+  def movesEvery(
+      n: Int
+  )(whole: Shared.Dirty => Shared.Numbers): SourceKey => Boolean = {
     val index = stale
     k =>
       val r = index.readersOrNull(k)
-      r != null && r.orders.contains(n)
+      r != null && whole(r).contains(n)
   }
 
   /** The decisions `keys` make stale. */
@@ -939,27 +946,30 @@ private[runtime] object Decided {
     */
   final class Joined(first: Shared.Dirty) {
     private val sets = Shared.Numbers.Join()
-    private val orders = Shared.Numbers.Join()
+    private val wholeSets = Shared.Numbers.Join()
     private val branches = Shared.Numbers.Join()
     private val gates = Shared.Numbers.Join()
     private val aggregates = Shared.Numbers.Join()
+    private val wholeAggregates = Shared.Numbers.Join()
     add(first)
 
     def add(r: Shared.Dirty): Unit = {
       sets.add(r.sets)
-      orders.add(r.orders)
+      wholeSets.add(r.wholeSets)
       branches.add(r.branches)
       gates.add(r.gates)
       aggregates.add(r.aggregates)
+      wholeAggregates.add(r.wholeAggregates)
     }
 
     def result: Shared.Dirty =
       Shared.Dirty(
         sets.result,
-        orders.result,
+        wholeSets.result,
         branches.result,
         gates.result,
-        aggregates.result
+        aggregates.result,
+        wholeAggregates.result
       )
   }
 }

@@ -702,7 +702,7 @@ private[runtime] final class MemberGraph(
     // A fetch a set reads can move any of its members, so never folded.
     val byFetch = sourcesWithOwner.flatMap { s =>
       val n = Shared.Numbers.of(List(s.number))
-      fetchKeys(s).map(_ -> Shared.Dirty(sets = n, orders = n))
+      fetchKeys(s).map(_ -> Shared.Dirty(sets = n, wholeSets = n))
     }
     // A variable every candidate's guard reads, so never folded either.
     val byVariable = sourcesWithOwner.flatMap { s =>
@@ -710,13 +710,16 @@ private[runtime] final class MemberGraph(
       s.src.variables
         .flatMap(keyAt(s.at, _))
         .distinct
-        .map(k => SourceKey.Var(k) -> Shared.Dirty(sets = n, orders = n))
+        .map(k => SourceKey.Var(k) -> Shared.Dirty(sets = n, wholeSets = n))
     }
     KeyIndex.reads(dirtiesSets)(g =>
       Shared.Dirty(sets = Shared.Numbers.of(g))
     ) ++
       KeyIndex.reads(reorders)(g =>
-        Shared.Dirty(sets = Shared.Numbers.of(g), orders = Shared.Numbers.of(g))
+        Shared.Dirty(
+          sets = Shared.Numbers.of(g),
+          wholeSets = Shared.Numbers.of(g)
+        )
       ) ++
       byFetch ++ byVariable
   }
@@ -835,7 +838,7 @@ private[runtime] final class MemberGraph(
           n,
           was.nn,
           keys,
-          !here.carried || dirty.orders.contains(n),
+          !here.carried || dirty.wholeSets.contains(n),
           next.states,
           here,
           to
@@ -1013,7 +1016,7 @@ private[runtime] final class MemberGraph(
         shared.states,
         f,
         to,
-        shared.here.decided.movesEvery(s.number)
+        shared.here.decided.movesEvery(s.number)(_.wholeSets)
       )
     )
 

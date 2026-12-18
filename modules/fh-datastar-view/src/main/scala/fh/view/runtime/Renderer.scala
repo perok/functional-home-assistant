@@ -230,7 +230,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     else {
       val to = new Changes(next.version)
       if (dirty.aggregates.nonEmpty)
-        aggregates.derive(dirty.aggregates, keys, prev, next, to)
+        aggregates.derive(dirty, keys, prev, next, to)
       if (dirty.sets.nonEmpty) members.derive(dirty, keys, prev, next, to)
       if (dirty.branches.nonEmpty) picks.derive(dirty.branches, prev, next, to)
       if (dirty.gates.nonEmpty) deriveGates(dirty.gates, prev, next, to)
