@@ -59,8 +59,6 @@ class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
     */
   private def run(reads: List[Set[Int]], ops: List[Op]): Result = {
     val decided = new Decided(
-      Shared
-        .Marked(Shared.Numbers.of(0 until 64), Shared.Numbers.of(0 until 64)),
       KeyIndex.of(reads.zipWithIndex.flatMap { (ks, d) =>
         ks.toList.map(k =>
           key(k) -> Shared.Dirty(branches = Shared.Numbers.of(List(d)))

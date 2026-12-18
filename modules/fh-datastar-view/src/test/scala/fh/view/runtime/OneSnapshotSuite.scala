@@ -121,12 +121,7 @@ class OneSnapshotSuite extends ServerHarness {
   }
 
   test("a snapshot holds nothing of the one before it") {
-    val d = new Decided(
-      Shared.Marked(
-        Shared.Numbers.of(0 until 64),
-        Shared.Numbers.of(0 until 64)
-      )
-    )
+    val d = new Decided()
     val (first, next) = chain(d)
     val collected = (1 to 50).exists { _ =>
       System.gc()

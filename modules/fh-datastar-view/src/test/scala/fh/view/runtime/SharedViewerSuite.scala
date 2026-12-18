@@ -59,11 +59,7 @@ class SharedViewerSuite extends ServerHarness {
   private val lightA = SourceKey.Entity("light.a")
 
   /** Its stale index: `light.a` dirties the pick at `gid`. */
-  private def decided(marked: Boolean = true) = new Decided(
-    if (marked)
-      Shared
-        .Marked(Shared.Numbers.of(0 until 64), Shared.Numbers.of(0 until 64))
-    else Shared.Marked(Shared.Numbers.none, Shared.Numbers.none),
+  private def decided() = new Decided(
     KeyIndex.of(
       List(lightA -> Shared.Dirty(branches = Shared.Numbers.of(List(pick))))
     )
@@ -182,19 +178,6 @@ class SharedViewerSuite extends ServerHarness {
     val _ = plain(w1, behind)
     val _ = plain(w2, behind)
     assertEquals(behind.get, 2, "each keeps its own")
-  }
-
-  test("a decision no marked entity can dirty is kept for its version alone") {
-    val derived = AtomicInteger(0)
-    val d = decided(marked = false)
-    val prev = d.at(StoreState(states0, 1L, log1))
-    val mine = fresh(a)
-    ask(prev, mine, derived)
-    ask(prev, mine, derived)
-    assertEquals(derived.get, 1)
-    val next = step(d, prev, states1, 2L, log2)
-    ask(next, after(d, a, mine, next), derived)
-    assertEquals(derived.get, 2)
   }
 
   private val abStates = Map(

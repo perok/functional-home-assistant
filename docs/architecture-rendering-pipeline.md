@@ -294,8 +294,10 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   (`MemberGraph.compared`). A reader never checks a decision: what it finds holds at its snapshot. A
   change nothing reads costs the step one key lookup (`RenderBench.publishUnreadAttr`). It
   is the dependency-driven invalidation of an incremental build, done eagerly by the one writer,
-  so readers only look up. A decision no key reaches is kept for its own snapshot alone, and with
-  `Renderer(caches = false)` so is every one: the caches-off oracle decides every snapshot afresh.
+  so readers only look up. So the index must name every key a decision reads: one it misses is
+  kept stale, which `DecisionNumbersPropertySuite` checks on every test dashboard. With
+  `Renderer(caches = false)` every decision is kept for its own snapshot alone: the caches-off
+  oracle decides every snapshot afresh.
   A set is folded from the candidates the frame touched (`MemberGraph.derive`, §4b).
 - **Work happens only where a dirty mark meets something shown**, "shown" asked by the reading
   session for its own screen. The step works out each dirty decision of the dashboard's, shown or not,

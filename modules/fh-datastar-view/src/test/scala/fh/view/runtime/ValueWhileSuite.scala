@@ -111,13 +111,7 @@ class ValueWhileSuite extends munit.FunSuite {
   }
 
   test("one snapshot decides each thing once, for every reader of it") {
-    // Marked, so a gate may hold past its version.
-    val decided = new Decided(
-      Shared.Marked(
-        Shared.Numbers.of(0 until 64),
-        Shared.Numbers.of(0 until 64)
-      )
-    )
+    val decided = new Decided()
     val snapshot = decided.at(StoreState(states("46"), 1L, SourceLog.empty))
     var runs = 0
     def ask(at: Shared) =

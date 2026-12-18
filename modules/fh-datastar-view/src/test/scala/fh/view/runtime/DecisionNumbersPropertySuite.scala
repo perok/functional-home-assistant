@@ -117,7 +117,12 @@ class DecisionNumbersPropertySuite extends HedgehogSuite {
       2 -> Gen.constant(Op.Read)
     )
 
-  private def run(f: Fixture, sessions: Boolean, ops: List[Op]): Result = {
+  private def run(
+      f: Fixture,
+      sessions: Boolean,
+      ops: List[Op],
+      chosen: Boolean = true
+  ): Result = {
     val r = f.r
     val checks = List.newBuilder[Result]
     var states = f.base
@@ -129,9 +134,10 @@ class DecisionNumbersPropertySuite extends HedgehogSuite {
     var mine = Map.empty[String, AnyRef]
 
     val (ofSession, ofStep) = f.decisions.partition(_.sessions)
-    checks += Result
-      .assert((if (sessions) ofSession else ofStep).nonEmpty)
-      .log("the fixture has a decision of the owner it checks")
+    if (chosen)
+      checks += Result
+        .assert((if (sessions) ofSession else ofStep).nonEmpty)
+        .log("the fixture has a decision of the owner it checks")
 
     def fresh(d: Decision): AnyRef =
       d.at(
@@ -209,6 +215,26 @@ class DecisionNumbersPropertySuite extends HedgehogSuite {
     ) {
       for ops <- genOp(ofSession()).list(Range.linear(1, 30)).forAll
       yield run(ofSession(), true, ops)
+    }
+  }
+
+  // Nothing decides again what no key dirties, so a decision the stale index
+  // misses is kept stale: every dashboard's, for both owners.
+  for (e <- FixtureEntries.wired) {
+    lazy val f = fixture(e, pickStates ++ gateStates, pickChoices)(r =>
+      picks(r) ++ gates(r)
+    )
+    property(
+      s"${e.slug}: each pick and gate is what deciding afresh gives",
+      _.copy(testLimit = SuccessCount(50))
+    ) {
+      if (f.decisions.isEmpty || f.ids.isEmpty)
+        Gen.constant(()).forAll.map(_ => Result.success)
+      else
+        for ops <- genOp(f).list(Range.linear(1, 30)).forAll
+        yield Result.all(
+          List(run(f, false, ops, false), run(f, true, ops, false))
+        )
     }
   }
 }

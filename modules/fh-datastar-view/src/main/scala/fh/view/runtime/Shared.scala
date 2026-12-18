@@ -63,10 +63,7 @@ private[runtime] final class Shared private[runtime] (
     * ([[Changes.logged]]). `null` while this run lacks an answer `fresh` needs.
     */
   private inline def mine[K, V <: AnyRef](
-      v: Viewer,
-      n: Int,
       k: K,
-      kind: Decided.Dense[V],
       inline kept: Kept[K, V]
   )(inline keep: Kept[K, V] => Unit)(inline fresh: V | Null)(
       inline settle: (V | Null, V) => V
@@ -80,7 +77,6 @@ private[runtime] final class Shared private[runtime] (
         val dropped = kept.was.getOrElse(k, null)
         val made = settle(if (dropped == null) null else dropped.value, f.nn)
         keep(kept.updated(k, made))
-        if (!kind.reusable(n)) v.transient = true
         made
       }
     }
@@ -126,7 +122,7 @@ private[runtime] final class Shared private[runtime] (
                 case r: Shared.Run => r.set(n)(derive(f))
       case Scope.Session(at) =>
         val v = viewer
-        mine(v, n, n, here.decided.sets, v.sets)(v.sets = _)(
+        mine(n, v.sets)(v.sets = _)(
           answer(at, reads) { f =>
             val dropped = v.sets.was.getOrElse(n, null)
             if (dropped == null) derive(f)
@@ -155,7 +151,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Session(at) =>
         val v = viewer
         val kind = here.decided.branches
-        mine(v, n, n, kind, v.branches)(v.branches = _)(
+        mine(n, v.branches)(v.branches = _)(
           Shared.Picked(derive(lookupAt(at, here)))
         )(kind.settle(n, _, _, v)).nn
 
@@ -191,7 +187,7 @@ private[runtime] final class Shared private[runtime] (
       case Scope.Session(_) =>
         val v = viewer
         val kind = here.decided.gates
-        mine(v, n, (n, at), kind, v.gates)(v.gates = _)(
+        mine((n, at), v.gates)(v.gates = _)(
           answer(at, reads)(f => Shared.Gated(derive(f)))
         )(kind.settle(n, _, _, v)) match
           case null            => Shared.Gated.no
@@ -231,7 +227,7 @@ private[runtime] final class Shared private[runtime] (
       here.decided.aggregateGraph match
         case g: AggregateGraph if g.session(n) != null =>
           val kind = here.decided.aggregates
-          mine(v, n, (n, at), kind, v.aggregates)(v.aggregates = _) {
+          mine((n, at), v.aggregates)(v.aggregates = _) {
             val dropped = v.aggregates.was.getOrElse((n, at), null)
             if (dropped == null) g.session(n).nn.of(states, in)
             else
@@ -367,12 +363,6 @@ private[runtime] object Shared {
     given cats.Monoid[Dirty] = cats.Monoid.instance(none, _ ++ _)
   }
 
-  /** The branches and gates some key can mark dirty. Any other is kept only for
-    * the version it was made at: a decision the index missed is decided again
-    * rather than kept stale. Every set and member has its candidate.
-    */
-  final case class Marked(branches: Numbers, gates: Numbers)
-
   /** Build numbers, a bit each in 64-bit words: word `i` is the mask of
     * [[Decided.Dense]]'s chunk `i`, so a step drops a chunk's at once.
     */
@@ -393,11 +383,6 @@ private[runtime] object Shared {
         while (i < w.length) { w(i) = word(i) | o.word(i); i += 1 }
         new Numbers(w)
       }
-
-    def without(o: Numbers): Numbers =
-      Numbers.of(
-        0.until(words.length << 6).filter(n => contains(n) && !o.contains(n))
-      )
 
     private def size: Int = words.length
 
@@ -471,9 +456,8 @@ private[runtime] enum Scope {
   * moves: made under renderer `stamp`, at store version `storeAt`, with what
   * its own log named up to `logAt` applied. Each holds at both:
   * [[Decided.held]] drops what either log names after them before a step reads
-  * any. `transient`: some are kept for their version alone. `dirty`: those
-  * dropped as dirty since a pull last worked them out again where shown
-  * ([[Renderer.deriveSession]]).
+  * any. `dirty`: those dropped as dirty since a pull last worked them out again
+  * where shown ([[Renderer.deriveSession]]).
   */
 final class SessionDecisions private[runtime] (
     private[runtime] val stamp: AnyRef | Null,
@@ -485,14 +469,13 @@ final class SessionDecisions private[runtime] (
       Kept.none,
     private[runtime] val keptAggregates: SessionDecisions.Aggregates =
       Kept.none,
-    private[runtime] val transient: Boolean = false,
     private[runtime] val dirty: Shared.Dirty = Shared.Dirty.none
 ) {
   private[runtime] def sets: Map[Int, GroupMembers] = keptSets.now
   private[runtime] def branches: Map[Int, Shared.Picked] = keptBranches.now
 
   /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
-    * store moved, less what holds only at the version it was made at.
+    * store moved and `by` carries nothing, less all of them.
     */
   private[runtime] def dropping(
       dirty: Shared.Dirty,
@@ -501,27 +484,22 @@ final class SessionDecisions private[runtime] (
       by: Decided
   ): SessionDecisions = {
     val moved = storeAt != this.storeAt
-    val expire = moved && transient
+    val expire = moved && !by.carries
     val at = Kept.Since(this.storeAt, this.logAt)
     def less[K, V <: AnyRef](kept: Kept[K, V], kind: Decided.Dense[V])(
         number: K => Int
     ): Kept[K, V] = {
       val gone = kind.dirtied(dirty)
-      if (gone.isEmpty && !expire) kept
-      else
-        kept.dropping(at) { k =>
-          val n = number(k)
-          gone.contains(n) || (expire && !kind.reusable(n))
-        }
+      if (expire) kept.dropping(at)(_ => true)
+      else if (gone.isEmpty) kept
+      else kept.dropping(at)(k => gone.contains(number(k)))
     }
+    // A pull works the gates out where shown; the other kinds, as they are read.
     val expired =
       if (!expire) Shared.Dirty.none
       else
         Shared.Dirty(gates =
-          Shared.Numbers
-            .of(
-              keptGates.now.keysIterator.map(_._1).filterNot(by.gates.reusable)
-            )
+          Shared.Numbers.of(keptGates.now.keysIterator.map(_._1))
         )
     new SessionDecisions(
       stamp,
@@ -531,7 +509,6 @@ final class SessionDecisions private[runtime] (
       less(keptBranches, by.branches)(identity),
       less(keptGates, by.gates)(_._1),
       less(keptAggregates, by.aggregates)(_._1),
-      transient && !moved,
       // Kept until a pull works them out: a step that only reads (a press)
       // leaves them to the next.
       this.dirty ++ dirty ++ expired
@@ -621,7 +598,6 @@ private[runtime] final class Viewer(
   private[runtime] var branches = held.keptBranches
   private[runtime] var gates = held.keptGates
   private[runtime] var aggregates = held.keptAggregates
-  private[runtime] var transient = held.transient
   private[runtime] var dirty: Shared.Dirty = held.dirty
 
   def result: SessionDecisions =
@@ -640,7 +616,6 @@ private[runtime] final class Viewer(
         branches,
         gates,
         aggregates,
-        transient,
         dirty
       )
 }
@@ -656,8 +631,6 @@ private[runtime] final class Viewer(
   * its kind, so a lookup is two array reads.
   */
 private[runtime] final class Decided(
-    marked: => Shared.Marked =
-      Shared.Marked(Shared.Numbers.none, Shared.Numbers.none),
     stale: => KeyIndex[Shared.Dirty] = KeyIndex.empty[Shared.Dirty],
     carry: Boolean = true,
     // What works out an aggregate, the step's or a session's.
@@ -698,34 +671,18 @@ private[runtime] final class Decided(
     else joined.nn.result
   }
 
-  private lazy val marks = marked
-
   val sets: Dense[GroupMembers] =
-    Dense(0, carry, null, _.sets, SourceKey.Set(_), _ eq _)
+    Dense(0, _.sets, SourceKey.Set(_), _ eq _)
   val branches: Dense[Shared.Picked] =
-    Dense(
-      1,
-      carry,
-      () => marks.branches,
-      _.branches,
-      SourceKey.Pick(_),
-      _.shows == _.shows
-    )
+    Dense(1, _.branches, SourceKey.Pick(_), _.shows == _.shows)
   val gates: Dense[Shared.Gated] =
-    Dense(
-      2,
-      carry,
-      () => marks.gates,
-      _.gates,
-      SourceKey.Gate(_),
-      _.holds == _.holds
-    )
+    Dense(2, _.gates, SourceKey.Gate(_), _.holds == _.holds)
   val aggregates: Dense[Evaluator.Aggregate.Value] =
-    Dense(3, carry, null, _.aggregates, SourceKey.Aggregate(_), _.same(_))
+    Dense(3, _.aggregates, SourceKey.Aggregate(_), _.same(_))
 
   /** What `d` still holds at `at`, its session's own log being `own`: made
-    * under `stamp`, less what either log names since, and what was kept for its
-    * version alone once the store moved; else none.
+    * under `stamp`, less what either log names since, and, carrying nothing,
+    * all of it once the store moved; else none.
     */
   def held(
       d: SessionDecisions,
@@ -764,10 +721,10 @@ private[runtime] final class Decided(
     else {
       val next = prev.here.handed()
       val at = new Version(this, frame.state, next, dirty, prev.derived)
-      sets.drop(prev.here, at, dirty)
-      branches.drop(prev.here, at, dirty)
-      gates.drop(prev.here, at, dirty)
-      aggregates.drop(prev.here, at, dirty)
+      sets.drop(at, dirty)
+      branches.drop(at, dirty)
+      gates.drop(at, dirty)
+      aggregates.drop(at, dirty)
       at.shared
     }
 }
@@ -793,20 +750,14 @@ private[runtime] object Decided {
   private def empty: Array[Chunks] = Array.fill(Kinds)(noChunks)
 
   /** One kind of decision, both owners': its key, when a new one is the one
-    * before (`same`), and the dashboard's table of it. `lasting`: those that
-    * may hold past the version they were made at, null for all.
+    * before (`same`), and the dashboard's table of it.
     */
   final class Dense[V <: AnyRef](
       slot: Int,
-      carries: Boolean,
-      lasting: (() => Shared.Numbers) | Null,
       val dirtied: Shared.Dirty => Shared.Numbers,
       key: Int => SourceKey,
       same: (V, V) => Boolean
   ) {
-    def reusable(n: Int): Boolean =
-      carries && (lasting == null || lasting.nn().contains(n))
-
     def get(n: Int, at: Version): V | Null = {
       val chunks = at.chunks(slot)
       val i = n >>> Bits
@@ -820,10 +771,8 @@ private[runtime] object Decided {
     /** The step's `v` for `n` at `at`, written before it publishes `at`: only
       * the step writes.
       */
-    def put(n: Int, at: Version, v: V): Unit = {
+    def put(n: Int, at: Version, v: V): Unit =
       at.owned(slot, n >>> Bits)(n & Low) = v
-      if (!reusable(n)) at.brief |= 1 << slot
-    }
 
     /** `fresh` for `n`, or `was` where it is the same; else its key is logged.
       */
@@ -855,19 +804,16 @@ private[runtime] object Decided {
       )
     }
 
-    /** `next`, handed what `from` held, less what `dirty` names and what held
-      * at `from` alone.
+    /** `next`, handed what the snapshot before held, less what `dirty` names.
       */
-    def drop(from: Version, next: Version, dirty: Shared.Dirty): Unit = {
+    def drop(next: Version, dirty: Shared.Dirty): Unit = {
       val gone = dirtied(dirty)
-      val brief = lasting != null && (from.brief & (1 << slot)) != 0
-      if (gone.nonEmpty || brief) {
+      if (gone.nonEmpty) {
         val chunks = next.chunks(slot)
         var i = 0
         while (i < chunks.length) {
           val c = chunks(i)
           var bits = gone.word(i)
-          if (brief) bits |= ~lasting.nn().word(i)
           if (c != null)
             while (bits != 0L) {
               val j = java.lang.Long.numberOfTrailingZeros(bits)
@@ -929,9 +875,6 @@ private[runtime] object Decided {
     // Which chunks of a kind are this snapshot's alone; null: none, nor the
     // array of them.
     private var own: Array[Array[Boolean] | Null] | Null = null
-
-    // The kinds some of which hold for this snapshot alone, a bit each.
-    private[Decided] var brief: Int = 0
 
     def chunks(slot: Int): Chunks = kinds(slot)
 

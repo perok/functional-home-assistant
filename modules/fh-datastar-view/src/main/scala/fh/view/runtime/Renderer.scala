@@ -177,7 +177,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     new java.util.concurrent.ConcurrentHashMap[(String, String), SlotValue]()
 
   /** What each key makes stale in the decision cache, built from what each
-    * decision reads. A decision no key reaches is kept for its version alone.
+    * decision reads.
     */
   private lazy val staleParts: List[(SourceKey, Shared.Dirty)] =
     members.staleByKey(vars.keyAt) ++ picks.staleByKey(vars.keyAt) ++
@@ -188,17 +188,10 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
-  // The picks and gates some key marks dirty.
-  private lazy val marked: Shared.Marked = Shared.Marked(
-    staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.branches),
-    staleParts.foldLeft(Shared.Numbers.none)(_ | _._2.gates)
-  )
-
-  // Its marks and table are read only once the graphs are built.
+  // Its table is read only once the graphs are built.
   // Caches off, nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
-      marked,
       staleIndex,
       carry = caches,
       aggregateGraph = aggregates
@@ -219,12 +212,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     branches = picks.stepNumbers,
     gates = stepGateNumbers,
     aggregates = aggregates.all
-  )
-
-  // What no key marks: worked out on every step.
-  private lazy val unmarked: Shared.Dirty = Shared.Dirty(
-    branches = picks.stepNumbers.without(marked.branches),
-    gates = stepGateNumbers.without(marked.gates)
   )
 
   /** The step works out what `dirty` names at `next`, before publishing it: the
@@ -318,7 +305,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     val next = decided.advance(prev, frame, dirty)
     // One write: the log takes a number's keys at once.
     next.here.logged(
-      if (next.here.carried) derive(dirty ++ unmarked, keys, prev, next)
+      if (next.here.carried) derive(dirty, keys, prev, next)
       else
         // Caches off, every one afresh, still logged only when it moved.
         derive(
