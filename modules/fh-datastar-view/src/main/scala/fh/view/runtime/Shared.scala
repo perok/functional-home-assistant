@@ -89,8 +89,8 @@ private[runtime] final class Shared private[runtime] (
   /** What the logs name after `at`, a session's numbers: the store's and the
     * session's own.
     */
-  private def keysSince(at: Kept.Since, v: Viewer): Iterator[SourceKey] =
-    log.since(at.store + 1) ++ v.own.since(at.log + 1)
+  private def keysSince(at: Kept.Since, v: Viewer): List[SourceKey] =
+    log.since(at.store + 1) ::: v.own.since(at.log + 1)
 
   /** Set `n`. One of the dashboard's is the step's ([[MemberGraph.derive]]): a
     * reader finding none (a snapshot no step made, or an answer missing) works
@@ -108,7 +108,7 @@ private[runtime] final class Shared private[runtime] (
   )(
       fold: (
           GroupMembers,
-          Iterator[SourceKey],
+          List[SourceKey],
           Shared.Fetched,
           Changes
       ) => GroupMembers
@@ -238,7 +238,7 @@ private[runtime] final class Shared private[runtime] (
               g.next(
                 n,
                 dropped.value,
-                keysSince(dropped.since, v).toList,
+                keysSince(dropped.since, v),
                 false,
                 states,
                 in

@@ -889,8 +889,8 @@ class Server(
       from: Reached,
       lost: Boolean = false
   ): IO[(List[Addressed], SessionState)] = {
-    val keys = (at.log.since(from.store + 1) ++
-      at.derived.since(from.store + 1) ++ s.log.since(from.own + 1)).toList
+    val keys = at.log.since(from.store + 1) :::
+      at.derived.since(from.store + 1) ::: s.log.since(from.own + 1)
     val viewer = renderer.viewer(s, at)
     val read =
       if (!renderer.reads(keys)) IO.pure(Nil)

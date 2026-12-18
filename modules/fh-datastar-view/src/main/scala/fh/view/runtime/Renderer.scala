@@ -313,7 +313,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def step(prev: Shared, frame: Frame): Renderer.Stepped = {
     val keys =
       if (frame.state.version == prev.version + 1) frame.keys
-      else frame.state.log.since(prev.version + 1).toList
+      else frame.state.log.since(prev.version + 1)
     val dirty = decided.dirtiedBy(keys)
     val next = decided.advance(prev, frame, dirty)
     // One write: the log takes a number's keys at once.

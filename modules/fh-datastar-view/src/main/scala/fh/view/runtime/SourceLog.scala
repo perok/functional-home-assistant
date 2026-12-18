@@ -51,9 +51,20 @@ private[runtime] final case class SourceLog(
   /** The number the newest key here changed at; 0 for none. */
   def latest: Long = if (byVersion.isEmpty) 0L else byVersion.lastKey
 
-  /** The keys that changed at `v` or later. */
-  def since(v: Long): Iterator[SourceKey] =
-    byVersion.iteratorFrom(v).flatMap(_._2)
+  /** The keys that changed at `v` or later. Asked for the newest number alone,
+    * the common read (a pull one frame on, once per dropped decision:
+    * `RenderBench.viewerPull`), it hands back the list held there, uncopied.
+    */
+  def since(v: Long): List[SourceKey] = {
+    val last = latest
+    if (v > last) Nil
+    else if (v == last) byVersion.getOrElse(v, Nil)
+    else {
+      val keys = List.newBuilder[SourceKey]
+      byVersion.valuesIteratorFrom(v).foreach(keys ++= _)
+      keys.result()
+    }
+  }
 }
 
 private[runtime] object SourceLog {
