@@ -1819,6 +1819,16 @@ Live list — delete an entry when it is answered, and say where the answer land
   wrong bytes, bounded by how long sessions stay skewed, which is one frame's fan-out. Not
   currently measurable: `TestServer.change` waits for every session before the next frame.
 
+- **A bulk move in an ordered set is not the fewest moves.** The touched fold keeps the untouched
+  members where they are, so when many touched members cross few that stood still, each touched one
+  moves: `BulkFoldBench`'s `cross`, 64 of 200 lights dropping below one, sends 64 leaves and 64
+  places where moving that one would do, and renders each (about half its 420 µs). The more-than-half
+  rule caps it at a fill. The fix, when wanted: once two or more moved, run `longestRun` over the
+  stretch of the list the moved ones crossed, untouched included — outside it every member is in
+  order on both sides, so that is still the fewest overall — and log the untouched ones it moves.
+  The cost is the stretch's, on a bulk move only. Not built: a scene dimming a room under a
+  "brightest first" set is the case, a few milliseconds a session on a Pi.
+
 - ~~**An entity that VANISHES leaves a ghost member.**~~ *Closed by candidate sets.* Membership was
   maintained from deltas and a removal produces no `StateChange`, so the graph kept a member whose
   element was in no DOM and offered its id as an insert anchor. Candidates now come from the dump,
