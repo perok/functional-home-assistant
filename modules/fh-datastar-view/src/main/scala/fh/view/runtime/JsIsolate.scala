@@ -45,12 +45,15 @@ object JsIsolate {
         .build()
     })
 
+  /** Closed with `close(true)`: a plain close throws while a script still runs
+    * on another thread (a chart's draw at shutdown), and the release fails.
+    */
   def context(engine: Engine): Resource[IO, Context] =
-    Resource.fromAutoCloseable(IO.blocking {
+    Resource.make(IO.blocking {
       Context
         .newBuilder("js")
         .engine(engine)
         .allowHostAccess(HostAccess.SCOPED)
         .build()
-    })
+    })(c => IO.blocking(c.close(true)))
 }

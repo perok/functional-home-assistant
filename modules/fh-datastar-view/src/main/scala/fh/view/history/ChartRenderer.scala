@@ -5,7 +5,7 @@ import cats.effect.{IO, Resource}
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
 import io.circe.Json
-import org.graalvm.polyglot.{Context, Engine, HostAccess, Source}
+import org.graalvm.polyglot.{Context, Engine, Source}
 import org.typelevel.log4cats.LoggerFactory
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -72,15 +72,7 @@ object ChartRenderer {
   /** On an engine the caller chose. */
   def fromEngine(engine: Engine): Resource[IO, ChartRenderer] =
     for {
-      context <- Resource.fromAutoCloseable(
-        IO.blocking(
-          Context
-            .newBuilder("js")
-            .engine(engine)
-            .allowHostAccess(HostAccess.SCOPED)
-            .build()
-        )
-      )
+      context <- JsIsolate.context(engine)
       _ <- Resource.eval(IO.blocking {
         context.eval(shim)
         context.eval(echarts)
