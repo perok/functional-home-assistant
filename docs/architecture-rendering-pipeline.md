@@ -1009,9 +1009,10 @@ places.
 
 **Both owners fold the same way** (`MemberGraph.next`, `AggregateGraph.next`): from what the owner
 held and the keys logged since. The step's keys are its frame's. A session's are read when its
-page shows the decision: a pull that drops one keeps where it held (`Kept.since`, the store's
-version and the session's own number), and the keys are the store's log and the session's own
-after that.
+page shows the decision: a pull that drops one keeps it with where it held (`Kept.Dropped`, the
+store's version and the session's own number), and the keys are the store's log and the session's
+own after that. Which keys move every candidate is the stale index's to say, for both kinds and
+both owners (`Dirty.wholeSets`, `Dirty.wholeAggregates`; a session asks `Decided.movesEvery`).
 
 A pull may be any number of changes behind, so it asks whether its page may hold a logged member
 (`GroupMembers.heldAt`, from the member's last entry and exit, `Seen`). It is exact for a member that
