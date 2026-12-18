@@ -62,6 +62,9 @@ private[runtime] object SetChanges {
     * has another number of the rest before it, or is outside the longest run of
     * those put back at its place in their old order; one of the rest only by
     * crossing the cut.
+    *
+    * `was` a b c d, `out` [1], `in` [b], `at` [2]: `now` is a c b d, and b is
+    * logged as moved, one of the rest before it then (`out(p) - p`), two now.
     */
   def folded[A <: AnyRef](
       was: Vector[A],

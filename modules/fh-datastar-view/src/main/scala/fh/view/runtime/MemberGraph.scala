@@ -122,6 +122,10 @@ private[runtime] final class GroupMembers(
   /** Whether a page that has every change up to `n` holds `entity`'s element,
     * true where it cannot be told: a leave of what is not there only warns
     * (`PatchElementsNoTargetsFound`), a member left standing is wrong.
+    *
+    * Left at 3 and back at 5: a page at 6 holds it as shown now, one at 4 does
+    * not, and one at 2 does, since it was in view until 3 — if `clean`; else
+    * nothing says what it held before 3.
     */
   def heldAt(entity: String, n: Long, shown: Boolean): Boolean =
     seen.getOrElse(entity, null) match
@@ -1054,39 +1058,41 @@ private[runtime] object MemberGraph {
     var cids = new Array[String](n)
     var k = 0
     val index: java.util.HashMap[String, Integer] | Null =
-      if (n <= Few) {
-        touched.foreach { x =>
-          var j = 0
-          while (j < k && cids(j) != x) j += 1
-          if (j == k) { cids(k) = x; k += 1 }
-        }
-        null
-      } else {
-        val m = new java.util.HashMap[String, Integer](n * 2)
-        touched.foreach(x =>
-          if (m.putIfAbsent(x, k) == null) { cids(k) = x; k += 1 }
-        )
-        m
+      if (n <= Few) null else new java.util.HashMap[String, Integer](n * 2)
+    touched.foreach { x =>
+      if (placeIn(cids, k, index, x) < 0) {
+        cids(k) = x
+        if (index != null) { val _ = index.nn.put(x, k) }
+        k += 1
       }
+    }
     if (k < n) cids = java.util.Arrays.copyOf(cids, k)
     val at = new Array[Int](k)
     java.util.Arrays.fill(at, -1)
     var found = 0
     var i = 0
     while (i < all.length && found < k) {
-      val e = all(i).entity
-      val j =
-        if (index == null) {
-          var j = 0
-          while (j < k && cids(j) != e) j += 1
-          if (j < k) j else -1
-        } else
-          index.nn.get(e) match
-            case null       => -1
-            case p: Integer => p.intValue
+      val j = placeIn(cids, k, index, all(i).entity)
       if (j >= 0) { at(j) = i; found += 1 }
       i += 1
     }
     (cids, at)
   }
+
+  // `x`'s place among the first `k` of `cids`, by `index` where there is one;
+  // -1 for none.
+  private def placeIn(
+      cids: Array[String],
+      k: Int,
+      index: java.util.HashMap[String, Integer] | Null,
+      x: String
+  ): Int =
+    if (index == null) {
+      var j = 0
+      while (j < k && cids(j) != x) j += 1
+      if (j < k) j else -1
+    } else
+      index.nn.get(x) match
+        case null       => -1
+        case p: Integer => p.intValue
 }
