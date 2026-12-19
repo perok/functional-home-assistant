@@ -3,10 +3,10 @@ package fh.view.runtime
 import fh.view.runtime.Evaluator.Aggregate
 
 /** A dashboard's aggregates, those reading no variable worked out by its step:
-  * the ids present under each distinct `count()`, `any()`, `present()`, and for
-  * each `first()` those ids in order and their head, the leader. Only the
-  * candidates a frame touched are asked again, and a key is logged only when
-  * the answer differs, so a value over one is reached only then.
+  * the ids present under each distinct `count()`, `any()`, `present()`, and
+  * each `first()`'s leader. Only the candidates a frame touched are asked
+  * again, and a key is logged only when the answer differs, so a value over one
+  * is reached only then.
   */
 private[runtime] final class AggregateGraph(
     numbered: Vector[Aggregate],
@@ -47,14 +47,12 @@ private[runtime] final class AggregateGraph(
 
   // Key -> an aggregate, and the place of a candidate of its the key moves.
   private lazy val touchedBy: KeyIndex[List[(Int, Int)]] =
-    KeyIndex.of(numbered.toList.flatMap { a =>
-      val moved = a match
-        case a: Aggregate.Ids     => a.moved
-        case a: Aggregate.Ordered => a.moved
-        case _: Aggregate.Leader  => Vector.empty
-      moved.toList.zipWithIndex.flatMap((reads, i) =>
-        reads.map(r => SourceKey.of(r) -> List(a.number -> i))
-      )
+    KeyIndex.of(numbered.toList.flatMap {
+      case a: Aggregate.Ids =>
+        a.moved.toList.zipWithIndex.flatMap((reads, i) =>
+          reads.map(r => SourceKey.of(r) -> List(a.number -> i))
+        )
+      case _: Aggregate.Leader => Nil
     })
 
   /** The step works out those `dirty` names at `next`
@@ -87,9 +85,9 @@ private[runtime] final class AggregateGraph(
   }
 
   /** Aggregate `n` after `was`, its owner's, moved by `keys`: the step's at a
-    * frame, a session's since it held it. The ids, and their order, are folded
-    * from the candidates the keys touch, unless `whole` or a key moves every
-    * one (`every`, a session's: the step's `whole` says it).
+    * frame, a session's since it held it. The ids are folded from the
+    * candidates the keys touch, unless `whole` or a key moves every one
+    * (`every`, a session's: the step's `whole` says it).
     */
   def next(
       n: Int,
@@ -115,14 +113,5 @@ private[runtime] final class AggregateGraph(
             )
         }
         if (at == w.at) w else a.present(at)
-      case (a: Aggregate.Ordered, w: Aggregate.InOrder)
-          if !whole && !keys.exists(every) =>
-        var touched = scala.collection.immutable.BitSet.empty
-        keys.foreach { k =>
-          val ts = touchedBy.readersOrNull(k)
-          if (ts != null)
-            ts.foreach((m, i) => if (m == n) touched = touched + i)
-        }
-        if (touched.isEmpty) w else a.folded(w, touched.toArray, states, in)
       case (a, _) => a.of(states, in)
 }

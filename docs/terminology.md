@@ -288,7 +288,7 @@ Its candidates are entities, or areas or floors (`of`, an `IdKind`); an area or 
 state, so its guard names every entity it reads, and only those move it.
 
 **Aggregate** — what a value reads of a whole candidate list: the ids **present** under it, or, for
-`first()`, their leader, the head of those ids held in order (`Evaluator.Aggregate`). Equal ones are one, whatever each value then does
+`first()`, their leader (`Evaluator.Aggregate`). Equal ones are one, whatever each value then does
 with the answer. Its owner holds it (the step, or a session where a guard or the order reads a
 variable) and logs its key (`SourceKey.Aggregate`) only when the answer differs, so a light
 ticking under a count wakes nothing. One reading a fetch at a viewer's window is

@@ -29,56 +29,6 @@ private[runtime] object SetChanges {
 
   val none: Change = Change(Nil, Nil, Nil, false)
 
-  /** How a list kept in order sorts, each item beside its order key: a set's
-    * members, an ordered aggregate's candidates. Ties are the owner's to break,
-    * as a full sort would.
-    */
-  trait Precedes[A]:
-    def before(
-        a: A,
-        aKey: Array[Any] | Null,
-        b: A,
-        bKey: Array[Any] | Null
-    ): Boolean
-
-  /** Where `m`, keyed `key`, goes among `all` (keyed `keys`) less those at
-    * `out` (ascending): after as many of the rest as it does not sort before,
-    * as a full sort would put it. The rest are read in place, not copied: a
-    * fold costs what it touched.
-    */
-  def insertAt[A](
-      all: Vector[A],
-      keys: Vector[Array[Any]] | Null,
-      out: Array[Int],
-      m: A,
-      key: Array[Any] | Null,
-      by: Precedes[A]
-  ): Int = {
-    // The rest's `r`th, by its index in `all`: `r` plus the taken-out before
-    // it, those whose `out(o) - o` (the rest before them) is at most `r`.
-    // Searched, not walked: a bulk fold probes once per member it puts back.
-    def at(r: Int): Int = {
-      var lo = 0
-      var hi = out.length
-      while (lo < hi) {
-        val mid = (lo + hi) >>> 1
-        if (out(mid) - mid <= r) lo = mid + 1 else hi = mid
-      }
-      r + lo
-    }
-    def after(r: Int): Boolean = {
-      val i = at(r)
-      by.before(all(i), if (keys == null) null else keys.nn(i), m, key)
-    }
-    var lo = 0
-    var hi = all.length - out.length
-    while (lo < hi) {
-      val mid = (lo + hi) >>> 1
-      if (after(mid)) lo = mid + 1 else hi = mid
-    }
-    lo
-  }
-
   /** `list` less the members at `out` (ascending), with `in(j)` put after the
     * first `at(j)` of the rest (`at` never falling).
     */

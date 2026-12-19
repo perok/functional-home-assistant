@@ -116,20 +116,7 @@ class AggregatePropertySuite extends HedgehogSuite {
     at.here.aggregate(n) match
       case p: Evaluator.Aggregate.Present => p.ids
       case l: Evaluator.Aggregate.Led     => l.id
-      case o: Evaluator.Aggregate.InOrder => o.places
       case null                           => sys.error(s"$n is not held")
-
-  // Each `first()`'s whole order, not only its head: a fold that misplaces a
-  // member behind the leader shows only once the leader leaves.
-  private val ordered: Vector[Evaluator.Aggregate.Ordered] =
-    r.validated.ready.aggregates.collect {
-      case o: Evaluator.Aggregate.Ordered => o
-    }
-
-  private def orderAt(o: Evaluator.Aggregate.Ordered, at: Shared): Vector[Int] =
-    at.here.aggregate(o.number) match
-      case w: Evaluator.Aggregate.InOrder => w.places
-      case _ => sys.error(s"${o.number} is not held in order")
 
   private final case class Change(id: String, to: Option[EntityState])
 
@@ -197,17 +184,8 @@ class AggregatePropertySuite extends HedgehogSuite {
             (got != was)
         ).log(s"aggregate $i logged exactly when it moved")
       }
-      ordered.foreach { o =>
-        checks += (orderAt(o, snap) ==== o
-          .of(states, Evaluator.unanswered)
-          .places).log(s"the order ${o.number}, folded, as a full sort's")
-      }
     }
     Result.all(checks.result())
-  }
-
-  test("each first() holds its order") {
-    same(ordered.size, 2)
   }
 
   property(
@@ -305,7 +283,6 @@ class AggregatePropertySuite extends HedgehogSuite {
         at.lookup(card).aggregate(n) match
           case p: Evaluator.Aggregate.Present => p.ids
           case l: Evaluator.Aggregate.Led     => l.id
-          case o: Evaluator.Aggregate.InOrder => o.places
           case null                           => sys.error(s"$n is not held")
       )
     }
