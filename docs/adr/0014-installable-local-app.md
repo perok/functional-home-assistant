@@ -1,6 +1,6 @@
 # ADR 0014 — The dashboard as an installable local app
 
-- **Status:** Accepted — installability built; HTML caching is an open investigation
+- **Status:** Accepted — installability built; HTML caching deferred, as an offline view
 - **Date:** 2026-08-13
 - **Scope:** the server's static routes, the frontend build
 
@@ -54,13 +54,17 @@ head. Nothing in the rendering pipeline changes.
   HTML would need build knowledge in it.
 - **Precaching the bundles at install** — the HTTP cache already serves repeat loads; measure first.
 
-## Deferred: HTML caching
+## Deferred: HTML caching, for an offline view
 
-Serve a cached copy of the page immediately (or offline) and let SSE heal it — which the opening
-already does: resume, repaint or reload. Navigations would be **network-first with a short
-timeout**, never cache-first: when the server orders a reload because the head changed, a
-cache-first worker would hand back the same head and loop forever. Open before building it: is
-instant paint worth it on a LAN where a render is under 100 ms, and is offline display a real
-requirement; and HTTPS on the intranet, without which none of this reaches a LAN device.
+Caching the page is a design for showing the last page when the server cannot be reached, not for
+faster navigation: on a LAN the network answers first, and a cached copy still pays the page's
+boot (#732). The stream heals a cached copy as it heals any page: resume, repaint or reload.
+
+- **Network-first with a short timeout**, never cache-first: when the server orders a reload
+  because the head changed, a cache-first worker would hand back the same head and loop forever.
+- **A cache hit carries a fresh `conn`.** The server mints it into the HTML, so a replayed copy
+  would put two documents on one session; under a fresh one the opening mints an unpainted session
+  and repaints.
+- **Needs HTTPS on the intranet**, without which none of this reaches a LAN device.
 
 Out of scope throughout: push notifications, background sync, share targets.
