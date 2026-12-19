@@ -4,6 +4,7 @@ import cats.effect.IO
 import fh.view.build.Minifier
 import fh.view.model.CardScript
 import fh.view.testkit.{FixtureEntries, PklFixture}
+import io.circe.Json
 import org.graalvm.polyglot.Context
 
 /** The shell's `fhScripts` running the library's own card scripts, as written
@@ -77,7 +78,7 @@ class CardScriptSuite extends munit.CatsEffectSuite {
   }
 
   private def run(ctx: Context, scripts: List[CardScript]): (Int, Boolean) = {
-    ctx.eval("js", Renderer.cardScriptSet(scripts))
+    ctx.eval("js", Renderer.scriptSet(scripts))
     (
       ctx.eval("js", "listeners()").asInt,
       ctx.eval("js", "typeof window.fhWheel === 'function'").asBoolean
@@ -101,6 +102,35 @@ class CardScriptSuite extends munit.CatsEffectSuite {
             assertEquals(run(ctx, Nil), (0, false), clue = "no card scripts")
             assertEquals(run(ctx, all), opened, clue = "back again")
           }
+        }
+      }
+  }
+
+  test("a theme's inline script returns its undo, through the minifier too") {
+    val js =
+      """const f = () => {};
+        |document.addEventListener('keydown', f);
+        |return () => document.removeEventListener('keydown', f);""".stripMargin
+    val themed = wire.hcursor
+      .downField("theme")
+      .withFocus(
+        _.mapObject(_.add("inlineScripts", Json.arr(Json.fromString(js))))
+      )
+      .top
+      .getOrElse(fail("no theme on the wire"))
+    Minifier
+      .isolated(os.temp.dir())
+      .flatMap(_.dashboard(themed))
+      .map { out =>
+        val body = Minifier
+          .piecesOf(out)
+          .collectFirst { case ("theme inlineScripts[0]", p) => p.source }
+          .getOrElse(fail("no theme script"))
+        val theme = List(CardScript("theme:0", body))
+        page { ctx =>
+          assertEquals(run(ctx, theme)._1, 1, clue = "the page load")
+          assertEquals(run(ctx, theme)._1, 1, clue = "the same set again")
+          assertEquals(run(ctx, Nil)._1, 0, clue = "a theme without it")
         }
       }
   }

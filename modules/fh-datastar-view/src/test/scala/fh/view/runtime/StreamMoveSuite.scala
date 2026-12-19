@@ -71,6 +71,13 @@ class StreamMoveSuite extends ServerHarness {
           leaf("themed", "sensor.b").copy(theme =
             Theme(scripts = List("https://example.test/theme.js"))
           ),
+          // Inline scripts and banners only: both swapped in place.
+          leaf("scripted", "sensor.b").copy(theme =
+            Theme(
+              inlineScripts = List("void 0;"),
+              offlineBanners = "<p>Lost</p>"
+            )
+          ),
           // Other stylesheets only: `fhHead` swaps them.
           leaf("restyled", "sensor.b")
             .copy(theme = Theme(stylesheets = List(RestyledSheet)))
@@ -261,6 +268,28 @@ class StreamMoveSuite extends ServerHarness {
         val sent = events.flatMap(_.data).mkString("\n")
         val head = sent.indexOf(s"""fhHead(["$restyledServed"], [], [])""")
         assert(head >= 0 && head < sent.indexOf("mode replace"), sent)
+      }
+    }
+  }
+
+  test("a target whose theme differs by inline scripts and banners repaints") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        seen <- reading(ts, doc)
+        _ <- seen.set(Vector.empty)
+        status <- navigate(ts, doc.conn, "d/scripted")
+        events <- until(seen)(_.exists(mentions("fhLanded(")))
+      } yield {
+        assertEquals(status, Status.NoContent)
+        val sent = events.flatMap(_.data).mkString("\n")
+        val root = sent.indexOf("mode replace")
+        val script = sent.indexOf("\"theme:0\"")
+        val banners = sent.indexOf(
+          s"""<div id="${Renderer.BannersId}" style="display:contents"><p>Lost</p></div>"""
+        )
+        assert(script >= 0 && script < root, sent)
+        assert(banners >= 0 && banners < root, sent)
       }
     }
   }

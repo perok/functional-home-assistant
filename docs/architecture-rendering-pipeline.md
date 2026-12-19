@@ -542,7 +542,7 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
   on the same stream, in order: the new conn; `fhLeave` (scroll saved, the URL
     mirrors let go, the target's URL pushed unless Back moved it); the head
     patches (`fhHead`: the sheets flipped on, the old ones removed, the
-    theme-color), tokens and card-script set; the root REPLACED
+    theme-color), tokens, the banners (`#fh-banners`) and the script set; the root REPLACED
     (`Patches.navigated`, a plain replace: a morph would carry one dashboard's
     node state into the other's node of the same id); the var shell
     (`#fh-vars`), the signals (committed, `_path`, `_nav`, initial values);
@@ -1788,7 +1788,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
 | the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go), `preload` in `fhNavigate`; `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
-| a card's script, run once per page | `src/js/shell.ts` · `fhScripts` (each card's setup by version, its undo before the next or when the card leaves); `runtime/Renderer.scala` · `cardScriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
+| a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup by version, its undo before the next or when it leaves the set; the theme's as `theme:<n>`, after the cards'); `runtime/Renderer.scala` · `scriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `reloadFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so an aborted stream cannot paint an outage on the page being left |

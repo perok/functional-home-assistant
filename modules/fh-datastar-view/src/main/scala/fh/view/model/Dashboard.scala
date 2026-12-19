@@ -1030,8 +1030,9 @@ object LayoutNode:
   *   - `deferredStylesheets`: loaded without blocking first paint, so only for
   *     what the layout survives without (an icon font).
   *   - `scripts`: module scripts, run after first paint.
-  *   - `inlineScripts`: classic, run before first paint (document listeners the
-  *     first element needs). Emitted verbatim, like `styles`.
+  *   - `inlineScripts`: setup bodies run before first paint (document listeners
+  *     the first element needs), in the card-script set, so each may return its
+  *     undo. Emitted verbatim, like `styles`.
   *   - `offlineBanners`: the connection banners' markup, placed in the page
   *     shell; empty shows none.
   *   - `classes`: what the theme adds to, or puts in place of, an `fh-` class

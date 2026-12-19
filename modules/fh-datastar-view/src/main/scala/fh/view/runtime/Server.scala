@@ -41,7 +41,6 @@ import fh.view.model.{
   SignalId,
   SlotRead,
   SlotValue,
-  ThemeClasses,
   Step,
   Value,
   ValueType
@@ -2066,8 +2065,7 @@ class Server(
                 )
               },
               renderer.themeColorTags,
-              renderer.themeClasses,
-              renderer.offlineBanners,
+              renderer.bannersTag,
               renderer.stylesheets.map(assets.rewrite),
               renderer.deferredStylesheets.map(assets.rewrite),
               renderer.scripts.map(assets.rewrite),
@@ -2154,8 +2152,7 @@ class Server(
       slug: String,
       bodyInto: Sink => Unit,
       themeColorTags: String,
-      themeClasses: ThemeClasses,
-      offlineBanners: String,
+      bannersTag: String,
       stylesheets: List[String],
       deferredStylesheets: List[String],
       scripts: List[String],
@@ -2242,8 +2239,8 @@ class Server(
       }
       .mkString
     val varClear = "\n  " + Server.varShell(committed.keys)
-    // The banners are the theme's markup, so its class rules apply as to a card's.
-    val connBanner = themeClasses.rewriteTemplate(
+    // `bannersTag` arrives with the theme's class rules applied.
+    val connBanner =
       s"""<div data-signals="{${Server.HaDownSignal}: $haDown, ${Server.SseSignal}: 0, ${Server.ToastSignal}: '', ${Server.ReloadSignal}: false, ${Server.ConnSignal}: '${Server
           .escapeJsString(restore.conn)}', ${Server.PathSignal}: '${Server
           .escapeHtml(
@@ -2257,9 +2254,8 @@ class Server(
          |     data-on-signal-patch="$$${Server.ToastSignal} && (fhToast($$${Server.ToastSignal}), $$${Server.ToastSignal} = '')"
          |     data-on:$sseEvent="$$${Server.SseSignal} = $sseLatched">
          |  <div $hidden ${Server.PendingSweep}></div>$varClear
-         |$offlineBanners
+         |$bannersTag
          |</div>""".stripMargin
-    )
     val _ = out.append(s"""<!doctype html>
        |<html lang="en">
        |<head>
@@ -3239,7 +3235,8 @@ object Server {
       Datastar.script(headCall(renderer, rewrite)),
       Datastar.patchElements(renderer.themeStyleTag),
       Datastar.patchElements(titleTag(renderer.title, slug)),
-      Datastar.script(renderer.cardScriptSet)
+      Datastar.patchElements(renderer.bannersTag),
+      Datastar.script(renderer.scriptSet)
     )
 
   /** `fhHead`: the theme's links and theme-color, as served. */

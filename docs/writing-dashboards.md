@@ -39,9 +39,9 @@ brings the new one without touching your files.
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,
-  as long as they load the same scripts (every theme built on the default
+  as long as they load the same `scripts` (every theme built on the default
   one): another palette, font or stylesheet is swapped in. A theme with other
-  scripts, and a new tab, load the page as any link does.
+  `scripts`, and a new tab, load the page as any link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
 - **Every edit hot-reloads**, including adding or removing a dashboard:
   connected browsers repaint, no restart needed.

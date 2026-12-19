@@ -158,16 +158,18 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private val mainIndex = new Index(dashboard.card)
 
-  /** The head's part no patch undoes — the theme's scripts, which have run — so
-    * a mismatch reloads the page (ADR 0011); the rest is [[patchHash]]. Not the
-    * whole dashboard: a body edit would reload for nothing. Stable across
-    * restarts, so an add-on restart does not refresh every browser.
+  /** The head's part no patch undoes — the theme's module `scripts`, which have
+    * run — so a mismatch reloads the page (ADR 0011); the rest is
+    * [[patchHash]]. Not the whole dashboard: a body edit would reload for
+    * nothing. Stable across restarts, so an add-on restart does not refresh
+    * every browser.
     */
   val reloadHash: String = Renderer.reloadFingerprint(dashboard)
 
-  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card scripts
-    * ([[cardScriptSet]]), the linked stylesheets and the theme-color: a
-    * mismatch costs patches (`fhHead` for the links), not a reload.
+  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card and theme
+    * inline scripts ([[scriptSet]]), the linked stylesheets, the theme-color
+    * and the banners: a mismatch costs patches (`fhHead` for the links), not a
+    * reload.
     */
   val patchHash: String = Renderer.patchFingerprint(dashboard)
 
@@ -1025,7 +1027,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   def stylesheets: List[String] = dashboard.theme.stylesheets
 
-  def offlineBanners: String = dashboard.theme.offlineBanners
+  /** In an element of their own, so a head patch replaces them;
+    * `display:contents` lays them out as if unwrapped.
+    */
+  val bannersTag: String = themeClasses.rewriteTemplate(
+    s"""<div id="${Renderer.BannersId}" style="display:contents">${dashboard.theme.offlineBanners}</div>"""
+  )
 
   def deferredStylesheets: List[String] = dashboard.theme.deferredStylesheets
 
@@ -1037,16 +1044,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   def scripts: List[String] = dashboard.theme.scripts
 
-  /** Cards first, as in the cascade [[themeStyleTag]] writes. */
   def inlineScripts: List[String] =
-    Option.when(dashboard.cardScripts.nonEmpty)(cardScriptSet).toList ++
-      dashboard.theme.inlineScripts
+    Option.when(Renderer.pageScripts(dashboard).nonEmpty)(scriptSet).toList
 
-  /** The card scripts this page runs, as the set `fhScripts` (`shell.ts`) makes
-    * the page run: a page load's head, and every [[patchHash]] patch, so an
-    * edit or another dashboard swaps them in without a reload.
+  /** The card and theme scripts this page runs, as the set `fhScripts`
+    * (`shell.ts`) makes the page run: a page load's head, and every
+    * [[patchHash]] patch, so an edit or another dashboard swaps them in without
+    * a reload.
     */
-  val cardScriptSet: String = Renderer.cardScriptSet(dashboard.cardScripts)
+  val scriptSet: String = Renderer.scriptSet(Renderer.pageScripts(dashboard))
 
   def title: Option[String] = dashboard.title
 
@@ -2298,13 +2304,7 @@ object Renderer {
     * are `String`-keyed and hold no identity hashes.
     */
   private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
-    fingerprint(
-      (
-        dashboard.theme.scripts,
-        dashboard.theme.inlineScripts,
-        dashboard.theme.offlineBanners
-      ).toString
-    )
+    fingerprint(dashboard.theme.scripts.toString)
 
   /** Follows the device's scheme outside the installed app; Chrome ignores it
     * inside one ([[PwaAssets]]).
@@ -2336,14 +2336,25 @@ object Renderer {
         dashboard.css,
         dashboard.cardCss,
         dashboard.title,
-        dashboard.cardScripts,
+        pageScripts(dashboard),
         dashboard.theme.stylesheets,
         dashboard.theme.deferredStylesheets,
-        themeColors(dashboard)
+        themeColors(dashboard),
+        dashboard.theme.offlineBanners
       ).toString
     )
 
-  private[runtime] def cardScriptSet(scripts: List[CardScript]): String =
+  /** The cards' scripts, then the theme's inline ones, which ran after them
+    * when they were plain `<script>`s. `theme:` is no card name.
+    */
+  private[runtime] def pageScripts(
+      dashboard: Ready.Dashboard
+  ): List[CardScript] =
+    dashboard.cardScripts ++ dashboard.theme.inlineScripts.zipWithIndex.map(
+      (body, i) => CardScript(s"theme:$i", body)
+    )
+
+  private[runtime] def scriptSet(scripts: List[CardScript]): String =
     scripts
       .map(c =>
         s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
@@ -2354,6 +2365,8 @@ object Renderer {
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)
 
   val ThemeStyleId: String = "fh-theme"
+
+  val BannersId: String = "fh-banners"
 
   /** One derivation for both ends — the binding the card places and the name
     * the pull patches — since a drift would freeze the value silently (ADR

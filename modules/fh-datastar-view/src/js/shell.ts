@@ -46,15 +46,16 @@ const undo = (name: string, entry: Installed) => {
   try {
     entry.undo?.()
   } catch (e) {
-    console.error(`undoing card '${name}' script`, e)
+    console.error(`undoing script '${name}'`, e)
   }
 }
 
 /**
- * Make the page run exactly the card scripts of `set`, each `[card, version,
- * setup]`: a setup runs once per version, and what it returns is its undo,
- * called before a new version runs and when its card leaves the set. The server
- * sends the whole set with every head patch (`Renderer.cardScriptSet`), so a
+ * Make the page run exactly the scripts of `set`, each `[name, version,
+ * setup]`: each card's, then the theme's inline ones as `theme:<n>`. A setup
+ * runs once per version, and what it returns is its undo, called before a new
+ * version runs and when its name leaves the set. The server
+ * sends the whole set with every head patch (`Renderer.scriptSet`), so a
  * script edit or another dashboard never runs a second copy beside the first.
  */
 window.fhScripts = (set) => {
@@ -72,7 +73,7 @@ window.fhScripts = (set) => {
     try {
       result = setup()
     } catch (e) {
-      console.error(`card '${name}' script`, e)
+      console.error(`script '${name}'`, e)
     }
     installed.set(name, {
       version,

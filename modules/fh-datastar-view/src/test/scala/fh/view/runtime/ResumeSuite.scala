@@ -344,8 +344,9 @@ class ResumeSuite extends ServerHarness {
     * painted.
     */
   test("a step after a swap answers with the repaint or reload, never a diff") {
-    val reheaded =
-      liveLeafDash.copy(theme = Theme(inlineScripts = List("void 0;")))
+    val reheaded = liveLeafDash.copy(theme =
+      Theme(scripts = List("https://example.test/theme.js"))
+    )
     def text(fs: List[SseFrame]) = fs.flatMap(_.data).mkString("\n")
     live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "cold"))) { ts =>
       for {
@@ -496,21 +497,25 @@ class ResumeSuite extends ServerHarness {
         .updated("card", TestCard("<b>{{state}}</b>"))
     )
     assertEquals(Renderer.create(editedCard).reloadHash, base.reloadHash)
-    // A script that ran cannot be taken back.
-    List(
-      Theme(scripts = List("https://example.test/theme.js")),
-      Theme(inlineScripts = List("void 0;"))
-    ).foreach { t =>
-      assertNotEquals(
-        Renderer.create(liveLeafDash.copy(theme = t)).reloadHash,
-        base.reloadHash
-      )
-    }
-    // A link and the theme-color `fhHead` replaces: patched, not reloaded.
+    // A module script that ran cannot be taken back.
+    assertNotEquals(
+      Renderer
+        .create(
+          liveLeafDash.copy(theme =
+            Theme(scripts = List("https://example.test/theme.js"))
+          )
+        )
+        .reloadHash,
+      base.reloadHash
+    )
+    // A link and the theme-color `fhHead` replaces, an inline script the set
+    // `fhScripts` undoes, the banners: patched, not reloaded.
     List(
       Theme(stylesheets = List("https://example.test/other.css")),
       Theme(deferredStylesheets = List("https://example.test/icons.css")),
-      Theme(tokens = Map("primary-background-color" -> "#fafafa"))
+      Theme(tokens = Map("primary-background-color" -> "#fafafa")),
+      Theme(inlineScripts = List("void 0;")),
+      Theme(offlineBanners = "<p>Lost</p>")
     ).foreach { t =>
       val r = Renderer.create(liveLeafDash.copy(theme = t))
       assertEquals(r.reloadHash, base.reloadHash, clue = t)

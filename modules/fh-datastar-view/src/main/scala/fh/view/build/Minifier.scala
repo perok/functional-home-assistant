@@ -68,8 +68,8 @@ object Minifier {
 
   enum Lang(val ext: String) derives CanEqual:
     case Css extends Lang("css")
-    case Js extends Lang("js")
-    // A card script: a function body, so it may `return` its undo.
+    // A card's or a theme's inline script: a function body, so it may `return`
+    // its undo.
     case Setup extends Lang("setup.js")
 
   case class Piece(lang: Lang, source: String) derives CanEqual
@@ -100,7 +100,7 @@ object Minifier {
         .flatMap { case (s, i) =>
           s.asString
             .filter(_.nonEmpty)
-            .map(s"theme inlineScripts[$i]" -> Piece(Lang.Js, _))
+            .map(s"theme inlineScripts[$i]" -> Piece(Lang.Setup, _))
         }
   }
 
@@ -111,7 +111,7 @@ object Minifier {
     def script(s: Json): Json =
       s.asString
         .filter(_.nonEmpty)
-        .fold(s)(js => Json.fromString(f(Piece(Lang.Js, js))))
+        .fold(s)(js => Json.fromString(f(Piece(Lang.Setup, js))))
     dashboard.mapObject { obj =>
       val cards = obj("cards").map(
         _.mapObject(
@@ -260,8 +260,8 @@ object Minifier {
   private val LoggerName = "fh.view.build.Minifier"
 
   // csso's `restructure` merges rules across the sheet, which reorders the
-  // cascade the three CSS layers rely on (ADR 0020). terser keeps top-level
-  // names: a theme's script is a classic script, a card's a function body.
+  // cascade the three CSS layers rely on (ADR 0020). Every script is a setup
+  // body (`Lang.Setup`), hence the bare returns.
   private val entry: Source = js(
     "fh-minify.js",
     """globalThis.fhMinify = function (lang, source) {
@@ -270,7 +270,7 @@ object Minifier {
       |      ? csso.minify(source, { restructure: false }).css
       |      : Terser.minify_sync(source, {
       |          toplevel: false,
-      |          parse: { bare_returns: lang === 'setup.js' },
+      |          parse: { bare_returns: true },
       |          format: { comments: false }
       |        }).code;
       |    return JSON.stringify({ code: code });

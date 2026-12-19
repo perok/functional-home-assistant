@@ -691,13 +691,14 @@ class ServerRoutesSuite extends ServerHarness {
     }
   }
 
-  test("a theme's inline scripts are inlined in the head, verbatim") {
+  test("a theme's inline scripts are set-up bodies in the head, verbatim") {
     // Authored in the theme, and emitted raw: escaping would break its JS.
     val js = "document.addEventListener('pointerdown',e=>{if(e.x<1)return});"
     val dash = titleDash("home", None)
       .copy(theme = Theme(inlineScripts = List(js)))
     pageHtml(dash).map { html =>
-      assert(html.contains(s"<script>$js</script>"), html)
+      assert(html.contains(s"function(){$js\n}"), html)
+      assert(html.contains("\"theme:0\""), html)
     }
   }
 
@@ -722,7 +723,7 @@ class ServerRoutesSuite extends ServerHarness {
         assertEquals(html.indexOf(js), html.lastIndexOf(js), html)
       )
       assert(html.indexOf("\"a\",") < html.indexOf(aJs), html)
-      assert(set < html.indexOf(s"<script>$themeJs</script>"), html)
+      assert(html.indexOf(bJs) < html.indexOf("\"theme:0\""), html)
     }
   }
 
