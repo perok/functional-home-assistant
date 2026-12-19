@@ -1058,41 +1058,39 @@ private[runtime] object MemberGraph {
     var cids = new Array[String](n)
     var k = 0
     val index: java.util.HashMap[String, Integer] | Null =
-      if (n <= Few) null else new java.util.HashMap[String, Integer](n * 2)
-    // One hash operation a touched candidate: `publishSet` touches twenty.
-    touched.foreach { x =>
-      val first =
-        if (index == null) placeIn(cids, k, null, x) < 0
-        else index.nn.putIfAbsent(x, k) == null
-      if (first) { cids(k) = x; k += 1 }
-    }
+      if (n <= Few) {
+        touched.foreach { x =>
+          var j = 0
+          while (j < k && cids(j) != x) j += 1
+          if (j == k) { cids(k) = x; k += 1 }
+        }
+        null
+      } else {
+        val m = new java.util.HashMap[String, Integer](n * 2)
+        touched.foreach(x =>
+          if (m.putIfAbsent(x, k) == null) { cids(k) = x; k += 1 }
+        )
+        m
+      }
     if (k < n) cids = java.util.Arrays.copyOf(cids, k)
     val at = new Array[Int](k)
     java.util.Arrays.fill(at, -1)
     var found = 0
     var i = 0
     while (i < all.length && found < k) {
-      val j = placeIn(cids, k, index, all(i).entity)
+      val e = all(i).entity
+      val j =
+        if (index == null) {
+          var j = 0
+          while (j < k && cids(j) != e) j += 1
+          if (j < k) j else -1
+        } else
+          index.nn.get(e) match
+            case null       => -1
+            case p: Integer => p.intValue
       if (j >= 0) { at(j) = i; found += 1 }
       i += 1
     }
     (cids, at)
   }
-
-  // `x`'s place among the first `k` of `cids`, by `index` where there is one;
-  // -1 for none.
-  private def placeIn(
-      cids: Array[String],
-      k: Int,
-      index: java.util.HashMap[String, Integer] | Null,
-      x: String
-  ): Int =
-    if (index == null) {
-      var j = 0
-      while (j < k && cids(j) != x) j += 1
-      if (j < k) j else -1
-    } else
-      index.nn.get(x) match
-        case null       => -1
-        case p: Integer => p.intValue
 }
