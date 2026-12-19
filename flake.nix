@@ -715,9 +715,11 @@
             async-profiler -d 30 -e alloc -f /tmp/alloc.html <pid>
 
         `alloc` and `wall` work under `--cap-drop=ALL`; `cpu` needs kernel perf
-        access, so profile cpu on the Pi. In JMH:
-        `-prof async:event=alloc,libPath=$(dirname $(readlink -f $(which
-        async-profiler)))/../lib/libasyncProfiler.so`.
+        access, so profile cpu on the Pi. In JMH, whose options split on `;`
+        (escape the quotes through sbt), with `dir=` so the output lands in
+        the bench project's target rather than the repo root:
+        `-prof "async:event=alloc;dir=modules/benchmarks/target/profiles;libPath=$(dirname $(readlink -f $(which
+        async-profiler)))/../lib/libasyncProfiler.so"`.
 
         ## Pinning
 

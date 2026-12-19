@@ -106,7 +106,12 @@ jmh-result.*
 # JMH profiler output (JFR recordings capture env vars and system properties —
 # they must never be committed; GitHub push protection caught one).
 *.jfr
+# A profiler given no `dir=` writes `<bench>-<mode>/` into the repo root; pass
+# `dir=modules/benchmarks/target/profiles`. These catch the ones that miss it.
 *-AverageTime/
+*-SingleShotTime/
+*-Throughput/
+*-SampleTime/
 
 # Local JVM tuning for the sbt server — the one channel that reaches it
 # (`-J`/`SBT_OPTS`/`-D` do not). Used to throttle cores when chasing a flake
