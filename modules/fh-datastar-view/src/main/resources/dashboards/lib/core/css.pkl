@@ -45,7 +45,8 @@ const local paletteVars: String = """
 ///   - `.fh-hug`: the cell shrinks to its content instead of filling its share.
 ///     `.fh-grow`: the cell takes the space its box leaves.
 ///   - `.fh-stick-top`/`-bottom`: the cell stays on screen while its box is,
-///     on the page's own background. A dropdown in a bottom one still opens
+///     on the page's own background; a bottom one keeps a strip of it above, so
+///     what scrolls under it is not cut at its buttons. A dropdown in a bottom one still opens
 ///     downward, off the screen.
 ///   - `.fh-fill-screen` on a column: at least the screen's height, less the
 ///     theme's frame around the dashboard (`--fh-chrome-block`, default `1rem`:
@@ -83,7 +84,7 @@ const layoutCss: String = """
   .fh-cell.fh-grow{flex:1 1 auto}
   .fh-cell.fh-stick-top,.fh-cell.fh-stick-bottom{position:sticky;z-index:5;background:var(--fh-page)}
   .fh-cell.fh-stick-top{top:0}
-  .fh-cell.fh-stick-bottom{bottom:0}
+  .fh-cell.fh-stick-bottom{bottom:0;padding-block:.5rem}
   .fh-col{display:flex;flex-direction:column;gap:var(--fh-gap,1rem)}
   .fh-col>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
   .fh-col.fh-fill-screen{min-block-size:calc(100vh - var(--fh-chrome-block,1rem));min-block-size:calc(100dvh - var(--fh-chrome-block,1rem))}

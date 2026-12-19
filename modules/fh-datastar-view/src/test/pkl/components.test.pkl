@@ -1234,6 +1234,16 @@ facts {
     beerMod.theme.styles.contains("--fh-press-size:var(--_size)")
   }
 
+  ["a stacked button says so in both its forms, the link one included"] {
+    // A bottom bar's buttons navigate, so the anchor form is the one it shows.
+    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").stacked()
+    nav.card == "buttonLink"
+    nav.slotsByName["stacked"].value == true
+    !c.button("Hjem", c.view.navigate("home")).slotsByName.containsKey("stacked")
+    c.cards["button"].classes.contains("fh-stacked")
+    c.cards["buttonLink"].classes.contains("fh-stacked")
+  }
+
   ["an entity card's badge fills while its entity is on, by HA's rule for the domain"] {
     local lit = c.entityCard(kitchen).liveClasses["fh-active"]
     liveOn.apply(c.entityCard(kitchen), "fh-active")
