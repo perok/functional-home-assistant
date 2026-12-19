@@ -1,13 +1,12 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.{Page, Route}
+import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.HouseFixture
 
-import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
 /** Navigating by repaint (`c.view.navigate`): the page stays the same document
@@ -122,27 +121,6 @@ class NavigateSmokeSuite extends SmokeSuite {
       )
     ).void
 
-  /** Holds every navigate POST's answer, so the stream's opening, `fhLanded`
-    * included, reaches the page first. Counts the posts.
-    */
-  private def holdNavigateAnswer(
-      page: Page,
-      hold: FiniteDuration
-  ): IO[AtomicInteger] =
-    IO(new AtomicInteger).flatTap(posts =>
-      IO.blocking(
-        page.route(
-          "**/sse/navigate",
-          route => {
-            val _ = posts.incrementAndGet()
-            val answer = route.fetch()
-            Thread.sleep(hold.toMillis)
-            route.fulfill(new Route.FulfillOptions().setResponse(answer))
-          }
-        )
-      ).void
-    )
-
   /** A click with no hit test: the view transition's snapshot covers the page
     * while a navigation is held, and a real click waits it out.
     */
@@ -197,10 +175,10 @@ class NavigateSmokeSuite extends SmokeSuite {
     // A page that listened for `fhLanded` only once the answer came missed it,
     // then waited out its 3 s fallback: past Chrome's 4 s transition limit,
     // a page error.
-    withPageOn(served) { (page, _) =>
+    withPageOn(served) { (page, ts) =>
       for {
         _ <- mark(page)
-        _ <- holdNavigateAnswer(page, 1500.millis)
+        _ <- ts.holdNavigateAnswers(1500.millis)
         _ <- IO.blocking(page.getByText("Away", exactText).click())
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
@@ -210,22 +188,19 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   test("a navigation started during another is ignored") {
     // A second would post the conn the first is replacing, and the first's
-    // `fhLanded` would end the second's transition.
-    withPageOn(served) { (page, _) =>
+    // `fhLanded` would end the second's transition. Taken, it would end on Home.
+    withPageOn(served) { (page, ts) =>
       val hold = 2.seconds
       for {
         _ <- mark(page)
-        posts <- holdNavigateAnswer(page, hold)
+        _ <- ts.holdNavigateAnswers(hold)
         _ <- press(page, "Away")
         _ <- shows(page, "Away page")
         _ <- press(page, "Home")
         _ <- IO.sleep(hold + 1.second)
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
-      } yield {
-        assertEquals(posts.get, 1)
-        assert(same, "the page was loaded again")
-      }
+      } yield assert(same, "the page was loaded again")
     }
   }
 
@@ -255,11 +230,11 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   test("Back during a navigation is a page load") {
     // Back has already moved the URL, so it cannot wait for the navigation.
-    withPageOn(served) { (page, _) =>
+    withPageOn(served) { (page, ts) =>
       for {
         start <- href(page)
         _ <- mark(page)
-        _ <- holdNavigateAnswer(page, 2.seconds)
+        _ <- ts.holdNavigateAnswers(2.seconds)
         _ <- press(page, "Away")
         // Landed, so `$_path` names away and Back reaches `fhNavigate`.
         _ <- shows(page, "Away page")

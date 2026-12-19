@@ -61,15 +61,23 @@ final class TestServer(
     watcher: TestServer.FakeWatcher,
     supervisor: Supervisor[IO],
     clients: Ref[IO, List[TestServer.LiveClient]],
-    private[runtime] val stall: Ref[IO, Option[(String, FiniteDuration)]]
+    private[runtime] val link: Ref[IO, TestServer.Link]
 ) {
 
   /** The next page-stream event holding `marker`, and every event after it,
     * reach the browser `d` late, in order: a link stalling mid-opening. Only on
-    * the port [[TestServer.servedWorkspace]] binds.
+    * the port [[TestServer.servedWorkspace]] binds, as is
+    * [[holdNavigateAnswers]].
     */
   def stallStreamAt(marker: String, d: FiniteDuration): IO[Unit] =
-    stall.set(Some(marker -> d))
+    link.update(_.copy(stallAt = Some(marker -> d)))
+
+  /** Each navigate post is served, its opening sent, and its answer held `d`.
+    * Held here, not in a Playwright route: a route's handler runs on the test's
+    * own thread, so its wait stopped the test acting during it.
+    */
+  def holdNavigateAnswers(d: FiniteDuration): IO[Unit] =
+    link.update(_.copy(navigateAnswer = d))
 
   /** HA's socket closes and every reconnect waits, so the feed's own health
     * falls, the one the banner and the page read.
@@ -879,7 +887,7 @@ object TestServer {
       // server releases.
       supervisor <- Supervisor[IO]
       clients <- Ref[IO].of(List.empty[LiveClient]).toResource
-      stall <- Ref[IO].of(Option.empty[(String, FiniteDuration)]).toResource
+      link <- Ref[IO].of(Link()).toResource
     } yield new TestServer(
       fake,
       assembled.feed.store,
@@ -894,7 +902,7 @@ object TestServer {
       booted.watcher,
       supervisor,
       clients,
-      stall
+      link
     )
   }
 
@@ -910,32 +918,39 @@ object TestServer {
         .withHost(host"127.0.0.1")
         .withPort(port"0")
         .withHttpWebSocketApp(wsb =>
-          stalling(booted.assembled.app(wsb), ts.stall)
+          through(booted.assembled.app(wsb), ts.link)
         )
         .withShutdownTimeout(0.seconds)
         .build
     } yield (ts, bound.baseUri)
 
-  /** Page streams through a link that can stall ([[TestServer.stallStreamAt]]).
-    */
-  private def stalling(
-      app: HttpApp[IO],
-      stall: Ref[IO, Option[(String, FiniteDuration)]]
-  ): HttpApp[IO] =
-    HttpApp[IO](req =>
+  /** The browser's link to the bound port, slowed on demand. */
+  final case class Link(
+      stallAt: Option[(String, FiniteDuration)] = None,
+      navigateAnswer: FiniteDuration = 0.seconds
+  )
+
+  private def through(app: HttpApp[IO], link: Ref[IO, Link]): HttpApp[IO] =
+    HttpApp[IO] { req =>
+      val last = req.uri.path.segments.lastOption.map(_.encoded)
       app
         .run(req)
+        .flatTap { _ =>
+          link.get
+            .flatMap(l => IO.sleep(l.navigateAnswer))
+            .whenA(req.method == Method.POST && last.contains("navigate"))
+        }
         .map(resp =>
-          if req.uri.path.segments.lastOption.exists(_.encoded == "patch")
-          then resp.withBodyStream(stalled(resp.body, stall))
+          if last.contains("patch") then
+            resp.withBodyStream(stalled(resp.body, link))
           else resp
         )
-    )
+    }
 
   /** Split into SSE events, since one write can carry several frames. */
   private def stalled(
       body: fs2.Stream[IO, Byte],
-      stall: Ref[IO, Option[(String, FiniteDuration)]]
+      link: Ref[IO, Link]
   ): fs2.Stream[IO, Byte] =
     fs2.Stream
       .eval(
@@ -951,11 +966,12 @@ object TestServer {
           .evalMap(event =>
             for {
               now <- IO.monotonic
-              hit <- stall.modify {
-                case Some((marker, d)) if event.contains(marker) =>
-                  (None, Some(d))
-                case other => (other, None)
-              }
+              hit <- link.modify(l =>
+                l.stallAt match
+                  case Some((marker, d)) if event.contains(marker) =>
+                    (l.copy(stallAt = None), Some(d))
+                  case _ => (l, None)
+              )
               _ <- hit.traverse_(d => heldUntil.set(now + d))
               at <- heldUntil.get.map(_ max now)
               _ <- due.offer(Some(at -> event))
