@@ -19,10 +19,16 @@ should repaint too.
   touched. The server sends it from `headPatches`, before the root.
 - **A navigation loads the sheets before it posts.** Each `_nav` entry carries its target's
   sheets (as served, through the asset cache). `fhNavigate` adds the missing ones with
-  `media="not all"` (fetched, not applied — the `deferredStylesheets` trick), waits for them (a
-  failure or a timeout falls back to a page load), then posts. `fhHead` on landing finds them
-  loaded, flips their media and removes the old ones in the same task as the root replace, so the
-  first paint of the new root has its own CSS.
+  `media="not all"` (fetched, not applied — the `deferredStylesheets` trick) and waits for them;
+  a failure or a timeout falls back to a page load. `fhHead` on landing finds them loaded, flips
+  their media and removes the old ones.
+- **The page owns the view transition, not the replace.** Datastar's `useViewTransition` captures
+  the old screen at the next frame, after every frame that arrived in the same chunk has run, so
+  the head patches (the tokens already, now the sheets) would land on the old root. Instead
+  `fhNavigate`, once the sheets are loaded, starts the transition and posts from inside its
+  update callback, which `fhLanded` resolves: the screen stays on the old page until the whole
+  opening is in. The navigated replace is a plain `mode replace`. Without
+  `startViewTransition` (iPadOS 15) the frames apply as they arrive, as today.
 - **A live edit** that changes a sheet has no step before it: `fhHead` keeps the old sheets until
   the new ones load, so the page shows the edited body in the old styles for a moment rather than
   unstyled.
