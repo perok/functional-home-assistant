@@ -384,24 +384,27 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(themed).map { html =>
       assert(
         html.contains(
-          """<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">"""
+          """<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa" data-fh-head>"""
         ),
         clue = html
       )
       assert(
         html.contains(
-          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111">"""
+          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111" data-fh-head>"""
         ),
         clue = html
       )
       // An unqualified theme-color would win over either and pin one scheme.
       assertEquals(
-        html.sliding("theme-color".length).count(_ == "theme-color"),
+        html.sliding(MetaTag.length).count(_ == MetaTag),
         2,
         clue = html
       )
     }
   }
+
+  // The shell's own code names the attribute, so count the tags.
+  private val MetaTag = """<meta name="theme-color""""
 
   test("a theme with ONE palette paints both schemes with it") {
     // A missing tag means the browser paints its own white chrome above a page
@@ -412,12 +415,12 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(lightOnly).map { html =>
       assert(
         html.contains(
-          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#fafafa">"""
+          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#fafafa" data-fh-head>"""
         ),
         clue = html
       )
       assertEquals(
-        html.sliding("theme-color".length).count(_ == "theme-color"),
+        html.sliding(MetaTag.length).count(_ == MetaTag),
         2,
         clue = html
       )
@@ -428,7 +431,7 @@ class ServerRoutesSuite extends ServerHarness {
     // No meta keeps the browser's own chrome, which at least matches the
     // device.
     pageHtml(titleDash("home", None)).map { html =>
-      assert(!html.contains("theme-color"), clue = html)
+      assert(!html.contains(MetaTag), clue = html)
     }
   }
 
@@ -641,12 +644,14 @@ class ServerRoutesSuite extends ServerHarness {
     val icons = cached("https://example.test/icons.css")
     pageHtml(themed).map { html =>
       assert(
-        html.contains(s"""<link rel="stylesheet" href="$frame">"""),
+        html.contains(
+          s"""<link rel="stylesheet" href="$frame" data-fh-head="$frame">"""
+        ),
         clue = html
       )
       assert(
         html.contains(
-          s"""<link rel="preload" as="style" href="$icons" onload="this.onload=null;this.rel='stylesheet'">"""
+          s"""<link rel="preload" as="style" href="$icons" onload="this.onload=null;this.rel='stylesheet'" data-fh-head="$icons">"""
         ),
         clue = html
       )

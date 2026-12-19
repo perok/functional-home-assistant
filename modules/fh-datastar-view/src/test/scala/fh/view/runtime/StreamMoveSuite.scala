@@ -48,6 +48,11 @@ class StreamMoveSuite extends ServerHarness {
     )
   )
 
+  private val RestyledSheet = "https://example.test/restyled.css"
+
+  // What the page is given: the asset cache's local copy.
+  private val restyledServed = s"assets/${AssetCache.hashName(RestyledSheet)}"
+
   private def to(slug: String) = Server.Navigation(slug, s"d/$slug")
 
   private val entities = List(
@@ -62,10 +67,13 @@ class StreamMoveSuite extends ServerHarness {
         entities,
         others = List(
           leaf("second", "sensor.b"),
-          // Another theme: a head no patch can turn into this one.
+          // A theme script: a head no patch can turn into this one.
           leaf("themed", "sensor.b").copy(theme =
-            Theme(stylesheets = List("https://example.test/other.css"))
-          )
+            Theme(scripts = List("https://example.test/theme.js"))
+          ),
+          // Other stylesheets only: `fhHead` swaps them.
+          leaf("restyled", "sensor.b")
+            .copy(theme = Theme(stylesheets = List(RestyledSheet)))
         )
       )
       .use(use)
@@ -212,11 +220,11 @@ class StreamMoveSuite extends ServerHarness {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
-          "fhLeave(\"d/second\", true,",
+          "fhLeave(\"d/second\", true)",
+          "fhHead([], [], [])",
           s"""<style id="${Renderer.ThemeStyleId}">""",
           "fhScripts([])",
           "mode replace",
-          "useViewTransition true",
           "b-one",
           s"""id="${Server.VarShellId}"""",
           s""""${Server.PathSignal}":"d/second"""",
@@ -226,6 +234,33 @@ class StreamMoveSuite extends ServerHarness {
         assertEquals(order, order.sorted, clue = sent)
         assert(!sent.contains("a-one"), sent)
         assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
+        // The page runs the transition, around the whole opening.
+        assert(!sent.contains("useViewTransition"), sent)
+      }
+    }
+  }
+
+  test("a target with other stylesheets repaints, its sheets swapped first") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        seen <- reading(ts, doc)
+        _ <- seen.set(Vector.empty)
+        status <- navigate(ts, doc.conn, "d/restyled")
+        events <- until(seen)(_.exists(mentions("fhLanded(")))
+      } yield {
+        // The page knows the sheets to load before it posts.
+        assert(
+          doc.html.contains(
+            Server.escapeHtml(s"""{"p":"d/restyled","s":["$restyledServed"]}""")
+          ),
+          doc.html
+        )
+        assert(!doc.html.contains("d/themed"), doc.html)
+        assertEquals(status, Status.NoContent)
+        val sent = events.flatMap(_.data).mkString("\n")
+        val head = sent.indexOf(s"""fhHead(["$restyledServed"], [], [])""")
+        assert(head >= 0 && head < sent.indexOf("mode replace"), sent)
       }
     }
   }

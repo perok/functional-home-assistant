@@ -65,14 +65,16 @@ link to the dashboard already open is marked current from a slot read once per r
 
 Going to another dashboard **moves the page's one stream to a new session for the target**
 (`POST sse/navigate`, `Server.move`) and repaints the page in place: the old root replaced by the
-target's opening, with a view transition, so the screen never goes blank. **Nothing in the old
+target's opening, under a view transition the page starts and ends around the whole opening, so
+the screen never goes blank and never shows the new styles on the old page. **Nothing in the old
 session is worth keeping**: the new one opens exactly as a page load of the target would, entity
 state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
 The slug never changes under a session; only the stream changes hands.
 
-It is decided per click, on the page: a target that shares this page's head (`headHash`, listed in
-`_nav`) is repainted, anything else — another theme, a dashboard not served, a refusal, a new tab,
-a modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageLoad()` always
+It is decided per click, on the page: a target whose theme runs the same scripts (`headHash`,
+listed in `_nav`) is repainted, its stylesheets loaded before the post and swapped on landing;
+anything else — a theme with other scripts, a dashboard not served, a refusal, a new tab, a
+modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageLoad()` always
 loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
 

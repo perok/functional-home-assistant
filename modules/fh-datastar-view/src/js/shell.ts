@@ -28,8 +28,13 @@ declare global {
       nav: unknown,
       back?: boolean,
     ) => void
-    fhLeave: (path: string, push: boolean, rootId: string) => void
+    fhLeave: (path: string, push: boolean) => void
     fhLanded: (slug: string, conn: string) => void
+    fhHead: (
+      sheets: string[],
+      deferred: string[],
+      colors: [string, string][],
+    ) => void
     fhUrlReset?: (url: URL, push: boolean) => void
   }
 }
@@ -202,41 +207,133 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   const query = back ? location.search : ""
   const load = () =>
     back ? location.reload() : location.assign(new URL(path, document.baseURI))
-  if (typeof conn !== "string" || !conn || !Array.isArray(nav) || !nav.includes(path))
+  const target = Array.isArray(nav)
+    ? (nav as { p?: unknown; s?: unknown }[]).find((n) => n?.p === path)
+    : undefined
+  if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s))
     return load()
-  fetch(new URL("sse/navigate", document.baseURI), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ conn, path, query, back }),
-  }).then((r) => {
-    if (r.status !== 204) load()
-  }, load)
+  const move = (): Promise<void> =>
+    fetch(new URL("sse/navigate", document.baseURI), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conn, path, query, back }),
+    }).then((r) => {
+      if (r.status !== 204) throw r.status
+      // Past this the opening is applied anyway; only the freeze ends.
+      return new Promise<void>((done) => {
+        landing = done
+        setTimeout(done, 4000)
+      })
+    })
+  void preload(target.s as string[]).then((ok) => {
+    if (!ok) return load()
+    const moved = () => move().catch(load)
+    // The screen holds the old page until the whole opening is in, so the
+    // new stylesheets and tokens never paint on the old root.
+    if (document.startViewTransition) document.startViewTransition(moved)
+    else void moved()
+  })
 }
 
-let leaving: Element | null = null
+let landing: (() => void) | null = null
 
 /** The navigation's first frame, on the page it leaves (`Server.leaveCall`). */
-window.fhLeave = (path, push, rootId) => {
+window.fhLeave = (path, push) => {
   saveScroll()
-  leaving = document.getElementById(rootId)
   window.fhUrlReset?.(new URL(path, document.baseURI), push)
 }
 
-/** Its last: the new root may still be on its way in (a view transition
- * applies it a frame later), so the scroll waits for the old one to go. */
+/** Its last: the new root is in. */
 window.fhLanded = (slug, conn) => {
   try {
     sessionStorage.setItem("fh.conn", conn)
   } catch {
     /* the next load waits out the old session's adoption window */
   }
-  let frames = 0
-  const land = () => {
-    if (leaving?.isConnected && ++frames < 60) return requestAnimationFrame(land)
-    leaving = null
-    restoreScroll(slug, true)
+  restoreScroll(slug, true)
+  landing?.()
+  landing = null
+}
+
+/**
+ * The theme's links and theme-color, which `fhHead` owns: each carries
+ * `data-fh-head` (its href as the server wrote it), after the `fh-sheets`
+ * anchor. A link already there is kept where it is, since moving one re-applies
+ * it; a sheet in another order is added again.
+ */
+const headLinks = () =>
+  Array.from(document.head.querySelectorAll<HTMLLinkElement>("link[data-fh-head]"))
+
+const settled = (l: HTMLLinkElement): Promise<boolean> =>
+  l.sheet
+    ? Promise.resolve(true)
+    : new Promise((done) => {
+        l.addEventListener("load", () => done(true), { once: true })
+        l.addEventListener("error", () => done(false), { once: true })
+      })
+
+/** `hrefs` in order after the anchor; the links it kept and those it added. */
+const ensure = (hrefs: string[], hidden: boolean) => {
+  const anchor = document.head.querySelector('meta[name="fh-sheets"]')
+  const have = new Map(headLinks().map((l) => [l.dataset.fhHead, l]))
+  const kept = new Set<HTMLLinkElement>()
+  const added: HTMLLinkElement[] = []
+  let prev: Element | null = anchor
+  for (const href of hrefs) {
+    const old = have.get(href)
+    if (
+      old &&
+      (!prev || prev.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ) {
+      kept.add(old)
+      prev = old
+      continue
+    }
+    const l = document.createElement("link")
+    l.rel = "stylesheet"
+    l.href = href
+    l.dataset.fhHead = href
+    if (hidden) l.media = "not all"
+    if (prev) prev.after(l)
+    else document.head.append(l)
+    kept.add(l)
+    added.push(l)
+    prev = l
   }
-  land()
+  return { kept, added }
+}
+
+/** A navigation's sheets, fetched but not applied, before it posts. */
+const preload = (sheets: string[]): Promise<boolean> =>
+  Promise.race([
+    Promise.all(ensure(sheets, true).added.map(settled)).then((r) =>
+      r.every(Boolean),
+    ),
+    new Promise<boolean>((done) => setTimeout(() => done(false), 8000)),
+  ])
+
+window.fhHead = (sheets, deferred, colors) => {
+  const { kept, added } = ensure([...sheets, ...deferred], false)
+  for (const l of kept) if (l.media === "not all") l.removeAttribute("media")
+  const stale = headLinks().filter((l) => !kept.has(l))
+  // A sheet not preloaded (an edit) is added in the old ones' styles, never
+  // in none.
+  const waits = added.filter((l) => !deferred.includes(l.dataset.fhHead ?? ""))
+  void Promise.all(waits.map(settled)).then(() => {
+    for (const l of stale) l.remove()
+  })
+  const anchor = document.head.querySelector('meta[name="fh-sheets"]')
+  for (const m of document.head.querySelectorAll('meta[name="theme-color"][data-fh-head]'))
+    m.remove()
+  for (const [media, content] of colors) {
+    const m = document.createElement("meta")
+    m.name = "theme-color"
+    m.media = media
+    m.content = content
+    m.dataset.fhHead = ""
+    if (anchor) anchor.before(m)
+    else document.head.append(m)
+  }
 }
 
 /**

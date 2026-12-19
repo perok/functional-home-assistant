@@ -118,11 +118,10 @@ key the client keeps or one placed a moment ago. A move is a leave and a place.
 
 ### The head splits in two
 
-Only `<head>` cannot be repaired by a patch, so the reload hash covers exactly that: the
-`<link>`ed stylesheets, the theme's scripts and the theme-color metas. A script cannot be
-un-run; a stylesheet can be removed, but a new one loads asynchronously, so swapping one in
-place would show the page unstyled first. Everything else the head holds (tokens, inline styles,
-`<title>`) patches. Both hash the decoded model, not the Pkl source, and a hash rather than a
+The reload hash covers what no patch can undo: the theme's scripts, which have run, and its
+banners. Everything else the head holds patches: tokens, inline styles, `<title>`, card scripts,
+and the linked stylesheets and theme-color through `fhHead`, which adds a new sheet and removes
+the old ones only once it has loaded, so a page is never shown unstyled. Both hash the decoded model, not the Pkl source, and a hash rather than a
 counter so a restart with an identical theme refreshes no browser.
 
 ### A session is resumed only against what the client ACKNOWLEDGED

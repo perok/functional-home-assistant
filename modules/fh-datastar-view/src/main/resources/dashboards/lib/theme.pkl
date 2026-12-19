@@ -76,8 +76,8 @@
 ///      only for visuals your CSS needs, bound to survive morphs (delegated
 ///      listeners do); behaviour stays Datastar's. `inlineScripts` is the same
 ///      for JS you write yourself; a card's own script is the card's
-///      (`cardDef.script`). Scripts reload the page when they change; `styles`
-///      patches.
+///      (`cardDef.script`). Scripts reload the page when they change;
+///      stylesheets and `styles` are swapped in place.
 ///   4. `styles`: the palette, the `--fh-*` re-pointing, your framework's
 ///      classes. A chart is drawn on the server, so it takes the theme only
 ///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`

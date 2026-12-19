@@ -34,6 +34,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     """    c.title("Home page")
       |    c.button("Away", c.view.navigate("away"))
       |    c.button("Themed", c.view.navigate("themed"))
+      |    c.button("Restyled", c.view.navigate("restyled"))
       |    c.button("Nowhere", c.view.navigate("nowhere"))""".stripMargin
   )
 
@@ -49,12 +50,28 @@ class NavigateSmokeSuite extends SmokeSuite {
     theme = "theme = new themeMod.Theme {}"
   )
 
+  // The same theme plus a sheet of its own: same scripts, so a repaint.
+  private val restyled = entry(
+    """    c.title("Restyled page")""",
+    theme =
+      """theme { stylesheets { "data:text/css,html%7B--fh-probe%3Arestyled%7D" } }"""
+  )
+
+  private def probe(page: Page): IO[String] =
+    IO.blocking(
+      page
+        .evaluate(
+          "() => getComputedStyle(document.documentElement).getPropertyValue('--fh-probe').trim()"
+        )
+        .toString
+    )
+
   private def served =
     TestServer.servedWorkspace(
       "home",
       home,
       List(HouseFixture.kitchenLight),
-      others = List("away" -> away, "themed" -> themed)
+      others = List("away" -> away, "themed" -> themed, "restyled" -> restyled)
     )
 
   private val exactText = new Page.GetByTextOptions().setExact(true)
@@ -88,8 +105,8 @@ class NavigateSmokeSuite extends SmokeSuite {
       transitioned(page)
 
   /** Until the view transition has run: while it does, the page is a snapshot
-    * and a tap lands on `<html>`. Its animations start the frame after the new
-    * root is in, hence the two frames first.
+    * and a tap lands on `<html>`. Its animations start once the opening has
+    * landed, a frame or two after the new root is in the DOM.
     */
   private def transitioned(page: Page): IO[Unit] =
     IO.blocking(
@@ -156,6 +173,29 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- at(page, "/d/themed", "Themed page")
         same <- sameDocument(page)
       } yield assert(!same, "another head was repainted in place")
+    }
+  }
+
+  test(
+    "a theme with its own stylesheet repaints, and the sheet comes and goes"
+  ) {
+    withPageOn(served) { (page, _) =>
+      for {
+        start <- href(page)
+        _ <- mark(page)
+        _ <- navigate(page, "Restyled")
+        _ <- at(page, "/d/restyled", "Restyled page")
+        there <- probe(page)
+        _ <- IO.blocking(page.goBack())
+        _ <- back(page, start)
+        _ <- transitioned(page)
+        gone <- probe(page)
+        same <- sameDocument(page)
+      } yield {
+        assertEquals(there, "restyled")
+        assertEquals(gone, "")
+        assert(same, "the page was loaded again")
+      }
     }
   }
 

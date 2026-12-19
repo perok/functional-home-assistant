@@ -522,7 +522,11 @@ GET /sse/dashboard/:slug/patch
 POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
                                                or Back to another dashboard)
   the page decides first: only a path in `_nav` (same headHash, computed at the
-    page load and each navigation) is posted; anything else is a page load
+    page load and each navigation) is posted; anything else is a page load.
+    Before posting, `fhNavigate` adds the target's sheets (each `_nav` entry
+    carries them, as served) unapplied (`media="not all"`) and waits for them,
+    then starts the view transition and posts from inside it, so the screen
+    holds the old page until `fhLanded`
   Server.move: the stream carrying conn, onto a NEW session for the path's slug
     refused (no stream carries conn, not served, no access, another headHash):
       not 204, and the page loads the target instead
@@ -534,10 +538,12 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     after the new session's frames
   on the same stream, in order: the new conn; `fhLeave` (scroll saved, the URL
     mirrors let go, the target's URL pushed unless Back moved it); the head
-    patches and card-script set; the root REPLACED (`Patches.navigated`, with a
-    view transition: a morph would carry one dashboard's node state into the
-    other's node of the same id); the var shell (`#fh-vars`), the signals
-    (committed, `_path`, `_nav`, initial values); `fhLanded` (scroll)
+    patches (`fhHead`: the sheets flipped on, the old ones removed, the
+    theme-color), tokens and card-script set; the root REPLACED
+    (`Patches.navigated`, a plain replace: a morph would carry one dashboard's
+    node state into the other's node of the same id); the var shell
+    (`#fh-vars`), the signals (committed, `_path`, `_nav`, initial values);
+    `fhLanded` (scroll, and the transition's end)
   the new session opens at a page load's initial values and the query Back
     carried (`navigatedRequest`), never resumed: the page's cursor is the old
     renderer's
@@ -1778,6 +1784,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a document establishes a session | `runtime/Server.scala` · `pageResponse`, `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go), `preload` in `fhNavigate`; `runtime/Server.scala` · `headCall`, in every `styleHash` patch |
 | a card's script, run once per page | `src/js/shell.ts` · `fhScripts` (each card's setup by version, its undo before the next or when the card leaves); `runtime/Renderer.scala` · `cardScriptSet`, in the head and in every `styleHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `headFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |

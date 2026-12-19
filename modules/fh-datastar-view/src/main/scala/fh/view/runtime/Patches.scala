@@ -427,11 +427,7 @@ private[runtime] object Patches {
       replacing: NodeId
   ): List[SseFrame] =
     painted(renderer, shared, viewing)(
-      Datastar.patchWritten(
-        s"#$replacing",
-        PatchMode.Replace,
-        viewTransition = true
-      )
+      Datastar.patchWritten(s"#$replacing", PatchMode.Replace)
     )
 
   private def painted(renderer: Renderer, shared: Shared, viewing: Viewing)(

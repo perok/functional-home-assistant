@@ -98,14 +98,10 @@ object Datastar {
     */
   def patchWritten[A](
       selector: String,
-      mode: PatchMode = PatchMode.Outer,
-      viewTransition: Boolean = false
+      mode: PatchMode = PatchMode.Outer
   )(fill: Sink => A): (SseFrame, A) = {
-    val w = elementsHead(
-      Some(selector),
-      Option.when(mode != PatchMode.Outer)(mode),
-      viewTransition
-    )
+    val w =
+      elementsHead(Some(selector), Option.when(mode != PatchMode.Outer)(mode))
     val folding = new Sink.Folding(w)
     val a = fill(folding)
     folding.finish()
@@ -132,13 +128,11 @@ object Datastar {
 
   private def elementsHead(
       selector: Option[String],
-      mode: Option[PatchMode],
-      viewTransition: Boolean = false
+      mode: Option[PatchMode]
   ): FrameWriter = {
     val w = new FrameWriter(selector.fold(0)(_.length) + 96)
     selector.foreach(s => w.line("selector ", s))
     mode.foreach(m => w.line("mode ", m.wire))
-    if (viewTransition) w.line("useViewTransition ", "true")
     w.write("data: elements ")
     w
   }

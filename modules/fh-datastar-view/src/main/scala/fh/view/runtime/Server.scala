@@ -871,6 +871,23 @@ class Server(
       }
     }
 
+  /** [[Server.NavSignal]] for a page painted by `r`, its hrefs as served. */
+  private def navOf(r: Renderer): IO[Json] =
+    site
+      .navigable(r.headHash)
+      .map(entries =>
+        Json.fromValues(
+          entries.map((path, sheets) =>
+            Json.obj(
+              "p" -> Json.fromString(path),
+              "s" -> Json.fromValues(
+                sheets.map(h => Json.fromString(assets.rewrite(h)))
+              )
+            )
+          )
+        )
+      )
+
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(Server.ConnSignal -> Json.fromString(conn)))
 
@@ -927,7 +944,7 @@ class Server(
         case e if Session.isEnded(e) => ()
       }
       _ <- carrier.outlet.put(
-        Vector(connPatch(next), Datastar.script(Server.leaveCall(to, from)))
+        Vector(connPatch(next), Datastar.script(Server.leaveCall(to)))
       )
       _ <- session.attach(carrier.outlet)
       // Where a page load would open its variables, before the URL's choices.
@@ -935,7 +952,7 @@ class Server(
       _ <- session.update(
         _.copy(initialValues = target.initialValuesFor(snap.states))
       )
-      paths <- site.navigable(target.headHash)
+      nav <- navOf(target)
       // The page's cursor and choices are the dashboard it leaves, so the
       // request carries only the query it opens at, and the opening repaints.
       _ <- session.run(
@@ -945,7 +962,7 @@ class Server(
           session,
           Server.navigatedRequest(to),
           Some(target),
-          Some(Server.Navigated(from.rootId, to, next, paths))
+          Some(Server.Navigated(from.rootId, to, next, nav))
         )
       )
       _ <- carrier.carried.set(Server.Carried(next, session, 1, l, allowed))
@@ -1145,7 +1162,7 @@ class Server(
             navigated.isDefined ||
             cursor.exists(_.styleHash != renderer.styleHash)
           )
-            Server.headPatches(renderer, slug)
+            Server.headPatches(renderer, slug, assets.rewrite)
           else Nil
         session.haDown
           .set(Some(!up))
@@ -1263,9 +1280,9 @@ class Server(
 
   /** A step under a renderer other than the one `s`'s page was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
-    * ([[Renderer.headHash]], a morph leaves old stylesheets and scripts in
-    * place) or to or from the error page, which has no root; else the repaint.
-    * `None` when the page is this renderer's, or not painted yet.
+    * ([[Renderer.headHash]]: a theme script that ran cannot be undone) or to or
+    * from the error page, which has no root; else the repaint. `None` when the
+    * page is this renderer's, or not painted yet.
     */
   private def swapAnswer(
       session: Session,
@@ -1295,7 +1312,7 @@ class Server(
         pageAnswers(r, snap, viewer).map { (fragments, shared) =>
           val head =
             if (prev.styleHash != r.styleHash)
-              Server.headPatches(r, session.slug)
+              Server.headPatches(r, session.slug, assets.rewrite)
             else Nil
           val painted =
             Patches.repaint(r, shared, Viewing(fragments))
@@ -1955,7 +1972,7 @@ class Server(
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
-      navigable <- site.navigable(renderer.headHash)
+      navigable <- navOf(renderer)
       // Decided before the head: the walk reaches decisions at once, where a
       // slot's answers it waits for below. The session starts with what they
       // decided; the walk's own are its alone.
@@ -2132,16 +2149,19 @@ class Server(
       initialValues: Map[VarKey, String],
       // The page's path, and those it can navigate to by repaint.
       path: String,
-      navigable: List[String]
+      navigable: Json
   ): Unit = {
     // Inline card and theme scripts are emitted verbatim (authored source, not user
     // input); as classic scripts they run before the deferred modules.
     // `onload=null` first: some browsers fire `onload` again after the swap.
     val links = (
-      stylesheets
-        .map(href => s"""  <link rel="stylesheet" href="$href">""") ++
+      // `fhHead` adds after the anchor and replaces what is marked.
+      List("""  <meta name="fh-sheets">""") ++
+        stylesheets.map(href =>
+          s"""  <link rel="stylesheet" href="$href" data-fh-head="$href">"""
+        ) ++
         deferredStylesheets.map(href =>
-          s"""  <link rel="preload" as="style" href="$href" onload="this.onload=null;this.rel='stylesheet'">
+          s"""  <link rel="preload" as="style" href="$href" onload="this.onload=null;this.rel='stylesheet'" data-fh-head="$href">
              |  <noscript><link rel="stylesheet" href="$href"></noscript>""".stripMargin
         ) ++
         scripts
@@ -2206,7 +2226,7 @@ class Server(
             Server.escapeJsString(path)
           )}', ${Server.NavSignal}: ${Server
           .escapeHtml(
-            Json.fromValues(navigable.map(Json.fromString)).noSpaces
+            navigable.noSpaces
           )}$varSeed}"
          |     data-effect="$$${Server.ReloadSignal} && fhReload($$${Server.ReloadSignal})"$fromHistory
          |     data-on-signal-patch-filter="{include:/^${Server.ToastSignal}$$/}"
@@ -2516,20 +2536,24 @@ object Server {
     def defaultSlug: IO[String] =
       (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
 
-    /** The paths of the dashboards whose head's unpatchable part is `head`:
-      * `d/<slug>`, and `` for the default.
+    /** The dashboards whose head's unpatchable part is `head`, each with its
+      * stylesheets, by path: `d/<slug>`, and `` for the default.
       */
-    def navigable(head: String): IO[List[String]] =
+    def navigable(head: String): IO[List[(String, List[String])]] =
       (entries.get, defaultSlug).flatMapN { (es, home) =>
         es.toList
-          .filterA((_, e) =>
-            e.live.renderer.get.map(_.rendererOf.exists(_.headHash == head))
+          .flatTraverse((slug, e) =>
+            e.live.renderer.get.map(
+              _.rendererOf
+                .filter(_.headHash == head)
+                .toList
+                .flatMap(r =>
+                  (s"d/$slug" :: (if (slug == home) List("") else Nil))
+                    .map(_ -> r.stylesheets)
+                )
+            )
           )
-          .map(
-            _.flatMap((slug, _) =>
-              s"d/$slug" :: (if (slug == home) List("") else Nil)
-            ).sorted
-          )
+          .map(_.sortBy(_._1))
       }
   }
 
@@ -3004,9 +3028,10 @@ object Server {
     */
   val PathSignal: SignalId = SignalId.derived("_path")
 
-  /** The paths this page can navigate to by repaint: the dashboards whose
-    * head's unpatchable part is its own. Read by `fhNavigate`, so a click knows
-    * without a round trip; [[move]] checks again.
+  /** Where this page can navigate to by repaint: the dashboards whose head's
+    * unpatchable part is its own, `{p: path, s: stylesheets}` each. Read by
+    * `fhNavigate`, which loads the sheets first, so a click knows without a
+    * round trip; [[move]] checks again.
     */
   val NavSignal: SignalId = SignalId.derived("_nav")
 
@@ -3021,14 +3046,14 @@ object Server {
       push: Boolean = true
   )
 
-  /** A navigation's opening: the root it replaces, the new `conn`, and the
-    * paths the new page can navigate to in turn.
+  /** A navigation's opening: the root it replaces, the new `conn`, and where
+    * the new page can navigate to in turn ([[NavSignal]]).
     */
   private[runtime] final case class Navigated(
       replacing: NodeId,
       to: Navigation,
       conn: String,
-      paths: List[String]
+      nav: Json
   )
 
   /** What [[carriedVars]] reads: only the query the target opens at. */
@@ -3047,9 +3072,8 @@ object Server {
   /** Run first, on the page it leaves: its scroll saved, its URL mirrors let go
     * of the URL (`datastar.ts`), the target's URL pushed.
     */
-  private[runtime] def leaveCall(to: Navigation, from: Renderer): String =
-    s"fhLeave(${Json.fromString(to.path).noSpaces}, ${to.push}, " +
-      s"${Json.fromString(from.rootId.toString).noSpaces})"
+  private[runtime] def leaveCall(to: Navigation): String =
+    s"fhLeave(${Json.fromString(to.path).noSpaces}, ${to.push})"
 
   /** After the root: the shell's per-dashboard parts, the signals a page load
     * seeds, and the landing (`fhLanded`: the scroll and the tab's `conn`).
@@ -3068,7 +3092,7 @@ object Server {
       Datastar.patchSignals(
         Map(
           PathSignal -> Json.fromString(n.to.path),
-          NavSignal -> Json.fromValues(n.paths.map(Json.fromString))
+          NavSignal -> n.nav
         ) ++ initialSeeds(renderer, s.initialValues).map((k, v) =>
           k.initialValueSignal -> Json.fromString(v)
         )
@@ -3184,13 +3208,30 @@ object Server {
     */
   private[runtime] def headPatches(
       renderer: Renderer,
-      slug: String
+      slug: String,
+      rewrite: String => String
   ): List[SseFrame] =
     List(
+      Datastar.script(headCall(renderer, rewrite)),
       Datastar.patchElements(renderer.themeStyleTag),
       Datastar.patchElements(titleTag(renderer.title, slug)),
       Datastar.script(renderer.cardScriptSet)
     )
+
+  /** `fhHead`: the theme's links and theme-color, as served. */
+  private[runtime] def headCall(
+      renderer: Renderer,
+      rewrite: String => String
+  ): String = {
+    def hrefs(xs: List[String]) =
+      Json.fromValues(xs.map(h => Json.fromString(rewrite(h)))).noSpaces
+    val colors = Json.fromValues(
+      renderer.themeColors.map((m, c) =>
+        Json.arr(Json.fromString(m), Json.fromString(c))
+      )
+    )
+    s"fhHead(${hrefs(renderer.stylesheets)}, ${hrefs(renderer.deferredStylesheets)}, ${colors.noSpaces});"
+  }
 
   val ReloadSignal: SignalId = SignalId.derived("_reload")
 

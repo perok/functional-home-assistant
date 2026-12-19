@@ -158,15 +158,16 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private val mainIndex = new Index(dashboard.card)
 
-  /** The head's unpatchable part — linked stylesheets and scripts — so a
-    * mismatch reloads the page (ADR 0011); the patchable rest is [[styleHash]].
-    * Not the whole dashboard: a body edit would reload for nothing. Stable
-    * across restarts, so an add-on restart does not refresh every browser.
+  /** The head's part no patch undoes — the theme's scripts, which have run — so
+    * a mismatch reloads the page (ADR 0011); the rest is [[styleHash]]. Not the
+    * whole dashboard: a body edit would reload for nothing. Stable across
+    * restarts, so an add-on restart does not refresh every browser.
     */
   val headHash: String = Renderer.headFingerprint(dashboard)
 
-  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>` and the card scripts
-    * ([[cardScriptSet]]): a mismatch costs element patches, not a reload.
+  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card scripts
+    * ([[cardScriptSet]]), the linked stylesheets and the theme-color: a
+    * mismatch costs patches (`fhHead` for the links), not a reload.
     */
   val styleHash: String = Renderer.styleFingerprint(dashboard)
 
@@ -1029,6 +1030,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def deferredStylesheets: List[String] = dashboard.theme.deferredStylesheets
 
   val themeColorTags: String = Renderer.themeColorTags(dashboard)
+
+  val themeColors: List[(String, String)] = Renderer.themeColors(dashboard)
 
   val chromeColors: Option[ChromeColors] = ChromeColors.from(dashboard.theme)
 
@@ -2297,27 +2300,30 @@ object Renderer {
   private[runtime] def headFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(
       (
-        dashboard.theme.stylesheets,
-        dashboard.theme.deferredStylesheets,
         dashboard.theme.scripts,
         dashboard.theme.inlineScripts,
-        dashboard.theme.offlineBanners,
-        // The one token-derived head part a style patch cannot repair.
-        themeColorTags(dashboard)
+        dashboard.theme.offlineBanners
       ).toString
     )
 
   /** Follows the device's scheme outside the installed app; Chrome ignores it
     * inside one ([[PwaAssets]]).
     */
-  private[runtime] def themeColorTags(dashboard: Ready.Dashboard): String =
-    ChromeColors.from(dashboard.theme).fold("") { c =>
+  private[runtime] def themeColors(
+      dashboard: Ready.Dashboard
+  ): List[(String, String)] =
+    ChromeColors.from(dashboard.theme).toList.flatMap { c =>
       List("light" -> c.light, "dark" -> c.dark)
-        .map { case (scheme, color) =>
-          s"""<meta name="theme-color" media="(prefers-color-scheme: $scheme)" content="$color">"""
-        }
-        .mkString("\n  ")
+        .map((scheme, color) => s"(prefers-color-scheme: $scheme)" -> color)
     }
+
+  /** Marked `data-fh-head`: `fhHead` replaces them. */
+  private[runtime] def themeColorTags(dashboard: Ready.Dashboard): String =
+    themeColors(dashboard)
+      .map((media, color) =>
+        s"""<meta name="theme-color" media="$media" content="$color" data-fh-head>"""
+      )
+      .mkString("\n  ")
 
   private[runtime] def styleFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(
@@ -2330,7 +2336,10 @@ object Renderer {
         dashboard.css,
         dashboard.cardCss,
         dashboard.title,
-        dashboard.cardScripts
+        dashboard.cardScripts,
+        dashboard.theme.stylesheets,
+        dashboard.theme.deferredStylesheets,
+        themeColors(dashboard)
       ).toString
     )
 
