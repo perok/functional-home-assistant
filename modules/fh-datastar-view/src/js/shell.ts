@@ -222,13 +222,9 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     // Set before the post: the stream can deliver `fhLanded` before the
     // post's answer.
     const landed = new Promise<void>((done) => {
-      const mine = () => {
-        landing = null
-        done()
-      }
-      landing = mine
+      landings.push(done)
       setTimeout(done, FreezeMs)
-      setTimeout(() => landing === mine && load(), LostMs)
+      setTimeout(() => landings.includes(done) && load(), LostMs)
     })
     return fetch(new URL("sse/navigate", document.baseURI), {
       method: "POST",
@@ -264,7 +260,10 @@ const LostMs = 10000
 const PreloadMs = 8000
 
 let navigating = false
-let landing: (() => void) | null = null
+/** Navigations still waiting for their `fhLanded`, oldest first. Their openings
+ * reach this page in that order on its one stream, so a landing late past
+ * `FreezeMs` ends its own navigation, never the one started after it. */
+const landings: (() => void)[] = []
 
 /** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
 window.fhLeave = (path, push) => {
@@ -280,7 +279,7 @@ window.fhLanded = (slug, conn) => {
     /* the next load waits out the old session's adoption window */
   }
   restoreScroll(slug, true)
-  landing?.()
+  landings.shift()?.()
 }
 
 /**
