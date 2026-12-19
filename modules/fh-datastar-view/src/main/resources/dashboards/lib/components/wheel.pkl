@@ -14,6 +14,7 @@ import "../hass.pkl"
 /// clockwise, as `conic-gradient` draws it, and 0 % at the centre.
 const local wheelScript: String = """
   window.fhWheel=function(e,el){var r=el.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;return [Math.round((Math.atan2(x,-y)*180/Math.PI+360)%360),Math.round(Math.min(1,Math.hypot(x,y)/(r.width/2))*100)]}
+  return () => { delete window.fhWheel }
   """
 
 // What the wheel SHOWS is the client's (`h`, `s`, `p`): a drag moves those, and

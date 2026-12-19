@@ -4,9 +4,10 @@ import cats.effect.{Deferred, IO, Outcome}
 import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
-import cats.effect.std.{Queue, Supervisor}
+import cats.effect.std.{Mutex, Queue, Supervisor}
 import fh.view.FHError
 import fs2.concurrent.SignallingRef
+import org.http4s.Request
 import org.typelevel.log4cats.Logger
 
 /** `Fresh -> Held(1) -> Lingering(1) -> Held(2) -> ... -> Reaped`, one value so
@@ -397,8 +398,37 @@ object Session {
     } yield session
 }
 
-/** Live connections by `conn`, so an action POST finds its stream. */
-final class Sessions(ref: SignallingRef[IO, Map[String, Session]]) {
+/** A page's stream, for the page's life, serving one session at a time: the
+  * request that opened it (its cookies decide access to each dashboard it
+  * serves), its outlet, and the session it serves now. `swapping` serializes
+  * swaps (`Server.swap`).
+  */
+final class PageStream private[runtime] (
+    val request: Request[IO],
+    val outlet: Outlet,
+    val serving: SignallingRef[IO, Server.Serving],
+    val swapping: Mutex[IO]
+)
+
+/** Live connections by `conn`, so an action POST finds its session, and the
+  * page stream serving it.
+  */
+final class Sessions(
+    ref: SignallingRef[IO, Map[String, Session]],
+    pageStreams: Ref[IO, Map[String, PageStream]]
+) {
+
+  def bindStream(conn: String, pageStream: PageStream): IO[Unit] =
+    pageStreams.update(_.updated(conn, pageStream))
+
+  /** By identity, as [[deregisterIf]]. */
+  def unbindStream(conn: String, pageStream: PageStream): IO[Unit] =
+    pageStreams.update(_.filterNot { case (k, v) =>
+      k == conn && (v eq pageStream)
+    })
+
+  def streamOf(conn: String): IO[Option[PageStream]] =
+    pageStreams.get.map(_.get(conn))
 
   /** Test seam: `Held` sessions only, since a document registers before its
     * stream connects and a lingering one has nobody to send to. The
@@ -431,5 +461,8 @@ final class Sessions(ref: SignallingRef[IO, Map[String, Session]]) {
 
 object Sessions {
   def create: IO[Sessions] =
-    SignallingRef[IO].of(Map.empty[String, Session]).map(new Sessions(_))
+    (
+      SignallingRef[IO].of(Map.empty[String, Session]),
+      Ref[IO].of(Map.empty[String, PageStream])
+    ).mapN(new Sessions(_, _))
 }

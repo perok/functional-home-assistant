@@ -50,8 +50,8 @@ that works — fill one host, not the body.
 
 | value | question it answers | on mismatch |
 |---|---|---|
-| `headHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
-| `styleHash` | and the patchable rest of it (theme CSS, `<title>`)? | two **head patches** |
+| `reloadHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
+| `patchHash` | and the patchable rest of it (theme CSS, `<title>`, the card scripts)? | **head patches**, the card scripts as the set the page runs |
 | `send`, `own` | up to which shared change, and which of its session's own, is this DOM current? | what changed after them is **sent again**; a pair from before the painting, or never sent, **repaints** |
 
 **Each owner numbers its own log.** The store numbers the shared sources' changes: an HA frame
@@ -118,10 +118,11 @@ key the client keeps or one placed a moment ago. A move is a leave and a place.
 
 ### The head splits in two
 
-Only `<head>` cannot be repaired by a patch, so the reload hash covers exactly that: the
-`<link>`ed stylesheets, the theme's scripts and the theme-color metas — a link cannot be
-un-applied, a script cannot be un-run. Everything else the head holds (tokens, inline styles,
-`<title>`) patches. Both hash the decoded model, not the Pkl source, and a hash rather than a
+The reload hash covers what no patch can undo: the theme's module `scripts`, which have run.
+Everything else the head holds patches: tokens, inline styles, `<title>`, the banners, card scripts
+and the theme's inline scripts (each a setup returning its undo, run as one set by `fhScripts`),
+and the linked stylesheets and theme-color through `fhHead`, which adds a new sheet and removes
+the old ones only once it has loaded, so a page is never shown unstyled. Both hash the decoded model, not the Pkl source, and a hash rather than a
 counter so a restart with an identical theme refreshes no browser.
 
 ### A session is resumed only against what the client ACKNOWLEDGED
@@ -179,6 +180,10 @@ A reload's document is the authoritative statement about its DOM, so the old ses
 worth adopting; the tab passes the old id (`sessionStorage`, per tab) as `?prev=` and the server
 retires it. Never reusing an id keeps "one session, one DOM" true. The connection, not a queue, is
 what is bounded: a peer that stops reading times out.
+
+A navigation hands over the same way without a document: the page's stream swaps to a new session, which
+opens as a page load of the target would (head patches, the root replaced, every signal), never
+resumed — the page's cursor is the old renderer's. The old session is released at once.
 
 The SSE request retries **always**: under the default, a 200 whose body ends is "finished" and the
 page would sit there forever.

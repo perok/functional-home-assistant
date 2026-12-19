@@ -45,8 +45,8 @@ abstract class TapAction {
   /// [[tapRoute]] puts them on the call it declares ([[slotMod.CallSlot.carries]]).
   hidden carries: List<nodeMod.Node> = List()
   /// While this tap's POST is in flight a second click is a no-op (ADR 0019).
-  /// Set by the KIND of tap, never by a card: a navigate is a document load and
-  /// a popup's close sends no request.
+  /// Set by the KIND of tap, never by a card: a navigate answers by repainting
+  /// the page or loading another, and a popup's close sends no request.
   busy: Boolean = false
   /// Whether the in-flight window also dims and spins. `false` keeps the
   /// re-click guard, for a control whose action answers too fast for a flicker
@@ -450,13 +450,42 @@ const function byDomain(e: hass.Entity): Call? =
     else if (action is hassActions.Call) call(action.action, e)
     else stateService(e, action as hassActions.CallByState)
 
-/// Go to dashboard `slug`, as a document load (ADR 0002). The `onclick` twin
-/// builds the URL itself because `location.assign` ignores <base href>.
-function navigate(slug: String): Click = new {
+/// Go to dashboard `slug`. On a page with JS it repaints this page in place
+/// over the stream it has, when the target shares its theme; else, and for a
+/// new tab, a modifier click or no JS, it loads `d/<slug>` (ADR 0002).
+function navigate(slug: String): Navigate = new {
   href = "d/\(slug)"
   page = slug
-  onclick = "window.location.assign(new URL('d/\(slug)',document.baseURI))"
 }
+
+/// A [[navigate]]: its `onclick` is what a card whose root cannot be an `<a>`
+/// places, and an anchor places it beside its `href` ([[anchorSlots]]).
+class Navigate extends Click {
+  /// Always a page load of the target, never a repaint in place.
+  hidden byPageLoad: Boolean = false
+  /// This navigate, always loading the target as a new document.
+  function pageLoad(): this = (this) { byPageLoad = true }
+  // `location.assign` ignores <base href>, so the URL is built here.
+  onclick =
+    let (path = jsString("d/" + page!!))
+      if (byPageLoad) "window.location.assign(new URL(\(path),document.baseURI))"
+      else "fhNavigate(\(path), evt, $conn, $_nav)"
+}
+
+const local function jsString(s: String): String =
+  "'" + s.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
+
+/// What a card's anchor arm places beside its `href`: [[currentSlots]], and a
+/// navigate's repaint click unless it is a page load.
+const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
+  ...currentSlots(t)
+  when (t is Navigate && !t.byPageLoad) {
+    onclick.of(t.onclick)
+  }
+}
+
+/// What an anchor writes for [[anchorSlots]]'s click.
+const anchorClick: String = onclick.ifSet(#" data-on:click="\#(onclick.raw)""#)
 
 /// `current`, true on the dashboard a navigate goes to, for a card's anchor to
 /// place `fh-current-dashboard` and `aria-current="page"` under. Read once per renderer,

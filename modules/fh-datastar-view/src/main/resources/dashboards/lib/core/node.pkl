@@ -366,8 +366,11 @@ class CardDef {
   /// framework's role name; a rule on a class the card does not emit belongs in
   /// the theme.
   css: String = ""
-  /// A classic script this card's markup needs, inlined once per page before
-  /// first paint; a theme cannot drop it. Bind through document-level
+  /// The body of a setup this card's markup needs, which `return`s its undo: a
+  /// page runs it once per version and calls the undo before an edited version
+  /// runs or when the card leaves the dashboard, so it swaps in with no reload.
+  /// It belongs to this card alone (a second card with the same script fails
+  /// the build), and a theme cannot drop it. Bind through document-level
   /// listeners: the card's DOM is morphed under it.
   script: String? = null
 }

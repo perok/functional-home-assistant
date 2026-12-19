@@ -68,7 +68,9 @@ object Minifier {
 
   enum Lang(val ext: String) derives CanEqual:
     case Css extends Lang("css")
-    case Js extends Lang("js")
+    // A card's or a theme's inline script: a function body, so it may `return`
+    // its undo.
+    case Setup extends Lang("setup.js")
 
   case class Piece(lang: Lang, source: String) derives CanEqual
 
@@ -85,7 +87,8 @@ object Minifier {
           text(o, "css")
             .map(s"card '$name' css" -> Piece(Lang.Css, _))
             .toList ++
-            text(o, "script").map(s"card '$name' script" -> Piece(Lang.Js, _))
+            text(o, "script")
+              .map(s"card '$name' script" -> Piece(Lang.Setup, _))
         )
       } ++
       text(theme, "styles").map("theme styles" -> Piece(Lang.Css, _)).toList ++
@@ -97,7 +100,7 @@ object Minifier {
         .flatMap { case (s, i) =>
           s.asString
             .filter(_.nonEmpty)
-            .map(s"theme inlineScripts[$i]" -> Piece(Lang.Js, _))
+            .map(s"theme inlineScripts[$i]" -> Piece(Lang.Setup, _))
         }
   }
 
@@ -108,12 +111,12 @@ object Minifier {
     def script(s: Json): Json =
       s.asString
         .filter(_.nonEmpty)
-        .fold(s)(js => Json.fromString(f(Piece(Lang.Js, js))))
+        .fold(s)(js => Json.fromString(f(Piece(Lang.Setup, js))))
     dashboard.mapObject { obj =>
       val cards = obj("cards").map(
         _.mapObject(
           _.mapValues(
-            _.mapObject(c => at(at(c, "css", Lang.Css), "script", Lang.Js))
+            _.mapObject(c => at(at(c, "css", Lang.Css), "script", Lang.Setup))
           )
         )
       )
@@ -257,15 +260,19 @@ object Minifier {
   private val LoggerName = "fh.view.build.Minifier"
 
   // csso's `restructure` merges rules across the sheet, which reorders the
-  // cascade the three CSS layers rely on (ADR 0020). terser keeps top-level
-  // names: a card's script is a classic script.
+  // cascade the three CSS layers rely on (ADR 0020). Every script is a setup
+  // body (`Lang.Setup`), hence the bare returns.
   private val entry: Source = js(
     "fh-minify.js",
     """globalThis.fhMinify = function (lang, source) {
       |  try {
       |    var code = lang === 'css'
       |      ? csso.minify(source, { restructure: false }).css
-      |      : Terser.minify_sync(source, { toplevel: false, format: { comments: false } }).code;
+      |      : Terser.minify_sync(source, {
+      |          toplevel: false,
+      |          parse: { bare_returns: true },
+      |          format: { comments: false }
+      |        }).code;
       |    return JSON.stringify({ code: code });
       |  } catch (e) {
       |    var at = e.line ? ' (line ' + e.line + ', col ' + e.col + ')' : '';

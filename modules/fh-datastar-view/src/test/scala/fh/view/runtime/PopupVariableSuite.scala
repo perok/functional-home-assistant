@@ -42,7 +42,7 @@ class PopupVariableSuite extends munit.CatsEffectSuite {
 
   private def back(ts: TestServer, conn: String, query: String = "") =
     ts.postResult(
-      s"sse/history/${ts.slug}$query",
+      s"sse/history$query",
       body = s"""{"${Server.ConnSignal}":"$conn"}"""
     )
 
@@ -106,7 +106,7 @@ class PopupVariableSuite extends munit.CatsEffectSuite {
           .choose(v.document.conn, popups, Some("help"))
           .flatMap(_ =>
             ts.postResult(
-              s"sse/history/${ts.slug}?v.popups=nope",
+              "sse/history?v.popups=nope",
               body = s"""{"${Server.ConnSignal}":"${v.document.conn}"}"""
             )
           )

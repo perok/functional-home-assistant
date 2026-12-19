@@ -74,10 +74,10 @@
 ///      emitted as `:root` properties; every `--fh-*` falls back to them.
 ///   3. `stylesheets`/`scripts`: pinned CDN links, never `@latest`. Ship JS
 ///      only for visuals your CSS needs, bound to survive morphs (delegated
-///      listeners do); behaviour stays Datastar's. `inlineScripts` is the same
-///      for JS you write yourself; a card's own script is the card's
-///      (`cardDef.script`). Scripts reload the page when they change; `styles`
-///      patches.
+///      listeners do); behaviour stays Datastar's. `inlineScripts` is for JS
+///      you write yourself, each run as a card's `cardDef.script` is: once,
+///      returning the function that undoes it. `scripts` reload the page when
+///      they change; everything else is swapped in place.
 ///   4. `styles`: the palette, the `--fh-*` re-pointing, your framework's
 ///      classes. A chart is drawn on the server, so it takes the theme only
 ///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`
@@ -130,8 +130,9 @@ open class Theme {
   deferredStylesheets: Listing<String> = new { mdiCdn }
   /// ES module URLs, run after first paint.
   scripts: Listing<String> = new {}
-  /// Classic scripts inlined in the head, run before first paint, after every
-  /// card's `cardDef.script`.
+  /// Function bodies, run before first paint after every card's
+  /// `cardDef.script`, once per page; each may `return` the function that
+  /// undoes it, called when a dashboard without it is shown.
   inlineScripts: Listing<String> = new {}
   styles: String = ""
   /// The page frame; the default is exactly the two holes. Off the wire: the

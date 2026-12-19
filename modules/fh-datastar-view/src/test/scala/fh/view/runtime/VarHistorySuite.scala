@@ -64,7 +64,7 @@ class VarHistorySuite extends munit.CatsEffectSuite {
 
   private def back(ts: TestServer, conn: String, query: String) =
     ts.postResult(
-      s"sse/history/${ts.slug}$query",
+      s"sse/history$query",
       body = s"""{"${Server.ConnSignal}":"$conn"}"""
     )
 
@@ -72,7 +72,7 @@ class VarHistorySuite extends munit.CatsEffectSuite {
     served(_.page().map { page =>
       assert(page.contains("data-fh-url:tab__history="), page)
       assert(page.contains("data-fh-url:window="), page)
-      assert(page.contains("sse/history/"), page)
+      assert(page.contains("@post('sse/history' + location.search"), page)
     })
   }
 

@@ -433,18 +433,21 @@ GET /d/:slug
           page renders it into itself, so the document is the first send, and a
           reconnect echoing it holds everything the page painted
   register it, and schedule a reap if no stream adopts it within AdoptionWindow
-  embed in the page as Datastar signals: the cursor under `_cursor` (headHash,
-    styleHash, send), conn, and haDown READ FROM `healthy` — not a hardcoded false,
+  embed in the page as Datastar signals: the cursor under `_cursor` (reloadHash,
+    patchHash, send), conn, and haDown READ FROM `healthy` — not a hardcoded false,
     or a page loaded while HA is unreachable renders as healthy until the
     stream corrects it
   ...and conn again on the data-init URL, which is what the connect reads
   close the body with fhScroll(slug): re-apply this tab's saved scroll offset
     // LAST, so the body's full height is already laid out and the offset
     // lands before the first paint. A page holding a streaming fetch is not
-    // bfcache-eligible, so crossing dashboards (a document load, ADR 0002)
-    // has no browser mechanism to fall back on
+    // bfcache-eligible, so crossing dashboards by a page load has no browser
+    // mechanism to fall back on; one in place saves and restores the same key
+    // (`fhLeave`, `fhLanded`)
 
 GET /sse/dashboard/:slug/patch
+  the dashboard is the one of the session `conn` names, else the URL's
+    // a stream that swapped sessions retries at the URL it was opened with (below)
   an UNKNOWN slug is a 404, decided on the stream's own single lookup:
     // not in the route — a route-side `renderers.get` and the stream's read
     // could disagree (a slug removed between them) and answer a 200 empty-body
@@ -516,9 +519,45 @@ GET /sse/dashboard/:slug/patch
     // learning it completed, and the other branch is AuthGate's Stream.never —
     // the response body then never ends and the displaced client hangs.
 
+POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
+                                               or Back to another dashboard)
+  the page decides first: only a path in `_nav` (same reloadHash, computed at the
+    page load and each navigation) is posted; anything else is a page load.
+    Before posting, `fhNavigate` adds the target's sheets (each `_nav` entry
+    carries them, as served) unapplied (`media="not all"`) and waits for them,
+    then starts the view transition and posts from inside it, so the screen
+    holds the old page until `fhLanded`. One navigation at a time: a click
+    during one is dropped, a Back loads. Sheets not in by `PreloadMs`, or no
+    `fhLanded` by `LostMs`, is a page load; `FreezeMs` ends the freeze early
+    under Chrome's 4 s limit
+  Server.swap: the page stream serving conn swaps to a NEW session for the path's slug
+    refused (no stream serves conn, not served, no access, another reloadHash):
+      not 204, and the page loads the target instead
+  the stream is the page's (`PageStream`) and serves one session at a time:
+    its outlet and keepalive stay; what is the session's — the pull, health,
+    access revocation, the tenure it holds — is `Serving`, swapped as one
+  the new session is minted and registered; the old one is detached, and a
+    step queued behind the detach is awaited, so nothing it ran before lands
+    after the new session's frames
+  on the same stream, in order: the new conn; `fhLeave` (scroll saved, the URL
+    mirrors let go, the target's URL pushed unless Back moved it); the head
+    patches (`fhHead`: the sheets flipped on, the old ones removed, the
+    theme-color), tokens, the banners (`#fh-banners`) and the script set; the root REPLACED
+    (`Patches.navigated`, a plain replace: a morph would carry one dashboard's
+    node state into the other's node of the same id); the var shell
+    (`#fh-vars`), the signals (committed, `_path`, `_nav`, initial values);
+    `fhLanded` (scroll, and the transition's end)
+  the new session opens at a page load's initial values and the query Back
+    carried (`Navigation.openingRequest`; the navigation's pure parts are `Navigation.scala`), never resumed: the page's cursor is the old
+    renderer's
+  a retry from here on adopts the new session; one the server forgot opens the
+    dashboard at `_path`
+  the old session is released and reaped at once: no page shows it any more
+
 on disconnect
-  release the session into a LINGER (Tenure.Lingering), but only if this stream
-    still OWNS it — a displaced stream must not put the live one out to pasture
+  release what the stream carries into a LINGER (Tenure.Lingering), but only if
+    this stream still OWNS it — a displaced stream must not put the live one out
+    to pasture
   it stays registered, so a client back inside LingerWindow
     resumes from its own position instead of paying for a repaint
   after the window, the reaper drops it — but only from exactly the tenure it
@@ -753,7 +792,7 @@ absence means "unchanged since the process started", which the client's page
 Same call as a live pull; only where it reads from, and whether a set is placed into or filled, differs.
 
 ```
-client sends back its stored signals: headHash, styleHash, send, beside conn
+client sends back its stored signals: reloadHash, patchHash, send, beside conn
   head moved -> reload
   no cursor, a page painted under another renderer, an echoed number before the
     painting or past `sent`, or a session that painted nothing (an unknown conn: a
@@ -1145,7 +1184,7 @@ The same call serves a live tick, a variable's change and a reconnect.
 
 ```mermaid
 flowchart LR
-  RC["a pull: the doorbell rang,<br/>a variable changed,<br/>or a client reconnected echoing a number"] --> Q{"a session painted under this renderer,<br/>same head hash, the echoed number<br/>since its painting?"}
+  RC["a pull: the doorbell rang,<br/>a variable changed,<br/>or a client reconnected echoing a number"] --> Q{"a session painted under this renderer,<br/>same reload hash, the echoed number<br/>since its painting?"}
   Q -->|no| REPAINT["full body repaint, and the open popup,<br/>from the current snapshot<br/>— and it CLAIMS what it painted"]
   Q -->|yes, or a live pull| SINCE["both logs' keys after position<br/>(after the echo, if a send was lost),<br/>through the source index,<br/>to what is on THIS screen (Renderer.owedBy)"]
   SINCE --> N["nodes reading a key:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
@@ -1397,7 +1436,7 @@ survives a refresh), and as a press of a declared `SetVar` call while the page i
 (`POST /sse/call/:slug/:callId?node=`, `Server.choose`), whose declarer the server resolves at the
 pressed node (`VarGraph.keyAt`), as a read is resolved. Its value is the declaration's, or none:
 a clear drops the viewer's choice, so the variable holds what it opened at again. Back and Forward
-are the third (`POST /sse/history/:slug` with the page's query string, `Server.fromHistory`): every
+are the third (`POST /sse/history` with the page's query string, gated on its session's dashboard, `Server.fromHistory`): every
 variable in the URL is read again as the document's params are, one kept out of it left alone,
 and what moved goes through the press's own commit (`Server.commitVars`).
 A choice matching no declaration is inert rather than an error. A choice that does match
@@ -1748,10 +1787,12 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a document establishes a session | `runtime/Server.scala` · `pageResponse`, `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go), `preload` in `fhNavigate`; `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
+| a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup by version, its undo before the next or when it leaves the set; the theme's as `theme:<n>`, after the cards'); `runtime/Renderer.scala` · `scriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
-| the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `headFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
+| the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `reloadFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so an aborted stream cannot paint an outage on the page being left |
-| a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets` (the icon font); `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair. In `headFingerprint` like any other `<link>`, and prefetched by `AssetCache` like any other theme URL |
+| a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets` (the icon font); `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair. In `reloadFingerprint` like any other `<link>`, and prefetched by `AssetCache` like any other theme URL |
 | the actual rendering | `runtime/Renderer.scala` · `renderHost` |
 | the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` · the `Writer` the whole document goes through — `Streaming` for a page, `Buffer` for a patch; `runtime/Server.scala` · `renderPage`, `pageInto` (the shell, around a writer hole). Streamed to the client as it is walked — §6a |
 | what a page open COST | `telemetry/Telemetry.scala` · the three providers, no-op together unless an OTLP endpoint is configured; `telemetry/Logging.scala` · the loggers every file takes, each line carrying the span it was written inside; `telemetry/Meters.scala` · the `fh.*` instruments; `runtime/Server.scala` · the `dashboard.page` / `.store` / `.walk` spans. Because the document is walked as the body is pulled, the walk outlives the handler — so its span is started inside the body and re-parented with `childOrContinue`, and a span that merely wrapped `renderPage` would time the setup and miss the render (issue #75) |

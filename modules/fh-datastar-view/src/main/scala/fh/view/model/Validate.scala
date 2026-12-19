@@ -1262,7 +1262,20 @@ private[model] object Validate:
           case Choice.Fixed(_) => Nil
       )
 
+    // The page keys a script by its card, so a shared one would run twice.
+    val sharedScripts = cardScripts
+      .groupBy(_.body)
+      .values
+      .filter(_.size > 1)
+      .map(_.map(c => s"'${c.card}'").sorted.mkString(", "))
+      .toList
+      .sorted
+      .map(names =>
+        s"cards $names carry the same script: a script belongs to one card, " +
+          "so reuse that card instead"
+      )
     authoredIdErrors ++
+      sharedScripts ++
       callErrors ++
       decisionFetchErrors ++
       structureLiveSlotErrors ++

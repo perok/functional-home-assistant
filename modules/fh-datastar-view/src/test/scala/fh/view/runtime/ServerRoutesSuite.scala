@@ -245,6 +245,22 @@ class ServerRoutesSuite extends ServerHarness {
     }
   }
 
+  test("a dashboard not served is a 404 page, its name escaped, linking home") {
+    // An empty 404 leaves Chrome on its own error page, at no app URL.
+    for {
+      resp <- response("/d/%3Cb%3Enowhere")
+      body <- resp.as[String]
+    } yield {
+      assertEquals(resp.status, Status.NotFound)
+      assertEquals(
+        resp.headers.get[`Content-Type`].map(_.mediaType),
+        Some(MediaType.text.html)
+      )
+      assert(body.contains("No dashboard '&lt;b&gt;nowhere'"), clue = body)
+      assert(body.contains("""<a href="./">"""), clue = body)
+    }
+  }
+
   test("the manifest takes the background of the dashboard at /, per scheme") {
     // Both themeable members come from the dashboard at `/`, derived rather
     // than hardcoded so a retuned theme leaves no stale hex (ADR 0014). An
@@ -384,24 +400,27 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(themed).map { html =>
       assert(
         html.contains(
-          """<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">"""
+          """<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa" data-fh-head>"""
         ),
         clue = html
       )
       assert(
         html.contains(
-          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111">"""
+          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111" data-fh-head>"""
         ),
         clue = html
       )
       // An unqualified theme-color would win over either and pin one scheme.
       assertEquals(
-        html.sliding("theme-color".length).count(_ == "theme-color"),
+        html.sliding(MetaTag.length).count(_ == MetaTag),
         2,
         clue = html
       )
     }
   }
+
+  // The shell's own code names the attribute, so count the tags.
+  private val MetaTag = """<meta name="theme-color""""
 
   test("a theme with ONE palette paints both schemes with it") {
     // A missing tag means the browser paints its own white chrome above a page
@@ -412,12 +431,12 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(lightOnly).map { html =>
       assert(
         html.contains(
-          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#fafafa">"""
+          """<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#fafafa" data-fh-head>"""
         ),
         clue = html
       )
       assertEquals(
-        html.sliding("theme-color".length).count(_ == "theme-color"),
+        html.sliding(MetaTag.length).count(_ == MetaTag),
         2,
         clue = html
       )
@@ -428,7 +447,7 @@ class ServerRoutesSuite extends ServerHarness {
     // No meta keeps the browser's own chrome, which at least matches the
     // device.
     pageHtml(titleDash("home", None)).map { html =>
-      assert(!html.contains("theme-color"), clue = html)
+      assert(!html.contains(MetaTag), clue = html)
     }
   }
 
@@ -481,8 +500,9 @@ class ServerRoutesSuite extends ServerHarness {
   }
 
   test("the page restores its scroll offset, last of all") {
-    // Crossing dashboards is a document load (ADR 0002) and the page holds a
-    // streaming fetch, so neither bfcache nor the browser restores the offset.
+    // Crossing dashboards by a page load (ADR 0002) is a new document, which
+    // holds a streaming fetch, so neither bfcache nor the browser restores the
+    // offset.
     // Last in the body: the restore reads the document height.
     for {
       html <- pageHtml(titleDash("home", None))
@@ -523,8 +543,8 @@ class ServerRoutesSuite extends ServerHarness {
       // The version this document was rendered at, so the first connect resumes
       // instead of inner-patching a body the document already has.
       List(
-        Server.HeadHashSignal,
-        Server.StyleHashSignal,
+        Server.ReloadHashSignal,
+        Server.PatchHashSignal,
         Server.SendSignal
       ).foreach(f =>
         assert(
@@ -533,7 +553,9 @@ class ServerRoutesSuite extends ServerHarness {
         )
       )
       assert(
-        plain.contains(s"patch?${Server.cursorParam(Server.HeadHashSignal)}="),
+        plain.contains(
+          s"patch?${Server.cursorParam(Server.ReloadHashSignal)}="
+        ),
         plain
       )
       // The default retry mode treats a stream the server ended as finished,
@@ -640,12 +662,14 @@ class ServerRoutesSuite extends ServerHarness {
     val icons = cached("https://example.test/icons.css")
     pageHtml(themed).map { html =>
       assert(
-        html.contains(s"""<link rel="stylesheet" href="$frame">"""),
+        html.contains(
+          s"""<link rel="stylesheet" href="$frame" data-fh-head>"""
+        ),
         clue = html
       )
       assert(
         html.contains(
-          s"""<link rel="preload" as="style" href="$icons" onload="this.onload=null;this.rel='stylesheet'">"""
+          s"""<link rel="preload" as="style" href="$icons" onload="this.onload=null;this.rel='stylesheet'" data-fh-head>"""
         ),
         clue = html
       )
@@ -667,32 +691,53 @@ class ServerRoutesSuite extends ServerHarness {
     }
   }
 
-  test("a theme's inline scripts are inlined in the head, verbatim") {
+  test("a theme's inline scripts are set-up bodies in the head, verbatim") {
     // Authored in the theme, and emitted raw: escaping would break its JS.
     val js = "document.addEventListener('pointerdown',e=>{if(e.x<1)return});"
     val dash = titleDash("home", None)
       .copy(theme = Theme(inlineScripts = List(js)))
     pageHtml(dash).map { html =>
-      assert(html.contains(s"<script>$js</script>"), html)
+      assert(html.contains(s"function(){$js\n}"), html)
+      assert(html.contains("\"theme:0\""), html)
     }
   }
 
   test("card scripts are inlined once each, ahead of the theme's") {
-    // A theme cannot drop a card's script, and cards sharing one run it once.
-    val cardJs = "document.addEventListener('pointermove',()=>{});"
+    // A theme cannot drop a card's script; the page runs each once, by card.
+    val aJs = "document.addEventListener('pointermove',()=>{});"
+    val bJs = "document.addEventListener('pointerup',()=>{});"
     val themeJs = "void 0;"
     val base = titleDash("home", None)
-    val shared = TestCard("<i></i>", script = Some(cardJs))
     val dash = base.copy(
-      cards = base.cards ++ Map("a" -> shared, "b" -> shared),
+      cards = base.cards ++ Map(
+        "a" -> TestCard("<i></i>", script = Some(aJs)),
+        "b" -> TestCard("<b></b>", script = Some(bJs))
+      ),
       theme = Theme(inlineScripts = List(themeJs))
     )
     pageHtml(dash).map { html =>
-      val card = html.indexOf(s"<script>$cardJs</script>")
-      assert(card >= 0, html)
-      assertEquals(html.indexOf(s"<script>$cardJs</script>", card + 1), -1)
-      assert(card < html.indexOf(s"<script>$themeJs</script>"), html)
+      val set = html.indexOf("<script>fhScripts([")
+      assert(set >= 0, html)
+      assertEquals(html.lastIndexOf("fhScripts(["), set + "<script>".length)
+      List(aJs, bJs).foreach(js =>
+        assertEquals(html.indexOf(js), html.lastIndexOf(js), html)
+      )
+      assert(html.indexOf("\"a\",") < html.indexOf(aJs), html)
+      assert(html.indexOf(bJs) < html.indexOf("\"theme:0\""), html)
     }
+  }
+
+  test("two cards carrying one script fail the build") {
+    val base = titleDash("home", None)
+    val shared = TestCard("<i></i>", script = Some("void 0;"))
+    val dash =
+      base.copy(cards = base.cards ++ Map("a" -> shared, "b" -> shared))
+    assert(
+      dash
+        .validate()
+        .exists(_.contains("cards 'a', 'b' carry the same script")),
+      dash.validate()
+    )
   }
 
   test("patchElements collapses multi-line fragments to a single data line") {

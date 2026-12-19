@@ -7,9 +7,11 @@ import com.github.mustachejava.Mustache
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot, Staged}
 import fh.view.history.Series
+import io.circe.Json
 import fh.view.model.{
   Access,
   CardDef,
+  CardScript,
   Cell,
   Choice,
   ChromeColors,
@@ -156,17 +158,20 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private val mainIndex = new Index(dashboard.card)
 
-  /** The head's unpatchable part — linked stylesheets and scripts — so a
-    * mismatch reloads the page (ADR 0011); the patchable rest is [[styleHash]].
-    * Not the whole dashboard: a body edit would reload for nothing. Stable
-    * across restarts, so an add-on restart does not refresh every browser.
+  /** The head's part no patch undoes — the theme's module `scripts`, which have
+    * run — so a mismatch reloads the page (ADR 0011); the rest is
+    * [[patchHash]]. Not the whole dashboard: a body edit would reload for
+    * nothing. Stable across restarts, so an add-on restart does not refresh
+    * every browser.
     */
-  val headHash: String = Renderer.headFingerprint(dashboard)
+  val reloadHash: String = Renderer.reloadFingerprint(dashboard)
 
-  /** Tokens, inline CSS ([[themeStyleTag]]) and `<title>`: a mismatch costs two
-    * element patches, not a reload.
+  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card and theme
+    * inline scripts ([[scriptSet]]), the linked stylesheets, the theme-color
+    * and the banners: a mismatch costs patches (`fhHead` for the links), not a
+    * reload.
     */
-  val styleHash: String = Renderer.styleFingerprint(dashboard)
+  val patchHash: String = Renderer.patchFingerprint(dashboard)
 
   /** `reads: once` slot values by `(entityId, transform)`: they read only
     * identity, so they never change for this renderer's life. A racing fill
@@ -981,7 +986,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
-    Renderer.Stamp(headHash, styleHash)
+    Renderer.Stamp(reloadHash, patchHash)
 
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
@@ -1022,26 +1027,39 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   def stylesheets: List[String] = dashboard.theme.stylesheets
 
-  def offlineBanners: String = dashboard.theme.offlineBanners
+  /** In an element of their own, so a head patch replaces them;
+    * `display:contents` lays them out as if unwrapped.
+    */
+  val bannersTag: String = themeClasses.rewriteTemplate(
+    s"""<div id="${Renderer.BannersId}" style="display:contents">${dashboard.theme.offlineBanners}</div>"""
+  )
 
   def deferredStylesheets: List[String] = dashboard.theme.deferredStylesheets
 
   val themeColorTags: String = Renderer.themeColorTags(dashboard)
 
+  val themeColors: List[(String, String)] = Renderer.themeColors(dashboard)
+
   val chromeColors: Option[ChromeColors] = ChromeColors.from(dashboard.theme)
 
   def scripts: List[String] = dashboard.theme.scripts
 
-  /** Cards first, as in the cascade [[themeStyleTag]] writes. */
   def inlineScripts: List[String] =
-    dashboard.cardScripts ++ dashboard.theme.inlineScripts
+    Option.when(Renderer.pageScripts(dashboard).nonEmpty)(scriptSet).toList
+
+  /** The card and theme scripts this page runs, as the set `fhScripts`
+    * (`shell.ts`) makes the page run: a page load's head, and every
+    * [[patchHash]] patch, so an edit or another dashboard swaps them in without
+    * a reload.
+    */
+  val scriptSet: String = Renderer.scriptSet(Renderer.pageScripts(dashboard))
 
   def title: Option[String] = dashboard.title
 
   /** Tokens, then `dashboard.css`, card css, theme styles: document order is
     * the cascade (ADR 0020). Outside the root because it is most of a repaint's
     * bytes (7.7 of 9.6 KB on a small demo); it is patched by id only when
-    * [[styleHash]] moves.
+    * [[patchHash]] moves.
     */
   val themeStyleTag: String = {
     val theme = dashboard.theme
@@ -2227,8 +2245,8 @@ object Renderer {
     * head moved.
     */
   private[runtime] final class Stamp(
-      val headHash: String,
-      val styleHash: String
+      val reloadHash: String,
+      val patchHash: String
   )
 
   /** A declared call as the press found it ([[Renderer.press]]). */
@@ -2281,37 +2299,33 @@ object Renderer {
           errs.mkString("invalid dashboard:\n", "\n", "")
         )
 
-  /** [[Renderer.headHash]]. Not the `<base href>`, which is per request. Over
+  /** [[Renderer.reloadHash]]. Not the `<base href>`, which is per request. Over
     * the model, not the JSON text: `toString` is deterministic, since the maps
     * are `String`-keyed and hold no identity hashes.
     */
-  private[runtime] def headFingerprint(dashboard: Ready.Dashboard): String =
-    fingerprint(
-      (
-        dashboard.theme.stylesheets,
-        dashboard.theme.deferredStylesheets,
-        dashboard.theme.scripts,
-        dashboard.theme.inlineScripts,
-        dashboard.cardScripts,
-        dashboard.theme.offlineBanners,
-        // The one token-derived head part a style patch cannot repair.
-        themeColorTags(dashboard)
-      ).toString
-    )
+  private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
+    fingerprint(dashboard.theme.scripts.toString)
 
   /** Follows the device's scheme outside the installed app; Chrome ignores it
     * inside one ([[PwaAssets]]).
     */
-  private[runtime] def themeColorTags(dashboard: Ready.Dashboard): String =
-    ChromeColors.from(dashboard.theme).fold("") { c =>
+  private[runtime] def themeColors(
+      dashboard: Ready.Dashboard
+  ): List[(String, String)] =
+    ChromeColors.from(dashboard.theme).toList.flatMap { c =>
       List("light" -> c.light, "dark" -> c.dark)
-        .map { case (scheme, color) =>
-          s"""<meta name="theme-color" media="(prefers-color-scheme: $scheme)" content="$color">"""
-        }
-        .mkString("\n  ")
+        .map((scheme, color) => s"(prefers-color-scheme: $scheme)" -> color)
     }
 
-  private[runtime] def styleFingerprint(dashboard: Ready.Dashboard): String =
+  /** Marked `data-fh-head`: `fhHead` replaces them. */
+  private[runtime] def themeColorTags(dashboard: Ready.Dashboard): String =
+    themeColors(dashboard)
+      .map((media, color) =>
+        s"""<meta name="theme-color" media="$media" content="$color" data-fh-head>"""
+      )
+      .mkString("\n  ")
+
+  private[runtime] def patchFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(
       (
         dashboard.theme.tokens,
@@ -2321,14 +2335,38 @@ object Renderer {
         // hash equal.
         dashboard.css,
         dashboard.cardCss,
-        dashboard.title
+        dashboard.title,
+        pageScripts(dashboard),
+        dashboard.theme.stylesheets,
+        dashboard.theme.deferredStylesheets,
+        themeColors(dashboard),
+        dashboard.theme.offlineBanners
       ).toString
     )
+
+  /** The cards' scripts, then the theme's inline ones, which ran after them
+    * when they were plain `<script>`s. `theme:` is no card name.
+    */
+  private[runtime] def pageScripts(
+      dashboard: Ready.Dashboard
+  ): List[CardScript] =
+    dashboard.cardScripts ++ dashboard.theme.inlineScripts.zipWithIndex.map(
+      (body, i) => CardScript(s"theme:$i", body)
+    )
+
+  private[runtime] def scriptSet(scripts: List[CardScript]): String =
+    scripts
+      .map(c =>
+        s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
+      )
+      .mkString("fhScripts([", ",", "]);")
 
   private def fingerprint(s: String): String =
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)
 
   val ThemeStyleId: String = "fh-theme"
+
+  val BannersId: String = "fh-banners"
 
   /** One derivation for both ends — the binding the card places and the name
     * the pull patches — since a drift would freeze the value silently (ADR

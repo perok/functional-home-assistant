@@ -548,7 +548,7 @@ object Ready:
       title: Option[String],
       css: String,
       cardCss: String,
-      cardScripts: List[String],
+      cardScripts: List[CardScript],
       referencedEntities: Set[String],
       watchedEntities: Set[String],
       calls: Map[CallId, Call],

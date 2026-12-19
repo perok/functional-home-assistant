@@ -60,8 +60,24 @@ final class TestServer(
     haUp: SignallingRef[IO, Boolean],
     watcher: TestServer.FakeWatcher,
     supervisor: Supervisor[IO],
-    clients: Ref[IO, List[TestServer.LiveClient]]
+    clients: Ref[IO, List[TestServer.LiveClient]],
+    private[runtime] val link: Ref[IO, TestServer.Link]
 ) {
+
+  /** The next page-stream event holding `marker`, and every event after it,
+    * reach the browser `d` late, in order: a link stalling mid-opening. Only on
+    * the port [[TestServer.servedWorkspace]] binds, as is
+    * [[holdNavigateAnswers]].
+    */
+  def stallStreamAt(marker: String, d: FiniteDuration): IO[Unit] =
+    link.update(_.copy(stallAt = Some(marker -> d)))
+
+  /** Each navigate post is served, its opening sent, and its answer held `d`.
+    * Held here, not in a Playwright route: a route's handler runs on the test's
+    * own thread, so its wait stopped the test acting during it.
+    */
+  def holdNavigateAnswers(d: FiniteDuration): IO[Unit] =
+    link.update(_.copy(navigateAnswer = d))
 
   /** HA's socket closes and every reconnect waits, so the feed's own health
     * falls, the one the banner and the page read.
@@ -557,8 +573,8 @@ object TestServer {
   ): IO[String] = {
     val signals = cursor.toList.map(c =>
       s""""${Server.CursorSignal}":{""" +
-        s""""${Server.HeadHashSignal}":"${c.headHash}",""" +
-        s""""${Server.StyleHashSignal}":"${c.styleHash}",""" +
+        s""""${Server.ReloadHashSignal}":"${c.reloadHash}",""" +
+        s""""${Server.PatchHashSignal}":"${c.patchHash}",""" +
         s""""${Server.SendSignal}":${c.send.store},""" +
         s""""${Server.OwnSignal}":${c.send.own}}"""
     ) ++ conn.map(c => s""""${Server.ConnSignal}":"$c"""")
@@ -573,7 +589,7 @@ object TestServer {
           .through(fs2.text.utf8.decode)
           .scan("")(_ + _)
           .takeThrough(seen =>
-            !seen.contains(Server.HeadHashSignal) &&
+            !seen.contains(Server.ReloadHashSignal) &&
               !seen.contains(Server.ReloadSignal)
           )
           .compile
@@ -627,18 +643,21 @@ object TestServer {
       config: FakeConfig = FakeConfig(),
       chart: Resource[IO, IO[ChartRenderer]] = perServer,
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
-      otel: Telemetry.Otel = Telemetry.Otel.noop
+      otel: Telemetry.Otel = Telemetry.Otel.noop,
+      // More dashboards on the same site, under their own slugs.
+      others: List[Dashboard] = Nil
   ): Resource[IO, TestServer] =
     for {
-      validated <- IO
-        .fromEither(
-          dashboard
-            .validated()
-            .leftMap(errs =>
-              IllegalArgumentException(
-                s"'${dashboard.slug}' does not validate: ${errs.mkString("; ")}"
+      validated <- (dashboard :: others)
+        .traverse(d =>
+          IO.fromEither(
+            d.validated()
+              .leftMap(errs =>
+                IllegalArgumentException(
+                  s"'${d.slug}' does not validate: ${errs.mkString("; ")}"
+                )
               )
-            )
+          ).map(_.withAccess(access))
         )
         .toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
@@ -646,7 +665,7 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(validated.withAccess(access)),
+        startingWith(validated),
         windows = windows,
         chart = chart,
         historyClock = historyClock,
@@ -692,10 +711,12 @@ object TestServer {
       slug: String,
       entrySource: String,
       entities: List[FixtureEntity],
-      config: FakeConfig = FakeConfig()
+      config: FakeConfig = FakeConfig(),
+      // More dashboards on the same site, by slug; the first is the default.
+      others: List[(String, String)] = Nil
   ): Resource[IO, (TestServer, Uri)] =
     for {
-      tmp <- stageWorkspace(slug, entrySource, entities)
+      tmp <- stageWorkspace(slug, entrySource, entities, others)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       client <- cdnClient
       // What a browser is shown is what production serves: minified.
@@ -737,7 +758,8 @@ object TestServer {
   private def stageWorkspace(
       slug: String,
       entrySource: String,
-      entities: List[FixtureEntity]
+      entities: List[FixtureEntity],
+      others: List[(String, String)] = Nil
   ): Resource[IO, os.Path] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-workspace")).toResource
@@ -749,16 +771,18 @@ object TestServer {
           "entities" -> Json.fromFields(entities.map(_.toDumpEntry))
         )
         val _ = PklWorkspace.bootstrap(tmp, PklDump.render(dumpJson))
-        val module = s"$slug-entry.pkl"
-        os.write.over(tmp / module, entrySource)
+        val all = (slug -> entrySource) :: others
+        all.foreach((s, source) => os.write.over(tmp / s"$s-entry.pkl", source))
         os.write.over(
           tmp / Site.EntryFile,
-          s"""amends "@fh-dashboard/site.pkl"
-             |
-             |dashboards {
-             |  ["$slug"] = import("$module")
-             |}
-             |""".stripMargin
+          all
+            .map((s, _) => s"""  ["$s"] = import("$s-entry.pkl")""")
+            .mkString(
+              // Named: unnamed, the default is the first slug by NAME.
+              s"amends \"@fh-dashboard/site.pkl\"\n\ndefault = \"$slug\"\n\ndashboards {\n",
+              "\n",
+              "\n}\n"
+            )
         )
       }.toResource
     } yield tmp
@@ -789,7 +813,7 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(validated.withAccess(Access.Public)),
+        startingWith(List(validated.withAccess(Access.Public))),
         client
       )
       bound <- bind(fake, dashboard.slug, booted)
@@ -863,6 +887,7 @@ object TestServer {
       // server releases.
       supervisor <- Supervisor[IO]
       clients <- Ref[IO].of(List.empty[LiveClient]).toResource
+      link <- Ref[IO].of(Link()).toResource
     } yield new TestServer(
       fake,
       assembled.feed.store,
@@ -876,7 +901,8 @@ object TestServer {
       booted.haUp,
       booted.watcher,
       supervisor,
-      clients
+      clients,
+      link
     )
   }
 
@@ -891,19 +917,87 @@ object TestServer {
         .default[IO]
         .withHost(host"127.0.0.1")
         .withPort(port"0")
-        .withHttpWebSocketApp(booted.assembled.app)
+        .withHttpWebSocketApp(wsb =>
+          through(booted.assembled.app(wsb), ts.link)
+        )
         .withShutdownTimeout(0.seconds)
         .build
     } yield (ts, bound.baseUri)
 
+  /** The browser's link to the bound port, slowed on demand. */
+  final case class Link(
+      stallAt: Option[(String, FiniteDuration)] = None,
+      navigateAnswer: FiniteDuration = 0.seconds
+  )
+
+  private def through(app: HttpApp[IO], link: Ref[IO, Link]): HttpApp[IO] =
+    HttpApp[IO] { req =>
+      val last = req.uri.path.segments.lastOption.map(_.encoded)
+      app
+        .run(req)
+        .flatTap { _ =>
+          link.get
+            .flatMap(l => IO.sleep(l.navigateAnswer))
+            .whenA(req.method == Method.POST && last.contains("navigate"))
+        }
+        .map(resp =>
+          if last.contains("patch") then
+            resp.withBodyStream(stalled(resp.body, link))
+          else resp
+        )
+    }
+
+  /** Split into SSE events, since one write can carry several frames. */
+  private def stalled(
+      body: fs2.Stream[IO, Byte],
+      link: Ref[IO, Link]
+  ): fs2.Stream[IO, Byte] =
+    fs2.Stream
+      .eval(
+        (
+          Queue.unbounded[IO, Option[(FiniteDuration, String)]],
+          Ref[IO].of(0.seconds)
+        ).tupled
+      )
+      .flatMap { (due, heldUntil) =>
+        val written = body
+          .through(fs2.text.utf8.decode)
+          .flatMap(s => fs2.Stream.emits(s.split("(?<=\n\n)")))
+          .evalMap(event =>
+            for {
+              now <- IO.monotonic
+              hit <- link.modify(l =>
+                l.stallAt match
+                  case Some((marker, d)) if event.contains(marker) =>
+                    (l.copy(stallAt = None), Some(d))
+                  case _ => (l, None)
+              )
+              _ <- hit.traverse_(d => heldUntil.set(now + d))
+              at <- heldUntil.get.map(_ max now)
+              _ <- due.offer(Some(at -> event))
+            } yield ()
+          )
+          .onFinalize(due.offer(None))
+        fs2.Stream
+          .fromQueueNoneTerminated(due)
+          .evalMap((at, event) =>
+            IO.monotonic
+              .flatMap(now => IO.sleep((at - now) max 0.seconds))
+              .as(event)
+          )
+          .through(fs2.text.utf8.encode)
+          .concurrently(written)
+      }
+
+  /** The first is the site's default. */
   private def startingWith(
-      validated: Dashboard.Validated
+      validated: List[Dashboard.Validated]
   ): HaFeed => IO[ServerApp.Prepared] =
     _ =>
       IO.pure(
         ServerApp.Prepared(
-          Map(validated.dashboard.slug -> Right(validated)),
-          Some(validated.dashboard.slug),
+          validated.map(v => v.dashboard.slug -> Right(v)).toMap,
+          validated.headOption.map(_.dashboard.slug),
           Set.empty
         )
       )

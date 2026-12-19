@@ -80,7 +80,7 @@ class SessionSwapSuite extends CatsEffectSuite {
         again <- viewer.pull
       } yield {
         assertEquals(chose._1, Status.NoContent, chose)
-        assertEquals(before.headHash, after.headHash)
+        assertEquals(before.reloadHash, after.reloadHash)
         val sent = frames.flatMap(_.data).mkString("\n")
         assert(!sent.contains(Server.ReloadSignal), sent)
         assert(sent.contains("tab A") && !sent.contains("tab B"), sent)

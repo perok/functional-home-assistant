@@ -69,6 +69,9 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   reads every `v.` param as a page load does. With no session the stream is down and its reconnect
   takes the URL's values; a post the server cannot run otherwise reloads the page at that URL
   (ADR 0024).
+- **A navigation in place is the URL's third writer**: it pushes the target's URL (unless Back
+  already moved it) and resets the mirror, so the old dashboard's params neither linger nor
+  push; Back across dashboards posts the navigation, carrying the target's query.
 - **The mirror marks the entries it made**, not by key: marking by key erased a second history
   variable's param, and a link naming two pushed one entry each.
 

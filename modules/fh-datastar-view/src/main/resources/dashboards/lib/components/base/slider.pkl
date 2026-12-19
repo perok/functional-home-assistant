@@ -442,12 +442,11 @@ open class Slider extends nodeMod.Node {
 /// The value is driven from here because a synthesized `pointerdown` is
 /// untrusted and cannot start the input's native drag.
 const local sliderTouchScript: String = """
-  (() => {
     const ARM_PX = 6, SCROLL_PX = 10, TAP_MS = 350, STILL_MS = 400;
     let wrap = null, input = null, x0 = 0, y0 = 0, t0 = 0, pointerId = 0;
     let armed = false, tap = false, lastScroll = 0;
-    document.addEventListener('scroll', () => { lastScroll = Date.now(); },
-      { capture: true, passive: true });
+    const scrolled = () => { lastScroll = Date.now(); };
+    document.addEventListener('scroll', scrolled, { capture: true, passive: true });
 
     const release = () => {
       if (wrap) {
@@ -472,7 +471,7 @@ const local sliderTouchScript: String = """
       if (commit) input.dispatchEvent(new Event('change', { bubbles: true }));
     };
 
-    document.addEventListener('pointerdown', (e) => {
+    const down = (e) => {
       if (e.pointerType === 'mouse') return;
       const slider = e.target && e.target.closest && e.target.closest('.fh-slider');
       if (!slider) return;
@@ -482,9 +481,9 @@ const local sliderTouchScript: String = """
       wrap = slider; input = range;
       x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; pointerId = e.pointerId;
       tap = Date.now() - lastScroll > STILL_MS;
-    }, true);
+    };
 
-    document.addEventListener('pointermove', (e) => {
+    const move = (e) => {
       if (!wrap) return;
       const dx = e.clientX - x0, dy = e.clientY - y0;
       if (!armed) {
@@ -496,7 +495,7 @@ const local sliderTouchScript: String = """
         if (navigator.vibrate) navigator.vibrate(8);
       }
       setAt(e.clientX, false);
-    }, true);
+    };
 
     const end = (e) => {
       if (!wrap) return;
@@ -505,9 +504,15 @@ const local sliderTouchScript: String = """
       if (e.type === 'pointerup' && (armed || isTap)) setAt(e.clientX, true);
       release();
     };
-    document.addEventListener('pointerup', end, true);
-    document.addEventListener('pointercancel', end, true);
-  })();
+    const listeners = [['scroll', scrolled], ['pointerdown', down],
+      ['pointermove', move], ['pointerup', end], ['pointercancel', end]];
+    for (const [type, f] of listeners) {
+      if (type !== 'scroll') document.addEventListener(type, f, true);
+    }
+    return () => {
+      release();
+      for (const [type, f] of listeners) document.removeEventListener(type, f, true);
+    };
   """
 
 // Colour goes through `--fh-*`; BeerCSS's private knobs stay with the theme.

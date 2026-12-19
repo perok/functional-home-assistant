@@ -21,13 +21,13 @@ class CursorSuite extends munit.FunSuite {
     s"""{"${Server.CursorSignal}":{$fields}}"""
 
   private val whole = store(
-    s""""${Server.HeadHashSignal}":"h","${Server.StyleHashSignal}":"s",""" +
+    s""""${Server.ReloadHashSignal}":"h","${Server.PatchHashSignal}":"s",""" +
       s""""${Server.SendSignal}":2,"${Server.OwnSignal}":5"""
   )
 
   private val params =
-    s"?${Server.cursorParam(Server.HeadHashSignal)}=hq" +
-      s"&${Server.cursorParam(Server.StyleHashSignal)}=sq" +
+    s"?${Server.cursorParam(Server.ReloadHashSignal)}=hq" +
+      s"&${Server.cursorParam(Server.PatchHashSignal)}=sq" +
       s"&${Server.cursorParam(Server.SendSignal)}=1" +
       s"&${Server.cursorParam(Server.OwnSignal)}=3"
 
@@ -60,7 +60,7 @@ class CursorSuite extends munit.FunSuite {
     // resume fell back to params frozen at render and re-derived the page on
     // every reconnect: correct output, at a cost nothing revealed.
     val partial = store(
-      s""""${Server.HeadHashSignal}":"h","${Server.StyleHashSignal}":"s""""
+      s""""${Server.ReloadHashSignal}":"h","${Server.PatchHashSignal}":"s""""
     )
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode(partial, "UTF-8"))
@@ -126,8 +126,8 @@ class CursorSuite extends munit.FunSuite {
     // reconnect tells the server, and a wrong one degrades resume silently.
     val include = Server.SseInclude.r
     List(
-      Server.cursorParam(Server.HeadHashSignal),
-      Server.cursorParam(Server.StyleHashSignal),
+      Server.cursorParam(Server.ReloadHashSignal),
+      Server.cursorParam(Server.PatchHashSignal),
       Server.cursorParam(Server.SendSignal),
       Server.cursorParam(Server.OwnSignal),
       Server.ConnSignal,

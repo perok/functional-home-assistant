@@ -36,6 +36,13 @@ brings the new one without touching your files.
   a dashboard per floor.
 - `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
   dashboard keyed `dashboard`, else the first one.
+- **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
+  button or a pill. The page changes in place: it never goes blank, and Back
+  and Forward move between them the same way. That holds across themes too,
+  as long as they load the same `scripts` (every theme built on the default
+  one): another palette, font or stylesheet is swapped in. A theme with other
+  `scripts`, and a new tab, load the page as any link does.
+  `c.view.navigate("kitchen").pageLoad()` always loads the page.
 - **Every edit hot-reloads**, including adding or removing a dashboard:
   connected browsers repaint, no restart needed.
 - A dashboard that fails to build serves an error page naming the problem and

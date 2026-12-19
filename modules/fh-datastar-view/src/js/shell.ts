@@ -1,9 +1,9 @@
-// The page shell's own JavaScript: five helpers the server-rendered document
+// The page shell's own JavaScript: the helpers the server-rendered document
 // needs before Datastar (a deferred module) has run. INLINED into the page head
 // by `Server.page` — not linked — because `fhConn` is called from the middle of
 // the body, so it cannot afford a deferred module or a second round trip.
 //
-// These five names, the `prev` query parameter, and the sessionStorage
+// These names, the `prev` query parameter, and the sessionStorage
 // keys are protocol shared with the backend; `Server.PrevConnParam` and
 // `ServerRoutesSuite` pin the ones that matter from the other side.
 //
@@ -19,6 +19,66 @@ declare global {
     fhScroll: (slug: string) => void
     fhRegisterSw: (url: string) => void
     fhReload: (notice: string | boolean) => void
+    fhScripts: (set: [string, string, () => unknown][]) => void
+    fhPath: () => string
+    fhNavigate: (
+      path: string,
+      evt: MouseEvent | null,
+      conn: unknown,
+      nav: unknown,
+      back?: boolean,
+    ) => void
+    fhLeave: (path: string, push: boolean) => void
+    fhLanded: (slug: string, conn: string) => void
+    fhHead: (
+      sheets: string[],
+      deferred: string[],
+      colors: [string, string][],
+    ) => void
+    fhUrlReset?: (url: URL, push: boolean) => void
+  }
+}
+
+type Installed = { version: string; undo?: () => void }
+const installed = new Map<string, Installed>()
+
+const undo = (name: string, entry: Installed) => {
+  try {
+    entry.undo?.()
+  } catch (e) {
+    console.error(`undoing script '${name}'`, e)
+  }
+}
+
+/**
+ * Make the page run exactly the scripts of `set`, each `[name, version,
+ * setup]`: each card's, then the theme's inline ones as `theme:<n>`. A setup
+ * runs once per version, and what it returns is its undo, called before a new
+ * version runs and when its name leaves the set. The server
+ * sends the whole set with every head patch (`Renderer.scriptSet`), so a
+ * script edit or another dashboard never runs a second copy beside the first.
+ */
+window.fhScripts = (set) => {
+  const names = new Set(set.map(([name]) => name))
+  for (const [name, entry] of installed)
+    if (!names.has(name)) {
+      undo(name, entry)
+      installed.delete(name)
+    }
+  for (const [name, version, setup] of set) {
+    const was = installed.get(name)
+    if (was?.version === version) continue
+    if (was) undo(name, was)
+    let result: unknown
+    try {
+      result = setup()
+    } catch (e) {
+      console.error(`script '${name}'`, e)
+    }
+    installed.set(name, {
+      version,
+      undo: typeof result === "function" ? (result as () => void) : undefined,
+    })
   }
 }
 
@@ -65,9 +125,10 @@ window.fhConn = (id) => {
  * Restore this dashboard's scroll offset, and arrange to save it again when the
  * document goes away.
  *
- * Crossing to another dashboard is a real document load (ADR 0002), so the page
- * that comes back is a NEW document: nothing on it survives that the server did
- * not render, and scroll is not something the server knows. That left the
+ * Crossing to another dashboard by a page load (or coming back to one) is a NEW
+ * document: nothing on it survives that the server did not render, and scroll
+ * is not something the server knows. A navigation by repaint saves and restores
+ * the same key (`fhLeave`, `fhLanded`). That left the
  * offset to the browser, and on this page the browser cannot help — a document
  * holding a streaming `fetch` (Datastar's SSE `@get`) is not back/forward-cache
  * eligible, so even a back button re-loads the document rather than restoring a
@@ -89,21 +150,216 @@ window.fhConn = (id) => {
  * the document has its final height by the time the closing script runs, and
  * the offset is set before the first paint.
  */
-window.fhScroll = (slug) => {
+let scrollKey = ""
+
+const saveScroll = () => {
   try {
-    const key = "fh.scroll." + slug
-    history.scrollRestoration = "manual"
-    addEventListener("pagehide", () => {
-      try {
-        sessionStorage.setItem(key, String(scrollY))
-      } catch {
-        /* nothing to do but land at the top next time */
-      }
-    })
-    const saved = Number(sessionStorage.getItem(key))
-    if (saved > 0) scrollTo(0, saved)
+    if (scrollKey) sessionStorage.setItem(scrollKey, String(scrollY))
+  } catch {
+    /* nothing to do but land at the top next time */
+  }
+}
+
+// A landing goes to the top when nothing was saved; a load stays where the
+// browser put it.
+const restoreScroll = (slug: string, landing: boolean) => {
+  scrollKey = "fh.scroll." + slug
+  try {
+    const saved = Number(sessionStorage.getItem(scrollKey))
+    if (saved > 0 || landing) scrollTo(0, saved > 0 ? saved : 0)
   } catch {
     /* storage unavailable — landing at the top is where we were */
+  }
+}
+
+window.fhScroll = (slug) => {
+  try {
+    history.scrollRestoration = "manual"
+  } catch {
+    /* the browser's own restore, which lands at the top here */
+  }
+  addEventListener("pagehide", saveScroll)
+  restoreScroll(slug, false)
+}
+
+/** The page's path under `<base href>`: `d/<slug>`, or `` for the default. */
+window.fhPath = () =>
+  location.pathname.slice(new URL(document.baseURI).pathname.length)
+
+/**
+ * A navigate intent's click (`core/tap.pkl`): repaint this page as `path` over
+ * the stream it has, when the server said it can (`nav`, `Server.NavSignal`);
+ * else, or when the server says no, load it. A click the browser should handle
+ * itself (a modifier, a middle button) is left to it, so a new tab still opens.
+ * `back` is Back or Forward to another dashboard: the URL already moved, so
+ * nothing is pushed and the load is a reload.
+ *
+ * Every page with JS navigates by repaint. A per-device opt-out back to page
+ * loads (a `localStorage` flag read here) is designed in #732 and not built.
+ */
+window.fhNavigate = (path, evt, conn, nav, back = false) => {
+  if (
+    evt &&
+    (evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey ||
+      evt.shiftKey || evt.altKey)
+  )
+    return
+  evt?.preventDefault()
+  const query = back ? location.search : ""
+  const load = () =>
+    back ? location.reload() : location.assign(new URL(path, document.baseURI))
+  // One at a time: a second would post the old `conn`, and the first's
+  // `fhLanded` would end its transition. Back has already moved the URL, so
+  // it cannot wait and loads instead.
+  if (navigating) return back ? load() : undefined
+  const target = Array.isArray(nav)
+    ? (nav as { p?: unknown; s?: unknown }[]).find((n) => n?.p === path)
+    : undefined
+  if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s))
+    return load()
+  navigating = true
+  const move = (): Promise<void> => {
+    // Set before the post: the stream can deliver `fhLanded` before the
+    // post's answer.
+    const landed = new Promise<void>((done) => {
+      landings.push(done)
+      setTimeout(done, FreezeMs)
+      setTimeout(() => landings.includes(done) && load(), LostMs)
+    })
+    return fetch(new URL("sse/navigate", document.baseURI), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conn, path, query, back }),
+    }).then((r) => {
+      if (r.status !== 204) throw r.status
+      return landed
+    })
+  }
+  void preload(target.s as string[]).then((ok) => {
+    if (!ok) return load()
+    const moved = () =>
+      move().then(
+        () => void (navigating = false),
+        () => load(),
+      )
+    // The screen holds the old page until the whole opening is in, so the
+    // new stylesheets and tokens never paint on the old root.
+    if (!document.startViewTransition) return void moved()
+    // A skipped or timed-out transition is no failure: the opening applies.
+    const t = document.startViewTransition(moved)
+    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
+  })
+}
+
+/** Under Chrome's 4 s limit on a transition's update; past it the opening
+ * still applies, only the freeze ends. */
+const FreezeMs = 3000
+/** No `fhLanded` by then: the opening is lost, so the target is loaded. */
+const LostMs = 10000
+/** A target's sheets not in by then: loaded instead. */
+const PreloadMs = 8000
+
+let navigating = false
+/** Navigations still waiting for their `fhLanded`, oldest first. Their openings
+ * reach this page in that order on its one stream, so a landing late past
+ * `FreezeMs` ends its own navigation, never the one started after it. */
+const landings: (() => void)[] = []
+
+/** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
+window.fhLeave = (path, push) => {
+  saveScroll()
+  window.fhUrlReset?.(new URL(path, document.baseURI), push)
+}
+
+/** Its last: the new root is in. */
+window.fhLanded = (slug, conn) => {
+  try {
+    sessionStorage.setItem("fh.conn", conn)
+  } catch {
+    /* the next load waits out the old session's adoption window */
+  }
+  restoreScroll(slug, true)
+  landings.shift()?.()
+}
+
+/**
+ * The theme's links and theme-color, which `fhHead` owns: each carries
+ * `data-fh-head`, after the `fh-sheets`
+ * anchor. A link already there is kept where it is, since moving one re-applies
+ * it; a sheet in another order is added again.
+ */
+const headLinks = () =>
+  Array.from(document.head.querySelectorAll<HTMLLinkElement>("link[data-fh-head]"))
+
+const settled = (l: HTMLLinkElement): Promise<boolean> =>
+  l.sheet
+    ? Promise.resolve(true)
+    : new Promise((done) => {
+        l.addEventListener("load", () => done(true), { once: true })
+        l.addEventListener("error", () => done(false), { once: true })
+      })
+
+/** `hrefs` in order after the anchor; the links it kept and those it added. */
+const ensure = (hrefs: string[], hidden: boolean) => {
+  const anchor = document.head.querySelector('meta[name="fh-sheets"]')
+  const have = new Map(headLinks().map((l) => [l.getAttribute("href"), l]))
+  const kept = new Set<HTMLLinkElement>()
+  const added: HTMLLinkElement[] = []
+  let prev: Element | null = anchor
+  for (const href of hrefs) {
+    const old = have.get(href)
+    if (
+      old &&
+      (!prev || prev.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ) {
+      kept.add(old)
+      prev = old
+      continue
+    }
+    const l = document.createElement("link")
+    l.rel = "stylesheet"
+    l.href = href
+    l.dataset.fhHead = ""
+    if (hidden) l.media = "not all"
+    if (prev) prev.after(l)
+    else document.head.append(l)
+    kept.add(l)
+    added.push(l)
+    prev = l
+  }
+  return { kept, added }
+}
+
+/** A navigation's sheets, fetched but not applied, before it posts. */
+const preload = (sheets: string[]): Promise<boolean> =>
+  Promise.race([
+    Promise.all(ensure(sheets, true).added.map(settled)).then((r) =>
+      r.every(Boolean),
+    ),
+    new Promise<boolean>((done) => setTimeout(() => done(false), PreloadMs)),
+  ])
+
+window.fhHead = (sheets, deferred, colors) => {
+  const { kept, added } = ensure([...sheets, ...deferred], false)
+  for (const l of kept) if (l.media === "not all") l.removeAttribute("media")
+  const stale = headLinks().filter((l) => !kept.has(l))
+  // A sheet not preloaded (an edit) is added in the old ones' styles, never
+  // in none.
+  const waits = added.filter((l) => !deferred.includes(l.getAttribute("href") ?? ""))
+  void Promise.all(waits.map(settled)).then(() => {
+    for (const l of stale) l.remove()
+  })
+  const anchor = document.head.querySelector('meta[name="fh-sheets"]')
+  for (const m of document.head.querySelectorAll('meta[name="theme-color"][data-fh-head]'))
+    m.remove()
+  for (const [media, content] of colors) {
+    const m = document.createElement("meta")
+    m.name = "theme-color"
+    m.media = media
+    m.content = content
+    m.dataset.fhHead = ""
+    if (anchor) anchor.before(m)
+    else document.head.append(m)
   }
 }
 

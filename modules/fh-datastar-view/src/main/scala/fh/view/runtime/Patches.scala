@@ -411,11 +411,32 @@ private[runtime] object Patches {
       renderer: Renderer,
       shared: Shared,
       viewing: Viewing
-  ): List[SseFrame] = {
-    val (morph, seeds) =
-      Datastar.patchWritten(s"#${renderer.rootId}")(
-        renderer.renderBodyInto(_, shared, viewing)
+  ): List[SseFrame] =
+    painted(renderer, shared, viewing)(
+      Datastar.patchWritten(s"#${renderer.rootId}")
+    )
+
+  /** Another dashboard's page in place of the root `replacing`: replaced, not
+    * morphed, since node ids are per dashboard and a morph would hand one
+    * dashboard's focus, input value or scroll to the other's node of that id.
+    */
+  private[runtime] def navigated(
+      renderer: Renderer,
+      shared: Shared,
+      viewing: Viewing,
+      replacing: NodeId
+  ): List[SseFrame] =
+    painted(renderer, shared, viewing)(
+      Datastar.patchWritten(s"#$replacing", PatchMode.Replace)
+    )
+
+  private def painted(renderer: Renderer, shared: Shared, viewing: Viewing)(
+      patch: (Sink => List[Map[SignalId, SlotValue]]) => (
+          SseFrame,
+          List[Map[SignalId, SlotValue]]
       )
+  ): List[SseFrame] = {
+    val (morph, seeds) = patch(renderer.renderBodyInto(_, shared, viewing))
     // The seeds alone are not enough: the morph re-applies a seed only when
     // its text changed, so on a page that missed frames (a forgotten session,
     // a restart) a value that moved and came back stayed where the frames

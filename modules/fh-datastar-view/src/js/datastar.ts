@@ -56,7 +56,11 @@ attribute({
   returnsValue: true,
   apply({ rx, mods }) {
     let held: string | null = null
+    const mine = generation
     const stop = effect(() => {
+      // A mirror of the page a navigation left writes nothing more: its
+      // dashboard's ids can be the new page's too (`fhUrlReset`).
+      if (mine !== generation) return
       const [key, raw, declared] = rx() as [string, unknown, string?]
       const shownValue = raw == null ? "" : String(raw)
       const value = shownValue === declared ? "" : shownValue
@@ -72,13 +76,27 @@ attribute({
     })
     return () => {
       stop()
-      if (held !== null) release(held)
+      if (held !== null && mine === generation) release(held)
     }
   },
 })
 
 const mirrors = new Map<string, number>()
 const historyKeys = new Set<string>()
+let generation = 0
+
+/** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
+ * URL without writing, since a release would drop a param from the NEW URL,
+ * and the target's URL is pushed as its own entry unless Back moved to it.
+ */
+window.fhUrlReset = (url, push) => {
+  generation++
+  mirrors.clear()
+  historyKeys.clear()
+  firstPush.clear()
+  if (push) history.pushState({ fhPushed: true }, "", url)
+  syncQuery()
+}
 
 /** `_query` (`Server.QuerySignal`) is the URL's query, carried on the stream so a
  * session the server forgot takes its URL variables from the URL. A committed

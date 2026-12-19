@@ -969,8 +969,8 @@ class RendererSuite extends munit.FunSuite {
     )
   }
 
-  test("a card's CSS is part of the patchable style hash") {
-    // The style tag is re-sent only when the styleHash moved
+  test("a card's CSS is part of the patch hash") {
+    // The style tag is re-sent only when the patchHash moved
     // (`Server.headPatches`), so card CSS the hash missed would leave a stale
     // stylesheet.
     val base = Dashboard(
@@ -982,12 +982,12 @@ class RendererSuite extends munit.FunSuite {
         Map("a" -> TestCard("<i></i>", css = ".a{color:green}"))
       )
     assertNotEquals(
-      Renderer.create(base).styleHash,
-      Renderer.create(styled).styleHash
+      Renderer.create(base).patchHash,
+      Renderer.create(styled).patchHash
     )
     assertNotEquals(
-      Renderer.create(base).styleHash,
-      Renderer.create(base.copy(css = ":root{--fh-accent:teal}")).styleHash
+      Renderer.create(base).patchHash,
+      Renderer.create(base.copy(css = ":root{--fh-accent:teal}")).patchHash
     )
   }
 

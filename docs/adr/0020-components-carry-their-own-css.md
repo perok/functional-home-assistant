@@ -58,9 +58,13 @@ is what makes "the core kit renders under any theme" true.
 - **A card's CSS cannot tell a theme's state by the theme's class**: a spinning glyph also carries
   `aria-busy`, which no class rule reaches.
 - **A page carries the CSS of the cards its dashboard uses, and no others.**
-- **A card's JavaScript rides with it** (`cardDef.script`), inlined once per page, and a theme
-  cannot switch it off: a card without its script is broken, not restyled.
+- **A card's JavaScript rides with it** (`cardDef.script`), and a theme cannot switch it off: a
+  card without its script is broken, not restyled. It is a setup returning its undo, keyed on the
+  page by its card, so it belongs to one card (two carrying the same script fail the build). The
+  page runs each once per version, undoing the old one first and one whose card left (`fhScripts`
+  in `shell.ts`).
 - **Every theme property has a working default**, so `new Theme {}` is complete and the core kit is
   checked under it.
-- A CSS change moves the patchable style hash; a script change moves the reload hash, since a
-  script cannot be un-run (ADR 0011).
+- A CSS or a card script change moves the patch hash (ADR 0011): a card script is
+  undone and run again rather than reloaded. A theme's own scripts move the reload hash, since
+  they have no undo.
