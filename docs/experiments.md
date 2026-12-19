@@ -784,3 +784,46 @@ between 5.0 and 6.9 µs.
 two. Reverted to the two copies (f327c5b3).
 
 **Worth asking again if** `placesOf` changes for another reason, or a profile puts it near the top.
+
+## Sharing per-candidate values between sets and aggregates
+
+2026-12-19, branch `share-per-candidate` (#787, draft PR #795). **Not built.**
+
+**Question.** A set's guard and an aggregate's `where` over the same candidates decide the same
+conjuncts (a "term": one guard operand or one order term) once each. Would evaluating each term
+once per candidate, shared by every set and aggregate that reads it, make a step cheaper? And
+would `first()` holding its candidates in order, folded per change like a set, beat re-reading
+every present candidate's order keys on each change?
+
+**How.** `SharedTermsBench` (PR #795, cb0bb79e): 100 candidates, 10 sessions, a two-clause set
+ordered by an attribute, with a count, an `any` and a `first(order)` over the same `where`;
+`toggled` flips one candidate's presence, `dimmed` moves one's order key. JFR CPU shares on main
+for it, `AggregateBench` and `RenderBench.publishSetGuarded`. Then the `first()` fold was built
+(`Aggregate.Ordered`, the present places and keys in two vectors, placed through the set's
+binary-search insert; the leader its head; 03a620b5, reverted in a00bd674) and A/B'd,
+`-f 2 -prof gc`.
+
+**Numbers.** Terms: duplicated guard evaluation 3.8% (`toggled`) and 3.7% (`dimmed`) of a frame,
+aggregate presence checks ~6% and ~1%; `publishSetGuarded` duplicates nothing. The `first()`
+re-read was the big item: 19.6% / 14.2% of `SharedTermsBench`, 33.6% of `AggregateBench.toggled`.
+The fold, against that:
+
+| bench | before | after |
+|---|---|---|
+| `AggregateBench.steps` | 1.44 µs, 3,224 B | 2.30 µs, 5,248 B |
+| `AggregateBench.dimmed` | 14.9 µs | 18.2 µs (+26% B) |
+| `AggregateBench.toggled` | 25.5 µs | 27.5 µs |
+| `SharedTermsBench.toggled` / `dimmed` | 43.8 / 35.7 µs | 41.8 / 36.2 µs |
+
+`RenderBench.publishSet*` and `BulkFoldBench` equal. In the fold's profile, rebuilding the two
+vectors (`SetChanges.merged`, `VectorBuilder`) was 60% of it, plus comparing every key to decide
+whether the order changed.
+
+**Verdict.** Neither built. Terms save under 4%. The fold swaps an O(n) key read for an O(n)
+copy: a set pays that copy because it needs positions to place elements, `first()` reads only
+the head. At house sizes (tens of candidates) the re-read is about a microsecond per change.
+
+**Worth asking again if** a `first()` runs over hundreds of candidates, an aggregate needs more
+than the head (a `take(n)`), or terms get expensive (a CEL guard over a fetch). For `first()`, the
+shape to try is a sorted tree keyed by (order key, place), O(log n) per change, not the set's
+list.
