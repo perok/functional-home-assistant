@@ -591,6 +591,32 @@ written in the template text, and a class held in a slot made with
 you place inside `class="…"`, and put a whole class name in it
 (`size.of("fh-size-small")`), not a piece the template completes.
 
+### A script for your card
+
+When the card needs JavaScript of its own, such as a gesture, put it on the
+card as `script`. Write it as the body of a setup that **returns how to undo
+it**:
+
+```pkl
+cardDef = new nodeMod.CardDef {
+  template = "..."
+  script = """
+    const down = (e) => { /* ... */ };
+    document.addEventListener('pointerdown', down, true);
+    return () => document.removeEventListener('pointerdown', down, true);
+    """
+}
+```
+
+The page runs it once, however often the card is redrawn. When you edit the
+script, or the viewer moves to a dashboard without your card, the page calls
+what it returned first, so the old copy stops before the new one starts and no
+page needs a reload. Listen on `document` rather than on the card's own
+elements: those are replaced under you as values change.
+
+Each script belongs to one card. Two cards with the same script fail the build;
+make the second one use the first card instead.
+
 ---
 
 ## Escaping: two kinds of hole

@@ -2965,7 +2965,8 @@ object Server {
   ): List[SseFrame] =
     List(
       Datastar.patchElements(renderer.themeStyleTag),
-      Datastar.patchElements(titleTag(renderer.title, slug))
+      Datastar.patchElements(titleTag(renderer.title, slug)),
+      Datastar.script(renderer.cardScriptSet)
     )
 
   val ReloadSignal: SignalId = SignalId.derived("_reload")

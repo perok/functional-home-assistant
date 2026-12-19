@@ -1,9 +1,9 @@
-// The page shell's own JavaScript: five helpers the server-rendered document
+// The page shell's own JavaScript: six helpers the server-rendered document
 // needs before Datastar (a deferred module) has run. INLINED into the page head
 // by `Server.page` — not linked — because `fhConn` is called from the middle of
 // the body, so it cannot afford a deferred module or a second round trip.
 //
-// These five names, the `prev` query parameter, and the sessionStorage
+// These six names, the `prev` query parameter, and the sessionStorage
 // keys are protocol shared with the backend; `Server.PrevConnParam` and
 // `ServerRoutesSuite` pin the ones that matter from the other side.
 //
@@ -19,6 +19,49 @@ declare global {
     fhScroll: (slug: string) => void
     fhRegisterSw: (url: string) => void
     fhReload: (notice: string | boolean) => void
+    fhScripts: (set: [string, string, () => unknown][]) => void
+  }
+}
+
+type Installed = { version: string; undo?: () => void }
+const installed = new Map<string, Installed>()
+
+const undo = (name: string, entry: Installed) => {
+  try {
+    entry.undo?.()
+  } catch (e) {
+    console.error(`undoing card '${name}' script`, e)
+  }
+}
+
+/**
+ * Make the page run exactly the card scripts of `set`, each `[card, version,
+ * setup]`: a setup runs once per version, and what it returns is its undo,
+ * called before a new version runs and when its card leaves the set. The server
+ * sends the whole set with every head patch (`Renderer.cardScriptSet`), so a
+ * script edit or another dashboard never runs a second copy beside the first.
+ */
+window.fhScripts = (set) => {
+  const names = new Set(set.map(([name]) => name))
+  for (const [name, entry] of installed)
+    if (!names.has(name)) {
+      undo(name, entry)
+      installed.delete(name)
+    }
+  for (const [name, version, setup] of set) {
+    const was = installed.get(name)
+    if (was?.version === version) continue
+    if (was) undo(name, was)
+    let result: unknown
+    try {
+      result = setup()
+    } catch (e) {
+      console.error(`card '${name}' script`, e)
+    }
+    installed.set(name, {
+      version,
+      undo: typeof result === "function" ? (result as () => void) : undefined,
+    })
   }
 }
 

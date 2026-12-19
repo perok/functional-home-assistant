@@ -17,7 +17,10 @@ class StreamMoveSuite extends ServerHarness {
   private def leaf(slug: String, entity: String): Dashboard = TestPage.around(
     Dashboard(
       cards = Map(
-        "col" -> TestCard("<div>{{{children}}}</div>", regions = Set("children")),
+        "col" -> TestCard(
+          "<div>{{{children}}}</div>",
+          regions = Set("children")
+        ),
         "card" -> TestCard("<span>{{state}}</span>")
       ),
       card = LayoutNode.Component(
@@ -26,7 +29,9 @@ class StreamMoveSuite extends ServerHarness {
           LayoutNode.Component(
             "card",
             slots = Slots.values(
-              Map("state" -> TemplateSlot(ValueExpr(Value.Entity(Some(entity)))))
+              Map(
+                "state" -> TemplateSlot(ValueExpr(Value.Entity(Some(entity))))
+              )
             )
           )
         )
@@ -115,9 +120,14 @@ class StreamMoveSuite extends ServerHarness {
         old <- ts.sessions.get(doc.conn).map(_.get)
         slow <- old
           .run(s =>
-            IO.sleep(300.millis).as(
-              Session.Step(s, List(Datastar.patchElements(List("""<i id="late"></i>"""))), ())
-            )
+            IO.sleep(300.millis)
+              .as(
+                Session.Step(
+                  s,
+                  List(Datastar.patchElements(List("""<i id="late"></i>"""))),
+                  ()
+                )
+              )
           )
           .start
         _ <- IO.sleep(50.millis)
@@ -140,7 +150,9 @@ class StreamMoveSuite extends ServerHarness {
         _ <- reading(ts, doc)
         next <- ts.server.move(doc.conn, "second").map(_.get)
         // A retry repeats the stream's URL; only its `conn` moved.
-        retried <- ts.get(doc.stream.withQueryParam(Server.ConnSignal: String, next))
+        retried <- ts.get(
+          doc.stream.withQueryParam(Server.ConnSignal: String, next)
+        )
         opening <- sseFrom(retried)(isCursor)
         session <- ts.sessions.get(next)
         tenure <- session.traverse(_.tenure.get)

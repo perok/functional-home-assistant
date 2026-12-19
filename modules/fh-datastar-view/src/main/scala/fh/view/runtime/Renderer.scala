@@ -7,9 +7,11 @@ import com.github.mustachejava.Mustache
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot, Staged}
 import fh.view.history.Series
+import io.circe.Json
 import fh.view.model.{
   Access,
   CardDef,
+  CardScript,
   Cell,
   Choice,
   ChromeColors,
@@ -163,8 +165,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     */
   val headHash: String = Renderer.headFingerprint(dashboard)
 
-  /** Tokens, inline CSS ([[themeStyleTag]]) and `<title>`: a mismatch costs two
-    * element patches, not a reload.
+  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>` and the card scripts
+    * ([[cardScriptSet]]): a mismatch costs element patches, not a reload.
     */
   val styleHash: String = Renderer.styleFingerprint(dashboard)
 
@@ -1034,7 +1036,14 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   /** Cards first, as in the cascade [[themeStyleTag]] writes. */
   def inlineScripts: List[String] =
-    dashboard.cardScripts ++ dashboard.theme.inlineScripts
+    Option.when(dashboard.cardScripts.nonEmpty)(cardScriptSet).toList ++
+      dashboard.theme.inlineScripts
+
+  /** The card scripts this page runs, as the set `fhScripts` (`shell.ts`) makes
+    * the page run: a page load's head, and every [[styleHash]] patch, so an
+    * edit or another dashboard swaps them in without a reload.
+    */
+  val cardScriptSet: String = Renderer.cardScriptSet(dashboard.cardScripts)
 
   def title: Option[String] = dashboard.title
 
@@ -2292,7 +2301,6 @@ object Renderer {
         dashboard.theme.deferredStylesheets,
         dashboard.theme.scripts,
         dashboard.theme.inlineScripts,
-        dashboard.cardScripts,
         dashboard.theme.offlineBanners,
         // The one token-derived head part a style patch cannot repair.
         themeColorTags(dashboard)
@@ -2321,9 +2329,17 @@ object Renderer {
         // hash equal.
         dashboard.css,
         dashboard.cardCss,
-        dashboard.title
+        dashboard.title,
+        dashboard.cardScripts
       ).toString
     )
+
+  private[runtime] def cardScriptSet(scripts: List[CardScript]): String =
+    scripts
+      .map(c =>
+        s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
+      )
+      .mkString("fhScripts([", ",", "]);")
 
   private def fingerprint(s: String): String =
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)

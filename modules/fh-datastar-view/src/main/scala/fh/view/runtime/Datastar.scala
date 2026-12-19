@@ -105,6 +105,23 @@ object Datastar {
     (w.end(PatchElementsEvent), a)
   }
 
+  /** A script for the page to run, appended to the body and removing itself.
+    * One `elements` line per line of it, which the bundle joins with newlines:
+    * [[collapse]]d, a line comment would swallow the code after it.
+    */
+  def script(js: String): SseFrame = {
+    val w = elementsHead(Some("body"), Some(PatchMode.Append))
+    val lines =
+      s"""<script data-effect="el.remove()">$js</script>""".split("\r?\n", -1)
+    w.write(lines.head)
+    lines.iterator.drop(1).foreach { l =>
+      w.write("\ndata: elements ")
+      w.write(l)
+    }
+    w.write('\n')
+    w.end(PatchElementsEvent)
+  }
+
   private def elementsHead(
       selector: Option[String],
       mode: Option[PatchMode]

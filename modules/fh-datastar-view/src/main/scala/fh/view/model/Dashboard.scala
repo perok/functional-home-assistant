@@ -698,10 +698,16 @@ object SignalBind:
   *     structure is a build error, a signal slot is fine.
   *   - `css`: the card's own structure, after [[Dashboard.css]] and before
   *     `theme.styles` in the cascade (ADR 0020).
-  *   - `script`: a classic script the card's markup needs, inlined once per
-  *     page ahead of the theme's ([[Dashboard.cardScripts]]); a theme cannot
-  *     drop it.
+  *   - `script`: the body of a setup the card's markup needs, which may
+  *     `return` its undo ([[CardScript]]); a theme cannot drop it.
   */
+/** A card's script, keyed on the page by its card, which is why a script
+  * belongs to one card (`Validate`): the page runs `body` once per version and
+  * calls what it returns before a new version or when the card leaves the
+  * dashboard, so a morph, a swap or a navigation never runs two copies.
+  */
+final case class CardScript(card: String, body: String) derives CanEqual
+
 case class CardDef(
     template: String,
     layoutCell: Boolean = true,
@@ -1080,11 +1086,11 @@ case class Dashboard(
       .distinct
       .mkString("\n")
 
-  /** Same selection as [[cardCss]]. Distinct, so cards sharing one script run
-    * it once.
-    */
-  lazy val cardScripts: List[String] =
-    cards.toList.sortBy(_._1).flatMap(_._2.script).distinct
+  /** Same selection as [[cardCss]]. */
+  lazy val cardScripts: List[CardScript] =
+    cards.toList
+      .sortBy(_._1)
+      .flatMap((name, c) => c.script.map(CardScript(name, _)))
 
   /** Every entity this dashboard can ever address — what a viewer's variable
     * value may make a fetch read (ADR 0023). Static and sound: a set's

@@ -344,11 +344,8 @@ class ResumeSuite extends ServerHarness {
     * painted.
     */
   test("a step after a swap answers with the repaint or reload, never a diff") {
-    val scripted = liveLeafDash.copy(cards =
-      liveLeafDash.cards.updatedWith("card")(
-        _.map(_.copy(script = Some("void 0;")))
-      )
-    )
+    val reheaded =
+      liveLeafDash.copy(theme = Theme(inlineScripts = List("void 0;")))
     def text(fs: List[SseFrame]) = fs.flatMap(_.data).mkString("\n")
     live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "cold"))) { ts =>
       for {
@@ -368,7 +365,7 @@ class ResumeSuite extends ServerHarness {
         stale <- back
         pressSent <- pressed.session.takeSent.map(text)
         again <- back
-        _ <- slug.install(Server.RendererState.Ready(Renderer.create(scripted)))
+        _ <- slug.install(Server.RendererState.Ready(Renderer.create(reheaded)))
         reloadSent <- pulled.pull.map(text)
         // Told once: the page is reloading, so nothing more is sent.
         after <- pulled.step(FixtureEntity("sensor.a", "cold")).map(text)
@@ -520,14 +517,37 @@ class ResumeSuite extends ServerHarness {
     assertNotEquals(Renderer.create(editedChrome).headHash, base)
   }
 
-  test("a card's script is head, not body: changing it reloads") {
-    val base = Renderer.create(liveLeafDash).headHash
-    val scripted = liveLeafDash.copy(cards =
-      liveLeafDash.cards.updatedWith("card")(
-        _.map(_.copy(script = Some("void 0;")))
-      )
+  private def scripted(js: String) = liveLeafDash.copy(cards =
+    liveLeafDash.cards.updatedWith("card")(_.map(_.copy(script = Some(js))))
+  )
+
+  test("a card's script is patched, never a reason to reload") {
+    val base = Renderer.create(liveLeafDash)
+    List(scripted("void 0;"), scripted("void 1;")).foreach { d =>
+      assertEquals(Renderer.create(d).headHash, base.headHash)
+      assertNotEquals(Renderer.create(d).styleHash, base.styleHash)
+    }
+    assertNotEquals(
+      Renderer.create(scripted("void 0;")).styleHash,
+      Renderer.create(scripted("void 1;")).styleHash
     )
-    assertNotEquals(Renderer.create(scripted).headHash, base)
+  }
+
+  test("an edited card script reaches a live page as the set it runs") {
+    live(scripted("void 0;"), cold) { ts =>
+      for {
+        client <- ts.connect()
+        _ <- client.arrived
+        _ <- client.drain
+        _ <- swapTo(ts, scripted("void 1;"))
+        _ <- client.arrived
+        sent <- client.drain.map(_.flatMap(_.data).mkString("\n"))
+      } yield {
+        assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
+        assert(sent.contains("fhScripts([[\"card\","), sent)
+        assert(sent.contains("void 1;") && !sent.contains("void 0;"), sent)
+      }
+    }
   }
 
   test("styleHash tracks the patchable head, and headHash ignores it") {
@@ -565,6 +585,7 @@ class ResumeSuite extends ServerHarness {
           opening
         )
         assert(opening.contains(s"""<title id="${Server.TitleId}">"""), opening)
+        assert(opening.contains("fhScripts([])"), opening)
         assert(!opening.contains(s""""${Server.ReloadSignal}":true"""), opening)
         assert(!opening.contains(BodyRepaint), clue = opening)
         assert(opening.contains(">hot<"), clue = opening)
