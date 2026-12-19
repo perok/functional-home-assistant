@@ -1,26 +1,39 @@
 # Plan: navigating by repaint (#732, navigation part)
 
-Going to another dashboard repaints the page over a new stream instead of loading a new document.
-The page never goes blank: the root is replaced in place, with a view transition where the
-browser has one; the shell's state (banners, a pending toast) carries over; and no new document
-means no boot: no bundle parse, no Datastar init. Over HA's ingress the new stream shares the open
-HTTP/2 connection. The page load stays: it is the first load, a refresh, a new tab, a page with no
-JS, and every case below that falls back.
+Going to another dashboard repaints the page over the stream it already has, instead of loading
+a new document. The page never goes blank: the root is replaced in place, with a view transition
+where the browser has one; the shell's state (banners, a pending toast) carries over; no new
+document means no boot (no bundle parse, no Datastar init); and the stream and its connection
+stay open. It is best effort: whatever cannot be done in place reloads, as today. The page load
+stays: it is the first load, a refresh, a new tab, a page with no JS, and every fallback.
+
+**No other behaviour changes.** A page that never navigates behaves exactly as today: the same
+opening, resume, repaint, reload, linger and taps.
 
 The site frame and the path variable in #732 (and #794's static frame) are not part of this.
 
 ## Decided
 
-- **A navigation is a new session on the new slug, opened by the page's one stream.** It is not
-  a slug that changes on a live session, which ADR 0002 rejected: every render path would re-read
-  it. The page mints a fresh `conn`, retires the old one with `?prev=` as a reload does (ADR
-  0011), and re-points its stream at `sse/dashboard/<slug>/patch`. The opening answers from what
-  exists today: a repaint of the root, with the head's patchable part (tokens, inline CSS,
-  `<title>`) patched when the `styleHash` differs, as a dashboard edit does
-  (`Server.swapAnswer`); or a reload when the head's unpatchable part (`headHash`) differs.
+- **One stream per page for its whole life; a session per dashboard.** The SSE stream is the
+  page's (server to page, one way); what goes the other way is a POST, as every tap is today. A
+  session still shows one dashboard for its whole life, so no render path re-reads a slug that can
+  change (ADR 0002's objection). A navigation moves the page's stream from one session to the next:
+  1. The navigate intent POSTs the target (with the page's `conn`). The server checks access to
+     it (ADR 0023) as for any request naming a dashboard.
+  2. It creates the target's session, moves the stream's outlet to it and retires the old one,
+     whose frames end there.
+  3. The new session's opening runs on that stream: a replace of the root, the head's patchable
+     part (tokens, inline CSS, `<title>`) when the `styleHash` differs, the card-script set, and
+     signals for the new `conn`, the cursor, the committed choices and the page's path. A head
+     whose unpatchable part (`headHash`) differs is answered with a reload at the target's URL,
+     as an edit is today (`Server.swapAnswer`).
 
-  Access (ADR 0023) is checked by the stream route as for any connect. A refusal falls back to a
-  page load, which shows what a page load shows.
+  A refusal answers as any refused action does (ADR 0024), and the page falls back to a page load
+  of the target.
+- **The stream splits into the page's part and the session's.** The page's: the outlet, the
+  keepalive, HA health. The session's, swapped as one: the pull on each change, access
+  revocation, the renderer-change reload, the tenure. Today `sseStream` builds both once, from
+  the slug in its URL.
 - **Only navigation intents navigate by repaint.** `c.view.navigate(slug)` is the one intent and
   names its target (`page`, `core/tap.pkl`). Its click becomes the repaint navigation and its
   `href` stays, so a new tab, middle-click and no-JS still load the page. No other `<a>` is
@@ -41,9 +54,10 @@ The site frame and the path variable in #732 (and #794's static frame) are not p
 - **Every page with JS navigates by repaint.** The per-device opt-out back to page loads is
   deferred: its design (a `localStorage` flag read only by the shell) is in #732, and a comment at
   the interception point names it.
-- **Built to be removable.** It adds to the page load and replaces none of it: the navigate
-  intent's click, one opening case, slug-free body attributes. Removing the click leaves every
-  link a plain page load, and nothing else may depend on a page having navigated in place.
+- **Built to be removable.** It adds to the page load and replaces none of it. The stream split
+  and card scripts stand on their own; navigation itself is the navigate intent's click and one
+  POST route. Removing the click leaves every link a plain page load, and nothing else may depend
+  on a page having navigated in place.
 
 ## Card scripts: installed, never a reason to reload
 
@@ -74,48 +88,48 @@ Today two things write the URL: the mirror (`data-fh-url`, `replaceState`, and `
 `.inHistory()` variables, ADR 0005) and the browser on a page load. A navigation adds a third, so
 it has to own the change whole:
 
-1. **The click pushes the new entry**: `/d/<slug>` with no query (a new dashboard starts at its
-   declared values). The entry is marked as a navigation's, as the mirror marks its own
-   (`fhPushed`).
+1. **The URL follows the server's commit**, as ADR 0005's history variables do: the navigated
+   opening carries the page's path, and the page pushes `/d/<slug>` when it lands, marked as its
+   own entry (`fhPushed`). A refused navigation leaves no entry. A new dashboard starts at its
+   declared values, so the pushed URL has no query until its mirrors write one.
 2. **The leaving page's mirrors let go without writing.** A mirror that leaves the document drops
-   its param (`release` → `setParam(key, "")`). During the repaint that would run against the NEW
+   its param (`release` → `setParam(key, "")`). During the replace that would run against the NEW
    URL, and node ids are not slug-prefixed, so dashboard A's `v.<id>.<name>` can be dashboard B's
    too: the old page's release would erase the new page's param. The navigation empties the
-   mirror registry before the push, so releases from the leaving DOM count against nothing.
+   mirror registry first, so releases from the leaving DOM count against nothing.
 3. **The new page's mirrors write as they mount**, with `replaceState`, as on any page.
-4. **Back and Forward**: `popstate` to an entry of the same dashboard is today's history post
-   (ADR 0005). To an entry of another dashboard it is a navigation to that URL, with its query,
-   so a popup open there reopens. The history post's URL stops naming the slug in the body's
-   attributes (`sse/history/<slug>`) and takes it from the path.
-
-`_query`, which a minted session reads its variables from, is set from the pushed URL before the
-stream opens, so the opening sees the new page's query, not the old one's.
+4. **Back and Forward are one request with no slug in it.** The page posts its path and query, as
+   it posts its query today (ADR 0005). The same dashboard restores as today; another dashboard
+   is a navigation on the same stream, to that URL's query, so a popup open there reopens.
 
 ## What the server needs
 
-- **An opening case for a page that comes from another dashboard.** The page's cursor belongs to
-  the old renderer. Today an unknown `conn` echoing a number the new slug's marker allows would
-  RESUME from it, onto a DOM showing another dashboard. The stream says it navigated (a
-  `from=<slug>` param, or the cursor sent without its `send`), and the opening then compares
-  heads: replace with head patches and the card-script set, or reload. Never resume.
-- **Slug-free body attributes.** What the body bakes with the slug (`data-init`, the history
-  post, `fhScroll(slug)`) moves to the path or to the opening frame, so a repaint of the root
-  leaves no attribute naming the old dashboard.
+- **A stream whose slug comes from its session.** The stream URL stops naming the slug, or stops
+  being trusted for it: a retry after a navigation carries the new `conn` (`Server.connOf` reads
+  the live signal first), and the session it names decides the dashboard. A session the server
+  no longer has (a restart) takes its slug from the page's path, carried as `_query` carries the
+  query today.
+- **The navigated opening**: never a resume across dashboards (the page's cursor is the old
+  renderer's), a replace of the root, the card-script set, or a reload by head.
+- **Slug-free body attributes.** What the body bakes with the slug (`data-init`, the Back post,
+  `fhScroll(slug)`) moves to the path or to the opening frame, so after a replace no attribute
+  names the old dashboard.
 
 ## Steps
 
-1. **Card scripts installed.** The registry in the shell, the server's wrapping, the set in every
+1. **The stream split.** The page's part and the session's part of `sseStream`, the slug from the
+   session, slug-free body attributes. No behaviour changes: the existing suites stay green
+   unchanged, and a test moves a stream from one session to another and checks the old one sends
+   nothing after the move and a retry adopts the new one.
+2. **Card scripts installed.** The registry in the shell, the server's wrapping, the set in every
    opening, the one-card-per-script build check, card scripts out of `headHash`; the slider and
    wheel scripts return their undo. Tests: an edit to a card's script swaps it without a reload
    and leaves one copy running; a script shared by two cards fails the build.
-2. **Server: the navigated opening** (never resume across slugs, replace mode, the card-script
-   set) and slug-free body attributes. Tests: a connect from another dashboard's page replaces or
-   reloads by head, never resumes.
-3. **The navigate intent.** The build's per-intent decision and the override; the click pushes
-   the URL, empties the mirror registry and re-points the stream; Back/Forward across dashboards;
-   scroll restored per slug after the repaint. Smoke test: navigate, Back, Forward, a popup on
-   the target, a target with another theme (a page load), a slider dragged after navigating to
-   it.
+3. **Navigation.** The POST route, the navigated opening, the URL pushed on commit, the mirror
+   registry emptied, the one Back request; the build's per-intent decision and the override;
+   scroll restored per slug after the replace. Smoke test: navigate, Back, Forward, a popup on
+   the target, a target with another theme (a reload), a refused target (a page load), a slider
+   dragged after navigating to it.
 4. **Docs:** ADR 0002 ("Navigation is a real page load" becomes "navigation repaints; a page load
    is the fallback"), ADR 0005 (the URL's third writer), ADR 0011 (the navigated opening), ADR
    0020 or a new one for the card-script rule (ask first), `architecture-rendering-pipeline.md`
