@@ -84,15 +84,20 @@ class NavigateSmokeSuite extends SmokeSuite {
   private def at(page: Page, path: String, title: String): IO[Unit] =
     shows(page, title) *> eventually(href(page))(_.endsWith(path)).void
 
+  /** Back on the page opened first: the site's `/`, the home dashboard. */
+  private def back(page: Page, start: String): IO[Unit] =
+    shows(page, "Home page") *> eventually(href(page))(_ == start).void
+
   test("a link repaints the page in place, and Back and Forward follow it") {
     withPageOn(served) { (page, _) =>
       for {
         _ <- shows(page, "Home page")
+        start <- href(page)
         _ <- mark(page)
         _ <- navigate(page, "Away")
         _ <- at(page, "/d/away", "Away page")
         _ <- IO.blocking(page.goBack())
-        _ <- at(page, "/d/home", "Home page")
+        _ <- back(page, start)
         _ <- IO.blocking(page.goForward())
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
@@ -103,6 +108,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   test("on the dashboard navigated to, Back closes its popup, then leaves it") {
     withPageOn(served) { (page, _) =>
       for {
+        start <- href(page)
         _ <- mark(page)
         _ <- navigate(page, "Away")
         _ <- at(page, "/d/away", "Away page")
@@ -117,7 +123,7 @@ class NavigateSmokeSuite extends SmokeSuite {
         )
         _ <- eventually(href(page))(_.endsWith("/d/away"))
         _ <- IO.blocking(page.goBack())
-        _ <- at(page, "/d/home", "Home page")
+        _ <- back(page, start)
         same <- sameDocument(page)
       } yield assert(same, "the page was loaded again")
     }

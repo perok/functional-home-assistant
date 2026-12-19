@@ -762,7 +762,8 @@ object TestServer {
           all
             .map((s, _) => s"""  ["$s"] = import("$s-entry.pkl")""")
             .mkString(
-              "amends \"@fh-dashboard/site.pkl\"\n\ndashboards {\n",
+              // Named: unnamed, the default is the first slug by NAME.
+              s"amends \"@fh-dashboard/site.pkl\"\n\ndefault = \"$slug\"\n\ndashboards {\n",
               "\n",
               "\n}\n"
             )
