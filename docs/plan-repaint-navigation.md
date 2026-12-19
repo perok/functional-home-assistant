@@ -24,9 +24,9 @@ The site frame and the path variable in #732 (and #794's static frame) are not p
 - **Built to be removable.** It adds to the page load and replaces none of it: one click handler
   in the shell, one opening case, slug-free body attributes. Deleting the handler leaves every
   link a plain page load, and nothing else may depend on a page having navigated in place.
-- **The per-device opt-out is deferred.** The design for it (a `localStorage` flag read only by
-  the shell, for devices where a repaint is worse than a load) is in #732. A comment at the
-  interception point names it.
+- **Every page with JS navigates by repaint.** The per-device opt-out back to page loads is
+  deferred: its design (a `localStorage` flag read only by the shell, for devices where a repaint
+  is worse than a load) is in #732, and a comment at the interception point names it.
 
 ## The URL, updated in one place
 
@@ -81,8 +81,6 @@ stream opens, so the opening sees the new page's query, not the old one's.
 
 ## Open
 
-- **Q1. Who navigates by repaint?** Read as: every page with JS, the per-device opt-out back to
-  page loads deferred. Or the reverse: page loads stay the default and the repaint is the opt-in.
 - **Q2. Card scripts are in `headHash`.** Two dashboards with different cards usually differ
   there (a slider's gesture script), so most navigations would reload. Options: card scripts move
   to the patchable part (a script element patched in; only safe if each card's script is
