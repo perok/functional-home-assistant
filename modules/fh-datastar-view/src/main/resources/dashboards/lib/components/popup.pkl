@@ -24,7 +24,11 @@ const declaration: varMod.Declaration = popupsVar.startingEmpty().inHistory().no
 /// the same body, which is then one popup: two cards for one entity share its
 /// more-info, and whatever was chosen inside it.
 const function popup(popupId: varMod.Value, body: nodeMod.LayoutNode): tapMod.SetVar =
-  (popupsVar.choose(popupId)) { carries = List(new popupBase.Popup { id = popupId; children { body } }) }
+  titled(popupId, null, body)
+
+/// [[popup]] with `heading` in its header, beside the close.
+const function titled(popupId: varMod.Value, heading: String?, body: nodeMod.LayoutNode): tapMod.SetVar =
+  (popupsVar.choose(popupId)) { carries = List(new popupBase.Popup { id = popupId; title = heading; children { body } }) }
 
 /// A popup id derived from `e`, for the library's own: `moreinfo_light_kitchen`.
 const function idFor(kind: String, e: hass.Entity): varMod.Value =

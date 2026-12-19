@@ -31,6 +31,10 @@ function navigate(slug: String): core.Navigate = core.navigate(slug)
 /// each giving the same body; its cards' ids start with `popupId`.
 function popup(popupId: String, body: nodeMod.LayoutNode): core.SetVar = popupMod.popup(popupId, body)
 
+/// [[popup]] under a header that names it: `c.view.titledPopup("floors", "Etasjer", body)`.
+function titledPopup(popupId: String, title: String, body: nodeMod.LayoutNode): core.SetVar =
+  popupMod.titled(popupId, title, body)
+
 /// A colour wheel for the light, in a popup: hue and saturation, where a
 /// slider's hue track has full saturation only.
 /// `c.button("Colour", c.view.colourWheel(l.colour!!))`; on a light's own slider,

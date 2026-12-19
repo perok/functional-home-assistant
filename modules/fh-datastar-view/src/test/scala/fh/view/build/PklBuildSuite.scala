@@ -1182,6 +1182,7 @@ class PklBuildSuite extends munit.FunSuite {
       "fhcol",
       "fhgrid",
       "sectionTitle",
+      "sectionHead",
       "label",
       "tile",
       "entityInfo",

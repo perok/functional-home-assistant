@@ -79,9 +79,9 @@
 <div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case moreinfo_sensor_outside_temp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_outside_temp"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><button class="fh-popup-close"
+  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><div class="fh-popup-head"><button class="fh-popup-close" aria-label="Close"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()">✕</button>
+  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()"><i class="mdi mdi-close"></i></button></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_outside_temp_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_outside_temp_0_0"
   data-signals="{_e: {sensor: {outside_temp: {t#12: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_outside_temp_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/readings/call_3?node=moreinfo_sensor_outside_temp_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -427,9 +427,9 @@
 <div class="" id="popups"></div></div>
 <!-- ==== unavailable · case moreinfo_sensor_outside_temp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_outside_temp"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><button class="fh-popup-close"
+  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><div class="fh-popup-head"><button class="fh-popup-close" aria-label="Close"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()">✕</button>
+  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()"><i class="mdi mdi-close"></i></button></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_outside_temp_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_outside_temp_0_0"
   data-signals="{_e: {sensor: {outside_temp: {t#12: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_outside_temp_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/readings/call_3?node=moreinfo_sensor_outside_temp_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
