@@ -11,7 +11,7 @@ import hedgehog.munit.HedgehogSuite
 import java.util.concurrent.atomic.AtomicLong
 
 /** A decision kept from an earlier version equals one made from scratch: over
-  * random runs of changes to a test dashboard's house, the recorder's
+  * random runs of changes to a test dashboard's house, the step's
   * [[Renderer.advance]] chain, each version logging its changes as the store
   * does, read in part or not at all along the way and with a reader at times
   * ahead of it, renders every body, case and node patch as a fresh [[Shared]]
@@ -54,7 +54,7 @@ class KeptDecisionsPropertySuite extends HedgehogSuite {
   }
 
   // Rising across runs too: a reader behind a kept decision decides apart, and
-  // its reader ahead would share nothing with the recorder.
+  // its reader ahead would share nothing with the step.
   private val clock = new AtomicLong(0L)
 
   private enum Read { case Nothing, Body, Everything }

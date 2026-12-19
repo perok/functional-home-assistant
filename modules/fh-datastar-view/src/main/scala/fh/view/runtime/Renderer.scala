@@ -1011,9 +1011,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       Option.when(asks.nonEmpty)(id -> asks)
     }.toMap
 
-  /** The bound a variable write is held to (ADR 0023). The model's static walk,
-    * so it answers for entities nothing renders yet.
-    */
+  /** Whether the model's static walk reads `entityId`, rendered yet or not. */
   def references(entityId: String): Boolean =
     dashboard.referencedEntities.contains(entityId)
 

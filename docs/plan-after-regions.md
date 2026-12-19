@@ -103,12 +103,11 @@ None of the three holds:
   `PickGraph`'s `statePicks`/`viewerPicks`/`varPicks`, a set source's `variables` and `reads`, a
   gate's `variables`. At run time the dispatch is a field read or a set lookup, and a sum type would
   only turn it into a `match`, which costs the same.
-- **No speed.** The cost of a lookup is in `Shared.decideAt`, which builds and hashes a `List` of
-  the viewer's values on every call. That depends on the viewer, not on the decision's type, and is
-  worth measuring (`viewerPull`, `publishSet`) only if it shows in a profile.
+- **No speed.** A lookup is two array reads by the decision's build number (`Decided.Chunks`),
+  whatever the decision reads.
 - **No new validation.** The throws are internal invariants, and nothing an author writes reaches
-  them. Every production walk runs under `renderer.decide`, with a run, and the recorder plans per
-  viewer when `members.readsViewer`. Neither message has a fix commit. The setups an author can get
+  them. Every production walk runs under `renderer.decide`, with a run, and a decision reading a
+  variable is its session's from the build (`Scope.Session`), so its owner asks it with a viewer. Neither message has a fix commit. The setups an author can get
   wrong are refused at build already (`Validate.decisionFetchErrors`, a read with no declarer, a
   condition naming no entity).
 - **The cost.** Run and viewer types threaded through `PickGraph`, `MemberGraph`, `Renderer` and

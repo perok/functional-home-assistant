@@ -16,7 +16,7 @@ import hedgehog.munit.HedgehogSuite
   *
   * A failing run names its seed; `HEDGEHOG_SEED=<seed>` replays it exactly.
   */
-class DecisionsCheckedAtReadPropertySuite extends HedgehogSuite {
+class KeptUntilDirtiedPropertySuite extends HedgehogSuite {
 
   private val keyCount = 6
 
