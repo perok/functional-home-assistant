@@ -763,3 +763,24 @@ they are, so nothing is hashed and the walk renders no second form. The property
 
 **Worth asking again if** something must be fingerprinted whose rendering is large next to its
 inputs.
+
+## One shared lookup helper in `placesOf`
+
+2026-12-18, branch `changes-as-events` (#776). **Not built.**
+
+**Question.** `MemberGraph.placesOf` dedups the touched candidates and finds each one's place in
+two near-copies (a few, scanned; many, through a table). Would one helper for both read better at
+no cost?
+
+**How.** Built as `placeIn` (f5fd2af1). `RenderBench` lean A/B against 50c7600b, `-f 2 -prof gc`,
+three runs, then escape analysis off for bytes.
+
+**Numbers.** `publishSet` (20 touched, the table case): +15%, +23%, +8% time; bytes equal with
+escape analysis off. The helper did a `get` and a `put` per candidate where the original did one
+operation; with `putIfAbsent` still +4% and +16% over two runs, against a base that itself moved
+between 5.0 and 6.9 µs.
+
+**Verdict.** Tidiness only, and slower in every run, if within this machine's noise for the last
+two. Reverted to the two copies (f327c5b3).
+
+**Worth asking again if** `placesOf` changes for another reason, or a profile puts it near the top.

@@ -1830,6 +1830,14 @@ Live list — delete an entry when it is answered, and say where the answer land
   The cost is the stretch's, on a bulk move only. Not built: a scene dimming a room under a
   "brightest first" set is the case, a few milliseconds a session on a Pi.
 
+- **One generic decide path for the four decision kinds?** `Shared` decides sets, branches, gates
+  and aggregates in four methods. They share `Dense`, `Kept` and `mine` already; the rest differs
+  in shape: a set has its run cache and logs its own key, a branch reads no fetches, a gate is
+  keyed by `(n, at)`, an aggregate goes through its graph. A generic method needs about seven
+  parameters, more than it removes. Likewise each kind numbers its decisions its own way (gates
+  and aggregates one line each, sets a counter over the nested walk, picks by sorted id), and a
+  shared builder would add code. Worth asking again when a fifth kind arrives.
+
 - ~~**An entity that VANISHES leaves a ghost member.**~~ *Closed by candidate sets.* Membership was
   maintained from deltas and a removal produces no `StateChange`, so the graph kept a member whose
   element was in no DOM and offered its id as an insert anchor. Candidates now come from the dump,
