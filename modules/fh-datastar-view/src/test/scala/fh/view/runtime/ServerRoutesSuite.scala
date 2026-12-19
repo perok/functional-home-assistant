@@ -245,6 +245,22 @@ class ServerRoutesSuite extends ServerHarness {
     }
   }
 
+  test("a dashboard not served is a 404 page, its name escaped, linking home") {
+    // An empty 404 leaves Chrome on its own error page, at no app URL.
+    for {
+      resp <- response("/d/%3Cb%3Enowhere")
+      body <- resp.as[String]
+    } yield {
+      assertEquals(resp.status, Status.NotFound)
+      assertEquals(
+        resp.headers.get[`Content-Type`].map(_.mediaType),
+        Some(MediaType.text.html)
+      )
+      assert(body.contains("No dashboard '&lt;b&gt;nowhere'"), clue = body)
+      assert(body.contains("""<a href="./">"""), clue = body)
+    }
+  }
+
   test("the manifest takes the background of the dashboard at /, per scheme") {
     // Both themeable members come from the dashboard at `/`, derived rather
     // than hardcoded so a retuned theme leaves no stale hex (ADR 0014). An

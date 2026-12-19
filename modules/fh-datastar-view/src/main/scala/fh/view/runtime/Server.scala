@@ -1889,9 +1889,33 @@ class Server(
 
   private def pageResponse(slug: String, req: Request[IO]): IO[Response[IO]] =
     liveFor(slug).flatMap {
-      case None       => NotFound()
+      case None       => notServedPage(slug, req)
       case Some(live) => pageFor(slug, live, req)
     }
+
+  /** Not an empty 404, which Chrome replaces with its own error page. */
+  private def notServedPage(
+      slug: String,
+      req: Request[IO]
+  ): IO[Response[IO]] = {
+    val baseHref = Server.ingressPrefixOf(req).fold("/")(p => s"$p/")
+    val name = Server.escapeHtml(slug)
+    NotFound(
+      s"""<!doctype html>
+         |<html>
+         |<head>
+         |  <meta charset="utf-8">
+         |  <meta name="viewport" content="width=device-width, initial-scale=1">
+         |  <base href="$baseHref">
+         |  <title>No dashboard $name</title>
+         |</head>
+         |<body>
+         |  <h1>No dashboard '$name'</h1>
+         |  <p><a href="./">Go to the home dashboard</a></p>
+         |</body>
+         |</html>""".stripMargin
+    ).map(_.withContentType(`Content-Type`(MediaType.text.html)))
+  }
 
   private def pageFor(
       slug: String,

@@ -199,16 +199,19 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a dashboard the server does not serve is a page load") {
-    // Its empty 404 leaves Chrome on its own error page, whose location is not
-    // the target's, so the request is what is asserted.
+  test(
+    "a dashboard the server does not serve is a page load, to its 404 page"
+  ) {
     withPageOn(served) { (page, _) =>
-      IO.blocking(
-        page.waitForRequest(
-          "**/d/nowhere",
-          () => page.getByText("Nowhere", exactText).click()
+      for {
+        r <- IO.blocking(
+          page.waitForRequest(
+            "**/d/nowhere",
+            () => page.getByText("Nowhere", exactText).click()
+          )
         )
-      ).map(r => assert(r.isNavigationRequest, "not loaded as a page"))
+        _ <- IO.blocking(page.getByText("No dashboard 'nowhere'").waitFor())
+      } yield assert(r.isNavigationRequest, "not loaded as a page")
     }
   }
 
