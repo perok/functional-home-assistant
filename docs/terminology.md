@@ -503,9 +503,15 @@ the dashboard reads. It renders, plans and sends nothing.
 Home Assistant has a component called the recorder — the database behind charts. Here "recorder"
 means only **HA's recorder**.
 
-**Session** — one browser tab's server-side record: what it holds, how far it has read, the values
-it has chosen. The runtime docs say "per session" for what is one tab's, not "per connection" or
-"per client": a session outlives its stream (linger) and is resumed by the next one.
+**Page stream** — a page's one SSE stream, for the page's life (`PageStream`). It serves one
+session at a time; navigating to another dashboard **swaps** the session it serves for a new one
+on the target (`Server.swap`), with a new `conn`. Not "moves": the stream stays where it is.
+
+**Session** — one browser tab's server-side record on one dashboard: what it holds, how far it
+has read, the values it has chosen. Its dashboard is fixed for its life, so a tab that navigates
+has a new session per dashboard. The runtime docs say "per session" for what is one tab's, not
+"per connection" or "per client": a session outlives its stream (linger) and is resumed by the
+next one.
 
 **Viewer values** — a session's node-variable values, its choices over the initial values
 (`SessionState.values`): what a derivation reading a variable is worked out and kept per, so

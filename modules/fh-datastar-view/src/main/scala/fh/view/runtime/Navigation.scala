@@ -7,7 +7,7 @@ import org.http4s.{Request, Uri}
 
 /** Where a navigation takes a page: the dashboard, the path it is at, the query
   * it opens with (Back's; none for a click), and whether the page pushes that
-  * URL or Back already moved to it. The stream's move is [[Server.move]].
+  * URL or Back already moved to it. The session swap is [[Server.swap]].
   */
 private[runtime] final case class Navigation(
     slug: String,

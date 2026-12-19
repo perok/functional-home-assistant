@@ -398,34 +398,37 @@ object Session {
     } yield session
 }
 
-/** The page's end of a stream, which outlives the sessions it carries: the
-  * request that opened it (its cookies decide access to a dashboard it moves
-  * to), its outlet, and the session it carries now. `moving` serializes moves.
+/** A page's stream, for the page's life, serving one session at a time: the
+  * request that opened it (its cookies decide access to each dashboard it
+  * serves), its outlet, and the session it serves now. `swapping` serializes
+  * swaps (`Server.swap`).
   */
-final class Carrier private[runtime] (
+final class PageStream private[runtime] (
     val request: Request[IO],
     val outlet: Outlet,
-    val carried: SignallingRef[IO, Server.Carried],
-    val moving: Mutex[IO]
+    val serving: SignallingRef[IO, Server.Serving],
+    val swapping: Mutex[IO]
 )
 
 /** Live connections by `conn`, so an action POST finds its session, and the
-  * stream carrying it.
+  * page stream serving it.
   */
 final class Sessions(
     ref: SignallingRef[IO, Map[String, Session]],
-    carriers: Ref[IO, Map[String, Carrier]]
+    pageStreams: Ref[IO, Map[String, PageStream]]
 ) {
 
-  def carry(conn: String, carrier: Carrier): IO[Unit] =
-    carriers.update(_.updated(conn, carrier))
+  def bindStream(conn: String, pageStream: PageStream): IO[Unit] =
+    pageStreams.update(_.updated(conn, pageStream))
 
   /** By identity, as [[deregisterIf]]. */
-  def uncarry(conn: String, carrier: Carrier): IO[Unit] =
-    carriers.update(_.filterNot { case (k, v) => k == conn && (v eq carrier) })
+  def unbindStream(conn: String, pageStream: PageStream): IO[Unit] =
+    pageStreams.update(_.filterNot { case (k, v) =>
+      k == conn && (v eq pageStream)
+    })
 
-  def carrierOf(conn: String): IO[Option[Carrier]] =
-    carriers.get.map(_.get(conn))
+  def streamOf(conn: String): IO[Option[PageStream]] =
+    pageStreams.get.map(_.get(conn))
 
   /** Test seam: `Held` sessions only, since a document registers before its
     * stream connects and a lingering one has nobody to send to. The
@@ -460,6 +463,6 @@ object Sessions {
   def create: IO[Sessions] =
     (
       SignallingRef[IO].of(Map.empty[String, Session]),
-      Ref[IO].of(Map.empty[String, Carrier])
+      Ref[IO].of(Map.empty[String, PageStream])
     ).mapN(new Sessions(_, _))
 }

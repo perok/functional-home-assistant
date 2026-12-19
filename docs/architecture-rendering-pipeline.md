@@ -447,7 +447,7 @@ GET /d/:slug
 
 GET /sse/dashboard/:slug/patch
   the dashboard is the one of the session `conn` names, else the URL's
-    // a stream that moved retries at the URL it was opened with (below)
+    // a stream that swapped sessions retries at the URL it was opened with (below)
   an UNKNOWN slug is a 404, decided on the stream's own single lookup:
     // not in the route — a route-side `renderers.get` and the stream's read
     // could disagree (a slug removed between them) and answer a 200 empty-body
@@ -530,12 +530,12 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     during one is dropped, a Back loads. Sheets not in by `PreloadMs`, or no
     `fhLanded` by `LostMs`, is a page load; `FreezeMs` ends the freeze early
     under Chrome's 4 s limit
-  Server.move: the stream carrying conn, onto a NEW session for the path's slug
-    refused (no stream carries conn, not served, no access, another reloadHash):
+  Server.swap: the page stream serving conn swaps to a NEW session for the path's slug
+    refused (no stream serves conn, not served, no access, another reloadHash):
       not 204, and the page loads the target instead
-  the stream is the page's and outlives the sessions it carries (`Carrier`):
+  the stream is the page's (`PageStream`) and serves one session at a time:
     its outlet and keepalive stay; what is the session's — the pull, health,
-    access revocation, the tenure it holds — is `Carried`, switched as one
+    access revocation, the tenure it holds — is `Serving`, swapped as one
   the new session is minted and registered; the old one is detached, and a
     step queued behind the detach is awaited, so nothing it ran before lands
     after the new session's frames

@@ -16,11 +16,11 @@ import org.http4s.{ServerSentEvent, Status, Uri}
 import scala.concurrent.duration.*
 import org.http4s.syntax.literals.*
 
-/** A page's stream outlives the sessions it carries: [[Server.move]] hands it
-  * from one dashboard's session to another's, and nothing about the first
-  * reaches the page after that.
+/** A page's stream serves one session at a time: [[Server.swap]] swaps it from
+  * one dashboard's session to another's, and nothing about the first reaches
+  * the page after that.
   */
-class StreamMoveSuite extends ServerHarness {
+class PageStreamSuite extends ServerHarness {
 
   private def leaf(slug: String, entity: String): Dashboard = TestPage.around(
     Dashboard(
@@ -120,12 +120,14 @@ class StreamMoveSuite extends ServerHarness {
   private def mentions(text: String)(e: ServerSentEvent): Boolean =
     e.data.exists(_.contains(text))
 
-  test("a moved stream carries the new dashboard, and nothing of the old one") {
+  test(
+    "a swapped stream serves the new dashboard, and nothing of the old one"
+  ) {
     server { ts =>
       for {
         doc <- ts.load()
         seen <- reading(ts, doc)
-        next <- ts.server.move(doc.conn, to("second")).map(_.get)
+        next <- ts.server.swap(doc.conn, to("second")).map(_.get)
         _ <- until(seen)(_.exists(mentions("b-one")))
         // Read only by the first dashboard, then only by the second: the
         // second arriving means the first had its chance to be sent.
@@ -143,7 +145,7 @@ class StreamMoveSuite extends ServerHarness {
     }
   }
 
-  /** A step of the old session still running when the move starts is waited
+  /** A step of the old session still running when the swap starts is waited
     * for, so its frames land before the new session's: after them, they would
     * patch the new dashboard's DOM with the old one's bytes. Not waited for, it
     * usually dies with the retired session, which hides the window where it
@@ -168,7 +170,7 @@ class StreamMoveSuite extends ServerHarness {
           )
           .start
         _ <- IO.sleep(50.millis)
-        next <- ts.server.move(doc.conn, to("second")).map(_.get)
+        next <- ts.server.swap(doc.conn, to("second")).map(_.get)
         _ <- slow.join
         events <- until(seen)(_.exists(mentions("b-one")))
       } yield {
@@ -180,12 +182,12 @@ class StreamMoveSuite extends ServerHarness {
     }
   }
 
-  test("a retry after a move adopts the new session, at the URL it opened") {
+  test("a retry after a swap adopts the new session, at the URL it opened") {
     server { ts =>
       for {
         doc <- ts.load()
         _ <- reading(ts, doc)
-        next <- ts.server.move(doc.conn, to("second")).map(_.get)
+        next <- ts.server.swap(doc.conn, to("second")).map(_.get)
         // A retry repeats the stream's URL; only its `conn` moved.
         retried <- ts.get(
           doc.stream.withQueryParam(Server.ConnSignal: String, next)
@@ -201,12 +203,12 @@ class StreamMoveSuite extends ServerHarness {
     }
   }
 
-  test("a move to a dashboard the server does not serve is refused") {
+  test("a swap to a dashboard the server does not serve is refused") {
     server { ts =>
       for {
         doc <- ts.load()
         _ <- reading(ts, doc)
-        moved <- ts.server.move(doc.conn, to("nowhere"))
+        moved <- ts.server.swap(doc.conn, to("nowhere"))
         kept <- ts.sessions.get(doc.conn)
       } yield {
         assertEquals(moved, None)

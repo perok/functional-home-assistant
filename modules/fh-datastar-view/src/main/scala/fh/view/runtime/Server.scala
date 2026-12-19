@@ -70,8 +70,8 @@ import scala.concurrent.duration.*
   * once, in the store, each dashboard's step rings the sessions it may owe
   * ([[dashboardSteps]]), and each connection pulls what it is owed ([[pull]]),
   * rendered against its own holds and selections (ADR 0012). Going to another
-  * dashboard moves the page's stream to the target's session ([[move]]), or is
-  * a page load of `/d/:slug` where it cannot (ADR 0002).
+  * dashboard swaps the session the page's stream serves ([[swap]]), or is a
+  * page load of `/d/:slug` where it cannot (ADR 0002).
   */
 class Server(
     // Writing is all the server does to HA directly; it reads through the
@@ -220,7 +220,7 @@ class Server(
       })
 
     // The unknown-slug 404 is decided inside the stream ([[sseStream]]). The
-    // session `conn` names decides the dashboard: a stream that moved retries
+    // session `conn` names decides the dashboard: a stream that swapped sessions retries
     // at the URL it was opened with.
     case req @ GET -> Root / "sse" / "dashboard" / path / "patch" =>
       slugOf(req, path).flatMap(slug =>
@@ -695,7 +695,7 @@ class Server(
           slugAt(path).flatMap {
             case None       => Conflict()
             case Some(slug) =>
-              move(
+              swap(
                 conn,
                 Navigation(
                   slug,
@@ -724,8 +724,8 @@ class Server(
     * comment. All but health and the comment are session steps, delivered
     * through one [[Outlet]] in the order they ran: frames returned to separate
     * branches of a merge reach the client in whichever order the merge takes
-    * them. What is the session's is read from the [[Carrier]], so [[move]] can
-    * hand the stream to another session.
+    * them. What is the session's is read from the [[PageStream]], so [[swap]]
+    * can hand the stream to another session.
     */
   private def sseStream(
       slug: String,
@@ -759,10 +759,10 @@ class Server(
         case Some(l) =>
           (
             SignallingRef[IO].of(
-              Server.Carried(conn, session, epoch, l, allowed)
+              Server.Serving(conn, session, epoch, l, allowed)
             ),
             Mutex[IO]
-          ).mapN(Carrier(req, outlet, _, _)).flatMap { carrier =>
+          ).mapN(PageStream(req, outlet, _, _)).flatMap { pageStream =>
             val opened = (Stream.exec(
               session.attach(outlet) *> tracer.childOrContinue(parentSpan)(
                 tracer
@@ -776,7 +776,7 @@ class Server(
             ) ++
               outlet.frames
                 .concurrently(
-                  carrier.carried.discrete.switchMap(c =>
+                  pageStream.serving.discrete.switchMap(c =>
                     Server.paced(c.live.doorbell.discrete.changes, windows.gap)(
                       pull(c.live, c.session),
                       outlet.drained
@@ -784,7 +784,8 @@ class Server(
                   )
                 )
                 .merge(
-                  carrier.carried.discrete.switchMap(c => haDownOf(c.session))
+                  pageStream.serving.discrete
+                    .switchMap(c => haDownOf(c.session))
                 )
                 .merge(keepAliveComments))
               // Reaped under it (a shutdown, a test's reap): the tenure ends
@@ -802,10 +803,11 @@ class Server(
             // ([[Session.release]]), and only while this stream still owns it:
             // a displaced stream releases after its successor took over.
             val stream = Stream.bracket(
-              sessions.register(conn, session) *> sessions.carry(conn, carrier)
+              sessions.register(conn, session) *> sessions
+                .bindStream(conn, pageStream)
             )(_ =>
-              carrier.carried.get.flatMap { c =>
-                sessions.uncarry(c.conn, carrier) *>
+              pageStream.serving.get.flatMap { c =>
+                sessions.unbindStream(c.conn, pageStream) *>
                   c.session.detach(outlet) *>
                   c.session
                     .release(c.epoch)
@@ -824,22 +826,22 @@ class Server(
 
             Ok(
               Server
-                .untilRevoked(carrier.carried.discrete.switchMap(_.allowed))(
+                .untilRevoked(pageStream.serving.discrete.switchMap(_.allowed))(
                   stream
                 )
                 // A second stream for one session displaces the first: two
                 // sharing one position would each skip what the other was sent.
-                // Asked of the session carried NOW: a move retires the one it
-                // leaves after it is no longer carried.
+                // Asked of the session served NOW: a swap retires the one it
+                // leaves after it is no longer served.
                 //
                 // OUTSIDE `untilRevoked`: fs2 interruption is scoped, so
                 // interrupting a branch of that merge ends the branch without
                 // the merge completing (the revocation branch is
                 // `Stream.never`), and the body never ends.
                 .interruptWhen(
-                  carrier.carried.discrete.switchMap(c =>
+                  pageStream.serving.discrete.switchMap(c =>
                     c.session.tenure.discrete.evalMap(t =>
-                      carrier.carried.get.map(now =>
+                      pageStream.serving.get.map(now =>
                         (now.session eq c.session) && t != Tenure.Held(c.epoch)
                       )
                     )
@@ -890,31 +892,31 @@ class Server(
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(Server.ConnSignal -> Json.fromString(conn)))
 
-  /** Move the stream carrying `conn`'s session onto a new session for
+  /** The page stream serving `conn` swaps its session for a new one on
     * `to.slug`, whose opening is sent on that same stream; the session it
     * leaves sends nothing more and is dropped. The new `conn` is sent first, so
-    * a retry from here on adopts the new session. `None` when no stream carries
+    * a retry from here on adopts the new session. `None` when no stream serves
     * `conn`, the dashboard is not served, the page may not open it, or its
     * head's unpatchable part is not the page's: the page loads it instead.
     */
-  private[runtime] def move(
+  private[runtime] def swap(
       conn: String,
       to: Navigation
   ): IO[Option[String]] =
-    sessions.carrierOf(conn).flatMap {
-      case None          => IO.none
-      case Some(carrier) =>
-        carrier.moving.lock.surround(
+    sessions.streamOf(conn).flatMap {
+      case None             => IO.none
+      case Some(pageStream) =>
+        pageStream.swapping.lock.surround(
           (
-            carrier.carried.get.flatMap(_.live.renderer.get),
+            pageStream.serving.get.flatMap(_.live.renderer.get),
             liveFor(to.slug),
-            gate.streamAccess(carrier.request, Some(to.slug))
+            gate.streamAccess(pageStream.request, Some(to.slug))
           ).flatMapN {
             case (from, Some(l), Right(allowed)) =>
               l.renderer.get.flatMap(target =>
                 (from.rendererOf, target.rendererOf) match
                   case (Some(f), Some(t)) if f.reloadHash == t.reloadHash =>
-                    movedTo(carrier, to, l, allowed, f, t).map(Some(_))
+                    swappedTo(pageStream, to, l, allowed, f, t).map(Some(_))
                   case _ => IO.none
               )
             case _ => IO.none
@@ -922,8 +924,8 @@ class Server(
         )
     }
 
-  private def movedTo(
-      carrier: Carrier,
+  private def swappedTo(
+      pageStream: PageStream,
       to: Navigation,
       l: Server.LiveSlug,
       allowed: Stream[IO, Boolean],
@@ -931,21 +933,21 @@ class Server(
       target: Renderer
   ): IO[String] =
     for {
-      was <- carrier.carried.get
+      was <- pageStream.serving.get
       next <- IO.randomUUID.map(_.toString)
       session <- Session.create(to.slug, supervisor, logger)
       _ <- session.adopt
       _ <- sessions.register(next, session)
       // Detached, then a step queued behind it: once that returns, nothing the
       // old session ran before reaches the outlet after the new one's opening.
-      _ <- was.session.detach(carrier.outlet)
+      _ <- was.session.detach(pageStream.outlet)
       _ <- was.session.update(identity).recover {
         case e if Session.isEnded(e) => ()
       }
-      _ <- carrier.outlet.put(
+      _ <- pageStream.outlet.put(
         Vector(connPatch(next), Datastar.script(to.leaveCall))
       )
-      _ <- session.attach(carrier.outlet)
+      _ <- session.attach(pageStream.outlet)
       // Where a page load would open its variables, before the URL's choices.
       snap <- snapshot(l, target)
       _ <- session.update(
@@ -964,8 +966,11 @@ class Server(
           Some(Navigated(from.rootId, to, next, nav))
         )
       )
-      _ <- carrier.carried.set(Server.Carried(next, session, 1, l, allowed))
-      _ <- sessions.carry(next, carrier) *> sessions.uncarry(was.conn, carrier)
+      _ <- pageStream.serving.set(Server.Serving(next, session, 1, l, allowed))
+      _ <- sessions.bindStream(next, pageStream) *> sessions.unbindStream(
+        was.conn,
+        pageStream
+      )
       _ <- was.session
         .release(was.epoch)
         .flatMap(_.traverse(was.session.relinquish))
@@ -2285,11 +2290,11 @@ class Server(
 
 object Server {
 
-  /** What a page's stream carries now, and all of it moves together: the
-    * session, the epoch it holds it at, its dashboard, and the page's access to
-    * that dashboard.
+  /** What a page's stream serves now, all of it swapped together: the session,
+    * the epoch it holds it at, its dashboard, and the page's access to that
+    * dashboard.
     */
-  private[runtime] final case class Carried(
+  private[runtime] final case class Serving(
       conn: String,
       session: Session,
       epoch: Int,
@@ -3049,7 +3054,7 @@ object Server {
   /** Where this page can navigate to by repaint: the dashboards whose head's
     * unpatchable part is its own, `{p: path, s: stylesheets}` each. Read by
     * `fhNavigate`, which loads the sheets first, so a click knows without a
-    * round trip; [[move]] checks again.
+    * round trip; [[swap]] checks again.
     */
   val NavSignal: SignalId = SignalId.derived("_nav")
 

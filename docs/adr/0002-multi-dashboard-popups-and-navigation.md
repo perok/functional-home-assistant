@@ -46,7 +46,7 @@ paint renders the picked case, so the selected panel is in the initial HTML with
 
 The page names its `conn`; Datastar sends it on the SSE GET and in every action, correlating a POST
 to its stream. A session holds its `slug`, fixed for its life, and the viewer's variables. The
-stream is the page's and carries one session at a time, so it can move to another dashboard's
+stream is the page's and serves one session at a time, so it can swap to another dashboard's
 session without any render path re-reading a slug that changes; the stream's dashboard is the
 session's. Live rendering is ADR 0012's.
 
@@ -63,8 +63,8 @@ link to the dashboard already open is marked current from a slot read once per r
 
 ### Navigation repaints; a page load is the fallback
 
-Going to another dashboard **moves the page's one stream to a new session for the target**
-(`POST sse/navigate`, `Server.move`) and repaints the page in place: the old root replaced by the
+Going to another dashboard **swaps the session the page's one stream serves for a new one on the target**
+(`POST sse/navigate`, `Server.swap`) and repaints the page in place: the old root replaced by the
 target's opening, under a view transition the page starts and ends around the whole opening, so
 the screen never goes blank and never shows the new styles on the old page. **Nothing in the old
 session is worth keeping**: the new one opens exactly as a page load of the target would, entity
@@ -99,7 +99,8 @@ Datastar, per-request wiring) is all that is Scala's.
 ## Rejected
 
 - **Swapping the body under the same session** — a slug every render path would re-read, and a
-  session that is two dashboards in turn; moving the stream keeps each session one dashboard.
+  session that is two dashboards in turn; swapping the session the stream serves keeps each
+  session one dashboard, and a press sent from the old page is refused by its `conn`.
 - **A dedicated host layout node** — presentation back in Scala; the host belongs in a template.
 - **Rendering every tab panel and showing the active one** — hidden panels would receive patches.
 - **Stacked popups** — unused; one slot showing one case is what makes a popup an ordinary pick,
