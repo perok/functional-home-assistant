@@ -1276,8 +1276,10 @@ ask of every clause: what a node may read does not depend on what it reads now.
 
 **An aggregate is held by content** (`Evaluator.Aggregate`, numbered as the build compiles it, each
 after those its guards read): the ids present under one candidate list and its guards, and, for a
-`first()`, their leader. The step folds into the ids only the candidates a frame touched
-(`AggregateGraph`); one reading a variable is a session's, at each node reading it, folded the same
+`first()`, those ids in order with their keys (`Aggregate.Ordered`) and its head, the leader. The
+step folds into the ids only the candidates a frame touched (`AggregateGraph`), and into the order
+the same way a set does, each touched candidate taken out and put back (`SetChanges.insertAt`), so
+a leader that drops hands over to the one already behind it; one reading a variable is a session's, at each node reading it, folded the same
 way from the keys since it held, where its page shows it (`Shared.aggregate`). Every run reads the one held through its
 `Evaluator.Lookup`, and scans the candidates where none is in hand (a press, a fetch's). A pick, a set
 or a `valueWhile` over one is still dirtied by the entities under it, reads the held answer, and

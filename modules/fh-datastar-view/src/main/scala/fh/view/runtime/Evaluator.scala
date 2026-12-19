@@ -118,16 +118,17 @@ private[view] object Evaluator {
       numbered.get(e.inputKey).map(_.number)
 
     /** `e` numbered, unless it is a press's, or reads a fetch at a viewer's
-      * values: the step holds the answers of the closed ones alone.
+      * values: the step holds the answers of the closed ones alone. `part`
+      * names one held on the way to `e`'s own, under the same reads.
       */
-    private[Evaluator] def number(e: ValueExpr)(
+    private[Evaluator] def number(e: ValueExpr, part: String = "")(
         of: Int => Aggregate
     ): Option[Aggregate] =
       val fetches = e.fetches
       val viewers = fetches.nonEmpty &&
         (e.variables.nonEmpty || !fetches.forall(_.closed))
       Option.unless(posts || viewers)(
-        numbered.getOrElseUpdate(e.inputKey, of(numbered.size))
+        numbered.getOrElseUpdate(e.inputKey + part, of(numbered.size))
       )
 
     /** What a call compiles in, the one place a posted value can be read: a
@@ -187,21 +188,129 @@ private[view] object Evaluator {
       def present(at: scala.collection.immutable.BitSet): Present =
         Present(at, at.iterator.map(candidates).toList)
 
-    final class Leader(
+    /** The ids present under `over` in `keys`' order, as a full sort has them,
+      * candidate order breaking a tie. Folded as a set is: a touched candidate
+      * is taken out and put back ([[SetChanges.insertAt]]), the rest kept.
+      */
+    final class Ordered(
         val number: Int,
         val over: Ids,
         val keys: Keys,
         val fields: List[EntityRead],
         val variables: List[String],
         val reads: Set[SlotRead]
+    ) extends Aggregate,
+          SetChanges.Precedes[Int]:
+
+      def before(
+          a: Int,
+          aKey: Array[Any] | Null,
+          b: Int,
+          bKey: Array[Any] | Null
+      ): Boolean =
+        val c = keys.compare(aKey.nn, bKey.nn)
+        c < 0 || c == 0 && a < b
+
+      /** Each candidate's reads, by its place: its presence's and its key's. */
+      lazy val moved: Vector[List[EntityRead]] =
+        over.candidates.indices
+          .map(i =>
+            (over.moved(i) ++ keys.readsFor(over.candidates(i))).distinct
+          )
+          .toVector
+
+      private def presentAt(
+          states: Map[String, EntityState],
+          in: Lookup
+      ): scala.collection.immutable.BitSet =
+        in.aggregate(over.number) match
+          case p: Present => p.at
+          case _          => over.of(states, in).at
+
+      private def keyOf(
+          place: Int,
+          states: Map[String, EntityState],
+          in: Lookup
+      ): Array[Any] = keys.of(over.candidates(place), states, in)
+
+      def of(states: Map[String, EntityState], in: Lookup): InOrder =
+        val sorted = presentAt(states, in).toVector
+          .map(i => i -> keyOf(i, states, in))
+          .sortWith((x, y) => before(x._1, x._2, y._1, y._2))
+        InOrder(sorted.map(_._1), sorted.map(_._2))
+
+      /** `was` with the candidates at `touched` (ascending places) asked again:
+        * one that left is taken out, one whose key moved or that came in is put
+        * where a full sort would.
+        */
+      def folded(
+          was: InOrder,
+          touched: Array[Int],
+          states: Map[String, EntityState],
+          in: Lookup
+      ): InOrder =
+        val now = presentAt(states, in)
+        // Where each touched candidate stood in `was`, -1 for nowhere.
+        val olds = Array.fill(touched.length)(-1)
+        var j = 0
+        while (j < was.places.length) {
+          val t = java.util.Arrays.binarySearch(touched, was.places(j))
+          if (t >= 0) olds(t) = j
+          j += 1
+        }
+        var out: List[Int] = Nil
+        var back: List[(Int, Array[Any])] = Nil
+        var t = 0
+        while (t < touched.length) {
+          val place = touched(t)
+          val old = olds(t)
+          if (now.contains(place)) {
+            val key = keyOf(place, states, in)
+            if (old < 0 || keys.compare(was.keys(old), key) != 0) {
+              if (old >= 0) out = old :: out
+              back = (place, key) :: back
+            }
+          } else if (old >= 0) out = old :: out
+          t += 1
+        }
+        if (out.isEmpty && back.isEmpty) was
+        else
+          val taken = out.toArray.sorted
+          val put = back
+            .sortWith((x, y) => before(x._1, x._2, y._1, y._2))
+            .toVector
+          val at = put
+            .map((p, k) =>
+              SetChanges.insertAt(was.places, was.keys, taken, p, k, this)
+            )
+            .toArray
+          InOrder(
+            SetChanges.merged(was.places, taken, put.map(_._1), at),
+            SetChanges.merged(was.keys, taken, put.map(_._2), at)
+          )
+
+    /** The first of `order`: its head where held, else a scan. */
+    final class Leader(
+        val number: Int,
+        val order: Ordered,
+        val fields: List[EntityRead],
+        val variables: List[String],
+        val reads: Set[SlotRead]
     ) extends Aggregate:
       def of(states: Map[String, EntityState], in: Lookup): Led =
-        val ids = in.aggregate(over.number) match
-          case p: Present => p.ids
-          case _          => over.of(states, in).ids
-        leader(ids, keys, states, in) match
-          case id: String => Led(id)
-          case _          => Led(null)
+        in.aggregate(order.number) match
+          case o: InOrder =>
+            Led(
+              if (o.places.isEmpty) null
+              else order.over.candidates(o.places.head)
+            )
+          case _ =>
+            val ids = in.aggregate(order.over.number) match
+              case p: Present => p.ids
+              case _          => order.over.of(states, in).ids
+            leader(ids, order.keys, states, in) match
+              case id: String => Led(id)
+              case _          => Led(null)
 
     sealed trait Value:
       def same(o: Value | Null): Boolean
@@ -215,6 +324,18 @@ private[view] object Evaluator {
       def same(o: Value | Null): Boolean = o match
         case p: Present => p.at == at
         case _          => false
+
+    /** `places` among the candidates of those present, in order, each keyed at
+      * the same index of `keys`.
+      */
+    final class InOrder(
+        val places: Vector[Int],
+        val keys: Vector[Array[Any]]
+    ) extends Value:
+      def same(o: Value | Null): Boolean = o match
+        case w: InOrder =>
+          w.places == places && w.keys.corresponds(keys)(_.sameElements(_))
+        case _ => false
 
     /** `null` where none is present. */
     final class Led(val id: String | Null) extends Value:
@@ -353,18 +474,19 @@ private[view] object Evaluator {
         yield
           val ids = Aggregate.ids(p, held, is)
           val e = ValueExpr(p, List(first))
-          val leads = held.flatMap(over =>
-            scope.number(e)(
-              Aggregate.Leader(
-                _,
-                over,
-                keys,
-                e.fields,
-                e.variables,
-                SlotAsk.decision(e.fetches)
+          val reads = SlotAsk.decision(e.fetches)
+          val leads = held
+            .flatMap(over =>
+              scope.number(e, "#order")(
+                Aggregate.Ordered(_, over, keys, e.fields, e.variables, reads)
               )
             )
-          )
+            .collect { case o: Aggregate.Ordered => o }
+            .flatMap(order =>
+              scope.number(e)(
+                Aggregate.Leader(_, order, e.fields, e.variables, reads)
+              )
+            )
           val scan: Run = (subject, states, in) =>
             ids(subject, states, in) match
               case found: List[?] => leader(found, keys, states, in)

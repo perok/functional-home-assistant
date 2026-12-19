@@ -182,7 +182,8 @@ private[runtime] final class MemberGraph(
     index: TreeIndex
 ) {
 
-  private case class MemberSource(s: Ready.SetFill) {
+  private case class MemberSource(s: Ready.SetFill)
+      extends SetChanges.Precedes[Member] {
 
     private val position: Map[String, Int] = s.candidates.zipWithIndex.toMap
 
@@ -269,42 +270,6 @@ private[runtime] final class MemberGraph(
         .lt(ordinal(a.entity), ordinal(b.entity))
     }
 
-    /** Where `m`, keyed `key`, goes among `all` (keyed `keys`) less those at
-      * `out` (ascending): after as many of the rest as it does not sort before,
-      * as a full sort would put it. The rest are read in place, not copied: a
-      * fold costs what it touched.
-      */
-    def insertAt(
-        all: Vector[Member],
-        keys: Vector[Array[Any]] | Null,
-        out: Array[Int],
-        m: Member,
-        key: Array[Any] | Null
-    ): Int = {
-      // The rest's `r`th, by its index in `all`: `r` plus the taken-out before
-      // it, those whose `out(o) - o` (the rest before them) is at most `r`.
-      // Searched, not walked: a bulk fold probes once per member it puts back.
-      def at(r: Int): Int = {
-        var lo = 0
-        var hi = out.length
-        while (lo < hi) {
-          val mid = (lo + hi) >>> 1
-          if (out(mid) - mid <= r) lo = mid + 1 else hi = mid
-        }
-        r + lo
-      }
-      def after(r: Int): Boolean = {
-        val i = at(r)
-        before(all(i), if (keys == null) null else keys.nn(i), m, key)
-      }
-      var lo = 0
-      var hi = all.length - out.length
-      while (lo < hi) {
-        val mid = (lo + hi) >>> 1
-        if (after(mid)) lo = mid + 1 else hi = mid
-      }
-      lo
-    }
   }
 
   /** `owner`: the member a nested set hangs off. `root`: its host's container,
@@ -464,7 +429,9 @@ private[runtime] final class MemberGraph(
           src.before(a, ka, b, kb)
         }.toVector
         val places = put
-          .map((m, k) => src.insertAt(was.all, was.orderKeys, taken, m, k))
+          .map((m, k) =>
+            SetChanges.insertAt(was.all, was.orderKeys, taken, m, k, src)
+          )
           .toArray
         val members = put.map(_._1)
         val all = SetChanges.merged(was.all, taken, members, places)

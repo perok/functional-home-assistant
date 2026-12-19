@@ -53,7 +53,8 @@ A runtime query over every entity in the house was the first design and is rejec
   unreported attribute) sorts last in either direction.
 - **Aggregates** — a `count()`, `any()`, `present()` or `first()` reads the present ids of its own
   candidate list and guards, or their leader, held once per distinct one by its owner and logged
-  when the answer differs. It is not tied to a rendered set over the same candidates, whose members
+  when the answer differs. A `first()` holds its present ids in order, folded as a set's are, and
+  reads its head. It is not tied to a rendered set over the same candidates, whose members
   also depend on its clauses; a list both shown and counted runs its guards twice (#787).
 - **`limit`** — at most this many present members, after ordering; every candidate still ships.
 
