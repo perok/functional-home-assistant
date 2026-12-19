@@ -6,6 +6,7 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.HouseFixture
 
+import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
 /** Navigating by repaint (`c.view.navigate`): the page stays the same document
@@ -121,19 +122,31 @@ class NavigateSmokeSuite extends SmokeSuite {
     ).void
 
   /** Holds every navigate POST's answer, so the stream's opening, `fhLanded`
-    * included, reaches the page first.
+    * included, reaches the page first. Counts the posts.
     */
-  private def holdNavigateAnswer(page: Page, hold: FiniteDuration): IO[Unit] =
-    IO.blocking(
-      page.route(
-        "**/sse/navigate",
-        route => {
-          val answer = route.fetch()
-          Thread.sleep(hold.toMillis)
-          route.fulfill(new Route.FulfillOptions().setResponse(answer))
-        }
-      )
-    ).void
+  private def holdNavigateAnswer(
+      page: Page,
+      hold: FiniteDuration
+  ): IO[AtomicInteger] =
+    IO(new AtomicInteger).flatTap(posts =>
+      IO.blocking(
+        page.route(
+          "**/sse/navigate",
+          route => {
+            val _ = posts.incrementAndGet()
+            val answer = route.fetch()
+            Thread.sleep(hold.toMillis)
+            route.fulfill(new Route.FulfillOptions().setResponse(answer))
+          }
+        )
+      ).void
+    )
+
+  /** A click with no hit test: the view transition's snapshot covers the page
+    * while a navigation is held, and a real click waits it out.
+    */
+  private def press(page: Page, text: String): IO[Unit] =
+    IO.blocking(page.getByText(text, exactText).dispatchEvent("click"))
 
   /** Back on the page opened first: the site's `/`, the home dashboard. */
   private def back(page: Page, start: String): IO[Unit] =
@@ -168,6 +181,45 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
       } yield assert(same, "the page was loaded again")
+    }
+  }
+
+  test("a navigation started during another is ignored") {
+    // A second would post the conn the first is replacing, and the first's
+    // `fhLanded` would end the second's transition.
+    withPageOn(served) { (page, _) =>
+      val hold = 2.seconds
+      for {
+        _ <- mark(page)
+        posts <- holdNavigateAnswer(page, hold)
+        _ <- press(page, "Away")
+        _ <- shows(page, "Away page")
+        _ <- press(page, "Home")
+        _ <- IO.sleep(hold + 1.second)
+        _ <- at(page, "/d/away", "Away page")
+        same <- sameDocument(page)
+      } yield {
+        assertEquals(posts.get, 1)
+        assert(same, "the page was loaded again")
+      }
+    }
+  }
+
+  test("Back during a navigation is a page load") {
+    // Back has already moved the URL, so it cannot wait for the navigation.
+    withPageOn(served) { (page, _) =>
+      for {
+        start <- href(page)
+        _ <- mark(page)
+        _ <- holdNavigateAnswer(page, 2.seconds)
+        _ <- press(page, "Away")
+        // Landed, so `$_path` names away and Back reaches `fhNavigate`.
+        _ <- shows(page, "Away page")
+        _ <- eventually(href(page))(_.endsWith("/d/away"))
+        _ <- IO.blocking(page.goBack())
+        _ <- back(page, start)
+        same <- sameDocument(page)
+      } yield assert(!same, "Back during a navigation repainted")
     }
   }
 
