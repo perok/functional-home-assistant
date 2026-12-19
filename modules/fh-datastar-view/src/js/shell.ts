@@ -212,26 +212,32 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     : undefined
   if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s))
     return load()
-  const move = (): Promise<void> =>
-    fetch(new URL("sse/navigate", document.baseURI), {
+  const move = (): Promise<void> => {
+    // Set before the post: the stream can deliver `fhLanded` before the
+    // post's answer. Under Chrome's 4 s limit on a transition's update; past
+    // it the opening still applies, only the freeze ends.
+    const landed = new Promise<void>((done) => {
+      landing = done
+      setTimeout(done, 3000)
+    })
+    return fetch(new URL("sse/navigate", document.baseURI), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ conn, path, query, back }),
     }).then((r) => {
       if (r.status !== 204) throw r.status
-      // Past this the opening is applied anyway; only the freeze ends.
-      return new Promise<void>((done) => {
-        landing = done
-        setTimeout(done, 4000)
-      })
+      return landed
     })
+  }
   void preload(target.s as string[]).then((ok) => {
     if (!ok) return load()
     const moved = () => move().catch(load)
     // The screen holds the old page until the whole opening is in, so the
     // new stylesheets and tokens never paint on the old root.
-    if (document.startViewTransition) document.startViewTransition(moved)
-    else void moved()
+    if (!document.startViewTransition) return void moved()
+    // A skipped or timed-out transition is no failure: the opening applies.
+    const t = document.startViewTransition(moved)
+    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
   })
 }
 
