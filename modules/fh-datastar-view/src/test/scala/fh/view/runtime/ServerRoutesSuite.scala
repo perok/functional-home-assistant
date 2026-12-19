@@ -481,8 +481,9 @@ class ServerRoutesSuite extends ServerHarness {
   }
 
   test("the page restores its scroll offset, last of all") {
-    // Crossing dashboards is a document load (ADR 0002) and the page holds a
-    // streaming fetch, so neither bfcache nor the browser restores the offset.
+    // Crossing dashboards by a page load (ADR 0002) is a new document, which
+    // holds a streaming fetch, so neither bfcache nor the browser restores the
+    // offset.
     // Last in the body: the restore reads the document height.
     for {
       html <- pageHtml(titleDash("home", None))

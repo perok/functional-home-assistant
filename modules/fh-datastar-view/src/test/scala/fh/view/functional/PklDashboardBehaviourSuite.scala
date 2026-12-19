@@ -93,7 +93,7 @@ class PklDashboardBehaviourSuite extends munit.CatsEffectSuite {
         .use(_.page())
         .timeout(60.seconds)
         .map { html =>
-          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page">""".r
+          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-on:click="fhNavigate\('d/\1'[^"]*">""".r
             .findAllMatchIn(html)
             .map(_.group(1))
             .toList
@@ -107,10 +107,12 @@ class PklDashboardBehaviourSuite extends munit.CatsEffectSuite {
   test("a navigating button reaches the browser as a real link") {
     withServer(_.page()).map { html =>
       // ADR 0002 end to end: c.navigate ships as an anchor with a relative href
-      // against <base href>, which works before Datastar loads. Its size is
-      // BeerCSS's own class, through the theme's class rules.
+      // against <base href>, which works before Datastar loads, and a click
+      // that repaints in place once it has. Its size is BeerCSS's own class,
+      // through the theme's class rules.
       assert(
-        ("""<a class="fh-cell fh-button button fh-press large  " id="[^"]+" href="d/other">""" +
+        ("""<a class="fh-cell fh-button button fh-press large  " id="[^"]+" href="d/other" """ +
+          """data-on:click="fhNavigate\('d/other', evt, \$conn, \$_nav\)">""" +
           """<span class="fh-text"><span class="fh-text-run">Elsewhere</span></span></a>""").r
           .findFirstIn(html)
           .nonEmpty,
@@ -165,7 +167,7 @@ class PklDashboardBehaviourSuite extends munit.CatsEffectSuite {
       // fetches have resolved, and a chart's fetch is a wait (issue #412).
       assert(html.contains("data-indicator=\"_c_1__busy\""), clue = html)
       assert(html.contains("data-on:click=\"$_c_1__busy"), clue = html)
-      // Navigating is a document load: nothing to guard.
+      // A navigate repaints or loads the page: nothing to guard.
       assert(!html.contains("data-indicator=\"_c_3__busy\""), clue = html)
     }
   }

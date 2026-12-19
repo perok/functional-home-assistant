@@ -695,10 +695,12 @@ object TestServer {
       slug: String,
       entrySource: String,
       entities: List[FixtureEntity],
-      config: FakeConfig = FakeConfig()
+      config: FakeConfig = FakeConfig(),
+      // More dashboards on the same site, by slug; the first is the default.
+      others: List[(String, String)] = Nil
   ): Resource[IO, (TestServer, Uri)] =
     for {
-      tmp <- stageWorkspace(slug, entrySource, entities)
+      tmp <- stageWorkspace(slug, entrySource, entities, others)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       client <- cdnClient
       // What a browser is shown is what production serves: minified.
@@ -740,7 +742,8 @@ object TestServer {
   private def stageWorkspace(
       slug: String,
       entrySource: String,
-      entities: List[FixtureEntity]
+      entities: List[FixtureEntity],
+      others: List[(String, String)] = Nil
   ): Resource[IO, os.Path] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-workspace")).toResource
@@ -752,16 +755,17 @@ object TestServer {
           "entities" -> Json.fromFields(entities.map(_.toDumpEntry))
         )
         val _ = PklWorkspace.bootstrap(tmp, PklDump.render(dumpJson))
-        val module = s"$slug-entry.pkl"
-        os.write.over(tmp / module, entrySource)
+        val all = (slug -> entrySource) :: others
+        all.foreach((s, source) => os.write.over(tmp / s"$s-entry.pkl", source))
         os.write.over(
           tmp / Site.EntryFile,
-          s"""amends "@fh-dashboard/site.pkl"
-             |
-             |dashboards {
-             |  ["$slug"] = import("$module")
-             |}
-             |""".stripMargin
+          all
+            .map((s, _) => s"""  ["$s"] = import("$s-entry.pkl")""")
+            .mkString(
+              "amends \"@fh-dashboard/site.pkl\"\n\ndashboards {\n",
+              "\n",
+              "\n}\n"
+            )
         )
       }.toResource
     } yield tmp

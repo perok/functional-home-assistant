@@ -2,11 +2,19 @@ package fh.view.runtime
 
 import cats.effect.{Deferred, IO, Ref}
 import cats.syntax.all.*
-import fh.view.model.{Dashboard, LayoutNode, TemplateSlot, Value, ValueExpr}
+import fh.view.model.{
+  Dashboard,
+  LayoutNode,
+  TemplateSlot,
+  Theme,
+  Value,
+  ValueExpr
+}
 import fh.view.testkit.{FixtureEntity, Slots, TestCard, TestPage}
-import org.http4s.ServerSentEvent
+import org.http4s.{ServerSentEvent, Status, Uri}
 
 import scala.concurrent.duration.*
+import org.http4s.syntax.literals.*
 
 /** A page's stream outlives the sessions it carries: [[Server.move]] hands it
   * from one dashboard's session to another's, and nothing about the first
@@ -40,6 +48,8 @@ class StreamMoveSuite extends ServerHarness {
     )
   )
 
+  private def to(slug: String) = Server.Navigation(slug, s"d/$slug")
+
   private val entities = List(
     FixtureEntity("sensor.a", "a-one"),
     FixtureEntity("sensor.b", "b-one")
@@ -50,10 +60,22 @@ class StreamMoveSuite extends ServerHarness {
       .resource(
         leaf("first", "sensor.a"),
         entities,
-        others = List(leaf("second", "sensor.b"))
+        others = List(
+          leaf("second", "sensor.b"),
+          // Another theme: a head no patch can turn into this one.
+          leaf("themed", "sensor.b").copy(theme =
+            Theme(stylesheets = List("https://example.test/other.css"))
+          )
+        )
       )
       .use(use)
       .timeout(30.seconds)
+
+  private def navigate(ts: TestServer, conn: String, path: String) =
+    ts.postResult(
+      "sse/navigate",
+      body = s"""{"${Server.ConnSignal}":"$conn","path":"$path"}"""
+    ).map(_._1)
 
   /** Every event the stream at `doc` sends, collected until the test ends;
     * returned once its opening block is in.
@@ -88,7 +110,7 @@ class StreamMoveSuite extends ServerHarness {
       for {
         doc <- ts.load()
         seen <- reading(ts, doc)
-        next <- ts.server.move(doc.conn, "second").map(_.get)
+        next <- ts.server.move(doc.conn, to("second")).map(_.get)
         _ <- until(seen)(_.exists(mentions("b-one")))
         // Read only by the first dashboard, then only by the second: the
         // second arriving means the first had its chance to be sent.
@@ -131,7 +153,7 @@ class StreamMoveSuite extends ServerHarness {
           )
           .start
         _ <- IO.sleep(50.millis)
-        next <- ts.server.move(doc.conn, "second").map(_.get)
+        next <- ts.server.move(doc.conn, to("second")).map(_.get)
         _ <- slow.join
         events <- until(seen)(_.exists(mentions("b-one")))
       } yield {
@@ -148,7 +170,7 @@ class StreamMoveSuite extends ServerHarness {
       for {
         doc <- ts.load()
         _ <- reading(ts, doc)
-        next <- ts.server.move(doc.conn, "second").map(_.get)
+        next <- ts.server.move(doc.conn, to("second")).map(_.get)
         // A retry repeats the stream's URL; only its `conn` moved.
         retried <- ts.get(
           doc.stream.withQueryParam(Server.ConnSignal: String, next)
@@ -169,11 +191,82 @@ class StreamMoveSuite extends ServerHarness {
       for {
         doc <- ts.load()
         _ <- reading(ts, doc)
-        moved <- ts.server.move(doc.conn, "nowhere")
+        moved <- ts.server.move(doc.conn, to("nowhere"))
         kept <- ts.sessions.get(doc.conn)
       } yield {
         assertEquals(moved, None)
         assertEquals(kept.map(_.slug), Some("first"))
+      }
+    }
+  }
+
+  test("a navigation repaints the page in place, as a load of the target") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        seen <- reading(ts, doc)
+        _ <- seen.set(Vector.empty)
+        status <- navigate(ts, doc.conn, "d/second")
+        events <- until(seen)(_.exists(mentions("fhLanded(")))
+      } yield {
+        assertEquals(status, Status.NoContent)
+        val sent = events.flatMap(_.data).mkString("\n")
+        val order = List(
+          "fhLeave(\"d/second\", true,",
+          s"""<style id="${Renderer.ThemeStyleId}">""",
+          "fhScripts([])",
+          "mode replace",
+          "useViewTransition true",
+          "b-one",
+          s"""id="${Server.VarShellId}"""",
+          s""""${Server.PathSignal}":"d/second"""",
+          "fhLanded(\"second\","
+        ).map(sent.indexOf(_))
+        assert(order.forall(_ >= 0), clue = (order, sent))
+        assertEquals(order, order.sorted, clue = sent)
+        assert(!sent.contains("a-one"), sent)
+        assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
+      }
+    }
+  }
+
+  test("a target with another head is refused, and the page keeps its stream") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        seen <- reading(ts, doc)
+        _ <- seen.set(Vector.empty)
+        themed <- navigate(ts, doc.conn, "d/themed")
+        nowhere <- navigate(ts, doc.conn, "d/nowhere")
+        stranger <- navigate(ts, "no-such-conn", "d/second")
+        _ <- IO.sleep(200.millis)
+        sent <- seen.get
+        kept <- ts.sessions.get(doc.conn)
+      } yield {
+        List(themed, nowhere, stranger).foreach(
+          assertNotEquals(_, Status.NoContent)
+        )
+        assert(!sent.exists(mentions("fhLeave(")), sent)
+        assertEquals(kept.map(_.slug), Some("first"))
+      }
+    }
+  }
+
+  test(
+    "the page's path opens its dashboard when the server forgot the session"
+  ) {
+    server { ts =>
+      val signals =
+        s"""{"${Server.ConnSignal}":"forgotten","${Server.PathSignal}":"d/second"}"""
+      for {
+        resp <- ts.get(
+          uri"/sse/dashboard/first/patch"
+            .withQueryParam("datastar", signals)
+        )
+        opening <- sseFrom(resp)(isCursor)
+      } yield {
+        val sent = opening.flatMap(_.data).mkString("\n")
+        assert(sent.contains("b-one") && !sent.contains("a-one"), sent)
       }
     }
   }

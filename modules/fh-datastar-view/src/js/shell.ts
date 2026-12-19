@@ -1,9 +1,9 @@
-// The page shell's own JavaScript: six helpers the server-rendered document
+// The page shell's own JavaScript: the helpers the server-rendered document
 // needs before Datastar (a deferred module) has run. INLINED into the page head
 // by `Server.page` — not linked — because `fhConn` is called from the middle of
 // the body, so it cannot afford a deferred module or a second round trip.
 //
-// These six names, the `prev` query parameter, and the sessionStorage
+// These names, the `prev` query parameter, and the sessionStorage
 // keys are protocol shared with the backend; `Server.PrevConnParam` and
 // `ServerRoutesSuite` pin the ones that matter from the other side.
 //
@@ -20,6 +20,17 @@ declare global {
     fhRegisterSw: (url: string) => void
     fhReload: (notice: string | boolean) => void
     fhScripts: (set: [string, string, () => unknown][]) => void
+    fhPath: () => string
+    fhNavigate: (
+      path: string,
+      evt: MouseEvent | null,
+      conn: unknown,
+      nav: unknown,
+      back?: boolean,
+    ) => void
+    fhLeave: (path: string, push: boolean, rootId: string) => void
+    fhLanded: (slug: string, conn: string) => void
+    fhUrlReset?: (url: URL, push: boolean) => void
   }
 }
 
@@ -108,9 +119,10 @@ window.fhConn = (id) => {
  * Restore this dashboard's scroll offset, and arrange to save it again when the
  * document goes away.
  *
- * Crossing to another dashboard is a real document load (ADR 0002), so the page
- * that comes back is a NEW document: nothing on it survives that the server did
- * not render, and scroll is not something the server knows. That left the
+ * Crossing to another dashboard by a page load (or coming back to one) is a NEW
+ * document: nothing on it survives that the server did not render, and scroll
+ * is not something the server knows. A navigation by repaint saves and restores
+ * the same key (`fhLeave`, `fhLanded`). That left the
  * offset to the browser, and on this page the browser cannot help — a document
  * holding a streaming `fetch` (Datastar's SSE `@get`) is not back/forward-cache
  * eligible, so even a back button re-loads the document rather than restoring a
@@ -132,22 +144,99 @@ window.fhConn = (id) => {
  * the document has its final height by the time the closing script runs, and
  * the offset is set before the first paint.
  */
-window.fhScroll = (slug) => {
+let scrollKey = ""
+
+const saveScroll = () => {
   try {
-    const key = "fh.scroll." + slug
-    history.scrollRestoration = "manual"
-    addEventListener("pagehide", () => {
-      try {
-        sessionStorage.setItem(key, String(scrollY))
-      } catch {
-        /* nothing to do but land at the top next time */
-      }
-    })
-    const saved = Number(sessionStorage.getItem(key))
-    if (saved > 0) scrollTo(0, saved)
+    if (scrollKey) sessionStorage.setItem(scrollKey, String(scrollY))
+  } catch {
+    /* nothing to do but land at the top next time */
+  }
+}
+
+// A landing goes to the top when nothing was saved; a load stays where the
+// browser put it.
+const restoreScroll = (slug: string, landing: boolean) => {
+  scrollKey = "fh.scroll." + slug
+  try {
+    const saved = Number(sessionStorage.getItem(scrollKey))
+    if (saved > 0 || landing) scrollTo(0, saved > 0 ? saved : 0)
   } catch {
     /* storage unavailable — landing at the top is where we were */
   }
+}
+
+window.fhScroll = (slug) => {
+  try {
+    history.scrollRestoration = "manual"
+  } catch {
+    /* the browser's own restore, which lands at the top here */
+  }
+  addEventListener("pagehide", saveScroll)
+  restoreScroll(slug, false)
+}
+
+/** The page's path under `<base href>`: `d/<slug>`, or `` for the default. */
+window.fhPath = () =>
+  location.pathname.slice(new URL(document.baseURI).pathname.length)
+
+/**
+ * A navigate intent's click (`core/tap.pkl`): repaint this page as `path` over
+ * the stream it has, when the server said it can (`nav`, `Server.NavSignal`);
+ * else, or when the server says no, load it. A click the browser should handle
+ * itself (a modifier, a middle button) is left to it, so a new tab still opens.
+ * `back` is Back or Forward to another dashboard: the URL already moved, so
+ * nothing is pushed and the load is a reload.
+ *
+ * Every page with JS navigates by repaint. A per-device opt-out back to page
+ * loads (a `localStorage` flag read here) is designed in #732 and not built.
+ */
+window.fhNavigate = (path, evt, conn, nav, back = false) => {
+  if (
+    evt &&
+    (evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey ||
+      evt.shiftKey || evt.altKey)
+  )
+    return
+  evt?.preventDefault()
+  const query = back ? location.search : ""
+  const load = () =>
+    back ? location.reload() : location.assign(new URL(path, document.baseURI))
+  if (typeof conn !== "string" || !conn || !Array.isArray(nav) || !nav.includes(path))
+    return load()
+  fetch(new URL("sse/navigate", document.baseURI), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conn, path, query, back }),
+  }).then((r) => {
+    if (r.status !== 204) load()
+  }, load)
+}
+
+let leaving: Element | null = null
+
+/** The navigation's first frame, on the page it leaves (`Server.leaveCall`). */
+window.fhLeave = (path, push, rootId) => {
+  saveScroll()
+  leaving = document.getElementById(rootId)
+  window.fhUrlReset?.(new URL(path, document.baseURI), push)
+}
+
+/** Its last: the new root may still be on its way in (a view transition
+ * applies it a frame later), so the scroll waits for the old one to go. */
+window.fhLanded = (slug, conn) => {
+  try {
+    sessionStorage.setItem("fh.conn", conn)
+  } catch {
+    /* the next load waits out the old session's adoption window */
+  }
+  let frames = 0
+  const land = () => {
+    if (leaving?.isConnected && ++frames < 60) return requestAnimationFrame(land)
+    leaving = null
+    restoreScroll(slug, true)
+  }
+  land()
 }
 
 /**

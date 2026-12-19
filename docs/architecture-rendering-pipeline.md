@@ -441,8 +441,9 @@ GET /d/:slug
   close the body with fhScroll(slug): re-apply this tab's saved scroll offset
     // LAST, so the body's full height is already laid out and the offset
     // lands before the first paint. A page holding a streaming fetch is not
-    // bfcache-eligible, so crossing dashboards (a document load, ADR 0002)
-    // has no browser mechanism to fall back on
+    // bfcache-eligible, so crossing dashboards by a page load has no browser
+    // mechanism to fall back on; one in place saves and restores the same key
+    // (`fhLeave`, `fhLanded`)
 
 GET /sse/dashboard/:slug/patch
   the dashboard is the one of the session `conn` names, else the URL's
@@ -518,18 +519,31 @@ GET /sse/dashboard/:slug/patch
     // learning it completed, and the other branch is AuthGate's Stream.never —
     // the response body then never ends and the displaced client hangs.
 
-a move (Server.move: the stream carrying conn, onto a NEW session for a slug)
+POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
+                                               or Back to another dashboard)
+  the page decides first: only a path in `_nav` (same headHash, computed at the
+    page load and each navigation) is posted; anything else is a page load
+  Server.move: the stream carrying conn, onto a NEW session for the path's slug
+    refused (no stream carries conn, not served, no access, another headHash):
+      not 204, and the page loads the target instead
   the stream is the page's and outlives the sessions it carries (`Carrier`):
     its outlet and keepalive stay; what is the session's — the pull, health,
     access revocation, the tenure it holds — is `Carried`, switched as one
   the new session is minted and registered; the old one is detached, and a
     step queued behind the detach is awaited, so nothing it ran before lands
     after the new session's frames
-  the new conn goes out first, then the new session's opening on the same
-    stream; a retry from here on adopts the new session
+  on the same stream, in order: the new conn; `fhLeave` (scroll saved, the URL
+    mirrors let go, the target's URL pushed unless Back moved it); the head
+    patches and card-script set; the root REPLACED (`Patches.navigated`, with a
+    view transition: a morph would carry one dashboard's node state into the
+    other's node of the same id); the var shell (`#fh-vars`), the signals
+    (committed, `_path`, `_nav`, initial values); `fhLanded` (scroll)
+  the new session opens at a page load's initial values and the query Back
+    carried (`navigatedRequest`), never resumed: the page's cursor is the old
+    renderer's
+  a retry from here on adopts the new session; one the server forgot opens the
+    dashboard at `_path`
   the old session is released and reaped at once: no page shows it any more
-  // not yet reachable from a page: navigation's route is the next step of
-  // docs/plan-repaint-navigation.md
 
 on disconnect
   release what the stream carries into a LINGER (Tenure.Lingering), but only if

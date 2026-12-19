@@ -266,9 +266,9 @@ class UiSmokeSuite extends SmokeSuite {
   }
 
   test("scroll: the offset comes back with the dashboard") {
-    // Crossing dashboards is a document load (ADR 0002), and a page holding a
-    // streaming fetch is not bfcache-eligible, so only `fhScroll` restores the
-    // offset. Hence a real second navigation, not `reload()`.
+    // Crossing dashboards by a page load (ADR 0002) is a new document, and a
+    // page holding a streaming fetch is not bfcache-eligible, so only
+    // `fhScroll` restores the offset. Hence a real second navigation, not `reload()`.
     withPage(scene, viewport = Some((390, 360))) { (page, _) =>
       val dashboard = page.url()
       val offset = IO.blocking(page.evaluate("scrollY").toString.toDouble)

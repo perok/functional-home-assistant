@@ -71,7 +71,8 @@ import scala.concurrent.duration.*
   * once, in the store, each dashboard's step rings the sessions it may owe
   * ([[dashboardSteps]]), and each connection pulls what it is owed ([[pull]]),
   * rendered against its own holds and selections (ADR 0012). Going to another
-  * dashboard is a document load of `/d/:slug`, not a route here (ADR 0002).
+  * dashboard moves the page's stream to the target's session ([[move]]), or is
+  * a page load of `/d/:slug` where it cannot (ADR 0002).
   */
 class Server(
     // Writing is all the server does to HA directly; it reads through the
@@ -244,7 +245,8 @@ class Server(
     // The query string is the page's, which Back or Forward just moved. The
     // dashboard is the session's; the form naming one is what pages rendered
     // before it was dropped still post.
-    case req @ POST -> Root / "sse" / "history" =>
+    case req @ POST -> Root / "sse" / "navigate" => navigate(req)
+    case req @ POST -> Root / "sse" / "history"  =>
       withSession(req)((session, renderer) =>
         fromHistory(session, renderer, Server.varChoicesOf(req))
       )
@@ -654,11 +656,58 @@ class Server(
   /** The dashboard of the session the stream's `conn` names, else the one in
     * its URL.
     */
+  /** The stream's dashboard: its session's, else the one at the page's path (a
+    * session this process forgot, on a page that navigated), else its URL's.
+    */
   private def slugOf(req: Request[IO], path: String): IO[String] =
     Server
       .connOf(req)
       .flatTraverse(sessions.get)
-      .map(_.fold(path)(_.slug))
+      .flatMap {
+        case Some(session) => IO.pure(session.slug)
+        case None          =>
+          Server
+            .signalsOf(req)
+            .flatMap(_.get[String](Server.PathSignal).toOption)
+            .flatTraverse(slugAt)
+            .map(_.getOrElse(path))
+      }
+
+  /** The dashboard a page path names: `d/<slug>`, or `` for the default. */
+  private def slugAt(path: String): IO[Option[String]] =
+    if (path.isEmpty) site.defaultSlug.map(Some(_))
+    else
+      IO.pure(
+        Option(path.stripPrefix("d/"))
+          .filter(s => path.startsWith("d/") && s.nonEmpty && !s.contains('/'))
+      )
+
+  /** A navigate intent's POST, `{conn, path, query, back}`: NoContent once its
+    * stream carries the target, which the stream then paints; anything else
+    * tells the page to load the target instead.
+    */
+  private def navigate(req: Request[IO]): IO[Response[IO]] =
+    req.bodyText.compile.string.flatMap { body =>
+      val c = io.circe.parser.parse(body).toOption.map(_.hcursor)
+      def field[A: io.circe.Decoder](k: String) =
+        c.flatMap(_.get[A](k).toOption)
+      (field[String](Server.ConnSignal.toString), field[String]("path")) match
+        case (Some(conn), Some(path)) =>
+          slugAt(path).flatMap {
+            case None       => Conflict()
+            case Some(slug) =>
+              move(
+                conn,
+                Server.Navigation(
+                  slug,
+                  path,
+                  field[String]("query").getOrElse(""),
+                  push = !field[Boolean]("back").getOrElse(false)
+                )
+              ).flatMap(_.fold(Conflict())(_ => NoContent()))
+          }
+        case _ => Conflict()
+    }
 
   /** Drop a session a later document in the same tab superseded, unless a
     * stream still holds it. Deregistered by reference, so a `conn` a later
@@ -825,36 +874,50 @@ class Server(
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(Server.ConnSignal -> Json.fromString(conn)))
 
-  /** Move the stream carrying `conn`'s session onto a new session for `slug`,
-    * whose opening is sent on that same stream; the session it leaves sends
-    * nothing more and is dropped. The new `conn` is sent first, so a retry from
-    * here on adopts the new session. `None` when no stream carries `conn`,
-    * `slug` is not served, or the page may not open it.
+  /** Move the stream carrying `conn`'s session onto a new session for
+    * `to.slug`, whose opening is sent on that same stream; the session it
+    * leaves sends nothing more and is dropped. The new `conn` is sent first, so
+    * a retry from here on adopts the new session. `None` when no stream carries
+    * `conn`, the dashboard is not served, the page may not open it, or its
+    * head's unpatchable part is not the page's: the page loads it instead.
     */
-  private[runtime] def move(conn: String, slug: String): IO[Option[String]] =
+  private[runtime] def move(
+      conn: String,
+      to: Server.Navigation
+  ): IO[Option[String]] =
     sessions.carrierOf(conn).flatMap {
       case None          => IO.none
       case Some(carrier) =>
         carrier.moving.lock.surround(
-          (liveFor(slug), gate.streamAccess(carrier.request, Some(slug)))
-            .flatMapN {
-              case (Some(l), Right(allowed)) =>
-                movedTo(carrier, slug, l, allowed).map(Some(_))
-              case _ => IO.none
-            }
+          (
+            carrier.carried.get.flatMap(_.live.renderer.get),
+            liveFor(to.slug),
+            gate.streamAccess(carrier.request, Some(to.slug))
+          ).flatMapN {
+            case (from, Some(l), Right(allowed)) =>
+              l.renderer.get.flatMap(target =>
+                (from.rendererOf, target.rendererOf) match
+                  case (Some(f), Some(t)) if f.headHash == t.headHash =>
+                    movedTo(carrier, to, l, allowed, f, t).map(Some(_))
+                  case _ => IO.none
+              )
+            case _ => IO.none
+          }
         )
     }
 
   private def movedTo(
       carrier: Carrier,
-      slug: String,
+      to: Server.Navigation,
       l: Server.LiveSlug,
-      allowed: Stream[IO, Boolean]
+      allowed: Stream[IO, Boolean],
+      from: Renderer,
+      target: Renderer
   ): IO[String] =
     for {
       was <- carrier.carried.get
       next <- IO.randomUUID.map(_.toString)
-      session <- Session.create(slug, supervisor, logger)
+      session <- Session.create(to.slug, supervisor, logger)
       _ <- session.adopt
       _ <- sessions.register(next, session)
       // Detached, then a step queued behind it: once that returns, nothing the
@@ -863,12 +926,28 @@ class Server(
       _ <- was.session.update(identity).recover {
         case e if Session.isEnded(e) => ()
       }
-      _ <- carrier.outlet.put(Vector(connPatch(next)))
+      _ <- carrier.outlet.put(
+        Vector(connPatch(next), Datastar.script(Server.leaveCall(to, from)))
+      )
       _ <- session.attach(carrier.outlet)
-      served <- l.renderer.get.map(_.rendererOf)
-      // A request carrying nothing of the page: its cursor and choices are
-      // the dashboard it leaves, so the opening repaints.
-      _ <- session.run(opening(slug, l, session, Request[IO](), served))
+      // Where a page load would open its variables, before the URL's choices.
+      snap <- snapshot(l, target)
+      _ <- session.update(
+        _.copy(initialValues = target.initialValuesFor(snap.states))
+      )
+      paths <- site.navigable(target.headHash)
+      // The page's cursor and choices are the dashboard it leaves, so the
+      // request carries only the query it opens at, and the opening repaints.
+      _ <- session.run(
+        opening(
+          to.slug,
+          l,
+          session,
+          Server.navigatedRequest(to),
+          Some(target),
+          Some(Server.Navigated(from.rootId, to, next, paths))
+        )
+      )
       _ <- carrier.carried.set(Server.Carried(next, session, 1, l, allowed))
       _ <- sessions.carry(next, carrier) *> sessions.uncarry(was.conn, carrier)
       _ <- was.session
@@ -1038,6 +1117,7 @@ class Server(
       live: Server.LiveSlug,
       session: Session,
       req: Request[IO],
+      navigated: Option[Server.Navigated],
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
     (
@@ -1061,7 +1141,10 @@ class Server(
           frames: List[SseFrame]
       ): IO[Session.Step[Unit]] =
         val head =
-          if (cursor.exists(_.styleHash != renderer.styleHash))
+          if (
+            navigated.isDefined ||
+            cursor.exists(_.styleHash != renderer.styleHash)
+          )
             Server.headPatches(renderer, slug)
           else Nil
         session.haDown
@@ -1069,7 +1152,7 @@ class Server(
           .as(
             Session.Step(
               next,
-              head ++ frames :+
+              head ++ frames ++ (
                 // With the variables: a stream that died between a press's
                 // patch and its commit left them disagreeing.
                 Server.openingSignals(
@@ -1077,7 +1160,10 @@ class Server(
                   next.values,
                   next.sent,
                   haDown = !up
-                ),
+                ) :: navigated.toList.flatMap(
+                  Server.landingFrames(renderer, next, _)
+                )
+              ),
               ()
             )
           )
@@ -1127,7 +1213,11 @@ class Server(
             viewer = renderer.viewer(base, snap)
             page <- pageAnswers(renderer, snap, viewer)
             (fragments, at) = page
-            frames = Patches.repaint(renderer, at, Viewing(fragments))
+            frames = navigated.fold(
+              Patches.repaint(renderer, at, Viewing(fragments))
+            )(n =>
+              Patches.navigated(renderer, at, Viewing(fragments), n.replacing)
+            )
             step <- opened(
               renderer,
               base
@@ -1160,7 +1250,8 @@ class Server(
       live: Server.LiveSlug,
       session: Session,
       req: Request[IO],
-      served: Option[Renderer]
+      served: Option[Renderer],
+      navigated: Option[Server.Navigated] = None
   )(s: SessionState): IO[Session.Step[Server.Opened]] =
     served
       .fold(IO.pure(s)) { r =>
@@ -1168,7 +1259,7 @@ class Server(
           warnAnomalies(r, r.vars.env(adopted.values)).as(adopted)
         }
       }
-      .flatMap(openingPatches(slug, live, session, req, _))
+      .flatMap(openingPatches(slug, live, session, req, navigated, _))
 
   /** A step under a renderer other than the one `s`'s page was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
@@ -1864,6 +1955,7 @@ class Server(
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
+      navigable <- site.navigable(renderer.headHash)
       // Decided before the head: the walk reaches decisions at once, where a
       // slot's answers it waits for below. The session starts with what they
       // decided; the walk's own are its alone.
@@ -1945,12 +2037,9 @@ class Server(
               editMode,
               haDown = !live,
               committed = renderer.vars.committed(initialValues ++ choices),
-              initialValues = renderer.vars.mirroredInitials.toList.map { key =>
-                key -> initialValues
-                  .get(key)
-                  .orElse(renderer.vars.defaults(key))
-                  .getOrElse("")
-              }.toMap
+              initialValues = Server.initialSeeds(renderer, initialValues),
+              path = Server.pathOf(req),
+              navigable = navigable
             )
             // Flush, not close: `readOutputStream` owns the stream.
             w.flush()
@@ -2040,7 +2129,10 @@ class Server(
       // the viewer's choice until connect.
       committed: Map[VarKey, String],
       // Each initial transform's value, which its URL mirror leaves off.
-      initialValues: Map[VarKey, String]
+      initialValues: Map[VarKey, String],
+      // The page's path, and those it can navigate to by repaint.
+      path: String,
+      navigable: List[String]
   ): Unit = {
     // Inline card and theme scripts are emitted verbatim (authored source, not user
     // input); as classic scripts they run before the deferred modules.
@@ -2089,12 +2181,11 @@ class Server(
     val sseEvent = s"${Server.StreamEvent}__document__debounce.600ms"
     // Back and Forward move the URL first (`data-fh-url__history`, ADR 0005);
     // the server reads the whole query string again. Every popup close is a
-    // `history.back()`, so this is also where a popup is closed from.
+    // `history.back()`, so this is also where a popup is closed from. Back to
+    // another dashboard's URL navigates there.
     val fromHistory =
-      if (committed.isEmpty) ""
-      else
-        s"""
-           |     data-on:popstate__window="@post('sse/history' + location.search, {retryMaxCount: 0})"""".stripMargin
+      s"""
+         |     data-on:popstate__window="${Server.backCall}"""".stripMargin
     val varSeed = committed.toList
       .sortBy(_._1.committedSignal)
       .map { (key, v) =>
@@ -2106,19 +2197,17 @@ class Server(
         s", ${key.initialValueSignal}: '${Server.escapeHtml(Server.escapeJsString(v))}'"
       }
       .mkString
-    // Every ask's clear in one effect: pending signals are client-only, so the
-    // shell can hold them for every declarer, shown or not.
-    val varClear =
-      if (committed.isEmpty) ""
-      else
-        committed.keys.toList
-          .sortBy(_.committedSignal)
-          .map(_.pendingClear)
-          .mkString(s"""\n  <div $hidden data-effect="""", "; ", "\"></div>")
+    val varClear = "\n  " + Server.varShell(committed.keys)
     // The banners are the theme's markup, so its class rules apply as to a card's.
     val connBanner = themeClasses.rewriteTemplate(
       s"""<div data-signals="{${Server.HaDownSignal}: $haDown, ${Server.SseSignal}: 0, ${Server.ToastSignal}: '', ${Server.ReloadSignal}: false, ${Server.ConnSignal}: '${Server
-          .escapeJsString(restore.conn)}'$varSeed}"
+          .escapeJsString(restore.conn)}', ${Server.PathSignal}: '${Server
+          .escapeHtml(
+            Server.escapeJsString(path)
+          )}', ${Server.NavSignal}: ${Server
+          .escapeHtml(
+            Json.fromValues(navigable.map(Json.fromString)).noSpaces
+          )}$varSeed}"
          |     data-effect="$$${Server.ReloadSignal} && fhReload($$${Server.ReloadSignal})"$fromHistory
          |     data-on-signal-patch-filter="{include:/^${Server.ToastSignal}$$/}"
          |     data-on-signal-patch="$$${Server.ToastSignal} && (fhToast($$${Server.ToastSignal}), $$${Server.ToastSignal} = '')"
@@ -2426,6 +2515,22 @@ object Server {
 
     def defaultSlug: IO[String] =
       (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
+
+    /** The paths of the dashboards whose head's unpatchable part is `head`:
+      * `d/<slug>`, and `` for the default.
+      */
+    def navigable(head: String): IO[List[String]] =
+      (entries.get, defaultSlug).flatMapN { (es, home) =>
+        es.toList
+          .filterA((_, e) =>
+            e.live.renderer.get.map(_.rendererOf.exists(_.headHash == head))
+          )
+          .map(
+            _.flatMap((slug, _) =>
+              s"d/$slug" :: (if (slug == home) List("") else Nil)
+            ).sorted
+          )
+      }
   }
 
   private[runtime] case class SitePlan(
@@ -2894,6 +2999,124 @@ object Server {
     */
   val QuerySignal: SignalId = SignalId.derived("_query")
 
+  /** The page's path, `d/<slug>` or `` for the default dashboard: what Back
+    * compares the URL to, and what a session this process forgot opens.
+    */
+  val PathSignal: SignalId = SignalId.derived("_path")
+
+  /** The paths this page can navigate to by repaint: the dashboards whose
+    * head's unpatchable part is its own. Read by `fhNavigate`, so a click knows
+    * without a round trip; [[move]] checks again.
+    */
+  val NavSignal: SignalId = SignalId.derived("_nav")
+
+  /** Where a navigation takes a page: the dashboard, the path it is at, the
+    * query it opens with (Back's; none for a click), and whether the page
+    * pushes that URL or Back already moved to it.
+    */
+  private[runtime] final case class Navigation(
+      slug: String,
+      path: String,
+      query: String = "",
+      push: Boolean = true
+  )
+
+  /** A navigation's opening: the root it replaces, the new `conn`, and the
+    * paths the new page can navigate to in turn.
+    */
+  private[runtime] final case class Navigated(
+      replacing: NodeId,
+      to: Navigation,
+      conn: String,
+      paths: List[String]
+  )
+
+  /** What [[carriedVars]] reads: only the query the target opens at. */
+  private[runtime] def navigatedRequest(to: Navigation): Request[IO] =
+    Request[IO]().withUri(
+      Uri().withQueryParam(
+        "datastar",
+        Json.obj(QuerySignal.toString -> Json.fromString(to.query)).noSpaces
+      )
+    )
+
+  /** The page's path as `_path` names it. */
+  private[runtime] def pathOf(req: Request[IO]): String =
+    req.pathInfo.renderString.stripPrefix("/")
+
+  /** Run first, on the page it leaves: its scroll saved, its URL mirrors let go
+    * of the URL (`datastar.ts`), the target's URL pushed.
+    */
+  private[runtime] def leaveCall(to: Navigation, from: Renderer): String =
+    s"fhLeave(${Json.fromString(to.path).noSpaces}, ${to.push}, " +
+      s"${Json.fromString(from.rootId.toString).noSpaces})"
+
+  /** After the root: the shell's per-dashboard parts, the signals a page load
+    * seeds, and the landing (`fhLanded`: the scroll and the tab's `conn`).
+    */
+  private[runtime] def landingFrames(
+      renderer: Renderer,
+      s: SessionState,
+      n: Navigated
+  ): List[SseFrame] =
+    List(
+      Datastar.patch(
+        varShell(renderer.vars.defaults.keys),
+        PatchMode.Replace,
+        Some(s"#$VarShellId")
+      ),
+      Datastar.patchSignals(
+        Map(
+          PathSignal -> Json.fromString(n.to.path),
+          NavSignal -> Json.fromValues(n.paths.map(Json.fromString))
+        ) ++ initialSeeds(renderer, s.initialValues).map((k, v) =>
+          k.initialValueSignal -> Json.fromString(v)
+        )
+      ),
+      Datastar.script(
+        s"fhLanded(${Json.fromString(n.to.slug).noSpaces}, " +
+          s"${Json.fromString(n.conn).noSpaces})"
+      )
+    )
+
+  val VarShellId: String = "fh-vars"
+
+  /** Every ask's clear in one effect: pending signals are client-only, so the
+    * shell can hold them for every declarer, shown or not. Per dashboard, so a
+    * navigation replaces it.
+    */
+  private[runtime] def varShell(keys: Iterable[VarKey]): String = {
+    // An empty `data-effect` is an error in the bundle.
+    val effect =
+      if (keys.isEmpty) ""
+      else
+        keys.toList
+          .sortBy(_.committedSignal)
+          .map(_.pendingClear)
+          .mkString(" data-effect=\"", "; ", "\"")
+    s"""<div id="$VarShellId" style="display:none"$effect></div>"""
+  }
+
+  /** Where the page opened each variable a URL mirror compares to. */
+  private[runtime] def initialSeeds(
+      renderer: Renderer,
+      initialValues: Map[VarKey, String]
+  ): Map[VarKey, String] =
+    renderer.vars.mirroredInitials.toList.map { key =>
+      key -> initialValues
+        .get(key)
+        .orElse(renderer.vars.defaults(key))
+        .getOrElse("")
+    }.toMap
+
+  /** Back and Forward: within the dashboard the URL's query is posted; to
+    * another dashboard's URL, a navigation there that pushes nothing.
+    */
+  private[runtime] val backCall: String =
+    s"fhPath() === $$$PathSignal " +
+      s"? @post('sse/history' + location.search, {retryMaxCount: 0}) " +
+      s": fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
+
   /** The stream's state as the client sees it: 0 fine, 1 retrying, 2 gave up.
     * The offline banners (`theme.pkl`) and the slider and wheel read it.
     */
@@ -3098,7 +3321,7 @@ object Server {
       .orElse(req.uri.query.params.get(ConnSignal))
       .filter(_.nonEmpty)
 
-  private def signalsOf(req: Request[IO]): Option[io.circe.ACursor] =
+  private[runtime] def signalsOf(req: Request[IO]): Option[io.circe.ACursor] =
     req.uri.query.params
       .get("datastar")
       .flatMap(io.circe.parser.parse(_).toOption)
@@ -3197,7 +3420,7 @@ object Server {
     * ([[carriedVars]]).
     */
   private[runtime] val SseInclude: String =
-    s"^($ConnSignal$$|$QuerySignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
+    s"^($ConnSignal$$|$QuerySignal$$|$PathSignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
 
   /** `always`: the pinned bundle's default retries a dropped connection but not
     * a completed 200, and this stream should never end. A deleted slug's

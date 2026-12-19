@@ -1,0 +1,171 @@
+package fh.view.smoke
+
+import cats.effect.IO
+import com.microsoft.playwright.Page
+import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
+import fh.view.runtime.TestServer
+import fh.view.testkit.HouseFixture
+
+/** Navigating by repaint (`c.view.navigate`): the page stays the same document
+  * across dashboards that share a head, Back and Forward follow it, and
+  * anything else is a page load.
+  */
+class NavigateSmokeSuite extends SmokeSuite {
+
+  private def entry(body: String, theme: String = "") =
+    s"""amends "@fh-dashboard/entry.pkl"
+       |
+       |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/theme.pkl" as themeMod
+       |import "@fh-home/dump.pkl" as dump
+       |
+       |access = c.access.public
+       |$theme
+       |card = (c.column) {
+       |  children {
+       |$body
+       |  }
+       |}
+       |""".stripMargin
+
+  private val home = entry(
+    """    c.title("Home page")
+      |    c.button("Away", c.view.navigate("away"))
+      |    c.button("Themed", c.view.navigate("themed"))
+      |    c.button("Nowhere", c.view.navigate("nowhere"))""".stripMargin
+  )
+
+  private val away = entry(
+    """    c.title("Away page")
+      |    c.button("Home", c.view.navigate("home"))
+      |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
+      |    c.entitySlider(dump.lights.all.first)""".stripMargin
+  )
+
+  private val themed = entry(
+    """    c.title("Themed page")""",
+    theme = "theme = new themeMod.Theme {}"
+  )
+
+  private def served =
+    TestServer.servedWorkspace(
+      "home",
+      home,
+      List(HouseFixture.kitchenLight),
+      others = List("away" -> away, "themed" -> themed)
+    )
+
+  private val exactText = new Page.GetByTextOptions().setExact(true)
+
+  private def shows(page: Page, text: String): IO[Unit] =
+    IO.blocking(assertThat(page.getByText(text, exactText)).isVisible())
+
+  private def href(page: Page): IO[String] =
+    IO.blocking(page.evaluate("() => location.href").toString)
+
+  /** Set on the document: still there after a navigation means no load. */
+  private def mark(page: Page): IO[Unit] =
+    IO.blocking(page.evaluate("() => { window.__fhSameDocument = true }")).void
+
+  private def sameDocument(page: Page): IO[Boolean] =
+    IO.blocking(
+      page.evaluate("() => window.__fhSameDocument === true").toString.toBoolean
+    )
+
+  /** Clicks a navigate, until its POST is answered. */
+  private def navigate(page: Page, text: String): IO[Unit] =
+    IO.blocking {
+      val _ = page.waitForResponse(
+        "**/sse/navigate",
+        () => page.getByText(text, exactText).click()
+      )
+    }
+
+  private def at(page: Page, path: String, title: String): IO[Unit] =
+    shows(page, title) *> eventually(href(page))(_.endsWith(path)).void
+
+  test("a link repaints the page in place, and Back and Forward follow it") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- mark(page)
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        _ <- IO.blocking(page.goBack())
+        _ <- at(page, "/d/home", "Home page")
+        _ <- IO.blocking(page.goForward())
+        _ <- at(page, "/d/away", "Away page")
+        same <- sameDocument(page)
+      } yield assert(same, "the page was loaded again")
+    }
+  }
+
+  test("on the dashboard navigated to, Back closes its popup, then leaves it") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- mark(page)
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        _ <- IO.blocking(page.getByText("Open info", exactText).click())
+        _ <- IO.blocking(
+          assertThat(page.locator("dialog.fh-popup")).containsText("Info popup")
+        )
+        _ <- eventually(href(page))(_.contains("v.popups=info"))
+        _ <- IO.blocking(page.goBack())
+        _ <- IO.blocking(
+          assertThat(page.locator("dialog.fh-popup")).hasCount(0)
+        )
+        _ <- eventually(href(page))(_.endsWith("/d/away"))
+        _ <- IO.blocking(page.goBack())
+        _ <- at(page, "/d/home", "Home page")
+        same <- sameDocument(page)
+      } yield assert(same, "the page was loaded again")
+    }
+  }
+
+  test("another theme is a page load") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- mark(page)
+        _ <- IO.blocking(page.getByText("Themed", exactText).click())
+        _ <- at(page, "/d/themed", "Themed page")
+        same <- sameDocument(page)
+      } yield assert(!same, "another head was repainted in place")
+    }
+  }
+
+  test("a dashboard the server does not serve is a page load") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- mark(page)
+        _ <- IO.blocking(page.getByText("Nowhere", exactText).click())
+        _ <- eventually(href(page))(_.endsWith("/d/nowhere"))
+        _ <- eventually(sameDocument(page))(!_)
+      } yield ()
+    }
+  }
+
+  test("touch: a slider on a page navigated to, twice, sets its value once") {
+    // The slider's gesture is its card script: one copy per page however often
+    // the page moves between dashboards (`fhScripts`).
+    withPageOn(served, touch = true) { (page, ts) =>
+      for {
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        _ <- navigate(page, "Home")
+        _ <- at(page, "/d/home", "Home page")
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        box <- IO.blocking(page.locator(".fh-slider").boundingBox())
+        _ <- IO.blocking(
+          page
+            .touchscreen()
+            .tap(box.x + box.width * 0.25, box.y + box.height / 2)
+        )
+        calls <- eventually(ts.fake.recordedCalls)(_.nonEmpty)
+        _ <- IO.sleep(scala.concurrent.duration.DurationInt(500).millis)
+        all <- ts.fake.recordedCalls
+      } yield assertEquals(all.size, 1, clue = calls)
+    }
+  }
+}

@@ -58,21 +58,28 @@ template. Every route names its dashboard, so a call is bounded by what that das
 
 **Going somewhere is not an expression at all**: a navigating tap carries an `href`, and a card whose
 root can be an `<a>` renders one — middle-click, open-in-new-tab and a click before Datastar has
-loaded all work. A root that cannot (a tile's `<article>`) falls back to a scripted navigation. A
+loaded all work. A root that cannot (a tile's `<article>`) places the same click with no `href`. A
 link to the dashboard already open is marked current from a slot read once per renderer.
 
-### Navigation is a real page load
+### Navigation repaints; a page load is the fallback
 
-Going to another dashboard is an ordinary document load. **Nothing in the old session is worth
-keeping**: entity state re-seeds, and the open popup and selected tab restore from the URL. An
-in-place body swap over the surviving stream is rejected: hand-rolled history (the Datastar tao's
-named anti-pattern), a mutable slug every render path re-reads, a `<head>` the body patch cannot
-reach, and buttons a browser cannot open in a new tab.
+Going to another dashboard **moves the page's one stream to a new session for the target**
+(`POST sse/navigate`, `Server.move`) and repaints the page in place: the old root replaced by the
+target's opening, with a view transition, so the screen never goes blank. **Nothing in the old
+session is worth keeping**: the new one opens exactly as a page load of the target would, entity
+state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
+The slug never changes under a session; only the stream changes hands.
 
-**The one thing worth carrying is the scroll offset**, which does not re-derive: a page holding a
-streaming fetch is not back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`
-on `pagehide` and re-applies it as the last thing in `<body>`, before the first paint — per tab and
-per slug, and never in the URL, so a shared link does not land mid-page.
+It is decided per click, on the page: a target that shares this page's head (`headHash`, listed in
+`_nav`) is repainted, anything else — another theme, a dashboard not served, a refusal, a new tab,
+a modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageLoad()` always
+loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
+popup reopens.
+
+**The scroll offset does not re-derive**, so it is carried: a page holding a streaming fetch is not
+back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per slug,
+on `pagehide` and when a navigation leaves, and re-applies it as the last thing in `<body>`, or
+when a navigation lands — never in the URL, so a shared link does not land mid-page.
 
 ### Tabs are pure composition
 
@@ -89,6 +96,8 @@ Datastar, per-request wiring) is all that is Scala's.
 
 ## Rejected
 
+- **Swapping the body under the same session** — a slug every render path would re-read, and a
+  session that is two dashboards in turn; moving the stream keeps each session one dashboard.
 - **A dedicated host layout node** — presentation back in Scala; the host belongs in a template.
 - **Rendering every tab panel and showing the active one** — hidden panels would receive patches.
 - **Stacked popups** — unused; one slot showing one case is what makes a popup an ordinary pick,
@@ -100,6 +109,6 @@ Datastar, per-request wiring) is all that is Scala's.
 ## Consequences
 
 - Open and close are variable writes on the one stream; closed popups are free. A dashboard change
-  is a new document, stream and session.
+  is a new session on the same stream, or, where the head differs, a new document.
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
 - Not covered: a navigation menu between dashboards.
