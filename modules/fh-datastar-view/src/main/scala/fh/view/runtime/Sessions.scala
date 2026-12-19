@@ -401,7 +401,8 @@ object Session {
 /** A page's stream, for the page's life, serving one session at a time: the
   * request that opened it (its cookies decide access to each dashboard it
   * serves), its outlet, and the session it serves now. `swapping` serializes
-  * swaps (`Server.swap`).
+  * swaps (`Server.swap`) and the stream's teardown, which releases whichever
+  * session it serves once no swap is half done.
   */
 final class PageStream private[runtime] (
     val request: Request[IO],
