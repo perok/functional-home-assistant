@@ -164,10 +164,12 @@ class NavigateSmokeSuite extends SmokeSuite {
       for {
         _ <- mark(page)
         _ <- IO.blocking(page.getByText("Nowhere", exactText).click())
-        // Waits for the load, so the next read is not of a page going away.
-        _ <- IO.blocking(page.waitForURL("**/d/nowhere"))
-        same <- sameDocument(page)
-      } yield assert(!same, "a target not served was repainted in place")
+        // A read that races the load throws; that is "not yet", not a failure.
+        _ <- eventually(href(page).handleError(_ => ""))(
+          _.endsWith("/d/nowhere")
+        )
+        _ <- eventually(sameDocument(page).handleError(_ => true))(!_)
+      } yield ()
     }
   }
 
