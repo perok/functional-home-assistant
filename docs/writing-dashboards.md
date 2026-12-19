@@ -146,6 +146,21 @@ q.from(dump.lights.all)
 
 When a member changes, only its own card is redrawn.
 
+## Heaters and thermostats
+
+`c.climate.controls(h)` is a climate entity as HA's thermostat card shows it:
+the room's temperature, − and + around the target (half a degree a press, or
+the entity's own step if larger, kept inside its `min_temp`/`max_temp`), and
+its mode as a dropdown. The card is tinted bluer below 20 °C and oranger
+above. Tapping the target opens its details.
+
+```pkl
+for (h in hass.climates(dump.floors.underetasje.all)) { c.climate.controls(h) }
+```
+
+Any card can be tinted the same way: `.tint(reading)` sets its background
+from a reading of a CSS colour, kept live.
+
 ## How far along something is
 
 `c.progress(sensor)` shows how far along a washer, a printer, a car's charge or

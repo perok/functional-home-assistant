@@ -56,6 +56,7 @@ object FixtureEntries {
         |    c.entityButton(kitchen)
         |    c.entityCard(dump.entities.light_spotlights)
         |    c.entityButton(dump.entities.light_spotlights).secondary("on")
+        |    c.climate.controls(dump.entities.climate_hallway)
         |  }
         |}
         |""".stripMargin,

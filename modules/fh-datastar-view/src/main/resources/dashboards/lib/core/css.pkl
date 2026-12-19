@@ -84,6 +84,7 @@ const layoutCss: String = """
   .fh-cell.fh-stick-top,.fh-cell.fh-stick-bottom{position:sticky;z-index:5;background:var(--fh-page)}
   .fh-cell.fh-stick-top{top:0}
   .fh-cell.fh-stick-bottom{bottom:0}
+  .fh-cell.fh-tinted{background:var(--fh-tint)}
   .fh-col{display:flex;flex-direction:column;gap:var(--fh-gap,1rem)}
   .fh-col>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
   .fh-col.fh-fill-screen{min-block-size:calc(100vh - var(--fh-chrome-block,1rem));min-block-size:calc(100dvh - var(--fh-chrome-block,1rem))}

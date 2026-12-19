@@ -226,7 +226,61 @@
   data-on-signal-patch-filter="{include:/^_c_12__busy$/}"
   data-on-signal-patch__delay.300ms="$_c_12__busy_slow = $_c_12__busy"
   data-class:fh-busy-spin="$_c_12__busy_slow"
-  data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button></div></main>
+  data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button>
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-tinted fh-active" style="--fh-tint:color-mix(in srgb, #3b82f6 3%, var(--fh-surface))" id="c_13"
+  data-signals="{_e: {climate: {hallway: {t#2: true, t#3: false, t#16: 'color-mix(in srgb, #3b82f6 3%, var(--fh-surface))', t#17: '19.5 °C', t#18: 'heat'}}}}"
+  data-class:fh-active="$_e.climate.hallway.t#2"
+  data-style:--fh-tint="$_e.climate.hallway.t#16">  <div class="fh-tile fh-tappable "  data-on:click="$_c_13__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=c_13', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13__error = ''))"
+  data-fh-node="c_13"
+  data-class:fh-disabled="$_c_13__busy || $_e.climate.hallway.t#3"
+  data-class:fh-loading="$_c_13__busy"
+  data-class:fh-error="$_c_13__error"><span class="fh-badge fh-icon-shape  fh-onoff"
+  data-signals__ifmissing="{_c_13__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13__busy_slow = $_c_13__busy"
+  data-class:fh-busy-spin="$_c_13__busy_slow"
+  data-attr:aria-busy="$_c_13__busy_slow"><i class="mdi mdi-thermostat" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Hallway</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#17">19.5 °C</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#18">heat</span></span></span></div>
+<div class="fh-cell fh-row" id="c_13_features_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_0"
+  data-signals="{_e: {climate: {hallway: {t#19: false, t#20: 20.5}}}}"
+  data-on:click="$_c_13_features_0_0__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_10?node=c_13_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#20}} } })"
+  data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_0__error = ''))"
+  data-fh-node="c_13_features_0_0"
+  data-class:fh-disabled="$_c_13_features_0_0__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_0__busy"
+  data-class:fh-error="$_c_13_features_0_0__error" title="Lower" aria-label="Lower"
+  data-signals__ifmissing="{_c_13_features_0_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_0__busy_slow = $_c_13_features_0_0__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_0__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_0__busy_slow"><i class="mdi mdi-minus"></i></button><button class="fh-cell fh-chip  fh-hug" id="c_13_features_0_1"
+  data-on:click="$_c_13_features_0_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_climate_hallway'; @post('sse/call/cards/call_11?node=c_13_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13_features_0_1__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_1__error = ''))"
+  data-fh-node="c_13_features_0_1"
+  data-class:fh-disabled="$_c_13_features_0_1__busy"
+  data-class:fh-loading="$_c_13_features_0_1__busy"
+  data-class:fh-error="$_c_13_features_0_1__error"><span class="fh-text"><span class="fh-text-run">21 °C</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_2"
+  data-signals="{_e: {climate: {hallway: {t#19: false, t#21: 21.5}}}}"
+  data-on:click="$_c_13_features_0_2__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_12?node=c_13_features_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#21}} } })"
+  data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_2__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_2__error = ''))"
+  data-fh-node="c_13_features_0_2"
+  data-class:fh-disabled="$_c_13_features_0_2__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_2__busy"
+  data-class:fh-error="$_c_13_features_0_2__error" title="Raise" aria-label="Raise"
+  data-signals__ifmissing="{_c_13_features_0_2__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_2__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_2__busy_slow = $_c_13_features_0_2__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_2__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_2__busy_slow"><i class="mdi mdi-plus"></i></button></div></article></div></main>
 <div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case confirm_open_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="confirm_open_lock_front_door"
@@ -235,12 +289,12 @@
   data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()">✕</button>
 <div class="fh-cell fh-col" id="confirm_open_lock_front_door_0"><h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_0_0"><span class="fh-text-run">Open the door?</span></h2>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="confirm_open_lock_front_door_0_1"
-  data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked', t#16: false, t#17: 'lock/unlock'}}}}"
-  data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#16 ? '' : @post('sse/call/cards/call_10?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {service: $_e.lock.front_door.t#17} } })"
+  data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked', t#22: false, t#23: 'lock/unlock'}}}}"
+  data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#22 ? '' : @post('sse/call/cards/call_13?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {service: $_e.lock.front_door.t#23} } })"
   data-indicator="_confirm_open_lock_front_door_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_confirm_open_lock_front_door_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_confirm_open_lock_front_door_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_confirm_open_lock_front_door_0_1__error = ''))"
   data-fh-node="confirm_open_lock_front_door_0_1"
-  data-class:fh-disabled="$_confirm_open_lock_front_door_0_1__busy || $_e.lock.front_door.t#16"
+  data-class:fh-disabled="$_confirm_open_lock_front_door_0_1__busy || $_e.lock.front_door.t#22"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_1__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_1__error"><span class="fh-badge fh-icon-shape  fh-onoff"
   data-signals__ifmissing="{_confirm_open_lock_front_door_0_1__busy_slow:false}"
@@ -251,13 +305,13 @@
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.lock.front_door.t#12">locked</span></span></span></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_2"
-  data-signals="{_e: {lock: {front_door: {t#18: false}}}}"
-  data-on:click="$_confirm_open_lock_front_door_0_2__busy ? '' : $_e.lock.front_door.t#18 ? '' : @post('sse/call/cards/call_11?node=confirm_open_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#18"
+  data-signals="{_e: {lock: {front_door: {t#24: false}}}}"
+  data-on:click="$_confirm_open_lock_front_door_0_2__busy ? '' : $_e.lock.front_door.t#24 ? '' : @post('sse/call/cards/call_14?node=confirm_open_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#24"
   data-indicator="_confirm_open_lock_front_door_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_confirm_open_lock_front_door_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_confirm_open_lock_front_door_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_confirm_open_lock_front_door_0_2__error = ''))"
   data-fh-node="confirm_open_lock_front_door_0_2"
-  data-class:fh-disabled="$_confirm_open_lock_front_door_0_2__busy || $_e.lock.front_door.t#18"
+  data-class:fh-disabled="$_confirm_open_lock_front_door_0_2__busy || $_e.lock.front_door.t#24"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_2__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_2__error"><span class="fh-text"><span class="fh-text-run">Open the door</span></span></button><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_3"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button></div></dialog></div>
@@ -285,6 +339,30 @@
   data-text="$_e.binary_sensor.front_door.t#7">off</span></span></span></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+<!-- ==== as fixtured · case moreinfo_climate_hallway ==== -->
+<div class="fh-cell fh-popup-backdrop" id="moreinfo_climate_hallway"
+  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><button class="fh-popup-close"
+  data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"
+  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()">✕</button>
+<div class="fh-cell fh-col" id="moreinfo_climate_hallway_0">
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="moreinfo_climate_hallway_0_0"
+  data-signals="{_e: {climate: {hallway: {t#2: true, t#3: false, t#6: 'heat'}}}}"
+  data-class:fh-active="$_e.climate.hallway.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_climate_hallway_0_0__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=moreinfo_climate_hallway_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_climate_hallway_0_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_climate_hallway_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_climate_hallway_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_climate_hallway_0_0__error = ''))"
+  data-fh-node="moreinfo_climate_hallway_0_0"
+  data-class:fh-disabled="$_moreinfo_climate_hallway_0_0__busy || $_e.climate.hallway.t#3"
+  data-class:fh-loading="$_moreinfo_climate_hallway_0_0__busy"
+  data-class:fh-error="$_moreinfo_climate_hallway_0_0__error"><span class="fh-badge fh-icon-shape  fh-onoff"
+  data-signals__ifmissing="{_moreinfo_climate_hallway_0_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_moreinfo_climate_hallway_0_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_moreinfo_climate_hallway_0_0__busy_slow = $_moreinfo_climate_hallway_0_0__busy"
+  data-class:fh-busy-spin="$_moreinfo_climate_hallway_0_0__busy_slow"
+  data-attr:aria-busy="$_moreinfo_climate_hallway_0_0__busy_slow"><i class="mdi mdi-thermostat" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Hallway</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#6">heat</span></span></span></div></article>
+<div class="fh-cell fh-card fh-entity-info" id="moreinfo_climate_hallway_0_1">  <code class="fh-entity-info-id">climate.hallway</code>  <pre class="fh-entity-info-attrs">current_temperature: 19.5&#10;friendly_name: Hallway&#10;temperature: 21</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_climate_hallway_0_2"
+  data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== as fixtured · case moreinfo_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_lock_front_door"
   data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><button class="fh-popup-close"
@@ -298,12 +376,12 @@
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.lock.front_door.t#12">locked</span></span></span></div>
 <div class="fh-cell fh-row" id="moreinfo_lock_front_door_0_0_features_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_0"
-  data-signals="{_e: {lock: {front_door: {t#19: true}}}}"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#19 ? '' : @post('sse/call/cards/call_12?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#19"
+  data-signals="{_e: {lock: {front_door: {t#25: true}}}}"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#25 ? '' : @post('sse/call/cards/call_15?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#25"
   data-indicator="_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_0_0__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_0_0"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_0__busy || $_e.lock.front_door.t#19"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_0__busy || $_e.lock.front_door.t#25"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_0_0__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_0_0__busy_slow:false}"
@@ -311,13 +389,13 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow = $_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow"><i class="mdi mdi-lock" ></i></span><span class="fh-text"><span class="fh-text-run">Lock</span></span></button><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_1"
-  data-signals="{_e: {lock: {front_door: {t#20: false}}}}"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_1__busy ? '' : $_e.lock.front_door.t#20 ? '' : @post('sse/call/cards/call_13?node=moreinfo_lock_front_door_0_0_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#20"
+  data-signals="{_e: {lock: {front_door: {t#26: false}}}}"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_1__busy ? '' : $_e.lock.front_door.t#26 ? '' : @post('sse/call/cards/call_16?node=moreinfo_lock_front_door_0_0_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#26"
   data-indicator="_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_0_1__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_0_1"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_1__busy || $_e.lock.front_door.t#20"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_1__busy || $_e.lock.front_door.t#26"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_0_1__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_0_1__busy_slow:false}"
@@ -325,13 +403,13 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow = $_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow"
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow"><i class="mdi mdi-lock-open-variant" ></i></span><span class="fh-text"><span class="fh-text-run">Unlock</span></span></button></div><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_1"
-  data-signals="{_e: {lock: {front_door: {t#21: false}}}}"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_1__busy ? '' : $_e.lock.front_door.t#21 ? '' : $_var_root__popups__pending = 'confirm_open_lock_front_door'; @post('sse/call/cards/call_14?node=moreinfo_lock_front_door_0_0_features_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#21"
+  data-signals="{_e: {lock: {front_door: {t#27: false}}}}"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_1__busy ? '' : $_e.lock.front_door.t#27 ? '' : $_var_root__popups__pending = 'confirm_open_lock_front_door'; @post('sse/call/cards/call_17?node=moreinfo_lock_front_door_0_0_features_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#27"
   data-indicator="_moreinfo_lock_front_door_0_0_features_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_1__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_1"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_1__busy || $_e.lock.front_door.t#21"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_1__busy || $_e.lock.front_door.t#27"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_1__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_1__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_1__busy_slow:false}"
@@ -366,7 +444,7 @@
   data-fh-url:window="['v.moreinfo_sensor_outside_temp_0_1.window', $_var_moreinfo_sensor_outside_temp_0_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="moreinfo_sensor_outside_temp_0_1_bar_0"><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_0"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '1h'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '1h'; @post('sse/call/cards/call_15?node=moreinfo_sensor_outside_temp_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '1h'; @post('sse/call/cards/call_18?node=moreinfo_sensor_outside_temp_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_0"
@@ -378,7 +456,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy_slow = $_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy_slow">1h</a><a class=" fh-chosen" id="moreinfo_sensor_outside_temp_0_1_bar_0_1"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '24h'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '24h'; @post('sse/call/cards/call_16?node=moreinfo_sensor_outside_temp_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '24h'; @post('sse/call/cards/call_19?node=moreinfo_sensor_outside_temp_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_1"
@@ -390,7 +468,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy_slow = $_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy_slow">24h</a><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_2"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '7d'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '7d'; @post('sse/call/cards/call_17?node=moreinfo_sensor_outside_temp_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '7d'; @post('sse/call/cards/call_20?node=moreinfo_sensor_outside_temp_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_2"
@@ -402,7 +480,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy_slow = $_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy_slow">7d</a><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_3"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '30d'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '30d'; @post('sse/call/cards/call_18?node=moreinfo_sensor_outside_temp_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '30d'; @post('sse/call/cards/call_21?node=moreinfo_sensor_outside_temp_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_3"
@@ -446,6 +524,45 @@
   data-on-signal-patch__delay.300ms="$_c_12__busy_slow = $_c_12__busy"
   data-class:fh-busy-spin="$_c_12__busy_slow"
   data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button>
+<!-- ==== as fixtured · patch c_13_features_0_0 ==== -->
+<button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_0"
+  data-on:click="$_c_13_features_0_0__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_10?node=c_13_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#20}} } })"
+  data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_0__error = ''))"
+  data-fh-node="c_13_features_0_0"
+  data-class:fh-disabled="$_c_13_features_0_0__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_0__busy"
+  data-class:fh-error="$_c_13_features_0_0__error" title="Lower" aria-label="Lower"
+  data-signals__ifmissing="{_c_13_features_0_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_0__busy_slow = $_c_13_features_0_0__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_0__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_0__busy_slow"><i class="mdi mdi-minus"></i></button>
+<!-- ==== as fixtured · patch c_13_features_0_1 ==== -->
+<button class="fh-cell fh-chip  fh-hug" id="c_13_features_0_1"
+  data-on:click="$_c_13_features_0_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_climate_hallway'; @post('sse/call/cards/call_11?node=c_13_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13_features_0_1__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_1__error = ''))"
+  data-fh-node="c_13_features_0_1"
+  data-class:fh-disabled="$_c_13_features_0_1__busy"
+  data-class:fh-loading="$_c_13_features_0_1__busy"
+  data-class:fh-error="$_c_13_features_0_1__error"><span class="fh-text"><span class="fh-text-run">21 °C</span></span></button>
+<!-- ==== as fixtured · patch c_13_features_0_2 ==== -->
+<button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_2"
+  data-on:click="$_c_13_features_0_2__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_12?node=c_13_features_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#21}} } })"
+  data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_2__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_2__error = ''))"
+  data-fh-node="c_13_features_0_2"
+  data-class:fh-disabled="$_c_13_features_0_2__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_2__busy"
+  data-class:fh-error="$_c_13_features_0_2__error" title="Raise" aria-label="Raise"
+  data-signals__ifmissing="{_c_13_features_0_2__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_2__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_2__busy_slow = $_c_13_features_0_2__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_2__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_2__busy_slow"><i class="mdi mdi-plus"></i></button>
 <!-- ==== as fixtured · patch c_7 ==== -->
 <article class="fh-cell fh-card fh-toggle fh-tile-card" id="c_7"
   data-class:fh-active="$_e.light.kitchen.t#13"
@@ -519,12 +636,12 @@
 <h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_0_0"><span class="fh-text-run">Open the door?</span></h2>
 <!-- ==== as fixtured · patch confirm_open_lock_front_door_0_2 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_2"
-  data-on:click="$_confirm_open_lock_front_door_0_2__busy ? '' : $_e.lock.front_door.t#18 ? '' : @post('sse/call/cards/call_11?node=confirm_open_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#18"
+  data-on:click="$_confirm_open_lock_front_door_0_2__busy ? '' : $_e.lock.front_door.t#24 ? '' : @post('sse/call/cards/call_14?node=confirm_open_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#24"
   data-indicator="_confirm_open_lock_front_door_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_confirm_open_lock_front_door_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_confirm_open_lock_front_door_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_confirm_open_lock_front_door_0_2__error = ''))"
   data-fh-node="confirm_open_lock_front_door_0_2"
-  data-class:fh-disabled="$_confirm_open_lock_front_door_0_2__busy || $_e.lock.front_door.t#18"
+  data-class:fh-disabled="$_confirm_open_lock_front_door_0_2__busy || $_e.lock.front_door.t#24"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_2__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_2__error"><span class="fh-text"><span class="fh-text-run">Open the door</span></span></button>
 <!-- ==== as fixtured · patch confirm_open_lock_front_door_0_3 ==== -->
@@ -535,14 +652,19 @@
 <!-- ==== as fixtured · patch moreinfo_binary_sensor_front_door_0_2 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+<!-- ==== as fixtured · patch moreinfo_climate_hallway_0_1 ==== -->
+<div class="fh-cell fh-card fh-entity-info" id="moreinfo_climate_hallway_0_1">  <code class="fh-entity-info-id">climate.hallway</code>  <pre class="fh-entity-info-attrs">current_temperature: 19.5&#10;friendly_name: Hallway&#10;temperature: 21</pre></div>
+<!-- ==== as fixtured · patch moreinfo_climate_hallway_0_2 ==== -->
+<button class="fh-cell fh-press fh-size-large " id="moreinfo_climate_hallway_0_2"
+  data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
 <!-- ==== as fixtured · patch moreinfo_lock_front_door_0_0_features_0_0 ==== -->
 <button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_0"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#19 ? '' : @post('sse/call/cards/call_12?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#19"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#25 ? '' : @post('sse/call/cards/call_15?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#25"
   data-indicator="_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_0_0__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_0_0"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_0__busy || $_e.lock.front_door.t#19"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_0__busy || $_e.lock.front_door.t#25"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_0_0__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_0_0__busy_slow:false}"
@@ -552,12 +674,12 @@
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow"><i class="mdi mdi-lock" ></i></span><span class="fh-text"><span class="fh-text-run">Lock</span></span></button>
 <!-- ==== as fixtured · patch moreinfo_lock_front_door_0_0_features_0_1 ==== -->
 <button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_1"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_1__busy ? '' : $_e.lock.front_door.t#20 ? '' : @post('sse/call/cards/call_13?node=moreinfo_lock_front_door_0_0_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#20"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_1__busy ? '' : $_e.lock.front_door.t#26 ? '' : @post('sse/call/cards/call_16?node=moreinfo_lock_front_door_0_0_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#26"
   data-indicator="_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_0_1__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_0_1"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_1__busy || $_e.lock.front_door.t#20"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_1__busy || $_e.lock.front_door.t#26"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_0_1__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_0_1__busy_slow:false}"
@@ -567,12 +689,12 @@
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow"><i class="mdi mdi-lock-open-variant" ></i></span><span class="fh-text"><span class="fh-text-run">Unlock</span></span></button>
 <!-- ==== as fixtured · patch moreinfo_lock_front_door_0_0_features_1 ==== -->
 <button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_1"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_1__busy ? '' : $_e.lock.front_door.t#21 ? '' : $_var_root__popups__pending = 'confirm_open_lock_front_door'; @post('sse/call/cards/call_14?node=moreinfo_lock_front_door_0_0_features_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#21"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_1__busy ? '' : $_e.lock.front_door.t#27 ? '' : $_var_root__popups__pending = 'confirm_open_lock_front_door'; @post('sse/call/cards/call_17?node=moreinfo_lock_front_door_0_0_features_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#27"
   data-indicator="_moreinfo_lock_front_door_0_0_features_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_1__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_1"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_1__busy || $_e.lock.front_door.t#21"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_1__busy || $_e.lock.front_door.t#27"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_1__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_1__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_1__busy_slow:false}"
@@ -590,7 +712,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_1_bar_0_0 ==== -->
 <a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_0"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '1h'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '1h'; @post('sse/call/cards/call_15?node=moreinfo_sensor_outside_temp_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '1h'; @post('sse/call/cards/call_18?node=moreinfo_sensor_outside_temp_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_0"
@@ -604,7 +726,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_1_bar_0_1 ==== -->
 <a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_1"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '24h'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '24h'; @post('sse/call/cards/call_16?node=moreinfo_sensor_outside_temp_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '24h'; @post('sse/call/cards/call_19?node=moreinfo_sensor_outside_temp_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_1"
@@ -618,7 +740,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_1_bar_0_2 ==== -->
 <a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_2"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '7d'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '7d'; @post('sse/call/cards/call_17?node=moreinfo_sensor_outside_temp_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '7d'; @post('sse/call/cards/call_20?node=moreinfo_sensor_outside_temp_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_2"
@@ -632,7 +754,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_1_bar_0_3 ==== -->
 <a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_3"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '30d'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '30d'; @post('sse/call/cards/call_18?node=moreinfo_sensor_outside_temp_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '30d'; @post('sse/call/cards/call_21?node=moreinfo_sensor_outside_temp_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_3"
@@ -876,7 +998,61 @@
   data-on-signal-patch-filter="{include:/^_c_12__busy$/}"
   data-on-signal-patch__delay.300ms="$_c_12__busy_slow = $_c_12__busy"
   data-class:fh-busy-spin="$_c_12__busy_slow"
-  data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button></div></main>
+  data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button>
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-tinted fh-active" style="--fh-tint:color-mix(in srgb, #3b82f6 3%, var(--fh-surface))" id="c_13"
+  data-signals="{_e: {climate: {hallway: {t#2: true, t#3: false, t#16: 'color-mix(in srgb, #3b82f6 3%, var(--fh-surface))', t#17: '19.5 °C', t#18: 'heat'}}}}"
+  data-class:fh-active="$_e.climate.hallway.t#2"
+  data-style:--fh-tint="$_e.climate.hallway.t#16">  <div class="fh-tile fh-tappable "  data-on:click="$_c_13__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=c_13', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13__error = ''))"
+  data-fh-node="c_13"
+  data-class:fh-disabled="$_c_13__busy || $_e.climate.hallway.t#3"
+  data-class:fh-loading="$_c_13__busy"
+  data-class:fh-error="$_c_13__error"><span class="fh-badge fh-icon-shape  fh-onoff"
+  data-signals__ifmissing="{_c_13__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13__busy_slow = $_c_13__busy"
+  data-class:fh-busy-spin="$_c_13__busy_slow"
+  data-attr:aria-busy="$_c_13__busy_slow"><i class="mdi mdi-thermostat" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Hallway</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#17">19.5 °C</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#18">heat</span></span></span></div>
+<div class="fh-cell fh-row" id="c_13_features_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_0"
+  data-signals="{_e: {climate: {hallway: {t#19: false, t#20: 20.5}}}}"
+  data-on:click="$_c_13_features_0_0__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_10?node=c_13_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#20}} } })"
+  data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_0__error = ''))"
+  data-fh-node="c_13_features_0_0"
+  data-class:fh-disabled="$_c_13_features_0_0__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_0__busy"
+  data-class:fh-error="$_c_13_features_0_0__error" title="Lower" aria-label="Lower"
+  data-signals__ifmissing="{_c_13_features_0_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_0__busy_slow = $_c_13_features_0_0__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_0__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_0__busy_slow"><i class="mdi mdi-minus"></i></button><button class="fh-cell fh-chip  fh-hug" id="c_13_features_0_1"
+  data-on:click="$_c_13_features_0_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_climate_hallway'; @post('sse/call/cards/call_11?node=c_13_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13_features_0_1__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_1__error = ''))"
+  data-fh-node="c_13_features_0_1"
+  data-class:fh-disabled="$_c_13_features_0_1__busy"
+  data-class:fh-loading="$_c_13_features_0_1__busy"
+  data-class:fh-error="$_c_13_features_0_1__error"><span class="fh-text"><span class="fh-text-run">21 °C</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_2"
+  data-signals="{_e: {climate: {hallway: {t#19: false, t#21: 21.5}}}}"
+  data-on:click="$_c_13_features_0_2__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_12?node=c_13_features_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#21}} } })"
+  data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_2__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_2__error = ''))"
+  data-fh-node="c_13_features_0_2"
+  data-class:fh-disabled="$_c_13_features_0_2__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_2__busy"
+  data-class:fh-error="$_c_13_features_0_2__error" title="Raise" aria-label="Raise"
+  data-signals__ifmissing="{_c_13_features_0_2__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_2__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_2__busy_slow = $_c_13_features_0_2__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_2__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_2__busy_slow"><i class="mdi mdi-plus"></i></button></div></article></div></main>
 <div class="" id="popups"></div></div>
 <!-- ==== flipped · case confirm_open_lock_front_door: as fixtured ==== -->
 <!-- ==== flipped · case moreinfo_binary_sensor_front_door ==== -->
@@ -903,10 +1079,14 @@
   data-text="$_e.binary_sensor.front_door.t#7">on</span></span></span></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+<!-- ==== flipped · case moreinfo_climate_hallway: as fixtured ==== -->
 <!-- ==== flipped · case moreinfo_lock_front_door: as fixtured ==== -->
 <!-- ==== flipped · case moreinfo_sensor_outside_temp: as fixtured ==== -->
 <!-- ==== flipped · patch c_10: as fixtured ==== -->
 <!-- ==== flipped · patch c_12: as fixtured ==== -->
+<!-- ==== flipped · patch c_13_features_0_0: as fixtured ==== -->
+<!-- ==== flipped · patch c_13_features_0_1: as fixtured ==== -->
+<!-- ==== flipped · patch c_13_features_0_2: as fixtured ==== -->
 <!-- ==== flipped · patch c_7: as fixtured ==== -->
 <!-- ==== flipped · patch c_8: as fixtured ==== -->
 <!-- ==== flipped · patch c_9: as fixtured ==== -->
@@ -915,6 +1095,8 @@
 <!-- ==== flipped · patch confirm_open_lock_front_door_0_3: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_binary_sensor_front_door_0_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_binary_sensor_front_door_0_2: as fixtured ==== -->
+<!-- ==== flipped · patch moreinfo_climate_hallway_0_1: as fixtured ==== -->
+<!-- ==== flipped · patch moreinfo_climate_hallway_0_2: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_0_features_0_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_0_features_0_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_0_features_1: as fixtured ==== -->
@@ -1150,7 +1332,59 @@
   data-on-signal-patch-filter="{include:/^_c_12__busy$/}"
   data-on-signal-patch__delay.300ms="$_c_12__busy_slow = $_c_12__busy"
   data-class:fh-busy-spin="$_c_12__busy_slow"
-  data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button></div></main>
+  data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button>
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-tinted" style="--fh-tint:var(--fh-surface)" id="c_13"
+  data-signals="{_e: {climate: {hallway: {t#2: false, t#3: true, t#16: 'var(--fh-surface)', t#17: 'unavailable', t#18: 'unavailable'}}}}"
+  data-class:fh-active="$_e.climate.hallway.t#2"
+  data-style:--fh-tint="$_e.climate.hallway.t#16">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_13__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=c_13', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13__error = ''))"
+  data-fh-node="c_13"
+  data-class:fh-disabled="$_c_13__busy || $_e.climate.hallway.t#3"
+  data-class:fh-loading="$_c_13__busy"
+  data-class:fh-error="$_c_13__error"><span class="fh-badge fh-icon-shape  fh-onoff"
+  data-signals__ifmissing="{_c_13__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13__busy_slow = $_c_13__busy"
+  data-class:fh-busy-spin="$_c_13__busy_slow"
+  data-attr:aria-busy="$_c_13__busy_slow"><i class="mdi mdi-thermostat" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Hallway</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#17">unavailable</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#18">unavailable</span></span></span></div>
+<div class="fh-cell fh-row" id="c_13_features_0"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_0"
+  data-signals="{_e: {climate: {hallway: {t#19: true, t#20: ''}}}}"
+  data-on:click="$_c_13_features_0_0__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_10?node=c_13_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#20}} } })" disabled data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_0__error = ''))"
+  data-fh-node="c_13_features_0_0"
+  data-class:fh-disabled="$_c_13_features_0_0__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_0__busy"
+  data-class:fh-error="$_c_13_features_0_0__error" title="Lower" aria-label="Lower"
+  data-signals__ifmissing="{_c_13_features_0_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_0__busy_slow = $_c_13_features_0_0__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_0__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_0__busy_slow"><i class="mdi mdi-minus"></i></button><button class="fh-cell fh-chip  fh-hug" id="c_13_features_0_1"
+  data-on:click="$_c_13_features_0_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_climate_hallway'; @post('sse/call/cards/call_11?node=c_13_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13_features_0_1__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_1__error = ''))"
+  data-fh-node="c_13_features_0_1"
+  data-class:fh-disabled="$_c_13_features_0_1__busy"
+  data-class:fh-loading="$_c_13_features_0_1__busy"
+  data-class:fh-error="$_c_13_features_0_1__error"></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_13_features_0_2"
+  data-signals="{_e: {climate: {hallway: {t#19: true, t#21: ''}}}}"
+  data-on:click="$_c_13_features_0_2__busy ? '' : $_e.climate.hallway.t#19 ? '' : @post('sse/call/cards/call_12?node=c_13_features_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'temperature': $_e.climate.hallway.t#21}} } })" disabled data-attr:disabled="$_e.climate.hallway.t#19"
+  data-indicator="_c_13_features_0_2__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_2__error = ''))"
+  data-fh-node="c_13_features_0_2"
+  data-class:fh-disabled="$_c_13_features_0_2__busy || $_e.climate.hallway.t#19"
+  data-class:fh-loading="$_c_13_features_0_2__busy"
+  data-class:fh-error="$_c_13_features_0_2__error" title="Raise" aria-label="Raise"
+  data-signals__ifmissing="{_c_13_features_0_2__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_c_13_features_0_2__busy$/}"
+  data-on-signal-patch__delay.300ms="$_c_13_features_0_2__busy_slow = $_c_13_features_0_2__busy"
+  data-class:fh-busy-spin="$_c_13_features_0_2__busy_slow"
+  data-attr:aria-busy="$_c_13_features_0_2__busy_slow"><i class="mdi mdi-plus"></i></button></div></article></div></main>
 <div class="" id="popups"></div></div>
 <!-- ==== unavailable · case confirm_open_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="confirm_open_lock_front_door"
@@ -1159,12 +1393,12 @@
   data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()">✕</button>
 <div class="fh-cell fh-col" id="confirm_open_lock_front_door_0"><h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_0_0"><span class="fh-text-run">Open the door?</span></h2>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="confirm_open_lock_front_door_0_1"
-  data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'unavailable', t#16: true, t#17: 'lock/lock'}}}}"
-  data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#16 ? '' : @post('sse/call/cards/call_10?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {service: $_e.lock.front_door.t#17} } })"
+  data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'unavailable', t#22: true, t#23: 'lock/lock'}}}}"
+  data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#22 ? '' : @post('sse/call/cards/call_13?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {service: $_e.lock.front_door.t#23} } })"
   data-indicator="_confirm_open_lock_front_door_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_confirm_open_lock_front_door_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_confirm_open_lock_front_door_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_confirm_open_lock_front_door_0_1__error = ''))"
   data-fh-node="confirm_open_lock_front_door_0_1"
-  data-class:fh-disabled="$_confirm_open_lock_front_door_0_1__busy || $_e.lock.front_door.t#16"
+  data-class:fh-disabled="$_confirm_open_lock_front_door_0_1__busy || $_e.lock.front_door.t#22"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_1__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_1__error"><span class="fh-badge fh-icon-shape  fh-onoff"
   data-signals__ifmissing="{_confirm_open_lock_front_door_0_1__busy_slow:false}"
@@ -1175,12 +1409,12 @@
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.lock.front_door.t#12">unavailable</span></span></span></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_2"
-  data-signals="{_e: {lock: {front_door: {t#18: true}}}}"
-  data-on:click="$_confirm_open_lock_front_door_0_2__busy ? '' : $_e.lock.front_door.t#18 ? '' : @post('sse/call/cards/call_11?node=confirm_open_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#18"
+  data-signals="{_e: {lock: {front_door: {t#24: true}}}}"
+  data-on:click="$_confirm_open_lock_front_door_0_2__busy ? '' : $_e.lock.front_door.t#24 ? '' : @post('sse/call/cards/call_14?node=confirm_open_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#24"
   data-indicator="_confirm_open_lock_front_door_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_confirm_open_lock_front_door_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_confirm_open_lock_front_door_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_confirm_open_lock_front_door_0_2__error = ''))"
   data-fh-node="confirm_open_lock_front_door_0_2"
-  data-class:fh-disabled="$_confirm_open_lock_front_door_0_2__busy || $_e.lock.front_door.t#18"
+  data-class:fh-disabled="$_confirm_open_lock_front_door_0_2__busy || $_e.lock.front_door.t#24"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_2__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_2__error"><span class="fh-text"><span class="fh-text-run">Open the door</span></span></button><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_3"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button></div></dialog></div>
@@ -1208,6 +1442,30 @@
   data-text="$_e.binary_sensor.front_door.t#7">unavailable</span></span></span></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+<!-- ==== unavailable · case moreinfo_climate_hallway ==== -->
+<div class="fh-cell fh-popup-backdrop" id="moreinfo_climate_hallway"
+  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><button class="fh-popup-close"
+  data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"
+  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()">✕</button>
+<div class="fh-cell fh-col" id="moreinfo_climate_hallway_0">
+<article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_climate_hallway_0_0"
+  data-signals="{_e: {climate: {hallway: {t#2: false, t#3: true, t#6: 'unavailable'}}}}"
+  data-class:fh-active="$_e.climate.hallway.t#2">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_moreinfo_climate_hallway_0_0__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=moreinfo_climate_hallway_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_climate_hallway_0_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_climate_hallway_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_climate_hallway_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_climate_hallway_0_0__error = ''))"
+  data-fh-node="moreinfo_climate_hallway_0_0"
+  data-class:fh-disabled="$_moreinfo_climate_hallway_0_0__busy || $_e.climate.hallway.t#3"
+  data-class:fh-loading="$_moreinfo_climate_hallway_0_0__busy"
+  data-class:fh-error="$_moreinfo_climate_hallway_0_0__error"><span class="fh-badge fh-icon-shape  fh-onoff"
+  data-signals__ifmissing="{_moreinfo_climate_hallway_0_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_moreinfo_climate_hallway_0_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_moreinfo_climate_hallway_0_0__busy_slow = $_moreinfo_climate_hallway_0_0__busy"
+  data-class:fh-busy-spin="$_moreinfo_climate_hallway_0_0__busy_slow"
+  data-attr:aria-busy="$_moreinfo_climate_hallway_0_0__busy_slow"><i class="mdi mdi-thermostat" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run" >Hallway</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.hallway.t#6">unavailable</span></span></span></div></article>
+<div class="fh-cell fh-card fh-entity-info" id="moreinfo_climate_hallway_0_1">  <code class="fh-entity-info-id">climate.hallway</code>  <pre class="fh-entity-info-attrs">friendly_name: Hallway</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_climate_hallway_0_2"
+  data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== unavailable · case moreinfo_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_lock_front_door"
   data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()"><dialog open class="fh-popup"><button class="fh-popup-close"
@@ -1221,12 +1479,12 @@
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.lock.front_door.t#12">unavailable</span></span></span></div>
 <div class="fh-cell fh-row" id="moreinfo_lock_front_door_0_0_features_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_0"
-  data-signals="{_e: {lock: {front_door: {t#19: true}}}}"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#19 ? '' : @post('sse/call/cards/call_12?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#19"
+  data-signals="{_e: {lock: {front_door: {t#25: true}}}}"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#25 ? '' : @post('sse/call/cards/call_15?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#25"
   data-indicator="_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_0_0__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_0_0"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_0__busy || $_e.lock.front_door.t#19"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_0__busy || $_e.lock.front_door.t#25"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_0_0__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_0_0__busy_slow:false}"
@@ -1234,12 +1492,12 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow = $_moreinfo_lock_front_door_0_0_features_0_0__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_0_0__busy_slow"><i class="mdi mdi-lock" ></i></span><span class="fh-text"><span class="fh-text-run">Lock</span></span></button><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_1"
-  data-signals="{_e: {lock: {front_door: {t#20: true}}}}"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_1__busy ? '' : $_e.lock.front_door.t#20 ? '' : @post('sse/call/cards/call_13?node=moreinfo_lock_front_door_0_0_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#20"
+  data-signals="{_e: {lock: {front_door: {t#26: true}}}}"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_0_1__busy ? '' : $_e.lock.front_door.t#26 ? '' : @post('sse/call/cards/call_16?node=moreinfo_lock_front_door_0_0_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#26"
   data-indicator="_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_0_1__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_0_1"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_1__busy || $_e.lock.front_door.t#20"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_0_1__busy || $_e.lock.front_door.t#26"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_0_1__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_0_1__busy_slow:false}"
@@ -1247,13 +1505,13 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow = $_moreinfo_lock_front_door_0_0_features_0_1__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow"
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_0_1__busy_slow"><i class="mdi mdi-lock-open-variant" ></i></span><span class="fh-text"><span class="fh-text-run">Unlock</span></span></button></div><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_1"
-  data-signals="{_e: {lock: {front_door: {t#21: false}}}}"
-  data-on:click="$_moreinfo_lock_front_door_0_0_features_1__busy ? '' : $_e.lock.front_door.t#21 ? '' : $_var_root__popups__pending = 'confirm_open_lock_front_door'; @post('sse/call/cards/call_14?node=moreinfo_lock_front_door_0_0_features_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.lock.front_door.t#21"
+  data-signals="{_e: {lock: {front_door: {t#27: false}}}}"
+  data-on:click="$_moreinfo_lock_front_door_0_0_features_1__busy ? '' : $_e.lock.front_door.t#27 ? '' : $_var_root__popups__pending = 'confirm_open_lock_front_door'; @post('sse/call/cards/call_17?node=moreinfo_lock_front_door_0_0_features_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.lock.front_door.t#27"
   data-indicator="_moreinfo_lock_front_door_0_0_features_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_lock_front_door_0_0_features_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_lock_front_door_0_0_features_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_lock_front_door_0_0_features_1__error = ''))"
   data-fh-node="moreinfo_lock_front_door_0_0_features_1"
-  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_1__busy || $_e.lock.front_door.t#21"
+  data-class:fh-disabled="$_moreinfo_lock_front_door_0_0_features_1__busy || $_e.lock.front_door.t#27"
   data-class:fh-loading="$_moreinfo_lock_front_door_0_0_features_1__busy"
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_features_1__error"><span class="fh-badge fh-icon-shape"
   data-signals__ifmissing="{_moreinfo_lock_front_door_0_0_features_1__busy_slow:false}"
@@ -1288,7 +1546,7 @@
   data-fh-url:window="['v.moreinfo_sensor_outside_temp_0_1.window', $_var_moreinfo_sensor_outside_temp_0_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="moreinfo_sensor_outside_temp_0_1_bar_0"><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_0"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '1h'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '1h'; @post('sse/call/cards/call_15?node=moreinfo_sensor_outside_temp_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '1h'; @post('sse/call/cards/call_18?node=moreinfo_sensor_outside_temp_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_0__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_0"
@@ -1300,7 +1558,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy_slow = $_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_0__busy_slow">1h</a><a class=" fh-chosen" id="moreinfo_sensor_outside_temp_0_1_bar_0_1"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '24h'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '24h'; @post('sse/call/cards/call_16?node=moreinfo_sensor_outside_temp_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '24h'; @post('sse/call/cards/call_19?node=moreinfo_sensor_outside_temp_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_1__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_1"
@@ -1312,7 +1570,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy_slow = $_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_1__busy_slow">24h</a><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_2"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '7d'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '7d'; @post('sse/call/cards/call_17?node=moreinfo_sensor_outside_temp_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '7d'; @post('sse/call/cards/call_20?node=moreinfo_sensor_outside_temp_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_2__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_2"
@@ -1324,7 +1582,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy_slow = $_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_2__busy_slow">7d</a><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_3"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_outside_temp_0_1__window__pending || $_var_moreinfo_sensor_outside_temp_0_1__window)) === '30d'"
-  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '30d'; @post('sse/call/cards/call_18?node=moreinfo_sensor_outside_temp_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_outside_temp_0_1__window__pending = '30d'; @post('sse/call/cards/call_21?node=moreinfo_sensor_outside_temp_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_outside_temp_0_1_bar_0_3__error = ''))"
   data-fh-node="moreinfo_sensor_outside_temp_0_1_bar_0_3"
@@ -1340,6 +1598,17 @@
   data-on:click="el.closest('[data-fh-popup-marker]') && history.back()"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== unavailable · patch c_10: as fixtured ==== -->
 <!-- ==== unavailable · patch c_12: as fixtured ==== -->
+<!-- ==== unavailable · patch c_13_features_0_0: as fixtured ==== -->
+<!-- ==== unavailable · patch c_13_features_0_1 ==== -->
+<button class="fh-cell fh-chip  fh-hug" id="c_13_features_0_1"
+  data-on:click="$_c_13_features_0_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_climate_hallway'; @post('sse/call/cards/call_11?node=c_13_features_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_c_13_features_0_1__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_c_13_features_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_c_13_features_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_c_13_features_0_1__error = ''))"
+  data-fh-node="c_13_features_0_1"
+  data-class:fh-disabled="$_c_13_features_0_1__busy"
+  data-class:fh-loading="$_c_13_features_0_1__busy"
+  data-class:fh-error="$_c_13_features_0_1__error"></button>
+<!-- ==== unavailable · patch c_13_features_0_2: as fixtured ==== -->
 <!-- ==== unavailable · patch c_7: as fixtured ==== -->
 <!-- ==== unavailable · patch c_8: as fixtured ==== -->
 <!-- ==== unavailable · patch c_9: as fixtured ==== -->
@@ -1348,6 +1617,9 @@
 <!-- ==== unavailable · patch confirm_open_lock_front_door_0_3: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_binary_sensor_front_door_0_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_binary_sensor_front_door_0_2: as fixtured ==== -->
+<!-- ==== unavailable · patch moreinfo_climate_hallway_0_1 ==== -->
+<div class="fh-cell fh-card fh-entity-info" id="moreinfo_climate_hallway_0_1">  <code class="fh-entity-info-id">climate.hallway</code>  <pre class="fh-entity-info-attrs">friendly_name: Hallway</pre></div>
+<!-- ==== unavailable · patch moreinfo_climate_hallway_0_2: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_0_features_0_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_0_features_0_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_0_features_1: as fixtured ==== -->

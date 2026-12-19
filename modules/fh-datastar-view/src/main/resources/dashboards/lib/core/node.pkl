@@ -158,6 +158,12 @@ abstract class LayoutNode {
     let (self = this)
       if (!(self is Node)) throw("cellStyle: a live style is a slot, which only a card node has — put it on the clause's node")
       else (self) { liveStyles { [name] = reading } }
+  /// The card's background, from a reading of any CSS colour and kept live
+  /// (`--fh-tint` on a `fh-tinted` root, `core/css.pkl`). Mix with
+  /// `var(--fh-surface)` to keep the theme's card under the colour:
+  ///
+  ///     c.entityCard(h).tint(c.expr("value.state == 'heat' ? 'color-mix(in srgb, orange 20%, var(--fh-surface))' : 'var(--fh-surface)'"))
+  function tint(reading: slotMod.Reading): this = cellStyle("--fh-tint", reading).cellClass("fh-tinted")
   // One class per family (`fh-cols-*`, `fh-text-*`, hug or grow, one edge): two
   // would be decided by stylesheet order, not by the author's last word. This is
   // also what lets a card default its span, or a pill its hug, and still be

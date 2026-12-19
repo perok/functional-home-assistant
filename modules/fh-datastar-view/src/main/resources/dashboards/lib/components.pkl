@@ -41,6 +41,7 @@ import "components/history.pkl" as historyMod
 import "components/its.pkl" as itsMod
 import "components/light.pkl" as lightMod
 import "components/lock.pkl" as lockMod
+import "components/climate.pkl" as climateMod
 import "components/moreinfo.pkl" as moreinfo
 import "components/progress.pkl" as progressMod
 import "components/tap.pkl" as tapVerbs
@@ -82,6 +83,11 @@ hidden light: lightMod = lightMod
 
 /// `c.lock.controls(l)`, `c.lock.openLatch(l)`.
 hidden lock: lockMod = lockMod
+
+/// A heater or thermostat as HA lays it out: `c.climate.controls(h)`, the
+/// room temperature on a card tinted by it, the target stepped down and up,
+/// the mode.
+hidden climate: climateMod = climateMod
 
 /// Progress bars, for a tile's features: `c.bar.percent(e)`,
 /// `c.bar.remaining(left, total)`.
