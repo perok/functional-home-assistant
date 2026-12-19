@@ -110,5 +110,8 @@ Datastar, per-request wiring) is all that is Scala's.
 
 - Open and close are variable writes on the one stream; closed popups are free. A dashboard change
   is a new session on the same stream, or, where the head differs, a new document.
+- Repainting is an addition to the page load, never a replacement: nothing may depend on a page
+  having navigated in place, so removing the navigate's click leaves every link a plain load. A
+  per-device opt-out back to page loads is deferred (#732).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
 - Not covered: a navigation menu between dashboards.
