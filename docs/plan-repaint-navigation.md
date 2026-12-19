@@ -1,9 +1,11 @@
 # Plan: navigating by repaint (#732, navigation part)
 
 Going to another dashboard repaints the page over a new stream instead of loading a new document.
-No new document means no boot: no bundle parse, no Datastar init, no DOM built from scratch. The
-page load stays: it is the first load, a refresh, a new tab, a page with no JS, and every case
-below that falls back.
+The page never goes blank: the root is replaced in place, with a view transition where the
+browser has one; the shell's state (banners, a pending toast) carries over; and no new document
+means no boot: no bundle parse, no Datastar init. Over HA's ingress the new stream shares the open
+HTTP/2 connection. The page load stays: it is the first load, a refresh, a new tab, a page with no
+JS, and every case below that falls back.
 
 The site frame and the path variable in #732 (and #794's static frame) are not part of this.
 
@@ -31,7 +33,11 @@ The site frame and the path variable in #732 (and #794's static frame) are not p
 - **A navigation replaces the root, it does not morph it.** Datastar's `mode replace` on the page
   root: a morph matches by id, and node ids are not slug-prefixed, so dashboard B's `n12` would
   inherit dashboard A's `n12`'s focus, input value or scroll. A fresh tree is what a page load
-  gives. A dashboard edit keeps the morph, which keeps that state on purpose.
+  gives. A dashboard edit keeps the morph, which keeps that state on purpose. The replace asks
+  for `useViewTransition`; a browser without `document.startViewTransition` (iPadOS 15's Safari)
+  swaps instantly, never blank.
+- **Not gated on a measurement.** The value is the transition and the page staying up, not only
+  speed; a slow device that does worse is what the deferred opt-out is for.
 - **Every page with JS navigates by repaint.** The per-device opt-out back to page loads is
   deferred: its design (a `localStorage` flag read only by the shell) is in #732, and a comment at
   the interception point names it.
@@ -98,9 +104,6 @@ stream opens, so the opening sees the new page's query, not the old one's.
 
 ## Steps
 
-0. **Measure.** On the oldest target device (iPadOS 15), time a dashboard-to-dashboard page load
-   against a full repaint over an open stream (the repaint is what a dashboard edit sends today).
-   If the page load is as fast, stop here and record it in `docs/experiments.md`.
 1. **Card scripts installed.** The registry in the shell, the server's wrapping, the set in every
    opening, the one-card-per-script build check, card scripts out of `headHash`; the slider and
    wheel scripts return their undo. Tests: an edit to a card's script swaps it without a reload
