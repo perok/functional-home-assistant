@@ -6,6 +6,8 @@ import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.HouseFixture
 
+import scala.concurrent.duration.*
+
 /** Navigating by repaint (`c.view.navigate`): the page stays the same document
   * across dashboards that share a head, Back and Forward follow it, and
   * anything else is a page load.
@@ -82,7 +84,24 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
 
   private def at(page: Page, path: String, title: String): IO[Unit] =
-    shows(page, title) *> eventually(href(page))(_.endsWith(path)).void
+    shows(page, title) *> eventually(href(page))(_.endsWith(path)) *>
+      transitioned(page)
+
+  /** Until the view transition has run: while it does, the page is a snapshot
+    * and a tap lands on `<html>`. Its animations start the frame after the new
+    * root is in, hence the two frames first.
+    */
+  private def transitioned(page: Page): IO[Unit] =
+    IO.blocking(
+      page.evaluate(
+        """async () => {
+          |  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+          |  await Promise.all(document.getAnimations()
+          |    .filter(a => String(a.effect?.pseudoElement ?? '').startsWith('::view-transition'))
+          |    .map(a => a.finished.catch(() => {})))
+          |}""".stripMargin
+      )
+    ).void
 
   /** Back on the page opened first: the site's `/`, the home dashboard. */
   private def back(page: Page, start: String): IO[Unit] =
@@ -145,9 +164,10 @@ class NavigateSmokeSuite extends SmokeSuite {
       for {
         _ <- mark(page)
         _ <- IO.blocking(page.getByText("Nowhere", exactText).click())
-        _ <- eventually(href(page))(_.endsWith("/d/nowhere"))
-        _ <- eventually(sameDocument(page))(!_)
-      } yield ()
+        // Waits for the load, so the next read is not of a page going away.
+        _ <- IO.blocking(page.waitForURL("**/d/nowhere"))
+        same <- sameDocument(page)
+      } yield assert(!same, "a target not served was repainted in place")
     }
   }
 
@@ -169,7 +189,7 @@ class NavigateSmokeSuite extends SmokeSuite {
             .tap(box.x + box.width * 0.25, box.y + box.height / 2)
         )
         calls <- eventually(ts.fake.recordedCalls)(_.nonEmpty)
-        _ <- IO.sleep(scala.concurrent.duration.DurationInt(500).millis)
+        _ <- IO.sleep(500.millis)
         all <- ts.fake.recordedCalls
       } yield assertEquals(all.size, 1, clue = calls)
     }
