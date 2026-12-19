@@ -255,7 +255,7 @@ because the log names no change of markup (`Server.swapAnswer`).
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache and its one ticking fiber, the one `ChartRenderer` |
 | Per slug | dashboard | the step fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer, its source index and the member graph inside it**, the step's `Shared` (held in its fold, reset per renderer, and published as the slug's `LiveSlug.published`, which every pull reads) and the renderer's `Decided` (the dashboard's decision tables and how each key dirties them), the doorbell, the `RenderCache` |
-| Per session | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `position`/`sent`/`log` — the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number the page was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
+| Per session | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `position`/`sent`/`log` — the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number the page was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). A fetch's roll reads the last state a step left (`Session.state`) to ask whether the page shows a reader of it (`Renderer.showsReader`, ADR 0031) |
 
 There is exactly ONE store and ONE upstream subscription for every dashboard — `HaFeed.resource`
 creates the store, `Server.fromFeed` takes `feed.store`. Dashboards are views over one shared state,
@@ -290,8 +290,8 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   dirties is a 64-bit mask per chunk (`Shared.Numbers`). Sets, picks, `valueWhile`s and aggregates
   go through one cycle, for the step and for a session's owner alike: dropped when dirty, worked
   out again, settled against the one before (`Decided.Dense.settle`), which keeps that one where
-  nothing changed and logs the key otherwise; a set settles member by member
-  (`MemberGraph.compared`). A reader never checks a decision: what it finds holds at its snapshot. A
+  nothing changed and logs the key otherwise; a set logs the members its fold moved
+  (`MemberGraph.next`, `SetChanges.folded`). A reader never checks a decision: what it finds holds at its snapshot. A
   change nothing reads costs the step one key lookup (`RenderBench.publishUnreadAttr`). It
   is the dependency-driven invalidation of an incremental build, done eagerly by the one writer,
   so readers only look up. So the index must name every key a decision reads: one it misses is
@@ -455,7 +455,7 @@ GET /sse/dashboard/:slug/patch
   retire the session `?prev=` names, if any, unless a stream is HOLDING it
     // this tab's previous document, from sessionStorage. A reload mints a
     // fresh conn, so without this its predecessor sits in the registry for a
-    // whole linger window, its values kept in every decision cache.
+    // whole linger window, its decisions and log kept with it.
     // Retiring is all that is wanted: the old session describes a DOM that no
     // longer exists. The not-Held guard is for a DUPLICATED tab, which
     // inherits sessionStorage and would otherwise evict a live viewer
@@ -1631,7 +1631,7 @@ Server.renderPage    fs2.io.readOutputStream(8 kB) -> the response body
 The page's fetch answers are started before the response and awaited inside `bodyInto`, after the
 head has been flushed, so a cold chart's fetch overlaps the browser fetching stylesheets.
 
-The walk is push-based — `Renderer.executeInto` takes a `Writer`, a region is a `Writer => Unit` in
+The walk is push-based — `Renderer.renderPageInto` writes into a `Sink`, a region is a `Writer => Unit` in
 `writerHoles`, written at its `{{{name}}}`, and `Sink` IS the writer the whole document goes
 through, shell included. The card's root is in its template (`core/node.pkl` writes it, ADR 0008),
 and its two holes are writer holes too: `{{{cellClasses}}}` inside its `class`, `{{{cell}}}` after
@@ -1740,7 +1740,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | what a reconnect lost | `runtime/Opening.scala` · `of`; `runtime/Patches.scala` · `resume`'s `lost` |
 | the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` goes through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
-| the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `textBinding` |
+| the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
 | SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
 | the wire bytes | `runtime/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/Patches.scala` · `encode` (merge adjacent, then render) |
 | opening paint | `runtime/Server.scala` · `openingPatches` |

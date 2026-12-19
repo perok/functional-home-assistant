@@ -66,7 +66,8 @@ three costs one move.
 **Membership is maintained, not rescanned**: only a changed entity can move a candidate, so a frame
 costs O(changes) per set. Its owner (the slug's step, or the session where a guard or the order reads
 a variable) holds every present member in order, past a limit's cut too, and puts each
-changed one where a full sort would; only an order reading another entity is decided whole.
+changed one where a full sort would. A key every candidate reads (an order term naming another
+entity, a fetch, a variable a guard or the order reads) is folded over every candidate.
 
 **The owner logs which members changed**, each under its own key with the latest number only, so the
 log is bounded by the candidates and a session any number of frames behind reads each once: it takes

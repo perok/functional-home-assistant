@@ -16,9 +16,9 @@ import scala.concurrent.duration.*
   * loop is played by hand through an outlet of the browser's own: [[deliver]]
   * pulls at the doorbell and applies every frame the session's steps queued
   * (pulls, choices, popups) in the order they ran, as an attached stream would.
-  * While down the session has no outlet and sends nothing; [[lose]] is a stream
-  * breaking with frames still in flight. A press is a click: the page's handler
-  * posts, and the answer goes back to the page that asked.
+  * While down the session has no outlet and sends nothing; [[breakNext]] is a
+  * stream breaking with frames still in flight. A press is a click: the page's
+  * handler posts, and the answer goes back to the page that asked.
   *
   * Every IO here reads the page when it RUNS (`IO.defer`): built ahead of the
   * step before it (`action *> b.listsAsFresh`), one that read `current.query`
