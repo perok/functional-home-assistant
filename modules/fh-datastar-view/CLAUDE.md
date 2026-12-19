@@ -216,8 +216,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   The CEL spelling is left to a navigate's current-page check. The slug is applied in
   `DashboardBuild.decode` BEFORE validation, so a `Validated` is final and a `fh push --slug`
   rename cannot leave a compiled tap URL naming the old dashboard.
-  Back/Forward's `POST /sse/history/:slug` + the page's query (ADR 0005) carries it too, so the
-  gate checks it as every route; a popup's close is `history.back()`, so it is that post. A tap under a `conn` this process has forgotten (an
+  Back/Forward's `POST /sse/history` + the page's query (ADR 0005) is gated on the dashboard of
+  the session its `conn` names; a popup's close is `history.back()`, so it is that post. A tap under a `conn` this process has forgotten (an
   idle page outliving its session's linger, a restart) is REFUSED with a toast, never minted: a
   tap carries too little of the page to rebuild its session, and the reconnecting stream, which
   carries the viewer's choices and its cursor, rebuilds it (ADR 0024). Standing principle from the same ADR, aspirational and

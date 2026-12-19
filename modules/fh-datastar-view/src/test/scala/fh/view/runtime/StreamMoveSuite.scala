@@ -1,0 +1,168 @@
+package fh.view.runtime
+
+import cats.effect.{Deferred, IO, Ref}
+import cats.syntax.all.*
+import fh.view.model.{Dashboard, LayoutNode, TemplateSlot, Value, ValueExpr}
+import fh.view.testkit.{FixtureEntity, Slots, TestCard, TestPage}
+import org.http4s.ServerSentEvent
+
+import scala.concurrent.duration.*
+
+/** A page's stream outlives the sessions it carries: [[Server.move]] hands it
+  * from one dashboard's session to another's, and nothing about the first
+  * reaches the page after that.
+  */
+class StreamMoveSuite extends ServerHarness {
+
+  private def leaf(slug: String, entity: String): Dashboard = TestPage.around(
+    Dashboard(
+      cards = Map(
+        "col" -> TestCard("<div>{{{children}}}</div>", regions = Set("children")),
+        "card" -> TestCard("<span>{{state}}</span>")
+      ),
+      card = LayoutNode.Component(
+        "col",
+        slots = Slots.kids(
+          LayoutNode.Component(
+            "card",
+            slots = Slots.values(
+              Map("state" -> TemplateSlot(ValueExpr(Value.Entity(Some(entity)))))
+            )
+          )
+        )
+      ),
+      slug = slug
+    )
+  )
+
+  private val entities = List(
+    FixtureEntity("sensor.a", "a-one"),
+    FixtureEntity("sensor.b", "b-one")
+  )
+
+  private def server[A](use: TestServer => IO[A]): IO[A] =
+    TestServer
+      .resource(
+        leaf("first", "sensor.a"),
+        entities,
+        others = List(leaf("second", "sensor.b"))
+      )
+      .use(use)
+      .timeout(30.seconds)
+
+  /** Every event the stream at `doc` sends, collected until the test ends;
+    * returned once its opening block is in.
+    */
+  private def reading(ts: TestServer, doc: TestServer.Document) =
+    for {
+      seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
+      opened <- Deferred[IO, Unit]
+      resp <- ts.get(doc.stream)
+      _ <- resp.body
+        .through(ServerSentEvent.decoder[IO])
+        .evalTap(e =>
+          seen.update(_ :+ e) *>
+            IO.whenA(isCursor(e))(opened.complete(()).void)
+        )
+        .compile
+        .drain
+        .start
+      _ <- opened.get.timeout(10.seconds)
+    } yield seen
+
+  private def until(seen: Ref[IO, Vector[ServerSentEvent]])(
+      p: Vector[ServerSentEvent] => Boolean
+  ): IO[Vector[ServerSentEvent]] =
+    (IO.sleep(10.millis) *> seen.get).iterateUntil(p).timeout(10.seconds)
+
+  private def mentions(text: String)(e: ServerSentEvent): Boolean =
+    e.data.exists(_.contains(text))
+
+  test("a moved stream carries the new dashboard, and nothing of the old one") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        seen <- reading(ts, doc)
+        next <- ts.server.move(doc.conn, "second").map(_.get)
+        _ <- until(seen)(_.exists(mentions("b-one")))
+        // Read only by the first dashboard, then only by the second: the
+        // second arriving means the first had its chance to be sent.
+        _ <- ts.record(FixtureEntity("sensor.a", "a-two"))
+        _ <- ts.record(FixtureEntity("sensor.b", "b-two"))
+        events <- until(seen)(_.exists(mentions("b-two")))
+        old <- ts.sessions.get(doc.conn)
+        moved <- ts.sessions.get(next)
+      } yield {
+        assert(!events.exists(mentions("a-two")), clue = events)
+        assert(events.exists(mentions(next)), clue = "the new conn is sent")
+        assertEquals(old, None, clue = "the session it left is dropped")
+        assertEquals(moved.map(_.slug), Some("second"))
+      }
+    }
+  }
+
+  /** A step of the old session still running when the move starts is waited
+    * for, so its frames land before the new session's: after them, they would
+    * patch the new dashboard's DOM with the old one's bytes. Not waited for, it
+    * usually dies with the retired session, which hides the window where it
+    * does not; so this asserts the wait.
+    */
+  test("an old session's step in flight lands before the new session's") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        seen <- reading(ts, doc)
+        old <- ts.sessions.get(doc.conn).map(_.get)
+        slow <- old
+          .run(s =>
+            IO.sleep(300.millis).as(
+              Session.Step(s, List(Datastar.patchElements(List("""<i id="late"></i>"""))), ())
+            )
+          )
+          .start
+        _ <- IO.sleep(50.millis)
+        next <- ts.server.move(doc.conn, "second").map(_.get)
+        _ <- slow.join
+        events <- until(seen)(_.exists(mentions("b-one")))
+      } yield {
+        val late = events.indexWhere(mentions("late"))
+        val moved = events.indexWhere(mentions(next))
+        assert(moved >= 0, clue = events)
+        assert(late >= 0 && late < moved, clue = events)
+      }
+    }
+  }
+
+  test("a retry after a move adopts the new session, at the URL it opened") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        _ <- reading(ts, doc)
+        next <- ts.server.move(doc.conn, "second").map(_.get)
+        // A retry repeats the stream's URL; only its `conn` moved.
+        retried <- ts.get(doc.stream.withQueryParam(Server.ConnSignal: String, next))
+        opening <- sseFrom(retried)(isCursor)
+        session <- ts.sessions.get(next)
+        tenure <- session.traverse(_.tenure.get)
+        first <- ts.sessions.get(doc.conn)
+      } yield {
+        assertEquals(tenure, Some(Tenure.Lingering(2): Tenure), clue = opening)
+        assertEquals(first, None, clue = "the old conn is not minted again")
+      }
+    }
+  }
+
+  test("a move to a dashboard the server does not serve is refused") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        _ <- reading(ts, doc)
+        moved <- ts.server.move(doc.conn, "nowhere")
+        kept <- ts.sessions.get(doc.conn)
+      } yield {
+        assertEquals(moved, None)
+        assertEquals(kept.map(_.slug), Some("first"))
+      }
+    }
+  }
+}

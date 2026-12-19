@@ -627,18 +627,21 @@ object TestServer {
       config: FakeConfig = FakeConfig(),
       chart: Resource[IO, IO[ChartRenderer]] = perServer,
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
-      otel: Telemetry.Otel = Telemetry.Otel.noop
+      otel: Telemetry.Otel = Telemetry.Otel.noop,
+      // More dashboards on the same site, under their own slugs.
+      others: List[Dashboard] = Nil
   ): Resource[IO, TestServer] =
     for {
-      validated <- IO
-        .fromEither(
-          dashboard
-            .validated()
-            .leftMap(errs =>
-              IllegalArgumentException(
-                s"'${dashboard.slug}' does not validate: ${errs.mkString("; ")}"
+      validated <- (dashboard :: others)
+        .traverse(d =>
+          IO.fromEither(
+            d.validated()
+              .leftMap(errs =>
+                IllegalArgumentException(
+                  s"'${d.slug}' does not validate: ${errs.mkString("; ")}"
+                )
               )
-            )
+          ).map(_.withAccess(access))
         )
         .toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
@@ -646,7 +649,7 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(validated.withAccess(access)),
+        startingWith(validated),
         windows = windows,
         chart = chart,
         historyClock = historyClock,
@@ -789,7 +792,7 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(validated.withAccess(Access.Public)),
+        startingWith(List(validated.withAccess(Access.Public))),
         client
       )
       bound <- bind(fake, dashboard.slug, booted)
@@ -896,14 +899,15 @@ object TestServer {
         .build
     } yield (ts, bound.baseUri)
 
+  /** The first is the site's default. */
   private def startingWith(
-      validated: Dashboard.Validated
+      validated: List[Dashboard.Validated]
   ): HaFeed => IO[ServerApp.Prepared] =
     _ =>
       IO.pure(
         ServerApp.Prepared(
-          Map(validated.dashboard.slug -> Right(validated)),
-          Some(validated.dashboard.slug),
+          validated.map(v => v.dashboard.slug -> Right(v)).toMap,
+          validated.headOption.map(_.dashboard.slug),
           Set.empty
         )
       )

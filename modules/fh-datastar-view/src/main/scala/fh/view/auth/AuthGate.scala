@@ -110,10 +110,20 @@ open class AuthGate(
   def handleStream(req: Request[IO], slug: Option[String])(
       handler: Stream[IO, Boolean] => IO[Response[IO]]
   ): IO[Response[IO]] =
+    streamAccess(req, slug).flatMap(
+      _.fold(d => IO.pure(AuthGate.saySo.tupled(d)), handler)
+    )
+
+  /** [[handleStream]]'s decision without a response: a stream that moves to
+    * another dashboard asks it again for that one.
+    */
+  def streamAccess(
+      req: Request[IO],
+      slug: Option[String]
+  ): IO[Either[(Status, String), Stream[IO, Boolean]]] =
     (accessOf(slug), of(req)).flatMapN { (access, user) =>
-      if (!access.permits(user))
-        IO.pure(AuthGate.saySo.tupled(denial(access, user)))
-      else revocationOf(req, access).flatMap(handler)
+      if (!access.permits(user)) IO.pure(Left(denial(access, user)))
+      else revocationOf(req, access).map(Right(_))
     }
 
   /** Only a cookie session can be revoked. Watching the store for an ingress or

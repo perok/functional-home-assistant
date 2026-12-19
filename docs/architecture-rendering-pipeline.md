@@ -445,6 +445,8 @@ GET /d/:slug
     // has no browser mechanism to fall back on
 
 GET /sse/dashboard/:slug/patch
+  the dashboard is the one of the session `conn` names, else the URL's
+    // a stream that moved retries at the URL it was opened with (below)
   an UNKNOWN slug is a 404, decided on the stream's own single lookup:
     // not in the route — a route-side `renderers.get` and the stream's read
     // could disagree (a slug removed between them) and answer a 200 empty-body
@@ -516,9 +518,23 @@ GET /sse/dashboard/:slug/patch
     // learning it completed, and the other branch is AuthGate's Stream.never —
     // the response body then never ends and the displaced client hangs.
 
+a move (Server.move: the stream carrying conn, onto a NEW session for a slug)
+  the stream is the page's and outlives the sessions it carries (`Carrier`):
+    its outlet and keepalive stay; what is the session's — the pull, health,
+    access revocation, the tenure it holds — is `Carried`, switched as one
+  the new session is minted and registered; the old one is detached, and a
+    step queued behind the detach is awaited, so nothing it ran before lands
+    after the new session's frames
+  the new conn goes out first, then the new session's opening on the same
+    stream; a retry from here on adopts the new session
+  the old session is released and reaped at once: no page shows it any more
+  // not yet reachable from a page: navigation's route is the next step of
+  // docs/plan-repaint-navigation.md
+
 on disconnect
-  release the session into a LINGER (Tenure.Lingering), but only if this stream
-    still OWNS it — a displaced stream must not put the live one out to pasture
+  release what the stream carries into a LINGER (Tenure.Lingering), but only if
+    this stream still OWNS it — a displaced stream must not put the live one out
+    to pasture
   it stays registered, so a client back inside LingerWindow
     resumes from its own position instead of paying for a repaint
   after the window, the reaper drops it — but only from exactly the tenure it
@@ -1397,7 +1413,7 @@ survives a refresh), and as a press of a declared `SetVar` call while the page i
 (`POST /sse/call/:slug/:callId?node=`, `Server.choose`), whose declarer the server resolves at the
 pressed node (`VarGraph.keyAt`), as a read is resolved. Its value is the declaration's, or none:
 a clear drops the viewer's choice, so the variable holds what it opened at again. Back and Forward
-are the third (`POST /sse/history/:slug` with the page's query string, `Server.fromHistory`): every
+are the third (`POST /sse/history` with the page's query string, gated on its session's dashboard, `Server.fromHistory`): every
 variable in the URL is read again as the document's params are, one kept out of it left alone,
 and what moved goes through the press's own commit (`Server.commitVars`).
 A choice matching no declaration is inert rather than an error. A choice that does match

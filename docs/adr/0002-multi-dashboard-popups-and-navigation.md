@@ -45,8 +45,10 @@ paint renders the picked case, so the selected panel is in the initial HTML with
 ### One session per document, over the one SSE stream
 
 The page names its `conn`; Datastar sends it on the SSE GET and in every action, correlating a POST
-to its stream. A session holds its `slug` — fixed, since another dashboard is another document —
-and the viewer's variables. Live rendering is ADR 0012's.
+to its stream. A session holds its `slug`, fixed for its life, and the viewer's variables. The
+stream is the page's and carries one session at a time, so it can move to another dashboard's
+session without any render path re-reading a slug that changes; the stream's dashboard is the
+session's. Live rendering is ADR 0012's.
 
 ### One click slot, whole Datastar expressions
 

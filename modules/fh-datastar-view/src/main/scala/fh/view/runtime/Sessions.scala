@@ -4,9 +4,10 @@ import cats.effect.{Deferred, IO, Outcome}
 import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
-import cats.effect.std.{Queue, Supervisor}
+import cats.effect.std.{Mutex, Queue, Supervisor}
 import fh.view.FHError
 import fs2.concurrent.SignallingRef
+import org.http4s.Request
 import org.typelevel.log4cats.Logger
 
 /** `Fresh -> Held(1) -> Lingering(1) -> Held(2) -> ... -> Reaped`, one value so
@@ -397,8 +398,34 @@ object Session {
     } yield session
 }
 
-/** Live connections by `conn`, so an action POST finds its stream. */
-final class Sessions(ref: SignallingRef[IO, Map[String, Session]]) {
+/** The page's end of a stream, which outlives the sessions it carries: the
+  * request that opened it (its cookies decide access to a dashboard it moves
+  * to), its outlet, and the session it carries now. `moving` serializes moves.
+  */
+final class Carrier private[runtime] (
+    val request: Request[IO],
+    val outlet: Outlet,
+    val carried: SignallingRef[IO, Server.Carried],
+    val moving: Mutex[IO]
+)
+
+/** Live connections by `conn`, so an action POST finds its session, and the
+  * stream carrying it.
+  */
+final class Sessions(
+    ref: SignallingRef[IO, Map[String, Session]],
+    carriers: Ref[IO, Map[String, Carrier]]
+) {
+
+  def carry(conn: String, carrier: Carrier): IO[Unit] =
+    carriers.update(_.updated(conn, carrier))
+
+  /** By identity, as [[deregisterIf]]. */
+  def uncarry(conn: String, carrier: Carrier): IO[Unit] =
+    carriers.update(_.filterNot { case (k, v) => k == conn && (v eq carrier) })
+
+  def carrierOf(conn: String): IO[Option[Carrier]] =
+    carriers.get.map(_.get(conn))
 
   /** Test seam: `Held` sessions only, since a document registers before its
     * stream connects and a lingering one has nobody to send to. The
@@ -431,5 +458,8 @@ final class Sessions(ref: SignallingRef[IO, Map[String, Session]]) {
 
 object Sessions {
   def create: IO[Sessions] =
-    SignallingRef[IO].of(Map.empty[String, Session]).map(new Sessions(_))
+    (
+      SignallingRef[IO].of(Map.empty[String, Session]),
+      Ref[IO].of(Map.empty[String, Carrier])
+    ).mapN(new Sessions(_, _))
 }

@@ -360,7 +360,7 @@ class ResumeSuite extends ServerHarness {
         )
         pullSent <- pulled.step(FixtureEntity("sensor.a", "hot")).map(text)
         back = ts.postResult(
-          s"sse/history/${ts.slug}",
+          "sse/history",
           body = s"""{"${Server.ConnSignal}":"${pressed.document.conn}"}"""
         )
         // Back on the old page: repainted, not run, and the page reloads at its
