@@ -102,6 +102,13 @@ local latchLock: hass.LockEntity = new {
 local plainLock: hass.LockEntity = new { entity_id = "lock.plain" }
 local doorbell: hass.GenericEntity = new { entity_id = "button.doorbell"; domain = "button" }
 local class StueArea extends hass.Area { area_id = "stue"; area_name = "Stue" }
+local class Heater extends hass.ClimateEntity {
+  min_temp: Int = 5
+  max_temp: Int = 35
+  target_temp_step: Float = 0.1
+  hidden hvacModes: hass.HvacModes = new { owner = heater; list = new Listing { "heat"; "off" } }
+}
+local heater: Heater = new { entity_id = "climate.stueovn" }
 local stue = new StueArea {}
 local class GroundFloor extends hass.Floor { floor_id = "ground"; floor_name = "Ground" }
 
@@ -1219,6 +1226,18 @@ facts {
     !c.entityButton(kitchen).noIcon().slotsByName.containsKey("glyph")
     // Labelled, so still the pill and never the round icon form.
     !c.entityButton(kitchen).slotsByName.containsKey("round")
+  }
+
+  ["a heater's card steps its target by half a degree at least, within its bounds"] {
+    c.climate.step(heater) == 0.5
+    local up = c.climate.nudge(heater, 0.5)
+    up.service == "climate/set_temperature"
+    up.data["temperature"] is slotMod.Reading
+    (up.data["temperature"] as slotMod.Reading).entityId == "climate.stueovn"
+    up.disabledWhile.toList().contains("off")
+    local card = c.climate.controls(heater) as nodeMod.Node
+    card.cellClasses.toList().contains("fh-tinted")
+    card.liveStyles.containsKey("--fh-tint")
   }
 
   ["a button's size is a class token a theme can map"] {

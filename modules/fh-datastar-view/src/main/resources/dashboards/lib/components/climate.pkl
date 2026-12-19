@@ -1,0 +1,81 @@
+/// Climate composition: a heater or a thermostat as HA's thermostat card lays
+/// it out — the room's temperature, the target stepped down and up, the mode —
+/// on a card tinted by the room's temperature.
+module components.climate
+
+import "../core/node.pkl" as nodeMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../layout.pkl" as layout
+import "../hass.pkl"
+import "base/button.pkl" as buttonMod
+import "entity.pkl" as entityMod
+import "moreinfo.pkl" as moreinfo
+import "select.pkl" as selectMod
+
+/// The target's step: the entity's own, but never finer than half a degree,
+/// since a press per tenth is no control at all.
+const function step(h: hass.ClimateEntity): Number =
+  let (own = h.getPropertyOrNull("target_temp_step"))
+    if (own is Number && own > 0.5) own else 0.5
+
+local function bound(h: hass.ClimateEntity, name: String, fallback: Number): Number =
+  let (v = h.getPropertyOrNull(name)) if (v is Number) v else fallback
+
+/// `climate/set_temperature` to the target the page shows moved by `delta`,
+/// kept inside the entity's `min_temp`/`max_temp`. The server refuses a press
+/// whose target the page had not seen, so two quick presses never skip one.
+function nudge(h: hass.ClimateEntity, delta: Number): tapMod.Call =
+  let (lo = bound(h, "min_temp", 7)) let (hi = bound(h, "max_temp", 35))
+    (tapMod.call("climate/set_temperature", h)) {
+      icon = if (delta < 0) "mdi:minus" else "mdi:plus"
+      label = if (delta < 0) "Lower" else "Raise"
+      data {
+        ["temperature"] = slotMod.exprOf(h,
+          "double(value.attr['temperature']) + \(delta) < \(lo).0 ? \(lo).0"
+          + " : double(value.attr['temperature']) + \(delta) > \(hi).0 ? \(hi).0"
+          + " : double(value.attr['temperature']) + \(delta)")
+      }
+      disabledWhile { "off"; "unavailable"; "unknown" }
+    }
+
+/// The target as the page shows it, `21.5 °C`; empty while there is none.
+function target(h: hass.ClimateEntity): slotMod.Reading =
+  slotMod.exprOf(h,
+    "'temperature' in value.attr && value.attr['temperature'] != null ? string(value.attr['temperature']) + ' °C' : ''")
+
+/// The card's surface by the room's temperature: the theme's own at 20 °C,
+/// bluer below and oranger above, a third of the way at 15 and 25 °C; the
+/// plain surface while off. A hue ramp across the range made every
+/// comfortable room green.
+function tint(h: hass.ClimateEntity): slotMod.Reading =
+  slotMod.exprOf(h, #"""
+    value.state == 'off' || !('current_temperature' in value.attr) || value.attr['current_temperature'] == null
+      ? 'var(--fh-surface)'
+      : 'color-mix(in srgb, '
+        + (double(value.attr['current_temperature']) < 20.0
+            ? '#3b82f6 ' + string(double(value.attr['current_temperature']) <= 15.0 ? 35 : int((20.0 - double(value.attr['current_temperature'])) * 7.0))
+            : '#f97316 ' + string(double(value.attr['current_temperature']) >= 25.0 ? 35 : int((double(value.attr['current_temperature']) - 20.0) * 7.0)))
+        + '%, var(--fh-surface))'
+    """#)
+
+/// −, the target, + and the mode, under the entity's card, whose value is the
+/// room's temperature. The target opens more-info.
+function controls(h: hass.ClimateEntity): nodeMod.LayoutNode =
+  (entityMod.entityCard(h))
+    .value(slotMod.exprOf(h,
+      "'current_temperature' in value.attr && value.attr['current_temperature'] != null ? string(value.attr['current_temperature']) + ' °C' : value.state"))
+    .secondary(slotMod.exprOf(h, "'hvac_action' in value.attr ? string(value.attr['hvac_action']) : value.state"))
+    .features(List(
+      new layout.Row {
+        children {
+          buttonMod.pill(nudge(h, -step(h)))
+          buttonMod.pill(moreinfo.moreInfo(h)).label(target(h)).noIcon()
+          buttonMod.pill(nudge(h, step(h)))
+          when (h.hvacModes != null) {
+            selectMod.select(h.hvacModes!!).style("dropdown")
+          }
+        }
+      }
+    ))
+    .tint(tint(h))
