@@ -802,21 +802,25 @@ class Server(
             // Release hands what the stream carries at its end to the linger
             // ([[Session.release]]), and only while this stream still owns it:
             // a displaced stream releases after its successor took over.
+            //
+            // Under the swap lock: read mid-swap, `serving` still named the
+            // session left, and the one swapped to stayed held with no stream.
             val stream = Stream.bracket(
               sessions.register(conn, session) *> sessions
                 .bindStream(conn, pageStream)
             )(_ =>
-              pageStream.serving.get.flatMap { c =>
-                sessions.unbindStream(c.conn, pageStream) *>
-                  c.session.detach(outlet) *>
-                  c.session
-                    .release(c.epoch)
-                    .flatMap(
-                      _.traverse_(
-                        reapAfter(c.conn, c.session, _, windows.linger)
+              pageStream.swapping.lock.surround(pageStream.serving.get.flatMap {
+                c =>
+                  sessions.unbindStream(c.conn, pageStream) *>
+                    c.session.detach(outlet) *>
+                    c.session
+                      .release(c.epoch)
+                      .flatMap(
+                        _.traverse_(
+                          reapAfter(c.conn, c.session, _, windows.linger)
+                        )
                       )
-                    )
-              }
+              })
               // Only when this stream minted it; a document already knows its own.
             ) >> (Stream.emits(
               Option
@@ -907,18 +911,24 @@ class Server(
       case None             => IO.none
       case Some(pageStream) =>
         pageStream.swapping.lock.surround(
-          (
-            pageStream.serving.get.flatMap(_.live.renderer.get),
-            liveFor(to.slug),
-            gate.streamAccess(pageStream.request, Some(to.slug))
-          ).flatMapN {
-            case (from, Some(l), Right(allowed)) =>
-              l.renderer.get.flatMap(target =>
-                (from.rendererOf, target.rendererOf) match
-                  case (Some(f), Some(t)) if f.reloadHash == t.reloadHash =>
-                    swappedTo(pageStream, to, l, allowed, f, t).map(Some(_))
-                  case _ => IO.none
-              )
+          // Asked again under the lock: a stream that ended, or swapped away
+          // from `conn`, while this waited is not one to swap.
+          sessions.streamOf(conn).flatMap {
+            case Some(s) if s eq pageStream =>
+              (
+                pageStream.serving.get.flatMap(_.live.renderer.get),
+                liveFor(to.slug),
+                gate.streamAccess(pageStream.request, Some(to.slug))
+              ).flatMapN {
+                case (from, Some(l), Right(allowed)) =>
+                  l.renderer.get.flatMap(target =>
+                    (from.rendererOf, target.rendererOf) match
+                      case (Some(f), Some(t)) if f.reloadHash == t.reloadHash =>
+                        swappedTo(pageStream, to, l, allowed, f, t).map(Some(_))
+                      case _ => IO.none
+                  )
+                case _ => IO.none
+              }
             case _ => IO.none
           }
         )

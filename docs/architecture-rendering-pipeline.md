@@ -558,6 +558,9 @@ on disconnect
   release what the stream carries into a LINGER (Tenure.Lingering), but only if
     this stream still OWNS it — a displaced stream must not put the live one out
     to pasture
+  under the swap lock (`PageStream.swapping`), so it releases the session the
+    stream serves once a swap is whole, and a swap still waiting finds the
+    stream unbound and swaps nothing
   it stays registered, so a client back inside LingerWindow
     resumes from its own position instead of paying for a repaint
   after the window, the reaper drops it — but only from exactly the tenure it

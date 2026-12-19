@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import cats.effect.{Deferred, IO, Ref}
+import cats.effect.{Deferred, FiberIO, IO, Ref}
 import cats.syntax.all.*
 import fh.view.model.{
   Dashboard,
@@ -96,11 +96,15 @@ class PageStreamSuite extends ServerHarness {
     * returned once its opening block is in.
     */
   private def reading(ts: TestServer, doc: TestServer.Document) =
+    reader(ts, doc).map(_._1)
+
+  /** [[reading]], and the fiber reading: cancelled, the page goes away. */
+  private def reader(ts: TestServer, doc: TestServer.Document) =
     for {
       seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
       opened <- Deferred[IO, Unit]
       resp <- ts.get(doc.stream)
-      _ <- resp.body
+      fiber <- resp.body
         .through(ServerSentEvent.decoder[IO])
         .evalTap(e =>
           seen.update(_ :+ e) *>
@@ -110,7 +114,40 @@ class PageStreamSuite extends ServerHarness {
         .drain
         .start
       _ <- opened.get.timeout(10.seconds)
-    } yield seen
+    } yield (seen, fiber)
+
+  /** A swap and the stream's teardown, queued on the swap lock in that order,
+    * or the other: what the swap returned, and the tenures of the session left
+    * and the one swapped to.
+    */
+  private def swapAndTeardown(
+      swapFirst: Boolean
+  ): IO[(Option[String], List[Tenure])] =
+    server { ts =>
+      for {
+        doc <- ts.load()
+        read <- reader(ts, doc)
+        pageStream <- ts.sessions.streamOf(doc.conn).map(_.get)
+        old <- ts.sessions.get(doc.conn).map(_.get)
+        swap = ts.server.swap(doc.conn, to("second"))
+        fibers <- pageStream.swapping.lock.surround(
+          if swapFirst then (queued(swap), queued(read._2.cancel)).tupled
+          else queued(read._2.cancel).flatMap(t => queued(swap).map((_, t)))
+        )
+        moved <- fibers._1.joinWithNever
+        _ <- fibers._2.joinWithNever
+        next <- moved.flatTraverse(ts.sessions.get)
+        tenures <- (old :: next.toList).traverse(_.tenure.get)
+      } yield (moved, tenures)
+    }
+
+  /** Started, and given time to reach the lock it queues on. */
+  private def queued[A](io: IO[A]): IO[FiberIO[A]] =
+    io.start <* IO.sleep(100.millis)
+
+  private def held(t: Tenure) = t match
+    case Tenure.Held(_) => true
+    case _              => false
 
   private def until(seen: Ref[IO, Vector[ServerSentEvent]])(
       p: Vector[ServerSentEvent] => Boolean
@@ -200,6 +237,24 @@ class PageStreamSuite extends ServerHarness {
         assertEquals(tenure, Some(Tenure.Lingering(2): Tenure), clue = opening)
         assertEquals(first, None, clue = "the old conn is not minted again")
       }
+    }
+  }
+
+  test("a stream ending during a swap releases the session swapped to") {
+    // Its teardown read `serving` unlocked, mid-swap: it released the session
+    // left, and the one swapped to stayed held by a stream that was gone.
+    swapAndTeardown(swapFirst = true).map { (moved, tenures) =>
+      assert(moved.isDefined, clue = "the swap went first")
+      assert(!tenures.exists(held), clue = tenures)
+    }
+  }
+
+  test("a swap waiting while the stream ends swaps nothing") {
+    // It held the stream from before the lock, and swapped a new session
+    // onto it after the teardown had released the old one.
+    swapAndTeardown(swapFirst = false).map { (moved, tenures) =>
+      assertEquals(moved, None)
+      assert(!tenures.exists(held), clue = tenures)
     }
   }
 
