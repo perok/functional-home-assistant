@@ -477,9 +477,10 @@
         ### Browser tests
 
         The image has no browser. `AGENTBOX_BROWSER=1` starts a Playwright
-        sidecar (`mcr.microsoft.com/playwright:v<version>`, the version read
-        from `build.sbt` so client and server cannot drift) for the smoke
-        suites to connect to:
+        sidecar (`mcr.microsoft.com/playwright:v<version>`: the newest image of
+        `build.sbt`'s client minor at or below its version, since a patch can
+        ship without one and only major.minor must agree) for the smoke suites
+        to connect to:
 
             AGENTBOX_BROWSER=1 nix run .#
             # inside: sbt 'fh-datastar-view/testFull'
@@ -982,12 +983,30 @@
           NET_ARGS=()
           if [ "''${AGENTBOX_BROWSER:-0}" = "1" ]; then
             # One pin for both halves: the Java client in build.sbt decides the
-            # image tag, so they cannot drift into a protocol mismatch.
+            # image, so they cannot drift into a protocol mismatch.
             PW_VER="$(sed -n 's/.*"com\.microsoft\.playwright" % "playwright" % "\([0-9.]*\)".*/\1/p' "$PWD/build.sbt" 2>/dev/null | head -1)"
             if [ -z "$PW_VER" ]; then
               echo "agentbox: AGENTBOX_BROWSER=1 needs the Playwright version, but no" >&2
               echo "  com.microsoft.playwright dependency was found in $PWD/build.sbt." >&2
               echo "  Run this from the repo root." >&2
+              exit 1
+            fi
+
+            # A Java patch release can have no image (1.65.2 did not), and
+            # `connect` needs only major.minor to agree, so the newest image of
+            # the client's minor at or below it serves. playwright-core is
+            # installed at the IMAGE's version: the browsers in it are that one's.
+            SIDECAR_VER=""
+            for patch in $(seq "''${PW_VER##*.}" -1 0); do
+              candidate="''${PW_VER%.*}.$patch"
+              if docker manifest inspect "mcr.microsoft.com/playwright:v$candidate" >/dev/null 2>&1; then
+                SIDECAR_VER="$candidate"
+                break
+              fi
+            done
+            if [ -z "$SIDECAR_VER" ]; then
+              echo "agentbox: no mcr.microsoft.com/playwright image for ''${PW_VER%.*}.x" >&2
+              echo "  at or below $PW_VER (or the registry is unreachable)." >&2
               exit 1
             fi
 
@@ -1008,12 +1027,13 @@
 
             # Naming it ARMS the shared trap above: the sidecar is detached, so
             # it is not in the terminal's process group and never sees your
-            # Ctrl-C, and `--rm` only fires once a container stops. Without that
-            # it would outlive the box.
+            # Ctrl-C. Without that it would outlive the box. Not `--rm`: that
+            # deleted a sidecar the moment it died, logs and all, so the error
+            # below could only say "No such container".
             BROWSER_NAME="agentbox-browser-$$"
 
-            echo "==> starting browser sidecar (playwright $PW_VER)" >&2
-            docker run -d --rm --name "$BROWSER_NAME" \
+            echo "==> starting browser sidecar (playwright $SIDECAR_VER, client $PW_VER)" >&2
+            docker run -d --name "$BROWSER_NAME" \
               --user "$(id -u):$(id -g)" \
               --security-opt no-new-privileges \
               --cap-drop=ALL \
@@ -1021,12 +1041,14 @@
               -v "$STATE/playwright:/pw" \
               -v "${browserServer}:/srv/server.cjs:ro" \
               -e HOME=/pw \
-              "mcr.microsoft.com/playwright:v$PW_VER" \
+              "mcr.microsoft.com/playwright:v$SIDECAR_VER" \
               bash -c '
                 set -e
-                if [ ! -d /pw/node_modules/playwright-core ]; then
+                # Reinstalled when the pin moves: a kept older core would launch
+                # browsers this image does not have.
+                if [ "$(node -p "require(\"/pw/node_modules/playwright-core/package.json\").version" 2>/dev/null)" != "'"$SIDECAR_VER"'" ]; then
                   npm i --prefix /pw --no-save --no-audit --no-fund \
-                    "playwright-core@'"$PW_VER"'" >/dev/null
+                    "playwright-core@'"$SIDECAR_VER"'" >/dev/null
                 fi
                 exec node /srv/server.cjs
               ' >/dev/null
