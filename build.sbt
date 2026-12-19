@@ -557,7 +557,7 @@ lazy val `fh-datastar-view` = project
       "org.graalvm.polyglot" % "js" % graalVmVersion,
       // The language server behind /edit, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
-      "org.pkl-lang" % "pkl-lsp" % "0.9.0" % PklLsp,
+      "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,
       // Logging, and the ONE slf4j binding in the build. log4cats and an
       // unbound slf4j-api were already on the classpath via http4s, which
       // means http4s' own logging went nowhere; logback lights that up too.
