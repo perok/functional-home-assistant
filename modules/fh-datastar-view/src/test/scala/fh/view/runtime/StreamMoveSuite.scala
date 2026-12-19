@@ -53,7 +53,7 @@ class StreamMoveSuite extends ServerHarness {
   // What the page is given: the asset cache's local copy.
   private val restyledServed = s"assets/${AssetCache.hashName(RestyledSheet)}"
 
-  private def to(slug: String) = Server.Navigation(slug, s"d/$slug")
+  private def to(slug: String) = Navigation(slug, s"d/$slug")
 
   private val entities = List(
     FixtureEntity("sensor.a", "a-one"),

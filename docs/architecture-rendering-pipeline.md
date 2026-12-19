@@ -548,7 +548,7 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     (`#fh-vars`), the signals (committed, `_path`, `_nav`, initial values);
     `fhLanded` (scroll, and the transition's end)
   the new session opens at a page load's initial values and the query Back
-    carried (`navigatedRequest`), never resumed: the page's cursor is the old
+    carried (`Navigation.openingRequest`; the navigation's pure parts are `Navigation.scala`), never resumed: the page's cursor is the old
     renderer's
   a retry from here on adopts the new session; one the server forgot opens the
     dashboard at `_path`

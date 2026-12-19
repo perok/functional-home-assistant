@@ -697,7 +697,7 @@ class Server(
             case Some(slug) =>
               move(
                 conn,
-                Server.Navigation(
+                Navigation(
                   slug,
                   path,
                   field[String]("query").getOrElse(""),
@@ -899,7 +899,7 @@ class Server(
     */
   private[runtime] def move(
       conn: String,
-      to: Server.Navigation
+      to: Navigation
   ): IO[Option[String]] =
     sessions.carrierOf(conn).flatMap {
       case None          => IO.none
@@ -924,7 +924,7 @@ class Server(
 
   private def movedTo(
       carrier: Carrier,
-      to: Server.Navigation,
+      to: Navigation,
       l: Server.LiveSlug,
       allowed: Stream[IO, Boolean],
       from: Renderer,
@@ -943,7 +943,7 @@ class Server(
         case e if Session.isEnded(e) => ()
       }
       _ <- carrier.outlet.put(
-        Vector(connPatch(next), Datastar.script(Server.leaveCall(to)))
+        Vector(connPatch(next), Datastar.script(to.leaveCall))
       )
       _ <- session.attach(carrier.outlet)
       // Where a page load would open its variables, before the URL's choices.
@@ -959,9 +959,9 @@ class Server(
           to.slug,
           l,
           session,
-          Server.navigatedRequest(to),
+          to.openingRequest,
           Some(target),
-          Some(Server.Navigated(from.rootId, to, next, nav))
+          Some(Navigated(from.rootId, to, next, nav))
         )
       )
       _ <- carrier.carried.set(Server.Carried(next, session, 1, l, allowed))
@@ -1133,7 +1133,7 @@ class Server(
       live: Server.LiveSlug,
       session: Session,
       req: Request[IO],
-      navigated: Option[Server.Navigated],
+      navigated: Option[Navigated],
       s: SessionState
   ): IO[Session.Step[Server.Opened]] =
     (
@@ -1176,9 +1176,7 @@ class Server(
                   next.values,
                   next.sent,
                   haDown = !up
-                ) :: navigated.toList.flatMap(
-                  Server.landingFrames(renderer, next, _)
-                )
+                ) :: navigated.toList.flatMap(_.landingFrames(renderer, next))
               ),
               ()
             )
@@ -1267,7 +1265,7 @@ class Server(
       session: Session,
       req: Request[IO],
       served: Option[Renderer],
-      navigated: Option[Server.Navigated] = None
+      navigated: Option[Navigated] = None
   )(s: SessionState): IO[Session.Step[Server.Opened]] =
     served
       .fold(IO.pure(s)) { r =>
@@ -3055,73 +3053,9 @@ object Server {
     */
   val NavSignal: SignalId = SignalId.derived("_nav")
 
-  /** Where a navigation takes a page: the dashboard, the path it is at, the
-    * query it opens with (Back's; none for a click), and whether the page
-    * pushes that URL or Back already moved to it.
-    */
-  private[runtime] final case class Navigation(
-      slug: String,
-      path: String,
-      query: String = "",
-      push: Boolean = true
-  )
-
-  /** A navigation's opening: the root it replaces, the new `conn`, and where
-    * the new page can navigate to in turn ([[NavSignal]]).
-    */
-  private[runtime] final case class Navigated(
-      replacing: NodeId,
-      to: Navigation,
-      conn: String,
-      nav: Json
-  )
-
-  /** What [[carriedVars]] reads: only the query the target opens at. */
-  private[runtime] def navigatedRequest(to: Navigation): Request[IO] =
-    Request[IO]().withUri(
-      Uri().withQueryParam(
-        "datastar",
-        Json.obj(QuerySignal.toString -> Json.fromString(to.query)).noSpaces
-      )
-    )
-
   /** The page's path as `_path` names it. */
   private[runtime] def pathOf(req: Request[IO]): String =
     req.pathInfo.renderString.stripPrefix("/")
-
-  /** Run first, on the page it leaves: its scroll saved, its URL mirrors let go
-    * of the URL (`datastar.ts`), the target's URL pushed.
-    */
-  private[runtime] def leaveCall(to: Navigation): String =
-    s"fhLeave(${Json.fromString(to.path).noSpaces}, ${to.push})"
-
-  /** After the root: the shell's per-dashboard parts, the signals a page load
-    * seeds, and the landing (`fhLanded`: the scroll and the tab's `conn`).
-    */
-  private[runtime] def landingFrames(
-      renderer: Renderer,
-      s: SessionState,
-      n: Navigated
-  ): List[SseFrame] =
-    List(
-      Datastar.patch(
-        varShell(renderer.vars.defaults.keys),
-        PatchMode.Replace,
-        Some(s"#$VarShellId")
-      ),
-      Datastar.patchSignals(
-        Map(
-          PathSignal -> Json.fromString(n.to.path),
-          NavSignal -> n.nav
-        ) ++ initialSeeds(renderer, s.initialValues).map((k, v) =>
-          k.initialValueSignal -> Json.fromString(v)
-        )
-      ),
-      Datastar.script(
-        s"fhLanded(${Json.fromString(n.to.slug).noSpaces}, " +
-          s"${Json.fromString(n.conn).noSpaces})"
-      )
-    )
 
   val VarShellId: String = "fh-vars"
 

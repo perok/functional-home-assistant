@@ -266,7 +266,7 @@ const PreloadMs = 8000
 let navigating = false
 let landing: (() => void) | null = null
 
-/** The navigation's first frame, on the page it leaves (`Server.leaveCall`). */
+/** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
 window.fhLeave = (path, push) => {
   saveScroll()
   window.fhUrlReset?.(new URL(path, document.baseURI), push)
