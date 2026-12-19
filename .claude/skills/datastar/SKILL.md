@@ -131,8 +131,8 @@ before writing the conclusion down.
 - **Signals are not free.** Every non-`_` signal is serialised into every request this
   page makes — each action POST and each SSE reconnect. Name a signal the server never
   reads from a request body with a `_` prefix. The deliberate exceptions are `conn` (read
-  from action POST bodies) and the resume cursor (`logId`/`storeVersion`/`headHash`/
-  `styleHash`, read on reconnect); see ADR 0011.
+  from action POST bodies) and the resume cursor (`logId`/`storeVersion`/`reloadHash`/
+  `patchHash`, read on reconnect); see ADR 0011.
 - **`Server.cursorOf` reads the cursor ALL-OR-NOTHING from signals**, falling back to the
   `data-init` URL params only if the whole set is missing. So `_`-prefixing *some* of those
   four does not shrink the payload — it drops the read to the query params, whose

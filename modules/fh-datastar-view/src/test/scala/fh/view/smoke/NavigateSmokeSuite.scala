@@ -1,7 +1,7 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.Page
+import com.microsoft.playwright.{Page, Route}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.HouseFixture
@@ -120,6 +120,21 @@ class NavigateSmokeSuite extends SmokeSuite {
       )
     ).void
 
+  /** Holds every navigate POST's answer, so the stream's opening, `fhLanded`
+    * included, reaches the page first.
+    */
+  private def holdNavigateAnswer(page: Page, hold: FiniteDuration): IO[Unit] =
+    IO.blocking(
+      page.route(
+        "**/sse/navigate",
+        route => {
+          val answer = route.fetch()
+          Thread.sleep(hold.toMillis)
+          route.fulfill(new Route.FulfillOptions().setResponse(answer))
+        }
+      )
+    ).void
+
   /** Back on the page opened first: the site's `/`, the home dashboard. */
   private def back(page: Page, start: String): IO[Unit] =
     shows(page, "Home page") *> eventually(href(page))(_ == start).void
@@ -135,6 +150,21 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(page.goBack())
         _ <- back(page, start)
         _ <- IO.blocking(page.goForward())
+        _ <- at(page, "/d/away", "Away page")
+        same <- sameDocument(page)
+      } yield assert(same, "the page was loaded again")
+    }
+  }
+
+  test("an opening that lands before the post is answered still repaints") {
+    // A page that listened for `fhLanded` only once the answer came missed it,
+    // then waited out its 3 s fallback: past Chrome's 4 s transition limit,
+    // a page error.
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- mark(page)
+        _ <- holdNavigateAnswer(page, 1500.millis)
+        _ <- IO.blocking(page.getByText("Away", exactText).click())
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
       } yield assert(same, "the page was loaded again")
@@ -199,19 +229,17 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
-  test(
-    "a dashboard the server does not serve is a page load, to its 404 page"
-  ) {
+  test("a dashboard the server does not serve is a page load") {
+    // An unknown slug is gated as restrictive, so this logged-out page is sent
+    // to log in at a Home Assistant the test has not got: the request is what
+    // is asserted.
     withPageOn(served) { (page, _) =>
-      for {
-        r <- IO.blocking(
-          page.waitForRequest(
-            "**/d/nowhere",
-            () => page.getByText("Nowhere", exactText).click()
-          )
+      IO.blocking(
+        page.waitForRequest(
+          "**/d/nowhere",
+          () => page.getByText("Nowhere", exactText).click()
         )
-        _ <- IO.blocking(page.getByText("No dashboard 'nowhere'").waitFor())
-      } yield assert(r.isNavigationRequest, "not loaded as a page")
+      ).map(r => assert(r.isNavigationRequest, "not loaded as a page"))
     }
   }
 

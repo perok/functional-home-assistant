@@ -159,17 +159,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private val mainIndex = new Index(dashboard.card)
 
   /** The head's part no patch undoes — the theme's scripts, which have run — so
-    * a mismatch reloads the page (ADR 0011); the rest is [[styleHash]]. Not the
+    * a mismatch reloads the page (ADR 0011); the rest is [[patchHash]]. Not the
     * whole dashboard: a body edit would reload for nothing. Stable across
     * restarts, so an add-on restart does not refresh every browser.
     */
-  val headHash: String = Renderer.headFingerprint(dashboard)
+  val reloadHash: String = Renderer.reloadFingerprint(dashboard)
 
   /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card scripts
     * ([[cardScriptSet]]), the linked stylesheets and the theme-color: a
     * mismatch costs patches (`fhHead` for the links), not a reload.
     */
-  val styleHash: String = Renderer.styleFingerprint(dashboard)
+  val patchHash: String = Renderer.patchFingerprint(dashboard)
 
   /** `reads: once` slot values by `(entityId, transform)`: they read only
     * identity, so they never change for this renderer's life. A racing fill
@@ -984,7 +984,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
-    Renderer.Stamp(headHash, styleHash)
+    Renderer.Stamp(reloadHash, patchHash)
 
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
@@ -1043,7 +1043,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       dashboard.theme.inlineScripts
 
   /** The card scripts this page runs, as the set `fhScripts` (`shell.ts`) makes
-    * the page run: a page load's head, and every [[styleHash]] patch, so an
+    * the page run: a page load's head, and every [[patchHash]] patch, so an
     * edit or another dashboard swaps them in without a reload.
     */
   val cardScriptSet: String = Renderer.cardScriptSet(dashboard.cardScripts)
@@ -1053,7 +1053,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** Tokens, then `dashboard.css`, card css, theme styles: document order is
     * the cascade (ADR 0020). Outside the root because it is most of a repaint's
     * bytes (7.7 of 9.6 KB on a small demo); it is patched by id only when
-    * [[styleHash]] moves.
+    * [[patchHash]] moves.
     */
   val themeStyleTag: String = {
     val theme = dashboard.theme
@@ -2239,8 +2239,8 @@ object Renderer {
     * head moved.
     */
   private[runtime] final class Stamp(
-      val headHash: String,
-      val styleHash: String
+      val reloadHash: String,
+      val patchHash: String
   )
 
   /** A declared call as the press found it ([[Renderer.press]]). */
@@ -2293,11 +2293,11 @@ object Renderer {
           errs.mkString("invalid dashboard:\n", "\n", "")
         )
 
-  /** [[Renderer.headHash]]. Not the `<base href>`, which is per request. Over
+  /** [[Renderer.reloadHash]]. Not the `<base href>`, which is per request. Over
     * the model, not the JSON text: `toString` is deterministic, since the maps
     * are `String`-keyed and hold no identity hashes.
     */
-  private[runtime] def headFingerprint(dashboard: Ready.Dashboard): String =
+  private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(
       (
         dashboard.theme.scripts,
@@ -2325,7 +2325,7 @@ object Renderer {
       )
       .mkString("\n  ")
 
-  private[runtime] def styleFingerprint(dashboard: Ready.Dashboard): String =
+  private[runtime] def patchFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(
       (
         dashboard.theme.tokens,

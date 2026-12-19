@@ -50,8 +50,8 @@ that works — fill one host, not the body.
 
 | value | question it answers | on mismatch |
 |---|---|---|
-| `headHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
-| `styleHash` | and the patchable rest of it (theme CSS, `<title>`, the card scripts)? | **head patches**, the card scripts as the set the page runs |
+| `reloadHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
+| `patchHash` | and the patchable rest of it (theme CSS, `<title>`, the card scripts)? | **head patches**, the card scripts as the set the page runs |
 | `send`, `own` | up to which shared change, and which of its session's own, is this DOM current? | what changed after them is **sent again**; a pair from before the painting, or never sent, **repaints** |
 
 **Each owner numbers its own log.** The store numbers the shared sources' changes: an HA frame

@@ -874,7 +874,7 @@ class Server(
   /** [[Server.NavSignal]] for a page painted by `r`, its hrefs as served. */
   private def navOf(r: Renderer): IO[Json] =
     site
-      .navigable(r.headHash)
+      .navigable(r.reloadHash)
       .map(entries =>
         Json.fromValues(
           entries.map((path, sheets) =>
@@ -914,7 +914,7 @@ class Server(
             case (from, Some(l), Right(allowed)) =>
               l.renderer.get.flatMap(target =>
                 (from.rendererOf, target.rendererOf) match
-                  case (Some(f), Some(t)) if f.headHash == t.headHash =>
+                  case (Some(f), Some(t)) if f.reloadHash == t.reloadHash =>
                     movedTo(carrier, to, l, allowed, f, t).map(Some(_))
                   case _ => IO.none
               )
@@ -1160,7 +1160,7 @@ class Server(
         val head =
           if (
             navigated.isDefined ||
-            cursor.exists(_.styleHash != renderer.styleHash)
+            cursor.exists(_.patchHash != renderer.patchHash)
           )
             Server.headPatches(renderer, slug, assets.rewrite)
           else Nil
@@ -1280,9 +1280,9 @@ class Server(
 
   /** A step under a renderer other than the one `s`'s page was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
-    * ([[Renderer.headHash]]: a theme script that ran cannot be undone) or to or
-    * from the error page, which has no root; else the repaint. `None` when the
-    * page is this renderer's, or not painted yet.
+    * ([[Renderer.reloadHash]]: a theme script that ran cannot be undone) or to
+    * or from the error page, which has no root; else the repaint. `None` when
+    * the page is this renderer's, or not painted yet.
     */
   private def swapAnswer(
       session: Session,
@@ -1295,7 +1295,7 @@ class Server(
       case (Painter.By(p, _), _) if p eq stamp     => None
       case (Painter.Reloading(i), _) if i eq stamp =>
         Some(IO.pure(Session.Step(s, Nil, ())))
-      case (Painter.By(p, _), Some(r)) if p.headHash == r.headHash =>
+      case (Painter.By(p, _), Some(r)) if p.reloadHash == r.reloadHash =>
         Some(repaint(session, p, r)(s))
       case _ => Some(IO.pure(Server.reloaded(s, stamp)))
 
@@ -1311,7 +1311,7 @@ class Server(
         val viewer = r.viewer(s, snap)
         pageAnswers(r, snap, viewer).map { (fragments, shared) =>
           val head =
-            if (prev.styleHash != r.styleHash)
+            if (prev.patchHash != r.patchHash)
               Server.headPatches(r, session.slug, assets.rewrite)
             else Nil
           val painted =
@@ -2021,7 +2021,7 @@ class Server(
       restore = Server.Restore(
         conn,
         Some(
-          Server.Cursor(renderer.headHash, renderer.styleHash, opened.sent)
+          Server.Cursor(renderer.reloadHash, renderer.patchHash, opened.sent)
         )
       )
       // Answered while the head goes out, so a cold chart's fetch overlaps
@@ -2182,10 +2182,10 @@ class Server(
       // `fhHead` adds after the anchor and replaces what is marked.
       List("""  <meta name="fh-sheets">""") ++
         stylesheets.map(href =>
-          s"""  <link rel="stylesheet" href="$href" data-fh-head="$href">"""
+          s"""  <link rel="stylesheet" href="$href" data-fh-head>"""
         ) ++
         deferredStylesheets.map(href =>
-          s"""  <link rel="preload" as="style" href="$href" onload="this.onload=null;this.rel='stylesheet'" data-fh-head="$href">
+          s"""  <link rel="preload" as="style" href="$href" onload="this.onload=null;this.rel='stylesheet'" data-fh-head>
              |  <noscript><link rel="stylesheet" href="$href"></noscript>""".stripMargin
         ) ++
         scripts
@@ -2569,7 +2569,7 @@ object Server {
           .flatTraverse((slug, e) =>
             e.live.renderer.get.map(
               _.rendererOf
-                .filter(_.headHash == head)
+                .filter(_.reloadHash == head)
                 .toList
                 .flatMap(r =>
                   (s"d/$slug" :: (if (slug == home) List("") else Nil))
@@ -2846,8 +2846,8 @@ object Server {
     def query: String = {
       val params = cursor.toList.flatMap(c =>
         List(
-          s"${cursorParam(HeadHashSignal)}=${encode(c.headHash)}",
-          s"${cursorParam(StyleHashSignal)}=${encode(c.styleHash)}",
+          s"${cursorParam(ReloadHashSignal)}=${encode(c.reloadHash)}",
+          s"${cursorParam(PatchHashSignal)}=${encode(c.patchHash)}",
           s"${cursorParam(SendSignal)}=${c.send.store}",
           s"${cursorParam(OwnSignal)}=${c.send.own}"
         )
@@ -3176,12 +3176,12 @@ object Server {
   val StreamEvent: String = "fh-stream"
 
   /** The resume fields under [[CursorSignal]] (ADR 0011). A mismatched
-    * `headHash` reloads, `styleHash` patches the head, and `send` and `own`,
+    * `reloadHash` reloads, `patchHash` patches the head, and `send` and `own`,
     * the store's and the session's numbers the last send applied ended with,
     * decide what is owed ([[Opening.of]]).
     */
-  val HeadHashSignal: String = "headHash"
-  val StyleHashSignal: String = "styleHash"
+  val ReloadHashSignal: String = "reloadHash"
+  val PatchHashSignal: String = "patchHash"
   val SendSignal: String = "send"
   val OwnSignal: String = "own"
 
@@ -3227,7 +3227,7 @@ object Server {
   private[runtime] def titleTag(title: Option[String], slug: String): String =
     s"""<title id="$TitleId">${escapeHtml(title.getOrElse(slug))}</title>"""
 
-  /** Everything [[Renderer.styleHash]] covers, patched rather than reloaded so
+  /** Everything [[Renderer.patchHash]] covers, patched rather than reloaded so
     * a slider mid-drag and the scroll position survive.
     */
   private[runtime] def headPatches(
@@ -3324,8 +3324,8 @@ object Server {
 
   /** What a reconnecting browser claims its DOM holds. */
   private[runtime] case class Cursor(
-      headHash: String,
-      styleHash: String,
+      reloadHash: String,
+      patchHash: String,
       send: Reached
   )
 
@@ -3335,8 +3335,8 @@ object Server {
     */
   private val cursorDecoder: Decoder[Cursor] =
     Decoder.forProduct4[Cursor, String, String, Long, Long](
-      HeadHashSignal,
-      StyleHashSignal,
+      ReloadHashSignal,
+      PatchHashSignal,
       SendSignal,
       OwnSignal
     )((h, st, n, k) => Cursor(h, st, Reached(n, k)))
@@ -3369,11 +3369,11 @@ object Server {
   private def cursorFromQuery(req: Request[IO]): Option[Cursor] = {
     val p = req.uri.query.params
     for {
-      hash <- p.get(cursorParam(HeadHashSignal))
-      styleHash <- p.get(cursorParam(StyleHashSignal))
+      hash <- p.get(cursorParam(ReloadHashSignal))
+      patchHash <- p.get(cursorParam(PatchHashSignal))
       send <- p.get(cursorParam(SendSignal)).flatMap(_.toLongOption)
       own <- p.get(cursorParam(OwnSignal)).flatMap(_.toLongOption)
-    } yield Cursor(hash, styleHash, Reached(send, own))
+    } yield Cursor(hash, patchHash, Reached(send, own))
   }
 
   private[runtime] def cursorParam(field: String): String =
@@ -3401,8 +3401,8 @@ object Server {
   ): Map[SignalId, Json] =
     Map(
       CursorSignal -> Json.obj(
-        HeadHashSignal -> Json.fromString(renderer.headHash),
-        StyleHashSignal -> Json.fromString(renderer.styleHash),
+        ReloadHashSignal -> Json.fromString(renderer.reloadHash),
+        PatchHashSignal -> Json.fromString(renderer.patchHash),
         SendSignal -> Json.fromLong(send.store),
         OwnSignal -> Json.fromLong(send.own)
       )

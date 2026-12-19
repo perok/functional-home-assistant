@@ -543,8 +543,8 @@ class ServerRoutesSuite extends ServerHarness {
       // The version this document was rendered at, so the first connect resumes
       // instead of inner-patching a body the document already has.
       List(
-        Server.HeadHashSignal,
-        Server.StyleHashSignal,
+        Server.ReloadHashSignal,
+        Server.PatchHashSignal,
         Server.SendSignal
       ).foreach(f =>
         assert(
@@ -553,7 +553,9 @@ class ServerRoutesSuite extends ServerHarness {
         )
       )
       assert(
-        plain.contains(s"patch?${Server.cursorParam(Server.HeadHashSignal)}="),
+        plain.contains(
+          s"patch?${Server.cursorParam(Server.ReloadHashSignal)}="
+        ),
         plain
       )
       // The default retry mode treats a stream the server ended as finished,
@@ -661,13 +663,13 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(themed).map { html =>
       assert(
         html.contains(
-          s"""<link rel="stylesheet" href="$frame" data-fh-head="$frame">"""
+          s"""<link rel="stylesheet" href="$frame" data-fh-head>"""
         ),
         clue = html
       )
       assert(
         html.contains(
-          s"""<link rel="preload" as="style" href="$icons" onload="this.onload=null;this.rel='stylesheet'" data-fh-head="$icons">"""
+          s"""<link rel="preload" as="style" href="$icons" onload="this.onload=null;this.rel='stylesheet'" data-fh-head>"""
         ),
         clue = html
       )

@@ -54,13 +54,13 @@ class OpeningSuite extends munit.FunSuite {
     ),
     (
       "a moved style alone still resumes",
-      Row(cursor = Some(cursor.copy(styleHash = "s2"))),
+      Row(cursor = Some(cursor.copy(patchHash = "s2"))),
       Opening.Resume(None)
     ),
     ("a failed slug reloads", Row(serving = None), Opening.Reload),
     (
       "a moved head reloads",
-      Row(cursor = Some(cursor.copy(headHash = "h2"))),
+      Row(cursor = Some(cursor.copy(reloadHash = "h2"))),
       Opening.Reload
     ),
     ("no cursor", Row(cursor = None), Opening.Repaint(NoCursor)),

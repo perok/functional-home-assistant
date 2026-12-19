@@ -71,7 +71,7 @@ session is worth keeping**: the new one opens exactly as a page load of the targ
 state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
 The slug never changes under a session; only the stream changes hands.
 
-It is decided per click, on the page: a target whose theme runs the same scripts (`headHash`,
+It is decided per click, on the page: a target whose theme runs the same scripts (`reloadHash`,
 listed in `_nav`) is repainted, its stylesheets loaded before the post and swapped on landing;
 anything else — a theme with other scripts, a dashboard not served, a refusal, a new tab, a
 modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageLoad()` always

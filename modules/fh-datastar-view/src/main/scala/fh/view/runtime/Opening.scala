@@ -1,7 +1,7 @@
 package fh.view.runtime
 
 /** What a (re)connecting client is sent first (ADR 0011): a '''reload''' when
-  * the head's unpatchable part moved ([[Renderer.headHash]]) or the slug
+  * the head's unpatchable part moved ([[Renderer.reloadHash]]) or the slug
   * failed, a '''resume''' when the cursor names a number this session's page
   * can have reached, or a forgotten session's page one the shared log still
   * reaches under the renderer that painted it, else a '''repaint''' — always
@@ -55,7 +55,7 @@ private[runtime] object Opening {
   ): Opening =
     serving.fold(Reload) { r =>
       cursor match
-        case Some(c) if c.headHash != r.headHash => Reload
+        case Some(c) if c.reloadHash != r.reloadHash => Reload
         case None    => Repaint(RepaintReason.NoCursor)
         case Some(c) =>
           s.painter match

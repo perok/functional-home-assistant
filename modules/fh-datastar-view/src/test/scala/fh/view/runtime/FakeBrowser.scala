@@ -96,7 +96,7 @@ final class FakeBrowser private (
           )
           .takeThrough(e =>
             !e.data.exists(d =>
-              d.contains(Server.HeadHashSignal) ||
+              d.contains(Server.ReloadHashSignal) ||
                 d.contains(Server.ReloadSignal)
             )
           )

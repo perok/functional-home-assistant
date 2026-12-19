@@ -60,8 +60,8 @@ class ResumeSuite extends ServerHarness {
         )
         // The hashes are constant for a renderer's life, and every signal is
         // serialised into every request, so a batch does not repeat them.
-        assert(!raw.last.contains(Server.HeadHashSignal), clue = raw)
-        assert(!raw.last.contains(Server.StyleHashSignal), clue = raw)
+        assert(!raw.last.contains(Server.ReloadHashSignal), clue = raw)
+        assert(!raw.last.contains(Server.PatchHashSignal), clue = raw)
       }
     }
   }
@@ -291,7 +291,7 @@ class ResumeSuite extends ServerHarness {
         v <- ts.viewer()
         _ <- v.change(es("sensor.a", "hot"))
         opening <- v.cursor.flatMap(c =>
-          ts.reconnect(Some(c.copy(headHash = "0000deadbeef")))
+          ts.reconnect(Some(c.copy(reloadHash = "0000deadbeef")))
         )
       } yield {
         assert(opening.contains(s""""${Server.ReloadSignal}":true"""), opening)
@@ -485,25 +485,25 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  test("headHash tracks what a patch cannot undo, and only that") {
+  test("reloadHash tracks what a patch cannot undo, and only that") {
     val base = Renderer.create(liveLeafDash)
     // Stable across restarts, so an add-on restart does not refresh every
     // browser.
-    assertEquals(Renderer.create(liveLeafDash).headHash, base.headHash)
+    assertEquals(Renderer.create(liveLeafDash).reloadHash, base.reloadHash)
     // The repaint re-sends a changed body in full, so no reload.
     val editedCard = liveLeafDash.copy(
       cards = liveLeafDash.cards
         .updated("card", TestCard("<b>{{state}}</b>"))
     )
-    assertEquals(Renderer.create(editedCard).headHash, base.headHash)
+    assertEquals(Renderer.create(editedCard).reloadHash, base.reloadHash)
     // A script that ran cannot be taken back.
     List(
       Theme(scripts = List("https://example.test/theme.js")),
       Theme(inlineScripts = List("void 0;"))
     ).foreach { t =>
       assertNotEquals(
-        Renderer.create(liveLeafDash.copy(theme = t)).headHash,
-        base.headHash
+        Renderer.create(liveLeafDash.copy(theme = t)).reloadHash,
+        base.reloadHash
       )
     }
     // A link and the theme-color `fhHead` replaces: patched, not reloaded.
@@ -513,8 +513,8 @@ class ResumeSuite extends ServerHarness {
       Theme(tokens = Map("primary-background-color" -> "#fafafa"))
     ).foreach { t =>
       val r = Renderer.create(liveLeafDash.copy(theme = t))
-      assertEquals(r.headHash, base.headHash, clue = t)
-      assertNotEquals(r.styleHash, base.styleHash, clue = t)
+      assertEquals(r.reloadHash, base.reloadHash, clue = t)
+      assertNotEquals(r.patchHash, base.patchHash, clue = t)
     }
   }
 
@@ -525,12 +525,12 @@ class ResumeSuite extends ServerHarness {
   test("a card's script is patched, never a reason to reload") {
     val base = Renderer.create(liveLeafDash)
     List(scripted("void 0;"), scripted("void 1;")).foreach { d =>
-      assertEquals(Renderer.create(d).headHash, base.headHash)
-      assertNotEquals(Renderer.create(d).styleHash, base.styleHash)
+      assertEquals(Renderer.create(d).reloadHash, base.reloadHash)
+      assertNotEquals(Renderer.create(d).patchHash, base.patchHash)
     }
     assertNotEquals(
-      Renderer.create(scripted("void 0;")).styleHash,
-      Renderer.create(scripted("void 1;")).styleHash
+      Renderer.create(scripted("void 0;")).patchHash,
+      Renderer.create(scripted("void 1;")).patchHash
     )
   }
 
@@ -571,11 +571,11 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  test("styleHash tracks the patchable head, and headHash ignores it") {
+  test("patchHash tracks the patchable head, and reloadHash ignores it") {
     val base = Renderer.create(liveLeafDash)
-    assertEquals(Renderer.create(liveLeafDash).styleHash, base.styleHash)
-    // Inline CSS and the title are patched, so they move styleHash, not
-    // headHash.
+    assertEquals(Renderer.create(liveLeafDash).patchHash, base.patchHash)
+    // Inline CSS and the title are patched, so they move patchHash, not
+    // reloadHash.
     val restyled =
       liveLeafDash.copy(theme = Theme(styles = ".card{color:red}"))
     val renamed = liveLeafDash.copy(title = Some("Renamed"))
@@ -583,8 +583,8 @@ class ResumeSuite extends ServerHarness {
     val retoned =
       liveLeafDash.copy(theme = Theme(tokens = Map("primary-color" -> "#0af")))
     List(restyled, renamed, retoned).foreach { d =>
-      assertNotEquals(Renderer.create(d).styleHash, base.styleHash)
-      assertEquals(Renderer.create(d).headHash, base.headHash)
+      assertNotEquals(Renderer.create(d).patchHash, base.patchHash)
+      assertEquals(Renderer.create(d).reloadHash, base.reloadHash)
     }
   }
 
@@ -595,7 +595,7 @@ class ResumeSuite extends ServerHarness {
         _ <- ts.record(FixtureEntity("sensor.a", "hot"))
         opening <- v.cursor.flatMap(c =>
           ts.reconnect(
-            Some(c.copy(styleHash = "0000deadbeef")),
+            Some(c.copy(patchHash = "0000deadbeef")),
             Some(v.document.conn)
           )
         )

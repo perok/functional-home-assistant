@@ -526,8 +526,8 @@ key (`Renderer.byteSlotValues`, ADR 0012).
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
 
-**Cursor** — the number a client echoes on reconnect, the last one it applied, beside the head and
-style hashes. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
+**Cursor** — the number a client echoes on reconnect, the last one it applied, beside the reload and
+patch hashes. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
 with nothing the session holds trusted for it (ADR 0011).
 
 **Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame

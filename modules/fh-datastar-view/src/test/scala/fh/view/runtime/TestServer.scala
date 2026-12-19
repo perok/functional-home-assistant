@@ -557,8 +557,8 @@ object TestServer {
   ): IO[String] = {
     val signals = cursor.toList.map(c =>
       s""""${Server.CursorSignal}":{""" +
-        s""""${Server.HeadHashSignal}":"${c.headHash}",""" +
-        s""""${Server.StyleHashSignal}":"${c.styleHash}",""" +
+        s""""${Server.ReloadHashSignal}":"${c.reloadHash}",""" +
+        s""""${Server.PatchHashSignal}":"${c.patchHash}",""" +
         s""""${Server.SendSignal}":${c.send.store},""" +
         s""""${Server.OwnSignal}":${c.send.own}}"""
     ) ++ conn.map(c => s""""${Server.ConnSignal}":"$c"""")
@@ -573,7 +573,7 @@ object TestServer {
           .through(fs2.text.utf8.decode)
           .scan("")(_ + _)
           .takeThrough(seen =>
-            !seen.contains(Server.HeadHashSignal) &&
+            !seen.contains(Server.ReloadHashSignal) &&
               !seen.contains(Server.ReloadSignal)
           )
           .compile

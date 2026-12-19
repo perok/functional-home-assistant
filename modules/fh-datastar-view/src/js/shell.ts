@@ -207,18 +207,27 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   const query = back ? location.search : ""
   const load = () =>
     back ? location.reload() : location.assign(new URL(path, document.baseURI))
+  // One at a time: a second would post the old `conn`, and the first's
+  // `fhLanded` would end its transition. Back has already moved the URL, so
+  // it cannot wait and loads instead.
+  if (navigating) return back ? load() : undefined
   const target = Array.isArray(nav)
     ? (nav as { p?: unknown; s?: unknown }[]).find((n) => n?.p === path)
     : undefined
   if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s))
     return load()
+  navigating = true
   const move = (): Promise<void> => {
     // Set before the post: the stream can deliver `fhLanded` before the
-    // post's answer. Under Chrome's 4 s limit on a transition's update; past
-    // it the opening still applies, only the freeze ends.
+    // post's answer.
     const landed = new Promise<void>((done) => {
-      landing = done
-      setTimeout(done, 3000)
+      const mine = () => {
+        landing = null
+        done()
+      }
+      landing = mine
+      setTimeout(done, FreezeMs)
+      setTimeout(() => landing === mine && load(), LostMs)
     })
     return fetch(new URL("sse/navigate", document.baseURI), {
       method: "POST",
@@ -231,7 +240,11 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   }
   void preload(target.s as string[]).then((ok) => {
     if (!ok) return load()
-    const moved = () => move().catch(load)
+    const moved = () =>
+      move().then(
+        () => void (navigating = false),
+        () => load(),
+      )
     // The screen holds the old page until the whole opening is in, so the
     // new stylesheets and tokens never paint on the old root.
     if (!document.startViewTransition) return void moved()
@@ -241,6 +254,15 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   })
 }
 
+/** Under Chrome's 4 s limit on a transition's update; past it the opening
+ * still applies, only the freeze ends. */
+const FreezeMs = 3000
+/** No `fhLanded` by then: the opening is lost, so the target is loaded. */
+const LostMs = 10000
+/** A target's sheets not in by then: loaded instead. */
+const PreloadMs = 8000
+
+let navigating = false
 let landing: (() => void) | null = null
 
 /** The navigation's first frame, on the page it leaves (`Server.leaveCall`). */
@@ -258,12 +280,11 @@ window.fhLanded = (slug, conn) => {
   }
   restoreScroll(slug, true)
   landing?.()
-  landing = null
 }
 
 /**
  * The theme's links and theme-color, which `fhHead` owns: each carries
- * `data-fh-head` (its href as the server wrote it), after the `fh-sheets`
+ * `data-fh-head`, after the `fh-sheets`
  * anchor. A link already there is kept where it is, since moving one re-applies
  * it; a sheet in another order is added again.
  */
@@ -281,7 +302,7 @@ const settled = (l: HTMLLinkElement): Promise<boolean> =>
 /** `hrefs` in order after the anchor; the links it kept and those it added. */
 const ensure = (hrefs: string[], hidden: boolean) => {
   const anchor = document.head.querySelector('meta[name="fh-sheets"]')
-  const have = new Map(headLinks().map((l) => [l.dataset.fhHead, l]))
+  const have = new Map(headLinks().map((l) => [l.getAttribute("href"), l]))
   const kept = new Set<HTMLLinkElement>()
   const added: HTMLLinkElement[] = []
   let prev: Element | null = anchor
@@ -298,7 +319,7 @@ const ensure = (hrefs: string[], hidden: boolean) => {
     const l = document.createElement("link")
     l.rel = "stylesheet"
     l.href = href
-    l.dataset.fhHead = href
+    l.dataset.fhHead = ""
     if (hidden) l.media = "not all"
     if (prev) prev.after(l)
     else document.head.append(l)
@@ -315,7 +336,7 @@ const preload = (sheets: string[]): Promise<boolean> =>
     Promise.all(ensure(sheets, true).added.map(settled)).then((r) =>
       r.every(Boolean),
     ),
-    new Promise<boolean>((done) => setTimeout(() => done(false), 8000)),
+    new Promise<boolean>((done) => setTimeout(() => done(false), PreloadMs)),
   ])
 
 window.fhHead = (sheets, deferred, colors) => {
@@ -324,7 +345,7 @@ window.fhHead = (sheets, deferred, colors) => {
   const stale = headLinks().filter((l) => !kept.has(l))
   // A sheet not preloaded (an edit) is added in the old ones' styles, never
   // in none.
-  const waits = added.filter((l) => !deferred.includes(l.dataset.fhHead ?? ""))
+  const waits = added.filter((l) => !deferred.includes(l.getAttribute("href") ?? ""))
   void Promise.all(waits.map(settled)).then(() => {
     for (const l of stale) l.remove()
   })

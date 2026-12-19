@@ -65,6 +65,6 @@ is what makes "the core kit renders under any theme" true.
   in `shell.ts`).
 - **Every theme property has a working default**, so `new Theme {}` is complete and the core kit is
   checked under it.
-- A CSS or a card script change moves the patchable style hash (ADR 0011): a card script is
+- A CSS or a card script change moves the patch hash (ADR 0011): a card script is
   undone and run again rather than reloaded. A theme's own scripts move the reload hash, since
   they have no undo.
