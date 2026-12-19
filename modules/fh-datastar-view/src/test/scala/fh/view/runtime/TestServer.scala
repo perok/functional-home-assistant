@@ -60,8 +60,16 @@ final class TestServer(
     haUp: SignallingRef[IO, Boolean],
     watcher: TestServer.FakeWatcher,
     supervisor: Supervisor[IO],
-    clients: Ref[IO, List[TestServer.LiveClient]]
+    clients: Ref[IO, List[TestServer.LiveClient]],
+    private[runtime] val stall: Ref[IO, Option[(String, FiniteDuration)]]
 ) {
+
+  /** The next page-stream event holding `marker`, and every event after it,
+    * reach the browser `d` late, in order: a link stalling mid-opening. Only on
+    * the port [[TestServer.servedWorkspace]] binds.
+    */
+  def stallStreamAt(marker: String, d: FiniteDuration): IO[Unit] =
+    stall.set(Some(marker -> d))
 
   /** HA's socket closes and every reconnect waits, so the feed's own health
     * falls, the one the banner and the page read.
@@ -871,6 +879,7 @@ object TestServer {
       // server releases.
       supervisor <- Supervisor[IO]
       clients <- Ref[IO].of(List.empty[LiveClient]).toResource
+      stall <- Ref[IO].of(Option.empty[(String, FiniteDuration)]).toResource
     } yield new TestServer(
       fake,
       assembled.feed.store,
@@ -884,7 +893,8 @@ object TestServer {
       booted.haUp,
       booted.watcher,
       supervisor,
-      clients
+      clients,
+      stall
     )
   }
 
@@ -899,10 +909,69 @@ object TestServer {
         .default[IO]
         .withHost(host"127.0.0.1")
         .withPort(port"0")
-        .withHttpWebSocketApp(booted.assembled.app)
+        .withHttpWebSocketApp(wsb =>
+          stalling(booted.assembled.app(wsb), ts.stall)
+        )
         .withShutdownTimeout(0.seconds)
         .build
     } yield (ts, bound.baseUri)
+
+  /** Page streams through a link that can stall ([[TestServer.stallStreamAt]]).
+    */
+  private def stalling(
+      app: HttpApp[IO],
+      stall: Ref[IO, Option[(String, FiniteDuration)]]
+  ): HttpApp[IO] =
+    HttpApp[IO](req =>
+      app
+        .run(req)
+        .map(resp =>
+          if req.uri.path.segments.lastOption.exists(_.encoded == "patch")
+          then resp.withBodyStream(stalled(resp.body, stall))
+          else resp
+        )
+    )
+
+  /** Split into SSE events, since one write can carry several frames. */
+  private def stalled(
+      body: fs2.Stream[IO, Byte],
+      stall: Ref[IO, Option[(String, FiniteDuration)]]
+  ): fs2.Stream[IO, Byte] =
+    fs2.Stream
+      .eval(
+        (
+          Queue.unbounded[IO, Option[(FiniteDuration, String)]],
+          Ref[IO].of(0.seconds)
+        ).tupled
+      )
+      .flatMap { (due, heldUntil) =>
+        val written = body
+          .through(fs2.text.utf8.decode)
+          .flatMap(s => fs2.Stream.emits(s.split("(?<=\n\n)")))
+          .evalMap(event =>
+            for {
+              now <- IO.monotonic
+              hit <- stall.modify {
+                case Some((marker, d)) if event.contains(marker) =>
+                  (None, Some(d))
+                case other => (other, None)
+              }
+              _ <- hit.traverse_(d => heldUntil.set(now + d))
+              at <- heldUntil.get.map(_ max now)
+              _ <- due.offer(Some(at -> event))
+            } yield ()
+          )
+          .onFinalize(due.offer(None))
+        fs2.Stream
+          .fromQueueNoneTerminated(due)
+          .evalMap((at, event) =>
+            IO.monotonic
+              .flatMap(now => IO.sleep((at - now) max 0.seconds))
+              .as(event)
+          )
+          .through(fs2.text.utf8.encode)
+          .concurrently(written)
+      }
 
   /** The first is the site's default. */
   private def startingWith(

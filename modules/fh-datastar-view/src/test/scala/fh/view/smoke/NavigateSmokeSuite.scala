@@ -4,6 +4,7 @@ import cats.effect.IO
 import com.microsoft.playwright.{Page, Route}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
+import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.HouseFixture
 
 import java.util.concurrent.atomic.AtomicInteger
@@ -148,6 +149,29 @@ class NavigateSmokeSuite extends SmokeSuite {
   private def press(page: Page, text: String): IO[Unit] =
     IO.blocking(page.getByText(text, exactText).dispatchEvent("click"))
 
+  /** From now on, the page's text as each view transition's update ends: what
+    * the screen unfreezes on.
+    */
+  private def recordFreezeEnds(page: Page): IO[Unit] =
+    IO.blocking(
+      page.evaluate(
+        """() => {
+          |  window.__fhFreezeEnds = []
+          |  const start = document.startViewTransition.bind(document)
+          |  document.startViewTransition = (update) => {
+          |    const t = start(update)
+          |    t.updateCallbackDone.then(
+          |      () => window.__fhFreezeEnds.push(document.body.innerText),
+          |      () => {})
+          |    return t
+          |  }
+          |}""".stripMargin
+      )
+    ).void
+
+  private def freezeEnds(page: Page): IO[List[String]] =
+    IO.blocking(page.evaluate("() => window.__fhFreezeEnds").asJsStrings)
+
   /** Back on the page opened first: the site's `/`, the home dashboard. */
   private def back(page: Page, start: String): IO[Unit] =
     shows(page, "Home page") *> eventually(href(page))(_ == start).void
@@ -200,6 +224,30 @@ class NavigateSmokeSuite extends SmokeSuite {
         same <- sameDocument(page)
       } yield {
         assertEquals(posts.get, 1)
+        assert(same, "the page was loaded again")
+      }
+    }
+  }
+
+  test("a landing late past the freeze ends its own navigation, not the next") {
+    // The stream stalls before the first opening's `fhLanded`, so the freeze
+    // gives up waiting and a second navigation starts while it is still due.
+    // A single landing slot let it end the second's freeze on the old page.
+    withPageOn(served) { (page, ts) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- mark(page)
+        _ <- recordFreezeEnds(page)
+        _ <- ts.stallStreamAt("fhLanded(", 4.seconds)
+        _ <- press(page, "Away")
+        first <- eventually(freezeEnds(page))(_.nonEmpty)
+        _ <- press(page, "Home")
+        ends <- eventually(freezeEnds(page))(_.size == 2)
+        _ <- at(page, "/d/home", "Home page")
+        same <- sameDocument(page)
+      } yield {
+        assert(first.head.contains("Away page"), clue = first)
+        assert(ends(1).contains("Home page"), clue = ends)
         assert(same, "the page was loaded again")
       }
     }
