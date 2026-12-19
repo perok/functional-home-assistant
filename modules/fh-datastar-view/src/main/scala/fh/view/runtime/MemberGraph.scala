@@ -1059,12 +1059,12 @@ private[runtime] object MemberGraph {
     var k = 0
     val index: java.util.HashMap[String, Integer] | Null =
       if (n <= Few) null else new java.util.HashMap[String, Integer](n * 2)
+    // One hash operation a touched candidate: `publishSet` touches twenty.
     touched.foreach { x =>
-      if (placeIn(cids, k, index, x) < 0) {
-        cids(k) = x
-        if (index != null) { val _ = index.nn.put(x, k) }
-        k += 1
-      }
+      val first =
+        if (index == null) placeIn(cids, k, null, x) < 0
+        else index.nn.putIfAbsent(x, k) == null
+      if (first) { cids(k) = x; k += 1 }
     }
     if (k < n) cids = java.util.Arrays.copyOf(cids, k)
     val at = new Array[Int](k)
