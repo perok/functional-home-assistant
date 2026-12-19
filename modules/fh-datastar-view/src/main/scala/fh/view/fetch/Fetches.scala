@@ -119,6 +119,13 @@ final class FetchResolver private (
         history.answer(identity, entityId, window, keys)
     }
 
+  /** Tells `rolled` of each key asked under as its answer is about to move, for
+    * the providers' lives. A key nobody asks for again is not told of again
+    * (ADR 0031).
+    */
+  def ticks(rolled: List[FetchKey] => IO[Unit]): IO[Unit] =
+    history.ticks(rolled)
+
   def stage(
       identity: FetchIdentity,
       fetch: FetchRequest,

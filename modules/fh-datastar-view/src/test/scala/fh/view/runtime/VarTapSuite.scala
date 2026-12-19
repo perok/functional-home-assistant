@@ -748,14 +748,14 @@ class VarTapSuite extends ServerHarness {
       dash.validated().fold(e => sys.error(e.mkString("; ")), identity)
     )
     val declared = Server
-      .openingSignals(renderer, Map.empty, 0L, haDown = false)
+      .openingSignals(renderer, Map.empty, Reached(0L, 0L), haDown = false)
       .data
       .getOrElse("")
     val chosen = Server
       .openingSignals(
         renderer,
         Map(VarKey(NodeId.derived("panel"), "window") -> "7d"),
-        0L,
+        Reached(0L, 0L),
         haDown = false
       )
       .data

@@ -22,7 +22,7 @@ or not they are shown its case. All three were real, found by accident, and invi
 Opaque types over `String`: `NodeId` (an addressable node, minted by the one tree walk), `SetId <:
 NodeId` (a candidate set's container at any depth), `MemberId <: NodeId` (a materialised member),
 `DomId` (what a patch targets) and `SignalId` (a signal store name). Inside one renderer a node is
-also its index position, which `holds` and the render cache key by; what crosses a dashboard swap is
+also its index position, which the render cache keys by; what crosses a dashboard swap is
 the `NodeId`.
 
 Three rules make it work:

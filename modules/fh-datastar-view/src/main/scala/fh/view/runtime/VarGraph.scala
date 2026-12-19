@@ -96,7 +96,9 @@ private[runtime] final class VarGraph(
     scopes: Map[NodeId, Map[String, Dashboard.InScope]],
     panelsSelected: Map[NodeId, String],
     viewerReads: Map[NodeId, Set[String]],
-    sourceIndex: => SourceIndex
+    sourceIndex: => SourceIndex,
+    // The cards reading a variable through a `valueWhile` alone.
+    viaGate: => SourceIndex
 ):
 
   private val declarations: Map[VarKey, Dashboard.Declaration] =
@@ -171,19 +173,27 @@ private[runtime] final class VarGraph(
   def keyAt(node: NodeId, name: String): Option[VarKey] =
     scopes.get(node).flatMap(_.get(name)).map(in => VarKey(in.declarer, name))
 
-  private def readersAt(key: VarKey): List[Reader] =
-    sourceIndex.readersOrNull(SourceKey.Var(key)) match
-      case null       => Nil
-      case r: Readers => r.all
-
   /** Exact: a write both checks every reader and re-renders them. The cards
     * whose slots read it, off the index.
     */
-  def readersOf(key: VarKey): List[NodeId] =
-    sourceIndex.readersOrNull(SourceKey.Var(key)) match
-      case null => Nil
+  def readersOf(key: VarKey): List[NodeId] = {
+    val k = SourceKey.Var(key)
+    val direct = sourceIndex.readersOrNull(k)
+    val gated = viaGate.readersOrNull(k)
+    if (direct == null && gated == null) Nil
+    else
       // Once per indexed key, never per posted one: every write asks it twice.
-      case r: Readers => readerCards.computeIfAbsent(key, _ => cardsOf(r)).nn
+      readerCards
+        .computeIfAbsent(
+          key,
+          _ =>
+            (List(direct, gated).flatMap {
+              case r: Readers => cardsOf(r)
+              case null       => Nil
+            }).distinct
+        )
+        .nn
+  }
 
   private val readerCards =
     java.util.concurrent.ConcurrentHashMap[VarKey, List[NodeId]]()
@@ -191,8 +201,8 @@ private[runtime] final class VarGraph(
   private def cardsOf(r: Readers): List[NodeId] =
     r.all.flatMap { r =>
       r.out match
-        case Out.Nodes(_) => None
-        case _            =>
+        case Out.Nodes(_) | Out.Member(_, _) => None
+        case _                               =>
           r.at match
             case Place.Tree(_, card)         => Some(card)
             case Place.Member(_, _, _, card) => Some(card)
@@ -235,11 +245,10 @@ private[runtime] final class VarGraph(
     * lacking a fetch.
     */
   def picksDecidedBy(key: VarKey): List[NodeId] =
-    readersAt(key).flatMap { r =>
-      r.out match
-        case Out.Nodes(gid) => Some(gid)
-        case _              => None
-    }.distinct
+    hostsByKey.getOrElse(key, Nil)
+
+  private lazy val hostsByKey: Map[VarKey, List[NodeId]] =
+    hostsByVariable.groupMap(_._1)(_._2).view.mapValues(_.distinct).toMap
 
 private[runtime] object VarGraph {
 

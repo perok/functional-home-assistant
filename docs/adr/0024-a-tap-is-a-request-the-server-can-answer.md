@@ -70,7 +70,7 @@ server writes, so the URL never disagrees with the screen.
 ## Consequences
 
 - A session has two creators, the document and a stream naming an unknown `conn`; a tap creates
-  none, so `holds` only ever records bytes THIS client was sent.
+  none, so a session's numbers only ever describe what THIS client was sent.
 - A dashboard renamed by `fh push --slug` keeps working, since the slug is bound at render.
 - Not built: a success answer ("Turned off 3 lights"), which would need a neutral look and a signal
   of its own; meanwhile the label says what a press will do and the state change shows what it did.

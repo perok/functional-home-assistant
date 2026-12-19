@@ -77,11 +77,11 @@ class VarEnvBench {
           renderer
             .entitiesForNode(FetchBench.PlainId, st)
             .map(SourceKey.Entity(_)),
-          Map.empty,
           st,
           _ => IO.pure(FetchSnapshot.empty),
           _ => IO.pure(FetchSnapshot.of(Map.empty)),
-          renderer.vars.env(Map(window -> "7d"))
+          viewerOf(renderer.vars.env(Map(window -> "7d"))),
+          Reached(0L, 0L)
         )
         .unsafeRunSync()
     )

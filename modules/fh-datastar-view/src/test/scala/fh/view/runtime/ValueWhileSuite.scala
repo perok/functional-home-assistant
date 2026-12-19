@@ -111,16 +111,25 @@ class ValueWhileSuite extends munit.FunSuite {
   }
 
   test("one snapshot decides each thing once, for every reader of it") {
-    val decided = Decided()
-    val snapshot = StoreState(states("46"), 1L)
+    val decided = new Decided()
+    val snapshot = decided.at(StoreState(states("46"), 1L, SourceLog.empty))
     var runs = 0
-    def ask(at: StoreState) =
-      decided.at(at).holds("k", Set.empty) { _ => runs += 1; true }
+    def ask(at: Shared) =
+      at.gate(0, NodeId.derived("n"), Scope.Shared, Set.empty) { _ =>
+        runs += 1; true
+      }.holds
+    // The step's, made once before the snapshot is published.
+    decided.gates.put(0, snapshot.here, Shared.Gated(true))
     assert(ask(snapshot) && ask(snapshot))
-    assertEquals(runs, 1)
-    // Equal content, another map: decided afresh, never assumed.
-    assert(ask(StoreState(states("46"), 1L)))
-    assertEquals(runs, 2)
+    assertEquals(runs, 0)
+    // The step's next, its frame dirtying nothing: carried, so it holds.
+    val next = decided.advance(
+      snapshot,
+      Frame(Nil, StoreState(states("46"), 2L, SourceLog.empty), Nil),
+      Shared.Dirty.none
+    )
+    assert(ask(next))
+    assertEquals(runs, 0)
   }
 
   test("a set asks only for its present members, in the clause they are in") {
@@ -192,8 +201,13 @@ class ValueWhileSuite extends munit.FunSuite {
   }
 
   test("a condition on another entity wakes the slot") {
+    // Through the gate: the entity dirties it, and its key, logged when it
+    // moves, reaches the slot. The dashboard's only gate is 0.
     val d = dashboard(node(peak(Some(above0(Some("binary_sensor.door"))))))
-    assert(Renderer.create(d).componentsFor("binary_sensor.door").nonEmpty)
+    val r = Renderer.create(d)
+    assert(r.componentsFor("binary_sensor.door").isEmpty)
+    assert(r.reads(List(SourceKey.Entity("binary_sensor.door"))))
+    assert(r.sourceIndex.readersOrNull(SourceKey.Gate(0)) != null)
   }
 
   test("a slot without one keeps its own signal beside one that has it") {
@@ -227,14 +241,19 @@ class ValueWhileSuite extends munit.FunSuite {
       )(run =>
         r.signalsFor(
           idOf(d, 0),
-          Shared.of(states("46")).asking(run),
+          // A session's, from the answers its view asks.
+          Shared.of(states("46")).asking(run).viewing(Map.empty),
           answered
         ).values
           .toList
       ).unsafeRunSync()(using cats.effect.unsafe.implicits.global)
     assert(
       intercept[fh.view.FHError](
-        r.signalsFor(idOf(d, 0), Shared.of(states("46")), answered)
+        r.signalsFor(
+          idOf(d, 0),
+          Shared.of(states("46")).viewing(Map.empty),
+          answered
+        )
       ).getMessage.contains("outside a run")
     )
     assertEquals(of("""{"points":[[0,0.0],[60000,101.0]]}"""), List("101"))

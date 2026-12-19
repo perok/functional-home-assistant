@@ -55,7 +55,7 @@ class ResumeSuite extends ServerHarness {
         val raw = batch.map(_.render)
         assertEquals(raw.size, 2, clue = raw)
         assert(
-          raw.last.contains(s""""${Server.SendSignal}":${at.send}"""),
+          raw.last.contains(s""""${Server.SendSignal}":${at.send.store}"""),
           raw
         )
         // The hashes are constant for a renderer's life, and every signal is
@@ -80,9 +80,9 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** The batch that took the member out was lost, so the list the session holds
-    * is not trusted and the host filled without the departed member: one host,
-    * not the body. A page whose list is held gets the remove alone ("a
+  /** The batch that took the member out was lost, so which members the page
+    * shows is not known and the host is filled without the departed one: one
+    * host, not the body. A page that lost nothing gets the remove alone ("a
     * returning page, its position ahead of its cursor included, ...").
     */
   test("a member that LEFT in a batch lost in flight is filled out") {
@@ -128,9 +128,9 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** The source log names no member's arrival or departure, so a page catching
-    * up is sent by comparing the list it holds to the decided one, however far
-    * its position is ahead of the cursor it last sent.
+  /** The set logs each member's arrival and departure, so a page catching up is
+    * sent those since its position, however far that is ahead of the cursor it
+    * last sent.
     */
   test(
     "a returning page, its position ahead of its cursor included, gets only the members that changed"
@@ -158,8 +158,8 @@ class ResumeSuite extends ServerHarness {
     }
   }
 
-  /** A page's members are those of the snapshot it renders, which it claims. */
-  test("a page shows the store's members") {
+  /** A page's members are those of the snapshot it renders. */
+  test("a page shows the step's members") {
     val off = Map("light.a" -> es("light.a", "off"))
     val dash = Dashboard(
       cards = Sets.cards ++ Map("pill" -> TestCard("<b>{{state}}</b>")),
@@ -206,13 +206,26 @@ class ResumeSuite extends ServerHarness {
           TestAuth.openGate,
           supervisor
         )
-        for {
-          _ <- store.update(es("light.a", "on"))
-          resp <- server.routes.orNotFound.run(
-            Request[IO](Method.GET, uri"/d/dashboard")
-          )
-          body <- resp.bodyText.compile.string
-        } yield body
+        // A page reads the snapshot the slug's step published.
+        server.dashboardSteps.compile.drain.background.use { _ =>
+          for {
+            live <- server.liveSlug("dashboard")
+            _ <- live.published.discrete
+              .collectFirst { case Some(_) => () }
+              .compile
+              .drain
+            _ <- store.update(es("light.a", "on"))
+            now <- store.version
+            _ <- live.published.discrete
+              .collectFirst { case Some(at) if at.version >= now => () }
+              .compile
+              .drain
+            resp <- server.routes.orNotFound.run(
+              Request[IO](Method.GET, uri"/d/dashboard")
+            )
+            body <- resp.bodyText.compile.string
+          } yield body
+        }
       }
     } yield page).timeout(30.seconds).map { page =>
       assert(page.contains("id=\"c_light_a\""), clue = page)
@@ -227,9 +240,11 @@ class ResumeSuite extends ServerHarness {
         c <- v.cursor
         none <- ts.reconnect(None, Some(v.document.conn))
         forgotten <- ts.reconnect(Some(c))
-        before <- v.reconnectAt(v.documentSend - 1)
+        before <- v.reconnectAt(
+          v.documentSend.copy(store = v.documentSend.store - 1)
+        )
         // The counter is the process's, which other suites move too.
-        future <- v.reconnectAt(Long.MaxValue)
+        future <- v.reconnectAt(Reached(Long.MaxValue, Long.MaxValue))
       } yield {
         assert(none.contains(BodyRepaint), clue = none)
         // A forgotten session is no doubt: the shared log still reaches the
@@ -237,6 +252,33 @@ class ResumeSuite extends ServerHarness {
         assert(!forgotten.contains(BodyRepaint), clue = forgotten)
         assert(before.contains(BodyRepaint), clue = before)
         assert(future.contains(BodyRepaint), clue = future)
+      }
+    }
+  }
+
+  /** Each owner numbers its own log (ADR 0011): a session minted for a page the
+    * server forgot starts its own numbers at the page's, not at zero, or its
+    * next echo would name a send from before its painting.
+    */
+  test("a forgotten session's own numbers continue from its page's") {
+    live(liveLeafDash, cold) { ts =>
+      val ownAt = """"own":(\d+)""".r
+      def own(opening: String): Long =
+        ownAt.findAllMatchIn(opening).toList.lastOption match
+          case Some(m) => m.group(1).toLong
+          case None    => fail(s"no own number in $opening")
+      for {
+        v <- ts.viewer()
+        _ <- v.change(es("sensor.a", "hot"))
+        c <- v.cursor
+        echo = c.copy(send = c.send.copy(own = c.send.own + 40))
+        first <- ts.reconnect(Some(echo), Some("forgotten-page"))
+        sent = echo.copy(send = echo.send.copy(own = own(first)))
+        again <- ts.reconnect(Some(sent), Some("forgotten-page"))
+      } yield {
+        assert(!first.contains(BodyRepaint), clue = first)
+        assert(own(first) >= echo.send.own, clue = first)
+        assert(!again.contains(BodyRepaint), clue = again)
       }
     }
   }

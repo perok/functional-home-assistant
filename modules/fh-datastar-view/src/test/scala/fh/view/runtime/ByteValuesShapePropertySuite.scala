@@ -57,12 +57,6 @@ class ByteValuesShapePropertySuite extends HedgehogSuite {
             List(
               Result.assert(c.v1.isDefined).log("a leaf has byte-slot values"),
               Result
-                .assert(c.walked(c.w1) == c.v1)
-                .log("the walk's are the live path's"),
-              Result
-                .assert(c.walked(c.w2) == c.v2)
-                .log("the walk's are the live path's"),
-              Result
                 .assert(c.v1 != c.v2 || c.bytes(c.w1) == c.bytes(c.w2))
                 .log(
                   s"equal values ${c.v1}, bytes ${c.bytes(c.w1)} / ${c.bytes(c.w2)}"
@@ -286,11 +280,6 @@ object ByteValuesShapePropertySuite {
       r.keyOf(id, w.shared, w.fragments(r))
     def bytes(w: World): Option[String] =
       r.renderIndependently(id, w.shared, w.viewing(r))
-    def walked(w: World): Option[(Ix, ByteValues)] =
-      r.renderBodyTraced(w.shared, w.viewing(r)).painted.collectFirst {
-        case (ix, p) if r.index.id(ix) == id => (ix, p.values)
-      }
-
     lazy val v1: Option[(Ix, ByteValues)] = values(w1)
     lazy val v2: Option[(Ix, ByteValues)] = values(w2)
 

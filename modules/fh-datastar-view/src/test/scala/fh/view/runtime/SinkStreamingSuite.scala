@@ -1,8 +1,9 @@
 package fh.view.runtime
 
+import RendererTestOps.ownNodes
 import fh.view.testkit.TestCard
 import fh.view.fetch.FetchSnapshot
-import fh.view.model.{CardDef, Dashboard, NodeId, Theme}
+import fh.view.model.{CardDef, Dashboard, Theme}
 import fh.view.testkit.DashboardBuilders.{col, component, lit}
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -59,7 +60,7 @@ class SinkStreamingSuite extends munit.FunSuite {
 
   private val noStates = Map.empty[String, EntityState]
 
-  private def streamed(): (Recorder, Map[NodeId, Painted]) = {
+  private def streamed(): (Recorder, Int) = {
     val rec = new Recorder
     // The two writers `Server.renderPage` puts in front of the response.
     val w = new java.io.BufferedWriter(
@@ -78,7 +79,7 @@ class SinkStreamingSuite extends munit.FunSuite {
   test("the document leaves in chunks, never as one write") {
     val (rec, own) = streamed()
 
-    assert(own.nonEmpty, "the walk painted nothing")
+    assert(own > 0, "the walk painted nothing")
     assert(
       rec.text.length > 4 * Server.PageChunkBytes,
       s"fixture too small to prove anything: ${rec.text.length} bytes"
@@ -131,10 +132,12 @@ class SinkStreamingSuite extends munit.FunSuite {
         Viewing(FetchSnapshot.empty)
       )
 
-    assert(own.nonEmpty, "the walk painted nothing")
+    assert(own > 0, "the walk painted nothing")
     // From the renderer, so the bound moves with the fixture.
     val largestNode =
-      own.keys.toList
+      renderer
+        .ownNodes(document.result, Shared.of(noStates))
+        .toList
         .flatMap(
           renderer.renderIndependently(
             _,
@@ -163,7 +166,7 @@ class SinkStreamingSuite extends munit.FunSuite {
     )
   }
 
-  test("streaming and buffering produce the same document and the same trace") {
+  test("streaming and buffering produce the same document and the same count") {
     val (rec, streamOwn) = streamed()
 
     val buf = Sink.buffer(renderer.pageBytesHint)

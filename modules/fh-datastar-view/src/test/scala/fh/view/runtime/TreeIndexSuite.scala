@@ -1,6 +1,8 @@
 package fh.view.runtime
 
-import fh.view.runtime.RendererTestOps.own
+import org.jsoup.Jsoup
+
+import scala.jdk.CollectionConverters.*
 
 import fh.view.model.{Dashboard, Ix, NodeId}
 import fh.view.testkit.{FixtureEntries, PklFixture}
@@ -46,6 +48,15 @@ class TreeIndexSuite extends munit.FunSuite {
         )
       )
 
+  private def cellIds(html: String): Set[NodeId] =
+    Jsoup
+      .parse(html)
+      .select(".fh-cell[id]")
+      .eachAttr("id")
+      .asScala
+      .map(NodeId.derived)
+      .toSet
+
   dashboards.foreach { (slug, build, states) =>
     test(s"the index has every id a render writes, in its container: $slug") {
       val d = build()
@@ -54,11 +65,11 @@ class TreeIndexSuite extends munit.FunSuite {
       val shared = RenderGoldenSuite.declaredViewer(r, states)
       val v = Viewing(RenderGoldenSuite.answers(r, d, shared, Nil))
       val rendered: Set[NodeId] =
-        r.renderBodyTraced(shared, v).own.keySet ++
+        cellIds(r.renderBodyTraced(shared, v).html) ++
           d.picks.toList
             .flatMap((gid, p) => p.cases.indices.map(gid -> _))
             .flatMap((gid, i) => r.renderCaseTraced(gid, i, shared, v))
-            .flatMap(_._2.own.keySet)
+            .flatMap((_, t) => cellIds(t.html))
       val byId: Map[NodeId, List[Ix]] = d.index.all.toList.groupBy(d.index.id)
       assertEquals(rendered -- byId.keySet, Set.empty[NodeId])
       // A container is the page's root or a pick's case.

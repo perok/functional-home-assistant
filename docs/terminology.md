@@ -114,7 +114,8 @@ the slot and nowhere else (ADR 0034).
 
 **Value while** — a slot's `valueWhile`: a boolean input deciding whether the slot has a value at
 all. While it does not hold the value is `""`, and the slot's steps and fetches are not run. It
-may read a node variable, and is then the viewer's own.
+may read a node variable, and is then the viewer's own, or a fetch. The slot reads it, not its
+keys: one that came out the same moves nothing.
 Not a **guard**, which is a tap's (ADR 0019), and not `c.iff`, which shows or hides a region's
 content, a card's own part included.
 ADR 0034.
@@ -286,6 +287,13 @@ it, `.present()` hands the ids to CEL, `first()` picks its leader, and a set cal
 Its candidates are entities, or areas or floors (`of`, an `IdKind`); an area or a floor has no
 state, so its guard names every entity it reads, and only those move it.
 
+**Aggregate** — what a value reads of a whole candidate list: the ids **present** under it, or, for
+`first()`, their leader (`Evaluator.Aggregate`). Equal ones are one, whatever each value then does
+with the answer. Its owner holds it (the step, or a session where a guard or the order reads a
+variable) and logs its key (`SourceKey.Aggregate`) only when the answer differs, so a light
+ticking under a count wakes nothing. One reading a fetch at a viewer's window is
+held by nobody: each value works it out. Not a rendered **set**, which has members, clauses and a limit of its own.
+
 **Member** — one materialised entity inside a candidate set, or one row inside a grouped slider.
 Members are addressable nodes in their own right, and so is every node below a member, under an id
 below the member's. A set's member is its node's own root, placed straight into the set's card
@@ -370,10 +378,14 @@ declaration.
 **Pick** — deciding a nodes slot's choice: its `by` is read once and its case looked up, else the
 otherwise, else nothing (`Ready.Pick`, `PickGraph`). A `by` that is a node variable (a tab bar,
 a `c.select`, an If over a variable, the page's `popups`, ADR 0033) is decided per viewer, a lookup of the
-viewer's value (`Shared.viewing`, `PickGraph.decideByVariable`) that nothing keeps; one that
+viewer's value (`Shared.viewing`, `PickGraph.decide`) that nothing keeps; one that
 computes over a variable, alone or with state (an If chain mixing `valueIs` and a light), is a
-**viewer pick**, decided per viewer and kept per values (`PickGraph.decideByViewer`); any
-other reads state alone and is decided once per version, in `Shared`. Each case is a node
+**viewer pick**, the session's decision, kept in its `SessionDecisions`; any
+other reads state alone and is the dashboard's, worked out by the slug's step for each frame that
+dirties it, before the snapshot is published (`PickGraph.derive`; `validate` refuses one chosen
+by a fetch). A kept pick holds its case (`Shared.Picked`), and its owner logs the pick's key
+(`SourceKey.Pick`) only when the case comes out different, so a session fills its host only when
+that key is logged after the session's numbers. Each case is a node
 with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
 the index records which case holds each node below it. Inside a candidate set's clause, a pick is
 that clause's: every clause of a member shares its nodes' ids, so the clause is part of the pick's
@@ -414,27 +426,36 @@ a viewer's open set (`PickGraph.chosen`) is a `BitSet` of them, the cases its va
 page's root, in no pick, is never in it, so a walk over a screen's nodes adds it itself.
 
 **Decisions** — what one state version decides: which members a set holds and in which clause,
-which branch a state group shows, whether each `valueWhile` holds. Held in that version's
-**`Shared`**, which every viewer of that version shares. Keeping them is performance only: the
-pre-read, the walk and the paint agree because they read one snapshot, and decided afresh they
-come out the same. A decision may read a fetch; it is then made in **rounds**: a
-walk that lacks its answers reads it as not shown and walks again once they are answered. One that
-reads a variable is made at the viewer's values and kept per values (`Shared.branchAt`, `setAt`, `holdsAt`); a
+which branch a state group shows, whether each `valueWhile` holds, what each aggregate answers. Read through that version's
+**`Shared`**, which every viewer of it shares, and carried by the slug's step from snapshot to
+snapshot (`Decided`), less what each frame dirties; the step works those out again itself before it
+publishes, and logs what changed; readers only read. The pre-read, the walk and the paint agree
+because they read one snapshot. A decision may read a fetch; it is then made in **rounds**: a
+walk that lacks its answers reads it as not shown and walks again once they are answered, unless the
+store has a **held answer**. One that
+reads a variable is the session's (`Scope.Session`): made at its values and held by its owner
+in its `SessionDecisions`, dropped by its owner when the store's log or its own names a key it
+reads; a
 viewer's open popup is one such, a lookup of its `popups`.
 
+**Published snapshot** — the snapshot a slug's step made last (`LiveSlug.published`): the store
+version, its log and its decisions. Every pull, page and press reads it, never a newer store
+state.
+
 **`Shared`** — one dashboard's state version for every viewer: the entity states and the
-decisions made from them, carried from the version before or made on demand. `viewing(env)` reads
-it as one viewer, at that viewer's values; a decision that reads a variable raises with none. A
-decision that reads one is a pick (a **viewer pick**) or a candidate set whose guard or order does
-(a **viewer set**): each is kept per values, a set at the values in scope at its own node.
+decisions made from them, carried from the snapshot before or written by the step. `viewing(viewer)` reads
+it as one session's step (a `Viewer`: its values and its decisions); a decision that reads a
+variable raises with none. A decision that reads one is a pick (a **viewer pick**) or a candidate
+set whose guard or order does (a **viewer set**): each is the session's, a set at the values in
+scope at its own node.
 
 **`Viewing`** — one viewer's part of one send, beside the `Shared` it was read against: its slot
 fetches' answers (at its node variables).
 
-**Dirty** — a decision a change touches, found in the index from the changed entity. A dirty
-decision is not carried to the next version; it is made again only when a reader reaches it shown,
-"shown" asked by that reader for its own screen when it reads. Work happens only where a dirty mark
-meets something shown.
+**Dirty** — a decision a change touches, found in the index from the changed entity. Its
+owner drops it and works it out again from the one it held and the keys since, one way for both
+owners: the step each of the dashboard's before it publishes, a session's owner its own where its
+screen shows it.
 
 **Plain tick** — a change that moves only what a node shows (a light from 40% to 50%): it dirties
 no decision, or one that comes out the same.
@@ -466,11 +487,14 @@ and screens, and it holds no values: it says what changed, and a session works o
 its own screen when it reads. A source every session shares is logged in the **store's**, written in
 the same update as the values (`StoreState.log`) for the fields some live renderer reads
 (`StoreState.watched`) and no others; a session's variables in its **own** (`SessionState.log`),
-which goes with it.
+which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
+and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the store's numbers,
+and a session's own in its own log.
 
-**Number** — where a change stands among all changes: the store's version, the one counter every
-change takes the next from, whichever log it lands in (an HA frame, a variable's change, a repaint).
-A send ends with the number of the snapshot it was rendered from.
+**Number** — where a change stands in its owner's log. The store numbers the shared sources'
+changes (its version, an HA frame each); a session numbers its own (a choice, a repaint, the opening
+of a session the server forgot). A send ends with both (`Reached`): the number of the store snapshot
+it was rendered from, and the session's own.
 
 **Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it
 carries the decision cache to the new version and rings the doorbell when the frame changed a key
@@ -488,28 +512,16 @@ it has chosen. The runtime docs say "per session" for what is one tab's, not "pe
 sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
-case, so a clause switch is another key. A host's **decided keys** are what it must show now; its
-**held list** (`Held.shows`) is what the session sent it, in order.
+case, so a clause switch is another key. A host's **decided keys** are what it must show now.
 
-**Planner** — `Patches.planHost`: turns a host's held list into its decided keys, as a fill (no
-list held, or nothing kept) or as leaves then places back to front, the moves being everything
-outside a longest increasing run of held positions.
-
-**Holds** — one session's map of `node id -> what that tab currently has`: the byte-slot values
-the node's bytes were rendered from, and a host's shown roots (`Held`); signal values are not
-held, a pull sends the signals its keys name. The answer to "does this client already have these
-bytes?", asked per session and nowhere else: equal values, equal bytes, so "unchanged" is decided
-without rendering or keeping the bytes. For bytes that is a cache, which only skips a morph that
-came out the same; the shown roots are not, since a host's leaves and places are planned from them.
-It says what was sent, not what arrived.
+**Member key** — `SourceKey.Member`: logged by a set's owner when that member entered, left, moved
+or switched clause. A pull takes the member out and places it before its current successor. When
+more than half of what a set shows changed, its owner logs the **set key** (`SourceKey.Set`)
+instead, and the host is filled.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
-is rendered from, so, beside the node's `Ix`, both what a session holds and the render cache's
+is rendered from, so, beside the node's `Ix`, the render cache's
 key (`Renderer.byteSlotValues`, ADR 0012).
-
-**Claims** — what a patch reports about itself: the nodes whose bytes it just wrote, so the session
-can record them (`Addressed.establishes`). What it displaced needs no report: applying a fill or a
-leave drops every record below what it replaced (`Patches.applied`).
 
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
@@ -589,6 +601,10 @@ table.
 A fetch slot shows one; an input reads one in CEL (`p.history.of(e, w)`).
 Not a **query**, which is `query.pkl`'s `q.`: it picks CANDIDATES at build time, with presence and
 order decided live, and reaches no network. Two words because the two get discussed side by side.
+
+**Held answer** — the latest answer of a fetch some decision reads, in the store's state
+(`StoreState.answers`), so the step decides from it without waiting. A page's first ask puts it there,
+a roll replaces it while a page shows a reader of it, and otherwise drops it (ADR 0031).
 
 **Fetch slot** — a slot whose value comes from a fetch rather than from live state. It is the
 other half of `SlotShape`, opposite a state slot, and it has no `reads` and no signal: where a value

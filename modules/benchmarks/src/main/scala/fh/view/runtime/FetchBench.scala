@@ -13,6 +13,7 @@ import fh.view.model.{
   NodeId,
   FetchTemplate,
   Choice,
+  SlotAsk,
   SlotRead,
   Step,
   Value,
@@ -45,6 +46,8 @@ import java.util.concurrent.TimeUnit
   *   - `pullChart` — a pull that renders one body chart.
   *   - `pagePrepass` — resolving a page's eight reads.
   *   - `pageWithCharts` — that, plus the page walk.
+  *   - `shown` — whether a page shows a reader of a fetch, as a roll asks per
+  *     open page: one in the selected tab.
   */
 @State(Scope.Benchmark)
 @BenchmarkMode(Array(Mode.AverageTime))
@@ -114,11 +117,11 @@ class FetchBench {
         renderer,
         cache,
         renderer.entitiesForNode(node, at._1).map(SourceKey.Entity(_)),
-        Map.empty,
         at._1,
         reads => answer(reads.toList),
         answer,
-        at._2
+        viewerOf(at._2),
+        Reached(0L, 0L)
       )
       .unsafeRunSync()
 
@@ -136,6 +139,19 @@ class FetchBench {
       answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))
         .unsafeRunSync()
     )
+
+  private val session = SessionState.initial
+  private val inTab =
+    SourceKey.Fetch(
+      SlotAsk(
+        FetchTemplate("sensor.tab_0", Choice.Fixed(Windows.day)),
+        Step.Json
+      ).fixed.key
+    )
+
+  @Benchmark
+  def shown(bh: Blackhole): Unit =
+    bh.consume(renderer.showsReader(inTab, session, st))
 
   @Benchmark
   def pageWithCharts(bh: Blackhole): Unit = {

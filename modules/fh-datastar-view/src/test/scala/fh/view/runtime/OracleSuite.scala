@@ -356,7 +356,7 @@ class OracleSuite extends HedgehogSuite {
             IO.defer(action) *> viewers.traverse_(_.deliver) *> IO.defer(
               viewers
                 .filter(_.up)
-                .traverse(v => (v.listsInPage, v.listsAsFresh).mapN(_.and(_)))
+                .traverse(_.check)
             )
           }
           _ <- viewers.traverse_(v => IO.defer(IO.unlessA(v.up)(v.connect)))
@@ -554,6 +554,21 @@ class OracleSuite extends HedgehogSuite {
         case Result.Success => ()
         case failure        => throw AssertionError(failure.toString)
     }
+  }
+
+  /** CI's seed 326004596235: a choice's commit, which carries no number, lost
+    * in flight, then a light moving. Nothing numbered was lost, so the resume
+    * is a live send and places the member that moved: not a repeat.
+    */
+  test("viewer-decisions: a commit lost in flight is no lost send") {
+    val e = FixtureEntries.viewerDecisions
+    run(
+      variants(e),
+      e,
+      List(Step.Lose(1, 0), Step.Press(1, 0), Step.Change(5, 1))
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
   }
 
   /** Part of a batch applied, then the change undone: the page has what the
@@ -809,7 +824,7 @@ class OracleSuite extends HedgehogSuite {
     painter(ts, v).map { p =>
       Result
         .assert(p.exists {
-          case Painter.By(_, at) => at <= n
+          case Painter.By(_, at) => at.store <= n
           case _                 => false
         })
         .log(s"painter $p, against $n")
@@ -841,18 +856,21 @@ class OracleSuite extends HedgehogSuite {
       served(build(e), e, 1)
         .use { (ts, viewers) =>
           val v = viewers(0)
+          val renderer = Renderer.create(build(e))
           for {
             _ <- FakeBrowser.forgetAll(ts, viewers.toList)
             live <- ts.server.liveSlug(ts.slug)
-            _ <- live.install(
-              Server.RendererState.Ready(Renderer.create(build(e)))
-            )
-            before <- ts.store.current.map(_.version)
+            _ <- live.install(Server.RendererState.Ready(renderer))
             _ <- v.connect *> v.deliver
-            painted <- paintedBy(ts, v, before)
+            p <- painter(ts, v)
             page <- v.check
           } yield page.and(
-            Result.assert(painted != Result.Success).log("resumed")
+            Result
+              .assert(p.exists {
+                case Painter.By(s, _) => s eq renderer.generation
+                case _                => false
+              })
+              .log(s"painter $p, not the new renderer")
           )
         }
         .timeout(1.minute)
@@ -910,7 +928,7 @@ class OracleSuite extends HedgehogSuite {
         .map(run(both, e, _))
     }
     // The same generator and size with the caches off: a cache is performance
-    // only (plan principle 8), so the pages still equal a fresh render's. One
+    // only (architecture §0a, 8), so the pages still equal a fresh render's. One
     // `HEDGEHOG_SEED` replays both properties over the same steps.
     property(
       s"${e.slug}: with the caches off the same steps end at the same pages",

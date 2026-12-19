@@ -82,54 +82,66 @@ passes the suites.
 1. **Sources drive everything.** A source gives keys, a scope (shared, or one session's), its
    current value, and reports only real changes: it owns its "is different". It knows which of its
    keys are read and nothing else about a dashboard (the store is told by each dashboard,
-   `StateStore.watch`; a fetch provider learns its keys from the requests it answers). Adding a
+   `StateStore.watch`; a fetch provider learns its keys from the requests it answers, and is asked again at a roll only while a page shows a reader, ADR 0031). Adding a
    source touches the source and the index, nothing in the core. The core asks a key for its scope,
    never its kind.
 2. **The logs are on the source side and blind to screens.** A source key → the number it last
    changed at, latest wins, no values. **Scope picks the log:** a shared source writes the store's
-   log, one per process; a session's source writes that session's own, which goes with it. **One
-   numbering:** every change takes the next number from one counter, the store's version, whichever
-   log it lands in. Nothing is pruned and nothing has a time limit: a log is bounded by its keys.
-   Per dashboard, a change costs a key filter and the decision cache's upkeep.
+   log, one per process; a session's source writes that session's own, which goes with it. **Each
+   owner numbers its own log:** the store its version, a session its own counter; a cursor carries
+   both, and each log is read after its own number. Nothing is pruned and nothing has a time limit: a log is bounded by its keys.
+   Per dashboard, a change costs a key filter. **Each owner works out the aggregates (what a `count()`,
+   `present()` or `first()` reads of a whole set), sets, picks and
+   `valueWhile`s its inputs dirty and logs only what changed**, under the thing's own key
+   (`SourceKey.Member` for a member that entered, left, moved or switched clause, `SourceKey.Set`
+   for a set more than half of whose shown members did, `SourceKey.Pick`, `SourceKey.Gate`, `SourceKey.Aggregate`): the step the dashboard's before it publishes the snapshot, in the snapshot's
+   **derived log** at the frame's number; a session's owner its own at each pull before it reads
+   its keys (`Renderer.deriveSession`), in the session's log at its counter. A set's or a pick's host and a
+   slot under a `valueWhile` read that key, never the keys only the set, the pick or the
+   `valueWhile` reads, so one that came out equal reaches nothing. A slot over an aggregate reads the
+   aggregate's key in the same way.
 3. **"Shown" is asked when a session reads, for that session.** Keys since its position, from both
    logs → index → derivations → those on its own screen. Nothing decides visibility at write time.
-   Hidden work is never done; becoming shown sends the subtree whole.
+   Hidden rendering is never done; the step does work out the dashboard's aggregates, sets, picks and
+   `valueWhile`s whether shown or not, since that is what says one changed. Becoming shown sends the subtree whole.
 4. **One path for every source.** A state change, a variable change and a fetch's tick go the same
    way: key → index → derivations → screen → patch.
 5. **Scope comes from what a derivation reads**, known at build, never from who is watching: one
-   reading only shared sources has one result for every session; one reading a session's source has
-   one result per value of it, shared by sessions on equal values; a plain variable is a lookup.
+   reading only shared sources has one result for every session; one reading a session's source is
+   that session's, made and held by its owner; a plain variable is a lookup.
 6. **Relevance is exact before anything reruns.** A derivation reruns only when a key it reads
    changed: the state, or one attribute. A change nothing on a screen reads wakes nobody and sends
    nothing. A repeated value is acceptable only where a transform maps two inputs to one output, or
    where a source's "is different" is coarser than its value (a fetch's key ticks when a bucket
    rolls, which reruns its readers whether or not the answer moved).
 7. **The output kind picks the patch.** A signal value → a signal patch; a node's render → a morph;
-   a host's decided keys → host steps against what the session shows; newly shown → whole, signals
-   included. Nothing is patched inside a range the same send sends whole. Morphs never nest: a morph
+   a pick's host → a fill (reached by the pick's key, or over a plain variable by the variable's);
+   a slot under a `valueWhile` → as its own kind, reached by the `valueWhile`'s key too; a set's
+   host → a leave and a place per member key, or a fill by the set's; newly shown → whole, signals included. Nothing is patched inside a range the same send sends whole. Morphs never nest: a morph
    is a node's own html, and structure is never a morph target (§4a).
-8. **Caches are performance only.** `RenderCache`, the decision tables, the signal memo, the fetch
-   caches: keyed by what they read, a memo rather than single-flight unless measured otherwise (ADR
-   0012). A send is consistent because it reads ONE snapshot (the store's version and its answers),
-   not because a memo decided once.
-9. **A session keeps its own sources, its cursor, and what its page shows**: its variables' values
-   (mirrored by the URL's `v.` params) and its own log; `position`, the last number it processed,
-   and `sent`, the last it put on the wire; each host's shown roots in order (`shows`), which host
-   steps are planned against. The byte values it was sent are a cache (8). A page back after its
-   session was dropped resumes from the number it echoes (ADR 0011).
+8. **Caches are performance only.** `RenderCache`, the signal memo,
+   the fetch caches: keyed by what they read, a memo rather than single-flight unless measured
+   otherwise (ADR 0012). A send is consistent because it reads ONE snapshot (the store's version
+   and its answers), not because a memo decided once. A set's members, a pick's case and
+   a `valueWhile`'s value are their owner's state, not a cache: with caches off every snapshot works
+   out each afresh, still logging only what differs from the one before.
+9. **A session keeps its own sources and its cursor, and no record of what it sent**: its variables' values
+   (mirrored by the URL's `v.` params) and its own log; `position`, the last store number it
+   processed, `own`, its own counter, and `sent`, the last pair it put on the wire. A page back after its
+   session was dropped resumes from the numbers it echoes (ADR 0011).
 10. **The first paint is complete** (§0).
 11. **A send is one update.** A pull's patches, read at one snapshot, end with its number, so a page
     echoing `n` has every send up to `n` whole, and maybe part of a later one. What the logs name
     after `n` is sent again, so every part of a send must end the same however often it is applied:
     a signal, a morph, a fill and a leave do; placing a member does not, so after a lost send a host
-    is filled and a card's HTML goes uncompared (ADR 0011).
+    is filled (ADR 0011).
 
 **Directions not taken**, so that no part of one slips back in:
 
 | direction | why not |
 |---|---|
 | a log of touched places, filtered by watched screens | incomplete for every screen nobody watched, and most of the special cases existed to cover that |
-| a log of computed outputs | tied to one renderer's numbering, and computes what nobody shows |
+| a log of rendered outputs (bytes, patches) | tied to one renderer's numbering, and renders what nobody shows; a derived value with its own number, as a pick's, is a source (2), not this |
 | the whole page morphed on every change | hundreds of kB a change; kept for repaints |
 | each session re-rendering on its own | the same work once per session, and every reconnect a full render |
 
@@ -144,7 +156,7 @@ flowchart TB
   subgraph GLOBAL["GLOBAL — exactly one per process, for ALL dashboards"]
     direction TB
     PUMP["HaFeed.pump<br/>ONE HA WebSocket, one subscribe_entities<br/>re-opened when the wanted set moves<br/>one HA frame = one fs2 chunk"]
-    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>the next number (version) only if content really moved<br/>each moved WATCHED field's key logged at it<br/>a session's own change takes one too (StateStore.next)"]
+    STORE["StateStore.update<br/>ONE store for every dashboard<br/>ONE Ref.modify per frame: the values AND the source log<br/>the next number (version) only if content really moved<br/>each moved WATCHED field's key logged at it"]
     CH["frames topic · Frame(changes, state, keys)<br/>a subscriber starts from the current state<br/>unbounded — the feed must never backpressure"]
   end
 
@@ -158,9 +170,8 @@ flowchart TB
     direction TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>narrowest that is still correct"]
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
-    PULL["Server.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>against THIS session's holds, popups and values"]
+    PULL["Server.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>at THIS session's values"]
     SIGS["Patches.signalFrame<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the send's NUMBER merges into it when no<br/>element patch separates them"]
-    APPL["Patches.applied<br/>forget the hosts it re-supplied,<br/>claim what its bytes placed"]
     MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with haDown and keepAlive"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM<br/>…and re-evaluates the bound elements"]
   end
@@ -169,27 +180,26 @@ flowchart TB
     direction TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
     RES["FetchResolver · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
-    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: logs a key when a bucket asked<br/>under it rolls (StateStore.changed)"]
+    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Server.rolled)"]
     CHART["ChartRenderer<br/>ECharts SSR in a GraalJS isolate<br/>one context behind a Mutex (ADR 0032)"]
   end
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
   VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source: logged in its own log at the next number,<br/>then an unpaced pull, the HA changes waiting included; commits LAST"]
-  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>holds (what this DOM has: byte-slot values,<br/>each host's shown roots in order),<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
+  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
   HA --> PUMP --> STORE --> CH --> SYNC --> BELL
-  BELL --> PULL --> SIGS --> APPL --> MERGE --> SSE
+  BELL --> PULL --> SIGS --> MERGE --> SSE
   OPEN --> MERGE
   BEAT --> SSE
   STORE -.->|writes, in the same Ref.modify| LOG
   PULL <-.->|keys since position| LOG
   OPEN <-.->|keys since position, or since the number the page reached| LOG
-  APPL <-.->|holds| SESS
+  PULL <-.->|position, log, values| SESS
   GATE --> OPEN
   GATE -.->|untilRevoked: a logout or an HA revocation sends _reload,<br/>then the merge ends the stream — a goodbye, not a cut| SSE
   SESS -->|a write's frames| MERGE
-  SESS -.->|watching: each session's values, which decisions kept per values keep| SYNC
   GATE --> VAR
   VAR -->|vars · morphs, then the commit| SESS
   PULL -.->|the reads it will render| QS
@@ -206,7 +216,7 @@ flowchart TB
   classDef ext fill:#ede9fe,stroke:#6d28d9,color:#0f172a
   class PUMP,STORE,CH global
   class SYNC,BELL shared
-  class OPEN,PULL,SIGS,APPL,MERGE,SSE,BEAT client
+  class OPEN,PULL,SIGS,MERGE,SSE,BEAT client
   class LOG,SESS store
   class HA,ACT ext
   classDef gate fill:#fee2e2,stroke:#b91c1c,color:#0f172a
@@ -237,15 +247,15 @@ nobody's screen costs a key lookup, and becoming shown sends the subtree whole.
 The step is **one fiber per slug** (`Server.stepFor`), re-armed by `switchMap` on every renderer
 swap, its fold restarting with the new renderer's decisions. The source log starts with the process
 and knows no renderer: a session painted under the old renderer is repainted rather than resumed,
-because its `holds` is in the old renderer's numbering (`Server.swapAnswer`).
+because the log names no change of markup (`Server.swapAnswer`).
 
 **Three scopes, not two.** Getting these confused is the easiest mistake to make here:
 
 | Scope | One per | What lives there |
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, the `Sessions` registry, the `AuthSessions` registry (a different fact — `Sessions` is keyed by `conn` and is a TAB, `AuthSessions` is keyed by a cookie and is a PERSON), and the fetch side: `FetchResolver` with its stage cache, `History` with its series cache and its one ticking fiber, the one `ChartRenderer` |
-| Per slug | dashboard | the step fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer, its source index and the member graph inside it**, the step's `Shared` (held in its fold, reset per renderer) and the renderer's `Decided` (the two newest versions' `Shared`, which every viewer reads), the doorbell, the `RenderCache` |
-| Per session | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `holds` (keyed by `Ix`; a set or pick host's entry also lists the `Ix` of each root it shows, in the order sent, which a pull plans the host against)/`position`/`sent`/`log` — what THIS client's DOM has, the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number `holds` was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). The dashboard step's `Sessions.watching` reads the last state a step left, except that a step `reveal`s the values it moves to before it reads the store, so the decisions it makes at them are not pruned meanwhile |
+| Per slug | dashboard | the step fiber, the `RendererState` (in a `SignallingRef`: `Ready(renderer)` or `Failed(message)`, hot-swapped on edit) **and, when ready, the renderer, its source index and the member graph inside it**, the step's `Shared` (held in its fold, reset per renderer, and published as the slug's `LiveSlug.published`, which every pull reads) and the renderer's `Decided` (the dashboard's decision tables and how each key dirties them), the doorbell, the `RenderCache` |
+| Per session | browser tab | the `Session` — normally created by the DOCUMENT and adopted by the stream, but MINTED by a stream that names a `conn` this process does not have (a tap naming one is refused, ADR 0024), empty and unpainted, so its opening repaints (slug, and a `SessionState`: `position`/`sent`/`log` — the last number it processed, the last put on its wire, which is the most it can echo back (ADR 0011), and its own sources' changes — the painter, at which number the page was painted under which renderer, and that viewer's node-variable choices, `vars`, over where its document opened them, `initialValues`), the SSE stream and its `Outlet`. ONE OWNER fiber per session moves the state: a pull, a selection write, the opening and a repaint are each a step (`Session.run`), run one at a time, and a step's frames reach the outlet in the order the steps ran — returned to separate branches of a merge, a pull made after a write could reach the client before it. A step with no stream attached sends nothing; the next opening owes what it changed. A step that raises keeps nothing and sends nothing. The owner lives on the server's supervisor and ends when the session is reaped (a supervisor holds a fiber until it completes, and an owner waiting on its inbox never does); a step asked of it after that is refused (`Session.ended`). A fetch's roll reads the last state a step left (`Session.state`) to ask whether the page shows a reader of it (`Renderer.showsReader`, ADR 0031) |
 
 There is exactly ONE store and ONE upstream subscription for every dashboard — `HaFeed.resource`
 creates the store, `Server.fromFeed` takes `feed.store`. Dashboards are views over one shared state,
@@ -263,46 +273,58 @@ layers only look it up.
 |---|---|---|---|
 | **Build** | evaluation | the dashboard's JSON | `Dashboard.Validated`, through the build passes (`docs/terminology.md`): decoded, checked, CEL and card templates compiled (`Validated.templates`, the same tree the checks read), fetches parsed, and the tree walked into the compiled one (`Validated.ready`, `Ready.Compile`): every slot, guard, state condition and order beside its run. Everything below reads only that tree |
 | **Index** | renderer | the validated tree | everything the tree alone decides: ids, parents and each node's fetching slots with the `valueWhile` each waits for (`Renderer`'s `Index`, one for the body and one per popup, a choice's every case included, each node with the container holding it; `Component.fetching`), one source index, `SourceIndex` (`Readers` per source key, an entity, a variable or a fetch: the static nodes binding it by container, the `valueWhile`s, the sets, member decisions and picks it dirties, the sets whose members read it, and a variable's readers and hosts a write moves; built from the tree, `MemberGraph`, `PickGraph` and `VarGraph`, which narrow what it says by presence and visibility), every member a candidate can be in each clause with its nodes and fetches (`MemberGraph`, `Member.fetching`), the sets inside each clause (`MemberGraph.setsIn`), each choice's pick and its cases' node ids (`PickGraph`), node variables and their scopes (`VarGraph`), and each node's plan, built on first paint and kept (`nodePlans`) |
-| **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick over state shows, its `by` read once (`PickGraph.decideByState`), and whether each `valueWhile` holds. Each is carried from the version before unless the frame between DIRTIED it (an edge in the index, read off the expression that decides it), or made on demand by the first reader that reaches it; every viewer of one version shares them. What reads a variable is the exception: it is made at the viewer's values (`Shared.viewing`) and kept per values (`Shared.branchAt` for a pick, `Shared.setAt` for a set's members and order and `Shared.holdsAt` for a `valueWhile`, at the values in scope at the set's or slot's node; `ByValues`), so viewers on equal values share one, a dirtying drops every value's at once, and a carry drops the values no live session holds. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, `decideByState`, shared), computing over a variable, alone or with state (`viewerPicks`, `decideByViewer`, kept per values through the same dirty rule as a state pick, so a viewer pick reading no entity is never dirtied), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value, `decideByVariable`). Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and never carried; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
+| **Decisions** | state version | the entity states, and the answers to the fetches a decision reads | what they decide, in that version's `Shared`: which members a set holds and in which clause (`MemberGraph.membersOf`, `memberAt`; a set reading a variable, at the viewer's values), which case a pick shows, its `by` read once (`Shared.Picked`), and whether each `valueWhile` holds (`Shared.Gated`), each logged by its owner when it changes, a set by its members' keys. The dashboard's are the step's: it works out each its frame dirties before it publishes, every one on a snapshot carrying nothing, and logs only what came out different (`AggregateGraph.derive`, then `MemberGraph.derive`, `PickGraph.derive`, `Renderer.deriveGates`, which may read one); a reader only reads them. One reading a fetch is worked out from the answer the store holds, and left unmade where none is held (§1a). `validate` refuses a pick chosen by a fetch. The step carries a decision into the next snapshot unless that frame DIRTIED it (an edge in the index, read off the expression that decides it). Each has a scope from the build (`Scope`): what reads a variable is the SESSION's, made at its values at the set's, pick's or slot's node and held in its `SessionState` (`SessionDecisions`) by its owner, which reaches it through a `Viewer` (`Shared.viewing`, made by `Renderer.viewer` at each step and its `result` kept). Its owner drops it when the store's log or the session's own names a key it reads since the numbers it holds (`Decided.held`; a variable's key is its declarer and name; the source index holds each variable's key, declarer and name, for the picks, sets and gates reading it). So a decision lives exactly as long as its owner: nothing outside a session keeps its, and two sessions on equal values each make their own. A pick has one of three levels, found once per renderer from what its `by` reads: state alone (`PickGraph.statePicks`, the dashboard's), computing over a variable, alone or with state (`viewerPicks`, the session's), or the plain variable (`varPicks`, not kept: a lookup of the viewer's value), all through one `PickGraph.decide`. Beside them, a node's signal values (`Shared.signals`), made by the first session's signal frame and kept for that version alone; a node reading a fetch is left out, since its answer is the viewer's (ten clients' signal tick: 341 to 213 µs, `RenderBench.resumeSignalsFanout`). A viewer's own part of a send is its `Viewing`: its slot answers (§6), beside the values its `Shared` is viewed at |
 
 Three rules keep the layers apart, and building on them is how new work stays cheap:
 
 - **Nothing after the index walks the tree.** A new static fact (what a node asks, what a slot
   is gated on) belongs in the index, keyed by node id, so a render pays for the nodes it reaches
   and not for the dashboard.
-- **The step and the readers share one versioned cache**, which is performance only (§0a, 8).
-  The step folds the frames into a
-  chain of `Shared`, each the last one's decisions minus what its frame dirtied
-  (`Renderer.step`), read off `Decided`'s own table of what each key makes stale (§3); a reader
-  takes its version's from `Decided` and fills in what it reaches. With `Renderer(caches =
-  false)` nothing is carried, so the caches-off oracle decides every version afresh.
-  A stable set the last version held is made at the new one from the changed entities alone
-  (`MemberGraph.keepWarm`), which is upkeep: left dirty, its first reader rebuilds it whole.
-  A reader reuses only a decision made at its own version, or carried to it; one it makes after
-  the next version exists is offered on to it unless that frame dirtied it. `Decided` keeps the
-  last two, and a late fill finds its successor there (the kept version carried from its own):
-  no version refers to another, or a dead version promoted to the old generation would keep
-  every later one alive through young collections.
+- **The step carries the dashboard's decisions and works out the dirty ones; readers only
+  read.** Each snapshot holds what the one before held or the step wrote there, less what
+  its frame dirties, looked up in `Decided`'s table of what each key makes stale (§3)
+  (`Decided.advance`). Every decision is asked for by a number the build gave it, dense in its
+  kind, so a lookup is two array reads: a snapshot has an array per kind (`Decided.Chunks`) of
+  64-wide chunks, shared with the one before until the step drops or writes something in one, which
+  copies that chunk alone. Plain arrays: only the step writes, before it publishes. What a frame
+  dirties is a 64-bit mask per chunk (`Shared.Numbers`). Sets, picks, `valueWhile`s and aggregates
+  go through one cycle, for the step and for a session's owner alike: dropped when dirty, worked
+  out again, settled against the one before (`Decided.Dense.settle`), which keeps that one where
+  nothing changed and logs the key otherwise; a set logs the members its fold moved
+  (`MemberGraph.next`, `SetChanges.folded`). A reader never checks a decision: what it finds holds at its snapshot. A
+  change nothing reads costs the step one key lookup (`RenderBench.publishUnreadAttr`). It
+  is the dependency-driven invalidation of an incremental build, done eagerly by the one writer,
+  so readers only look up. So the index must name every key a decision reads: one it misses is
+  kept stale, which `DecisionNumbersPropertySuite` checks on every test dashboard. With
+  `Renderer(caches = false)` every decision is kept for its own snapshot alone: the caches-off
+  oracle decides every snapshot afresh.
+  A set is folded from the candidates the frame touched (`MemberGraph.derive`, §4b).
 - **Work happens only where a dirty mark meets something shown**, "shown" asked by the reading
-  session for its own screen. A dirty decision is made again only when a walk reaches it: a
-  viewer's pull or document, a press, the debug route. One nobody shows stays dirty and costs
-  nothing. A removal (`StateChange.Removed`) is a change like any other, so a decision that read
+  session for its own screen. The step works out each dirty decision of the dashboard's, shown or not,
+  since that is what says one changed, but renders nothing; a session's is made again only when its
+  owner reaches it shown. One of a session's nobody shows stays dirty and costs nothing. A removal (`StateChange.Removed`) is a change like any other, so a decision that read
   the entity goes dirty.
-- **A send reads one snapshot**, the store's version and its answers, and the pre-read, the walk,
-  the render key and the paint agree because of that (§0a, 8): read at two versions, a decision
-  could differ between the pre-read and the walk, which is a fetch the walk needs and was not
-  asked (§6). That `Shared` decides each thing once per version is what makes it cheap, and the
+- **A send reads one snapshot**, the one its slug's step published last (`LiveSlug.published`),
+  never a newer store state, and the pre-read, the walk, the render key and the paint agree
+  because of that (§0a, 8): read at two versions, a decision could differ between the pre-read
+  and the walk, which is a fetch the walk needs and was not asked (§6). That `Shared` decides each
+  thing once per snapshot is what makes it cheap, and the
   caches-off oracle, deciding afresh, ends at the same pages. A new per-update decision joins
   `Shared`, with its dirty edges; it does not get a record of its own.
-- **A decision that reads a fetch is made in rounds** (`Renderer.decide`): a walk that reaches
+- **A decision that reads a fetch is the step's while the store holds its answers**
+  (`StoreState.answers`), like any other. With one missing (nobody has asked yet, the recorder
+  failed, or it was dropped) the step leaves it unmade and logs its key when dirtied, and each page
+  makes it for itself, keeping nothing, in **rounds** (`Renderer.decide`): a walk that reaches
   one it lacks the answers for notes them, reads it as not shown, and walks again once they are
   answered in one batch. Siblings share a round, so the rounds are the nesting depth of such
   decisions, and a hidden one's fetch is never asked. Outside a run, such a decision raises.
 
-`Decided` keeps the two newest versions: the step carries the one before into the one after,
-and a reader ahead of the step may already be filling the newer. An older version decides afresh, so a session behind its peers (§5) is correct and only unshared. A
-viewer's open popup and a selected tab are its values of a variable, which its `Shared` is viewed
-at; the case is a lookup of it.
+The step publishes each snapshot before it rings the doorbell, so a pull it wakes reads it; a
+reader before the step's first snapshot (a start, a swap) waits for it, and one whose renderer
+was swapped out reads the store's newest, which the swap repaints anyway. A snapshot holds
+nothing of the one before it, so an old one goes once nothing reads it. A viewer's open popup
+and a selected tab are its values of a variable, which its `Shared` is viewed at; the case is a
+lookup of it.
 
 ---
 
@@ -406,9 +428,7 @@ GET /d/:slug
   evaluate each variable's start from the store (once; never followed), under the
     `v.` choices: the render and its selections read both
   render the WHOLE page from the current snapshot
-  mint conn; create Session{slug, vars, initialValues, holds, position} and its owner
-  holds = the byte-slot values of every node this render painted   // what THIS client's DOM has
-          (signals are not held: a pull sends each candidate signal a key of the pull names)
+  mint conn; create Session{slug, vars, initialValues, position} and its owner
   sent  = position = the snapshot's version, which also names the painting — the
           page renders it into itself, so the document is the first send, and a
           reconnect echoing it holds everything the page painted
@@ -435,8 +455,8 @@ GET /sse/dashboard/:slug/patch
   retire the session `?prev=` names, if any, unless a stream is HOLDING it
     // this tab's previous document, from sessionStorage. A reload mints a
     // fresh conn, so without this its predecessor sits in the registry for a
-    // whole linger window, its values kept in every decision cache.
-    // Retiring is all that is wanted: the old holds describes a DOM that no
+    // whole linger window, its decisions and log kept with it.
+    // Retiring is all that is wanted: the old session describes a DOM that no
     // longer exists. The not-Held guard is for a DUPLICATED tab, which
     // inherits sessionStorage and would otherwise evict a live viewer
   adopt the session that URL's conn names (epoch++); mint one under the same id
@@ -449,16 +469,15 @@ GET /sse/dashboard/:slug/patch
   opening patches, narrowest that is still correct (`Opening.of`, a pure value):
       resume   if the session was painted under the serving renderer and the
                echoed number `e` is in the painting's..`sent`: an ordinary pull
-               when `e` is `sent`, else the same pull from `e`, with `holds`
-               not trusted (§2, Reconnect). However long no stream was attached, the
+               when `e` is `sent`, else the same pull from `e`, filling
+               sets' hosts (§2, Reconnect). However long no stream was attached, the
                logs name it all. A session that painted nothing resumes too, from
-               `e` and with empty `holds`, when `e` is at or after the serving
+               `e`, when `e` is at or after the serving
                renderer's marker (`LiveSlug.marked`) and not past the head; it
                becomes that renderer's painting at `e`, every variable logged
                in its own log first so what each decides is sent again (no
                log names its choices, and a fill can land without its commit)
       repaint  if it does not, with its `RepaintReason` (logged at debug)
-                                   // claims what it painted, same as the document:
                                    // one morph of the root, the open popup
                                    // a case of `popups` (Patches.repaint),
                                    // plus their signal values as a frame: a
@@ -501,7 +520,7 @@ on disconnect
   release the session into a LINGER (Tenure.Lingering), but only if this stream
     still OWNS it — a displaced stream must not put the live one out to pasture
   it stays registered, so a client back inside LingerWindow
-    resumes against its own holds instead of paying for a repaint
+    resumes from its own position instead of paying for a repaint
   after the window, the reaper drops it — but only from exactly the tenure it
     expected, so a reconnect that lands while the reaper sleeps simply wins
 ```
@@ -636,26 +655,35 @@ every slug's step wakes (Renderer.step)     // its stream began with the state
       a frame whose keys nothing here reads wakes nobody
   the next Shared: the previous one's decisions minus those the frame's keys
       DIRTY (no cascade: a decision reads states and answers, never another
-      decision), at the values the sessions hold (`Sessions.watching`): values
-      none holds are dropped from what a decision kept per values. A stable
-      set the previous version held is made from the changed entities alone
-      (`MemberGraph.keepWarm`); everything else dirty waits for a reader
+      decision). A session's decisions are not the step's: its owner keeps
+      them (`SessionDecisions`). Each set,
+      then each pick and `valueWhile`, of the dashboard's the frame dirties is
+      worked out (`Renderer.derive`, each kind through
+      `Decided.Dense.derive`), and what differs from the snapshot before is
+      logged under its key in the snapshot's derived log at the frame's
+      number, in one write
   ring the doorbell IF some derivation reads a changed key   // the house's
                                                              // other entities
                                                              // wake no session
   NOTHING about a screen, a session or a plan: the step decides no visibility
 
 each connection wakes and PULLS (Server.pull, one owner step)
-  read the store: ONE snapshot, its values and its log
-  keys = both logs' keys after `position`       // none this dashboard reads -> done
+  read the store: ONE snapshot, its values and its logs
+  keys = the store log's and the derived log's after `position`, the session
+    log's after `own`
+                                                // none this dashboard reads -> done
+  the owner first works out its own sets, picks and `valueWhile`s the logs dirtied,
+    where shown (Renderer.deriveSession, PickGraph.chosen): one that differs
+    from the one it dropped, or that it never held, adds its key, logged in
+    the session's log at its next number once the pull is done
   what the keys reach (Renderer.owedBy), for THIS session's screen, at its
   values: each slot reading a key whose card is on its screen
       a static card in a container on its screen
       a member's card while the member is present (MemberGraph.reach)
       a set's or a pick's nodes slot on its host
-  resume(keys, holds, snapshot, its values)
-      -> send each card a key reached a slot in the HTML of, unless its
-         byte-slot values are what it holds, rendered IN THE PATCH FORM
+  resume(keys, snapshot, its values)
+      -> send each card a key reached a slot in the HTML of, rendered IN
+         THE PATCH FORM, compared with nothing
       -> and ONE datastar-patch-signals frame for the signal slots a key
          reached, compared with nothing. A node whose only movement was
          a signal slot therefore works out no HTML and emits no element patch at
@@ -663,38 +691,34 @@ each connection wakes and PULLS (Server.pull, one owner step)
          CANDIDATES rather than from the patches. A fill's subtree signals ride
          it too: the fill morphs onto what the page has, and the
          morph re-applies a seed only where its text changed
-      -> per host among the candidates: its keys decided now (a set's members,
-         a pick's case by state or by this viewer's variable), planned against
-         the list held (Patches.planHost) — every leave, then each host's fill
-         or places, back to front. A host whose keys did not move plans
-         nothing. Nothing inside a range sent whole or leaving is morphed or
-         planned too
-  applied  -> a fill drops what was under its host and sets its list, a place
-              inserts into the list, a leave drops the key's subtree; then claim
-              what they placed (merged per node, never replaced: a morph says
-              nothing about a host's list)
+      -> per host a key names: a pick's, or a set's by its own key, is
+         filled; for each member key (MemberGraph.steps), a member the page
+         may hold leaves, and one shown now is placed before its current
+         successor — every leave, then each host's fill or places, back to
+         front. Nothing inside a range sent whole or leaving is morphed or
+         placed too
   position = the snapshot's version                // ALWAYS, even when it was
                                                    // owed nothing
   write bytes — but ONLY if there were any, that number last (`sent`): a pull
     this client was owed nothing for is silence on the wire
 
 a node variable changes — the same path, started by the session (Server.commitVars)
-  take the next number (`StateStore.next`): no frame, so no other session wakes
+  take the session's next own number (`SessionState.ownEvent`): no store number and
+    no frame, so no other session wakes
   log the variable in the session's OWN log at it
-  the pull above, from the snapshot that came with the number: it lands behind the
-    HA changes already waiting and sends them too
-  the commit signals last, with the number
+  the pull above, from the store's current snapshot: it lands behind the HA changes
+    already waiting and sends them too
+  the commit signals last, with both numbers
 ```
 
-A member that left and came back between two pulls is held and decided both, so its host plans
-nothing for it; what changed inside it while it was away is owed through its own keys. A case of a
-pick the same. Becoming shown is a host's fill or place, which sends the subtree whole.
+A member that left and came back between two pulls is logged, and the log says only that it
+changed last, so it leaves and is placed as it is now. A pick that went there and back is filled the
+same way. Becoming shown is a host's fill or place, which sends the subtree whole.
 
 ### The logs
 
-One numbering, two logs: the store's, for the sources every session shares, and each
-session's own, for its variables, gone with it. Every change takes the next number from the
-store's version, whichever log it lands in.
+Two logs, each numbered by its owner: the store's, for the sources every session shares, at the
+store's version, and each session's own, for its variables, at its own counter, gone with it.
 
 ```
 source key -> the number it last changed at                  // no content, no
@@ -726,29 +750,27 @@ absence means "unchanged since the process started", which the client's page
 
 ### Reconnect
 
-Same call as a live pull; only where it reads from, and what it trusts, differs.
+Same call as a live pull; only where it reads from, and whether a set is placed into or filled, differs.
 
 ```
 client sends back its stored signals: headHash, styleHash, send, beside conn
   head moved -> reload
-  no cursor, `holds` painted under another renderer, an echoed number before the
+  no cursor, a page painted under another renderer, an echoed number before the
     painting or past `sent`, or a session that painted nothing (an unknown conn: a
     restart, a reap) whose echo is before the marker or past the head -> full repaint
     (`Opening.of`, one `RepaintReason` each)
   a session that painted nothing, echoing a number the marker allows -> the pull
-                        below from the echo, `holds` empty: a card a key reaches is
-                        morphed, a host filled, and a variable the session took
+                        below from the echo, a set's host filled, and a variable the session took
                         otherwise than the page's committed signal is logged in its
                         own log first, so its readers go too
   the echo is `sent` -> an ordinary pull: nothing was lost
-  the echo is older  -> the keys both logs name after it, as a pull's, with nothing
-                        of `holds` trusted for the candidates they reach: signals go as
-                        ever, HTML a key moved is morphed uncompared, a host is filled
+  the echo is older  -> the keys both logs name after it, as a pull's, with a
+                        set's host filled rather than placed into
 ```
 
 What a lost send carried, some key after the echo caused, so the logs name it, and it goes again
-at its current value. A host's list says what was sent, not what arrived, so it cannot be planned
-against there. A change made while no stream was attached is the same case: its number never
+at its current value. A place is not safe to repeat, so a set's
+host is filled there too. A change made while no stream was attached is the same case: its number never
 reached the page. However long no stream was attached, the logs name every key that changed
 meanwhile, so a reconnect resumes; nothing about who was watching enters them.
 
@@ -770,16 +792,18 @@ or `'k' in value.attr`, the read keys exactly those fields (`entity_id` and `dom
 nothing); any other use (`value` passed whole, `value.attr` alone, a computed key) leaves it whole. A CEL's named
 whole-entity inputs are not narrowed. A `present()` or count input reads, per candidate, the
 fields its guard and a `first()`'s order terms read of it (`ValueExpr.fields`), or its state where
-they name none, so a candidate that appears or leaves is still heard. `FieldKeysSuite` holds every
+they name none, so a candidate that appears or leaves is still heard. Those fields dirty the
+aggregate; a slot is indexed under the aggregate's own key instead (`ValueExpr.readsBy`,
+`Ready.Slot.moved`), and not under a fetch only the aggregate reads (`Ready.Slot.movedByFetch`). One
+reading a fetch at a viewer's window is held by nobody: the slot is reached by the fields and works it out itself. `FieldKeysSuite` holds every
 slot, pick and guard to it: a field outside what it declares never moves its value. A lookup is one map get: `Field(id, f)` answers `f`'s readers
 joined with `id`'s whole readers, and `Entity(id)` every reader of `id`, both joined once when the
 index is built.
 
-A slot's output (`Out`) picks its patch (the plan's principle 7): `Html`, a slot in its card's
-HTML, morphs the card once however many of its slots the keys reach, unless its values equal what
-the session holds; `Signal(slot)` goes in the signal frame, named from the card's plan at the pull
-(a member's names are its candidate's); `Nodes(gid)` plans that set's or pick's host against what
-the session shows. Where the card sits (`Place`) decides whether the session shows it:
+A slot's output (`Out`) picks its patch (§0a, 7): `Html`, a slot in its card's
+HTML, morphs the card once however many of its slots the keys reach; `Signal(slot)` goes in the signal frame, named from the card's plan at the pull
+(a member's names are its candidate's); `Nodes(gid)` fills that set's
+or pick's host, and `Member(gid, n)` places or leaves one member of it. Where the card sits (`Place`) decides whether the session shows it:
 
 | `Place` | the card | on this screen when |
 |---|---|---|
@@ -792,43 +816,37 @@ it, `dependsOn` and `valueWhile` inside it, a fetch's window and the variable ch
 `seen`. Not a slot bound to a variable's own signals (`chosenSignal`), which the browser follows,
 nor a read made once at render. A fetch the slot reads is its own key (§6, a fetch). A
 variable key is looked up like any other; the session's own log holds only its own. A set's
-nodes slot and its decision read the same (`MemberSource.movedReads`): per candidate, what its
+host reads only its owner's keys (`SourceKey.Set`, and `SourceKey.Member` per candidate); its
+decision reads (`MemberSource.movedReads`), per candidate, what its
 guard reads of it and of what it names and what the order's terms read of it, or its state where
 none reads it (an entity key, a candidate appearing or leaving, reaches every read); the order's
-reads of other entities move the whole ordering. So an attribute nothing reads plans no host and
+reads of other entities move the whole ordering. So an attribute nothing reads dirties no set and
 logs no key. A set of areas or floors reads what its guards name.
 
 The decision cache keeps its own table of the same shape (`Decided`, a `KeyIndex[Shared.Dirty]`):
-per key (a fetch's included), the sets, member decisions, picks and `valueWhile`s it makes stale, built from what each
-decision reads (a limited set's every member; a viewer pick reading no entity is always carried).
-The step reads only that table, to carry the rest (§1a); the pull never does. A session asks the pull's index at its
+per key (a fetch's included), the aggregates, sets, picks and
+`valueWhile`s it makes stale, and the sets whose order as a whole it moves, built from what each
+decision reads (a viewer pick reading no entity is always reused).
+The step reads it for every frame, to drop what the frame dirties and work it out again (§1a), and a session's owner for what its own log names; the pull never does. A session asks the pull's index at its
 own pull, for its own screen (`Renderer.owedBy`), so the index stays static and the visibility a
 pull uses is the reading session's alone.
 
 ---
 
-## 4. Why a flip is planned as a host
+## 4. Why a flip is a host's fill
 
 A flip is server truth — the branch every viewer must move to — but *which* branch a given viewer
-has shown, and what belongs inside it, depends on selections below it. So a pull treats the pick's
-host as a candidate whenever a key its `by` reads changed, decides its case at that viewer's values,
-and plans the host against its own list: a viewer whose case did not move plans nothing. A branch no
+has shown, and what belongs inside it, depends on selections below it. So a pick's
+owner logs its key when its case changes, and a pull fills the pick's host when that key is logged
+after its numbers: a viewer whose case did not move is sent nothing. A branch no
 connected viewer reaches is never rendered at all.
 
 A viewer pick (a choice reading a variable and state) is the same: decided at the pulling
-session's values, kept per values in `Shared`.
+session's values, kept in its own decisions (`SessionDecisions`).
 
 That is the same mechanism as a set's, not a second path — which is the point. A pick is a host
 showing at most one key: a switch has nothing to keep, so the plan is one fill; a pick showing
 nothing has its key leave.
-
-**And the fill CLAIMS what it put there** (`Renderer.HostContent.claims`): a fill drops everything
-the session held below the host and establishes what the walk rendered, each inner host's list
-included, so the next tick that makes a node in it a candidate is suppressed against the right
-bytes. A set's members are separate renders, so each part is itself a claimable node; a pick's
-case is ONE walk whose part is a composed subtree under a root with no rendering of its own, so it
-claims the walk's per-node values (`Traced.claims`) — which cost nothing, the walk having produced
-them already.
 
 ---
 
@@ -847,7 +865,6 @@ flowchart LR
   CARD -->|no| STRUCT["STRUCTURE<br/>its element contains what it holds"]
 
   LEAF --> L1["a patch target · elementId = the node's .fh-cell"]
-  LEAF --> L2["its byte-slot values in every session's holds"]
   LEAF --> L3["cacheable · byteSlotValues is Some"]
 
   STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
@@ -858,7 +875,7 @@ flowchart LR
   classDef leaf fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef struct fill:#fee2e2,stroke:#b91c1c,color:#0f172a
   classDef q fill:#fef3c7,stroke:#b45309,color:#0f172a
-  class LEAF,L1,L2,L3 leaf
+  class LEAF,L1,L3 leaf
   class STRUCT,S1,S2,S3,S4 struct
   class CARD q
 ```
@@ -916,8 +933,8 @@ one — so the two shapes cannot be confused.
 
 The dashboard's graph has two halves. The **static** half (`Renderer.allIndexed`) is computed once
 from the `Dashboard`: every authored node, keyed by its location-derived id. The **live** half is a
-container's members. `MemberGraph` holds no state: it decides members into a version's `Shared`,
-which carries them to the next version unless a change dirties them (§1a).
+container's members. `MemberGraph` holds no state: it decides members through a version's
+`Shared`, and a later version reuses them unless a change dirties them (§1a).
 
 **One kind of container feeds it**: a card whose nodes slot holds a `Fill.Set` (its compiled node's `Content.Live(slot, LiveFill.Set(…))`), via `MemberGraph.MemberSource`. The set is its card's whole template, so its root is that card's root (`core/group.pkl`'s `group` for `.build()`), written by the library and walked like any structure card's, its one hole filled with the members.
 
@@ -969,22 +986,38 @@ other, so a bulb patches its own element and its tile is never re-rendered — w
 nesting rather than composing bytes.
 
 Two rules hold that up, both silent if broken: `Member.entitiesOf` stops AT a nested set (descending
-would wake the tile on every bulb inside it), and every set a pull plans is in
+would wake the tile on every bulb inside it), and every set a pull fills or places into is in
 `MemberGraph.sources`, a nested one under its owner and clause. The second was a real bug, a
 nested set left out of what was asked: correct ids, correct HTML, zero patches.
 
 The id scheme itself is ONE function, `LayoutNode.innerSetId`, and one walk calls it: `TreeIndex`,
 whose ids `MemberGraph.sources` registers a container under and the render walk paints. A
-second spelling of it is the same silent failure again: a pull plans a container the browser
+second spelling of it is the same silent failure again: a pull targets a container the browser
 does not have. `SetSuite` pins the property rather than the spelling — every group the
 markup shows is one the graph registered, two levels deep.
 
-**A set with a live `orderBy` or a `limit` is not INCREMENTAL.** One entity moving can reorder its
-neighbours, or push a different member past the cut, so its first reader rebuilds that
-container's member list instead of the step patching one place in it (`MemberSource.stable`,
-`MemberGraph.keepWarm`). The cost is O(candidates) for a container the frame actually touched — bounded and static, where the query group it replaces
-rescanned the whole house. Everything downstream is unchanged: a rebuild still reports arrivals,
-departures and now MOVES, and a member that merely ticked still comes through the reverse index.
+**A set is folded, not rebuilt.** Its owner holds every present member in order, a limited set's past
+its cut too, each with its order key (`GroupMembers.all`, `orderKeys`). A frame's touched candidates
+are taken out and put back where a full sort would put them (`insertAt`), so the rest keep their
+order, and whatever moved is among the touched, crossed the cut, or is outside the longest run of
+those put back between the same two of the rest (`SetChanges.folded`). Where every candidate is
+touched (a key moving its order as a whole, an order term reading another entity, a fetch, a
+variable, or caches off) the same fold runs over every candidate, and once any moved, every member
+is taken out, so what stays is the whole set's longest run (`MemberGraph.Source.foldedWhole`). More
+than half of what it shows changing logs the set's key instead, a fill then costing less than the
+places.
+
+**Both owners fold the same way** (`MemberGraph.next`, `AggregateGraph.next`): from what the owner
+held and the keys logged since. The step's keys are its frame's. A session's are read when its
+page shows the decision: a pull that drops one keeps it with where it held (`Kept.Dropped`, the
+store's version and the session's own number), and the keys are the store's log and the session's
+own after that. Which keys move every candidate is the stale index's to say, for both kinds and
+both owners (`Dirty.wholeSets`, `Dirty.wholeAggregates`; a session asks `Decided.movesEvery`).
+
+A pull may be any number of changes behind, so it asks whether its page may hold a logged member
+(`GroupMembers.heldAt`, from the member's last entry and exit, `Seen`). It is exact for a member that
+changed at most twice and else answers yes: a leave of what is not there only warns, a member left
+standing would be wrong.
 
 A member is a real `LayoutNode.Component` — a card, its slots including the entity as a literal
 `entity_id` slot, its cell — stored under the id its entity derives. That literal slot is the
@@ -1008,8 +1041,8 @@ id is `<host>_k<clause>` (`Dashboard.pickId`, the compiled node's `group`), so t
 their own heads, and a write swaps only the pick of the member's current clause
 (`PickGraph.groupShown`). A member holding nodes has no one element to send, so its arrival and a
 clause switch (a different node, or the same node in another clause) place it whole, rendered per
-viewer (`renderMemberTraced`), with its leaves' claims; a pick first shown that way takes its
-case from the viewer's values (`PickGraph.decideByVariable`, or `decideByViewer` for one
+viewer (`renderMemberTraced`); a pick first shown that way takes its
+case from the viewer's values (`PickGraph.decide`: a lookup, or the session's decision for one
 computing over them), and a pick over state the branch its state picks. So an `If` on live state inside a clause flips only while its member
 is present in that clause, before and after the frame (`PickGraph.groupShown`); the frame
 finds it from the changed entities, not by walking every group (ADR 0007).
@@ -1022,8 +1055,8 @@ Three properties hold it up, and each fails silently if broken:
   about MEMBERSHIP alone. Two consequences: a case slot naming a second entity ticks (it never
   did, silently), and a member's container must be placed through the index or a member inside a
   case reaches clients who are not shown it. A switch to a card binding nothing live has
-  no edge to name it, but needs none: the member's clause root is another key, so the set's
-  host, a candidate because the change dirtied it, plans the switch.
+  no edge to name it, but needs none: a switch logs the member's key, so it leaves and
+  is placed in its new clause.
 - **Ids are key-derived, never positional.** A positional id renames every node below an arrival,
   which is exactly what a per-member delta exists to avoid. Position is the ORDER (the group's
   member list, which is also what an insert anchor reads); the key is the IDENTITY, the member's
@@ -1033,17 +1066,16 @@ Three properties hold it up, and each fails silently if broken:
 - **A reader reads its own version's decisions, never a newer one's.** A page, pull or resume
   reads membership from the `Shared` of the version it renders (`membersOf`, `memberAt`, §1a).
   A reader that took the step's latest instead would pair a store ahead of the step with
-  members behind it: a page claiming the new version while showing the old members. A reader
-  ahead of the step starts its version empty, and the carry later goes beneath what it filled,
-  never over it.
+  members behind it: a page claiming the new version while showing the old members. A reader of a snapshot no step made
+  works a set out without keeping it: only the step writes one.
 - **A case switch re-materialises.** The node is state-derived, so a frame moving the matched entity
   across a case boundary REPLACES it. Marking it changed is not enough: the card would render
   happily, from the wrong branch, for as long as the entity stayed a member.
 
-The step's `Shared` is kept off the renderer on purpose (the renderer's `Decided` only lends
-readers the newest two, and its identity never moves). Three things key on renderer IDENTITY —
+The step's `Shared` is kept off the renderer on purpose (the renderer's `Decided` holds only
+decisions, and its identity never moves). Three things key on renderer IDENTITY —
 `stepFor` re-arms on a renderer emission, every session's step compares the
-generation that painted its `holds` with `eq` and repaints on a mismatch (`Server.swapAnswer`),
+generation that painted its page with `eq` and repaints on a mismatch (`Server.swapAnswer`),
 and `RenderCache` compares renderer generations with `eq` and empties on a swap — so a membership
 change that produced a new renderer
 would repaint every browser and flush the cache on exactly the case the graph exists to make
@@ -1052,8 +1084,8 @@ it empty, and nothing needs invalidating.
 
 What a reader pays for deriving: a member lookup evaluates that one candidate's clauses (the whole
 set only under a `limit`, where presence depends on neighbours), and a set evaluates its
-candidates once per version, however many readers and viewers ask, and not at all at a version
-whose frame left it clean (`Shared`). Every `Member` a candidate can be — one per clause — is built with the graph, so a
+candidates once per snapshot, however many readers and viewers ask, and not at all at a snapshot
+that carried it (`Decided`). Every `Member` a candidate can be — one per clause — is built with the graph, so a
 lookup allocates nothing and picks an instance; without that, `resumeMembers` cost 15% more
 allocation than reading a shared index did. The renderer's node plans lean on the same fact: an id
 keeps one plan per node it shows, matched by identity, so a clause switch picks a plan rather than
@@ -1068,7 +1100,7 @@ building one (`RenderBench.memberClauseFlip`), and the plans an id holds are bou
 | Runs on | one step fiber per slug | that session's own SSE fiber |
 | Sees | the frame's changed keys and the source index; the values sessions hold, for the cache only | one session's values and its own screen |
 | Renders | **nothing** | everything: opening paint, live pulls, resume |
-| Writes | the decision cache, and a ring | that session's `holds` (byte-slot values and each host's shown roots) and `position` |
+| Writes | the decision cache, and a ring | that session's `position` and `sent` |
 | Cost of N viewers | ×1 | ×1 per node, via the per-slug render cache |
 
 The last row is about the PULL path, and only the pull path. **A document render and a body repaint
@@ -1117,13 +1149,11 @@ flowchart LR
   Q -->|no| REPAINT["full body repaint, and the open popup,<br/>from the current snapshot<br/>— and it CLAIMS what it painted"]
   Q -->|yes, or a live pull| SINCE["both logs' keys after position<br/>(after the echo, if a send was lost),<br/>through the source index,<br/>to what is on THIS screen (Renderer.owedBy)"]
   SINCE --> N["nodes reading a key:<br/>RENDERED NOW from the current<br/>snapshot, never from the log —<br/>their fetches answered first (§6, a fetch)"]
-  SINCE --> M["hosts a key decides: keys decided now,<br/>planned against the held list:<br/>a fill, or leaves then places"]
+  SINCE --> M["hosts a key names:<br/>a pick's or a set's own key, a fill;<br/>a member's, a leave then a place"]
   N --> BYTES{"does a key name a read<br/>of its byte slots?"}
   BYTES -->|"no: only its signals moved"| SIG
-  BYTES -->|yes| HOLD{"are its byte-slot values<br/>what the client holds?"}
-  HOLD -->|yes| SIG{"does it have signal slots?"}
-  HOLD -->|no| SEND["Morph, establishing its values"]
-  SEND --> SIG
+  BYTES -->|yes| SEND["Morph, compared with nothing"]
+  SEND --> SIG{"does it have signal slots?"}
   SIG -->|no| DROP["send nothing"]
   SIG -->|yes| FRAME["one datastar-patch-signals frame<br/>for the whole batch: the candidates' signals a pull key<br/>names, as computed now (not diffed) — no element patch"]
 
@@ -1198,7 +1228,8 @@ over state, a `valueWhile`, a press on a set) reads one too, and is made in roun
 `Renderer.decide`): each decision's reads come off its compiled expression (`SlotAsk.decision`,
 at no variable's window, which the build refuses there; a decision reading a variable otherwise
 is made at the viewer's values), only a decision the walk reaches asks,
-and its answers live in the run, not in `Shared`, since the resolver caches them. As for a
+and its answers live in the run. The server then puts them in the store (`StateStore.asked`), logged
+under their keys, so the step makes the decision from there on. As for a
 slot's, a moved answer is its fetch's key (below), which the decision cache's table holds beside
 the entities: the decision is made again when the key ticks, its entities change, or one a fetch
 names with `updateOnEntityChange()` (`dependsOn`) does. A value's fetch
@@ -1218,11 +1249,15 @@ dashboard, declarer and name. A reader's values close it into a `SlotRead`, whic
 fetches it reads, a set's and a pick's host under those of the fetches deciding them, and the
 decision cache's table takes them too. **A request starts the ticks**: `FetchSnapshot.resolve`
 hands each request's keys to `FetchResolver.answer`, history keeps each key's first roll, and one
-fiber for the server's life (`History.ticks`, in `Server.historyFetches`) sleeps to the earliest,
-logs every key due then in one `StateStore.changed` (a frame with no entity moved, whose version
-`Decided` keeps apart from the last over the same entities) and forgets their requests. The readers
-it dirtied ask again; a window nobody asks for stops after at most one more tick, so the provider
-is told nothing about dashboards.
+fiber for the server's life (`FetchResolver.ticks`, started in `Server.withSite`) sleeps to the
+earliest, hands every key due then to `Server.rolled` and forgets their requests. A key no decision
+reads is logged at once (a frame with no entity moved, at a number of its own) and the readers it
+dirtied ask again; a window nobody asks for stops after at most one more tick. A key a decision
+reads is fetched first, if an open page shows a reader of it (`Renderer.showsReader`: the key's
+readers and those of what it decides, through `owedBy`, for each session's last state), and logged
+with its answer in one frame; shown by none, or failed, its answer is dropped in that frame. So the
+step logs only what the answer changed, and nothing shown goes stale for want of a pull to ask. The
+provider is told nothing about dashboards.
 
 **The pre-read follows what will render.** `fetchesForPage` and `readsForPull` walk the index,
 not the tree: the body and the cases shown, and for each set
@@ -1236,8 +1271,25 @@ runs; otherwise read the fetches and run the transform. The order reaches back i
 pre-read: each fetching slot carries its `valueWhile` (`Fetching.Gate`), and the pre-read asks
 its fetches only where the version's `Shared` says it holds. So a slot whose `valueWhile` does
 not hold asks for no history, and the pre-read, the render key (`Renderer.asked`) and the paint
-(`Renderer.withheld`) all go through one `gateHolds`, over the gate `Ready.Slot.gate` builds. A gate reading a variable is decided at the viewer's values at the slot's node (`Shared.holdsAt`, kept per values like a viewer pick's case), so the pre-read, which is handed the viewer's env, asks a viewer's fetches only where the gate holds for it. `readsAt`, which bounds a viewer's variable value, keeps every
+(`Renderer.withheld`) all go through one `gateHolds`, over the gate `Ready.Slot.gate` builds. A gate reading a variable is decided at the viewer's values at the slot's node (`Shared.gate` in the session's scope, kept in its decisions like a viewer pick's case), so the pre-read, whose `Shared` views for the session, asks a viewer's fetches only where the gate holds for it. `readsAt`, which bounds a viewer's variable value, keeps every
 ask of every clause: what a node may read does not depend on what it reads now.
+
+**An aggregate is held by content** (`Evaluator.Aggregate`, numbered as the build compiles it, each
+after those its guards read): the ids present under one candidate list and its guards, and, for a
+`first()`, their leader. The step folds into the ids only the candidates a frame touched
+(`AggregateGraph`); one reading a variable is a session's, at each node reading it, folded the same
+way from the keys since it held, where its page shows it (`Shared.aggregate`). Every run reads the one held through its
+`Evaluator.Lookup`, and scans the candidates where none is in hand (a press, a fetch's). A pick, a set
+or a `valueWhile` over one is still dirtied by the entities under it, reads the held answer, and
+logs nothing when it comes out equal.
+
+**A slot reads its `valueWhile`, not the keys only that reads** (`SlotReads`): it is indexed under
+the gate's key (`SourceKey.Gate`), which its owner logs only when the gate changes, so a gate that
+came out the same reaches nothing. The keys only the gate reads dirty it (the decision index); a
+variable it reads still counts the card as its reader for a write's check (`SlotReads.viaGate`,
+`VarGraph.readersOf`). One reading a fetch is the step's, dirtied by the fetch's key and worked out
+from the held answer. A slot whose `valueWhile` alone reads a fetch is pre-read for it all the same
+(`Component.fetching`).
 
 Both halves are closed sums matched, not registries — there is no plugin story here, and a
 name→instance map would say only what somebody remembered to wire up. Both decode PURE, so
@@ -1376,8 +1428,8 @@ the store holds it.
 inverts the declared edge, which the write needs twice over: to check the value against every
 reader, and to decide what to repaint — narrowed there to what `PickGraph.visibleNode` says
 this session shows, the filter a pull uses, since a hidden case renders the value when it is shown.
-Each reader is re-rendered against a snapshot resolved with the new values, suppressed where the bytes did not
-move, and then the value is COMMITTED as `_var_<declarer>__<name>` — ADR 0025's pair, so a control
+Each reader is re-rendered against a snapshot resolved with the new values,
+and then the value is COMMITTED as `_var_<declarer>__<name>` — ADR 0025's pair, so a control
 shows the press immediately from its own pending signal and the ask ends only when the server
 agrees. A refused value ends the ask instead (ADR 0024's 200 of signals, naming the ask of the
 declaration it resolved), leaving
@@ -1396,13 +1448,12 @@ the URL follows what the server did rather than what was pressed.
 panel is a choice picked by it; the page declares `popups`, and its `popups` group is a choice
 picked by that (ADR 0002). `VarGraph.panelsSelectedBy` is that edge, so a tab press or a popup's
 open is a
-variable write that plans the panel's host against what this session holds, as a pull plans
-any host: the variable is a key in the session's own log, and the write is a pull over both logs
+variable write that fills the panel's host, as a pull fills any pick's: the variable is a key in the session's own log, and the write is a pull over both logs
 (`Server.changed`; `Renderer.owedBy`: its readers and the hosts it decides), unpaced, before it
-commits, with the session's new values revealed to the dashboard step first (`Session.reveal`). Every path that renders a panel takes the bar's case from the viewer's
-values: the render's `Shared` is viewed at `renderer.vars.env(values)` (`Shared.viewing`) at each
+commits. Every path that renders a panel takes the bar's case from the viewer's
+values: the render's `Shared` views for the session (`Renderer.viewer`, `Shared.viewing`) at each
 entry (the page, an action, a minted session, a connect after adopting the carried values, a
-renderer swap, a pull), and `PickGraph.decideByVariable` looks the case up with
+renderer swap, a pull), and `PickGraph.decide` looks the case up with
 `PickGraph.memberAt` (`Ready.Pick.decide`: the case keyed by the value, else the otherwise, an
 If over a variable's `else`); a value no case takes shows nothing. A session's values are checked against each renderer
 they meet once (`Renderer.recheck`), so a value an edit refuses (a removed tab) falls back to its
@@ -1483,7 +1534,7 @@ signals frame's JSON printed from its sorted paths with no `Json` built — serv
 `ServerSentEvent.encoder`. That moves the encode from the socket to where the event is built, which
 makes the process-wide constants (keepalive, recover marker, reload patch) encode once instead of
 once per emission per session — but it shares nothing on the live path, because `Patches.resume`
-runs per session: what a client is owed depends on its own `holds`, permissions and selections, so a
+runs per session: what a client is owed depends on its own position, permissions and selections, so a
 value tick still costs one encode per session, exactly as the http4s encoder did — and the frames
 are byte-identical, so that is duplicated work: measured at 10x in both time and allocation for ten
 clients. It is NOT the `RenderCache` that would fix it, though that is the obvious guess: the cache
@@ -1531,21 +1582,16 @@ The frame goes FIRST in a batch, which is what makes a member insert correct: it
 patch-form and carry no seed, so the frame is the only thing that gives it a value. Measured at
 paint level in `DatastarMorphContractSuite` — the other order paints a blank first.
 
-The second question — *does this client already have these bytes?* — is asked only of a node whose
-HTML a key can have moved, and is answered by the **session's own `holds`**, and only ever by that.
-For a node's bytes it is a cache: it only skips a morph that came out the same. What a host shows
-(`Held.shows`) is not a cache, since a host's leaves and places are planned from it. It is seeded by
-the document that created the session (and by a repaint, which paints the same thing), and updated
-wherever bytes are sent to this client: `Patches.applied` for a pull or a variable write. Never
-from what another client was told.
+Nothing is compared with what this client was sent (ADR 0012): a card whose HTML a key reached is
+morphed, and where the changed input renders the same, the morph changes nothing in the DOM.
 
-**`holds` is trusted only as far as the client has ACKNOWLEDGED.** It records what was *sent*, and
-a stream that broke mid-batch — or a tab frozen while its socket kept filling — leaves it claiming
-bytes that DOM never got, after which every resume computes "nothing owed" and the tab is stale
+**What was sent is trusted only as far as the client has ACKNOWLEDGED.** A stream that broke
+mid-batch — or a tab frozen while its socket kept filling — leaves `sent` past bytes that DOM never
+got, after which every resume computes "nothing owed" and the tab is stale
 until its user reloads. So every send ends with the number of the snapshot it was rendered from,
 LAST, in its own trailing signal frame, and a send counts as one update: a page echoing `n` has every
 send up to `n` whole. A reconnect echoing an older number than `sent` is sent
-what both logs name after it again, and what `holds` says of it is not trusted. That is safe because
+what both logs name after it again. That is safe because
 every part of a send ends the same however often it is applied, except placing a member, and after a
 lost send no member is placed: its host is filled. One
 before its painting or past `sent` repaints. An ordinary tab switch loses nothing (a closed stream
@@ -1567,8 +1613,7 @@ thing wall time still decides is how long a session lingers.
 ## 6a. The document path — streamed to the client as it is walked
 
 A page open is the other half of the system and it shares nothing with §6. It consults no
-`RenderCache` (by construction — see the open question on issue #130) and it holds no per-session
-record to diff against. What it does do is **write the document at the client**: the walk runs on a
+`RenderCache` (by construction — see the open question on issue #130). What it does do is **write the document at the client**: the walk runs on a
 blocking thread whose writes are the response body, so the browser has the `<head>` before the body
 has finished rendering, and no copy of the page exists on this machine.
 
@@ -1579,35 +1624,28 @@ Server.renderPage    fs2.io.readOutputStream(8 kB) -> the response body
     Server.pageInto      head + banners        -> the wire
       Renderer.renderPageInto  the page card (chrome its template) -> the wire,
                                a restored popup walked into `popups` as its case
-                               own = per-node byte-slot values, off the paint
+                               answers how many nodes it painted (`fh.nodes`)
     Server.pageInto      scripts + closing tags -> the wire
-  onFinalize(Succeeded)  session.holds.set(own)
 ```
 
 The page's fetch answers are started before the response and awaited inside `bodyInto`, after the
 head has been flushed, so a cold chart's fetch overlaps the browser fetching stylesheets.
 
-The walk is push-based — `Renderer.executeInto` takes a `Writer`, a region is a `Writer => Unit` in
+The walk is push-based — `Renderer.renderPageInto` writes into a `Sink`, a region is a `Writer => Unit` in
 `writerHoles`, written at its `{{{name}}}`, and `Sink` IS the writer the whole document goes
 through, shell included. The card's root is in its template (`core/node.pkl` writes it, ADR 0008),
 and its two holes are writer holes too: `{{{cellClasses}}}` inside its `class`, `{{{cell}}}` after
 it (style, id, seed, bindings, URL mirror). `NodeContext.writeHole` answers them on every run, so
 no map is built for them; the renderer wraps nothing, a set's root included. Three things follow, and all are load-bearing:
 
-- **A page records values, not bytes.** What a session holds for a node is the byte-slot values
-  its paint resolved anyway, so the walk writes straight through and never re-reads what it wrote
-  or renders a node a second time in patch form. The peak a page render holds is the writer's
+- **A page is written and forgotten.** The walk writes straight through and keeps nothing of what it
+  wrote. The peak a page render holds is the writer's
   buffer, not the document.
 
 - **The `BufferedWriter` is not decoration.** The walk writes in thousands of small pieces and each
   is a `synchronized` call into `OutputStreamWriter`'s `StreamEncoder`, which buffers the ENCODE at
   8 kB but not the CALL. Collapsing those calls is worth 729 kB of churn per page open, and no
   time (`pageWalkStreamUnbuffered` against `pageWalkStream`).
-- **`holds` is committed in the stream's finalizer, on success only** — the render has not happened
-  when the response is built, so what the page painted is only known once the last byte is out. An
-  abandoned or truncated page leaves `holds` empty, which reads as "unknown, send it", and the
-  first tick repaints.
-
 **`IO.blocking` on this route is deliberate, and it constrains the tests, not the server.**
 `readOutputStream` is a pipe with two mutually-blocking sides — this writer, and fs2's reader —
 and `TestControl` ticks one fiber on one thread, running `IO.blocking` inline on it. So under
@@ -1681,7 +1719,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromDashboard`/`FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/Server.scala` |
 | one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/EditorRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
-| what an action may touch | `model/Dashboard.scala` · `referencedEntities`; `runtime/Renderer.scala` · `references`; `runtime/Server.scala` · `actionResponse` |
+| what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/Server.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/Cel.scala` · the `dashboard_slug` binding; `runtime/Renderer.scala` · `structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |
@@ -1690,19 +1728,19 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/Server.scala` · `LiveSite.permissionFor` |
 | feed → store | `runtime/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
-| the source logs, and the one numbering | `runtime/SourceLog.scala` · `written`, `since`; the store's in `runtime/StateStore.scala` · `StoreState.log`, a session's in `runtime/Sessions.scala` · `SessionState.log`; `StateStore.next` |
+| the source logs, each numbered by its owner | `runtime/SourceLog.scala` · `written`, `since`; the store's in `runtime/StateStore.scala` · `StoreState.log`, a session's in `runtime/Sessions.scala` · `SessionState.log`, `own`, `ownEvent`; the pair a cursor carries, `Reached` |
 | the source index | `runtime/SourceIndex.scala` · `SourceKey`, `Field`, `Readers`, `SourceIndex`; built in `runtime/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
 | what the store logs | `runtime/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/Server.scala` · `stepFor` |
-| per-slug step | `runtime/Server.scala` · `stepFor`, `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `keepWarm` |
+| per-slug step | `runtime/Server.scala` · `stepFor`, `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `derive` |
 | per-slug live state | `runtime/Server.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
 | which slugs exist, where each came from, and which is `/` | `runtime/Server.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/Server.scala` · `LiveSlug.doorbell` |
-| a session's pull | `runtime/Server.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `planHost`, `applied`, `encode` |
-| what a client holds | `runtime/Sessions.scala` · `SessionState.holds` (a `Held`: byte-slot values, a host's list) / `position` / `sent` |
+| a session's pull | `runtime/Server.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `encode`; `runtime/MemberGraph.scala` · `steps` |
+| how far a client has come | `runtime/Sessions.scala` · `SessionState.position` / `sent` |
 | what a reconnect lost | `runtime/Opening.scala` · `of`; `runtime/Patches.scala` · `resume`'s `lost` |
-| the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `Traced.own` (the byte-slot values, only for a node with a rendering of its own), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` goes through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
+| the two render forms | `runtime/Renderer.scala` · `SlotForm`, `Resolved` (`resolvePlanned`, once per paint), `Templates.run` (per form), `patchOf` (a leaf's patch form, written directly from its `ByteValues`, which `renderPatch` goes through; the root's holes, `cellInto`/`cellClassesInto`, are shared with the walk) |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
-| the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `textBinding` |
+| the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
 | SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
 | the wire bytes | `runtime/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/Patches.scala` · `encode` (merge adjacent, then render) |
 | opening paint | `runtime/Server.scala` · `openingPatches` |
@@ -1718,10 +1756,11 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` · the `Writer` the whole document goes through — `Streaming` for a page, `Buffer` for a patch; `runtime/Server.scala` · `renderPage`, `pageInto` (the shell, around a writer hole). Streamed to the client as it is walked — §6a |
 | what a page open COST | `telemetry/Telemetry.scala` · the three providers, no-op together unless an OTLP endpoint is configured; `telemetry/Logging.scala` · the loggers every file takes, each line carrying the span it was written inside; `telemetry/Meters.scala` · the `fh.*` instruments; `runtime/Server.scala` · the `dashboard.page` / `.store` / `.walk` spans. Because the document is walked as the body is pulled, the walk outlives the handler — so its span is started inside the body and re-parented with `childOrContinue`, and a span that merely wrapped `renderPage` would time the setup and miss the render (issue #75) |
 | what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |
-| the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `keepWarm`, `membersOf`, `setsIn`, `setContainer` |
-| what a version decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; carried + fills; signal values, fills only), `Shared.viewing` (the viewer's values), `branchAt` / `ByValues` (a decision per values), `Shared.Run` (one decide run's answers and needs), `Decided` (the two newest versions, `advance`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `gateHolds`, `withheld` |
+| what a count, a `present()` or a `first()` reads | `runtime/AggregateGraph.scala` · `derive`; `runtime/Evaluator.scala` · `Aggregate`, `Lookup.aggregate`; a session's, `runtime/Shared.scala` · `aggregate` |
+| the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/SetChanges.scala` |
+| what a snapshot decides, once | `runtime/Shared.scala` · `Shared` (members, state branches, `valueWhile`s; signal values, for its snapshot only), `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept` (one kind of a session's, and what it dropped), `Changes` (what an owner logs), `Scope` (whose a decision is), `Shared.Run` (one decide run's answers and needs), `Shared.Numbers` (a frame's dirties, a mask per chunk), `Decided` (the dashboard's: `Dense`, one kind by build-time number and the cycle both owners run; `Version`, one snapshot and its values, carried by `advance` less what a frame dirties; `held`, a session's decisions less what either log names), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `held`, `owns`, `gateHolds`, `withheld`; `runtime/Server.scala` · `snapshot` (the step's newest, `LiveSlug.published`) |
 | what a render reads before its walk | `runtime/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
-| which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decideByVariable` (a lookup in the viewer's values) / `decideByViewer` (per values) / `decideByState` (per version), `chosen` (the cases a viewer's values pick; its open set), `visibleNode`, `visibleContainer` (the one test of shown, by `Ix`: a pull, a write and page open), `shownCases`, `pageRoot` |
+| which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decide` (in the pick's scope; a plain variable's a lookup), `chosen` (the cases a viewer's values pick; its open set), `visibleNode`, `visibleContainer` (the one test of shown, by `Ix`: a pull, a write and page open), `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`), `VarKey` (every wire spelling); `runtime/Server.scala` · `setVar`, `adoptCarriedVars`; `runtime/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort, used by `MemberGraph`) · `runtime/Steps.scala` · what each simple step makes of its value (`formatWith`, `kleene`); the language is ADR 0035 |
 | the render cache | `runtime/RenderCache.scala`; entered from `Patches.cached` (morphs, placements). STRUCTURE is never cached — a card holding regions has its children in its own bytes, so it has no sound key — and that is decidable from the CARD (`CardDef.isStructure`) |
@@ -1781,6 +1820,24 @@ Live list — delete an entry when it is answered, and say where the answer land
   wrong bytes, bounded by how long sessions stay skewed, which is one frame's fan-out. Not
   currently measurable: `TestServer.change` waits for every session before the next frame.
 
+- **A bulk move in an ordered set is not the fewest moves.** The touched fold keeps the untouched
+  members where they are, so when many touched members cross few that stood still, each touched one
+  moves: `BulkFoldBench`'s `cross`, 64 of 200 lights dropping below one, sends 64 leaves and 64
+  places where moving that one would do, and renders each (about half its 420 µs). The more-than-half
+  rule caps it at a fill. The fix, when wanted: once two or more moved, run `longestRun` over the
+  stretch of the list the moved ones crossed, untouched included — outside it every member is in
+  order on both sides, so that is still the fewest overall — and log the untouched ones it moves.
+  The cost is the stretch's, on a bulk move only. Not built: a scene dimming a room under a
+  "brightest first" set is the case, a few milliseconds a session on a Pi.
+
+- **One generic decide path for the four decision kinds?** `Shared` decides sets, branches, gates
+  and aggregates in four methods. They share `Dense`, `Kept` and `mine` already; the rest differs
+  in shape: a set has its run cache and logs its own key, a branch reads no fetches, a gate is
+  keyed by `(n, at)`, an aggregate goes through its graph. A generic method needs about seven
+  parameters, more than it removes. Likewise each kind numbers its decisions its own way (gates
+  and aggregates one line each, sets a counter over the nested walk, picks by sorted id), and a
+  shared builder would add code. Worth asking again when a fifth kind arrives.
+
 - ~~**An entity that VANISHES leaves a ghost member.**~~ *Closed by candidate sets.* Membership was
   maintained from deltas and a removal produces no `StateChange`, so the graph kept a member whose
   element was in no DOM and offered its id as an insert anchor. Candidates now come from the dump,
@@ -1823,8 +1880,8 @@ Live list — delete an entry when it is answered, and say where the answer land
   fragment, and structure is never cached), and the walk-is-pure-cache-is-`IO` one is only work.
 
   The measuring narrowed it to ONE change. **A live tick asks the cache only for a node whose
-  byte-slot values moved past what its session holds**, so bytes a walk installed at the values it
-  painted are not what that tick wants; a signal-only tick asks the cache nothing at all. So the
+  byte slots a key reached**, so bytes a walk installed at the values it
+  painted are rarely what that tick wants; a signal-only tick asks the cache nothing at all. So the
   cheap half — install after the walk, no `IO` anywhere near it — would share only between page
   loads at one set of values, and the fix is the effectful walk, reading the cache during it.
   Measured under the earlier version key (ADR 0012), so whoever picks #130 up should re-measure.
@@ -1836,18 +1893,16 @@ Live list — delete an entry when it is answered, and say where the answer land
 
 - ~~**The document does not stream, and the server's target is a Raspberry Pi 4.**~~ *Closed by
   §6a.* The walk writes through a `Sink` straight to the response body; the peak a page open holds
-  is one node, not the document, and `holds` is committed in the stream's finalizer on success.
+  is one node, not the document.
   Churn fell 672 kB (19%), not the ~10% the entry projected.
 
 - **What an extra client on a tick actually costs, and where it goes.** `resumeSignalsFanout`
   minus `resumeSignals` over nine: **70 µs and 117 kB** per further client, against 262 µs for the
-  first — so the `RenderCache` removes about three quarters of it and is earning its place. A
-  session whose `holds` already has a node's byte-slot values skips it before the cache (ADR 0012):
-  one client's tick 163,317 -> 127,477 B/op, ten clients' 972,138 -> 866,842, escape analysis off.
+  first — so the `RenderCache` removes about three quarters of it and is earning its place.
   On a byte tick the cache is a memo (ADR 0012): ten clients' `resumeMorphsFanout` 1,055,833 B/op,
   no cache 1,628,427.
   What remains is
-  unprofiled: the source log read, the visibility narrowing and the values compare.
+  unprofiled: the source log read and the visibility narrowing.
 
   Encoding the frame is **~5% of that time and ~9% of those bytes**. Sharing it across clients
   measures 10x in isolation (`wireCommon` vs `wireCommonShared`) and that number should not be
@@ -1861,10 +1916,8 @@ Live list — delete an entry when it is answered, and say where the answer land
   RENDERED — rendering it is how we discover the bytes did not move — because the `RenderCache`
   key then held a per-entity version and the shipped `EntityCard`'s name reads
   `friendly_name` as BYTES, which re-admitted the entity to the key on every brightness tick.
-  Comparing the resolved byte-slot values (`Renderer.byteSlotValues`) instead of rendering fixed
-  it: as a branch of the cache, `resumeSignals` 262 µs / 442 kB -> **102 µs / 151 kB**, landing on
-  `resumeSignalsPure`'s 106 µs. The comparison now runs in each session against its own `holds`
-  (ADR 0012), so a signals tick reaches no cache at all.
+  The store now logs the fields that moved, and a key that reaches only signal slots works out no
+  HTML, so a signals tick reaches no cache at all.
 
 - **A morph-only client profile** —
   [issue #133](https://github.com/perok/functional-home-assistant/issues/133). ADR 0017 keeps the

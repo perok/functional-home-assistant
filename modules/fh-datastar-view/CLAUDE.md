@@ -185,8 +185,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   query-affected dynamic groups — **per-entity**: an in-place member tick morphs one
   `{gid}_{entity}` child, small membership deltas patch `remove`/`before`/`append`, and only
   a host whose whole content arrived or left at once, or a post-reload group,
-  repaints wholesale — and pushes a session only the nodes whose byte-slot values moved from
-  what that session holds (`holds`, ADR 0012; http4s ember).
+  repaints wholesale — and sends a session only what the changed
+  keys reach on its screen (ADR 0012; http4s ember).
 - **Phase discipline**: leaf templates escape `{{slot}}` values; container templates splice their
   children unescaped at a raw hole named after the nodes slot, `{{{children}}}` (`slotMod.nodes("x")`); other raw author values (action
   URLs, ids) use `{{{...}}}`. Pkl sources live in `src/main/resources/dashboards/` (the seeded
@@ -268,8 +268,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   another's readout (ADR 0025). TWO render forms: the DOCUMENT form
   (value inline + a node-level `data-signals` seed on the `.fh-cell` wrapper; what a page load,
   repaint or fill sends, and all a JS-less browser ever gets) and the PATCH form (neither; what
-  a morph sends, `Renderer.renderPatch`, which is why a node's byte-slot values stand still and the morph is
-  suppressed).
+  a morph sends, `Renderer.renderPatch`, which is why such a change reaches no byte slot and sends no
+  morph).
   The slot's `signal` names the BINDING KIND (`SignalBind`, an object on the wire): `Text`
   (`data-text`), `Style(property)` (`data-style:<prop>`, custom properties included), `Attr(name)`,
   `Class(name)`, `Bind` (`data-bind`, two-way on a form control), or `Handler` (NO binding at
@@ -290,8 +290,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   `fillColor` (`style:background`). The slider's `value` is SERVER-ONLY (ADR 0025): the input is
   `data-bind`-ed to a separate client-owned `_<id>__slide`, because `data-on-signal-patch` fires on
   local writes too, so one signal cannot tell the server's write from the drag's — and while the
-  drag wrote the server's slot, a FAILED commit left the thumb where the finger was, with `holds`
-  stale so no correcting frame ever came. Two handlers reconcile: adopt on a server write, and the
+  drag wrote the server's slot, a FAILED commit left the thumb where the finger was, with
+  no correcting frame. Two handlers reconcile: adopt on a server write, and the
   same restore on a refusal; a dead stream only shows the banner. A DRAG paints the fill (and a percent readout) itself, from
   `data-on:input`: the span's `--fh-fill` is the server's signal alone, so without that the whole
   gesture showed nothing until release (ADR 0017). The contract is a NEGATIVE one — a broken

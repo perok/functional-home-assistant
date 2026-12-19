@@ -2,7 +2,6 @@ package fh.view.runtime
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import fh.view.model.{Ix, TreeIndex}
 import fh.view.testkit.FakePage
 import org.http4s.{Method, Request, ServerSentEvent, Uri}
 
@@ -17,9 +16,9 @@ import scala.concurrent.duration.*
   * loop is played by hand through an outlet of the browser's own: [[deliver]]
   * pulls at the doorbell and applies every frame the session's steps queued
   * (pulls, choices, popups) in the order they ran, as an attached stream would.
-  * While down the session has no outlet and sends nothing; [[lose]] is a stream
-  * breaking with frames still in flight. A press is a click: the page's handler
-  * posts, and the answer goes back to the page that asked.
+  * While down the session has no outlet and sends nothing; [[breakNext]] is a
+  * stream breaking with frames still in flight. A press is a click: the page's
+  * handler posts, and the answer goes back to the page that asked.
   *
   * Every IO here reads the page when it RUNS (`IO.defer`): built ahead of the
   * step before it (`action *> b.listsAsFresh`), one that read `current.query`
@@ -52,11 +51,36 @@ final class FakeBrowser private (
       Method.GET,
       Uri.unsafeFromString(current.streamRequest)
     )
+    val afterLoss = missed
+    missed = false
     IO(current.reloadAsked).ifM(
       reload,
-      IO { lastOpening = Vector.empty } *> opened(request)
+      IO { lastOpening = Vector.empty } *> opened(request) *>
+        IO.whenA(afterLoss)(repeatOpening)
     )
   }
+
+  /** A send that may repeat, the resume after a lost one (ADR 0011, statement
+    * 4), applied a second time: it must place no member, and end as applied
+    * once, which [[check]] compares with a fresh page.
+    */
+  private def repeatOpening: IO[Unit] = IO {
+    lastOpening
+      .filter(e =>
+        e.eventType.contains("datastar-patch-elements") &&
+          e.data.exists(
+            _.linesIterator
+              .exists(l => l == "mode before" || l == "mode append")
+          )
+      )
+      .foreach(e => placedAfterLoss += e.data.getOrElse(""))
+    if (!current.reloadAsked)
+      lastOpening.foreach(e =>
+        current(e.eventType.getOrElse(""), e.data.getOrElse(""))
+      )
+  }
+
+  private val placedAfterLoss = List.newBuilder[String]
 
   private def opened(request: Request[IO]): IO[Unit] =
     ts.gatedApp
@@ -115,12 +139,19 @@ final class FakeBrowser private (
       case Some(applied) if fs.nonEmpty =>
         IO {
           cutAt = None
+          missed = fs
+            .drop(applied)
+            .exists(_.data.exists(_.contains(s"\"${Server.CursorSignal}\"")))
           fs.take(applied).foreach(current(_))
         } *> drop
       case _ => IO(fs.foreach(current(_)))
   }
 
   private var cutAt: Option[Int] = None
+
+  // The last cut kept a number from the page: a send was lost. Frames with
+  // none (a choice's commit) are restated by the next opening instead.
+  private var missed = false
 
   /** The stream breaks under the next delivery that carries anything: the page
     * applies only its first `applied` frames, the server believes it sent them
@@ -176,74 +207,22 @@ final class FakeBrowser private (
         .map(v => FakeBrowser.load(ts, js, v.document.html, query))
     })
 
-  /** The oracle's check: once delivered, this page equals a fresh one, and each
-    * host list its session holds is on the page and is the fresh page's own.
-    */
+  /** The oracle's check: once delivered, this page equals a fresh one. */
   def check: IO[hedgehog.Result] =
-    (
-      fresh.use(f => IO(FakePage.matches(current, f))),
-      listsInPage,
-      listsAsFresh
-    ).mapN((same, inPage, asFresh) =>
-      same
-        .and(inPage)
-        .and(asFresh)
-        .log(s"conn $conn at ${current.query}")
-    )
+    fresh
+      .use(f => IO(FakePage.matches(current, f)))
+      .map(
+        _.and(
+          hedgehog.Result
+            .assert(placedAfterLoss.result().isEmpty)
+            .log(s"placed after a lost send: ${placedAfterLoss.result()}")
+        )
+          .log(s"conn $conn at ${current.query}")
+      )
 
   /** The page this browser shows goes with it. */
   def close: IO[Unit] = IO(current.close())
 
-  /** Each host this session holds a list for has the list a fresh load's
-    * session holds, compared as [[Ix]] so a case's or clause's identity counts,
-    * which the page's ids cannot show. A host it holds none for is allowed: a
-    * forgotten page.
-    */
-  def listsAsFresh: IO[hedgehog.Result] = IO.defer {
-    for {
-      v <- ts.viewer(current.query)
-      expected <- FakeBrowser.lists(v.session)
-      _ <- v.leave
-      held <- ts.sessions.get(conn).flatMap(_.traverse(FakeBrowser.lists))
-    } yield {
-      val wrong = held.toList.flatMap(_.toList).collect {
-        case (host, shown) if !expected.get(host).contains(shown) =>
-          s"$host: held $shown, fresh ${expected.get(host)}"
-      }
-      hedgehog.Result
-        .assert(wrong.isEmpty)
-        .log(
-          wrong.mkString("host lists differ from a fresh load's:\n", "\n", "")
-        )
-    }
-  }
-
-  private def index: IO[TreeIndex] =
-    ts.server
-      .liveSlug(ts.slug)
-      .flatMap(_.renderer.get)
-      .map(_.rendererOf.fold(sys.error("no renderer"))(_.index))
-
-  /** After a settle, each list this session holds is its host's children on the
-    * page, in order.
-    */
-  def listsInPage: IO[hedgehog.Result] = IO.defer {
-    (
-      index,
-      ts.sessions.get(conn).flatMap(_.traverse(FakeBrowser.lists))
-    ).mapN { (index, held) =>
-      val wrong = held.toList.flatMap(_.toList).collect {
-        case (host, shown @ (first :: _))
-            if current.siblingIds(index.id(first)) !=
-              Some(shown.map(index.id)) =>
-          s"${index.id(host)}: held ${shown.map(index.id)}, page ${current
-              .siblingIds(index.id(first))}"
-      }
-      hedgehog.Result
-        .assert(wrong.isEmpty)
-        .log(wrong.mkString("host lists off the page:\n", "\n", ""))
-    }
-  }
 }
 
 object FakeBrowser {
@@ -268,9 +247,6 @@ object FakeBrowser {
       query: String
   ): FakePage =
     js.load(html, s"http://fake.test/d/${ts.slug}$query")
-
-  private def lists(s: Session): IO[Map[Ix, List[Ix]]] =
-    s.state.map(_.holds.flatMap((ix, h) => h.shows.map(l => ix -> l.toList)))
 
   /** Every session reaped, every stream cut. */
   def forgetAll(ts: TestServer, browsers: List[FakeBrowser]): IO[Unit] =

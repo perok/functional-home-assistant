@@ -51,18 +51,31 @@ A runtime query over every entity in the house was the first design and is rejec
   reads only registry facts sorts at build, so the runtime compares nothing. A value compares as a
   number when both sides are numbers, else as text; NO value (`unknown`, `unavailable`, an
   unreported attribute) sorts last in either direction.
+- **Aggregates** — a `count()`, `any()`, `present()` or `first()` reads the present ids of its own
+  candidate list and guards, or their leader, held once per distinct one by its owner and logged
+  when the answer differs. It is not tied to a rendered set over the same candidates, whose members
+  also depend on its clauses; a list both shown and counted runs its guards twice (#787).
 - **`limit`** — at most this many present members, after ordering; every candidate still ships.
 
 A member appearing, disappearing or moving is a leave and a place; there is no separate visibility
 path and no fourth node kind. **Ordering by a continuously live key is the trap to design against**:
 it reorders the DOM whenever a member crosses a neighbour. The stable tiebreak is candidate order,
-and the host's planner keeps the longest run of members already in place, so one light overtaking
+and only the members that crossed are moved, so one light overtaking
 three costs one move.
 
 **Membership is maintained, not rescanned**: only a changed entity can move a candidate, so a frame
-costs O(changes) per set; a set with a live order or a limit is decided whole, since one move can
-push another past the cut. Nothing is rendered when the change lands: each session plans the set's
-host against the list it holds when it pulls (ADR 0012), and N viewers share each render.
+costs O(changes) per set. Its owner (the slug's step, or the session where a guard or the order reads
+a variable) holds every present member in order, past a limit's cut too, and puts each
+changed one where a full sort would. A key every candidate reads (an order term naming another
+entity, a fetch, a variable a guard or the order reads) is folded over every candidate.
+
+**The owner logs which members changed**, each under its own key with the latest number only, so the
+log is bounded by the candidates and a session any number of frames behind reads each once: it takes
+the member out and places it before its current successor. More than half of what a set shows
+changing logs the set's key, and its host is filled. Nothing is rendered when the change lands, and N
+viewers share each render. Rejected: each session comparing the set with its own list of what it
+shows, which worked out the same move once per session on every pull, and needed the list trusted
+after a lost send; and logging ordered steps, which must all be kept and replayed.
 
 Three silent failures were real bugs, worth naming:
 

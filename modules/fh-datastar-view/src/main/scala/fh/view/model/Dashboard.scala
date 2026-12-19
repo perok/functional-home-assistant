@@ -209,16 +209,29 @@ final case class BoundSlot(
 
   /** [[valueEntities]] with the part each read takes. */
   def valueFields: List[EntityRead] =
+    readFields ++ valueWhile.toList.flatMap(w => w.ownFields ++ w.valueFields)
+
+  /** [[valueFields]] less its `valueWhile`'s: what moves the value it gives
+    * while that holds.
+    */
+  def readFields: List[EntityRead] = readsBy(_ => None).flatMap(_.toOption)
+
+  /** [[readFields]] as [[ValueExpr.readsBy]] names them. */
+  def readsBy(
+      number: ValueExpr => Option[Int]
+  ): List[Either[Int, EntityRead]] =
     (expr.source match
-      case _: Value.Entity => expr.partFields
-      case _               => expr.fields
-    ) ++ inputs.values.toList.flatMap(_.fields) ++
-      valueWhile.toList.flatMap(w => w.ownFields ++ w.valueFields)
+      case _: Value.Entity => expr.partReads(number)
+      case _               => expr.readsBy(number)
+    ) ++ inputs.values.toList.flatMap(_.readsBy(number))
 
   /** The node variables it reads, its inputs' and `valueWhile`'s included. */
   def variables: List[String] =
-    (expr.variables ++ inputs.values.flatMap(_.variables) ++
-      valueWhile.toList.flatMap(_.variables)).distinct
+    (readVariables ++ valueWhile.toList.flatMap(_.variables)).distinct
+
+  /** [[variables]] less its `valueWhile`'s. */
+  def readVariables: List[String] =
+    (expr.variables ++ inputs.values.flatMap(_.variables)).distinct
 
   /** `validate` refuses a fetch slot without a stage: its series fits no slot.
     */
@@ -243,6 +256,15 @@ final case class BoundSlot(
       allInputs.map(_.source).collect { case Value.Fetch(f) =>
         SlotAsk(f, Step.Json)
       }
+
+  /** The fetches of [[fetches]] whose answer moves it itself: one read inside
+    * an aggregate `number` knows moves that instead.
+    */
+  def movedByFetch(number: ValueExpr => Option[Int]): List[FetchTemplate] =
+    shape match
+      case SlotShape.Fetch(ask) => List(ask.fetch)
+      case SlotShape.State(_)   =>
+        (expr :: inputs.values.toList).flatMap(_.fetchesBy(number)).distinct
 
   /** Every named input it reads, at any depth: the node's inputs, each CEL's
     * own, and theirs.
@@ -456,6 +478,11 @@ case class FetchTemplate(entity: String, window: Choice[Window])
 
   def variables: List[String] = window.variables
 
+  /** Its window written down, so its answer is the same for every viewer. */
+  def closed: Boolean = window match
+    case Choice.Fixed(_) => true
+    case _               => false
+
   /** No value where its window's choice decides none: it asks nothing. */
   def resolve(answer: ValueExpr => Any): Option[FetchRequest] =
     window.decide(answer).map(FetchRequest.History(entity, _))
@@ -535,9 +562,15 @@ final case class Fetching(asks: List[SlotAsk], gate: Option[Fetching.Gate])
 
 object Fetching:
   /** A slot's `valueWhile` over the entity it is decided over: the one rule the
-    * pre-read and the paint share ([[Ready.Slot.gate]]).
+    * pre-read and the paint share ([[Ready.Slot.gate]]). `number` is its
+    * [[key]]'s among the dashboard's, dense from 0: what its decision is kept
+    * by.
     */
-  final case class Gate(valueWhile: Ready.Slot, entity: Option[String]):
+  final case class Gate(
+      valueWhile: Ready.Slot,
+      entity: Option[String],
+      number: Int
+  ):
     lazy val reads: Set[SlotRead] =
       SlotAsk.decision(valueWhile.bound.fetches.map(_.fetch))
 
@@ -546,8 +579,12 @@ object Fetching:
       */
     lazy val variables: List[String] = valueWhile.bound.variables.sorted
 
+    lazy val key: String = Gate.keyOf(valueWhile)
+
+  object Gate:
     /** By content, so two slots gated alike share one decision. */
-    lazy val key: String = s"${entity.getOrElse("")}|${valueWhile.valueKey}"
+    def keyOf(valueWhile: Ready.Slot): String =
+      s"${valueWhile.entityId.getOrElse("")}|${valueWhile.valueKey}"
 
 /** Fetch and stage: two sizes of one chart share a fetch, not bytes. `key` is
   * the declaration it was closed from, which its provider ticks (ADR 0031).

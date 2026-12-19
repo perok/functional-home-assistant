@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.RendererTestOps.ownNodes
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
@@ -206,16 +207,18 @@ class FetchDriftSuite extends munit.FunSuite {
             .flatMap(r.caseNodeIds) ++
           c.houses.flatMap(house =>
             val states = house.viewing(defaults(r))
-            r.renderPageInto(
-              Sink.buffer(r.pageBytesHint),
-              states,
-              Viewing(
-                answered(
-                  defaults(r),
-                  r.fetchesForPage(states, defaults(r))
+            r.ownNodes(
+              r.renderBodyTraced(
+                states,
+                Viewing(
+                  answered(
+                    defaults(r),
+                    r.fetchesForPage(states, defaults(r))
+                  )
                 )
-              )
-            ).keys
+              ).html,
+              states
+            )
           )).distinct
       val nodes =
         (painted ++ painted.flatMap(parents(r, _))).distinct.sorted

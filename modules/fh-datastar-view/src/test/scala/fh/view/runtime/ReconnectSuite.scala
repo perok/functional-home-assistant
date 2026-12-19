@@ -49,7 +49,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
       .flatMap(_.renderer.get)
       .map(_.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get)
 
-  private def sent(ts: TestServer, a: FakeBrowser): IO[Long] =
+  private def sent(ts: TestServer, a: FakeBrowser): IO[Reached] =
     ts.sessions
       .get(a.conn)
       .flatMap(IO.fromOption(_)(IllegalStateException("no session")))
@@ -87,8 +87,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
     }
   }
 
-  // `holds` is what was sent; the log names what changed since the number the
-  // page reached, so the opening sends that again instead of repainting.
+  // The log names what changed since the number the page reached, so the opening sends that again instead of repainting.
   test("a tick lost in flight resumes") {
     served(FixtureEntries.sets).use { (ts, a) =>
       for {
@@ -125,7 +124,7 @@ class ReconnectSuite extends munit.CatsEffectSuite {
         _ <- a.connect
         r <- a.check
       } yield {
-        assert(last > echoed + 40, clue = (echoed, last))
+        assert(last.store > echoed.store + 40, clue = (echoed, last))
         assert(!repainted(a), a.lastOpening)
         assert(r == hedgehog.Result.Success, r)
       }

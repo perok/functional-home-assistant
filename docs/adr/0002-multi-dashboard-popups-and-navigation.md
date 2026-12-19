@@ -35,7 +35,7 @@ says "popup":
   ✕ is `history.back()`, guarded by the popup itself so a close outside every popup does nothing.
 
 So a popup is decided as any pick over a variable is: a case no viewer shows costs nothing, opening
-one is a variable write planned against the session's record (ADR 0012), a refresh renders it in
+one is a variable write that fills one host (ADR 0012), a refresh renders it in
 the first HTML, and its content starts with the page's scope. **One popup is on screen at a time**;
 a popup may open another, and Back returns to the first.
 

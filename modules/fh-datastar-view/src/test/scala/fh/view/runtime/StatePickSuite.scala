@@ -96,12 +96,7 @@ class StatePickSuite extends ServerHarness {
     }
   }
 
-  /** '''A fill claims what it put in each node.''' A fill that claimed nothing
-    * left the arriving branch unknown, so the next tick re-sent bytes the
-    * client had just been handed. Asserted on the wire, however the claim is
-    * represented.
-    */
-  test("a flip's fill claims its nodes, so an unchanged one is not re-sent") {
+  test("a flip's branch is not re-sent for a field its cards do not read") {
     live(
       ifDash(),
       Map(
@@ -114,8 +109,7 @@ class StatePickSuite extends ServerHarness {
         v <- ts.viewer()
         flip <- step(v, es("alarm.h", "disarmed"))
         _ = assert(flip.exists(_.contains("B0")), clue = flip)
-        // The node becomes a candidate while its bytes stay: the card reads
-        // `state` and this moved an attribute.
+        // The card reads `state`.
         quiet <- step(
           v,
           EntityState("sensor.b", "B0", Map("noise" -> Json.fromInt(1)))
@@ -124,9 +118,10 @@ class StatePickSuite extends ServerHarness {
     }
   }
 
-  test("a pick flipped A, B, A within one pull sends only what moved in A") {
-    // The page still holds A, so the host plans nothing; the change made
-    // while A was hidden is owed through its own key.
+  test("a pick flipped A, B, A within one pull fills A once, as it is now") {
+    // The pick changed after the page's number, so its host is filled with
+    // the A of now (architecture §0a, 3): the change made while A was hidden rides in
+    // it, and nothing inside it is patched as well.
     val boxed = """(c.column) { children { t.state("sensor.a") } }"""
     live(
       ifDash(thenContent = boxed),
@@ -145,7 +140,7 @@ class StatePickSuite extends ServerHarness {
       } yield {
         assertEquals(patches.size, 1, clue = patches)
         val p = patches.head
-        assert(!p.contains("mode inner"), clue = p)
+        assert(p.contains("mode inner"), clue = p)
         assert(p.contains("""id="c_0_branch_0_0_0""""), clue = p)
         assert(p.contains("A1"), clue = p)
       }
@@ -228,9 +223,7 @@ class StatePickSuite extends ServerHarness {
     }
   }
 
-  test(
-    "flip prune: a re-revealed child diffs cleanly (no stale-cache suppression)"
-  ) {
+  test("a re-revealed child is sent as it is now") {
     live(
       ifDash(),
       Map(
@@ -242,8 +235,7 @@ class StatePickSuite extends ServerHarness {
       for {
         v <- ts.viewer()
         _ <- step(v, es("sensor.a", "on")).map(p => assertEquals(p.size, 1))
-        // 2. Flip away (prunes s_c_0_t0__*), 3. churn the hidden branch to "off",
-        // the stale-entry trap, 4. flip back, rendered from current state.
+        // Flipped away, changed while hidden, and flipped back.
         _ <- step(v, es("alarm.h", "disarmed")).map(p =>
           assertEquals(p.size, 1)
         )
@@ -251,8 +243,7 @@ class StatePickSuite extends ServerHarness {
         back <- step(v, es("alarm.h", "armed"))
         _ = assertEquals(back.size, 1, clue = back)
         _ = assert(back.head.contains("off"), clue = back)
-        // 5. Byte-identical to the step-1 entry: without the prune this would be
-        // suppressed while the DOM shows "off".
+        // The bytes of the first step again, over a DOM showing "off".
         reveal <- step(v, es("sensor.a", "on"))
       } yield {
         assertEquals(reveal.size, 1, clue = reveal)

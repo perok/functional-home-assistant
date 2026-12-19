@@ -513,6 +513,50 @@ object SmokeDashboard {
     * stuck to the screen's edges, around a body of `rows` labels that grows, in
     * a column filling the screen.
     */
+  val alpha: FixtureEntity = FixtureEntity(
+    "light.alpha",
+    "on",
+    Map(
+      "friendly_name" -> Json.fromString("Alpha"),
+      "brightness" -> Json.fromInt(200)
+    )
+  )
+
+  val beta: FixtureEntity = FixtureEntity(
+    "light.beta",
+    "on",
+    Map(
+      "friendly_name" -> Json.fromString("Beta"),
+      "brightness" -> Json.fromInt(100)
+    )
+  )
+
+  /** [[alpha]] and [[beta]], brightest first, each showing its brightness. */
+  val brightestFirst: Dashboard =
+    PklFixture.buildDashboard(
+      "smoke-brightest-first",
+      s"""amends "@fh-dashboard/entry.pkl"
+         |
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-dashboard/query.pkl" as q
+         |import "@fh-home/dump.pkl" as dump
+         |
+         |title = "Smoke Brightest First"
+         |
+         |$fontPinnedTheme
+         |
+         |card = (c.column) {
+         |  children {
+         |    q.from(List(dump.entities.${alpha.dumpKey}, dump.entities.${beta.dumpKey}))
+         |      .orderBy(q.desc(q.attr("brightness")))
+         |      .render((e) -> c.entityCard(e).value(c.attr("brightness")))
+         |      .build()
+         |  }
+         |}
+         |""".stripMargin,
+      HouseFixture.dumpWith(alpha, beta)
+    )
+
   def layoutFill(rows: Int): Dashboard =
     PklFixture.buildDashboard(
       s"smoke-layout-fill-$rows",

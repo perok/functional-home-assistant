@@ -75,14 +75,35 @@ provider touches only itself and its keys.
   declarations are one key however many cards, sessions or dashboards read them, so a variable
   cannot multiply keys, and the requests under one are bounded by its listed windows.
 - **The key is shared**, also when a variable picks the window: the variable is the slot's own read.
-- **A request starts the ticks.** History keeps, per key, when the bucket asked under it rolls, and
-  logs every key due at that instant, forgetting their requests: a window still read keeps ticking,
-  one nobody asks for stops. The provider is told nothing about dashboards.
-- **A tick logs without fetching.** A session renders a chart only if it shows it. Comparing answers
-  before logging would be exact, but history's window slides at every roll, so nearly every roll is
-  a real change; it would pay for a provider whose data is pushed.
+- **A request starts the ticks, and only another continues them.** History keeps, per key, when the
+  bucket asked under it rolls, and tells of every key due at that instant, forgetting their
+  requests. The provider knows keys, never pages or nodes: node numbers hold for one build of one
+  dashboard, and dashboards share keys.
+- **A roll nothing decides by is logged without fetching.** A session renders a chart only if it
+  shows it, and asks again as it does. Comparing answers before logging would be exact, but
+  history's window slides at every roll, so nearly every roll is a real change; it would pay for a
+  provider whose data is pushed.
+- **A roll a decision reads is fetched first, while a page shows a reader of it.** The step works a
+  set, a `valueWhile` or an aggregate out from the held answer (ADR 0034) and logs only a change, so
+  no pull is left to ask again. The server asks instead, after checking each open page
+  (`Renderer.showsReader`): who reads the key is known from the build, not from who asked, since a
+  second reader is served by the held answer and never asks. Nothing is recorded when a node leaves
+  a page, so no count can drift. The reader is what stays on the page: a card hidden by its own
+  fetch condition is read by its set's host, so it can come back. A page counts until its session is
+  reaped.
+- **An answer nobody shows is dropped, and the drop is logged.** A reveal asks again before it
+  paints, and a page that opened it just as it was dropped is reached by the log.
+- **A held answer always has a roll coming**: the server asks again once it holds one, a cache hit
+  unless the bucket rolled while the answer was on its way. Held with no tick left, it would stay for
+  good, since nobody asks for what is held.
+- **None of this names history**: the check takes a key. A provider whose data is pushed would ask
+  at a push, and unsubscribe where nobody shows it; built with the first one.
 - The standing cost: every open dashboard with a 1 h chart re-renders once a minute — correct,
   since the chart did change.
+
+Rejected for the rolls: **fetching while any page is open** (a popup opened once on a wall tablet
+asks for ever); **waking every page that shows it** (a pull per page per roll that mostly sends
+nothing); **a list per page kept as nodes leave it** (the check at the roll needs none).
 
 Rejected: **the provider ringing dashboards with a predicate** over its questions (a second way to
 wake a page beside the log); **piggybacking the state tick** (a quiet house never ticks); **letting

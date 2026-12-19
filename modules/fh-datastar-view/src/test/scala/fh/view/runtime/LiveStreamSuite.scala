@@ -3,11 +3,9 @@ package fh.view.runtime
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
-import fh.view.fetch.FetchSnapshot
 import fh.view.model.{
   CardDef,
   Dashboard,
-  Ix,
   LayoutNode,
   NodeId,
   Value,
@@ -16,7 +14,6 @@ import fh.view.model.{
 }
 import fh.view.testkit.{FixtureEntity, PklFixture}
 import fh.view.testkit.TestIds.given
-import RendererTestOps.{heldFor, ixOf}
 import io.circe.Json
 
 /** End to end over the real stream, with several clients: what one connection
@@ -171,17 +168,22 @@ class LiveStreamSuite extends ServerHarness {
     }
   }
 
-  test("a queued flip that a later one superseded is dropped, not sent") {
-    // Both frames land before the one pull: the case decided now is the one
-    // the page holds, and nothing in it moved, so nothing is sent, the
-    // superseded branch least of all.
+  test("a queued flip that a later one superseded is never sent") {
+    // Both frames land before the one pull: the pick changed after the page's
+    // number, so its host is filled once with the case of now, and the
+    // superseded branch is sent to nobody.
     live(ifDash(), armedAB) { ts =>
       for {
         v <- ts.viewer()
         _ <- ts.record(FixtureEntity("alarm.h", "disarmed"))
         _ <- ts.record(FixtureEntity("alarm.h", "armed"))
         out <- v.pull.map(elementPatches)
-      } yield assertEquals(out, Nil)
+      } yield {
+        assertEquals(out.size, 1, clue = out)
+        assert(out.head.contains("mode inner"), clue = out)
+        assert(out.head.contains("A0"), clue = out)
+        assert(!out.head.contains("B0"), clue = out)
+      }
     }
   }
 
@@ -198,10 +200,8 @@ class LiveStreamSuite extends ServerHarness {
       } yield {
         val removes = emptied.filter(_.contains("mode remove"))
         assertEquals(removes.size, 1, clue = emptied)
-        assert(
-          removes.head.contains("selector #c_0_branch_0"),
-          clue = removes.head
-        )
+        // What is inside the host goes, as a fill with nothing.
+        assert(removes.head.contains("selector #c_0 > *"), clue = removes.head)
         // The If's root is the host.
         val host =
           (p: String) => p.linesIterator.exists(_.endsWith("selector #c_0"))
@@ -210,52 +210,6 @@ class LiveStreamSuite extends ServerHarness {
         assert(host(refilled.head), clue = refilled)
       }
     }
-  }
-
-  test("a fill fingerprints the nodes it placed, not the blob") {
-    // A fill re-supplies a whole subtree, so the session must know what it put
-    // in each node. A claim under the branch root, a bare container, could
-    // never be resolved.
-    val d = ifDash(elseContent = None)
-    val r = Renderer.create(d)
-    val armed = Map(
-      "alarm.h" -> es("alarm.h", "armed"),
-      "sensor.a" -> es("sensor.a", "A0")
-    )
-    import cats.effect.unsafe.implicits.global
-    val patch = (for {
-      cache <- RenderCache.create
-      patches <- Patches.resume(
-        r,
-        cache,
-        List(SourceKey.Entity("alarm.h")),
-        Map.empty,
-        Shared.of(armed),
-        noDecisionFetches,
-        _ => cats.effect.IO.pure(FetchSnapshot.empty),
-        Map.empty
-      )
-    } yield patches.collectFirst { case a @ Addressed(_: Patch.Fill, _, _) =>
-      a
-    }.get).unsafeRunSync()
-
-    // Holding exactly what a patch for that node alone would carry, which makes
-    // the two comparable.
-    val leaf: NodeId = "c_0_branch_0_0"
-    assertEquals(patch.establishes.get(r.ixOf(leaf)), r.heldFor(leaf, armed))
-    val root = NodeId.derived("c_0_branch_0")
-    assertEquals(
-      r.renderIndependently(
-        root,
-        Shared.of(armed),
-        Viewing(FetchSnapshot.empty)
-      ),
-      None
-    )
-    assert(
-      !patch.establishes.contains(r.ixOf(root)),
-      clue = patch.establishes.keySet
-    )
   }
 
   test("a resume sends one viewer's bar bytes that fit every viewer") {
@@ -271,28 +225,26 @@ class LiveStreamSuite extends ServerHarness {
     )
     val host: NodeId = "c_0_2"
     val mine = r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
-    // Holding what a tab-0 connect left behind, and the title moved.
-    val holds: Map[Ix, Held] =
-      Map(
-        r.ixOf(host) -> Held(
-          r.byteSlotValues(host, Shared.of(states), FetchSnapshot.empty)
-        )
+    // The title moved, and the tab's own write.
+    def resumed(changed: List[String]) =
+      resumeNow(
+        r,
+        changed,
+        states,
+        mine,
+        vars = List(VarKey(NodeId.derived("c_0"), "tab"))
       )
-    val owed = resumeNow(
-      r,
-      List("sensor.title"),
-      holds,
-      states,
-      mine,
-      vars = List(VarKey(NodeId.derived("c_0"), "tab"))
-    )
-
+    // The class is bound to the variable's own signal, so its write alone
+    // leaves the bar be.
+    val pressed = resumed(Nil)
     assert(
-      !owed.exists(_.patch.toSse.render.contains(host: String)),
-      clue = (
-        "one rendering fits every viewer, so there is nothing to correct",
-        owed.map(_.patch.toSse.render)
-      )
+      !pressed.exists(_.patch.toSse.render.contains(host: String)),
+      clue = pressed.map(_.patch.toSse.render)
+    )
+    val owed = resumed(List("sensor.title"))
+    assert(
+      owed.exists(_.patch.toSse.render.contains(host: String)),
+      clue = owed.map(_.patch.toSse.render)
     )
     // Owed per viewer because it is a different case, not because one node
     // has two renderings.
@@ -315,21 +267,10 @@ class LiveStreamSuite extends ServerHarness {
       )
     val mine =
       r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
-    // Exactly what a page load holds.
-    val ids =
-      (r.containerNodeIds(r.picks.pageRoot) ++ r.caseNodeIds(
-        "c_0_panel_0_1"
-      )).toList.sorted
-    val held = ids.flatMap { id =>
-      r.byteSlotValues(id, Shared.of(before), FetchSnapshot.empty)
-        .map(v => r.ixOf(id) -> Held(Some(v)))
-    }.toMap
-
     val tab0Moved = before.updated("sensor.a", es("sensor.a", "A1"))
     val owed = resumeNow(
       r,
       List("sensor.a"),
-      held,
       tab0Moved,
       mine
     )
@@ -346,7 +287,6 @@ class LiveStreamSuite extends ServerHarness {
     val mineOwed = resumeNow(
       r,
       List("sensor.b"),
-      held,
       tab1Moved,
       mine
     )
@@ -367,14 +307,9 @@ class LiveStreamSuite extends ServerHarness {
       )
     val mine =
       r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
-    val panel = r.caseNodeIds("c_0_panel_0_1").toList
-    val held = (r.containerNodeIds(r.picks.pageRoot) ++ panel).flatMap { id =>
-      r.byteSlotValues(id, Shared.of(before), FetchSnapshot.empty)
-        .map(v => r.ixOf(id) -> Held(Some(v)))
-    }.toMap
     val moved = before.updated("sensor.b", es("sensor.b", "B1"))
     def pull(changed: List[String]) =
-      resumeNow(r, changed, held, moved, mine).map(_.patch.toSse.render)
+      resumeNow(r, changed, moved, mine).map(_.patch.toSse.render)
 
     // A change no key names stays unsent: no sweep of the screen hides it, so
     // the oracle sees it.
@@ -434,7 +369,6 @@ class LiveStreamSuite extends ServerHarness {
       resumeNow(
         r,
         List("sensor.a"),
-        Map.empty,
         states,
         r.vars.env(Map(VarKey(NodeId.derived("c_1_branch_0_0"), "tab") -> tab))
       ).map(_.patch.toSse.render)
@@ -472,10 +406,8 @@ class LiveStreamSuite extends ServerHarness {
   )
 
   test(
-    "a variant keeps its own record, so an unchanged tick is suppressed"
+    "a tick reaches viewers on different tabs alike, and one nothing reads no one"
   ) {
-    // Variants of a pick's host are static, one per case, so each has its own
-    // record: two viewers on different tabs get their own suppression.
     live(
       serverHighlightDash,
       Map(
@@ -500,8 +432,7 @@ class LiveStreamSuite extends ServerHarness {
           domEvents(b1).exists(_._3.exists(_.contains("T1"))),
           clue = b1
         )
-        // Only an attribute moved, so the title renders identically and nothing
-        // goes out.
+        // An attribute the title does not read.
         _ <- world.frame(
           FixtureEntity(
             "sensor.title",

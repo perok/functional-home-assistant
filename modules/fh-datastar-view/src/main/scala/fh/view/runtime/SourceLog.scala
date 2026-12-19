@@ -9,15 +9,17 @@ import scala.collection.immutable.TreeMap
   *
   * Shared sources are logged in [[StoreState]], written in the same
   * `Ref.modify` as the values, so a snapshot carries the log complete up to its
-  * own version; a session's own in its [[SessionState]]. One numbering, the
-  * store's version, orders both.
+  * own version; a session's own in its [[SessionState]], at its own counter.
+  * Each is read after its own number ([[Reached]]).
   */
 private[runtime] final case class SourceLog(
     at: Map[SourceKey, Long],
     byVersion: TreeMap[Long, List[SourceKey]]
 ) {
 
-  /** `keys` changed at `version`, newer than any here. */
+  /** `keys` changed at `version`, no older than any here: a second write at the
+    * newest number joins the first.
+    */
   def written(keys: Iterable[SourceKey], version: Long): SourceLog =
     if (keys.isEmpty) this
     else {
@@ -32,14 +34,37 @@ private[runtime] final case class SourceLog(
             }
       }
       SourceLog(
-        distinct.foldLeft(at)(_.updated(_, version)),
-        left.updated(version, distinct)
+        // One concat, not an update a key: it copies each node it touches
+        // once (a frame of twenty keys: ~8 KB a key at a time).
+        at ++ distinct.iterator.map(_ -> version),
+        left.updated(
+          version,
+          // Asked only of a second write: a lookup on every frame's write
+          // cost the store ~650 B a frame.
+          if (version > latest) distinct
+          else
+            left.get(version).fold(distinct)(had => (had ++ distinct).distinct)
+        )
       )
     }
 
-  /** The keys that changed at `v` or later. */
-  def since(v: Long): Iterator[SourceKey] =
-    byVersion.iteratorFrom(v).flatMap(_._2)
+  /** The number the newest key here changed at; 0 for none. */
+  def latest: Long = if (byVersion.isEmpty) 0L else byVersion.lastKey
+
+  /** The keys that changed at `v` or later. Asked for the newest number alone,
+    * the common read (a pull one frame on, once per dropped decision:
+    * `RenderBench.viewerPull`), it hands back the list held there, uncopied.
+    */
+  def since(v: Long): List[SourceKey] = {
+    val last = latest
+    if (v > last) Nil
+    else if (v == last) byVersion.getOrElse(v, Nil)
+    else {
+      val keys = List.newBuilder[SourceKey]
+      byVersion.valuesIteratorFrom(v).foreach(keys ++= _)
+      keys.result()
+    }
+  }
 }
 
 private[runtime] object SourceLog {

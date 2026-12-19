@@ -20,7 +20,14 @@ import fh.view.build.{
 import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{ChartRenderer, History, SeriesSource}
-import fh.view.fetch.{FetchIdentity, FetchResolver, FetchSnapshot}
+import fh.view.fetch.{
+  FetchIdentity,
+  FetchKey,
+  FetchRequest,
+  FetchResolver,
+  FetchSnapshot,
+  Staged
+}
 import fh.view.model.{
   Access,
   Ready,
@@ -29,7 +36,6 @@ import fh.view.model.{
   CallId,
   ChromeColors,
   Dashboard,
-  Ix,
   NodeId,
   Permission,
   SignalId,
@@ -289,7 +295,7 @@ class Server(
           Option.empty[String]
       )
       pending = Option(key.pendingSignal)
-      _ <- EitherT(placedAt(renderer, node, id)((_, _, _) => Right(())))
+      _ <- EitherT(placedAt(slug, renderer, node, id)((_, _, _) => Right(())))
         .leftMap(_ -> pending)
       conn <- EitherT.fromOption[IO](body.conn, "missing conn" -> pending)
     yield (renderer, key, conn)).foldF(
@@ -317,7 +323,7 @@ class Server(
       posted: Map[String, Any]
   ): IO[Either[String, Renderer.Pressed]] =
     EitherT(pressAt(req, slug)).flatMapF { (renderer, node) =>
-      placedAt(renderer, node, id)((c, placed, at) =>
+      placedAt(slug, renderer, node, id)((c, placed, at) =>
         renderer.press(call, placed.seen, c, at, posted)
       )
     }.value
@@ -340,10 +346,15 @@ class Server(
     * current clause, so a page drawn from another one is refused here when that
     * clause's call differs, and by `seen` when both declare the same call.
     */
-  private def placedAt[A](renderer: Renderer, node: NodeId, id: CallId)(
+  private def placedAt[A](
+      slug: String,
+      renderer: Renderer,
+      node: NodeId,
+      id: CallId
+  )(
       f: (Ready.Component, Ready.Placed, Shared) => Either[String, A]
   ): IO[Either[String, A]] =
-    stateStore.current
+    snapshotOf(slug, renderer)
       .flatMap(decided(renderer, _) { at =>
         renderer
           .componentAt(node, at)
@@ -372,34 +383,131 @@ class Server(
         actionRefused(req, s"the service '${p.service}' is not domain/service")
     }
 
-  /** `store`'s version with what `walk` reaches decided: its result, and the
-    * version the rest of the send reads, which raises on a fetch-reading
-    * decision the walk did not reach.
+  /** What `renderer` reads now: the snapshot its slug's step published last
+    * ([[stepFor]]), never a newer store state, so a session's numbers only move
+    * on. Before that step has published one (a start, a swap) it waits for it;
+    * a renderer swapped out first reads the store's newest, as its step's first
+    * would have been, which the swap repaints anyway.
     */
-  private def decided[A](renderer: Renderer, store: StoreState)(
-      walk: Shared => A
-  ): IO[(A, Shared)] = decidedAt(renderer, store, identity)(walk)
+  private def snapshot(live: Server.LiveSlug, renderer: Renderer): IO[Shared] =
+    live.published.get.flatMap {
+      case Some(at) if renderer.owns(at) => IO.pure(at)
+      case _                             =>
+        IO.race(
+          live.published.discrete
+            .collectFirst { case Some(at) if renderer.owns(at) => at }
+            .compile
+            .lastOrError,
+          live.renderer.discrete
+            .find(!_.rendererOf.exists(_ eq renderer))
+            .compile
+            .drain
+        ).flatMap {
+          case Left(at) => IO.pure(at)
+          case Right(_) => stateStore.current.map(renderer.shared)
+        }
+    }
 
-  /** [[decided]] for one viewer: what reads a variable is decided at `env`. */
-  private def decidedFor[A](renderer: Renderer, store: StoreState, env: VarEnv)(
-      walk: Shared => A
-  ): IO[(A, Shared)] = decidedAt(renderer, store, _.viewing(env))(walk)
+  private def snapshotOf(slug: String, renderer: Renderer): IO[Shared] =
+    liveFor(slug).flatMap {
+      case Some(live) => snapshot(live, renderer)
+      case None       => stateStore.current.map(renderer.shared)
+    }
 
-  private def decidedAt[A](
+  /** `snap` with what `walk` reaches decided: its result, and the version the
+    * rest of the send reads, which raises on a fetch-reading decision the walk
+    * did not reach.
+    */
+  private def decided[A](renderer: Renderer, snap: Shared)(
+      walk: Shared => A
+  ): IO[(A, Shared)] = decidedAt(renderer, snap)(walk)
+
+  /** [[decided]] for one session's step: what reads a variable is `viewer`'s.
+    */
+  private def decidedFor[A](
       renderer: Renderer,
-      store: StoreState,
-      as: Shared => Shared
-  )(walk: Shared => A): IO[(A, Shared)] = {
-    val shared = renderer.shared(store)
+      snap: Shared,
+      viewer: Viewer
+  )(walk: Shared => A): IO[(A, Shared)] =
+    decidedAt(renderer, snap.viewing(viewer))(walk)
+
+  private def decidedAt[A](renderer: Renderer, snap: Shared)(
+      walk: Shared => A
+  ): IO[(A, Shared)] =
     renderer.decide(decisionAnswers) { run =>
-      val at = as(shared.asking(run))
+      val at = snap.asking(run)
       walk(at) -> at
     }
-  }
 
-  // A decision reads no viewer's variable (refused at build).
+  // A decision reads no viewer's variable (refused at build). The step gets
+  // what a page asked first, so the next reads it from the snapshot.
   private def decisionAnswers(reads: Set[SlotRead]): IO[FetchSnapshot] =
-    answer(reads.toList, Map.empty)
+    answer(reads.toList, Map.empty).flatTap(got =>
+      servedRenderers.flatMap { rs =>
+        val deciding =
+          reads.filter(r => rs.exists((_, _, d) => d.decidesBy(r.key)))
+        hold(deciding, got)(stateStore.asked)
+      }
+    )
+
+  // Asks again once they are held, as a rule a cache hit: a bucket that rolled
+  // while the answer was on its way had its tick then, and an answer held with
+  // no tick to come is never replaced, since nobody asks for what is held.
+  private def hold(reads: Set[SlotRead], got: FetchSnapshot)(
+      put: Map[FetchRequest, HeldAnswer] => IO[Unit]
+  ): IO[Unit] =
+    put(Server.heldAnswers(reads, got)) *>
+      IO.whenA(reads.nonEmpty)(answer(reads.toList, Map.empty).void)
+
+  private def servedRenderers: IO[List[(String, Server.LiveSlug, Renderer)]] =
+    site.live
+      .flatMap(
+        _.toList.traverse((slug, live) =>
+          live.renderer.get.map(_.rendererOf.map((slug, live, _)))
+        )
+      )
+      .map(_.flatten)
+
+  /** `keys` are about to move: each some decision reads is answered first, so
+    * the step has the value with the change, but only while an open page shows
+    * a reader of it. The answer of one nobody shows is dropped (ADR 0031).
+    */
+  private def rolled(keys: List[FetchKey]): IO[Unit] =
+    servedRenderers.flatMap { served =>
+      val (deciding, plain) =
+        keys.partition(k => served.exists((_, _, r) => r.decidesBy(k)))
+      def shown(k: FetchKey): IO[Boolean] =
+        served.existsM((slug, live, r) =>
+          if (!r.decidesBy(k)) IO.pure(false)
+          else
+            snapshot(live, r).flatMap(at =>
+              sessions
+                .forSlug(slug)
+                .flatMap(
+                  _.existsM(
+                    _.state.map(r.showsReader(SourceKey.Fetch(k), _, at))
+                  )
+                )
+            )
+        )
+      IO.whenA(plain.nonEmpty)(stateStore.rolled(plain, Map.empty)) *>
+        IO.whenA(deciding.nonEmpty)(
+          deciding
+            .filterA(shown)
+            .flatMap { wanted =>
+              val reads = wanted.collect { case FetchKey.Closed(q) =>
+                SlotRead(q, Step.Json)
+              }
+              answer(reads, Map.empty)
+                .flatMap(hold(reads.toSet, _)(stateStore.rolled(deciding, _)))
+            }
+            // Dropped, whoever shows one asks again.
+            .handleErrorWith(e =>
+              logger.error(e)("a rolled fetch could not be refreshed") *>
+                stateStore.rolled(deciding, Map.empty)
+            )
+        )
+    }
 
   /** Handled here rather than by [[FHError.handle]], so a test driving the
     * routes without it sees the same response.
@@ -440,10 +548,11 @@ class Server(
   private def liveFor(slug: String): IO[Option[Server.LiveSlug]] =
     site.liveFor(slug)
 
-  /** One dashboard's step over the store's frames ([[Renderer.step]]): it keeps
-    * the decision cache, and rings the doorbell when the frame changed a key
-    * this dashboard reads. It decides nothing for a session: each reads the
-    * store's log itself, at its own pull ([[Patches.resume]], ADR 0012).
+  /** One dashboard's step over the store's frames ([[Renderer.step]]): it owns
+    * the dashboard's decisions, publishes each frame's snapshot, and rings the
+    * doorbell when the frame changed a key this dashboard reads. It decides
+    * nothing for a session: each reads the snapshot's log itself, at its own
+    * pull ([[Patches.resume]], ADR 0012).
     */
   private def stepFor(
       slug: String,
@@ -467,15 +576,19 @@ class Server(
                 .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
           ) >>
             // Restarts per renderer: a `Shared` is one renderer's decisions.
+            // Published before the ring, so a pull it wakes reads it.
             stateStore.frames
               .evalMapAccumulate(Option.empty[Shared]) {
                 case (None, seed) =>
-                  IO(Some(renderer.shared(seed.state)) -> false)
+                  IO(renderer.shared(seed.state)).flatMap(first =>
+                    live.published.set(Some(first)).as(Some(first) -> false)
+                  )
                 case (Some(prev), frame) =>
-                  sessions
-                    .watching(slug)
-                    .map(live => renderer.step(prev, frame, live.toSet))
-                    .map(stepped => Some(stepped.next) -> stepped.read)
+                  IO(renderer.step(prev, frame)).flatMap(stepped =>
+                    live.published
+                      .set(Some(stepped.next))
+                      .as(Some(stepped.next) -> stepped.read)
+                  )
               }
               .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
       }
@@ -614,7 +727,7 @@ class Server(
 
       // Bracketed to the stream, not done in the handler: a handler that
       // registers and never reaches a body (it raised, or ember dropped the
-      // response) would leak the session into every frame's `watching`.
+      // response) would leak the session into the registry.
       //
       // Release hands the session to the linger ([[Session.release]]), and only
       // while this stream still owns it: a displaced stream releases after its
@@ -644,8 +757,7 @@ class Server(
             Server
               .untilRevoked(allowed)(stream)
               // A second stream for one session displaces the first: two
-              // sharing one `holds` would each record bytes the other sent,
-              // and suppress changes the client never received.
+              // sharing one position would each skip what the other was sent.
               //
               // OUTSIDE `untilRevoked`: fs2 interruption is scoped, so
               // interrupting a branch of that merge ends the branch without the
@@ -708,8 +820,8 @@ class Server(
   private val keepAliveComments: Stream[IO, SseFrame] =
     Stream.awakeEvery[IO](Server.KeepAliveInterval).as(Server.keepAliveComment)
 
-  /** What this client is owed for the keys the store's log names after its
-    * position, which then moves to the snapshot it read: that snapshot's log is
+  /** What this client is owed for the keys the step's newest snapshot's log
+    * names after its position, which then moves to that snapshot: its log is
     * complete up to its own version.
     *
     * Answers the frames it queued: [[Server.paced]] waits after a pull that
@@ -739,14 +851,14 @@ class Server(
   ): IO[Session.Step[List[SseFrame]]] =
     (for
       renderer <- OptionT.fromOption[IO](installed.rendererOf)
-      store <- OptionT.liftF(stateStore.current)
-      if store.version > was.position
+      at <- OptionT.liftF(snapshot(live, renderer))
+      if at.version > was.position
       s <- OptionT.liftF(checked(renderer, was))
-    yield (renderer, s, store))
-      .semiflatMap { (renderer, s, store) =>
+    yield (renderer, s, at))
+      .semiflatMap { (renderer, s, at) =>
         s.painter match
           case Painter.By(p, _) if p eq renderer.generation =>
-            changed(live, renderer, s, store).map {
+            changed(live, renderer, s, at, s.processed).map {
               case (Nil, next)     => Session.Step(next, Nil, Nil)
               case (patches, next) =>
                 // The number rides LAST, which makes it an ack: a client
@@ -754,7 +866,7 @@ class Server(
                 // merges with a trailing signal frame and stays a separate
                 // event after an element one.
                 val frames = Patches.encode(
-                  patches :+ Addressed(Server.cursorPatch(store.version))
+                  patches :+ Addressed(Server.cursorPatch(next.sent))
                 )
                 Session.Step(next, frames, frames)
             }
@@ -764,20 +876,22 @@ class Server(
       }
       .getOrElse(Session.Step(was, Nil, Nil))
 
-  /** What `s` is owed for every key either log names after its position, its
-    * own sources' and the store's, at `store`; `s` then has processed up to it.
-    * After a `lost` send, everything since the number the page did reach.
+  /** What `s` is owed for every key the logs name after `from`, its own
+    * sources' and the store's with what the step derived, at snapshot `at`; `s`
+    * then has processed up to it. `lost`: `from` is where a page that missed a
+    * send did reach.
     */
   private def changed(
       live: Server.LiveSlug,
       renderer: Renderer,
       s: SessionState,
-      store: StoreState,
-      lost: Option[Long] = None
+      at: Shared,
+      from: Reached,
+      lost: Boolean = false
   ): IO[(List[Addressed], SessionState)] = {
-    val from = lost.getOrElse(s.position) + 1
-    val keys = (store.log.since(from) ++ s.log.since(from)).toList
-    val env = renderer.vars.env(s.values)
+    val keys = at.log.since(from.store + 1) :::
+      at.derived.since(from.store + 1) ::: s.log.since(from.own + 1)
+    val viewer = renderer.viewer(s, at)
     val read =
       if (!renderer.reads(keys)) IO.pure(Nil)
       else
@@ -785,20 +899,20 @@ class Server(
           renderer,
           live.cache,
           keys,
-          s.holds,
-          renderer.shared(store),
+          at,
           decisionAnswers,
-          answer(_, env),
-          env,
-          lost = lost.isDefined
+          answer(_, viewer.env),
+          viewer,
+          from,
+          lost = lost
         )
-    read.map(patches =>
-      patches -> s.copy(
-        holds = patches.foldLeft(s.holds)(Patches.applied(renderer.index)),
-        position = store.version,
-        sent = if (patches.isEmpty) s.sent else store.version
+    read.map { patches =>
+      val next = s.decided(viewer)
+      patches -> next.copy(
+        position = at.version,
+        sent = if (patches.isEmpty) s.sent else Reached(at.version, next.own)
       )
-    )
+    }
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
@@ -855,6 +969,10 @@ class Server(
               ()
             )
           )
+      // A forgotten session's own numbers start above the ones its page holds.
+      val base = (s.painter, cursor) match
+        case (Painter.Unpainted, Some(c)) => s.copy(own = s.own max c.send.own)
+        case _                            => s
       ((installed.rendererOf, opening) match
         case (Some(renderer), Opening.Resume(lost)) =>
           // No log names a forgotten session's choices, and its page's DOM can
@@ -865,22 +983,21 @@ class Server(
             case Painter.Unpainted => renderer.vars.defaults.keys.toList
             case _                 => Nil
           for {
-            store <-
-              if (moved.isEmpty) stateStore.current else stateStore.next
+            at <- snapshot(live, renderer)
             read <- changed(
               live,
               renderer,
-              s.copy(log =
-                s.log.written(moved.map(SourceKey.Var(_)), store.version)
-              ),
-              store,
-              lost
+              if (moved.isEmpty) base
+              else base.ownEvent(moved.map(SourceKey.Var(_))),
+              at,
+              lost.getOrElse(base.processed),
+              lost.isDefined
             )
             (patches, next) = read
             step <- opened(
               renderer,
               next.copy(
-                sent = store.version,
+                sent = Reached(at.version, next.own),
                 // A forgotten session's page, now this renderer's: what it
                 // holds is what the logs name after its echo, whole.
                 painter = (s.painter, lost) match
@@ -894,15 +1011,16 @@ class Server(
         case (Some(renderer), Opening.Repaint(reason)) =>
           for {
             _ <- logger.debug(s"$slug: the opening repaints ($reason)")
-            store <- stateStore.next
-            page <- pageAnswers(renderer, store, renderer.vars.env(s.values))
+            snap <- snapshot(live, renderer)
+            viewer = renderer.viewer(base, snap)
+            page <- pageAnswers(renderer, snap, viewer)
             (fragments, at) = page
-            // Traced, so the repaint claims what it painted; clearing `holds`
-            // instead would re-send the whole page on the next pull.
-            (frames, held) = Patches.repaint(renderer, at, Viewing(fragments))
+            frames = Patches.repaint(renderer, at, Viewing(fragments))
             step <- opened(
               renderer,
-              s.painted(renderer.generation, store.version, held),
+              base
+                .decided(viewer)
+                .painted(renderer.generation, snap.version),
               frames
             )
           } yield step
@@ -935,19 +1053,16 @@ class Server(
     served
       .fold(IO.pure(s)) { r =>
         checked(r, s).flatMap(adoptCarriedVars(_, r, req)).flatMap { adopted =>
-          val env = r.vars.env(adopted.values)
-          warnAnomalies(r, env) *> session
-            .reveal(adopted.values)
-            .as(adopted)
+          warnAnomalies(r, r.vars.env(adopted.values)).as(adopted)
         }
       }
       .flatMap(openingPatches(slug, live, session, req, _))
 
-  /** A step under a renderer other than the one `s.holds` was painted under
+  /** A step under a renderer other than the one `s`'s page was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
     * ([[Renderer.headHash]], a morph leaves old stylesheets and scripts in
     * place) or to or from the error page, which has no root; else the repaint.
-    * `None` when `holds` is this renderer's, or empty.
+    * `None` when the page is this renderer's, or not painted yet.
     */
   private def swapAnswer(
       session: Session,
@@ -971,18 +1086,21 @@ class Server(
   )(was: SessionState): IO[Session.Step[Unit]] = checked(r, was).flatMap { s =>
     // What is chosen NOW, not what this stream connected with: presses since
     // have moved the session's variables.
-    val env = r.vars.env(s.values)
-    session.reveal(s.values) *> stateStore.next
-      .flatMap { store =>
-        pageAnswers(r, store, env).map { (fragments, shared) =>
+    snapshotOf(session.slug, r)
+      .flatMap { snap =>
+        val viewer = r.viewer(s, snap)
+        pageAnswers(r, snap, viewer).map { (fragments, shared) =>
           val head =
             if (prev.styleHash != r.styleHash)
               Server.headPatches(r, session.slug)
             else Nil
-          val (painted, held) =
+          val painted =
             Patches.repaint(r, shared, Viewing(fragments))
+          val next = s
+            .decided(viewer)
+            .painted(r.generation, snap.version)
           Session.Step(
-            s.painted(r.generation, store.version, held),
+            next,
             head ++ painted ++
               // A value the edit refused is the declared one again, which the
               // page's committed signal and its URL mirror must follow.
@@ -994,7 +1112,7 @@ class Server(
                 )
                 .toList :+
               // The hashes as well: a swap can move them.
-              Server.cursorSignals(r, store.version),
+              Server.cursorSignals(r, next.sent),
             ()
           )
         }
@@ -1004,11 +1122,12 @@ class Server(
   /** The page's answers, and the version its render reads. */
   private def pageAnswers(
       renderer: Renderer,
-      store: StoreState,
-      env: VarEnv
+      snap: Shared,
+      viewer: Viewer
   ): IO[(FetchSnapshot, Shared)] =
-    decidedFor(renderer, store, env)(renderer.fetchesForPage(_, env))
-      .flatMap((reads, shared) => answer(reads, env).map(_ -> shared))
+    decidedFor(renderer, snap, viewer)(
+      renderer.fetchesForPage(_, viewer.env)
+    ).flatMap((reads, shared) => answer(reads, viewer.env).map(_ -> shared))
 
   /** Set a node variable for this viewer and send what it moves (issue #209,
     * [[commitVars]]).
@@ -1026,8 +1145,9 @@ class Server(
   )(s: SessionState): IO[Session.Step[Unit]] = {
     val proposed = chosen.fold(s.vars - key)(v => s.vars + (key -> v))
     for {
-      store <- stateStore.current
-      shown <- declarersShown(renderer, store, s, List(key))
+      snap <- snapshotOf(session.slug, renderer)
+      viewer = renderer.viewer(s, snap)
+      shown <- declarersShown(renderer, snap, viewer, List(key))
       _ <- IO.raiseWhen(
         (renderer.vars.readersOf(key).isEmpty &&
           renderer.vars.picksDecidedBy(key).isEmpty) || !shown(key)
@@ -1041,6 +1161,8 @@ class Server(
         case refused =>
           IO.raiseError(FHError.badCondition(refused.mkString("; ")))
       }
+      // Not `decided(viewer)`: what the check made is the pull's to log, at
+      // a number after the one it reads from.
       step <- commitVars(session, renderer, s, proposed, List(key))
     } yield step
   }
@@ -1080,11 +1202,11 @@ class Server(
     */
   private def declarersShown(
       renderer: Renderer,
-      store: StoreState,
-      s: SessionState,
+      snap: Shared,
+      viewer: Viewer,
       keys: List[VarKey]
   ): IO[Set[VarKey]] =
-    decidedFor(renderer, store, renderer.vars.env(s.values)) { at =>
+    decidedFor(renderer, snap, viewer) { at =>
       val open = renderer.picks.chosen(at)
       keys.filter(k => renderer.picks.visibleNode(k.declarer, open, at)).toSet
     }.map(_._1)
@@ -1105,27 +1227,26 @@ class Server(
     val after = renderer.vars.committed(s.initialValues ++ proposed)
     val moved = keys.filter(k => before.get(k) != after.get(k))
     for {
-      _ <- session.reveal(s.initialValues ++ proposed)
       live <- liveFor(session.slug).flatMap(
         _.liftTo[IO](Server.notServed(session.slug))
       )
-      // A press of what is already chosen is no change.
-      store <- if (moved.isEmpty) stateStore.current else stateStore.next
+      at <- snapshot(live, renderer)
+      chosen = s.copy(vars = proposed)
       read <- changed(
         live,
         renderer,
-        s.copy(
-          vars = proposed,
-          log = s.log.written(moved.map(SourceKey.Var(_)), store.version)
-        ),
-        store
+        // A press of what is already chosen is no change.
+        if (moved.isEmpty) chosen
+        else chosen.ownEvent(moved.map(SourceKey.Var(_))),
+        at,
+        s.processed
       )
       (patches, next) = read
     } yield Session.Step(
       next,
       Server.commitFrames(
         patches,
-        store.version,
+        next.sent,
         after.view.filterKeys(keys.toSet).toMap
       ),
       ()
@@ -1405,18 +1526,19 @@ class Server(
   private def nodeDebug(slug: String, id: String): IO[Response[IO]] =
     rendererFor(slug).flatMap {
       case None           => NotFound()
-      case Some(renderer) => nodeDebugJson(renderer, id)
+      case Some(renderer) => nodeDebugJson(slug, renderer, id)
     }
 
   private def nodeDebugJson(
+      slug: String,
       renderer: Renderer,
       id: String
   ): IO[Response[IO]] =
-    stateStore.current
-      .flatMap(store =>
-        decided(renderer, store)(
+    snapshotOf(slug, renderer)
+      .flatMap(snap =>
+        decided(renderer, snap)(
           renderer.entitiesForNode(NodeId.derived(id), _)
-        ).map((entities, _) => store.entities -> entities)
+        ).map((entities, _) => snap.states -> entities)
       )
       .flatMap { (states, entities) =>
         val arr = Json.arr(entities.map { e =>
@@ -1537,18 +1659,15 @@ class Server(
       live: Server.LiveSlug,
       req: Request[IO]
   ): IO[Response[IO]] =
-    // The store before the renderer: the document's number then never names a
-    // page the old renderer painted as one after the new one's marker.
-    (
-      stateStore.current,
-      live.renderer.get,
-      IO.randomUUID.map(_.toString)
-    ).flatMapN { (store, state, conn) =>
-      state match
-        case Server.RendererState.Failed(message) =>
-          errorPage(slug, message, req)
-        case Server.RendererState.Ready(renderer) =>
-          pageOn(slug, renderer, conn, req)(store)
+    (live.renderer.get, IO.randomUUID.map(_.toString)).flatMapN {
+      (state, conn) =>
+        state match
+          case Server.RendererState.Failed(message) =>
+            errorPage(slug, message, req)
+          case Server.RendererState.Ready(renderer) =>
+            // The renderer's own snapshot: its number is below the marker of
+            // any renderer installed after it.
+            snapshot(live, renderer).flatMap(pageOn(slug, renderer, conn, req))
     }
 
   private def pageOn(
@@ -1556,13 +1675,11 @@ class Server(
       renderer: Renderer,
       conn: String,
       req: Request[IO]
-  )(store: StoreState): IO[Response[IO]] = {
+  )(snap: Shared): IO[Response[IO]] = {
     // Narrowed to declarations: an undeclared URL key would become a
     // signal name in the opening frame. A refused one is dropped, not a
     // 400: a link outlives the layout it was copied from.
-    // From this read, not the walk's: an initial value is decided once,
-    // and a state a few milliseconds older decides it just as well.
-    val initialValues = renderer.initialValuesFor(store.entities)
+    val initialValues = renderer.initialValuesFor(snap.states)
     val (choices, refused) = renderer.adopt(
       initialValues,
       Map.empty,
@@ -1583,13 +1700,13 @@ class Server(
       req,
       choices,
       initialValues,
-      store.version
+      snap
     )
   }
 
   /** The dashboard document for a `Ready` slug. The document mints this
-    * client's session: it is the first and largest thing that puts fragments in
-    * the DOM, so `holds` means "bytes this client was sent" for its whole life.
+    * client's session: it is the first send, and the numbers it was painted at
+    * are what its stream resumes from.
     */
   private def renderPage(
       slug: String,
@@ -1598,54 +1715,49 @@ class Server(
       req: Request[IO],
       choices: Map[VarKey, String],
       initialValues: Map[VarKey, String],
-      // The document's number: the store's before the renderer was read. The
-      // walk reads a later one, which a pull may send again.
-      number: Long
+      // What the document is walked at, and its number.
+      snap: Shared
   ): IO[Response[IO]] = {
-    val env = renderer.vars.env(initialValues ++ choices)
+    // The document is the first send, a painting at its own first number.
+    val opened = SessionState.initial
+      .copy(
+        vars = choices,
+        initialValues = initialValues,
+        checkedBy = Some(renderer.generation)
+      )
+      .painted(renderer.generation, snap.version)
+    val viewer = renderer.viewer(opened, snap)
+    val env = viewer.env
     val editMode = req.uri.query.params.get("edit").contains("1")
     for {
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
-      store <- tracer
-        .span("dashboard.page.store", Attribute("fh.slug", slug))
-        .surround(stateStore.current)
+      // Decided before the head: the walk reaches decisions at once, where a
+      // slot's answers it waits for below. The session starts with what they
+      // decided; the walk's own are its alone.
+      decidedPage <- decidedFor(renderer, snap, viewer)(
+        renderer.fetchesForPage(_, env)
+      )
+      (reads, shared) = decidedPage
       session <- Session
         .create(
           slug,
           supervisor,
           logger,
-          // The document is the first send. No number of its own: no page under
-          // this `conn` had an earlier one to echo.
-          SessionState.initial
-            .copy(
-              vars = choices,
-              initialValues = initialValues,
-              checkedBy = Some(renderer.generation)
-            )
-            .painted(renderer.generation, number, Map.empty)
+          opened.decided(viewer)
         )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- reapAfter(conn, session, Tenure.Fresh, windows.adoption)
-      // Decided before the head: the walk reaches decisions at once, where a
-      // slot's answers it waits for below.
-      decidedPage <- decidedFor(renderer, store, env)(
-        renderer.fetchesForPage(_, env)
-      )
-      (reads, shared) = decidedPage
       // Captured now: the walk runs when the body is pulled, after this `for`
       // returns, and would otherwise open its own trace (#75).
       parentSpan <- tracer.currentSpanContext
-      // Filled by the walk; `holds` is committed in the finalizer, once the
-      // bytes are out.
-      ownRef <- IO.ref(Map.empty[Ix, Held])
       _ <- warnAnomalies(renderer, env)
       restore = Server.Restore(
         conn,
         Some(
-          Server.Cursor(renderer.headHash, renderer.styleHash, number)
+          Server.Cursor(renderer.headHash, renderer.styleHash, opened.sent)
         )
       )
       // Answered while the head goes out, so a cold chart's fetch overlaps
@@ -1676,14 +1788,14 @@ class Server(
               new java.io.OutputStreamWriter(os, UTF_8),
               Server.PageChunkBytes
             )
-            var own = Map.empty[Ix, Held]
+            var painted = 0
             pageInto(
               Sink.streaming(w),
               slug,
               sink => {
                 // Out of the buffer, or the head waits for the answers too.
                 if (!pending.isDone) w.flush()
-                own = renderer.renderPageHolds(
+                painted = renderer.renderPageInto(
                   sink,
                   shared,
                   Viewing(Server.awaitAnswers(pending))
@@ -1711,34 +1823,23 @@ class Server(
             )
             // Flush, not close: `readOutputStream` owns the stream.
             w.flush()
-            own
-          }.flatMap { own =>
-            // Nodes with a rendering of their own, as before structure's seeds
-            // joined the holds.
-            val painted = own.count(_._2.values.isDefined).toLong
-            ownRef.set(own) *>
-              tracer.currentSpanOrNoop.flatMap(
-                _.addAttribute(Attribute("fh.nodes", painted))
-              ) *> meters.pageNodes.record(painted)
+            painted.toLong
+          }.flatMap { painted =>
+            tracer.currentSpanOrNoop.flatMap(
+              _.addAttribute(Attribute("fh.nodes", painted))
+            ) *> meters.pageNodes.record(painted)
           }.pipe(walk =>
             tracer.childOrContinue(parentSpan)(
               tracer.span("dashboard.page.walk").surround(walk)
             )
           )
         }
-        // On success only: a truncated page leaves `holds` empty, which reads
-        // as "send it". A throw mid-walk is a bug (the walk is pure over a
-        // `Validated`), so it is only logged.
+        // A throw mid-walk is a bug (the walk is pure over a `Validated`), so
+        // it is only logged.
         .onFinalizeCase {
-          case Resource.ExitCase.Succeeded =>
-            // A load abandoned past its adoption window has no session left to
-            // record for.
-            ownRef.get
-              .flatMap(held => session.update(_.copy(holds = held)))
-              .recover { case e if Session.isEnded(e) => () }
           case Resource.ExitCase.Errored(e) =>
             logger.warn(e)(s"page render for '$slug' failed mid-walk")
-          case Resource.ExitCase.Canceled => IO.unit
+          case _ => IO.unit
         }
         .onFinalize(fetch.cancel)
       resp <- Ok(body)
@@ -1939,7 +2040,7 @@ object Server {
 
   /** One slug's renderer, its render cache and its doorbell. The doorbell
     * counts rings: a frame changing a key the renderer reads, or a swap. A
-    * session wakes on a ring and reads the store's log itself, so rings landing
+    * session wakes on a ring and reads the step's snapshot, so rings landing
     * while it renders collapse into one pull, and a frame the dashboard reads
     * none of, which is most of a house's traffic, wakes nobody.
     */
@@ -1951,7 +2052,9 @@ object Server {
       // The number the serving renderer's marker was logged at
       // ([[SourceKey.Dashboard]]), beside that renderer: a page echoing an
       // older one was painted by another.
-      marked: Ref[IO, Option[(Renderer.Stamp, Long)]]
+      marked: Ref[IO, Option[(Renderer.Stamp, Long)]],
+      // The step's newest snapshot, set before it rings ([[stepFor]]).
+      published: SignallingRef[IO, Option[Shared]]
   ) {
 
     /** Empties the cache after the swap, not before, or a pull that read the
@@ -1972,8 +2075,9 @@ object Server {
       (
         RenderCache.create,
         SignallingRef[IO].of(0L),
-        Ref[IO].of(Option.empty[(Renderer.Stamp, Long)])
-      ).mapN(LiveSlug(renderer, _, _, _))
+        Ref[IO].of(Option.empty[(Renderer.Stamp, Long)]),
+        SignallingRef[IO].of(Option.empty[Shared])
+      ).mapN(LiveSlug(renderer, _, _, _, _))
   }
 
   /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
@@ -2066,6 +2170,9 @@ object Server {
           )
           .map(_.flatten.toMap)
       )
+
+    def live: IO[Map[String, LiveSlug]] =
+      entries.get.map(_.view.mapValues(_.live).toMap)
 
     def changes: Stream[IO, Map[String, LiveSlug]] =
       entries.discrete.map(_.view.mapValues(_.live).toMap)
@@ -2307,6 +2414,12 @@ object Server {
         minifier
       )
       _ <- server.dashboardSteps.compile.drain.background
+      // Beside the ticks, so one slow answer holds up no other key's.
+      _ <- fetches
+        .traverse_(
+          _.ticks(keys => supervisor.supervise(server.rolled(keys)).void)
+        )
+        .background
     } yield server
 
   /** Api, store and health all from one feed, so no caller can forget to
@@ -2330,7 +2443,7 @@ object Server {
       minifier: Minifier,
       historyClock: IO[java.time.Instant]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, feed.store, chart, loggerFactory, historyClock)
+    historyFetches(feed.api, chart, loggerFactory, historyClock)
       .flatMap(fetches =>
         withSite(
           actions(feed.api),
@@ -2353,7 +2466,6 @@ object Server {
 
   private def historyFetches(
       api: HomeAssistantApi[IO],
-      store: StateStore,
       charts: Resource[IO, IO[ChartRenderer]],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
@@ -2372,9 +2484,6 @@ object Server {
           now = clock
         )
         .toResource
-      _ <- history
-        .ticks(keys => store.changed(keys.map(SourceKey.Fetch(_))).void)
-        .background
       resolver <- FetchResolver
         .create(
           history,
@@ -2387,6 +2496,22 @@ object Server {
         )
         .toResource
     } yield resolver
+
+  /** The answers among `got` to `reads`, as the step holds them; a failed one
+    * is the page's alone.
+    */
+  private def heldAnswers(
+      reads: Set[SlotRead],
+      got: FetchSnapshot
+  ): Map[FetchRequest, HeldAnswer] =
+    reads.iterator
+      .filter(got.has)
+      .map(r => r.fetch -> got.staged(r))
+      .collect {
+        case (q, s) if s.version != Staged.FailedVersion =>
+          q -> HeldAnswer(s.value)
+      }
+      .toMap
 
   def dumpRefreshJson(result: DumpRefresh.Result): Json = {
     result match {
@@ -2427,7 +2552,8 @@ object Server {
         List(
           s"${cursorParam(HeadHashSignal)}=${encode(c.headHash)}",
           s"${cursorParam(StyleHashSignal)}=${encode(c.styleHash)}",
-          s"${cursorParam(SendSignal)}=${c.send}"
+          s"${cursorParam(SendSignal)}=${c.send.store}",
+          s"${cursorParam(OwnSignal)}=${c.send.own}"
         )
       ) :+ s"$ConnSignal=${encode(conn)}"
       params.mkString("?", "&amp;", "")
@@ -2636,12 +2762,14 @@ object Server {
   val StreamEvent: String = "fh-stream"
 
   /** The resume fields under [[CursorSignal]] (ADR 0011). A mismatched
-    * `headHash` reloads, `styleHash` patches the head, and `send`, the number
-    * the last send applied ended with, decides what is owed ([[Opening.of]]).
+    * `headHash` reloads, `styleHash` patches the head, and `send` and `own`,
+    * the store's and the session's numbers the last send applied ended with,
+    * decide what is owed ([[Opening.of]]).
     */
   val HeadHashSignal: String = "headHash"
   val StyleHashSignal: String = "styleHash"
   val SendSignal: String = "send"
+  val OwnSignal: String = "own"
 
   val PrevConnParam: String = "prev"
 
@@ -2716,13 +2844,13 @@ object Server {
   private[runtime] val reloadPatch: SseFrame =
     Datastar.patchSignals(Map(ReloadSignal -> Json.True))
 
-  /** `s` told to reload while `installed` is: nothing it holds is kept. */
+  /** `s` told to reload while `installed` is. */
   private[runtime] def reloaded(
       s: SessionState,
       installed: AnyRef
   ): Session.Step[Unit] =
     Session.Step(
-      s.copy(holds = Map.empty, painter = Painter.Reloading(installed)),
+      s.copy(painter = Painter.Reloading(installed)),
       List(reloadPatch),
       ()
     )
@@ -2766,19 +2894,20 @@ object Server {
   private[runtime] case class Cursor(
       headHash: String,
       styleHash: String,
-      send: Long
+      send: Reached
   )
 
-  /** One shape, not three lookups: a partial payload is a `Left` that
+  /** One shape, not four lookups: a partial payload is a `Left` that
     * [[cursorAnomaly]] reports, rather than a silent fall-through to the
     * document's frozen params.
     */
   private val cursorDecoder: Decoder[Cursor] =
-    Decoder.forProduct3[Cursor, String, String, Long](
+    Decoder.forProduct4[Cursor, String, String, Long, Long](
       HeadHashSignal,
       StyleHashSignal,
-      SendSignal
-    )(Cursor.apply)
+      SendSignal,
+      OwnSignal
+    )((h, st, n, k) => Cursor(h, st, Reached(n, k)))
 
   /** A cursor that does not decode (a filter that dropped one of its fields, an
     * old page): the only symptom is a resume quietly larger than it should be,
@@ -2793,7 +2922,7 @@ object Server {
       .map(f =>
         "reconnect carried a cursor that does not decode " +
           s"(${f.getMessage}) — resuming from the document's frozen params " +
-          "instead. Check the client's filterSignals: the three cursor signals " +
+          "instead. Check the client's filterSignals: the four cursor signals " +
           "must reach the SSE GET."
       )
 
@@ -2811,7 +2940,8 @@ object Server {
       hash <- p.get(cursorParam(HeadHashSignal))
       styleHash <- p.get(cursorParam(StyleHashSignal))
       send <- p.get(cursorParam(SendSignal)).flatMap(_.toLongOption)
-    } yield Cursor(hash, styleHash, send)
+      own <- p.get(cursorParam(OwnSignal)).flatMap(_.toLongOption)
+    } yield Cursor(hash, styleHash, Reached(send, own))
   }
 
   private[runtime] def cursorParam(field: String): String =
@@ -2835,17 +2965,21 @@ object Server {
     */
   private def cursorValues(
       renderer: Renderer,
-      send: Long
+      send: Reached
   ): Map[SignalId, Json] =
     Map(
       CursorSignal -> Json.obj(
         HeadHashSignal -> Json.fromString(renderer.headHash),
         StyleHashSignal -> Json.fromString(renderer.styleHash),
-        SendSignal -> Json.fromLong(send)
+        SendSignal -> Json.fromLong(send.store),
+        OwnSignal -> Json.fromLong(send.own)
       )
     )
 
-  private[runtime] def cursorSignals(renderer: Renderer, send: Long): SseFrame =
+  private[runtime] def cursorSignals(
+      renderer: Renderer,
+      send: Reached
+  ): SseFrame =
     Datastar.patchSignals(cursorValues(renderer, send))
 
   /** A connect's last event: the cursor plus what only the server may assert
@@ -2858,7 +2992,7 @@ object Server {
   private[runtime] def openingSignals(
       renderer: Renderer,
       chosen: Map[VarKey, String],
-      send: Long,
+      send: Reached,
       haDown: Boolean
   ): SseFrame = {
     val committed = renderer.vars.committed(chosen)
@@ -2873,9 +3007,13 @@ object Server {
   /** A patch, so [[Patches.encode]] can merge it into the batch's own signal
     * frame.
     */
-  private[runtime] def cursorPatch(send: Long): Patch =
-    Patch.Signals(
-      Map(CursorSignal -> Json.obj(SendSignal -> Json.fromLong(send)))
+  private[runtime] def cursorPatch(send: Reached): Patch =
+    Patch.Signals(Map(cursorJson(send)))
+
+  private def cursorJson(send: Reached): (SignalId, Json) =
+    CursorSignal -> Json.obj(
+      SendSignal -> Json.fromLong(send.store),
+      OwnSignal -> Json.fromLong(send.own)
     )
 
   /** A variable change's send: its patches, then the commit, which carries the
@@ -2884,17 +3022,14 @@ object Server {
     */
   private[runtime] def commitFrames(
       patches: List[Addressed],
-      send: Long,
+      send: Reached,
       committed: Map[VarKey, String]
   ): List[SseFrame] = {
     val last = VarKey.committedSignals(committed) ++
-      Option.when(patches.nonEmpty)(SendId -> Json.fromLong(send))
+      Option.when(patches.nonEmpty)(cursorJson(send))
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))
   }
-
-  private val SendId: SignalId =
-    SignalId.derived(cursorParam(SendSignal))
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs

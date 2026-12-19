@@ -13,7 +13,6 @@ import fh.view.FHError
 import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.history.Windows
 import fh.view.model.*
-import fh.view.testkit.Conds
 
 import scala.collection.immutable.ListMap
 import scala.collection.mutable.ListBuffer
@@ -42,7 +41,7 @@ class DecisionFetchSuite extends munit.FunSuite {
 
   private def answeringBy(
       json: SlotRead => String,
-      asked: ListBuffer[Set[SlotRead]] = ListBuffer.empty
+      asked: ListBuffer[Set[SlotRead]]
   ): Set[SlotRead] => IO[FetchSnapshot] = reads =>
     IO {
       asked += reads
@@ -112,20 +111,43 @@ class DecisionFetchSuite extends munit.FunSuite {
     orderBy = orderBy
   )
 
+  /** What the store holds, as a page's first ask or a roll left it. */
+  private def holding(answers: (SlotRead, String)*) =
+    answers.map((r, json) => r.fetch -> HeldAnswer(json)).toMap
+
   // A fresh map each call: decisions are kept by the snapshot's identity.
   private def states() = Map(
     "sensor.a" -> EntityState("sensor.a", "a", Map.empty),
     "sensor.b" -> EntityState("sensor.b", "b", Map.empty)
   )
 
-  /** The page's run, then its body: what a viewer is sent. */
+  /** A session's step at `at`, holding what `was`, its step before, made. */
+  private def session(
+      r: Renderer,
+      at: Shared,
+      was: Option[Viewer] = None
+  ): Viewer =
+    new Viewer(
+      r.vars.env(Map.empty),
+      r.held(
+        was.fold(SessionDecisions.none)(_.result),
+        SourceLog.empty,
+        at
+      )
+    )
+
+  /** The page's run, then its body: what `viewer`, a new session unless given,
+    * is sent.
+    */
   private def body(
       r: Renderer,
       answer: Set[SlotRead] => IO[FetchSnapshot] = unasked,
-      shared: Shared = Shared.of(states())
-  ): String =
+      shared: Shared = Shared.of(states()),
+      viewer: Option[Viewer] = None
+  ): String = {
+    val by = viewer.getOrElse(session(r, shared))
     r.decide(answer) { run =>
-      val at = shared.asking(run)
+      val at = shared.asking(run).viewing(by)
       val _ = r.fetchesForPage(at, r.vars.env(Map.empty))
       at
     }.map(
@@ -134,6 +156,7 @@ class DecisionFetchSuite extends munit.FunSuite {
         Viewing(FetchSnapshot.empty)
       ).html
     ).unsafeRunSync()
+  }
 
   test("a set's clause reads a fetch, answered before it decides") {
     val d = dashboard(set(Some(hasPast)))
@@ -141,7 +164,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     val r = Renderer.create(d)
     val outside = intercept[FHError](
       r.renderBodyTraced(
-        Shared.of(states()),
+        Shared.of(states()).viewing(r.vars.env(Map.empty)),
         Viewing(FetchSnapshot.empty)
       )
     )
@@ -162,25 +185,36 @@ class DecisionFetchSuite extends munit.FunSuite {
     // after the answer has gone `empty`.
     def afterMove(when: ValueExpr): String = {
       val r = Renderer.create(dashboard(set(Some(when))))
-      val before = r.shared(StoreState(states(), 1L))
-      assert(body(r, answering(some), before).contains("member-b"))
+      def answer(json: String) =
+        holding(SlotAsk(history, Step.Json).fixed -> json)
+      val before = r.shared(
+        StoreState(states(), 1L, SourceLog.empty, answers = answer(some))
+      )
+      val first = session(r, before)
+      assert(body(r, unasked, before, Some(first)).contains("member-b"))
       val left = EntityState("sensor.left", "3", Map.empty)
-      val moved = StoreState(states() + ("sensor.left" -> left), 2L)
+      val moved =
+        StoreState(
+          states() + ("sensor.left" -> left),
+          2L,
+          SourceLog.empty,
+          answers = answer(empty)
+        )
       val after = r.advance(
         before,
-        Frame(
+        loggedFrame(
           List(StateChange.Moved("sensor.left", None, left)),
           moved,
           List(SourceKey.Entity("sensor.left"))
         )
       )
-      body(r, answering(empty), after)
+      body(r, unasked, after, Some(session(r, after, Some(first))))
     }
     assert(
       !afterMove(hasPast.copy(dependsOn = List("sensor.left")))
         .contains("member-b")
     )
-    // Accepted: nothing the decision reads moved, so it is carried.
+    // Accepted: nothing the decision reads moved, so it is reused.
     assert(afterMove(hasPast).contains("member-b"))
   }
 
@@ -204,7 +238,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     assert(!order(empty))
   }
 
-  test("a choice over state reads a fetch") {
+  test("a choice over state reading a fetch is refused") {
     val d = dashboard()
       .copy(card =
         LayoutNode.Component(
@@ -213,34 +247,9 @@ class DecisionFetchSuite extends munit.FunSuite {
         )
       )
     assertEquals(d.decisionFetches, List("the choice at 'c'" -> history))
-    // Compiled past `validate`, which refuses a decision made by a fetch.
-    val ready = Conds.compiled(Ready.Compile(Evaluator.Scope("")).dashboard(d))
-    val g = new PickGraph(
-      ready.index,
-      ready.picks,
-      new MemberGraph(Map.empty, ready.index)
-    )
-    val gid = NodeId.derived("c")
-    val read = SlotAsk(history, Step.Json).fixed
-    def branch(have: FetchSnapshot) = {
-      val run = Shared.Run(have)
-      g.decideByState(gid, Shared.of(states()).asking(run)) -> run.needs
-    }
     assert(
-      intercept[FHError](
-        g.decideByState(gid, Shared.of(states()))
-      ).getMessage
-        .contains("outside a run")
-    )
-    // Unanswered, it stands in as no branch and says what it needs.
-    assertEquals(branch(FetchSnapshot.empty), None -> Set(read))
-    assertEquals(
-      branch(FetchSnapshot.of(Map(read -> Staged(1L, some)))),
-      Some(0) -> Set.empty
-    )
-    assertEquals(
-      branch(FetchSnapshot.of(Map(read -> Staged(1L, empty)))),
-      None -> Set.empty
+      d.validate().exists(_.contains("by a fetch, whose answer could only be")),
+      clue = d.validate()
     )
   }
 
@@ -352,39 +361,66 @@ class DecisionFetchSuite extends munit.FunSuite {
     // The same entities: a tick moves the version and nothing else.
     val s = states()
     val r = Renderer.create(dashboard(set(Some(hasPast))))
-    val before = r.shared(StoreState(s, 1L))
-    assert(body(r, answering(some), before).contains("member-b"))
+    val before = r.shared(StoreState(s, 1L, SourceLog.empty))
+    val first = session(r, before)
+    assert(body(r, answering(some), before, Some(first)).contains("member-b"))
     val after = r.advance(
       before,
-      Frame(
+      loggedFrame(
         Nil,
-        StoreState(s, 2L),
+        StoreState(s, 2L, SourceLog.empty),
         List(SourceKey.Fetch(SlotAsk(history, Step.Json).fixed.key))
       )
     )
-    assert(!body(r, answering(empty), after).contains("member-b"))
+    val second = session(r, after, Some(first))
+    assert(
+      !body(r, answering(empty), after, Some(second)).contains("member-b")
+    )
   }
 
-  test("a second viewer reuses the first one's decisions") {
+  test("every session reads the step's decisions over a held answer") {
     val r = Renderer.create(nested)
-    val shared = Shared.of(states())
-    assert(body(r, answering(some), shared).contains("inner"))
-    assert(body(r, unasked, shared).contains("inner"))
+    val shared = r.shared(
+      StoreState(
+        states(),
+        1L,
+        SourceLog.empty,
+        answers = holding(left -> some, right -> some)
+      )
+    )
+    for (_ <- 1 to 2) assert(body(r, unasked, shared).contains("inner"))
   }
 
-  /** One session's pull of a frame that moves `moved`: the decisions it asks
-    * for over the advanced snapshot.
+  test("what no answer is held for, each session works out and nobody keeps") {
+    val r = Renderer.create(nested)
+    val shared = r.shared(StoreState(states(), 1L, SourceLog.empty))
+    for (_ <- 1 to 2) {
+      val asked = ListBuffer.empty[Set[SlotRead]]
+      assert(body(r, answering(some, asked), shared).contains("inner"))
+      assertEquals(asked.toList, List(Set(left), Set(right)))
+    }
+  }
+
+  /** A pull, by the session whose step before was `was`, of a frame that moves
+    * `moved`: the decisions it asks for over the advanced snapshot.
     */
   private def record(
       r: Renderer,
       before: Shared,
+      was: Viewer,
       moved: String,
-      answer: Set[SlotRead] => IO[FetchSnapshot]
+      answer: Set[SlotRead] => IO[FetchSnapshot],
+      held: Map[fh.view.fetch.FetchRequest, HeldAnswer]
   ): Unit = {
     val st = EntityState(moved, "3", Map.empty)
-    val frame = Frame(
+    val frame = loggedFrame(
       List(StateChange.Moved(moved, None, st)),
-      StoreState(states() + (moved -> st), before.version + 1),
+      StoreState(
+        states() + (moved -> st),
+        before.version + 1,
+        SourceLog.empty,
+        answers = held
+      ),
       List(SourceKey.Entity(moved))
     )
     val after = r.advance(before, frame)
@@ -393,32 +429,38 @@ class DecisionFetchSuite extends munit.FunSuite {
         Patches.resume(
           r,
           _,
-          List(SourceKey.Entity(moved)),
-          Map.empty,
+          SourceKey.Entity(moved) ::
+            after.derived.since(after.version).toList,
           after,
           answer,
           _ => IO.pure(FetchSnapshot.empty),
-          Map.empty
+          session(r, after, Some(was)),
+          Reached(before.version, 0L)
         )
       )
       .unsafeRunSync()
   }
 
-  test("a pull asks only for the dirty decisions shown") {
+  test("a pull asks only for the decisions shown that no answer is held for") {
     val r = Renderer.create(siblings)
-    val before = r.shared(StoreState(states(), 1L))
-    assert(body(r, answering(some), before).contains("right"))
+    val held = holding(right -> some)
+    val before =
+      r.shared(StoreState(states(), 1L, SourceLog.empty, answers = held))
+    val page = session(r, before)
+    assert(body(r, answering(some), before, Some(page)).contains("right"))
     val asked = ListBuffer.empty[Set[SlotRead]]
-    record(r, before, "sensor.left", answering(some, asked))
+    record(r, before, page, "sensor.left", answering(some, asked), held)
     assertEquals(asked.toList, List(Set(left)))
   }
 
   test("a hidden dirty decision asks nothing") {
     val r = Renderer.create(nested)
-    val before = r.shared(StoreState(states(), 1L))
-    val hidden = answeringBy(r => if (r == left) empty else some)
-    assert(!body(r, hidden, before).contains("outer"))
-    record(r, before, "sensor.right", unasked)
+    val held = holding(left -> empty)
+    val before =
+      r.shared(StoreState(states(), 1L, SourceLog.empty, answers = held))
+    val page = session(r, before)
+    assert(!body(r, unasked, before, Some(page)).contains("outer"))
+    record(r, before, page, "sensor.right", unasked, held)
   }
 
   test("a dashboard whose decisions read no fetch answers nothing") {

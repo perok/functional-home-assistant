@@ -18,7 +18,6 @@ import cats.syntax.all.*
 import fh.view.model.{
   CardDef,
   Dashboard,
-  Ix,
   LayoutNode,
   Op,
   Value,
@@ -130,13 +129,14 @@ trait ServerHarness extends munit.CatsEffectSuite {
   )(body: => Unit)(using loc: munit.Location): Unit =
     super.test(name)(body)
 
-  /** What a session holding `holds` is owed for `changed` entities at `states`,
-    * for its own changed `vars`, and for `ticked` fetches.
+  /** What a session is owed for `changed` entities at `states`, for its own
+    * changed `vars`, and for `ticked` fetches. Given `was`, the page is at the
+    * states before, and the dashboard steps to `states` as production's does,
+    * logging what its sets, picks and gates changed.
     */
   def resumeNow(
       renderer: Renderer,
       changed: List[String],
-      holds: Map[Ix, Held],
       states: Map[String, EntityState],
       env: VarEnv = Map.empty,
       // The states before: keys are then what the store logs for the move
@@ -145,31 +145,46 @@ trait ServerHarness extends munit.CatsEffectSuite {
       vars: List[VarKey] = Nil,
       fetched: FetchSnapshot = FetchSnapshot.empty,
       ticked: List[fh.view.fetch.FetchKey] = Nil
-  ): List[Addressed] =
+  ): List[Addressed] = {
+    val own = ticked.map(SourceKey.Fetch(_)) ++ vars.map(SourceKey.Var(_))
+    val (at, keys, from) =
+      if (was.isEmpty)
+        (
+          Shared.of(states),
+          own ++ changed.map(SourceKey.Entity(_)),
+          Reached(0L, 0L)
+        )
+      else {
+        val moved = changed.distinct.flatMap(id =>
+          states
+            .get(id)
+            .toList
+            .flatMap(StateStore.moved(renderer.watched, was.get(id), _, None))
+        )
+        val before = renderer.shared(
+          StoreState((states -- changed) ++ was, 1L, SourceLog.empty)
+        )
+        val next = renderer.advance(
+          before,
+          loggedFrame(Nil, StoreState(states, 2L, SourceLog.empty), moved)
+        )
+        (next, own ++ moved ++ next.derived.since(2L), Reached(1L, 0L))
+      }
     RenderCache.create
       .flatMap(
         Patches.resume(
           renderer,
           _,
-          ticked.map(SourceKey.Fetch(_)) ++ vars.map(SourceKey.Var(_)) ++
-            (if (was.isEmpty) changed.map(SourceKey.Entity(_))
-             else
-               changed.distinct.flatMap(id =>
-                 states
-                   .get(id)
-                   .toList
-                   .flatMap(
-                     StateStore.moved(renderer.watched, was.get(id), _, None)
-                   )
-               )),
-          holds,
-          Shared.of(states),
+          keys,
+          at,
           noDecisionFetches,
           _ => IO.pure(fetched),
-          env
+          viewerOf(env),
+          from
         )
       )
       .unsafeRunSync()
+  }
 
   def tabsRenderer: Renderer = Renderer.create(tabsDash)
 
@@ -318,11 +333,6 @@ trait ServerHarness extends munit.CatsEffectSuite {
 
   def es(id: String, state: String): EntityState = st(id, state)
 
-  /** One viewer over an evolving store: each [[step]] applies one update,
-    * deriving the StateChange as the WS ingest does, records the frame, and
-    * returns what this viewer's pull emits. `holds` and `position` accumulate
-    * across steps.
-    */
   /** A repaint: the morph over the page card's root. */
   val BodyRepaint = s"selector #${Dashboard.PageRootId}"
 

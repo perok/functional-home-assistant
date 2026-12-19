@@ -17,7 +17,6 @@ import fh.view.model.{
   SlotKey,
   CardDef,
   Dashboard,
-  Ix,
   LayoutNode,
   NodeId,
   Op,
@@ -529,11 +528,10 @@ class ByteSlotKeySuite extends munit.FunSuite {
     )
   }
 
-  test("a value the bytes do not show sends one redundant morph, then none") {
+  test("a value the bytes do not show is sent all the same") {
     // The reverse of the property above does not hold: a slot read only as a
-    // section's test renders the same for any non-empty value. A session then
-    // sends a morph to the bytes the client already has (no DOM change) and
-    // records the new values, so the next tick on them sends nothing.
+    // section's test renders the same for any non-empty value. The key reached
+    // the slot, so the morph goes, to bytes that change nothing in the DOM.
     val r = Renderer.create(
       Dashboard(
         Map("card" -> TestCard("<b>{{#v}}set{{/v}}</b>")),
@@ -553,18 +551,15 @@ class ByteSlotKeySuite extends munit.FunSuite {
     def state(s: String) =
       Shared.of(Map("sensor.a" -> EntityState("sensor.a", s, Map.empty)))
     val cache = RenderCache.create.unsafeRunSync()
-    def morph(holds: Map[Ix, Held], s: String) =
-      Patches.morph(r, cache, holds, state(s), viewing, id).unsafeRunSync()
-    val painted = r.renderBodyTraced(state("on"), viewing).painted
-    val holds = painted.map((k, p) => k -> p.held)
+    def morph(s: String) =
+      Patches.morph(r, cache, state(s), viewing, id).unsafeRunSync()
     val onBytes = r.renderIndependently(id, state("on"), viewing)
     assertEquals(r.renderIndependently(id, state("playing"), viewing), onBytes)
 
-    val sent = morph(holds, "playing")
-    sent.map(_.patch) match
-      case Some(Patch.Morph(html)) => assertEquals(Some(html), onBytes)
-      case other                   => fail(s"expected one morph, got $other")
-    val after = holds ++ sent.fold(Map.empty[Ix, Held])(_.establishes)
-    assertEquals(morph(after, "playing"), None)
+    // Twice: nothing records what was sent.
+    for (_ <- 1 to 2)
+      morph("playing").map(_.patch) match
+        case Some(Patch.Morph(html)) => assertEquals(Some(html), onBytes)
+        case other                   => fail(s"expected one morph, got $other")
   }
 }

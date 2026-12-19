@@ -7,10 +7,9 @@ import fh.view.testkit.{Conds, Sets, Slots, TestCard}
 import io.circe.Json
 
 import scala.collection.immutable.BitSet
-import scala.jdk.CollectionConverters.*
 
-/** The source index holds slots (plan step 11): a key reaches each slot that
-  * reads it, by what the slot moves. One test per behaviour that moved with it.
+/** The source index holds slots: a key reaches each slot that reads it, by what
+  * the slot moves. One test per behaviour that moved with it.
   */
 class SlotEntriesSuite extends munit.FunSuite {
 
@@ -54,12 +53,22 @@ class SlotEntriesSuite extends munit.FunSuite {
     )
     val root = box("root", chart)
     val r = Renderer.create(Dashboard(cards, root))
-    val owed = owe(r, state("switch.g"))
-    val card = owed.cards.get(firstChild("root", chart))
-    assert(card != null && card.nn.html, clue = owed.cards.asScala.keys)
+    // The key is the gate's alone; the card reads the gate's key, which its
+    // owner logs when the gate moves.
+    val card = firstChild("root", chart)
+    val gate = r
+      .componentAt(card, Shared.of(Map.empty))
+      .flatMap(_.slots("state").gate)
+      .get
+    assert(r.reads(List(state("switch.g"))))
+    assert(owe(r, state("switch.g")).cards.isEmpty)
+    val owed = owe(r, SourceKey.Gate(gate.number))
+    assert(owed.cards.get(card).nn.html, clue = owed.cards)
   }
 
-  test("an attribute no guard reads plans no set's host") {
+  test(
+    "an attribute no guard reads dirties no set, whose own key reaches its host"
+  ) {
     val member = LayoutNode.Component(
       "leaf",
       slots = Slots.values(
@@ -80,15 +89,17 @@ class SlotEntriesSuite extends munit.FunSuite {
       )
     )
     val r = Renderer.create(Dashboard(cards, box("root", set)))
-    assertEquals(
-      owe(
-        r,
-        SourceKey.Field("light.a", Field.Attr("linkquality"))
-      ).hosts.toList,
-      Nil
-    )
-    assert(owe(r, state("light.a")).hosts.nonEmpty)
-    assert(owe(r, SourceKey.Entity("light.a")).hosts.nonEmpty)
+    val decided = r
+      .shared(StoreState(Map.empty, 1L, SourceLog.empty))
+      .here
+      .decided
+    def dirties(key: SourceKey) = decided.dirtiedBy(List(key)).sets.nonEmpty
+    assert(!dirties(SourceKey.Field("light.a", Field.Attr("linkquality"))))
+    assert(dirties(state("light.a")))
+    assert(dirties(SourceKey.Entity("light.a")))
+    // Its owner logs it when it moves.
+    assert(owe(r, state("light.a")).hosts.isEmpty)
+    assert(owe(r, SourceKey.Set(0)).hosts.nonEmpty)
   }
 
   test("a card whose HTML reads a variable is matched by key") {

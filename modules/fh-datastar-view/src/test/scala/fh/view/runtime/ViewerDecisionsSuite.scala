@@ -142,6 +142,87 @@ class ViewerDecisionsSuite extends ServerHarness {
     }
   }
 
+  test("a choice drops what reads it from its session's decisions alone") {
+    val r = Renderer.create(dash)
+    val states =
+      withKitchen("off").map(e => e.entityId -> e.toEntityState).toMap
+    val shared = r.shared(StoreState(states, 1L, SourceLog.empty))
+    def decideAll(s: SessionState): SessionDecisions = {
+      val v = r.viewer(s, shared)
+      val at = shared.viewing(v)
+      val _ = r.picks.chosen(at)
+      List(guarded, ordered).foreach(g =>
+        r.members.setContainer(g).foreach(id => r.members.membersOf(id, at))
+      )
+      v.result
+    }
+    val onA = SessionState.initial.copy(vars = Map(mode -> "a"))
+    val held = decideAll(onA)
+    assertEquals(held.branches.keySet, Set(r.picks.numberOf(pick)))
+    assertEquals(
+      held.sets.keySet,
+      List(guarded, ordered)
+        .flatMap(r.members.setContainer)
+        .map(r.members.setNumber)
+        .toSet
+    )
+    assertEquals(
+      r.viewer(onA.copy(decisions = held), shared).result,
+      held,
+      "nothing its log names, nothing dropped"
+    )
+    val chose = onA.copy(
+      vars = Map(mode -> "b"),
+      log = onA.log.written(List(SourceKey.Var(mode)), 2L),
+      decisions = held
+    )
+    val after = r.viewer(chose, shared).result
+    assertEquals(after.branches, Map.empty)
+    assertEquals(after.sets, Map.empty)
+  }
+
+  test("goes with the session: nothing outside it keeps its decisions") {
+    served("off") { ts =>
+      for {
+        onA <- ts.viewer()
+        onB <- ts.viewer("?v.c_0.mode=b")
+        sessions = List(onA.session, onB.session)
+        _ <- ts.record(FixtureEntity("light.kitchen", "on"))
+        _ <- onA.pull
+        _ <- onB.pull
+        held <- sessions.traverse(_.state.map(_.decisions))
+        live <- ts.server.liveSlug(ts.slug)
+        installed <- live.renderer.get
+        r = installed.rendererOf.get
+        // The step's newest: the one both pulls read, or one after it.
+        published <- live.published.get
+        shared = published.get
+        forgot <- ts.forgetConnections
+        left <- ts.sessions.all
+      } yield {
+        assert(
+          held.forall(_.branches.contains(r.picks.numberOf(pick))),
+          clue = held
+        )
+        assert(r.owns(shared))
+        assert(
+          shared.here.decided.branches
+            .get(r.picks.numberOf(pick), shared.here) == null
+        )
+        List(guarded, ordered)
+          .flatMap(r.members.setContainer)
+          .foreach(id =>
+            assert(
+              shared.here.decided.sets
+                .get(r.members.setNumber(id), shared.here) == null
+            )
+          )
+        assertEquals(forgot, 2)
+        assertEquals(left, Map.empty)
+      }
+    }
+  }
+
   /** The names in the order the page lists them. */
   private def listed(html: String, names: String*): List[String] =
     names.filter(html.contains).sortBy(html.indexOf(_)).toList
@@ -229,9 +310,15 @@ class ViewerDecisionsSuite extends ServerHarness {
         pageA <- ts.page()
         pageB <- ts.page("?v.c_0.mode=b")
       } yield {
-        assert(domEvents(a).nonEmpty, clue = ("a", a))
-        assert(domEvents(b).nonEmpty, clue = ("b", b))
-        assertNotEquals(domEvents(a), domEvents(b))
+        // Each moves the member that changed, the desk, before the shelf: on
+        // a's page (Shelf, Desk, Sofa) and on b's (Desk, Sofa, Shelf) that is
+        // each viewer's own new order.
+        val movedDesk = List(
+          "remove" -> Some("#c_0_3_light_desk"),
+          "before" -> Some("#c_0_3_light_shelf")
+        )
+        assertEquals(domEvents(a).map(e => (e._1, e._2)), movedDesk, clue = a)
+        assertEquals(domEvents(b).map(e => (e._1, e._2)), movedDesk, clue = b)
         assertEquals(listed(pageA, sofas*), List("Desk", "Shelf", "Sofa"))
         assertEquals(listed(pageB, sofas*), List("Sofa", "Desk", "Shelf"))
       }

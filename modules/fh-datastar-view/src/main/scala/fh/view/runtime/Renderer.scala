@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.syntax.all.*
 import com.github.mustachejava.Mustache
 import fh.view.build.LibPackage
-import fh.view.fetch.{FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot, Staged}
 import fh.view.history.Series
 import fh.view.model.{
   Access,
@@ -45,73 +45,32 @@ import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
 
 /** What a node's patch form is rendered from, and so, beside the node's `Ix`,
-  * the render cache's key and what a session's `holds` compares (ADR 0012):
-  * each byte slot's value. The clause is not here: every clause of a candidate
-  * mints the same ids, but each has its own `Ix`.
+  * the render cache's key (ADR 0012): each byte slot's value. The clause is not
+  * here: every clause of a candidate mints the same ids, but each has its own
+  * `Ix`.
   */
 private[runtime] final case class ByteValues(
     slots: Map[SlotKey, SlotValue]
 ) derives CanEqual
 
-/** One node as a wholesale render left it: the byte-slot values its patch form
-  * was rendered from (what [[Renderer.byteSlotValues]] answers for it) and the
-  * signals its seed set.
-  */
-private[runtime] case class Painted(
-    values: ByteValues,
-    signals: Map[SignalId, SlotValue]
-) {
-  def held: Held = Held(Some(values))
-}
-
-/** A walk's accumulator: what each own-rendering node painted, and the signals
-  * a structural node's root seeded, which a fill or repaint then sends as a
-  * frame ([[Trace.seeds]]).
+/** A walk's accumulator: how many nodes with a rendering of their own it
+  * painted, and every signal its bytes seeded, a map per node. A fill or
+  * repaint sends those as a frame, since a morph re-applies a seed only where
+  * its text changed.
   */
 private[runtime] final class Trace {
-  val own = new java.util.HashMap[Ix, Painted]()
-  val seeded = new java.util.HashMap[Ix, Map[SignalId, SlotValue]]()
-  // Each live hole's host, with the root of what the walk put in it.
-  val shown = new java.util.HashMap[Ix, IArray[Ix]]()
-  def holds: Map[Ix, Held] = Trace.held(own.asScala, shown.asScala)
-  def seeds: List[Map[SignalId, SlotValue]] =
-    Trace.seeds(own.asScala, seeded.asScala)
+  var painted = 0
+  private val seeded = List.newBuilder[Map[SignalId, SlotValue]]
+  def seed(signals: Map[SignalId, SlotValue]): Unit =
+    if (signals.nonEmpty) { val _ = seeded += signals }
+  def seeds: List[Map[SignalId, SlotValue]] = seeded.result()
 }
 
-private[runtime] object Trace {
-
-  /** A host holds its shown roots beside its own bytes, in one entry. */
-  def held(
-      painted: collection.Map[Ix, Painted],
-      shown: collection.Map[Ix, IArray[Ix]]
-  ): Map[Ix, Held] =
-    shown.foldLeft(painted.view.map { case (ix, p) => ix -> p.held }.toMap) {
-      case (acc, (ix, roots)) =>
-        acc.updated(ix, acc.getOrElse(ix, Held()).copy(shows = Some(roots)))
-    }
-
-  /** Every signal the walk's bytes seeded, held by nothing: a fill or repaint
-    * sends them, since a morph re-applies a seed only where its text changed.
-    * Per node, unmerged: the frame's own map is the only one built.
-    */
-  def seeds(
-      painted: collection.Map[Ix, Painted],
-      seeded: collection.Map[Ix, Map[SignalId, SlotValue]]
-  ): List[Map[SignalId, SlotValue]] =
-    (painted.valuesIterator.map(_.signals) ++ seeded.valuesIterator)
-      .filter(_.nonEmpty)
-      .toList
-}
-
-/** A host's rendering, the root of each part, and what each node inside them
-  * now holds: a part per set member, or a state group's branch as one walk
-  * under a root with no rendering of its own ([[Renderer.Traced]]), and the
-  * signals its bytes seeded.
+/** A host's rendering, a part per set member or a pick's case, and the signals
+  * its bytes seeded.
   */
 private[runtime] case class HostContent(
     html: String,
-    shown: IArray[Ix],
-    claims: Map[Ix, Held],
     seeds: List[Map[SignalId, SlotValue]]
 )
 
@@ -141,7 +100,7 @@ type VarEnv = Map[NodeId, Map[String, String]]
 /** Container kinds are templates splicing `children`, not cases here; a
   * choice's case, a popup among them, is a node of the tree holding it.
   */
-// `caches = false` exists for the caches-off oracle run (plan principle 8).
+// `caches = false` exists for the caches-off oracle run (architecture §0a, 8).
 class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   private val dashboard = validated.ready
@@ -218,48 +177,144 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     new java.util.concurrent.ConcurrentHashMap[(String, String), SlotValue]()
 
   /** What each key makes stale in the decision cache, built from what each
-    * decision reads. A decision no key reaches is dirty at every version.
+    * decision reads.
     */
   private lazy val staleParts: List[(SourceKey, Shared.Dirty)] =
-    members.staleByEntity ++ picks.staleByEntity ++ gatesByEntity
+    members.staleByKey(vars.keyAt) ++ picks.staleByKey(vars.keyAt) ++
+      gatesByKey ++ aggregates.staleByKey
+
+  private val aggregates =
+    AggregateGraph(dashboard.aggregates, vars.defaults.keys)
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
-  private lazy val markedBranches: Set[NodeId] =
-    staleParts.flatMap(_._2.branches).toSet ++ picks.readingNoEntity
-
-  private lazy val markedGates: Set[String] =
-    staleParts.flatMap(_._2.gates).toSet
-
-  // Its marks and table are read only once the graphs are built. Caches off,
-  // nothing is carried, so every version decides afresh.
+  // Its table is read only once the graphs are built.
+  // Caches off, nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
-      Shared.Marked(gid => markedBranches(gid), g => markedGates(g)),
       staleIndex,
-      carry = caches
+      carry = caches,
+      aggregateGraph = aggregates
     )
 
-  /** `store`'s version: what every reader of it decides from. */
-  def shared(store: StoreState): Shared = decided.at(store)
-
-  /** A dashboard's step on one frame of the store: `frame`'s version, carrying
-    * what `prev` decided that the frame's changes left alone, at the values
-    * `live` sessions hold, and whether anything here reads a changed key, which
-    * is when a session can be owed something. Each changed key is looked up
-    * once. A stable set `prev` decided is decided at the new version from the
-    * changed entities alone ([[MemberGraph.keepWarm]]); anything else dirty is
-    * made by its first reader.
+  /** `store` as a first snapshot, carrying nothing: what a step starts from,
+    * and what a reader reads before this renderer's step has published one.
     */
-  def step(
-      prev: Shared,
-      frame: Frame,
-      live: Set[Map[VarKey, String]] = Set.empty
-  ): Renderer.Stepped = {
-    val dirty = decided.dirtiedBy(frame.keys)
-    val next = decided.advance(prev, frame, dirty, liveChange(live))
-    if (caches && dirty.sets.nonEmpty)
-      members.keepWarm(dirty.sets, frame.changes, prev, next)
+  def shared(store: StoreState): Shared = {
+    val first = decided.at(store)
+    val _ = derive(stepsOwn, Nil, null, first)
+    first
+  }
+
+  // Everything the step works out.
+  private lazy val stepsOwn: Shared.Dirty = Shared.Dirty(
+    sets = members.stepNumbers,
+    branches = picks.stepNumbers,
+    gates = stepGateNumbers,
+    aggregates = aggregates.all
+  )
+
+  /** The step works out what `dirty` names at `next`, before publishing it: the
+    * keys of what differs from `prev`'s ([[Decided.Dense.derive]]), none where
+    * that is null, since what paints from a first snapshot paints whole.
+    * Aggregates first, then sets, as what reads one goes after it.
+    */
+  private def derive(
+      dirty: Shared.Dirty,
+      keys: List[SourceKey],
+      prev: Shared | Null,
+      next: Shared
+  ): List[SourceKey] =
+    // Most frames dirty nothing, and most others one kind.
+    if (!dirty.nonEmpty) Nil
+    else {
+      val to = new Changes(next.version)
+      if (dirty.aggregates.nonEmpty)
+        aggregates.derive(dirty, keys, prev, next, to)
+      if (dirty.sets.nonEmpty) members.derive(dirty, keys, prev, next, to)
+      if (dirty.branches.nonEmpty) picks.derive(dirty.branches, prev, next, to)
+      if (dirty.gates.nonEmpty) deriveGates(dirty.gates, prev, next, to)
+      if (prev == null) Nil else to.logged
+    }
+
+  // The step's gates: the dashboard's reading no variable, by number, each with
+  // a node it gates.
+  private lazy val stepGates: Array[(Fetching.Gate, NodeId) | Null] = {
+    val a = new Array[(Fetching.Gate, NodeId) | Null](dashboard.gateCount)
+    Ready
+      .components(dashboard.card)
+      .foreach(c =>
+        c.slots.values.foreach(
+          _.gate.foreach(g =>
+            if (Renderer.sharedGate(g) && a(g.number) == null)
+              a(g.number) = (g, c.id)
+          )
+        )
+      )
+    a
+  }
+
+  private lazy val stepGateNumbers: Shared.Numbers =
+    Shared.Numbers.of(stepGates.indices.filter(stepGates(_) != null))
+
+  private def deriveGates(
+      ns: Shared.Numbers,
+      prev: Shared | Null,
+      next: Shared,
+      to: Changes
+  ): Unit = {
+    val here = next.here
+    val kind = here.decided.gates
+    kind.derive(ns, stepGateNumbers, prev, next, to)(stepGates(_).nn._1.reads) {
+      (n, was) =>
+        val (g, at) = stepGates(n).nn
+        kind.settle(n, was, Shared.Gated(gateValue(g, at, next, here)), to)
+    }
+  }
+
+  /** Whether `at` is one of this renderer's snapshots. */
+  def owns(at: Shared): Boolean = at.here.decided eq decided
+
+  /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
+    */
+  def viewer(s: SessionState, at: Shared): Viewer =
+    new Viewer(
+      vars.env(s.values),
+      held(s.decisions, s.log, at),
+      s.own + 1,
+      s.log
+    )
+
+  /** What `d` still holds at `at`, its session's own log being `own`
+    * ([[Decided.held]]).
+    */
+  def held(d: SessionDecisions, own: SourceLog, at: Shared): SessionDecisions =
+    decided.held(d, generation, own, at)
+
+  /** A dashboard's step on one frame of the store: `frame`'s snapshot, and
+    * whether anything here reads a changed key, which is when a session can be
+    * owed something. Each changed key is looked up once. Each set, pick and
+    * gate of the dashboard's it dirties is worked out before the snapshot is
+    * published, and what changed logged in one write ([[derive]]).
+    */
+  def step(prev: Shared, frame: Frame): Renderer.Stepped = {
+    val keys =
+      if (frame.state.version == prev.version + 1) frame.keys
+      else frame.state.log.since(prev.version + 1)
+    val dirty = decided.dirtiedBy(keys)
+    val next = decided.advance(prev, frame, dirty)
+    // One write: the log takes a number's keys at once.
+    next.here.logged(
+      if (next.here.carried) derive(dirty, keys, prev, next)
+      else
+        // Caches off, every one afresh, still logged only when it moved.
+        derive(
+          stepsOwn,
+          keys,
+          if (frame.state.version > prev.version) prev else null,
+          next
+        )
+    )
     // A key the table dirtied was read; only an idle frame asks the pull's
     // index as well.
     Renderer.Stepped(
@@ -268,11 +323,36 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     )
   }
 
-  def advance(
-      prev: Shared,
-      frame: Frame,
-      live: Set[Map[VarKey, String]] = Set.empty
-  ): Shared = step(prev, frame, live).next
+  def advance(prev: Shared, frame: Frame): Shared = step(prev, frame).next
+
+  /** Whether a set, gate or aggregate here reads `key`, so the step wants its
+    * answer held.
+    */
+  def decidesBy(key: FetchKey): Boolean =
+    staleIndex.reads(SourceKey.Fetch(key))
+
+  /** Whether the page of `s` shows a reader of `key` at `at`, itself or through
+    * what is decided by it. Where that waits on an answer not held, it counts
+    * as shown: asking once too often is the cheaper mistake.
+    */
+  def showsReader(key: SourceKey, s: SessionState, at: Shared): Boolean = {
+    val run = Shared.Run(FetchSnapshot.empty)
+    val view = at.asking(run).viewing(viewer(recheck(s)._1, at))
+    val owed = owedBy(key :: decidedBy(key), picks.chosen(view), view)
+    owed.reached || run.needs.nonEmpty
+  }
+
+  // The keys what `key` decides is logged under.
+  private def decidedBy(key: SourceKey): List[SourceKey] =
+    staleIndex.readersOrNull(key) match
+      case null            => Nil
+      case d: Shared.Dirty =>
+        var keys: List[SourceKey] = Nil
+        d.sets.foreach(n => keys = SourceKey.Set(n) :: keys)
+        d.branches.foreach(n => keys = SourceKey.Pick(n) :: keys)
+        d.gates.foreach(n => keys = SourceKey.Gate(n) :: keys)
+        d.aggregates.foreach(n => keys = SourceKey.Aggregate(n) :: keys)
+        keys
 
   /** What the store must compare for this dashboard to be woken. */
   private[runtime] lazy val watched: Watched =
@@ -286,21 +366,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def reads(keys: Iterable[SourceKey]): Boolean =
     keys.exists(readsKey)
 
-  // The last live values carried at: an unchanged set prunes nothing.
-  @volatile private var lastLive: Set[Map[VarKey, String]] = Set.empty
-
-  private def liveChange(live: Set[Map[VarKey, String]]): Shared.Live =
-    if (live == lastLive) Shared.Live.Unchanged
-    else {
-      lastLive = live
-      Shared.Live.Now(live.toList.map(vars.env))
-    }
-
   /** What `keys` owe a viewer whose values pick `open`, as `shared` decides:
     * each slot reading one whose card is on its screen, by what it moves (the
     * card's HTML, a signal, a host's nodes). Whatever kind a key is, it is
-    * looked up the same way. Hosts are then planned against what the session
-    * shows, so one whose keys did not move costs a comparison.
+    * looked up the same way. A pick's host is then filled, a set's planned
+    * against what the session shows, so one whose keys did not move costs a
+    * comparison.
     */
   def owedBy(
       keys: List[SourceKey],
@@ -336,9 +407,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   }
 
   /** The `valueWhile`s each key marks dirty: one decided over an entity, or
-    * reading it or a fetch.
+    * reading it, a fetch or a variable. A variable by its name alone: a gate in
+    * a set member is decided at the member's node, which the build has not got,
+    * so a choice drops each session gate reading that name.
     */
-  private def gatesByEntity: List[(SourceKey, Shared.Dirty)] = {
+  private def gatesByKey: List[(SourceKey, Shared.Dirty)] = {
     val gates = Ready
       .components(dashboard.card)
       .flatMap(_.slots.values.flatMap(_.gate))
@@ -347,26 +420,40 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       gates
         .flatMap(g =>
           (g.valueWhile.bound.ownFields ++ g.valueWhile.bound.valueFields)
-            .map(_ -> g.key)
+            .map(_ -> g.number)
         )
         .groupMap(_._1)(_._2)
         .view
         .mapValues(_.toSet)
         .toMap
-    )(g => Shared.Dirty(gates = g)) ++
+    )(g => Shared.Dirty(gates = Shared.Numbers.of(g))) ++
       gates.flatMap(g =>
         g.reads.toList.map(r =>
-          SourceKey.Fetch(r.key) -> Shared.Dirty(gates = Set(g.key))
+          SourceKey.Fetch(r.key) -> Shared.Dirty(gates =
+            Shared.Numbers.of(List(g.number))
+          )
         )
-      )
+      ) ++ {
+        val byName = gates
+          .flatMap(g => g.variables.map(_ -> g.number))
+          .groupMap(_._1)(_._2)
+        vars.defaults.keys.toList.flatMap(k =>
+          byName
+            .get(k.name)
+            .map(keys =>
+              SourceKey.Var(k) -> Shared.Dirty(gates = Shared.Numbers.of(keys))
+            )
+        )
+      }
   }
 
   /** Built once, from what each slot reads: the tree's cards, the members', and
     * each host's nodes slot.
     */
   private[runtime] lazy val sourceIndex: SourceIndex = SourceIndex.of(
-    treeReaders ++ members.readersByKey(vars.keyAt, dashboard.fetchKey) ++
-      picks.readersByEntity(hostPlaces) ++ varHosts
+    treeReaders(SlotReads.of) ++
+      members.readersByKey(vars.keyAt, dashboard.fetchKey) ++
+      picks.readersByPick(hostPlaces) ++ varHosts
   )
 
   /** Where the host of a set or a pick sits, once per clause it can be in. */
@@ -382,12 +469,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             val clause = dashboard.picks.get(gid).flatMap(_.clause)
             members.placesOf(host).filter(p => clause.forall(_ == p.clause))
 
+  // A pick computing over a variable, and a set, is reached by its own keys
+  // instead, logged only when it changes.
   private def varHosts: List[(SourceKey, Readers)] =
-    vars.hostsByVariable.flatMap((key, gid) =>
-      hostPlaces(gid).map(p =>
-        SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid))
+    vars.hostsByVariable
+      .filterNot((_, gid) =>
+        picks.viewerPicks(gid) || members.setContainer(gid).isDefined
       )
-    )
+      .flatMap((key, gid) =>
+        hostPlaces(gid)
+          .map(p => SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid)))
+      )
 
   private val indexes: List[Index] = List(mainIndex)
 
@@ -400,12 +492,17 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private val containerNodes: Map[Ix, List[NodeId]] =
     indexes.flatMap(_.inContainer).toMap
 
-  private def treeReaders: List[(SourceKey, Readers)] =
+  private def treeReaders(
+      slotReads: (
+          Ready.Component,
+          String => Option[VarKey],
+          FetchTemplate => fh.view.fetch.FetchKey
+      ) => List[(SourceKey, Out)]
+  ): List[(SourceKey, Readers)] =
     indexes
       .flatMap(_.cards)
       .flatMap((id, c, container) =>
-        SlotReads
-          .of(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
+        slotReads(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
           .map((k, out) => k -> Readers.one(Place.Tree(container, id), out))
       )
 
@@ -426,7 +523,19 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       viewerReads = picks.viewerPicks
         .map(gid => gid -> picks.viewerVariables(gid).toSet)
         .toMap ++ members.viewerSets,
-      sourceIndex
+      sourceIndex,
+      gateIndex
+    )
+
+  // Kept: `VarGraph` takes it by name and every variable write asks it.
+  private lazy val gateIndex: SourceIndex =
+    SourceIndex.of(
+      treeReaders(SlotReads.viaGate) ++
+        members.readersByKey(
+          vars.keyAt,
+          dashboard.fetchKey,
+          SlotReads.viaGate
+        )
     )
 
   /** Where a session opening on `states` opens each variable with an initial
@@ -659,43 +768,100 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       env: VarEnv
   ): List[SlotRead] =
     asks.flatMap { (id, f) =>
-      if (f.gate.forall(g => gateHolds(g, id, viewedFor(g, shared, env))))
+      if (f.gate.forall(g => gateHolds(g, id, shared)))
         f.asks.flatMap(
           readOf(_, shared.states, env.getOrElse(id, Map.empty), id)
         )
       else Nil
     }.distinct
 
-  /** `shared` at `env`, for a gate reading a variable: the pre-read is handed
-    * the viewer beside the version.
-    */
-  private def viewedFor(
-      g: Fetching.Gate,
-      shared: Shared,
-      env: VarEnv
-  ): Shared =
-    if (g.variables.isEmpty) shared else shared.viewing(env)
-
-  /** Whether the `valueWhile` of the slot at `at` holds, decided once per
-    * snapshot (per viewer's values, reading a variable) by the pre-read, the
-    * render key and the paint alike; only a real `true` holds.
+  /** Whether the `valueWhile` of the slot at `at` holds, decided once in its
+    * scope (the session's, reading a variable) by the pre-read, the render key
+    * and the paint alike; only a real `true` holds.
     */
   private def gateHolds(
       g: Fetching.Gate,
       at: NodeId,
       shared: Shared
-  ): Boolean = {
-    def derive(f: Shared.Fetched): Boolean =
-      resolveStateSlotValue(
-        g.entity,
-        gateRuns.computeIfAbsent(g.key, _ => live(g.valueWhile, at)),
-        shared,
-        f
-      ) match
-        case b: Boolean => b
-        case _          => false
-    if (g.variables.isEmpty) shared.holds(g.key, g.reads)(derive)
-    else shared.holdsAt(g.key, at, g.variables, g.reads)(derive)
+  ): Boolean = gated(g, at, shared).holds
+
+  /** The `valueWhile` `g` at the slot's node `at`, as its owner keeps it. */
+  private[runtime] def gated(
+      g: Fetching.Gate,
+      at: NodeId,
+      shared: Shared
+  ): Shared.Gated =
+    shared.gate(
+      g.number,
+      at,
+      if (Renderer.sharedGate(g)) Scope.Shared else Scope.Session(at),
+      g.reads
+    )(gateValue(g, at, shared, _))
+
+  private def gateValue(
+      g: Fetching.Gate,
+      at: NodeId,
+      shared: Shared,
+      f: Shared.Fetched
+  ): Boolean =
+    resolveStateSlotValue(
+      g.entity,
+      gateRuns.computeIfAbsent(g.key, _ => live(g.valueWhile, at)),
+      shared,
+      f
+    ) match
+      case b: Boolean => b
+      case _          => false
+
+  /** A session's owner at a pull, before reading its keys: each set of its own
+    * that its logs dirtied and its screen shows is worked out again, then each
+    * such aggregate and gate at every card on its screen reading its key, so
+    * one that changed, or that it never held (a page's walk keeps its own), is
+    * logged ([[Viewer.logged]]). One hidden waits for its reveal, a fill
+    * (architecture §0a, 3). Its picks, all over variables, are worked out by
+    * [[PickGraph.chosen]].
+    */
+  private[runtime] def deriveSession(
+      viewer: Viewer,
+      open: BitSet,
+      shared: Shared
+  ): Unit = {
+    viewer.dirty.sets.foreach(
+      members.deriveShown(_, picks.visibleContainer(_, open, shared), shared)
+    )
+    var read: List[SourceKey] = Nil
+    viewer.dirty.aggregates.foreach(n =>
+      if (aggregates.session(n) != null) read = SourceKey.Aggregate(n) :: read
+    )
+    if (read.nonEmpty)
+      owedBy(read, open, shared).cards.keySet.asScala.foreach { card =>
+        val in = shared.lookup(card)
+        componentAt(card, shared).foreach(
+          _.slots.values.foreach(
+            _.moved.foreach {
+              case Left(n) if viewer.dirty.aggregates.contains(n) =>
+                val _ = in.aggregate(n)
+              case _ => ()
+            }
+          )
+        )
+      }
+    val dirty = viewer.dirty.gates
+    if (dirty.nonEmpty) {
+      var keys: List[SourceKey] = Nil
+      dirty.foreach(n => keys = SourceKey.Gate(n) :: keys)
+      owedBy(keys, open, shared).cards.keySet.asScala.foreach(card =>
+        componentAt(card, shared).foreach(
+          _.slots.values.foreach(
+            _.gate.foreach(g =>
+              if (dirty.contains(g.number) && !Renderer.sharedGate(g)) {
+                val _ = gated(g, card, shared)
+              }
+            )
+          )
+        )
+      )
+    }
   }
 
   /** What renders at `id` now: a static node's own, a member's whole subtree in
@@ -782,19 +948,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private[runtime] def nodeAt(id: NodeId, shared: Shared): Option[Ready.Node] =
     allIndexed.get(id).orElse(members.nodeAt(id, shared).map(_._2))
 
-  /** Where `id` sits as `shared` shows it. A set nested in a member is no node
-    * of the member, but its id carries the clause, so it has the one place.
-    */
-  private[runtime] def ixAt(id: NodeId, shared: Shared): Option[Ix] =
-    nodeAt(id, shared)
-      .map(_.ix)
-      .orElse(
-        if members.setContainer(id).isDefined then
-          dashboard.index.ixsOf(id).headOption
-        else None
-      )
-
-  /** The dashboard's tree, which a session's `holds` is keyed into. */
+  /** The dashboard's tree. */
   private[runtime] def index: TreeIndex = dashboard.index
 
   /** Every node spelled any of `ids`: a static node has one. */
@@ -822,9 +976,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       members
     )
 
-  /** This renderer's identity, which a session's `holds` and a [[RenderCache]]
-    * entry are stamped with. Not the renderer itself: either would pin a whole
-    * replaced dashboard.
+  /** This renderer's identity, which a session's page ([[Painter]]) and a
+    * [[RenderCache]] entry are stamped with. Not the renderer itself: either
+    * would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
     Renderer.Stamp(headHash, styleHash)
@@ -857,9 +1011,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       Option.when(asks.nonEmpty)(id -> asks)
     }.toMap
 
-  /** The bound a variable write is held to (ADR 0023). The model's static walk,
-    * so it answers for entities nothing renders yet.
-    */
+  /** Whether the model's static walk reads `entityId`, rendered yet or not. */
   def references(entityId: String): Boolean =
     dashboard.referencedEntities.contains(entityId)
 
@@ -921,64 +1073,42 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** The tree's root, `root` on a built dashboard: what a repaint morphs. */
   private[runtime] val rootId: NodeId = dashboard.index.id(Ix(0))
 
-  /** What a repaint morphs over the root, with the per-node trace of everything
-    * baked into it.
-    */
+  /** What a repaint morphs over the root, with the signals baked into it. */
   private[runtime] def renderBodyTraced(
       shared: Shared,
       viewing: Viewing
   ): Traced =
     traced(dashboard.card, shared, viewing)
 
-  /** [[renderBodyTraced]] walked into `out`, answering what it claims and the
-    * signals it seeded.
+  /** [[renderBodyTraced]] walked into `out`, answering the signals it seeded.
     */
   private[runtime] def renderBodyInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): (Map[Ix, Held], List[Map[SignalId, SlotValue]]) = {
+  ): List[Map[SignalId, SlotValue]] = {
     val trace = new Trace
     tracedInto(out, dashboard.card, shared, viewing, trace)
-    (trace.holds, trace.seeds)
+    trace.seeds
   }
 
   private[runtime] def pageBytesHint: Int =
     themeStyleTag.length + Renderer.NodeBytesHint * nodeCount(dashboard.card) +
       4096
 
-  /** The document path: the page walked straight into `out`, returning the
-    * per-node trace. A restored popup is the page's case like any other, so a
-    * refresh does not paint the dialog late.
+  /** The document path: the page walked straight into `out`, returning how many
+    * nodes with a rendering of their own it painted. A restored popup is the
+    * page's case like any other, so a refresh does not paint the dialog late.
     */
   private[runtime] def renderPageInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): Map[NodeId, Painted] =
-    pageInto(out, shared, viewing).own.asScala.map { (ix, p) =>
-      dashboard.index.id(ix) -> p
-    }.toMap
-
-  /** [[renderPageInto]], returning what the client now holds, structure's seeds
-    * included: what a page load commits as the session's `holds`.
-    */
-  private[runtime] def renderPageHolds(
-      out: Sink,
-      shared: Shared,
-      viewing: Viewing
-  ): Map[Ix, Held] =
-    pageInto(out, shared, viewing).holds
-
-  private[runtime] def pageInto(
-      out: Sink,
-      shared: Shared,
-      viewing: Viewing
-  ): Trace = {
-    val own = new Trace
+  ): Int = {
+    val trace = new Trace
     val _ = out.append(themeStyleTag)
-    tracedInto(out, dashboard.card, shared, viewing, own)
-    own
+    tracedInto(out, dashboard.card, shared, viewing, trace)
+    trace.painted
   }
 
   /** A node rendered from the state by the full walk, never from its byte-slot
@@ -1002,9 +1132,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   def memberIsTarget(id: NodeId): Boolean =
     members.clauseNodesAt(id).forall(ownRenderingOf)
 
-  /** A member's whole element in document form, with what it claims for the
-    * record: what an arrival or a clause switch inserts. Per viewer, since a
-    * member holding regions can show a viewer's choice.
+  /** A member's whole element in document form: what an arrival or a clause
+    * switch inserts. Per viewer, since a member holding regions can show a
+    * viewer's choice.
     */
   def renderMemberTraced(
       id: NodeId,
@@ -1087,16 +1217,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
           .map(memberTraced(_, shared, viewing))
         HostContent(
           traced.map(_.html).mkString,
-          IArray.from(traced.map(_.root)),
-          traced.flatMap(_.claims).toMap,
           traced.flatMap(_.seeds)
         )
       case None =>
         pickedCase(container, shared)
           .flatMap(renderCaseTraced(container, _, shared, viewing))
-          .fold(HostContent("", IArray.empty, Map.empty, Nil))((_, t) =>
-            HostContent(t.html, IArray(t.root), t.claims, t.seeds)
-          )
+          .fold(HostContent("", Nil))((_, t) => HostContent(t.html, t.seeds))
     }
 
   /** The node a pick's or a set's patches go into, as `shared` has it where it
@@ -1106,30 +1232,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     val host = picks.hostOf(container)
     nodeAt(host, shared).fold(index.ixsOf(host).head)(_.ix)
   }
-
-  /** What `gid` shows as `shared` decides for its viewer, each key the root of
-    * a shown member or case: what its host's list is planned against.
-    */
-  private[runtime] def decidedKeys(
-      gid: NodeId,
-      shared: Shared
-  ): IArray[Ix] =
-    members.setContainer(gid) match
-      case Some(setId) => members.keysOf(setId, shared)
-      case None        =>
-        pickedCase(gid, shared)
-          .flatMap(i =>
-            dashboard.picks.get(gid).flatMap(_.choice.cases.lift(i))
-          )
-          .fold(IArray.empty[Ix])(c => IArray(c.ix))
-
-  /** The sets and picks a logged or static node hosts: a set by its own id, a
-    * pick in a member's clause only while the member is in that clause.
-    */
-  private[runtime] def hostsAt(id: NodeId, shared: Shared): List[NodeId] =
-    members.setContainer(id) match
-      case Some(setId) => List(setId)
-      case None        => picks.picksAt(id).filter(picks.groupShown(_, shared))
 
   /** Case `i` of the pick `gid`, under its node id, as the host's walk would
     * place it.
@@ -1196,9 +1298,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   ): Option[ByteValues] =
     ownValues(id, shared, fragments).map(_.values)
 
-  /** [[byteSlotValues]] with the node's place, which is what a session's
-    * `holds` is keyed by.
-    */
+  /** [[byteSlotValues]] with the node's place, the render cache's key. */
   private[runtime] def ownValues(
       id: NodeId,
       shared: Shared,
@@ -1210,8 +1310,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
           sys.error(
             s"node $id has its own rendering AND a pick; ADR 0012 holds " +
               "these are exclusive (a pick's host holds regions, so it is " +
-              "structure). A session's byte-value check cannot see a " +
-              "selection, so this must be fixed rather than tolerated."
+              "structure). The render cache's key cannot see a selection, " +
+              "so this must be fixed rather than tolerated."
           )
         Some(Own(c.ix, valuesOf(planOf(id, c, shared), shared, fragments)))
       case Some(_) => None
@@ -1227,16 +1327,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       shared: Shared,
       fragments: FetchSnapshot
   ): ByteValues = {
-    val in = lookupAt(fragments, plan.id, shared.states)
+    val in = lookupAt(fragments, plan.id, shared)
     byteValues(plan)(s =>
       resolveSlotValue(s.entity, s.live, shared, fragments, plan.id, in)
     )
   }
 
-  /** The one place a node's byte-slot values are put together, for the walk's
-    * `holds` and for the live path that compares with them: two builders could
-    * drift, and a session would then skip a node whose bytes moved.
-    */
   private def byteValues(plan: NodePlan)(
       valueOf: ByteSlot => SlotValue
   ): ByteValues = {
@@ -1261,11 +1357,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     }
 
   /** A leaf's patch form is written directly, not taken from a [[traced]] walk,
-    * which builds the document form and the trace maps a tick throws away. A
-    * leaf has no children and no pick (its card declares no region), so this is
-    * its whole body; its root's holes are the walk's
-    * ([[NodeContext.writeHole]]). The patch form reads no signal value and no
-    * at-render class, so only the byte slots are painted.
+    * which builds the document form and the trace a tick throws away. A leaf
+    * has no children and no pick (its card declares no region), so this is its
+    * whole body; its root's holes are the walk's ([[NodeContext.writeHole]]).
+    * The patch form reads no signal value and no at-render class, so only the
+    * byte slots are painted.
     */
   private def patchOf(plan: NodePlan, values: ByteValues): String =
     Sink.scratched { buf =>
@@ -1294,26 +1390,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       Some(traced(node, shared, viewing).html)
   }
 
-  /** The composed rendering and what each node in it now holds, kept from the
-    * one walk so a fill or page load need not re-walk the subtree. `painted`
-    * holds exactly the nodes with their own rendering.
-    */
+  /** A subtree's document bytes, and the signals they seed. */
   private[runtime] case class Traced(
       html: String,
-      root: Ix,
-      painted: Map[Ix, Painted],
-      seededAt: Map[Ix, Map[SignalId, SlotValue]] = Map.empty,
-      shownAt: Map[Ix, IArray[Ix]] = Map.empty
-  ) {
-
-    def claims: Map[Ix, Held] = Trace.held(painted, shownAt)
-
-    def seeds: List[Map[SignalId, SlotValue]] =
-      Trace.seeds(painted, seededAt)
-
-    /** The tree its [[Ix]] keys are in. */
-    private[runtime] def index: TreeIndex = Renderer.this.index
-  }
+      seeds: List[Map[SignalId, SlotValue]]
+  )
 
   // A static floor for sizing a buffer; a set's live membership is bounded by
   // its candidates and members.
@@ -1336,13 +1417,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   ): Traced = {
     val trace = new Trace
     val html = tracedHtml(node, shared, viewing, trace)
-    Traced(
-      html,
-      node.ix,
-      trace.own.asScala.toMap,
-      trace.seeded.asScala.toMap,
-      trace.shown.asScala.toMap
-    )
+    Traced(html, trace.seeds)
   }
 
   /** A subtree's document bytes, its trace into the caller's accumulator. The
@@ -1400,19 +1475,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
             case Ready.Content
                   .Live(slot, Ready.LiveFill.Pick(cases, _, _, _, _)) =>
               hole(slot) {
-                val shown = pickedCase(gid, shared)
-                  .flatMap(cases.lift)
-                val _ = trace.shown.put(c.ix, IArray.from(shown.map(_.ix)))
-                shown.foreach(child)
+                pickedCase(gid, shared).flatMap(cases.lift).foreach(child)
               }
-            // Each member is walked like any node, so the trace holds each
-            // patch target inside it; the set's root has no rendering.
             case Ready.Content.Live(slot, Ready.LiveFill.Set(s)) =>
               hole(slot) {
-                val present = members.membersOf(SetId.of(id, s), shared)
-                val _ =
-                  trace.shown.put(c.ix, IArray.from(present.map(_.node.ix)))
-                present.foreach(m => child(m.node))
+                members
+                  .membersOf(SetId.of(id, s), shared)
+                  .foreach(m => child(m.node))
               }
           if holes.isEmpty then
             Templates.run(tpl, buf, NodeContext(resolved, form, buf))
@@ -1421,17 +1490,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
         bodyInto(out, SlotForm.Document)
 
-        val own = Option.when(plan.ownRendering) {
-          Painted(
-            byteValues(plan)(s => resolved.paint(s.key)),
-            resolved.signals
-          )
-        }
-        own match
-          case Some(p) => val _ = trace.own.put(c.ix, p)
-          case None if resolved.signals.nonEmpty =>
-            val _ = trace.seeded.put(c.ix, resolved.signals)
-          case None => ()
+        if (plan.ownRendering) trace.painted += 1
+        trace.seed(resolved.signals)
     }
 
   /** The root's `{{{cell}}}` hole, after its `class`: a live style inline in
@@ -1905,7 +1965,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       if (plan.signalNameBySlot.isEmpty) None
       else Some(Map.newBuilder[SignalId, SlotValue])
     // One per node: its slots read the same answers and variables.
-    val in = lookupAt(fragments, plan.id, shared.states)
+    val in = lookupAt(fragments, plan.id, shared)
     plan.dynamic.foreach { case (slot, srcEntity, source) =>
       val value =
         resolveSlotValue(srcEntity, source, shared, fragments, plan.id, in)
@@ -1979,7 +2039,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
       else {
         val b = Map.newBuilder[SignalId, SlotValue]
         b.sizeHint(plan.signalNameBySlot.size)
-        val in = lookupAt(fragments, id, shared.states)
+        val in = lookupAt(fragments, id, shared)
         plan.dynamic.foreach { case (slot, srcEntity, source) =>
           plan.signalNameBySlot
             .get(slot)
@@ -2047,13 +2107,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private def lookupAt(
       fragments: FetchSnapshot,
       node: NodeId,
-      states: Map[String, EntityState]
+      shared: Shared
   ): Evaluator.Lookup = new Evaluator.Lookup:
     def fetched(f: FetchTemplate): Object =
-      readOf(SlotAsk(f, Step.Json), states, fragments.varsAt(node), node)
+      readOf(SlotAsk(f, Step.Json), shared.states, fragments.varsAt(node), node)
         .fold(null)(r => Series.celPoints(fragments.staged(r).value))
     def variable(name: String): String | Null =
       Evaluator.held(fragments.varsAt(node), name)
+    override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =
+      shared.aggregate(n, node, this)
 
   private def resolveStateSlotValue(
       srcEntity: Option[String],
@@ -2108,6 +2170,11 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
 object Renderer {
 
+  /** Whether `g` is the dashboard's, the step's to work out: one reading a
+    * variable is each session's (ADR 0034).
+    */
+  def sharedGate(g: Fetching.Gate): Boolean = g.variables.isEmpty
+
   /** A dashboard's step ([[Renderer.step]]): the next version's decisions, and
     * whether the frame changed a key anything here reads.
     */
@@ -2122,11 +2189,18 @@ object Renderer {
     val cards =
       new java.util.LinkedHashMap[NodeId, Owed.Card]()
     val hosts = scala.collection.mutable.LinkedHashSet.empty[NodeId]
+    // Each set's logged members, by host.
+    var members = Map.empty[NodeId, List[Int]]
+
+    def reached: Boolean =
+      !cards.isEmpty || hosts.nonEmpty || members.nonEmpty
 
     def add(card: NodeId, out: Out): Unit = out match
-      case Out.Nodes(gid) => hosts += gid
-      case Out.Html       => at(card).html = true
-      case Out.Signal(s)  =>
+      case Out.Nodes(gid)     => hosts += gid
+      case Out.Member(gid, n) =>
+        members = members.updated(gid, n :: members.getOrElse(gid, Nil))
+      case Out.Html      => at(card).html = true
+      case Out.Signal(s) =>
         val c = at(card)
         if (!c.signals.contains(s)) c.signals = s :: c.signals
 
@@ -2148,9 +2222,9 @@ object Renderer {
     }
   }
 
-  /** What painted a session's `holds`, compared by reference: they are read
-    * only under it ([[Painter]]). It keeps what a swap's answer reads of the
-    * renderer it replaces: whether the head moved.
+  /** What painted a session's page, compared by reference ([[Painter]]). It
+    * keeps what a swap's answer reads of the renderer it replaces: whether the
+    * head moved.
     */
   private[runtime] final class Stamp(
       val headHash: String,

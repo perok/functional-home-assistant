@@ -279,14 +279,8 @@ class MemberGraphSuite extends munit.FunSuite {
     )
   }
 
-  private def change(
-      before: Map[String, EntityState],
-      after: Map[String, EntityState],
-      e: String
-  ) = StateChange.Moved(e, before.get(e), after(e))
-
   /** `gid`'s keys before and after one change of `e`, the before made by a
-    * reader and the after kept warm as the dashboard step keeps it.
+    * reader and the after by the dashboard's step ([[MemberGraph.derive]]).
     */
   private def stepped(
       g: MemberGraph,
@@ -295,9 +289,15 @@ class MemberGraphSuite extends munit.FunSuite {
       e: String
   ): (List[Ix], List[Ix]) = {
     val (prev, next) = (Shared.of(before), Shared.of(after))
-    val was = g.keysOf(gid, prev).toList
-    g.keepWarm(Set(gid), List(change(before, after, e)), prev, next)
-    (was, g.keysOf(gid, next).toList)
+    val was = g.membersOf(gid, prev).map(_.node.ix).toList
+    g.derive(
+      Shared.Dirty(sets = Shared.Numbers.of(List(g.setNumber(gid)))),
+      List(SourceKey.Entity(e)),
+      prev,
+      next,
+      new Changes(next.version)
+    )
+    (was, g.membersOf(gid, next).map(_.node.ix).toList)
   }
 
   test("an arrival lands where a full materialisation would have put it") {
@@ -313,7 +313,7 @@ class MemberGraphSuite extends munit.FunSuite {
       snapshot(st("light.a", "on"), st("light.b", "on"), st("light.c", "on"))
     val (was, now) = stepped(g, before, after, "light.b")
     assertNotEquals(now, was)
-    assertEquals(now, g.keysOf(gid, Shared.of(after)).toList)
+    assertEquals(now, g.membersOf(gid, Shared.of(after)).map(_.node.ix).toList)
     assertEquals(
       g.membersOf(gid, Shared.of(after)).map(_.entity).toList,
       List("light.a", "light.b", "light.c")
@@ -344,7 +344,6 @@ class MemberGraphSuite extends munit.FunSuite {
   ) {
     // Hoisting lifts a slider's heads out of its node, so two slider clauses
     // can leave equal nodes over different surfaces: only the clause differs.
-    // A limit is left to the first reader, which rebuilds it.
     val equalClauses = (e: String) =>
       List(clause(e, Some(isOn(e)), as = "slider"), clause(e, as = "slider"))
     val before = snapshot(st("light.a", "on"))

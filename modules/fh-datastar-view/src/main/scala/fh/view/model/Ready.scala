@@ -60,19 +60,20 @@ object Ready:
 
     /** Per slot, each with the `valueWhile` it waits for. Not in
       * [[liveEntities]]: otherwise a sensor ticking every second would refetch
-      * its history every second. Ungated without an entity or a variable to
-      * decide over: asking too much is safe where too little raises.
+      * its history every second. One whose `valueWhile` alone reads a fetch is
+      * here for that one. Ungated where its `valueWhile` reads nothing: asking
+      * too much is safe where too little raises.
       */
     lazy val fetching: List[Fetching] =
       slots.values.toList.flatMap { s =>
         val asks = s.shape match
           case SlotShape.State(src) => src.fetches
           case SlotShape.Fetch(q)   => List(q)
-        Option.when(asks.nonEmpty)(
-          Fetching(
-            asks,
-            s.gate.filter(g => g.entity.isDefined || g.variables.nonEmpty)
-          )
+        val gate = s.gate.filter(g =>
+          g.entity.isDefined || g.variables.nonEmpty || g.reads.nonEmpty
+        )
+        Option.when(asks.nonEmpty || gate.exists(_.reads.nonEmpty))(
+          Fetching(asks, gate)
         )
       }
 
@@ -163,7 +164,13 @@ object Ready:
   final case class Slot(
       bound: BoundSlot,
       run: Evaluator.Run,
-      valueWhile: Option[Slot]
+      valueWhile: Option[Slot],
+      gate: Option[Fetching.Gate],
+      // What moves its value besides its own entity: an aggregate the step
+      // holds by its number.
+      moved: List[Either[Int, EntityRead]],
+      // The fetches that move it, none read only inside such an aggregate.
+      movedByFetch: List[FetchTemplate]
   ):
     val entityId: Option[String] = bound.entityId
     val reads: Reads = bound.reads
@@ -178,8 +185,6 @@ object Ready:
     val chosenSignal: Option[(String, String)] = bound.chosenSignal
     val isNumber: Boolean = bound.`type` == SlotType.Number
     val bypassUnavailable: Boolean = bound.bypassUnavailable
-    val gate: Option[Fetching.Gate] =
-      valueWhile.map(w => Fetching.Gate(w, w.entityId))
 
   /** A cell's entries, keyed once for the render walk; its live slots are its
     * node's [[Component.slots]].
@@ -259,6 +264,16 @@ object Ready:
   final class Compile(scope: Evaluator.Scope):
     private type Built[A] = Evaluator.Built[A]
 
+    // Each gate's number, by its key, in the order the walk meets them.
+    private val gates = scala.collection.mutable.HashMap.empty[String, Int]
+
+    private def gate(w: Slot): Fetching.Gate =
+      Fetching.Gate(
+        w,
+        w.entityId,
+        gates.getOrElseUpdate(Fetching.Gate.keyOf(w), gates.size)
+      )
+
     def dashboard(d: fh.view.model.Dashboard): Built[Dashboard] =
       val i = d.index
       (
@@ -290,7 +305,9 @@ object Ready:
           initials.toMap,
           choices.toMap,
           d.varScopes,
-          openFetches(card, d.varScopes, d.slug)
+          openFetches(card, d.varScopes, d.slug),
+          gates.size,
+          scope.aggregates
         )
       )
 
@@ -497,7 +514,14 @@ object Ready:
         named <- Evaluator.named(b.inputs, scope)
         c <- Evaluator.compiled(b.expr, typed, scope, named)
         valueWhile <- b.valueWhile.traverse(slot)
-      yield Slot(b, c.run, valueWhile)
+      yield Slot(
+        b,
+        c.run,
+        valueWhile,
+        valueWhile.map(gate),
+        b.readsBy(scope.aggregateNumber),
+        b.movedByFetch(scope.aggregateNumber)
+      )
 
     private def condition(e: ValueExpr): Built[Condition] =
       Evaluator
@@ -534,7 +558,11 @@ object Ready:
       choices: Map[String, Evaluator.Run],
       varScopes: Map[NodeId, Map[String, fh.view.model.Dashboard.InScope]],
       // Each chosen fetch's key, by the node reading it and its content.
-      openFetches: Map[NodeId, Map[String, FetchKey]]
+      openFetches: Map[NodeId, Map[String, FetchKey]],
+      // How many `valueWhile` gates the walk numbered ([[Fetching.Gate]]).
+      gateCount: Int,
+      // The aggregates the step holds, each after those it reads.
+      aggregates: Vector[Evaluator.Aggregate]
   ):
     /** The key of the fetch `f` read at `node`. */
     def fetchKey(node: NodeId, f: FetchTemplate): FetchKey = f.window match

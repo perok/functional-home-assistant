@@ -22,6 +22,31 @@ enum SourceKey derives CanEqual:
   case Var(key: VarKey)
   case Fetch(key: fh.view.fetch.FetchKey)
 
+  /** Pick `n`'s case changed (its number among the branches): logged by its
+    * owner, the step in the snapshot's derived log or a session in its own.
+    */
+  case Pick(n: Int)
+
+  /** The `valueWhile` numbered `n` changed, logged as a [[Pick]] is: at any
+    * node, as a session's are decided per node.
+    */
+  case Gate(n: Int)
+
+  /** Aggregate `n`'s answer changed, whatever moved its candidates: logged by
+    * its owner.
+    */
+  case Aggregate(n: Int)
+
+  /** Member `n` (its number among every set's) came into its set's view, left
+    * it, moved or switched clause: logged by its set's owner.
+    */
+  case Member(n: Int)
+
+  /** Set `n` changed more than its members are worth placing one by one: its
+    * host is filled.
+    */
+  case Set(n: Int)
+
   /** A new renderer for the dashboard `slug`: a page painted before it is
     * repainted, since nothing in the log says what painted it.
     */
@@ -38,10 +63,10 @@ object SourceKey:
     case (id, Part.Whole)      => Entity(id)
 
 /** What a slot moves when a key it reads changes; its kind picks the patch
-  * (plan principle 7).
+  * (architecture §0a, 7).
   */
 private[runtime] enum Out:
-  /** A slot in its card's HTML: the card is compared and morphed. */
+  /** A slot in its card's HTML: the card is morphed. */
   case Html
 
   /** A signal slot: its signal goes in the frame, named at the pull from the
@@ -49,10 +74,13 @@ private[runtime] enum Out:
     */
   case Signal(slot: SlotKey)
 
-  /** A set's or a pick's nodes slot: the host `gid` is planned against what the
-    * session shows.
+  /** A set's or a pick's nodes slot, hosted at `gid`, filled
+    * ([[Patches.resume]]).
     */
   case Nodes(gid: NodeId)
+
+  /** Member `n` of the set hosted at `gid`, placed or left. */
+  case Member(gid: NodeId, n: Int)
 
 /** Where a card sits, which decides whether a session shows it. */
 private[runtime] enum Place:
@@ -212,12 +240,49 @@ private[runtime] object SlotReads:
       else {
         val out =
           if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
-        val asks = (b.fetches ++ b.valueWhile.toList.flatMap(_.fetches))
-          .map(_.fetch)
+        def keys(
+            fields: List[EntityRead],
+            vars: List[String],
+            asks: List[fh.view.model.FetchTemplate]
+        ): List[SourceKey] =
+          fields.distinct.map(SourceKey.of) ++
+            (vars ++ asks.flatMap(_.variables)).distinct
+              .flatMap(varKey)
+              .map(SourceKey.Var(_)) ++
+            asks.map(f => SourceKey.Fetch(fetchKey(f)))
+        // Through its `valueWhile`'s own key, logged only when it changed,
+        // never through the keys only that reads.
+        // An aggregate the step holds is reached the same way.
+        (keys(
+          b.ownFields ++ s.moved.flatMap(_.toOption),
+          b.readVariables,
+          s.movedByFetch
+        ) ++ s.moved
+          .flatMap(_.left.toOption)
           .distinct
-        val vars = (b.variables ++ asks.flatMap(_.variables)).distinct
-        ((b.ownFields ++ b.valueFields).distinct.map(SourceKey.of) ++
-          vars.flatMap(varKey).map(SourceKey.Var(_)) ++
-          asks.map(f => SourceKey.Fetch(fetchKey(f)))).map(_ -> out)
+          .map(SourceKey.Aggregate(_)) ++
+          s.gate.map(g => SourceKey.Gate(g.number))).map(_ -> out)
       }
     }.distinct
+
+  /** The variables a slot reads through its `valueWhile` alone, which wake
+    * nothing ([[of]]) but are read all the same: a write to one is checked
+    * against the card ([[VarGraph.readersOf]]).
+    */
+  def viaGate(
+      c: fh.view.model.Ready.Component,
+      varKey: String => Option[VarKey],
+      fetchKey: fh.view.model.FetchTemplate => fh.view.fetch.FetchKey
+  ): List[(SourceKey, Out)] = {
+    val _ = fetchKey
+    c.slots.toList.flatMap { (k, s) =>
+      val out = if (Renderer.isSignalSlot(s)) Out.Signal(k) else Out.Html
+      s.bound.valueWhile.toList
+        .flatMap(w =>
+          (w.variables ++ w.fetches.map(_.fetch).distinct.flatMap(_.variables))
+            .flatMap(varKey)
+        )
+        .distinct
+        .map(v => SourceKey.Var(v) -> out)
+    }.distinct
+  }

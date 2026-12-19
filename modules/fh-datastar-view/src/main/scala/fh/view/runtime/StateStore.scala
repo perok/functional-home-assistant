@@ -3,6 +3,8 @@ package fh.view.runtime
 import api.homeassistant.ws.domain.EntitiesEvent
 import cats.effect.IO
 import cats.effect.kernel.Ref
+import fh.view.fetch.{FetchKey, FetchRequest}
+import fh.view.history.Series
 import dev.cel.common.exceptions.CelAttributeNotFoundException
 import dev.cel.common.types.{CelType, MapType, SimpleType}
 import dev.cel.common.values.{CelValue, SelectableValue}
@@ -181,8 +183,9 @@ enum StateChange {
   case Removed(entityId: String, previous: EntityState)
 }
 
-/** One version and the changes that made it. `keys` are what the store logged
-  * for it, so the dashboard step reads the keys the log got.
+/** One version and the changes that made it. `keys` are exactly what the store
+  * logged at that version: the step's dirty set from them stands in for the
+  * log's (`Decided.advance`), so a key logged and not listed would be missed.
   */
 private[runtime] final case class Frame(
     changes: List[StateChange],
@@ -238,19 +241,28 @@ private[runtime] enum Ingest(val entityId: String) {
 }
 
 /** One value, so state, version, log and what is watched cannot be read torn.
-  * `version` is the one numbering of every change (ADR 0011): a batch that
-  * changed anything — one coalesced HA frame — takes the next, and so does a
-  * session's own change or repaint ([[StateStore.next]]). `log` names each
-  * watched field a batch moved, at its number. `watching` is what each slug's
-  * renderer reads, `watched` their union.
+  * `version` numbers the shared sources' changes (ADR 0011): a batch that
+  * changed anything — one coalesced HA frame — takes the next; a session
+  * numbers its own ([[SessionState.own]]). `log` names each watched field a
+  * batch moved, at its number. `watching` is what each slug's renderer reads,
+  * `watched` their union. `answers`: the latest of each fetch a decision reads
+  * that some page shows a reader of ([[StateStore.rolled]]).
   */
 private[runtime] case class StoreState(
     entities: Map[String, EntityState],
     version: Long,
-    log: SourceLog = SourceLog.empty,
+    log: SourceLog,
     watching: Map[String, Watched] = Map.empty,
-    watched: Watched = Watched.none
+    watched: Watched = Watched.none,
+    answers: Map[FetchRequest, HeldAnswer] = Map.empty
 )
+
+/** A provider's answer as a decision reads it: its points, parsed once however
+  * many decisions read it.
+  */
+private[runtime] final class HeldAnswer(json: String) {
+  lazy val points: Object = Series.celPoints(json)
+}
 
 /** All entity state, driven by [[HaFeed]]; each change is published as a
   * [[Frame]] for each dashboard's step ([[Server]]'s `stepFor`). `start` is the
@@ -268,14 +280,6 @@ class StateStore private (
   private[runtime] def current: IO[StoreState] = ref.get
 
   private[runtime] def version: IO[Long] = ref.get.map(_.version)
-
-  /** The next number, for a change no entity made, with the snapshot complete
-    * up to it: a send claiming the number must render from that snapshot, or an
-    * HA change landing in between is counted as sent. No frame is published, so
-    * no other session wakes.
-    */
-  private[runtime] def next: IO[StoreState] =
-    ref.updateAndGet(s => s.copy(version = s.version + 1))
 
   /** The current version, then every one after it. Subscribed BEFORE the
     * current one is read: read apart, a version published between the two would
@@ -401,11 +405,58 @@ class StateStore private (
       .flatMap(f => topic.publish1(f).as(f.state.version))
       .uncancelable
 
+  /** Each fetch of `keys` has moved: logged as [[changed]] is, with its new
+    * answer where `answers` has one. One without has none held any more, and
+    * whoever still shows a reader asks for it again.
+    */
+  private[runtime] def rolled(
+      keys: List[FetchKey],
+      answers: Map[FetchRequest, HeldAnswer]
+  ): IO[Unit] =
+    logged(s =>
+      keys -> keys.foldLeft(s.answers) {
+        case (held, FetchKey.Closed(q)) =>
+          answers.get(q).fold(held - q)(held.updated(q, _))
+        case (held, _) => held
+      }
+    )
+
+  /** A page's answers to fetches no answer was held of, each logged as moved.
+    * One already held stays: only a roll replaces it, so an answer that was
+    * slow to arrive never undoes a newer one.
+    */
+  private[runtime] def asked(answers: Map[FetchRequest, HeldAnswer]): IO[Unit] =
+    logged { s =>
+      val fresh = answers -- s.answers.keySet
+      fresh.keys.map(FetchKey.Closed(_)).toList -> (s.answers ++ fresh)
+    }
+
+  // Nothing at all where there is no key.
+  private def logged(
+      f: StoreState => (List[FetchKey], Map[FetchRequest, HeldAnswer])
+  ): IO[Unit] =
+    ref
+      .modify { s =>
+        val (moved, answers) = f(s)
+        if (moved.isEmpty) (s, None)
+        else {
+          val keys = moved.map(SourceKey.Fetch(_))
+          val n = s.copy(
+            version = s.version + 1,
+            log = s.log.written(keys, s.version + 1),
+            answers = answers
+          )
+          (n, Some(Frame(Nil, n, keys)))
+        }
+      }
+      .flatMap(_.fold(IO.unit)(topic.publish1(_).void))
+      .uncancelable
+
   /** `slug`'s renderer reads `reads` from now on, in place of what it read. A
     * renderer is `Ready` before its step gets here, so a change landing between
     * logged only what the old reads named: whatever the new ones add is logged
-    * as moved, at a number of its own, since a session's own change may have
-    * put it at the current one. `true` when something was, and a ring is owed.
+    * as moved, at a number of its own, since a session may already have been
+    * sent the current one. `true` when something was, and a ring is owed.
     */
   private[runtime] def watch(slug: String, reads: Watched): IO[Boolean] =
     ref.modify { s =>
@@ -527,7 +578,7 @@ object StateStore {
       start: Long = 0L
   ): IO[StateStore] =
     for {
-      ref <- Ref[IO].of(StoreState(initial, start))
+      ref <- Ref[IO].of(StoreState(initial, start, SourceLog.empty))
       topic <- Topic[IO, Frame]
       seeded <- SignallingRef[IO].of(0)
     } yield new StateStore(ref, topic, seeded, start)
