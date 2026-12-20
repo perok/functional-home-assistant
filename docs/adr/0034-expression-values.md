@@ -86,7 +86,8 @@ signals frame deletes the signal (ADR 0017); what it means is the card's to say.
 ### A live custom property on any node
 
 `.cellStyle(name, reading)` sets a custom property (`--…` only, since a plain property would fight
-the theme's utilities) on the node's root — `cellClassWhen`'s twin, both cell slots (ADR 0008).
+the theme's utilities) on the node's root — `cellClassWhen`'s twin, both cell slots (ADR 0008). A plain
+text instead of a reading is a fixed value: written in `style` in both forms, with no signal.
 
 ### What is shared with `c.iff`, and what is not
 

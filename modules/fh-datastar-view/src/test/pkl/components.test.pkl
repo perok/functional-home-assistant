@@ -1234,14 +1234,25 @@ facts {
     beerMod.theme.styles.contains("--fh-press-size:var(--_size)")
   }
 
-  ["a stacked button says so in both its forms, the link one included"] {
+  ["a vertical button says so in both its forms, the link one included"] {
     // A bottom bar's buttons navigate, so the anchor form is the one it shows.
-    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").stacked()
+    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()
     nav.card == "buttonLink"
-    nav.slotsByName["stacked"].value == true
-    !c.button("Hjem", c.view.navigate("home")).slotsByName.containsKey("stacked")
-    c.cards["button"].classes.contains("fh-stacked")
-    c.cards["buttonLink"].classes.contains("fh-stacked")
+    nav.slotsByName["vertical"].value == true
+    !c.button("Hjem", c.view.navigate("home")).slotsByName.containsKey("vertical")
+    c.cards["button"].classes.contains("fh-vertical")
+    c.cards["buttonLink"].classes.contains("fh-vertical")
+  }
+
+  ["a vertical button's label size is a fixed style on it, and only when set"] {
+    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()
+    (nav) { verticalFontSize = ".875rem" }.cell.styles["--fh-vertical-font-size"] == Map("source", ".875rem")
+    nav.cell == null || !nav.cell.styles.containsKey("--fh-vertical-font-size")
+    // Not vertical: the size has nothing to size.
+    local flat = (c.button("Hjem", c.view.navigate("home"))) { verticalFontSize = ".875rem" }
+    flat.cell == null || !flat.cell.styles.containsKey("--fh-vertical-font-size")
+    // The same fixed path for any card: a plain text is the value.
+    c.button("x", c.view.closePopup()).cellStyle("--fh-gap", ".5rem").cell.styles["--fh-gap"] == Map("source", ".5rem")
   }
 
   ["an entity card's badge fills while its entity is on, by HA's rule for the domain"] {

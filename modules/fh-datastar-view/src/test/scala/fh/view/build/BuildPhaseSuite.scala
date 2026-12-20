@@ -378,16 +378,20 @@ class BuildPhaseSuite extends munit.FunSuite {
     assert(otherwise.exists(_.contains("has an otherwise")), otherwise)
   }
 
-  test("validate refuses a literal cell style, which nothing would write") {
-    // A literal class is written as it is; a literal style is no cell slot.
-    val cell = Cell(styles = ListMap("--x" -> ValueExpr.literal("1")))
-    val errs = Dashboard(
+  test(
+    "validate takes a literal cell style, written as it is, but only a custom property"
+  ) {
+    def errsFor(property: String) = Dashboard(
       cards = Map("card" -> TestCard("<i></i>")),
-      card = LayoutNode.Component("card", cell = Some(cell))
+      card = LayoutNode.Component(
+        "card",
+        cell = Some(Cell(styles = ListMap(property -> ValueExpr.literal("1"))))
+      )
     ).validate()
+    assertEquals(errsFor("--x"), Nil)
     assert(
-      errs.exists(_.contains("cellStyle '--x' must read live state")),
-      errs
+      errsFor("color").exists(_.contains("cellStyle 'color' is not a custom")),
+      errsFor("color")
     )
   }
 

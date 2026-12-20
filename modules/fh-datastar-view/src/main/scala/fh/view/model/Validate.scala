@@ -785,15 +785,16 @@ private[model] object Validate:
         )
         .toList
 
-    // A literal style is no cell slot, so nothing would ever write it.
+    // A fixed style is no cell slot, so `cellStyleErrors` never sees it.
     def cellErrors(nodeId: String, cell: Option[Cell]): List[String] =
       cell.toList
         .flatMap(c => c.layout ++ c.classes.keys)
         .flatMap(classTokenErrors(nodeId, _)) ++
         cell.toList.flatMap(_.styles.collect {
-          case (p, s) if s.constant.isDefined =>
-            s"$nodeId: cellStyle '$p' must read live state — anything else " +
-              "is never bound"
+          case (p, s)
+              if s.constant.isDefined && !Dashboard.CustomProperty.matches(p) =>
+            s"$nodeId: cellStyle '$p' is not a custom property (`--name`) — " +
+              "a plain property would fight the theme's framework"
         })
 
     // The renderer places the binding itself, so only the shape can be wrong —

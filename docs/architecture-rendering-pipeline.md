@@ -1591,10 +1591,11 @@ instead: value inline, plus a `data-signals` seed on the node's root (its `.fh-c
 arriving that way is correct before any frame reaches it. That seed is why a fill can introduce an
 entity nothing on the page was reading and still be right — there is no frame coming for it. The
 root also carries the node's cell slots (`Cell`, ADR 0008): its classes, static or live
-(`LayoutNode.cellClassWhen`), and live custom properties (`LayoutNode.cellStyle`). They are ordinary
-slots keyed by a `CellKey` instead of a name, so no template sees them, and their binding is their
-key's (`class:<name>`, `style:--…`): the renderer places the bindings on the root in both forms,
-and a live class or `style="--x:…"` itself only in the document form, like any signal value. A
+(`LayoutNode.cellClassWhen`), and custom properties, fixed or live (`LayoutNode.cellStyle`). The live
+ones are ordinary slots keyed by a `CellKey` instead of a name, so no template sees them, and their
+binding is their key's (`class:<name>`, `style:--…`): the renderer places the bindings on the root in
+both forms, and a live class or `style="--x:…"` itself only in the document form, like any signal
+value. A fixed one is no slot and is written in both forms, since no binding would repaint it. A
 class lit by a node variable (`v.valueIs(x)`, ADR 0033) is written there for the viewer, and its
 binding reads the variable's own signals, so it has no signal, seed or frame of its own, and what
 a session holds for the node is the patch form's values, the same for every viewer. Every class the renderer emits there, and every `class:`

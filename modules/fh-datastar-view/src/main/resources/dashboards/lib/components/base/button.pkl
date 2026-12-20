@@ -24,7 +24,7 @@ const local roundSlot: slotMod.Slot = slotMod.bool("round")
 const local hrefSlot: slotMod.Slot = slotMod.slot("href")
 const local nameSlot: slotMod.Slot = slotMod.slot("name")
 const local sizeClass: slotMod.Slot = slotMod.cssClass("size")
-const local stackedSlot: slotMod.Slot = slotMod.bool("stacked")
+const local verticalSlot: slotMod.Slot = slotMod.bool("vertical")
 
 // The label, and [[Button.secondary]] under it in a column that only opens when
 // there is one.
@@ -36,7 +36,7 @@ const local buttonText: String =
 // The glyph's WHOLE class, as `Tile.glyph`, so a reading can swap it.
 const local glyphTag: String = #"<i class="\#(glyphSlot)" \#(glyphSlot.bind)></i>"#
 
-const local pressClass: String = "fh-press \(sizeClass) \(glyphSlot.ifSet("fh-badged"))\(stackedSlot.ifSet(" fh-stacked"))"
+const local pressClass: String = "fh-press \(sizeClass) \(glyphSlot.ifSet("fh-badged"))\(verticalSlot.ifSet(" fh-vertical"))"
 
 const local roundOrPress: String = roundSlot.ifSetElse("fh-circle", pressClass)
 
@@ -149,11 +149,11 @@ const local pressCss: String = """
   .fh-cell.fh-active.fh-press .fh-sub{color:inherit;opacity:.8}
   .fh-cell:is(.fh-button,button).fh-circle{background:var(--fh-surface-alt);color:var(--fh-accent)}
   .fh-cell.fh-active:is(.fh-button,button).fh-circle{background:var(--fh-accent);color:var(--fh-on-accent)}
-  .fh-cell:is(.fh-button,button).fh-press.fh-stacked{flex-direction:column;align-items:center;justify-content:center;
-  gap:0;padding:.25rem;border-radius:1.25rem;text-align:center;font-size:.75rem;line-height:1.2;--fh-badge-size:2rem}
-  .fh-press.fh-stacked .fh-badge:not([aria-busy=true]){background:transparent}
-  .fh-active.fh-press.fh-stacked .fh-badge{color:inherit}
-  .fh-press.fh-stacked>.fh-text,.fh-press.fh-stacked .fh-lines{max-inline-size:100%;align-items:center}
+  .fh-cell:is(.fh-button,button).fh-press.fh-vertical{flex-direction:column;align-items:center;justify-content:center;
+  gap:0;padding:.25rem;border-radius:1.25rem;text-align:center;font-size:var(--fh-vertical-font-size,.75rem);line-height:1.2;--fh-badge-size:2rem}
+  .fh-press.fh-vertical .fh-badge:not([aria-busy=true]){background:transparent}
+  .fh-active.fh-press.fh-vertical .fh-badge{color:inherit}
+  .fh-press.fh-vertical>.fh-text,.fh-press.fh-vertical .fh-lines{max-inline-size:100%;align-items:center}
   """
 
 /// A label, a glyph and a tap that names its own target.
@@ -174,8 +174,17 @@ open class Button extends nodeMod.ActiveNode {
   /// every card wears; a round icon button has its own.
   hidden size: "small"|"medium"|"large" = "large"
   /// The glyph above a smaller label, as a bottom bar's buttons: four of them
-  /// across a phone leave a label beside its badge no room at all.
-  hidden stacked: Boolean = false
+  /// across a phone leave a label beside its badge no room at all. HA's own
+  /// name for it (a tile's `vertical`).
+  hidden vertical: Boolean = false
+  /// A vertical button's label size, `.75rem` when null:
+  /// `(c.button(…).vertical()) { verticalFontSize = ".875rem" }`.
+  hidden verticalFontSize: String? = null
+  liveStyles {
+    when (vertical && verticalFontSize != null) {
+      ["--fh-vertical-font-size"] = new slotMod.Reading { source = verticalFontSize!! }
+    }
+  }
   /// Required: a button is what pressing it does (#106).
   hidden tapAction: tapMod.TapAction = throw(noAction("c.button"))
   /// Disables the button while it holds, ORed with whatever its tap refuses —
@@ -204,7 +213,7 @@ open class Button extends nodeMod.ActiveNode {
       roundSlot.setIf(label == "" && secondary == null)
     }
     sizeClass.of("fh-size-\(size)")
-    stackedSlot.setIf(stacked)
+    verticalSlot.setIf(vertical)
     slotMod.secondary(secondarySlot, secondary)
     // `ownDisabled` is read first to force the anchor-plus-`disabled` check;
     // by the time it returns it is null on the anchor arm.
@@ -228,8 +237,8 @@ open class Button extends nodeMod.ActiveNode {
   function noIcon(): this = (this) { glyph = null }
   /// `c.button("Stue", tap).size("medium")`.
   function size(s: "small"|"medium"|"large"): this = (this) { size = s }
-  /// `c.button("Hjem", c.view.navigate("home")).icon("mdi:home").stacked()`.
-  function stacked(): this = (this) { stacked = true }
+  /// `c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()`.
+  function vertical(): this = (this) { vertical = true }
   function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }
   /// `c.entityButton(l).active(c.isOn(l))`.
   function active(a: nodeMod.BooleanInput): this = (this) { active = a }
