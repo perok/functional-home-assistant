@@ -45,7 +45,7 @@ object SmokeDashboard {
        |  children {
        |    c.title("Smoke House")
        |    c.entityCard(dump.entities.${HouseFixture.outsideTemp.dumpKey})
-       |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey}).tapAction(c.view.titledPopup("detail", "Kitchen Detail", detail))
+       |    c.entityCard(dump.entities.${HouseFixture.kitchenLight.dumpKey}).tapAction((c.view.popup("detail", detail)) { title = "Kitchen Detail" })
        |    c.button("Toggle Kitchen", c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey}))
        |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})
        |    c.lock.controls(dump.entities.${HouseFixture.frontLock.dumpKey})

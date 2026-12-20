@@ -24,7 +24,7 @@ function openLatch(l: hass.LockEntity): control.EntityButton =
   control
     .entityButton(l)
     .label("Open")
-    .tapAction(popupMod.titled(popupMod.idFor("confirm_open", l), "Open the door?", confirmOpen(l)))
+    .tapAction((popupMod.popup(popupMod.idFor("confirm_open", l), confirmOpen(l))) { title = "Open the door?" })
     .icon("mdi:door-open")
     // The opener's own reason, since a popup carries no call; the press inside
     // refuses the same states through its call.

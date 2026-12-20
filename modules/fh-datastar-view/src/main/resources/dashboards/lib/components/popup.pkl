@@ -20,15 +20,22 @@ const popupsVar: varMod.Variable = new { name = "popups" }
 /// openers under it.
 const declaration: varMod.Declaration = popupsVar.startingEmpty().inHistory().notShadowed()
 
-/// Open the popup `popupId`, holding `body`. Every opener of one id must hold
-/// the same body, which is then one popup: two cards for one entity share its
-/// more-info, and whatever was chosen inside it.
-const function popup(popupId: varMod.Value, body: nodeMod.LayoutNode): tapMod.SetVar =
-  titled(popupId, null, body)
+/// The tap opening a popup, which carries it: `(c.view.popup("floors", body)) { title = "Etasjer" }`.
+class OpenPopup extends tapMod.SetVar {
+  variable = popupsVar.name
+  /// What the popup holds.
+  hidden body: nodeMod.LayoutNode
+  /// The popup's header, before its close: a text, or a title with buttons of
+  /// its own (`(c.title("Etasjer")) { end = List(…) }`).
+  hidden title: popupBase.Title? = null
+  carries = let (t = this) List(new popupBase.Popup { id = t.value; title = t.title; children { t.body } })
+}
 
-/// [[popup]] with `heading` in its header, beside the close.
-const function titled(popupId: varMod.Value, heading: String?, body: nodeMod.LayoutNode): tapMod.SetVar =
-  (popupsVar.choose(popupId)) { carries = List(new popupBase.Popup { id = popupId; title = heading; children { body } }) }
+/// Open the popup `popupId`, holding `content`. Every opener of one id must
+/// hold the same body, which is then one popup: two cards for one entity share
+/// its more-info, and whatever was chosen inside it.
+const function popup(popupId: varMod.Value, content: nodeMod.LayoutNode): OpenPopup =
+  new OpenPopup { value = popupId; body = content }
 
 /// A popup id derived from `e`, for the library's own: `moreinfo_light_kitchen`.
 const function idFor(kind: String, e: hass.Entity): varMod.Value =

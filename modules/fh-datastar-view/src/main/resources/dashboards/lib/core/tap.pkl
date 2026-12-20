@@ -114,7 +114,7 @@ open class Click extends TapAction {
 /// A choice of a node variable (`varMod.Variable.choose`), declared at the
 /// nearest node above that declares it. It answers once its readers have
 /// re-rendered.
-class SetVar extends Press {
+open class SetVar extends Press {
   variable: String
   /// Null clears the choice, back to the declared value.
   value: String?
