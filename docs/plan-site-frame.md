@@ -1,64 +1,63 @@
-# Plan: a header and a footer outside `<main>` (#794)
+# Plan: a header and a nav outside `<main>`, the frame the page's own (#794)
 
 The bottom bar moves 8 px between a page that scrolls and one that does not. It sits inside the
 dashboard's card, so inside the theme's `<main>`, which BeerCSS pads `.5rem` top and bottom: a
 short page's `fillScreen()` column ends inside that padding, a long page's `stick("bottom")` pins
 the bar over it. The same holds for a `stick("top")` header.
 
-The fix is the frame's, not a card's: the page places a header and a footer as siblings of
-`<main>`, so `<main>` keeps its padding and the bars never sit in it.
+The fix is the frame's, not a card's: the page places a header and a nav as siblings of
+`<main>`, so `<main>` keeps its padding and the bars never sit in it. And the frame is the page's,
+not the theme's: all a theme took from `chrome` was a class on `<main>`, which `theme.classes`
+already reaches.
 
 ## The shape
 
 ```html
-<div id="root">             <!-- the page card: a column at least the screen's height -->
-  <header id="h">…</header>  <!-- only when the dashboard sets one; sticky top:0 -->
-  <main>…dashboard…</main>   <!-- the theme's; grows, keeps its padding -->
-  <nav id="f" aria-label="…">…</nav>  <!-- only when set; sticky bottom:0 -->
+<div id="root">                                      <!-- a column at least the screen's height -->
+  <header class="fh-frame-top">…</header>            <!-- sticky top:0; hidden when empty -->
+  <main class="fh-main">…dashboard…</main>           <!-- grows; the theme's padding -->
+  <nav class="fh-frame-bottom" aria-label="…">…</nav><!-- sticky bottom:0; hidden when empty -->
   <div id="popups">…</div>
 </div>
 ```
 
+The page scrolls, not `<main>`: the phone's address bar still collapses, and the per-dashboard
+scroll restore (`shell.ts`) keeps reading the window.
+
 ## Steps
 
-1. **Pkl surface.** `entry.pkl` gains `header: c.Node? = null` and `footer: c.Node? = null`.
-   `core/page.pkl` gains two nodes slots, `header` and `footer`, each holding the author's node
-   in the page card's own element (`<header>`, `<nav aria-label>`) when set, nothing when null.
-   The header's ids default to `h`, the footer's to `f`, as the body's to `c`, so no id moves
-   when one is added.
-2. **The chrome places them.** A theme's `chrome` places `{{{header}}}` and `{{{footer}}}` bare,
-   as it does `{{{popups}}}`; both default chromes (`theme.pkl`, `theme-beer.pkl`) do. The build
-   refuses a chrome missing either, with the existing message extended.
-3. **The frame's CSS** (`core/css.pkl`, beside the layout CSS): `#root` a flex column of at
-   least `100dvh`; `main` grows; the header `position:sticky; top:0`, the footer `bottom:0`, both
-   on `--fh-page`, above the content and below the popup dialog.
-4. **Delete what this replaces**: `fillScreen()` and `.fh-fill-screen`, and
-   `--fh-chrome-block` with it. `.stick(edge)` stays: a card that sticks inside the content is
-   still a card's choice.
-5. **Tests.** The property is "the bar's bottom edge is the screen's, whether the page scrolls
-   or not": `smoke-layout-fill` becomes a dashboard with a `header` and `footer`, measured at a
-   short and a long body, both edges compared to the viewport (the case that measured 792 vs
-   800). Pkl facts: the page template's refusal, the header/footer ids, nothing emitted when
-   null.
+1. **The page owns the frame.** `core/page.pkl`'s template is the shape above, fixed. It gains
+   two nodes slots, `header` and `nav`, holding the author's node when set and nothing when
+   null; their ids default to `h` and `n`, as the body's to `c`. `Theme.chrome` is deleted, and
+   with it the page's two refusals (a missing hole, a claimed id). `theme-beer.pkl` maps
+   `["fh-main"] = "fh-main responsive"`, so its page is what it was.
+2. **Pkl surface.** `entry.pkl` gains `header: c.Node? = null`, `nav: c.Node? = null` and
+   `navLabel: String = "Pages"`.
+3. **The frame's CSS** (`core/css.pkl`): `#root` a flex column of at least `100dvh`;
+   `.fh-main` grows and is a column box for the dashboard's card, so `.grow()` on that card
+   fills what the bars leave; the bars sticky on `--fh-page`, above the content and below the
+   popup dialog; an empty bar hidden. The plain theme's body margin goes, or the bars sit 8 px
+   off the edge: `.fh-main` takes the padding instead.
+4. **Fill and stick.** `fillScreen()`, `.fh-fill-screen` and `--fh-chrome-block` are deleted:
+   screen-high inside a frame with bars is taller than the screen. `.grow()` is the fill along
+   the container's direction; new `.stretch()` is the fill across it (a row's card as tall as
+   the row; a column's cells already are). `.stick(edge)` stays, for a card inside the content;
+   under a frame header a `stick("top")` card sticks beneath it, a documented limit.
+5. **Tests.** The property is "the bar's edge is the screen's, whether the page scrolls or
+   not": `smoke-layout-fill` becomes a dashboard with a `header` and a `nav`, measured at a short
+   and a long body against the viewport (the case that measured 792 vs 800). Pkl facts: the
+   header and nav ids, nothing in either when null, `.stretch()`'s class. The chrome facts in
+   `page.test.pkl` and `PklBuildSuite` go with `chrome`.
 6. **Docs, same commit as the code**: ADR 0002 ("The page is a card, and the theme owns its
-   frame"), ADR 0008's `fillScreen()`, `docs/terminology.md` (chrome), `theme.pkl`'s point 6,
-   `docs/writing-dashboards.md`'s bottom-bar section (`footer = …` instead of a sticky row),
-   `modules/fh-datastar-view/CLAUDE.md`'s layout line.
+   frame"), ADR 0008's fill and stick, `docs/terminology.md` (chrome keeps one sense, the
+   browser's), `theme.pkl`'s point 6, `docs/writing-dashboards.md`'s bottom-bar section
+   (`nav = …`), `docs/writing-components.md`'s builder list, `modules/fh-datastar-view/CLAUDE.md`.
 7. RenderBench before and after (the page template changes).
 
 ## Not in this plan
 
-- **A site-wide header or footer.** Each dashboard is still its own page, so a bar on every
-  page is set per dashboard (or once through `dashboards { default { footer = … } }`). With #732
-  the frame survives navigation and the bar is not redrawn on a floor switch; that is where a
-  site-level one belongs.
-
-## Open questions
-
-- **Q1 — footer element.** `<nav aria-label>` (a bar of page links is a navigation landmark) or
-  `<footer>` (any closing content)? Recommended: `<nav>`, and the property named `nav`, so the
-  name says what it is for; its label a `navLabel: String = "Pages"`.
-- **Q2 — delete `fillScreen()`?** Its one use is the case this replaces. Recommended: delete.
-- **Q3 — required holes.** Refuse a chrome without `{{{header}}}`/`{{{footer}}}` (a theme that
-  forgot them silently drops a dashboard's bar), or refuse only when a dashboard sets one?
-  Recommended: always required, as `{{{popups}}}` is.
+- **A site-wide header or nav.** Each dashboard is still its own page, so a bar on every page is
+  set per dashboard (or once through `dashboards { default { nav = … } }`). With #732 the frame
+  survives navigation and the bar is not redrawn on a floor switch; that is where a site-level
+  one belongs.
+- **A generic landmark builder** (`.landmark("nav", …)` on any card): wait for a second case.
