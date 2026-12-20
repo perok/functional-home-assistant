@@ -109,7 +109,8 @@ is all that is Scala's.
 
 The page scrolls, not `<main>`: a scrolling `<main>` would let an in-content `.stick("top")` stick
 below the header, but it stops a phone's address bar collapsing and moves the per-dashboard scroll
-restore off the window. So under a header, a `.stick("top")` card sticks beneath it.
+restore off the window. So a `.stick("top")` card sticks at the screen's top, behind a header:
+what should stay below the header is placed in it, and the header grows to hold it.
 
 ## Rejected
 

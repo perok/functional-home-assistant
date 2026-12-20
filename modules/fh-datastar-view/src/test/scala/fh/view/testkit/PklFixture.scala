@@ -168,21 +168,15 @@ object PklFixture {
       )
 
   /** A dashboard's own card: in the page's frame card's `<main>`
-    * (`core/page.pkl`, `components/base/frame.pkl`), or the page's body for a
-    * [[TestPage]], which has no frame.
+    * (`core/page.pkl`, `components/base/frame.pkl`).
     */
   def body(d: Dashboard): LayoutNode.Component =
-    val b = only(d.card, "body")
-    if b.card == FrameCard then only(b, "main") else b
+    only(only(d.card, "body"), "main")
 
   /** `d` with its own card replaced. */
   def withBody(d: Dashboard, node: LayoutNode): Dashboard =
-    val b = only(d.card, "body")
-    val body =
-      if b.card == FrameCard then replaced(b, "main", node) else node
-    d.copy(card = replaced(d.card, "body", body))
-
-  private val FrameCard = "frame"
+    val frame = only(d.card, "body")
+    d.copy(card = replaced(d.card, "body", replaced(frame, "main", node)))
 
   private def only(n: LayoutNode, slot: String): LayoutNode.Component =
     n match

@@ -1,42 +1,26 @@
 package fh.view.testkit
 
-import fh.view.model.{CardDef, Dashboard, LayoutNode}
+import fh.view.model.{Dashboard, LayoutNode}
 
-/** The page card `entry.pkl` puts around a dashboard (`core/page.pkl`), for a
-  * fixture built in Scala that needs the `popups` host. Same root and ids as
-  * the library's page: `root`, `popups`, and the body, `c` unless it names its
-  * own. No frame: what the frame adds is its own suite's.
+/** The page `entry.pkl` builds around a dashboard, for a fixture built in
+  * Scala: the library's own page and frame cards, taken from a built snippet,
+  * with the fixture's card in the frame's `<main>` (named as the library names
+  * it, unless it names its own).
   */
 object TestPage:
 
-  private def bare(content: String): String =
-    s"""<div class="{{{cellClasses}}}"{{{cell}}}>$content</div>"""
+  private lazy val shell: Dashboard = PklFixture.snippet("card = c.column")
 
-  def around(d: Dashboard): Dashboard = {
+  def around(d: Dashboard): Dashboard =
+    val placeholder = PklFixture.body(shell)
     val body = d.card match
-      case c: LayoutNode.Component if c.id.isEmpty => c.copy(id = Some("c"))
-      case other                                   => other
-    val popups = LayoutNode.Component("page_popups", id = Some("popups"))
+      case c: LayoutNode.Component if c.id.isEmpty =>
+        c.copy(id = placeholder.id)
+      case other => other
     d.copy(
-      cards = d.cards ++ Map(
-        "page" -> CardDef(
-          bare("{{{body}}}{{{popups}}}"),
-          layoutCell = false,
-          regions = Set("body", "popups")
-        ),
-        "page_popups" -> CardDef(
-          bare(CardDef("").holeOf(LayoutNode.DefaultRegion)),
-          layoutCell = false,
-          regions = Set(LayoutNode.DefaultRegion)
-        )
-      ),
-      card = LayoutNode.Component(
-        "page",
-        Slots.nodes(Map("body" -> List(body), "popups" -> List(popups))),
-        id = Some("root")
-      )
+      cards = shell.cards.removed(placeholder.card) ++ d.cards,
+      card = PklFixture.withBody(shell, body).card
     )
-  }
 
   /** A built dashboard's popups by id: the cases of the page's `popups` match
     * (`components/popup.pkl`).
