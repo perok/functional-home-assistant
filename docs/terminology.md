@@ -266,6 +266,12 @@ clears four ways: the committed value agrees, the server refused, a response cam
 page cannot read (not 200), or the stream connects, whose opening block ends every ask. A dead
 stream is not one: the ask waits for the reconnect. ADR 0025.
 
+**Held Back** — Back or Forward within a dashboard, kept from moving the URL until the server
+answers the entry's post (the Navigation API's `precommitHandler`), so it waits as a tap's pending
+choice does. The answer is `_back` echoing the post's token, from the history commit or a
+reconnect's opening; the Back lands if the page then shows what the entry names, and is cancelled
+otherwise. A browser that cannot hold one moves the URL first. ADR 0005.
+
 **Candidate set** — a card position that stands for "whichever entities currently match", with the
 possible entities known at build time from the dump. ADR 0003.
 

@@ -37,9 +37,10 @@ import {
  * dashboard, not step back through tab clicks. The exception is `__history`,
  * which a variable declared `.inHistory()` carries, the page's `popups` among them:
  * each value is a history entry, so Back steps to the previous one and then to
- * the dashboard; the shell posts the URL Back moved to, and the server shows
- * what it names. A value the URL already names is not pushed, because Back or
- * Forward put it there; that is all that tells the two apart.
+ * the dashboard; the shell posts the entry Back moves to (a held Back, below),
+ * and the server shows what it names. A value the URL already names is not
+ * pushed, because Back or Forward put it there; that is all that tells the two
+ * apart.
  *
  * An empty value cannot tell "cleared" from "never initialised" — Datastar
  * creates a signal as `""` the moment an expression reads one — so a mirror
@@ -70,9 +71,8 @@ attribute({
         mirrors.set(key, (mirrors.get(key) ?? 0) + 1)
         if (mods.has("history")) historyKeys.add(key)
       }
-      if (mods.has("history") && value !== "" && !shown(key, value))
-        pushParam(key, value)
-      else setParam(key, value)
+      wanted.set(key, { value, history: mods.has("history") })
+      if (!back) write(key)
     })
     return () => {
       stop()
@@ -85,6 +85,115 @@ const mirrors = new Map<string, number>()
 const historyKeys = new Set<string>()
 let generation = 0
 
+/** What each param should say, written or not: a held Back defers the write. */
+const wanted = new Map<string, { value: string; history: boolean }>()
+
+function write(key: string) {
+  const w = wanted.get(key)
+  if (!w) return
+  if (w.history && w.value !== "" && !shown(key, w.value)) pushParam(key, w.value)
+  else setParam(key, w.value)
+  if (!mirrors.has(key)) wanted.delete(key)
+}
+
+function writeAll() {
+  for (const key of [...wanted.keys()]) write(key)
+}
+
+/**
+ * A Back or Forward within the dashboard, held where the browser can hold one
+ * (the Navigation API's `precommitHandler`): the URL stays until the server
+ * answers the entry's post, as a tap's choice waits for its commit (ADR 0005).
+ * The answer is `_back` echoing the post's token: the history commit's, or a
+ * reconnect's, which answers a Back whose post or commit the dropped stream
+ * lost. The Back lands if the page then shows what the entry names, and is
+ * cancelled if not, as when a press overtook it. A failed post cancels it.
+ *
+ * Elsewhere Back moves the URL first and `Server.backCall` posts after it; a
+ * press that overtakes that Back while the stream is down leaves the URL
+ * behind the page (#806). If that ever matters there, the fix is a mirror that
+ * compares the URL with the committed values on every opening.
+ *
+ * While a Back is held no mirror writes: a `replaceState` would cancel it, and
+ * a commit would land in the entry it is leaving.
+ */
+let back: { ask: string; dest: URL; settled: boolean; done: (ok: boolean) => void } | null =
+  null
+let asks = 0
+
+window.fhHolds = "navigation" in window && "NavigationPrecommitController" in window
+
+if (window.fhHolds)
+  navigation.addEventListener("navigate", (e) => {
+    if (
+      e.navigationType !== "traverse" ||
+      !e.destination.sameDocument ||
+      !e.canIntercept ||
+      !e.cancelable
+    )
+      return
+    const dest = new URL(e.destination.url)
+    // Another dashboard's entry: `Server.backCall` navigates there once it moved.
+    if (dest.pathname !== location.pathname) return
+    const ask = `${Date.now().toString(36)}.${++asks}`
+    e.signal.addEventListener("abort", () => {
+      if (back?.ask !== ask) return
+      back = null
+      writeAll()
+    })
+    e.intercept({
+      precommitHandler: () =>
+        new Promise<void>((resolve, reject) => {
+          back = {
+            ask,
+            dest,
+            settled: false,
+            done: (ok) => (ok ? resolve() : reject(new DOMException("refused", "AbortError"))),
+          }
+          mergePatch({ _backAsk: ask })
+          window.dispatchEvent(new CustomEvent("fh-back", { detail: dest.search }))
+        }),
+      handler: async () => {
+        if (back?.ask === ask) back = null
+        writeAll()
+        syncQuery()
+      },
+    })
+  })
+
+window.fhBackAnswered = (answer) => {
+  const b = back
+  if (!b || b.settled || answer !== b.ask) return
+  b.settled = true
+  // After the frame's mirrors have recorded what it committed.
+  void Promise.resolve().then(() => {
+    const lands = [...wanted].every(
+      ([key, w]) => w.value === (b.dest.searchParams.get(key) ?? ""),
+    )
+    if (!lands) {
+      back = null
+      writeAll()
+    }
+    b.done(lands)
+  })
+}
+
+document.addEventListener("datastar-fetch", (e: Event) => {
+  const detail = (e as CustomEvent).detail
+  const b = back
+  if (
+    !b ||
+    b.settled ||
+    (detail?.type !== "error" && detail?.type !== "retries-failed") ||
+    !detail?.el?.hasAttribute?.("data-on:fh-back__window")
+  )
+    return
+  b.settled = true
+  back = null
+  writeAll()
+  b.done(false)
+})
+
 /** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
  * URL without writing, since a release would drop a param from the NEW URL,
  * and the target's URL is pushed as its own entry unless Back moved to it.
@@ -94,14 +203,18 @@ window.fhUrlReset = (url, push) => {
   mirrors.clear()
   historyKeys.clear()
   firstPush.clear()
+  wanted.clear()
+  back?.done(false)
+  back = null
   if (push) history.pushState({ fhPushed: true }, "", url)
   syncQuery()
 }
 
 /** `_query` (`Server.QuerySignal`) is the URL's query, carried on the stream so a
  * session the server forgot takes its URL variables from the URL. A committed
- * signal cannot stand in: after Back the URL leads it until the server's commit
- * lands, and a commit lost with a dropped stream never does.
+ * signal cannot stand in: after a Back no browser could hold, the URL leads it
+ * until the server's commit lands, and a commit lost with a dropped stream
+ * never does.
  */
 function syncQuery() {
   // Untracked: a mirror's effect calls this, and `mergePatch` reads the old
@@ -123,7 +236,8 @@ function release(key: string) {
     return
   }
   mirrors.delete(key)
-  setParam(key, "")
+  wanted.set(key, { value: "", history: false })
+  if (!back) write(key)
 }
 
 function withParam(key: string, value: string): URL {

@@ -247,12 +247,22 @@ class Server(
     case req @ POST -> Root / "sse" / "navigate" => navigate(req)
     case req @ POST -> Root / "sse" / "history"  =>
       withSession(req)((session, renderer) =>
-        fromHistory(session, renderer, Server.varChoicesOf(req))
+        fromHistory(
+          session,
+          renderer,
+          Server.varChoicesOf(req),
+          Server.backOf(req)
+        )
       )
 
     case req @ POST -> Root / "sse" / "history" / path =>
       withSession(req, Some(path))((session, renderer) =>
-        fromHistory(session, renderer, Server.varChoicesOf(req))
+        fromHistory(
+          session,
+          renderer,
+          Server.varChoicesOf(req),
+          Server.backOf(req)
+        )
       )
   }
 
@@ -1195,7 +1205,8 @@ class Server(
                   renderer,
                   next.values,
                   next.sent,
-                  haDown = !up
+                  haDown = !up,
+                  Server.backAskOf(req)
                 ) :: navigated.toList.flatMap(_.landingFrames(renderer, next))
               ),
               ()
@@ -1413,7 +1424,8 @@ class Server(
   private def fromHistory(
       session: Session,
       renderer: Renderer,
-      url: Map[VarKey, String]
+      url: Map[VarKey, String],
+      back: Option[String]
   )(s: SessionState): IO[Session.Step[Unit]] = {
     val inUrl = renderer.vars.inUrl
     val (proposed, refused) = renderer.adopt(
@@ -1430,7 +1442,18 @@ class Server(
           s"a history entry carried choices no reader takes, ignored: ${refused.mkString("; ")}"
         )
       )
-      step <- commitVars(session, renderer, s, proposed, moved)
+      step <- commitVars(
+        session,
+        renderer,
+        s,
+        proposed,
+        moved,
+        // Every URL value with the token: the page compares them with the entry.
+        back.fold(Map.empty)(b =>
+          VarKey.committedSignals(after.view.filterKeys(inUrl).toMap) +
+            (Server.BackSignal -> Json.fromString(b))
+        )
+      )
     } yield step
   }
 
@@ -1458,7 +1481,8 @@ class Server(
       renderer: Renderer,
       s: SessionState,
       proposed: Map[VarKey, String],
-      keys: List[VarKey]
+      keys: List[VarKey],
+      answer: Map[SignalId, Json] = Map.empty
   ): IO[Session.Step[Unit]] = {
     val before = renderer.vars.committed(s.values)
     val after = renderer.vars.committed(s.initialValues ++ proposed)
@@ -1484,7 +1508,8 @@ class Server(
       Server.commitFrames(
         patches,
         next.sent,
-        after.view.filterKeys(keys.toSet).toMap
+        after.view.filterKeys(keys.toSet).toMap,
+        answer
       ),
       ()
     )
@@ -2238,13 +2263,15 @@ class Server(
     // not flash "Reconnecting…". The pinned parser wants `__debounce.600ms`;
     // the docs' `.debounce_600ms` silently becomes part of the event name.
     val sseEvent = s"${Server.StreamEvent}__document__debounce.600ms"
-    // Back and Forward move the URL first (`data-fh-url__history`, ADR 0005);
-    // the server reads the whole query string again. Every popup close is a
-    // `history.back()`, so this is also where a popup is closed from. Back to
-    // another dashboard's URL navigates there.
+    // Back and Forward post the entry's whole query string (ADR 0005): held
+    // until the server answers where the browser can, after the URL moved
+    // where it cannot. Every popup close is a `history.back()`, so this is
+    // also where a popup is closed from. Back to another dashboard's URL
+    // navigates there.
     val fromHistory =
       s"""
-         |     data-on:popstate__window="${Server.backCall}"""".stripMargin
+         |     data-on:popstate__window="${Server.backCall}"
+         |     data-on:fh-back__window="${Server.heldBackCall}"""".stripMargin
     val varSeed = committed.toList
       .sortBy(_._1.committedSignal)
       .map { (key, v) =>
@@ -2259,7 +2286,7 @@ class Server(
     val varClear = "\n  " + Server.varShell(committed.keys)
     // `bannersTag` arrives with the theme's class rules applied.
     val connBanner =
-      s"""<div data-signals="{${Server.HaDownSignal}: $haDown, ${Server.SseSignal}: 0, ${Server.ToastSignal}: '', ${Server.ReloadSignal}: false, ${Server.ConnSignal}: '${Server
+      s"""<div data-signals="{${Server.HaDownSignal}: $haDown, ${Server.SseSignal}: 0, ${Server.ToastSignal}: '', ${Server.ReloadSignal}: false, ${Server.BackSignal}: '', ${Server.BackAskSignal}: '', ${Server.ConnSignal}: '${Server
           .escapeJsString(restore.conn)}', ${Server.PathSignal}: '${Server
           .escapeHtml(
             Server.escapeJsString(path)
@@ -2271,7 +2298,8 @@ class Server(
          |     data-on-signal-patch-filter="{include:/^${Server.ToastSignal}$$/}"
          |     data-on-signal-patch="$$${Server.ToastSignal} && (fhToast($$${Server.ToastSignal}), $$${Server.ToastSignal} = '')"
          |     data-on:$sseEvent="$$${Server.SseSignal} = $sseLatched">
-         |  <div $hidden ${Server.PendingSweep}></div>$varClear
+         |  <div $hidden ${Server.PendingSweep}></div>
+         |  <div $hidden data-effect="fhBackAnswered($$${Server.BackSignal})"></div>$varClear
          |$bannersTag
          |</div>""".stripMargin
     val _ = out.append(s"""<!doctype html>
@@ -3061,6 +3089,20 @@ object Server {
     */
   val QuerySignal: SignalId = SignalId.derived("_query")
 
+  /** A held Back's token (`datastar.ts`): its post sends it as [[BackHeader]],
+    * and a reconnect carries it.
+    */
+  val BackAskSignal: SignalId = SignalId.derived("_backAsk")
+
+  /** The Back the server last answered: its history commit echoes the post's
+    * token, and an opening the reconnect's, which answers a Back whose post was
+    * lost. The page lets the Back land only if what it then shows is the Back's
+    * entry (ADR 0005).
+    */
+  val BackSignal: SignalId = SignalId.derived("_back")
+
+  val BackHeader: CIString = CIString("Fh-Back")
+
   /** The page's path, `d/<slug>` or `` for the default dashboard: what Back
     * compares the URL to, and what a session this process forgot opens.
     */
@@ -3107,13 +3149,21 @@ object Server {
         .getOrElse("")
     }.toMap
 
-  /** Back and Forward: within the dashboard the URL's query is posted; to
-    * another dashboard's URL, a navigation there that pushes nothing.
+  /** Back and Forward once the URL has moved: within the dashboard the URL's
+    * query is posted, unless the page held the Back and posted it already
+    * ([[heldBackCall]]); to another dashboard's URL, a navigation there that
+    * pushes nothing.
     */
   private[runtime] val backCall: String =
     s"fhPath() === $$$PathSignal " +
-      s"? @post('sse/history' + location.search, {retryMaxCount: 0}) " +
+      s"? fhHolds || @post('sse/history' + location.search, {retryMaxCount: 0}) " +
       s": fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
+
+  /** A Back `datastar.ts` holds: the entry's query is posted before the URL
+    * moves, with the token the answer echoes.
+    */
+  private[runtime] val heldBackCall: String =
+    s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal}})"
 
   /** The stream's state as the client sees it: 0 fine, 1 retrying, 2 gave up.
     * The offline banners (`theme.pkl`) and the slider and wheel read it.
@@ -3337,6 +3387,16 @@ object Server {
       .orElse(req.uri.query.params.get(ConnSignal))
       .filter(_.nonEmpty)
 
+  /** A held Back's post's token ([[BackHeader]]). */
+  private[runtime] def backOf(req: Request[IO]): Option[String] =
+    req.headers.get(BackHeader).map(_.head.value)
+
+  /** The page's last Back token, which a reconnect carries. */
+  private[runtime] def backAskOf(req: Request[IO]): String =
+    signalsOf(req)
+      .flatMap(_.get[String](BackAskSignal).toOption)
+      .getOrElse("")
+
   private[runtime] def signalsOf(req: Request[IO]): Option[io.circe.ACursor] =
     req.uri.query.params
       .get("datastar")
@@ -3367,21 +3427,25 @@ object Server {
 
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — HA's health, and the node variables, total so a choice this
-    * session does not hold resets to the declared value — and every ask ended.
-    * What a connect does not commit never will: a dead stream leaves an ask
-    * standing, and its commit is in this event or was lost with a forgotten
-    * session.
+    * session does not hold resets to the declared value — and every ask ended,
+    * a held Back's included ([[BackSignal]]). What a connect does not commit
+    * never will: a dead stream leaves an ask standing, and its commit is in
+    * this event or was lost with a forgotten session.
     */
   private[runtime] def openingSignals(
       renderer: Renderer,
       chosen: Map[VarKey, String],
       send: Reached,
-      haDown: Boolean
+      haDown: Boolean,
+      back: String = ""
   ): SseFrame = {
     val committed = renderer.vars.committed(chosen)
     Datastar.patchSignals(
       cursorValues(renderer, send) ++
-        Map(HaDownSignal -> Json.fromBoolean(haDown)) ++
+        Map(
+          HaDownSignal -> Json.fromBoolean(haDown),
+          BackSignal -> Json.fromString(back)
+        ) ++
         VarKey.committedSignals(committed) ++
         committed.keys.map(k => k.pendingSignal -> Json.fromString(""))
     )
@@ -3406,10 +3470,11 @@ object Server {
   private[runtime] def commitFrames(
       patches: List[Addressed],
       send: Reached,
-      committed: Map[VarKey, String]
+      committed: Map[VarKey, String],
+      answer: Map[SignalId, Json]
   ): List[SseFrame] = {
     val last = VarKey.committedSignals(committed) ++
-      Option.when(patches.nonEmpty)(cursorJson(send))
+      Option.when(patches.nonEmpty)(cursorJson(send)) ++ answer
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))
   }
@@ -3436,7 +3501,7 @@ object Server {
     * ([[carriedVars]]).
     */
   private[runtime] val SseInclude: String =
-    s"^($ConnSignal$$|$QuerySignal$$|$PathSignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
+    s"^($ConnSignal$$|$QuerySignal$$|$BackAskSignal$$|$PathSignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
 
   /** `always`: the pinned bundle's default retries a dropped connection but not
     * a completed 200, and this stream should never end. A deleted slug's

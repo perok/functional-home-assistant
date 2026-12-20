@@ -36,6 +36,8 @@ declare global {
       colors: [string, string][],
     ) => void
     fhUrlReset?: (url: URL, push: boolean) => void
+    fhHolds?: boolean
+    fhBackAnswered?: (answer: unknown) => void
   }
 }
 

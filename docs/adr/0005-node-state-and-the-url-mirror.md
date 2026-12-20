@@ -65,10 +65,20 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   a value the URL already names is not pushed, which tells a commit from a Back with no flag.
 - **A page loaded with a history value set** (a shared link) gets a dashboard entry inserted
   beneath it, so a close never leaves the dashboard.
-- **Back returns the whole previous URL**: the shell posts the page's query once, and the server
+- **Back returns the whole previous URL**: the shell posts the entry's query once, and the server
   reads every `v.` param as a page load does. With no session the stream is down and its reconnect
   takes the URL's values; a post the server cannot run otherwise reloads the page at that URL
   (ADR 0024).
+- **Back waits for the server, as a tap does** (a *held Back*): where the browser can hold a
+  traversal (the Navigation API's `precommitHandler`), the URL stays until the server answers the
+  post. The answer is `_back` echoing the post's token, in the history commit or in a reconnect's
+  opening, which answers a Back whose post or commit the dropped stream lost. The Back lands if the
+  page then shows what the entry names, and is cancelled if not, as when a press overtook it
+  while the stream was down. So the URL only ever moves to what the server committed: the browser
+  is no longer a second writer that can leave it behind (#806). A browser without the API moves
+  the URL first and posts after; there a press that overtakes a Back while the stream is down
+  still leaves the URL behind the page, which a comparison of URL and committed values on each
+  opening would fix if it ever matters.
 - **A navigation in place is the URL's third writer**: it pushes the target's URL (unless Back
   already moved it) and resets the mirror, so the old dashboard's params neither linger nor
   push; Back across dashboards posts the navigation, carrying the target's query.

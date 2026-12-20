@@ -640,6 +640,30 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
+  /** CI's seed 275756588347 (#806): Back while down closes the colour wheel,
+    * then a press before the reconnect; the page kept the dialog open.
+    */
+  test("light-controls: Back while down, then a press, closes the popup") {
+    val e = FixtureEntries.lightControls
+    run(
+      variants(e),
+      e,
+      List(Step.Press(1, 13), Step.Drop(1), Step.Back(1), Step.Press(1, 6))
+    ) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
+  /** A held Back lands only on its post's answer, which names the post's token:
+    * a fake browser that dropped the header left the URL on the closed popup.
+    */
+  test("taps: Back from an open popup moves the URL with it") {
+    val e = FixtureEntries.taps
+    run(variants(e), e, List(Step.Press(0, 2), Step.Back(0))) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
   /** A tab pressed while the stream is down commits into a session that is then
     * forgotten, so the reconnect carries the old tab: an ask nothing would ever
     * answer stayed lit over the panel the page showed.

@@ -258,13 +258,14 @@ final class TestServer(
   def postAnswer(
       path: String,
       as: Option[String] = Some(auth.defaultSession),
-      body: String = ""
+      body: String = "",
+      headers: Headers = Headers.empty
   ): IO[(Status, String, String)] =
     run(
       Request[IO](
         Method.POST,
         Uri.unsafeFromString("/" + path.stripPrefix("/"))
-      ).withEntity(body),
+      ).withEntity(body).putHeaders(headers),
       as
     ).flatMap(resp =>
       bodyOf(resp).map(

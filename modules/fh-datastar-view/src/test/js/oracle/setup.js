@@ -258,6 +258,28 @@ g.DOMParser.prototype.parseFromString = function (...args) {
 let href = g.__url
 let reloaded = false
 const entries = [{ state: null, href }]
+// A traversal a `navigate` listener holds with a `precommitHandler`, as
+// Chromium does: the URL stays until the handler's promise settles, and a
+// history write or another traversal cancels it.
+let traversal = null
+const cancelTraversal = () => {
+  const t = traversal
+  traversal = null
+  t?.abort.abort()
+}
+const traverse = () => {
+  entries.pop()
+  href = entries[entries.length - 1].href
+  const e = new g.Event("popstate")
+  e.state = history.state
+  g.dispatchEvent(e)
+}
+const navigateListeners = []
+const navigation = {
+  addEventListener(type, f) {
+    if (type === "navigate") navigateListeners.push(f)
+  },
+}
 const history = {
   get state() {
     return entries[entries.length - 1].state
@@ -266,23 +288,48 @@ const history = {
     return entries.length
   },
   replaceState(state, _, u) {
+    cancelTraversal()
     href = new URL(String(u), href).href
     entries[entries.length - 1] = { state, href }
   },
   pushState(state, _, u) {
+    cancelTraversal()
     href = new URL(String(u), href).href
     entries.push({ state, href })
   },
   // The entry above is dropped rather than kept for a Forward nobody steps.
   back() {
     if (entries.length < 2) return
-    entries.pop()
-    href = entries[entries.length - 1].href
-    g.setTimeout(() => {
-      const e = new g.Event("popstate")
-      e.state = history.state
-      g.dispatchEvent(e)
-    })
+    cancelTraversal()
+    const abort = new g.AbortController()
+    const t = { abort }
+    let held = null
+    const e = {
+      navigationType: "traverse",
+      destination: { url: entries[entries.length - 2].href, sameDocument: true },
+      canIntercept: true,
+      cancelable: true,
+      signal: abort.signal,
+      intercept(opts) {
+        held = opts
+      },
+    }
+    for (const f of navigateListeners.slice()) f(e)
+    if (!held?.precommitHandler) return void g.setTimeout(traverse)
+    traversal = t
+    g.setTimeout(() =>
+      Promise.resolve(held.precommitHandler()).then(
+        () => {
+          if (traversal !== t) return
+          traversal = null
+          traverse()
+          held.handler?.()
+        },
+        () => {
+          if (traversal === t) cancelTraversal()
+        },
+      ),
+    )
   },
   forward() {},
 }
@@ -324,6 +371,8 @@ Object.assign(g, {
   self: g,
   document,
   history,
+  navigation,
+  NavigationPrecommitController: class {},
   location,
   sessionStorage: storage(),
   localStorage: storage(),
@@ -404,7 +453,8 @@ g.fetch = (input, init = {}) => {
       resolveFetch(response(200, "", () => ended.then(() => ({ done: true, value: undefined }))))
     })
   return new Promise((resolveFetch, rejectFetch) => {
-    pending.push({ id: ++nextRequest, method, path, body: init.body == null ? "" : String(init.body), resolveFetch, rejectFetch })
+    const back = Object.entries(init.headers ?? {}).find(([k]) => k.toLowerCase() === "fh-back")?.[1]
+    pending.push({ id: ++nextRequest, method, path, body: init.body == null ? "" : String(init.body), back: back == null ? "" : String(back), resolveFetch, rejectFetch })
   })
 }
 
