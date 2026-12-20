@@ -5,6 +5,7 @@ module components.base.popup
 
 import "../../core/node.pkl" as nodeMod
 import "../../core/slot.pkl" as slotMod
+import "text.pkl" as textMod
 
 /// Closing a popup is going back: each open popup has a history entry of its
 /// own, whose popstate clears or restores the variable (ADR 0005). Guarded by
@@ -14,9 +15,14 @@ const closeExpr: String = "el.closest('[\(marker)]') && history.back()"
 // An attribute, not `fh-popup-backdrop`: a theme may replace an `fh-` class.
 const local marker = "data-fh-popup-marker"
 
-/// The overlay `<dialog>` and a ✕, closed also by Escape and a tap on the
-/// backdrop. Built by [[components.popup.popup]], which gives it the id the
-/// variable holds.
+const local headSlot: slotMod.NodesSlot = slotMod.nodes("head")
+
+/// A popup's header: a text, or a title with buttons of its own.
+typealias Title = String|textMod.SectionTitle
+
+/// The overlay `<dialog>`, its header a [[title]] and a close button, closed
+/// also by Escape and a tap on the backdrop. Built by
+/// [[components.popup.popup]], which gives it the id the variable holds.
 class Popup extends nodeMod.Node {
   card = "popup"
   cardDef = new nodeMod.CardDef {
@@ -24,20 +30,32 @@ class Popup extends nodeMod.Node {
     // only one on the backdrop itself closes.
     classes = "fh-popup-backdrop"
     attrs = #"\#(marker) data-on:click="evt.target === el && \#(closeExpr)""#
-    template = #"<dialog open class="fh-popup"><button class="fh-popup-close" data-on:click="\#(closeExpr)" data-on:keydown__window="evt.key === 'Escape' && \#(closeExpr)">✕</button>\#(slotMod.childrenSlot)</dialog>"#
-    // The frame is the theme's `<dialog>`. The ✕ is 44px, the touch-target
-    // minimum, with a surface of its own, and `z-index:1`: at that size it
-    // overlaps a title, which was otherwise on top of it. The dialog is not
-    // modal, so the backdrop is what stops a tap beside it reaching the page.
+    template = #"<dialog open class="fh-popup"><div class="fh-popup-head">\#(headSlot)"#
+      + #"<button class="fh-popup-close" aria-label="Close" data-on:click="\#(closeExpr)" data-on:keydown__window="evt.key === 'Escape' && \#(closeExpr)"><i class="mdi mdi-close"></i></button></div>\#(slotMod.childrenSlot)</dialog>"#
+    // The frame is the theme's `<dialog>`. The close sits in the header's flow,
+    // never over the body: floated in the corner, it covered the first row. It
+    // is a section title's pill (`text.pkl`), at the 44px touch minimum. The
+    // dialog is not modal, so the backdrop is what stops a tap beside it
+    // reaching the page.
     css = """
       .fh-popup-backdrop{position:fixed;inset:0;z-index:100;background:var(--fh-scrim)}
       dialog.fh-popup{max-inline-size:min(90vw,32rem);z-index:101}
-      .fh-popup-close{position:absolute;inset-block-start:.5rem;inset-inline-end:.5rem;
-      display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
-      inline-size:2.75rem;block-size:2.75rem;padding:0;border:0;border-radius:999px;z-index:1;
-      background:var(--fh-surface-alt);color:var(--fh-text-dim);
-      font-size:1.25rem;line-height:1;cursor:pointer}
+      .fh-popup-head{display:flex;align-items:center;gap:.5rem;margin-block-end:.75rem}
+      .fh-popup-head>*{--fh-cell-flex:1 1 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
+      .fh-popup-close{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+      flex:0 0 auto;margin-inline-start:auto;
+      inline-size:2.75rem;block-size:2.75rem;padding:0;border:0;border-radius:999px;
+      background:var(--fh-surface-alt);color:var(--fh-accent);box-shadow:none;
+      font-size:1.5rem;line-height:1;cursor:pointer}
       .fh-popup-close:is(:hover,:focus-visible){color:var(--fh-text)}
       """
+  }
+  /// The header before the close, which stands alone at its end without one.
+  hidden title: Title? = null
+  slots {
+    headSlot.of(new Listing {
+      when (title is String) { textMod.title(title as String) }
+      when (title is textMod.SectionTitle) { title as textMod.SectionTitle }
+    })
   }
 }

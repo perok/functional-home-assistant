@@ -340,6 +340,21 @@ facts {
     t.carries.first.card == "popup"
   }
 
+  ["a popup's close sits in its header, after a title when it has one"] {
+    local titled = ((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }).carries.first
+    titled.regions["head"].toList().map((n) -> n.slotsByName["label"].value) == List("Etasjer")
+    c.view.popup("floors", c.title("x")).carries.first.regions["head"].isEmpty
+    local withButtons = ((c.view.popup("floors", c.title("x"))) {
+      title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
+    }).carries.first
+    withButtons.regions["head"].toList().map((n) -> n.card) == List("sectionHead")
+    // In the header's flow, so it can never sit over the body's first row.
+    local tpl = titled.cardDef.template
+    tpl.indexOf("fh-popup-close") < tpl.indexOf("</div>")
+    tpl.indexOf("fh-popup-head") < tpl.indexOf("fh-popup-close")
+    !titled.cardDef.css.contains("position:absolute")
+  }
+
   ["the body is the entity, then the controls its domain has, then its facts"] {
     local body = c.view.moreInfo(dimmer).carries.first.children[0]
     body.children.toList().map((n) -> n.card)
@@ -829,7 +844,7 @@ facts {
     local cards = c.cards
     // 2.75rem = 44px, the platform touch-target minimum; it was a bare glyph
     // with .25rem of padding, in the corner of the screen.
-    cards["popup"].css.contains(".fh-popup-close{position:absolute")
+    cards["popup"].css.contains(".fh-popup-close{display:inline-flex")
     cards["popup"].css.contains("inline-size:2.75rem;block-size:2.75rem")
     // The hairline that makes an OFF member row visible on a dark palette,
     // through the contract rather than as a literal.
@@ -1219,6 +1234,19 @@ facts {
     !c.entityButton(kitchen).noIcon().slotsByName.containsKey("glyph")
     // Labelled, so still the pill and never the round icon form.
     !c.entityButton(kitchen).slotsByName.containsKey("round")
+  }
+
+  ["a title holds its buttons at its end, a tap as a pill in the tap's look"] {
+    c.title("Kjøkken").card == "sectionTitle"
+    local head = (c.title("Kjøkken")) { start = List(c.label("x")); end = List(c.tap.toggle(kitchen)) }
+    head.card == "sectionHead"
+    head.regions["start"].toList().map((n) -> n.card) == List("label")
+    head.regions["end"].toList().map((n) -> n.card) == List("pill")
+    head.slotsByName["label"].value == "Kjøkken"
+    local tpl = head.cardDef.template
+    tpl.indexOf("{{{start}}}") < tpl.indexOf("<h2")
+    tpl.indexOf("</h2>") < tpl.indexOf("{{{end}}}")
+    ((c.title("Kjøkken")) { end = List(c.tap.toggle(kitchen)) }).regions["start"].isEmpty
   }
 
   ["a button's size is a class token a theme can map"] {

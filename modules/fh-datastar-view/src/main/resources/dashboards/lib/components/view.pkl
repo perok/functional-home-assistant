@@ -28,8 +28,9 @@ function navigate(slug: String): core.Navigate = core.navigate(slug)
 
 /// Open the popup `popupId`, holding `body`: `c.view.popup("help", c.title("…"))`,
 /// or `new c.Column { … }` for several cards. Any number of taps may open it,
-/// each giving the same body; its cards' ids start with `popupId`.
-function popup(popupId: String, body: nodeMod.LayoutNode): core.SetVar = popupMod.popup(popupId, body)
+/// each giving the same body; its cards' ids start with `popupId`. A header
+/// names it: `(c.view.popup("floors", body)) { title = "Etasjer" }`.
+function popup(popupId: String, body: nodeMod.LayoutNode): popupMod.OpenPopup = popupMod.popup(popupId, body)
 
 /// A colour wheel for the light, in a popup: hue and saturation, where a
 /// slider's hue track has full saturation only.

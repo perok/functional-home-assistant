@@ -4,20 +4,63 @@ module components.base.text
 import "../../core/node.pkl" as nodeMod
 import "../../core/slot.pkl" as slotMod
 import "../../core/text.pkl" as textMod
+import "../../core/tap.pkl" as tapMod
+import "button.pkl" as buttonMod
 
 const local labelSlot: slotMod.Slot = slotMod.slot("label")
 const local toneSlot: slotMod.Slot = slotMod.slot("tone")
 
-/// Static title text (not bound to an entity).
+const local startSlot: slotMod.NodesSlot = slotMod.nodes("start")
+const local endSlot: slotMod.NodesSlot = slotMod.nodes("end")
+
+// The heading as a row between its button groups: the title the bare form's
+// `h2` is, and pill rows that never shrink. A side with none takes no room.
+const local headDef: nodeMod.CardDef = new {
+  classes = "fh-section-head"
+  template = #"<div class="fh-section-buttons">\#(startSlot)</div><h2 class="fh-section \#(textMod.BOX)">\#(textMod.run(labelSlot))</h2><div class="fh-section-buttons">\#(endSlot)</div>"#
+  css = """
+    .fh-section-head{display:flex;align-items:center;gap:.5rem}
+    .fh-section-head>.fh-section{flex:1 1 auto;min-inline-size:0}
+    .fh-section-buttons{display:flex;flex:0 0 auto;align-items:center;gap:.25rem}
+    .fh-section-buttons:empty{display:none}
+    .fh-section-buttons>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
+    """
+}
+
+/// A button beside a title: a tap, shown as a pill in the tap's own look, or
+/// any card.
+typealias TitleButton = tapMod.TapAction|nodeMod.LayoutNode
+
+/// Static title text (not bound to an entity), with buttons before it
+/// ([[start]]) and after it ([[end]]):
+/// `(c.title(a.area_name)) { end = List(c.tap.lights.toggle(a)) }`.
 class SectionTitle extends nodeMod.Node {
-  card = "sectionTitle"
-  cardDef = new nodeMod.CardDef {
-    tag = "h2"
-    classes = "fh-section \(textMod.BOX)"
-    template = textMod.run(labelSlot)
+  variants = new Mapping {
+    ["sectionTitle"] = new nodeMod.CardDef {
+      tag = "h2"
+      classes = "fh-section \(textMod.BOX)"
+      template = textMod.run(labelSlot)
+    }
+    ["sectionHead"] = headDef
   }
+  card = if (start.isEmpty && end.isEmpty) "sectionTitle" else "sectionHead"
+  cardDef = variants!![card]
   hidden text: String
-  slots { labelSlot.of(text) }
+  /// The buttons before the text.
+  hidden start: List<TitleButton> = List()
+  /// The buttons after the text.
+  hidden end: List<TitleButton> = List()
+  slots {
+    labelSlot.of(text)
+    when (card == "sectionHead") {
+      startSlot.of(pills(start))
+      endSlot.of(pills(end))
+    }
+  }
+}
+
+const local function pills(xs: List<TitleButton>): Listing<nodeMod.LayoutNode> = new {
+  for (b in xs) { if (b is tapMod.TapAction) buttonMod.pill(b) else b as nodeMod.LayoutNode }
 }
 
 /// Static title text as a call: `c.title("Active now")`.

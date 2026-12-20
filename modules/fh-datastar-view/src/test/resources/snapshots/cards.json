@@ -45,9 +45,10 @@
     },
     "popup" : {
       "regions" : [
-        "children"
+        "children",
+        "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()\"><dialog open class=\"fh-popup\"><button class=\"fh-popup-close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && history.back()\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()\">✕</button>{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head\">{{{head}}}<button class=\"fh-popup-close\" aria-label=\"Close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && history.back()\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()\"><i class=\"mdi mdi-close\"></i></button></div>{{{children}}}</dialog></div>"
     },
     "sectionTitle" : {
       "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\">{{label}}</span></h2>"
@@ -2645,18 +2646,6 @@
                                             "fill" : {
                                               "choice" : [
                                                 {
-                                                  "card" : "sectionTitle",
-                                                  "kind" : "Component",
-                                                  "vars" : [
-                                                  ],
-                                                  "wireSlots" : {
-                                                    "label" : {
-                                                      "kind" : "Value",
-                                                      "source" : "Open the door?"
-                                                    }
-                                                  }
-                                                },
-                                                {
                                                   "calls" : {
                                                     "tap" : {
                                                       "kind" : "Service",
@@ -2906,6 +2895,26 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "kind" : "Nodes"
+                                  },
+                                  "kind" : "Nodes"
+                                },
+                                "head" : {
+                                  "fill" : {
+                                    "choice" : [
+                                      {
+                                        "card" : "sectionTitle",
+                                        "kind" : "Component",
+                                        "vars" : [
+                                        ],
+                                        "wireSlots" : {
+                                          "label" : {
+                                            "kind" : "Value",
+                                            "source" : "Open the door?"
                                           }
                                         }
                                       }

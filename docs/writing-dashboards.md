@@ -236,6 +236,21 @@ and `c.tap.lights.on/off/toggle` are the light shortcuts. The target can be:
   `light/*` service cannot take a switch; use a `homeassistant/*` service to
   mix domains. A set that could never hold anything fails the build.
 
+A section title can carry buttons before it (`start`) and after it (`end`): a
+tap shows as a pill in its own look, or give it any card. A room's lights off,
+lit while any is on, else on:
+
+```pkl
+local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
+(c.title("Stue")) {
+  end = List(
+    c.iff(lit.any())
+      .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
+      .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
+  )
+}
+```
+
 `.exclude(x)` leaves something out of the target, and takes the same kinds: an
 entity, an area, a floor or a set. Turn off the whole loft except the bedroom:
 
@@ -408,6 +423,10 @@ c.button("Help", c.view.popup("help", new c.Column { children {
 } }))
 ```
 
+- **Its header holds the close button**, after a title if you give it one:
+  `(c.view.popup("help", body)) { title = "How this board works" }`. The
+  title can be a section title with buttons of its own:
+  `title = (c.title("Etasjer")) { end = List(…) }`.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error
   that names it. A button inside a popup can open another.
