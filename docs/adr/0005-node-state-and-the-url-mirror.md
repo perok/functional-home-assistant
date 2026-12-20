@@ -68,7 +68,9 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
 - **Back returns the whole previous URL**: the shell posts the page's query once, and the server
   reads every `v.` param as a page load does. With no session the stream is down and its reconnect
   takes the URL's values; a post the server cannot run otherwise reloads the page at that URL
-  (ADR 0024).
+  (ADR 0024). A Back while down moves the URL ahead of a signal only a commit moves; when
+  a later press commits the value the signal still holds, a reconnect restates the URL's value
+  first, since the mirror writes only on a change.
 - **A navigation in place is the URL's third writer**: it pushes the target's URL (unless Back
   already moved it) and resets the mirror, so the old dashboard's params neither linger nor
   push; Back across dashboards posts the navigation, carrying the target's query.

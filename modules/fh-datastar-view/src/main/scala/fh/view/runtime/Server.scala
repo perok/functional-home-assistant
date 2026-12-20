@@ -1188,7 +1188,9 @@ class Server(
           .as(
             Session.Step(
               next,
-              head ++ frames ++ (
+              head ++ frames ++ Server
+                .urlCatchUp(req, renderer, renderer.vars.committed(next.values))
+                .toList ++ (
                 // With the variables: a stream that died between a press's
                 // patch and its commit left them disagreeing.
                 Server.openingSignals(
@@ -3364,6 +3366,33 @@ object Server {
       send: Reached
   ): SseFrame =
     Datastar.patchSignals(cursorValues(renderer, send))
+
+  /** A URL variable whose page signal already equals the value it commits, but
+    * whose URL names another: Back while down moved the URL, and a press before
+    * the reconnect chose the old value again (#806). Restated as is it changes
+    * no signal, so the mirror never writes the URL; the URL's own value first
+    * makes the commit a change.
+    */
+  private[runtime] def urlCatchUp(
+      req: Request[IO],
+      renderer: Renderer,
+      committed: Map[VarKey, String]
+  ): Option[SseFrame] =
+    signalsOf(req).flatMap(_.get[String](QuerySignal).toOption).flatMap { q =>
+      val named = varChoicesOf(Query.unsafeFromString(q.stripPrefix("?")))
+      val page = pageCommitted(req, renderer)
+      val behind = renderer.vars.inUrl.toList.flatMap { key =>
+        val value = committed.getOrElse(key, "")
+        val url = named
+          .get(key)
+          .orElse(renderer.vars.defaults.get(key).flatten)
+          .getOrElse("")
+        Option.when(page.get(key).contains(value) && url != value)(
+          key.committedSignal -> Json.fromString(url)
+        )
+      }
+      Option.when(behind.nonEmpty)(Datastar.patchSignals(behind.toMap))
+    }
 
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — HA's health, and the node variables, total so a choice this

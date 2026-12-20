@@ -655,7 +655,10 @@ client-only feedback around the `@post` — see `docs/adr/0019-an-action-in-flig
   neither knows nor needs which group asked; a refusal the server SENDS is
   different and names its own group. A dead stream clears nothing and only
   shows the banner: the reconnect's opening block (`openingSignals`) restates
-  the committed choices and empties every declared variable's pending signal. Busy signals
+  the committed choices and empties every declared variable's pending signal. A URL variable
+  whose page signal already equals that commit while the URL names another (Back while down, then
+  a press choosing the old value again) is first restated at the URL's value (`urlCatchUp`), so the
+  commit is a change and the URL mirror writes it. Busy signals
   are not swept — the bundle dispatches `finished` in a `finally` and the
   indicator clears on a counter, so a busy state cannot outlive its fetch.
 - **Failure toast, in the shell.** `<body>`'s signal-patch handler calls
