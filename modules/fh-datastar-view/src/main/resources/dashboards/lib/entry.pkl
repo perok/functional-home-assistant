@@ -1,5 +1,5 @@
 /// One dashboard: the card registry and the theme, so an entry sets `card`
-/// (and optionally `title`, `theme`, `access`) and nothing else.
+/// (and optionally `title`, `theme`, `access`, `header`, `nav`) and nothing else.
 ///
 /// Reached through `site.pkl`'s `dashboards`, inline (`["home"] { card = ... }`)
 /// or as a module that amends this one and is imported into a key. The slug is
@@ -59,13 +59,29 @@ access: accessMod.Access? = null
 /// the trailing "rendering path `dashboards[<slug>]…`" names the dashboard.
 hidden card: c.Node
 
+/// A bar above [[card]], outside the theme's padding, that stays at the top of
+/// the screen.
+hidden header: c.Node? = null
+
+/// A bar below [[card]] that stays at the bottom of the screen, whether the
+/// page scrolls or not: a row of `c.view.navigate` buttons. A navigation
+/// landmark, named by [[navLabel]].
+///
+///     nav = (c.row) { children { c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical() } }
+hidden nav: c.Node? = null
+
+/// What a screen reader calls [[nav]].
+hidden navLabel: String = "Pages"
+
 /// The page card around [[card]], what the wire holds; `root` and `popups` are
 /// its node ids. It declares `popups` and holds every popup a tap can open.
 fixed root: pageMod.Page = new {
-  chrome = theme.chrome
   body = card
+  header = module.header
+  nav = module.nav
+  navLabel = module.navLabel
   vars { popupMod.declaration }
-  popupsFill = popupMod.cases(card)
+  popupsFill = popupMod.cases(List(card, module.header, module.nav).filterNonNull())
 }
 
 output { renderer = nodeMod.wireRenderer }

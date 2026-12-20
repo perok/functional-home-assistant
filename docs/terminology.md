@@ -332,14 +332,14 @@ serves; an entry's key in it is that dashboard's **slug** (its URL segment). ADR
 
 **Template** — the whole card's markup, holes included. There is one per card.
 
-**Chrome** — two senses, and they are unrelated, so always say which:
+**Chrome** — the browser's (`ChromeColors`): the UI the *device* paints around our page, the URL
+bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme, which
+we can only ask for (`<meta name="theme-color">`, the manifest's themeable members). ADR 0014.
+What we draw around a dashboard is the **frame**, the page card's.
 
-- **The dashboard's chrome** (`Theme.chrome`) — the frame: the page card's template, placing the
-  dashboard's card and the popup host. Ours, and made of HTML.
-- **The browser's chrome** (`ChromeColors`) — the UI the *device* paints around our page: the URL
-  bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme,
-  which we can only ask for (`<meta name="theme-color">`, the manifest's themeable members).
-  ADR 0014.
+**Frame** — the page card's template (`core/page.pkl`): a column at least the screen's height
+holding the dashboard's `header`, its card in `<main>`, its `nav` and the popup host. The
+library's, not the theme's; a theme reaches it through `classes`. ADR 0002.
 
 The vendor is a third thing again, and the reason the sentence "Chrome ignores the chrome colour
 in an installed app" needs writing out rather than shortening.
@@ -412,8 +412,8 @@ another pick that flips, is in that placement instead. ADR 0007.
 0022.
 
 **Page card** — the card a built dashboard's tree hangs from (`core/page.pkl`): the node `root`,
-its template the theme's **chrome**, its `body` slot the author's card (`c`) and its `popups`
-slot the popup host, the node `popups`, which holds the match over the page's `popups` variable
+its template the **frame**, its `body` slot the author's card (`c`), its `header` and `nav` slots
+the author's bars (`h`, `n`) and its `popups` slot the popup host, the node `popups`, which holds the match over the page's `popups` variable
 the node `root` declares. Library-written, so `root` and `popups` are not an author's ids, nor
 `popups` a variable below the page. A repaint morphs it whole. ADR 0002.
 

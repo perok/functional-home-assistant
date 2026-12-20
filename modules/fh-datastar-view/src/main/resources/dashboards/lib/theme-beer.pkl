@@ -127,17 +127,13 @@ class BeerTheme extends themeMod.Theme {
     "\(beerCdn)/beer.min.js"
   }
 
-  // `responsive` is BeerCSS's centred max-width container.
-  chrome = """
-    <main class="responsive">{{{body}}}</main>
-    {{{popups}}}
-    """
-
   // BeerCSS's self-morphing SVG mask, in place of the plain ring. Bound, never
   // left in place and styled inert: `.shape>i{filter:invert(1)}` is
   // unconditional.
   classes {
     ["fh-busy-spin"] = "shape loading-indicator"
+    // `responsive` is BeerCSS's centred max-width container.
+    ["fh-main"] = "fh-main responsive"
     // BeerCSS's own button sizes; its default is the medium one.
     ["fh-size-small"] = "small"
     ["fh-size-medium"] = ""
@@ -156,8 +152,9 @@ class BeerTheme extends themeMod.Theme {
     /* A card's root is its cell, so an article or .tabs root sits beside its
        siblings, where BeerCSS's flow rule (this selector, without .fh-cell) adds
        1rem on top of the layout's gap. Its own opt-out, a class containing
-       "margin", would also pad every parent (:has(>[class*=margin])). */
-    :not(.grid,nav,.row)>:not(progress.max)+.fh-cell:is(address,article,blockquote,code,.field,fieldset,form,.grid,h1,h2,h3,h4,h5,h6,nav,ol,p,pre,.row,section,aside,table,.tabs,ul){margin-block-start:0}
+       "margin", would also pad every parent (:has(>[class*=margin])). The
+       page's nav is one too: 1rem above it is a gap under a dashboard that grows. */
+    :not(.grid,nav,.row)>:not(progress.max)+:is(.fh-cell,.fh-frame-bottom):is(address,article,blockquote,code,.field,fieldset,form,.grid,h1,h2,h3,h4,h5,h6,nav,ol,p,pre,.row,section,aside,table,.tabs,ul){margin-block-start:0}
     /* The MD3 palette, late-bound from md3Light/md3Dark. */
     body,body.light,body.dark{\(cssVars(md3Light))}
     @media (prefers-color-scheme:dark){

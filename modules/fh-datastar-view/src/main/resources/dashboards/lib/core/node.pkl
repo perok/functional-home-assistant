@@ -122,11 +122,16 @@ abstract class LayoutNode {
   function fullWidth(): this = addLayoutClass("fh-cols-full")
   /// Shrink to the content instead of filling the cell's share.
   function hug(): this = addLayoutClass("fh-hug")
-  /// Take the space the surrounding row or column leaves: the body between a
-  /// header and a footer, or the rest of a wrapped row's line.
+  /// Take the space the surrounding row or column leaves, along its direction:
+  /// the rest of a wrapped row's line, or a dashboard's card as tall as the
+  /// page leaves it between `header` and `nav`.
   function grow(): this = addLayoutClass("fh-grow")
+  /// Take the surrounding box's other axis: a card in a row as tall as the
+  /// row. A column's cells already fill its width.
+  function stretch(): this = addLayoutClass("fh-stretch")
   /// Stay on screen while the page scrolls, at that edge, for as long as the
-  /// surrounding box is: a footer in the page's main column always is.
+  /// surrounding box is. A bar for every page is the dashboard's `header` or
+  /// `nav` instead; under a `header`, a `"top"` card sticks beneath it.
   function stick(edge: Edge): this = addLayoutClass("fh-stick-\(edge)")
   /// Wrap, clip or scroll a label too long for its box (`core/text.pkl`), for
   /// this node and everything under it. The dashboard default is `entry.pkl`'s

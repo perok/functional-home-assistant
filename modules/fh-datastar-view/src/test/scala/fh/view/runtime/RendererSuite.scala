@@ -634,20 +634,21 @@ class RendererSuite extends munit.FunSuite {
     )
   }
 
-  test("the page card frames the body and the popup host in its template") {
+  test(
+    "the page card frames the body, empty bars and the popup host in its template"
+  ) {
     val d = TestPage.around(
       Dashboard(
         cards,
         col(
           LayoutNode.Component("btn", Slots.values(Map("label" -> lit("Go"))))
         )
-      ),
-      """<main class="frame">{{{body}}}</main><aside>{{{popups}}}</aside>"""
+      )
     )
     val page = Renderer.create(d).renderPage(Map.empty)
     assertEquals(
       page,
-      """<style id="fh-theme"></style><div class="" id="root"><main class="frame"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></main><aside><div class="" id="popups"></div></aside></div>"""
+      """<style id="fh-theme"></style><div class="" id="root"><header class="fh-frame-top"></header><main class="fh-main"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav><div class="" id="popups"></div></div>"""
     )
   }
 
@@ -1636,7 +1637,7 @@ class RendererSuite extends munit.FunSuite {
     assert(
       r.renderBody(states)
         .contains(
-          """<main><div class="fh-cell fh-ifhost fh-cols-full" id="c"></div></main>"""
+          """<main class="fh-main"><div class="fh-cell fh-ifhost fh-cols-full" id="c"></div></main>"""
         ),
       clue = r.renderBody(states)
     )

@@ -1,5 +1,5 @@
-/// The page card: the theme's `chrome` its template, the dashboard's card its
-/// body.
+/// The page card: the frame around the dashboard's card, with a header and a
+/// nav beside it when set.
 ///
 /// Outside `lib/` deliberately — see `components.test.pkl`.
 amends "pkl:test"
@@ -16,29 +16,32 @@ local class Leaf extends nodeMod.Node {
   slots { plain.of("x") }
 }
 
-// Not `chrome = chrome`: inside the object, the name reads its own property.
-local function page(frame: String, node: nodeMod.Node): pageMod.Page =
-  new { chrome = frame; body = node }
+local function page(node: nodeMod.Node): pageMod.Page = new { body = node }
 
-local ok = "<main>{{{body}}}</main>{{{popups}}}"
+local function ids(p: pageMod.Page, region: String): List<String?> = p.regions[region].toList().map((n) -> n.id)
 
 facts {
   ["the body keeps the id c, or the one it names"] {
-    page(ok, new Leaf {}).regions["body"][0].id == "c"
-    page(ok, new Leaf { id = "home" }).regions["body"][0].id == "home"
+    ids(page(new Leaf {}), "body") == List("c")
+    ids(page(new Leaf { id = "home" }), "body") == List("home")
   }
   ["the popup host is the node popups, beside the body"] {
-    page(ok, new Leaf {}).id == "root"
-    page(ok, new Leaf {}).regions["popups"][0].id == "popups"
+    page(new Leaf {}).id == "root"
+    ids(page(new Leaf {}), "popups") == List("popups")
   }
-  ["a frame missing either hole is a build error naming it"] {
-    module.catch(() -> nodeMod.cardsIn(List(page("<main>{{{body}}}</main>", new Leaf {}))))
-      .contains("theme.chrome places no {{{popups}}}")
-    module.catch(() -> nodeMod.cardsIn(List(page("{{{popups}}}", new Leaf {}))))
-      .contains("theme.chrome places no {{{body}}}")
+  ["no header or nav is set: both bars are empty"] {
+    ids(page(new Leaf {}), "header") == List()
+    ids(page(new Leaf {}), "nav") == List()
   }
-  ["a frame keeping the old popup host element is a build error, not a second id"] {
-    module.catch(() -> nodeMod.cardsIn(List(page(#"<main>{{{body}}}</main><div id="popups">{{{popups}}}</div>"#, new Leaf {}))))
-      .contains(#"theme.chrome writes id="popups""#)
+  ["a header and a nav keep the ids h and n, or the ones they name"] {
+    ids((page(new Leaf {})) { header = new Leaf {}; nav = new Leaf {} }, "header") == List("h")
+    ids((page(new Leaf {})) { header = new Leaf {}; nav = new Leaf {} }, "nav") == List("n")
+    ids((page(new Leaf {})) { nav = new Leaf { id = "floors" } }, "nav") == List("floors")
+  }
+  ["the bars sit outside main, the nav a labelled landmark"] {
+    let (t = page(new Leaf {}).cardDef.template)
+      t.indexOf("{{{header}}}") < t.indexOf("<main") && t.indexOf("{{{nav}}}") > t.indexOf("</main>")
+    page(new Leaf {}).cardDef.template.contains(#"<nav class="fh-frame-bottom" aria-label="{{navLabel}}">"#)
+    page(new Leaf {}).slotsByName["navLabel"].value == "Pages"
   }
 }

@@ -5,9 +5,10 @@ import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.BoundingBox
 import fh.view.testkit.{Scene, SmokeDashboard}
 
-/** A header and a footer stuck to the screen's edges around a body that grows,
-  * in a column filling the screen, measured in a browser: what the classes mean
-  * is CSS, which the Pkl facts cannot see.
+/** A dashboard's header and nav at the screen's edges around a card that grows,
+  * measured in a browser: what the classes mean is CSS, which the Pkl facts
+  * cannot see. The nav once sat 8 px higher on a page that did not scroll than
+  * on one that did (#794), so each edge is measured on both.
   */
 class LayoutFillSmokeSuite extends SmokeSuite {
 
@@ -16,19 +17,30 @@ class LayoutFillSmokeSuite extends SmokeSuite {
   private def box(page: Page, selector: String): BoundingBox =
     page.locator(selector).first().boundingBox()
 
-  test("a short page puts the footer at the bottom of the screen") {
+  private def bottom(b: BoundingBox): Double = b.y + b.height
+
+  test(
+    "a short page puts the nav at the screen's bottom, the card filling the rest"
+  ) {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>
         IO.blocking {
-          val foot = box(page, ".fh-stick-bottom")
-          val bottom = foot.y + foot.height
-          // Inside the theme's frame round the dashboard: BeerCSS's .5rem.
-          assert(bottom > height - 16 && bottom <= height + 0.5, clue = bottom)
+          val nav = box(page, ".fh-frame-bottom")
+          assertEqualsDouble(bottom(nav), height.toDouble, 0.5)
+          assertEqualsDouble(box(page, ".fh-frame-top").y, 0.0, 0.5)
+          assertEqualsDouble(bottom(box(page, ".fh-main")), nav.y, 0.5)
+          val scrolls = page
+            .evaluate("() => document.documentElement.scrollHeight")
+            .toString
+            .toDouble
+          assertEqualsDouble(scrolls, height.toDouble, 0.5)
         }
     }
   }
 
-  test("on a long page the header and footer stay on screen while it scrolls") {
+  test(
+    "on a long page the header and nav stay at the screen's edges while it scrolls"
+  ) {
     withPage(Scene.of(SmokeDashboard.layoutFill(60)), Some(400 -> height)) {
       (page, _) =>
         IO.blocking {
@@ -37,14 +49,20 @@ class LayoutFillSmokeSuite extends SmokeSuite {
             .toString
             .toDouble
           assert(scrolls > height * 1.5, clue = scrolls)
-          val foot = box(page, ".fh-stick-bottom")
-          assertEqualsDouble(foot.y + foot.height, height.toDouble, 1.0)
+          assertEqualsDouble(
+            bottom(box(page, ".fh-frame-bottom")),
+            height.toDouble,
+            0.5
+          )
           page.evaluate(
             "() => window.scrollTo(0, document.documentElement.scrollHeight)"
           )
-          assertEqualsDouble(box(page, ".fh-stick-top").y, 0.0, 1.0)
-          val footAtEnd = box(page, ".fh-stick-bottom")
-          assertEqualsDouble(footAtEnd.y + footAtEnd.height, height - 8.0, 2.0)
+          assertEqualsDouble(box(page, ".fh-frame-top").y, 0.0, 0.5)
+          assertEqualsDouble(
+            bottom(box(page, ".fh-frame-bottom")),
+            height.toDouble,
+            0.5
+          )
         }
     }
   }
@@ -53,9 +71,20 @@ class LayoutFillSmokeSuite extends SmokeSuite {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>
         IO.blocking {
-          val row = box(page, ".fh-row.fh-stick-top")
-          val end = box(page, ".fh-row.fh-stick-top > :last-child")
+          val row = box(page, ".fh-frame-top > .fh-row")
+          val end = box(page, ".fh-frame-top > .fh-row > :last-child")
           assertEqualsDouble(end.x + end.width, row.x + row.width, 1.0)
+        }
+    }
+  }
+
+  test("a stretched card is as tall as its row") {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val row = box(page, ".fh-main .fh-row")
+          val stretched = box(page, ".fh-main .fh-row > .fh-stretch")
+          assertEqualsDouble(stretched.height, row.height, 0.5)
         }
     }
   }

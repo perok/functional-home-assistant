@@ -88,13 +88,22 @@ when a navigation lands — never in the URL, so a shared link does not land mid
 A tab group is one `tabs` card whose panel is a match over its variable; **no tabs logic in the
 backend** — the runtime reads only structural fills and variables, never a card name.
 
-### The page is a card, and the theme owns its frame
+### The page is a card, and it owns its frame
 
-Every dashboard hangs from the **page card**, which `entry.pkl` builds around the author's card with
-two nodes slots: `body` and `popups`. The theme's `chrome` is its template, placing both holes; a
-frame missing either fails the build. Because the popup host is a node, a restored popup is
+Every dashboard hangs from the **page card** (`core/page.pkl`), which `entry.pkl` builds around
+the author's card with four nodes slots: `header`, `body`, `nav` and `popups`. Its template is the
+frame, fixed: a column at least the screen's height, `<header>`, `<main>`, a labelled `<nav>` and
+the popup host. The bars are siblings of `<main>`, sticky at the screen's edges, so the theme's
+padding on `<main>` never moves them, whether the page scrolls or not (#794). A theme reaches the
+frame only through `classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`): all a theme-written
+frame ever added was a container class on `<main>`, and a frame a theme could rewrite was one a
+theme could break by dropping a hole. Because the popup host is a node, a restored popup is
 flash-free. The backend holds **zero** frame HTML: the document shell around the page (head,
 Datastar, per-request wiring) is all that is Scala's.
+
+The page scrolls, not `<main>`: a scrolling `<main>` would let an in-content `.stick("top")` stick
+below the header, but it stops a phone's address bar collapsing and moves the per-dashboard scroll
+restore off the window. So under a header, a `.stick("top")` card sticks beneath it.
 
 ## Rejected
 

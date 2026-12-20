@@ -1053,7 +1053,7 @@ class PklBuildSuite extends munit.FunSuite {
   }
 
   test(
-    "theme-beer.pkl emits the {tokens, tokensDark, stylesheets, styles} shape, its chrome placing both holes"
+    "theme-beer.pkl emits the {tokens, tokensDark, stylesheets, styles} shape, its container on the page's main"
   ) {
     // The probe re-exposes the theme so the assertions read a pinned shape,
     // independent of the lib module's other exports.
@@ -1064,21 +1064,15 @@ class PklBuildSuite extends munit.FunSuite {
       """module probe
         |import "lib/theme-beer.pkl" as themeMod
         |theme = themeMod.theme
-        |chrome = themeMod.theme.chrome
         |""".stripMargin
     )
     val result = SourceEval.eval(tmp, "probe.pkl")
     assert(result.isRight, clue = result)
     val probe = result.toOption.get.value.hcursor
     val theme = probe.downField("theme")
-    // The page card's template, off the wire.
-    assert(theme.downField("chrome").failed, clue = result)
-    assert(
-      probe
-        .get[String]("chrome")
-        .toOption
-        .exists(c => c.contains("{{{body}}}") && c.contains("{{{popups}}}")),
-      clue = result
+    assertEquals(
+      theme.downField("classes").get[String]("fh-main").toOption,
+      Some("fh-main responsive")
     )
     assertEquals(
       theme.downField("tokens").get[String]("primary-color").toOption,

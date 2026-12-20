@@ -1670,7 +1670,7 @@ Server.renderPage    fs2.io.readOutputStream(8 kB) -> the response body
   IO.blocking          BufferedWriter(8 kB)          -> collapses the CALLS
                          OutputStreamWriter(os, UTF-8) -> Sink.Streaming
     Server.pageInto      head + banners        -> the wire
-      Renderer.renderPageInto  the page card (chrome its template) -> the wire,
+      Renderer.renderPageInto  the page card (the frame its template) -> the wire,
                                a restored popup walked into `popups` as its case
                                answers how many nodes it painted (`fh.nodes`)
     Server.pageInto      scripts + closing tags -> the wire

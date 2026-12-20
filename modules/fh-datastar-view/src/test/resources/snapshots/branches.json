@@ -43,9 +43,11 @@
       "layoutCell" : false,
       "regions" : [
         "body",
+        "header",
+        "nav",
         "popups"
       ],
-      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}><main>{{{body}}}</main>\n{{{popups}}}</div>"
+      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}}><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{body}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav>{{{popups}}}</div>"
     },
     "sectionTitle" : {
       "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\">{{label}}</span></h2>"
@@ -895,6 +897,10 @@
           "kind" : "Nodes"
         },
         "kind" : "Nodes"
+      },
+      "navLabel" : {
+        "kind" : "Value",
+        "source" : "Pages"
       },
       "popups" : {
         "fill" : {

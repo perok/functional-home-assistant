@@ -4,16 +4,18 @@ import fh.view.model.{CardDef, Dashboard, LayoutNode}
 
 /** The page card `entry.pkl` puts around a dashboard (`core/page.pkl`), for a
   * fixture built in Scala that needs the `popups` host. Same root and ids as
-  * the library's: `root`, the body `c` unless it names its own, `popups`.
+  * the library's: `root`, the body `c` unless it names its own, `popups`; no
+  * header or nav.
   */
 object TestPage:
 
-  val Chrome: String = "<main>{{{body}}}</main>{{{popups}}}"
+  val Template: String =
+    """<header class="fh-frame-top">{{{header}}}</header><main class="fh-main">{{{body}}}</main><nav class="fh-frame-bottom" aria-label="Pages">{{{nav}}}</nav>{{{popups}}}"""
 
   private def bare(content: String): String =
     s"""<div class="{{{cellClasses}}}"{{{cell}}}>$content</div>"""
 
-  def around(d: Dashboard, chrome: String = Chrome): Dashboard = {
+  def around(d: Dashboard): Dashboard = {
     val body = d.card match
       case c: LayoutNode.Component if c.id.isEmpty => c.copy(id = Some("c"))
       case other                                   => other
@@ -21,9 +23,9 @@ object TestPage:
     d.copy(
       cards = d.cards ++ Map(
         "page" -> CardDef(
-          bare(chrome),
+          bare(Template),
           layoutCell = false,
-          regions = Set("body", "popups")
+          regions = Set("header", "body", "nav", "popups")
         ),
         "page_popups" -> CardDef(
           bare(CardDef("").holeOf(LayoutNode.DefaultRegion)),
@@ -33,7 +35,14 @@ object TestPage:
       ),
       card = LayoutNode.Component(
         "page",
-        Slots.nodes(Map("body" -> List(body), "popups" -> List(popups))),
+        Slots.nodes(
+          Map(
+            "header" -> Nil,
+            "body" -> List(body),
+            "nav" -> Nil,
+            "popups" -> List(popups)
+          )
+        ),
         id = Some("root")
       )
     )

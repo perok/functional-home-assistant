@@ -40,7 +40,7 @@ facts {
   }
 
   ["each class the builders emit has a rule"] {
-    for (cls in List("fh-justify-center", "fh-justify-end", "fh-wrap", "fh-grow", "fh-stick-top", "fh-stick-bottom", "fh-fill-screen")) {
+    for (cls in List("fh-justify-center", "fh-justify-end", "fh-wrap", "fh-grow", "fh-stick-top", "fh-stick-bottom", "fh-stretch")) {
       cssMod.layoutCss.contains(".\(cls){") || cssMod.layoutCss.contains(".\(cls).") || cssMod.layoutCss.contains(".fh-row.\(cls)>*{")
     }
   }
@@ -59,9 +59,9 @@ facts {
     classes(c.title("x").stick("top").stick("bottom")) == List("fh-stick-bottom")
   }
 
-  ["a column fills the screen when told"] {
-    c.column.fillScreen().slotsByName["class"].value == "fh-fill-screen"
-    c.column.justify("end").fillScreen().slotsByName["class"].value == "fh-justify-end fh-fill-screen"
+  ["a child stretches across its box, beside growing along it"] {
+    classes(c.title("x").stretch()) == List("fh-stretch")
+    classes(c.title("x").grow().stretch()) == List("fh-grow", "fh-stretch")
   }
 
   // A container passes its cells' layout down from its children (`>*`), so one that sets

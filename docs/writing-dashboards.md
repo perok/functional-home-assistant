@@ -44,18 +44,30 @@ brings the new one without touching your files.
   `scripts`, and a new tab, load the page as any link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
 
-  For a bar of them at the bottom of every page, put the buttons in a row
-  with `.stick("bottom")` and give each an icon and `.vertical()`, which puts
-  the icon above a smaller label, so four fit across a phone:
+  For a bar of them at the bottom of the page, set the dashboard's `nav`: it
+  stays at the screen's bottom edge whether the page scrolls or not. Give each
+  button an icon and `.vertical()`, which puts the icon above a smaller label,
+  so four fit across a phone. Name the bar once and set it on every dashboard
+  that shows it:
 
   ```pkl
-  (c.row) {
+  local floors = (c.row) {
     children {
       c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical()
       c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical()
     }
-  }.stick("bottom")
+  }
+
+  dashboards {
+    ["home"] { nav = floors; card = ... }
+    ["upstairs"] { nav = floors; card = ... }
+  }
   ```
+
+  `navLabel` (default `"Pages"`) is what a screen reader calls it. `header`
+  is the same at the top of the screen. To let the dashboard fill the
+  height they leave, end its card with `.grow()`; `.justify("end")` on a
+  column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
 - **Every edit hot-reloads**, including adding or removing a dashboard:

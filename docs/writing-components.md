@@ -137,7 +137,7 @@ cardDef = variants!![card]
 
 Set `layoutCell = false` when the element must not be a layout box — a tab
 inside a tab bar, which the bar lays out itself. It then has no `fh-cell`
-class, and `.columns(n)`, `.fullWidth()`, `.hug()`, `.grow()` and `.stick(…)`
+class, and `.columns(n)`, `.fullWidth()`, `.hug()`, `.grow()`, `.stretch()` and `.stick(…)`
 on such a card are a build error. `cellClass`, `cellClassWhen` and
 `cellStyle` still work. A `cellClassWhen("x", …)` on a card whose `attrs`
 already binds `data-class:x` is refused too: an element keeps only one of two.
