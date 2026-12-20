@@ -143,6 +143,31 @@ class SignalSlotSuite extends ServerHarness {
     assert(patch.contains("data-text=\"$_e.sensor.a.state\""), clue = patch)
   }
 
+  test(
+    "a fixed cell style is inline in both forms, with no signal or binding"
+  ) {
+    // The patch form leaves a live style to its binding, which repaints it
+    // after the morph; a fixed one has none, so the morph would drop it.
+    val r = Renderer.create(
+      PklFixture.snippet(
+        """card = (t.state("sensor.a")).cellStyle("--fh-gap", ".5rem")""",
+        FixtureEntity("sensor.a", "21.4")
+      )
+    )
+    val page = r.renderPage(at("21.4"))
+    val patch =
+      r.renderIndependently(
+        leaf,
+        Shared.of(at("21.5")),
+        Viewing(FetchSnapshot.empty)
+      ).get
+    for (form <- List(page, patch)) {
+      assert(form.contains("""style="--fh-gap:.5rem""""), clue = form)
+      assert(!form.contains("data-style:--fh-gap"), clue = form)
+    }
+    assert(patch.contains("21.5"), clue = patch)
+  }
+
   test("x.ifSignal renders its body in both forms, and only where x is one") {
     val write =
       """<u data-on:x="{{#value.signal}}${{value.signal}} = 1{{/value.signal}}"></u>"""

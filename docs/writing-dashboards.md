@@ -43,6 +43,21 @@ brings the new one without touching your files.
   one): another palette, font or stylesheet is swapped in. A theme with other
   `scripts`, and a new tab, load the page as any link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
+
+  For a bar of them at the bottom of every page, put the buttons in a row
+  with `.stick("bottom")` and give each an icon and `.vertical()`, which puts
+  the icon above a smaller label, so four fit across a phone:
+
+  ```pkl
+  (c.row) {
+    children {
+      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical()
+      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical()
+    }
+  }.stick("bottom")
+  ```
+
+  The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
 - **Every edit hot-reloads**, including adding or removing a dashboard:
   connected browsers repaint, no restart needed.
 - A dashboard that fails to build serves an error page naming the problem and

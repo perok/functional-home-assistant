@@ -1512,10 +1512,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
         trace.seed(resolved.signals)
     }
 
-  /** The root's `{{{cell}}}` hole, after its `class`: a live style inline in
-    * the document form only, then the id, the one `data-signals` seed for the
-    * whole node (ADR 0017; document form only, since a second `data-signals` on
-    * an element is silently dropped), the cell bindings and the URL mirror.
+  /** The root's `{{{cell}}}` hole, after its `class`: the styles inline (a live
+    * one in the document form only, its binding repaints it after a morph; a
+    * constant in both, since nothing else would), then the id, the one
+    * `data-signals` seed for the whole node (ADR 0017; document form only,
+    * since a second `data-signals` on an element is silently dropped), the cell
+    * bindings and the URL mirror.
     */
   private def cellInto(
       buf: Sink,
@@ -1525,9 +1527,13 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     val plan = resolved.plan
     val c = plan.node
     c.cell match
-      case Some(cell) if !form.isPatch && cell.styleSlots.nonEmpty =>
+      case Some(cell) if cell.styleSlots.nonEmpty =>
         val props = cell.styleSlots.flatMap(e =>
-          resolved.paint.get(e.key).map(v => e.name + ":" + SlotValue.text(v))
+          e.constant
+            .orElse(
+              if (form.isPatch) None else resolved.paint.get(e.key)
+            )
+            .map(v => e.name + ":" + SlotValue.text(v))
         )
         if (props.nonEmpty)
           val _ = buf

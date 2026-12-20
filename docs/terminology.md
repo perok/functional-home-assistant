@@ -126,7 +126,8 @@ no template places it. A button's `active` is one (`fh-active`).
 
 **Live cell property** — a CSS custom property on a node's cell, set from a reading
 and kept live (`LayoutNode.cellStyle`) — a live cell class's value-carrying twin, read by the
-card's CSS through inheritance. Only `--…` names. ADR 0034.
+card's CSS through inheritance. Only `--…` names. `cellStyle` also takes a plain text, a fixed
+property that is no slot. ADR 0034.
 
 **Input** — a named value a node's or a slot's OWN expressions read as a typed CEL
 variable (`inputs` in Pkl, each a `ValueExpr` in `wireInputs` on the wire): a literal, a **tally** — a

@@ -147,17 +147,19 @@ abstract class LayoutNode {
       if (`when` is Boolean) (if (`when`) self.addCellClass(cls) else self)
       else if (!(self is Node)) throw("cellClassWhen: a live class is a slot, which only a card node has — put it on the clause's node")
       else (self) { liveClasses { [cls] = booleanReading(`when`) } }
-  /// A custom property on the root, set from a reading and kept live, for
-  /// the card's CSS to read by inheritance:
+  /// A custom property on the root, for the card's CSS to read by
+  /// inheritance: a reading, kept live, or a fixed text, written as is with no
+  /// signal:
   ///
   ///     c.button(…).cellStyle("--fh-fill", c.expr("string(on * 100 / total) + '%'"))
   ///     // css: button.fh-cell { background-size: var(--fh-fill) 100% }
+  ///     c.button(…).cellStyle("--fh-gap", ".5rem")
   ///
   /// Only `--…`: a plain property would fight the theme's framework.
-  function cellStyle(name: String(startsWith("--")), reading: slotMod.Reading): this =
+  function cellStyle(name: String(startsWith("--")), css: String|slotMod.Reading): this =
     let (self = this)
-      if (!(self is Node)) throw("cellStyle: a live style is a slot, which only a card node has — put it on the clause's node")
-      else (self) { liveStyles { [name] = reading } }
+      if (!(self is Node)) throw("cellStyle: a style is a slot, which only a card node has — put it on the clause's node")
+      else (self) { liveStyles { [name] = if (css is String) new slotMod.Reading { source = css } else css } }
   // One class per family (`fh-cols-*`, `fh-text-*`, hug or grow, one edge): two
   // would be decided by stylesheet order, not by the author's last word. This is
   // also what lets a card default its span, or a pill its hug, and still be
