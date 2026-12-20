@@ -130,7 +130,8 @@ class VarWriteBench {
     Server.commitFrames(
       patches,
       Reached(rot.toLong, rot.toLong),
-      renderer.vars.committed(Map(key -> value))
+      renderer.vars.committed(Map(key -> value)),
+      Map.empty
     )
 
   private def consume(bh: Blackhole, frames: List[SseFrame]): Unit =
