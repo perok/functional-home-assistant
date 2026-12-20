@@ -44,7 +44,7 @@ users already know.
    Whether a cell fills its share is a separate question: `hug()` shrinks it to content (a row of
    pills reads as pills), `grow()` takes what the container leaves along its direction,
    `stretch()` takes its other axis (a row's card as tall as the row), `stick(edge)` keeps it on
-   screen. Filling the screen is not a cell's: the page's frame is a column the screen's height,
+   screen. Filling the screen is not a cell's: the frame card is a column the screen's height,
    so a dashboard's card that grows fills what its header and nav leave (ADR 0002); a
    screen-high column inside it would be taller than the screen by the bars. A container hands these to its
    children as inherited custom properties and sets all of them, or it passes its parent's on. The

@@ -1,0 +1,51 @@
+/// The frame (`components/base/frame.pkl`): a dashboard's card in `<main>` with
+/// bars at the screen's edges, and the plain one `entry.pkl` puts round a card
+/// that is not one.
+///
+/// Outside `lib/` for the usual reason — see `components.test.pkl`.
+amends "pkl:test"
+
+import "../../main/resources/dashboards/lib/site.pkl" as siteMod
+import "../../main/resources/dashboards/lib/components.pkl" as c
+import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
+
+local function page(body: nodeMod.Node) =
+  (siteMod) { dashboards { ["d"] { card = body } } }.dashboards["d"].root
+
+local function ids(n: nodeMod.Node, region: String): List<String?> =
+  n.regions[region].toList().map((k) -> k.id)
+
+local bare = c.column
+
+local framed = c.frame(bare).header(c.title("Top")).nav(c.label("Bottom"))
+
+facts {
+  ["a card that is no frame is put in a plain one"] {
+    ids(page(bare), "body") == List("frame")
+    page(bare).regions["body"][0] is c.Frame
+  }
+  ["a frame keeps the card c and the bars h and n, written or put in"] {
+    ids(page(bare).regions["body"][0], "main") == List("c")
+    ids(page(framed).regions["body"][0], "main") == List("c")
+    ids(page(framed).regions["body"][0], "header") == List("h")
+    ids(page(framed).regions["body"][0], "nav") == List("n")
+  }
+  ["a card or a bar naming its own id keeps it"] {
+    ids(c.frame((bare) { id = "home" }), "main") == List("home")
+    ids(c.frame(bare).nav((c.row) { id = "floors" }), "nav") == List("floors")
+  }
+  ["no bar set: both are empty"] {
+    ids(c.frame(bare), "header") == List()
+    ids(c.frame(bare), "nav") == List()
+  }
+  ["the bars sit outside main, the nav a labelled landmark"] {
+    let (t = c.frame(bare).cardDef.template)
+      t.indexOf("{{{header}}}") < t.indexOf("<main") && t.indexOf("{{{nav}}}") > t.indexOf("</main>")
+    c.frame(bare).cardDef.template.contains(#"<nav class="fh-frame-bottom" aria-label="{{navLabel}}">"#)
+    c.frame(bare).slotsByName["navLabel"].value == "Pages"
+  }
+  ["a frame below the top of a dashboard is a build error"] {
+    module.catch(() -> page((c.column) { children { c.frame(c.column) } }))
+      .contains("c.frame is the top of a dashboard")
+  }
+}

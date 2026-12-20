@@ -1143,10 +1143,10 @@ class PklBuildSuite extends munit.FunSuite {
         |card = (c.column) { children { c.title("only this") } }
         |""".stripMargin
     )
-    // The page card and its popups group come with every page.
+    // The page card, its frame and its popups group come with every page.
     assertEquals(
       dashboard.cards.keySet,
-      Set("page", "group_div__false", "fhcol", "sectionTitle")
+      Set("page", "frame", "group_div__false", "fhcol", "sectionTitle")
     )
     // The slider's structure CSS ships with a slider, not with every page.
     assert(
@@ -1206,7 +1206,8 @@ class PklBuildSuite extends munit.FunSuite {
       "selectChoice",
       "selectChoiceIcon",
       "selectEntityOption",
-      "colourWheel"
+      "colourWheel",
+      "frame"
     )
     assertEquals(
       cards.keys.map(_.toSet),
@@ -1222,12 +1223,18 @@ class PklBuildSuite extends munit.FunSuite {
         clue = name
       )
       // The layoutCell opt-outs: `tab` and an entity's option (the `.fh-tabs > a`
-      // selector), and the slider's pill and controls, boxes inside its card.
+      // selector), the slider's pill and controls, boxes inside its card, and
+      // the frame, the top of a page and in no container.
       assertEquals(
         card.get[Boolean]("layoutCell").toOption,
         Some(
-          !Set("tab", "selectEntityOption", "sliderPill", "sliderControls")
-            .contains(name)
+          !Set(
+            "tab",
+            "selectEntityOption",
+            "sliderPill",
+            "sliderControls",
+            "frame"
+          ).contains(name)
         ),
         clue = name
       )

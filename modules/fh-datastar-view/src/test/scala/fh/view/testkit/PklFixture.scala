@@ -167,30 +167,40 @@ object PklFixture {
         if b.id.contains("c") then b.copy(id = None) else b
       )
 
-  /** A built dashboard's own card: the page card's body (`core/page.pkl`). */
+  /** A dashboard's own card: in the page's frame card's `<main>`
+    * (`core/page.pkl`, `components/base/frame.pkl`), or the page's body for a
+    * [[TestPage]], which has no frame.
+    */
   def body(d: Dashboard): LayoutNode.Component =
-    pageBody(d.card) match
-      case c: LayoutNode.Component => c
+    val b = only(d.card, "body")
+    if b.card == FrameCard then only(b, "main") else b
 
-  /** `d` with its page card's body replaced. */
+  /** `d` with its own card replaced. */
   def withBody(d: Dashboard, node: LayoutNode): Dashboard =
-    d.card match
-      case page: LayoutNode.Component =>
-        d.copy(card =
-          page.copy(slots =
-            page.slots.updated(
-              BodySlot,
-              Slot.Nodes(Fill.Nodes(Choice.Fixed(List(node))))
-            )
-          )
-        )
+    val b = only(d.card, "body")
+    val body =
+      if b.card == FrameCard then replaced(b, "main", node) else node
+    d.copy(card = replaced(d.card, "body", body))
 
-  private val BodySlot = "body"
+  private val FrameCard = "frame"
 
-  private def pageBody(page: LayoutNode): LayoutNode =
-    page match
+  private def only(n: LayoutNode, slot: String): LayoutNode.Component =
+    n match
       case c: LayoutNode.Component =>
-        c.slotNodes.getOrElse(BodySlot, sys.error(s"no page card: $c")).head
+        c.slotNodes.getOrElse(slot, sys.error(s"no $slot slot: $c")).head match
+          case k: LayoutNode.Component => k
+
+  private def replaced(
+      n: LayoutNode,
+      slot: String,
+      node: LayoutNode
+  ): LayoutNode.Component =
+    n match
+      case c: LayoutNode.Component =>
+        c.copy(slots =
+          c.slots
+            .updated(slot, Slot.Nodes(Fill.Nodes(Choice.Fixed(List(node)))))
+        )
 
   /** [[snippet]]'s `card`, as a [[Shape]]. */
   def shape(body: String, extras: FixtureEntity*): Shape =

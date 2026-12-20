@@ -635,7 +635,7 @@ class RendererSuite extends munit.FunSuite {
   }
 
   test(
-    "the page card frames the body, empty bars and the popup host in its template"
+    "the page card holds the body and the popup host"
   ) {
     val d = TestPage.around(
       Dashboard(
@@ -648,7 +648,7 @@ class RendererSuite extends munit.FunSuite {
     val page = Renderer.create(d).renderPage(Map.empty)
     assertEquals(
       page,
-      """<style id="fh-theme"></style><div class="" id="root"><header class="fh-frame-top"></header><main class="fh-main"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav><div class="" id="popups"></div></div>"""
+      """<style id="fh-theme"></style><div class="" id="root"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div><div class="" id="popups"></div></div>"""
     )
   }
 

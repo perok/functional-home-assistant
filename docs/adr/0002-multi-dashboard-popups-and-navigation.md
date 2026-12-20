@@ -88,18 +88,24 @@ when a navigation lands — never in the URL, so a shared link does not land mid
 A tab group is one `tabs` card whose panel is a match over its variable; **no tabs logic in the
 backend** — the runtime reads only structural fills and variables, never a card name.
 
-### The page is a card, and it owns its frame
+### The page is a card, and the frame is a card in it
 
-Every dashboard hangs from the **page card** (`core/page.pkl`), which `entry.pkl` builds around
-the author's card with four nodes slots: `header`, `body`, `nav` and `popups`. Its template is the
-frame, fixed: a column at least the screen's height, `<header>`, `<main>`, a labelled `<nav>` and
-the popup host. The bars are siblings of `<main>`, sticky at the screen's edges, so the theme's
-padding on `<main>` never moves them, whether the page scrolls or not (#794). A theme reaches the
-frame only through `classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`): all a theme-written
-frame ever added was a container class on `<main>`, and a frame a theme could rewrite was one a
-theme could break by dropping a hole. Because the popup host is a node, a restored popup is
-flash-free. The backend holds **zero** frame HTML: the document shell around the page (head,
-Datastar, per-request wiring) is all that is Scala's.
+Every dashboard hangs from the **page card** (`core/page.pkl`), which `entry.pkl` builds with two
+nodes slots: `body` and `popups`. The body is a **frame card** (`c.frame`): a column at least the
+screen's height, a `<header>`, the dashboard's card in `<main>` and a labelled `<nav>`. The bars
+are siblings of `<main>`, sticky at the screen's edges, so the theme's padding on `<main>` never
+moves them, whether the page scrolls or not (#794). A dashboard writes `card = c.frame(…).nav(…)`
+for bars; `entry.pkl` puts a plain frame round any other card, so every page has one `<main>`, and
+refuses a frame below the top, which would be a second. Its ids are fixed (`frame`, the card `c`,
+the bars `h` and `n`), so adding one moves no id.
+
+The bars are a card's, not the page's: the page knows a body and popups, and a dashboard without
+bars carries none on the wire. Nor are they the theme's: a theme reaches the frame only through
+`classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`). All a theme-written frame ever added was a
+container class on `<main>`, and a frame a theme could rewrite was one a theme could break by
+dropping a hole. Because the popup host is a node, a restored popup is flash-free. The backend
+holds **zero** frame HTML: the document shell around the page (head, Datastar, per-request wiring)
+is all that is Scala's.
 
 The page scrolls, not `<main>`: a scrolling `<main>` would let an in-content `.stick("top")` stick
 below the header, but it stops a phone's address bar collapsing and moves the per-dashboard scroll
@@ -126,5 +132,5 @@ restore off the window. So under a header, a `.stick("top")` card sticks beneath
   having navigated in place, so removing the navigate's click leaves every link a plain load. A
   per-device opt-out back to page loads is deferred (#732).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
-- A bar of links between dashboards is the page's `nav` (#794), drawn by each dashboard's page;
+- A bar of links between dashboards is a frame card's `nav` (#794), drawn by each dashboard's page;
   one the swap leaves in place is #732.

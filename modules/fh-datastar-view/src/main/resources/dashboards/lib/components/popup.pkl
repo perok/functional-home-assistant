@@ -44,12 +44,12 @@ const function idFor(kind: String, e: hass.Entity): varMod.Value =
 /// Close the open popup, as its ✕ does.
 const function closePopup(): tapMod.Click = new { onclick = popupBase.closeExpr }
 
-/// What fills the page's `popups`: a case per popup a tap under `roots` opens,
+/// What fills the page's `popups`: a case per popup a tap under `root` opens,
 /// looking inside each popup for the ones it opens in turn. Since Pkl is lazy, a
 /// popup holding its own opener is a reference, and the walk stops at an id it
 /// has.
-const function cases(roots: List<nodeMod.Node>): choiceMod.Match|Listing<nodeMod.LayoutNode> =
-  let (found = gather(roots.flatMap((r) -> opened(r)), Map()))
+const function cases(root: nodeMod.Node): choiceMod.Match|Listing<nodeMod.LayoutNode> =
+  let (found = gather(opened(root), Map()))
     if (found.isEmpty) new Listing {}
     else nodeMod.match(popupsVar.value, found.toMapping())
 

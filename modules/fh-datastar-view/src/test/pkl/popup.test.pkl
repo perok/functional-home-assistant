@@ -20,13 +20,13 @@ local function column(nodes: Listing<nodeMod.LayoutNode>): nodeMod.Node = new c.
 
 /// The popup ids `root` collects, in the match's order.
 local function ids(root: nodeMod.Node): List<String> =
-  let (f = popupMod.cases(List(root)))
+  let (f = popupMod.cases(root))
     if (f is choiceMod.Match) f.caseMap.keys.toList() else List()
 
 facts {
   ["a page with no opener has no popups, and an empty host"] {
     ids(column(new { c.title("x") })) == List()
-    popupMod.cases(List(column(new { c.title("x") }))) is Listing
+    popupMod.cases(column(new { c.title("x") })) is Listing
   }
   ["two openers of one id with one body are one popup"] {
     ids(column(new {

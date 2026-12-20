@@ -1,5 +1,4 @@
-/// The page card: the frame around the dashboard's card, with a header and a
-/// nav beside it when set.
+/// The page card: the dashboard's tree and the popup host, nothing else.
 ///
 /// Outside `lib/` deliberately — see `components.test.pkl`.
 amends "pkl:test"
@@ -18,30 +17,11 @@ local class Leaf extends nodeMod.Node {
 
 local function page(node: nodeMod.Node): pageMod.Page = new { body = node }
 
-local function ids(p: pageMod.Page, region: String): List<String?> = p.regions[region].toList().map((n) -> n.id)
-
 facts {
-  ["the body keeps the id c, or the one it names"] {
-    ids(page(new Leaf {}), "body") == List("c")
-    ids(page(new Leaf { id = "home" }), "body") == List("home")
-  }
-  ["the popup host is the node popups, beside the body"] {
-    page(new Leaf {}).id == "root"
-    ids(page(new Leaf {}), "popups") == List("popups")
-  }
-  ["no header or nav is set: both bars are empty"] {
-    ids(page(new Leaf {}), "header") == List()
-    ids(page(new Leaf {}), "nav") == List()
-  }
-  ["a header and a nav keep the ids h and n, or the ones they name"] {
-    ids((page(new Leaf {})) { header = new Leaf {}; nav = new Leaf {} }, "header") == List("h")
-    ids((page(new Leaf {})) { header = new Leaf {}; nav = new Leaf {} }, "nav") == List("n")
-    ids((page(new Leaf {})) { nav = new Leaf { id = "floors" } }, "nav") == List("floors")
-  }
-  ["the bars sit outside main, the nav a labelled landmark"] {
-    let (t = page(new Leaf {}).cardDef.template)
-      t.indexOf("{{{header}}}") < t.indexOf("<main") && t.indexOf("{{{nav}}}") > t.indexOf("</main>")
-    page(new Leaf {}).cardDef.template.contains(#"<nav class="fh-frame-bottom" aria-label="{{navLabel}}">"#)
-    page(new Leaf {}).slotsByName["navLabel"].value == "Pages"
+  ["the page is root, holding the body and the popup host popups"] {
+    page(new Leaf { id = "frame" }).id == "root"
+    page(new Leaf { id = "frame" }).regions["body"][0].id == "frame"
+    page(new Leaf { id = "frame" }).regions["popups"][0].id == "popups"
+    page(new Leaf { id = "frame" }).cardDef.template == "{{{body}}}{{{popups}}}"
   }
 }

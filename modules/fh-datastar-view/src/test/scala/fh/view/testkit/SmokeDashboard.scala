@@ -567,14 +567,14 @@ object SmokeDashboard {
          |
          |$fontPinnedTheme
          |
-         |header = (c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap()
-         |nav = (c.row) { children { c.label("Foot") } }
-         |card = (c.column) {
+         |card = c.frame((c.column) {
          |  children {
          |    (c.row) { children { (c.column) { children { c.label("Tall"); c.label("Tall") } }; c.label("Stretched").stretch() } }
          |    for (i in IntSeq(1, $rows)) { c.label("Row " + i.toString()) }
          |  }
-         |}.grow()
+         |}.grow())
+         |  .header((c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap())
+         |  .nav((c.row) { children { c.label("Foot") } })
          |""".stripMargin,
       HouseFixture.transformedDump
     )

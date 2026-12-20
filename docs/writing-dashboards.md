@@ -44,11 +44,11 @@ brings the new one without touching your files.
   `scripts`, and a new tab, load the page as any link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
 
-  For a bar of them at the bottom of the page, set the dashboard's `nav`: it
-  stays at the screen's bottom edge whether the page scrolls or not. Give each
-  button an icon and `.vertical()`, which puts the icon above a smaller label,
-  so four fit across a phone. Name the bar once and set it on every dashboard
-  that shows it:
+  For a bar of them at the bottom of the page, put the dashboard's card in a
+  `c.frame` and give it a `.nav(…)`: the bar stays at the screen's bottom edge
+  whether the page scrolls or not. Give each button an icon and `.vertical()`,
+  which puts the icon above a smaller label, so four fit across a phone. To
+  put one bar on every dashboard, wrap them in `site.pkl`:
 
   ```pkl
   local floors = (c.row) {
@@ -58,16 +58,21 @@ brings the new one without touching your files.
     }
   }
 
+  local function withFloors(dash) = (dash) { card = c.frame(dash.card).nav(floors) }
+
   dashboards {
-    ["home"] { nav = floors; card = ... }
-    ["upstairs"] { nav = floors; card = ... }
+    for (path, dash in import*("*.dashboard.pkl")) {
+      [path.replaceAll(".dashboard.pkl", "")] = withFloors(dash)
+    }
   }
   ```
 
-  `navLabel` (default `"Pages"`) is what a screen reader calls it. `header`
-  is the same at the top of the screen. To let the dashboard fill the
-  height they leave, end its card with `.grow()`; `.justify("end")` on a
-  column then puts its cards at the bottom.
+  The current dashboard's button lights up by itself. `.header(…)` is the
+  same at the top of the screen, and `(c.frame(…)) { navLabel = "Floors" }`
+  is what a screen reader calls the bar (`"Pages"` by default). A frame is
+  the top of a dashboard: one inside a column is a build error. To let the
+  dashboard fill the height the bars leave, end its card with `.grow()`;
+  `.justify("end")` on a column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
 - **Every edit hot-reloads**, including adding or removing a dashboard:

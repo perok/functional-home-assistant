@@ -49,13 +49,9 @@ const local paletteVars: String = """
 ///     what scrolls under it is not cut at its buttons. A dropdown in a bottom one still opens
 ///     downward, off the screen.
 ///   - `.fh-stretch`: the cell takes its box's other axis, a row's card as
-///     tall as the row (a column's cells already fill its width).
-///   - `.fh-frame`, the page (`core/page.pkl`): a column at least the screen's
-///     height, `.fh-main` growing between the bars, so a `.grow()` dashboard
-///     card fills what they leave. The bars are outside `.fh-main`'s padding:
-///     sticky at the screen's edges, hidden when empty. `body` has no margin,
-///     or a bar would stop 8 px short of the edge; `.fh-main` pads instead,
-///     under any theme's own rule.
+///     tall as the row (a column's cells already fill its width). A
+///     dashboard's `.grow()` card fills what its frame's bars leave
+///     (`components/base/frame.pkl`).
 ///   - `.fh-wrap` on a row: cells keep their own width and wrap, where the
 ///     default `1 1 0` with `min-width:0` shrinks them all onto one line.
 ///   - `.fh-justify-center`/`-end`: along the box's own direction.
@@ -92,16 +88,6 @@ const layoutCss: String = """
   .fh-col{display:flex;flex-direction:column;gap:var(--fh-gap,1rem)}
   .fh-col>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
   .fh-cell.fh-stretch{align-self:stretch}
-  :where(body){margin:0}
-  .fh-frame{display:flex;flex-direction:column;min-block-size:100vh;min-block-size:100dvh}
-  .fh-frame>.fh-main{flex:1 0 auto;inline-size:100%;box-sizing:border-box;display:flex;flex-direction:column}
-  :where(.fh-main){padding:.5rem}
-  .fh-main>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
-  .fh-frame-top,.fh-frame-bottom{position:sticky;z-index:5;background:var(--fh-page)}
-  .fh-frame-top>*,.fh-frame-bottom>*{--fh-cell-width:auto;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
-  .fh-frame-top{top:0}
-  .fh-frame-bottom{bottom:0;padding-block:.5rem}
-  .fh-frame-top:empty,.fh-frame-bottom:empty{display:none}
   .fh-ifhost:empty{display:none}
   @media (max-width:640px){.fh-grid>.fh-cell,.fh-group>.fh-cell{flex-basis:100%}}
   """

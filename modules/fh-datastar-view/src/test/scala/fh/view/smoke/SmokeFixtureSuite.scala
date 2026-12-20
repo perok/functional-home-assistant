@@ -43,15 +43,16 @@ class SmokeFixtureSuite extends munit.FunSuite {
     )
   }
 
-  test("the layout-fill fixture builds, its bars in the page's own") {
+  test("the layout-fill fixture builds, its bars in its frame") {
     List(2, 60).foreach { rows =>
       val d = SmokeDashboard.layoutFill(rows)
       d.validated().left.foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
+      val frame = walk(d.card).find(_.card == "frame")
       assertEquals(
-        List("header", "nav").map(r =>
-          walk(d.card).head.regions(r).flatMap(walk).take(1).flatMap(_.id)
+        List("header", "main", "nav").map(r =>
+          frame.toList.flatMap(_.regions(r).flatMap(walk).take(1).flatMap(_.id))
         ),
-        List(List("h"), List("n"))
+        List(List("h"), List("c"), List("n"))
       )
       val cells = walk(d.card).flatMap(
         _.cell.toList.flatMap(c => c.layout ++ c.classes.keys)
