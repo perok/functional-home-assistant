@@ -126,4 +126,5 @@ restore off the window. So under a header, a `.stick("top")` card sticks beneath
   having navigated in place, so removing the navigate's click leaves every link a plain load. A
   per-device opt-out back to page loads is deferred (#732).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
-- Not covered: a navigation menu between dashboards.
+- A bar of links between dashboards is the page's `nav` (#794), drawn by each dashboard's page;
+  one the swap leaves in place is #732.
