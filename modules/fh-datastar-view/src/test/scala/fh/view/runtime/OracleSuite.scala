@@ -654,6 +654,16 @@ class OracleSuite extends HedgehogSuite {
       case failure        => throw AssertionError(failure.toString)
   }
 
+  /** A held Back lands only on its post's answer, which names the post's token:
+    * a fake browser that dropped the header left the URL on the closed popup.
+    */
+  test("taps: Back from an open popup moves the URL with it") {
+    val e = FixtureEntries.taps
+    run(variants(e), e, List(Step.Press(0, 2), Step.Back(0))) match
+      case Result.Success => ()
+      case failure        => throw AssertionError(failure.toString)
+  }
+
   /** A tab pressed while the stream is down commits into a session that is then
     * forgotten, so the reconnect carries the old tab: an ask nothing would ever
     * answer stayed lit over the panel the page showed.

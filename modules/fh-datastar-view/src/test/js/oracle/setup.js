@@ -453,7 +453,8 @@ g.fetch = (input, init = {}) => {
       resolveFetch(response(200, "", () => ended.then(() => ({ done: true, value: undefined }))))
     })
   return new Promise((resolveFetch, rejectFetch) => {
-    pending.push({ id: ++nextRequest, method, path, body: init.body == null ? "" : String(init.body), resolveFetch, rejectFetch })
+    const back = Object.entries(init.headers ?? {}).find(([k]) => k.toLowerCase() === "fh-back")?.[1]
+    pending.push({ id: ++nextRequest, method, path, body: init.body == null ? "" : String(init.body), back: back == null ? "" : String(back), resolveFetch, rejectFetch })
   })
 }
 

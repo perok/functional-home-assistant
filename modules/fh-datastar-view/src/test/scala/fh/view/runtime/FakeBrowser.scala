@@ -3,7 +3,7 @@ package fh.view.runtime
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.testkit.FakePage
-import org.http4s.{Method, Request, ServerSentEvent, Uri}
+import org.http4s.{Header, Headers, Method, Request, ServerSentEvent, Uri}
 
 import scala.concurrent.duration.*
 
@@ -186,10 +186,15 @@ final class FakeBrowser private (
           IO.raiseUnless(r.method == "POST")(
             IllegalStateException(s"the page made a ${r.method} ${r.path}")
           ) *>
-            ts.postAnswer(r.path, body = r.body)
-              .flatMap((status, mediaType, body) =>
-                IO(current.answer(r.id, status.code, mediaType, body))
+            ts.postAnswer(
+              r.path,
+              body = r.body,
+              headers = Headers(
+                r.back.toList.map(Header.Raw(Server.BackHeader, _))
               )
+            ).flatMap((status, mediaType, body) =>
+              IO(current.answer(r.id, status.code, mediaType, body))
+            )
         } *> answerRequests
   }
 

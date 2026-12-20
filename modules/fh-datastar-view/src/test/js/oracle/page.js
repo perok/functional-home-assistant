@@ -61,7 +61,7 @@ globalThis.__page = {
   back: () => history.length > 1 && (history.back(), true),
   /** The requests waiting for an answer, as JSON. */
   requests: () =>
-    JSON.stringify(o.pending.map(({ id, method, path, body }) => ({ id, method, path, body }))),
+    JSON.stringify(o.pending.map(({ id, method, path, body, back }) => ({ id, method, path, body, back }))),
   answer: (id, status, mediaType, text) => {
     const i = o.pending.findIndex((r) => r.id === id)
     if (i < 0) throw new Error("no request " + id)

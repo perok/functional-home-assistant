@@ -121,7 +121,8 @@ final class FakePage private (context: Context, page: Value)
           o("id").flatMap(_.asNumber).flatMap(_.toInt).getOrElse(-1),
           o("method").flatMap(_.asString).getOrElse(""),
           o("path").flatMap(_.asString).getOrElse(""),
-          o("body").flatMap(_.asString).getOrElse("")
+          o("body").flatMap(_.asString).getOrElse(""),
+          o("back").flatMap(_.asString).filter(_.nonEmpty)
         )
       )
 
@@ -220,7 +221,14 @@ final class FakePage private (context: Context, page: Value)
 
 object FakePage {
 
-  case class Request(id: Int, method: String, path: String, body: String)
+  /** `back`: a held Back's token, its post's one header the server reads. */
+  case class Request(
+      id: Int,
+      method: String,
+      path: String,
+      body: String,
+      back: Option[String]
+  )
 
   /** One engine and the parsed page script, for every page a suite loads. A
     * context per page keeps no state between pages; against a shared engine it
