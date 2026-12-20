@@ -285,6 +285,36 @@ class FailedDashboardSuite extends ServerHarness {
     }
   }
 
+  test(
+    "an error page whose slug the fix removes reloads: a boot whose site " +
+      "would not evaluate, then repaired"
+  ) {
+    // A broken boot knows no slug but the placeholder; the repair drops it
+    // rather than recovering it, so a page following only its renderer stayed
+    // on the error until reloaded by hand.
+    booted(Broken).use { case (ws, ts) =>
+      for {
+        _ <- awaitSlugs(ts.site)(_ == List(Server.DefaultSlug))
+        seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
+        resp <- ts.gatedApp.run(
+          Request[IO](Method.GET, uri"/sse/dashboard/dashboard/recover")
+        )
+        _ <- Supervisor[IO].use { supervisor =>
+          supervisor.supervise(
+            resp.body
+              .through(ServerSentEvent.decoder[IO])
+              .evalMap(e => seen.update(_ :+ e))
+              .compile
+              .drain
+          ) *>
+            awaitMarker(seen) *>
+            ts.edit(ws / Site.EntryFile, kitchenSite()) *>
+            awaitReloads(seen, 1)
+        }
+      } yield ()
+    }
+  }
+
   test("the source watcher repairs a broken dashboard and breaks it again") {
     booted(Broken).use { case (ws, ts) =>
       ts.edit(ws / Site.EntryFile, kitchenSite()) *>

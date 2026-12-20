@@ -993,7 +993,9 @@ class Server(
 
   /** The error page's stream ([[errorPage]]): renderer transitions as reloads,
     * and nothing else — no session, cursor or holds. The one slug lookup is
-    * here for the same reason as in [[sseStream]].
+    * here for the same reason as in [[sseStream]]. The slug leaving the site
+    * reloads too: a boot whose site would not evaluate serves only the
+    * placeholder, which the repair removes rather than recovers.
     */
   private def recoverStream(
       slug: String,
@@ -1002,9 +1004,12 @@ class Server(
     liveFor(slug).flatMap {
       case None       => NotFound()
       case Some(live) =>
+        val left = site.changes
+          .find(!_.get(slug).exists(_ eq live))
+          .as(Server.reloadPatch)
         Ok(
           Server.untilRevoked(allowed)(
-            recoverTransitions(live).merge(keepAliveComments)
+            recoverTransitions(live).merge(left).merge(keepAliveComments)
           )
         )
     }

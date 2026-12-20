@@ -423,7 +423,9 @@ GET /d/:slug
     reload (no reload loop); under an already-`Ready` slug it sends an
     immediate reload (the fix landed between render and connect). Recovery
     reloads exactly when the slug does — a fix, or a re-broken edit whose
-    changed error message the page must show. Non-HTML consumers see
+    changed error message the page must show — or when the slug leaves the
+    site: a boot whose site would not evaluate serves only the `dashboard`
+    placeholder, and the repair removes it. Non-HTML consumers see
     a failed slug as absent, exactly like an unknown one
   evaluate each variable's start from the store (once; never followed), under the
     `v.` choices: the render and its selections read both
