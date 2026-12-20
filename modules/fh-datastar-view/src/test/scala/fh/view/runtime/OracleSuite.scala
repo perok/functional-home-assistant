@@ -132,9 +132,9 @@ class OracleSuite extends HedgehogSuite {
       leaning
     )
 
-  // One engine for the suite: the oracle's pages and the charts they draw run
-  // on it, one isolate where two would be, and ECharts loads once for every
-  // charts run rather than once per server.
+  // The charts draw on the oracle pages' engine: one isolate where two
+  // would be, and ECharts loads once for every charts run rather than once
+  // per server.
   private val (suiteJs, releaseJs) =
     (for {
       loader <- FakePage.runtime

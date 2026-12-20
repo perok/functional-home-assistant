@@ -262,8 +262,16 @@ object FakePage {
     }
   }
 
-  /** An isolate where there is one; in-heap elsewhere (macOS), much slower. */
-  val runtime: Resource[IO, Loader] =
+  /** One engine for the test JVM, shared and never closed, as production keeps
+    * one: closing an isolate's engine waits for its compiler threads, which on
+    * CI outlasted a suite's 30 s and failed its `afterAll(js)`. An isolate
+    * where there is one; in-heap elsewhere (macOS, this repo's dev box), much
+    * slower.
+    */
+  val runtime: Resource[IO, Loader] = Resource.eval(IO.blocking(shared))
+
+  private lazy val shared: Loader =
+    import cats.effect.unsafe.implicits.global
     JsIsolate
       .engineOrInHeap(e =>
         IO.println(
@@ -288,6 +296,9 @@ object FakePage {
           )
         }
       )
+      .allocated
+      .map(_._1)
+      .unsafeRunSync()
 
   private val MaxSteps = 100000
 
