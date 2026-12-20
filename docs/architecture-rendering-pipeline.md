@@ -655,10 +655,7 @@ client-only feedback around the `@post` — see `docs/adr/0019-an-action-in-flig
   neither knows nor needs which group asked; a refusal the server SENDS is
   different and names its own group. A dead stream clears nothing and only
   shows the banner: the reconnect's opening block (`openingSignals`) restates
-  the committed choices and empties every declared variable's pending signal. A URL variable
-  whose page signal already equals that commit while the URL names another (Back while down, then
-  a press choosing the old value again) is first restated at the URL's value (`urlCatchUp`), so the
-  commit is a change and the URL mirror writes it. Busy signals
+  the committed choices and empties every declared variable's pending signal. Busy signals
   are not swept — the bundle dispatches `finished` in a `finally` and the
   indicator clears on a counter, so a busy state cannot outlive its fetch.
 - **Failure toast, in the shell.** `<body>`'s signal-patch handler calls
@@ -1446,7 +1443,10 @@ pressed node (`VarGraph.keyAt`), as a read is resolved. Its value is the declara
 a clear drops the viewer's choice, so the variable holds what it opened at again. Back and Forward
 are the third (`POST /sse/history` with the page's query string, gated on its session's dashboard, `Server.fromHistory`): every
 variable in the URL is read again as the document's params are, one kept out of it left alone,
-and what moved goes through the press's own commit (`Server.commitVars`).
+and what moved goes through the press's own commit (`Server.commitVars`). Where the browser can
+hold a traversal, the post goes before the URL moves, with a token the commit echoes as `_back`
+beside every URL value, and a reconnect's opening echoes the token the stream carried; the page
+lets the Back land only if it then shows the entry (a held Back, `datastar.ts`, ADR 0005).
 A choice matching no declaration is inert rather than an error. A choice that does match
 one passes the same check either way (`Renderer.refusals`): every declared reader must still parse
 what it would then ask, and read only an entity the dashboard names or a fetch of it names at its
@@ -1486,8 +1486,8 @@ this viewer's values (`VarGraph.committed`), so a stale control is corrected and
 seeds the declared value over a linked choice. The committed values also ride the SSE GET
 (`Server.SseInclude`), so a session this process forgot (a restart, a reap) adopts them through
 `Renderer.refusals` instead of resetting the bar (`Server.carriedVars`); a variable the URL names
-it takes from the page's query, which rides beside them as `_query`, since after Back the URL
-leads the committed value. The control
+it takes from the page's query, which rides beside them as `_query`, since after a Back a browser
+cannot hold, the URL leads the committed value. The control
 mirrors the committed value into the `v.` param with `data-fh-url`, so
 the URL follows what the server did rather than what was pressed.
 
