@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import fh.view.runtime.HaFeed
 import fh.view.testkit.{FakeHomeAssistant, HouseFixture}
@@ -11,7 +13,7 @@ import scala.concurrent.duration.*
   * A feed exists only once that frame is applied, so its snapshot is read
   * directly.
   */
-class FixtureSeedSuite extends munit.CatsEffectSuite {
+class FixtureSeedSuite extends DumpOnTimeout {
 
   test(
     "StateStore filled from the fake's feed reproduces every fixture entity"

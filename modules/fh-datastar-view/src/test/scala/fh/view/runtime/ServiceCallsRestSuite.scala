@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ServiceTarget
 import cats.effect.{IO, Ref}
 import fh.view.FHError
@@ -14,7 +16,7 @@ import org.http4s.{AuthScheme, Credentials, HttpApp, Request, Response, Status}
   * attributes the call to the bearer token's user as the WS `call_service`
   * does.
   */
-class ServiceCallsRestSuite extends munit.CatsEffectSuite {
+class ServiceCallsRestSuite extends DumpOnTimeout {
 
   private case class Seen(
       path: String,

@@ -1,14 +1,15 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.FixtureEntity
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
 /** An `If` on live state inside a candidate set's clause, reading an entity
   * that is not the member.
   */
-class StateIfInClauseSuite extends CatsEffectSuite {
+class StateIfInClauseSuite extends DumpOnTimeout {
 
   private def light(id: String, state: String) = FixtureEntity(id, state)
 

@@ -1,5 +1,7 @@
 package fh.view.telemetry
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import io.circe.Json
 
@@ -10,7 +12,7 @@ import scala.concurrent.duration.*
   * machine's; the JVM half reads the running JVM, since the claim is that the
   * platform MXBeans answer with no flag or agent.
   */
-class DiagnosticsSuite extends munit.CatsEffectSuite {
+class DiagnosticsSuite extends DumpOnTimeout {
 
   private def cgroupDir(
       current: String,

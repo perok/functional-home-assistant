@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -12,14 +14,13 @@ import fh.view.history.Windows
 import fh.view.model.*
 import fh.view.runtime.TestServer
 import fh.view.testkit.{Conds, FakeConfig, FixtureEntity, HouseFixture}
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
 /** A set's clause over a fetch, served: the server answers it before the page
   * decides who is a member.
   */
-class DecisionFetchServedSuite extends CatsEffectSuite {
+class DecisionFetchServedSuite extends DumpOnTimeout {
 
   private val left = HouseFixture.washerRemaining
 

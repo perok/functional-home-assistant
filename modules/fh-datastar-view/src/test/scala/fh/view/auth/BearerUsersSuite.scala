@@ -1,12 +1,14 @@
 package fh.view.auth
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.{Deferred, IO, Ref}
 import cats.syntax.all.*
 
 import scala.concurrent.duration.*
 
-class BearerUsersSuite extends munit.CatsEffectSuite {
+class BearerUsersSuite extends DumpOnTimeout {
 
   private val peri = HaUser("u1", "Peri", true, true)
   private val guest = HaUser("u2", "Heidi", false, false)

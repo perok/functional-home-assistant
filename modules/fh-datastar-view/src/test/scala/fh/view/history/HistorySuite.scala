@@ -1,5 +1,7 @@
 package fh.view.history
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.{
   HistoryPoint,
   StatisticPoint,
@@ -14,7 +16,7 @@ import io.github.iltotore.iron.*
 import java.time.Instant
 import scala.concurrent.duration.*
 
-class HistorySuite extends munit.CatsEffectSuite {
+class HistorySuite extends DumpOnTimeout {
 
   private val now = Instant.parse("2026-09-19T12:00:00Z")
   private val entity = "sensor.t"

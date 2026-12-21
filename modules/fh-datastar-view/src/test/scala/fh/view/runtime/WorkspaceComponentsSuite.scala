@@ -1,10 +1,11 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.build.{AddonBootstrap, PklDump, Site, SourceEval}
 import fh.view.testkit.{FixtureEntity, PklWorkspace}
 import io.circe.Json
-import munit.CatsEffectSuite
 import org.http4s.Uri
 
 import scala.concurrent.duration.*
@@ -13,7 +14,7 @@ import scala.concurrent.duration.*
   * workspace's `defaults`, imported as `c` by the site and by a dashboard in
   * its own file (ADR 0015).
   */
-class WorkspaceComponentsSuite extends CatsEffectSuite {
+class WorkspaceComponentsSuite extends DumpOnTimeout {
 
   private def n(i: Int) = Json.fromInt(i)
 

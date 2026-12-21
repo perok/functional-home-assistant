@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import fh.view.build.Site
 import fh.view.testkit.PklWorkspace
@@ -9,7 +11,7 @@ import org.http4s.*
   * registers the failure (its error page at `/`), and the site's `default`
   * picks the slug. Through [[ServerApp.assemble]].
   */
-class ServerAppSuite extends munit.CatsEffectSuite {
+class ServerAppSuite extends DumpOnTimeout {
 
   test("workspaceDir: the argument wins, the env is the fallback") {
     assertEquals(

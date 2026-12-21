@@ -1,5 +1,7 @@
 package fh.view.auth
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.{HaAccount, HaUser}
 import cats.effect.IO
 import cats.syntax.all.*
@@ -25,7 +27,7 @@ import scala.concurrent.duration.*
   * direct port on the same 8080, so this is about the boundary: the header
   * counts only from the Supervisor's own address.
   */
-class IngressSuite extends munit.CatsEffectSuite {
+class IngressSuite extends DumpOnTimeout {
 
   private val peri =
     HaAccount("u1", "Peri", List(HaAccount.AdminGroup), false, true, true)

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.build.Minifier
 import fh.view.model.CardScript
@@ -11,7 +13,7 @@ import org.graalvm.polyglot.Context
   * and as minified: whatever sets a page is sent, it runs one copy of each, and
   * none of a card it was moved away from.
   */
-class CardScriptSuite extends munit.CatsEffectSuite {
+class CardScriptSuite extends DumpOnTimeout {
 
   override val munitIOTimeout = scala.concurrent.duration.Duration(3, "min")
 

@@ -1,5 +1,7 @@
 package fh.view.telemetry
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.logs.SdkLoggerProvider
@@ -18,7 +20,7 @@ import scala.jdk.CollectionConverters.*
   * and is empty, which a stub asserting on our own `withContext` call would
   * miss.
   */
-class LoggingSuite extends munit.CatsEffectSuite {
+class LoggingSuite extends DumpOnTimeout {
 
   /** `SimpleLogRecordProcessor`, so a record is exported by the time `emit`
     * returns.

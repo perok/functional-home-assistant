@@ -1,5 +1,7 @@
 package fh.view.fetch
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
@@ -40,7 +42,7 @@ import java.time.Instant
 /** A node reading a fetch contributes nothing to candidacy, and its answer
   * reaches the bytes through the slot.
   */
-class FetchSlotSuite extends munit.CatsEffectSuite {
+class FetchSlotSuite extends DumpOnTimeout {
 
   private object compile:
     private val walk = Ready.Compile(Evaluator.Scope(""))

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.Dashboard
 import fh.view.testkit.HouseFixture
@@ -11,7 +13,7 @@ import scala.concurrent.duration.*
   * (`components/popup.pkl`): opened by a choice, closed by Back, restored by a
   * link, and patched as any pick is.
   */
-class PopupVariableSuite extends munit.CatsEffectSuite {
+class PopupVariableSuite extends DumpOnTimeout {
 
   override def munitIOTimeout: Duration = 90.seconds
 

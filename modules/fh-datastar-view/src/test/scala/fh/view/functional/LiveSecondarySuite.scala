@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.runtime.TestServer
 import fh.view.testkit.HouseFixture
@@ -10,7 +12,7 @@ import scala.concurrent.duration.*
   * 0017), from a real Pkl entry: bound on its run in the document, and moved by
   * a frame rather than by re-sending the line.
   */
-class LiveSecondarySuite extends munit.CatsEffectSuite {
+class LiveSecondarySuite extends DumpOnTimeout {
 
   private val kitchen = HouseFixture.kitchenLight
 

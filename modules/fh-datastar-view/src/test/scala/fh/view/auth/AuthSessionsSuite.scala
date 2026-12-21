@@ -1,5 +1,7 @@
 package fh.view.auth
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import api.homeassistant.ws.domain.HaUser
 import fh.view.model.Access
@@ -12,7 +14,7 @@ import scala.concurrent.duration.*
   * visible from a route: the map is a live signal an SSE stream can watch, and
   * the write-through file never takes the server down or leaks its contents.
   */
-class AuthSessionsSuite extends munit.CatsEffectSuite {
+class AuthSessionsSuite extends DumpOnTimeout {
 
   private val admin = TestAuth.admin
   private val clientId = TestAuth.TestClientId

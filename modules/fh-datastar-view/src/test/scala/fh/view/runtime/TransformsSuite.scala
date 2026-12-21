@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
@@ -26,7 +28,7 @@ import io.circe.Json
   * What matters is when it is settled: before validation, so a `Validated` is
   * final, since a compiled tap URL derives from it.
   */
-class TransformsSuite extends munit.CatsEffectSuite {
+class TransformsSuite extends DumpOnTimeout {
 
   test("the opted-in state tier renders exactly what CEL would") {
     // The simple tier is entered by a structured transform, never by

@@ -1,10 +1,11 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.NodeId
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
-import munit.CatsEffectSuite
 import org.http4s.Status
 
 import scala.concurrent.duration.*
@@ -13,7 +14,7 @@ import scala.concurrent.duration.*
   * a main control per capability, a press that is a node-variable write
   * swapping the panel, and a hue drag that reaches HA as `hs_color = [h, 100]`.
   */
-class LightSliderSuite extends CatsEffectSuite {
+class LightSliderSuite extends DumpOnTimeout {
 
   private def n(i: Int) = Json.fromInt(i)
 

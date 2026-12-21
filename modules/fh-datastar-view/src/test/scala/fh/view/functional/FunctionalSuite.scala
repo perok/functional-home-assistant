@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.Access
 import fh.view.runtime.TestServer
@@ -11,7 +13,7 @@ import scala.concurrent.duration.*
   * test declares only its world through a [[Scene]], which derives the seeded
   * entities from the dashboard.
   */
-abstract class FunctionalSuite extends munit.CatsEffectSuite {
+abstract class FunctionalSuite extends DumpOnTimeout {
 
   protected def scene: Scene = Scene.empty
 

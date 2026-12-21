@@ -1,13 +1,13 @@
 package fh.view.runtime
 
-import munit.CatsEffectSuite
+import fh.view.testkit.DumpOnTimeout
 
 import scala.concurrent.duration.*
 
 /** `v.defaultingTo(x).notInUrl()`: declared and chosen like any variable, never
   * mirrored into the page URL.
   */
-class VarNotInUrlSuite extends CatsEffectSuite {
+class VarNotInUrlSuite extends DumpOnTimeout {
 
   private val entry =
     """amends "@fh-dashboard/entry.pkl"

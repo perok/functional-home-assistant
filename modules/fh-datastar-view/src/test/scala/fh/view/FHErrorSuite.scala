@@ -1,7 +1,8 @@
 package fh.view
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
-import munit.CatsEffectSuite
 import org.http4s.{HttpApp, Method, Request, Status}
 import org.http4s.implicits.*
 
@@ -9,7 +10,7 @@ import org.http4s.implicits.*
   * [[FHError.handle]] turns a raised `FHError` into that `status + message`
   * while letting any other error fall through as a 500.
   */
-class FHErrorSuite extends CatsEffectSuite {
+class FHErrorSuite extends DumpOnTimeout {
 
   test("helpers carry the sensible status code") {
     assertEquals(FHError.badCondition("x").status, 400)

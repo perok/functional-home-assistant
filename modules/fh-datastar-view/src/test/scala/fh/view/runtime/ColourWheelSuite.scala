@@ -1,10 +1,11 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
-import munit.CatsEffectSuite
 import org.http4s.Status
 
 import scala.concurrent.duration.*
@@ -13,7 +14,7 @@ import scala.concurrent.duration.*
   * button opens a popup with the wheel, which starts at the light's `hs_color`
   * and sets one the hue track never could, a pastel.
   */
-class ColourWheelSuite extends CatsEffectSuite {
+class ColourWheelSuite extends DumpOnTimeout {
 
   private def n(i: Int) = Json.fromInt(i)
 

@@ -1,19 +1,20 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.{FakePage, TestCard}
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.{CardDef, Dashboard, LayoutNode}
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
 /** A node variable with an initial transform: a session opens it where an
   * entity's state says, once, and a choice or a link still wins.
   */
-class VarStartSuite extends CatsEffectSuite {
+class VarStartSuite extends DumpOnTimeout {
 
   private def n(i: Int) = Json.fromInt(i)
 

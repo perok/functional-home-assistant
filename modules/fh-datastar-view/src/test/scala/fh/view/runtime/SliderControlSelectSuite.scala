@@ -1,9 +1,10 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
-import munit.CatsEffectSuite
 import org.http4s.Status
 
 import scala.concurrent.duration.*
@@ -11,7 +12,7 @@ import scala.concurrent.duration.*
 /** `c.its.mainControl.style("dropdown")`: the slider's main control chosen from
   * a `c.select` on its pill, the label and the head both the server's.
   */
-class SliderControlSelectSuite extends CatsEffectSuite {
+class SliderControlSelectSuite extends DumpOnTimeout {
 
   private def n(i: Int) = Json.fromInt(i)
 

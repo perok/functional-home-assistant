@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -41,7 +43,7 @@ import scala.concurrent.duration.*
 /** What the `Server` suites share. A trait so a harness can call `assertEquals`
   * and return `IO`.
   */
-trait ServerHarness extends munit.CatsEffectSuite {
+trait ServerHarness extends DumpOnTimeout {
 
   /** Real time unless a suite about concurrent interleavings opts in: there a
     * seeded TestControl is what makes the interleaving reproducible, and the

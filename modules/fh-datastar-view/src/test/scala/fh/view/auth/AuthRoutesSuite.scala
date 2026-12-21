@@ -1,5 +1,7 @@
 package fh.view.auth
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Ref}
 import fh.view.FHError
 import fh.view.testkit.TestAuth
@@ -24,7 +26,7 @@ import java.time.Instant
   * code exchanges: a callback is honoured only in the browser that started its
   * login (ADR 0023).
   */
-class AuthRoutesSuite extends munit.CatsEffectSuite {
+class AuthRoutesSuite extends DumpOnTimeout {
 
   private final case class Fixture(
       routes: HttpApp[IO],

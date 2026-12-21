@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.effect.kernel.Ref
 import cats.effect.testkit.TestControl
@@ -8,7 +10,7 @@ import fs2.concurrent.SignallingRef
 import scala.concurrent.duration.*
 
 /** Step 9's send pacing ([[Server.paced]]), on a fake clock. */
-class PacedSuite extends munit.CatsEffectSuite {
+class PacedSuite extends DumpOnTimeout {
 
   private val gap = 100.millis
 

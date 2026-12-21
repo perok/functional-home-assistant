@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
@@ -9,7 +11,7 @@ import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
   * stream was attached, is sent after the send the page echoes (ADR 0011); none
   * of it repaints.
   */
-class ReconnectSuite extends munit.CatsEffectSuite {
+class ReconnectSuite extends DumpOnTimeout {
 
   private val js = ResourceSuiteLocalFixture("js", FakePage.runtime)
 

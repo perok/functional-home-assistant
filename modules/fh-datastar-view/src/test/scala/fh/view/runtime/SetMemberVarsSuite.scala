@@ -1,15 +1,16 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
 /** A node variable declared inside a candidate set's clause: each member's own
   * (#556).
   */
-class SetMemberVarsSuite extends CatsEffectSuite {
+class SetMemberVarsSuite extends DumpOnTimeout {
 
   private def light(id: String, state: String): FixtureEntity =
     FixtureEntity(

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fs2.Stream
 import fs2.concurrent.SignallingRef
@@ -12,7 +14,7 @@ import scala.concurrent.duration.*
   * 31-second flake under load. `mergeHaltR` was that bug, waiting for a side
   * that never ends.
   */
-class UntilRevokedSuite extends munit.CatsEffectSuite {
+class UntilRevokedSuite extends DumpOnTimeout {
 
   private val always: Stream[IO, Boolean] = Stream(true) ++ Stream.never[IO]
 

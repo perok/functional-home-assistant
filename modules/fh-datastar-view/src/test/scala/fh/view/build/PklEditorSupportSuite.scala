@@ -1,5 +1,7 @@
 package fh.view.build
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import fh.view.testkit.{HouseFixture, LspClient, PklFixture, PklWorkspace}
 import io.circe.{ACursor, Json}
@@ -17,7 +19,7 @@ import scala.concurrent.duration.*
   * the cursor, so no case asks about code the build refuses (a diagnostic case
   * asks about code it must refuse).
   */
-class PklEditorSupportSuite extends munit.CatsEffectSuite {
+class PklEditorSupportSuite extends DumpOnTimeout {
   import PklEditorSupportSuite.*
 
   override def munitIOTimeout: Duration = 3.minutes

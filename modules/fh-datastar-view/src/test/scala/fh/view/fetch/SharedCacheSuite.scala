@@ -1,5 +1,7 @@
 package fh.view.fetch
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.testkit.TestControl
 import cats.effect.{Deferred, IO, Ref}
 
@@ -9,7 +11,7 @@ import scala.concurrent.duration.*
 /** What both the series cache and the staged-value cache rely on: one
   * computation per key that no single asker can strand.
   */
-class SharedCacheSuite extends munit.CatsEffectSuite {
+class SharedCacheSuite extends DumpOnTimeout {
 
   private def cache = SharedCache.create[String, Int]((_, _) => true)
 

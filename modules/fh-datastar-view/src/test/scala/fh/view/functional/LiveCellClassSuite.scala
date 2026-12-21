@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklFixture}
@@ -10,7 +12,7 @@ import scala.concurrent.duration.*
   * `disabled`, from a real Pkl entry: what the document carries, and what a
   * state change sends.
   */
-class LiveCellClassSuite extends munit.CatsEffectSuite {
+class LiveCellClassSuite extends DumpOnTimeout {
 
   private val kitchen = HouseFixture.kitchenLight
   private val lock = HouseFixture.frontLock

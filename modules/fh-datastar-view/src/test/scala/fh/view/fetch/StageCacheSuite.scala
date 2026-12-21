@@ -1,5 +1,7 @@
 package fh.view.fetch
 
+import fh.view.testkit.DumpOnTimeout
+
 import io.github.iltotore.iron.autoRefine
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
@@ -13,7 +15,7 @@ import io.circe.syntax.*
   * version, and shared by everyone reading one version — for any stage, since
   * the resolver caches them alike.
   */
-class StageCacheSuite extends munit.CatsEffectSuite {
+class StageCacheSuite extends DumpOnTimeout {
 
   private def question(entity: String): FetchRequest =
     FetchRequest.History(entity, Windows.day)
