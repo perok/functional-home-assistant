@@ -2290,7 +2290,7 @@ class Server(
           .escapeJsString(restore.conn)}', ${Server.PathSignal}: '${Server
           .escapeHtml(
             Server.escapeJsString(path)
-          )}', ${Server.PathAskSignal}: '', ${Server.PathAskSlowSignal}: '', ${Server.NavSignal}: ${Server
+          )}', ${Server.PathAskSignal}: '', ${Server.NavSignal}: ${Server
           .escapeHtml(
             navigable.noSpaces
           )}$varSeed}"
@@ -2299,8 +2299,7 @@ class Server(
          |     data-on-signal-patch="$$${Server.ToastSignal} && (fhToast($$${Server.ToastSignal}), $$${Server.ToastSignal} = '')"
          |     data-on:$sseEvent="$$${Server.SseSignal} = $sseLatched">
          |  <div $hidden ${Server.PendingSweep}></div>
-         |  <div $hidden data-effect="fhBackAnswered($$${Server.BackSignal})"></div>
-         |  <div $hidden ${Server.PathAskSlowCopy}></div>$varClear
+         |  <div $hidden data-effect="fhBackAnswered($$${Server.BackSignal})"></div>$varClear
          |$bannersTag
          |</div>""".stripMargin
     val _ = out.append(s"""<!doctype html>
@@ -3114,16 +3113,6 @@ object Server {
     * 0025). Not in [[SseInclude]]: a reconnect does not carry an ask.
     */
   val PathAskSignal: SignalId = SignalId.derived("_path__pending")
-
-  /** [[PathAskSignal]] 300 ms late (`tapMod.busyDelayMs`), so a fast landing
-    * never shows the asked-for glyph's spinner. One copy for the page, kept by
-    * the shell.
-    */
-  val PathAskSlowSignal: SignalId = SignalId.derived("_path__pending_slow")
-
-  private[runtime] val PathAskSlowCopy: String =
-    s"""data-on-signal-patch-filter="{include:/^$PathAskSignal$$/}" """ +
-      s"""data-on-signal-patch__delay.300ms="$$$PathAskSlowSignal = $$$PathAskSignal""""
 
   /** Where this page can navigate to by repaint: the dashboards whose head's
     * unpatchable part is its own, `{p: path, s: stylesheets}` each. Read by

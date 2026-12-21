@@ -274,9 +274,12 @@ const local function slowCopy(sig: String): String = #"""
   """#
 
 // A theme swaps the class through `Theme.classes`, so a card's CSS tells a
-// spinning glyph by `aria-busy`, which no theme rule reaches.
-const local function busySpinner(sig: String): String =
-  slowCopy(sig) + #" data-class:fh-busy-spin="$\#(sig)_slow" data-attr:aria-busy="$\#(sig)_slow""#
+// spinning glyph by `aria-busy`, which no theme rule reaches. `cond` reads
+// `$<sig>` and its slow copy, `$<sig>_slow`.
+const local function busySpinnerWhen(sig: String, cond: String): String =
+  slowCopy(sig) + #" data-class:fh-busy-spin="\#(cond)" data-attr:aria-busy="\#(cond)""#
+
+const local function busySpinner(sig: String): String = busySpinnerWhen(sig, "$\(sig)_slow")
 
 /// The spinner splice, for an element hosting an `i.mdi` glyph.
 const busyShapeClass: String = busySpinner("_{{id}}__busy")
@@ -480,7 +483,8 @@ class Navigate extends Click {
 /// A navigate's pending ask: the path a press asked for, until the page it
 /// opens lands (`Navigated.landingFrames` clears it); `_path` is the committed
 /// one. Page-wide, since one navigation is out at a time.
-const navAsk: String = "$_path__pending"
+const local navAskSig: String = "_path__pending"
+const navAsk: String = "$\(navAskSig)"
 
 const local function jsString(s: String): String =
   "'" + s.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
@@ -526,8 +530,7 @@ const currentLive: String =
   navPath.ifSet(#" data-class:fh-current-dashboard="\#(navAsk) ? \#(navAsk) === \#(navPath.jsValue) : \#(current.ifTrueElse("true", "false"))""#)
 
 /// The spinner on the glyph of the dashboard asked for, once the ask has been
-/// out [[busyDelayMs]]: a tap's, on the page-wide ask (the shell keeps the
-/// slow copy). Both halves, so it stops the moment the ask ends.
+/// out [[busyDelayMs]]: a tap's, on the page-wide ask. Both halves, so it stops
+/// the moment the ask ends.
 const navSpinner: String =
-  let (asked = "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)")
-    navPath.ifSet(#" data-class:fh-busy-spin="\#(asked)" data-attr:aria-busy="\#(asked)""#)
+  navPath.ifSet(busySpinnerWhen(navAskSig, "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)"))

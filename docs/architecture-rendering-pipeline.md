@@ -529,8 +529,8 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     carries them, as served) unapplied (`media="not all"`) and waits for them,
     then starts the view transition and posts from inside it, so the screen
     holds the old page until `fhLanded`. A click it takes sets the ask
-    `_path__pending` (ADR 0002), which lights the target's links; the shell keeps
-    its 300 ms copy for their spinner. One navigation at a time: a click
+    `_path__pending` (ADR 0002), which lights the target's links and, past
+    300 ms, spins their glyph as a slow tap's does. One navigation at a time: a click
     during one is dropped, a Back loads. Sheets not in by `PreloadMs`, or no
     `fhLanded` by `LostMs`, is a page load; `FreezeMs` ends the freeze early
     under Chrome's 4 s limit
