@@ -270,8 +270,10 @@ local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on
 }
 ```
 
-The text stays centred whatever sits beside it. `divider = true` in the same
-braces draws a line on each side of it, up to the buttons or the edge.
+The text sits at the left. `align = "center"` or `"right"` in the same braces
+moves it, in a popup's title too; a centred one stays centred whatever sits
+beside it. `divider = true` draws a line across the free space, up to the
+buttons or the edge, on both sides of a centred text.
 
 `.exclude(x)` leaves something out of the target, and takes the same kinds: an
 entity, an area, a floor or a set. Turn off the whole loft except the bedroom:

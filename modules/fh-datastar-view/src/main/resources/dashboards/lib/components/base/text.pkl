@@ -43,10 +43,16 @@ class SectionTitle extends nodeMod.Node {
   hidden start: List<TitleButton> = List()
   /// The buttons after the text.
   hidden end: List<TitleButton> = List()
-  /// A line through the middle of the free space on each side of the text, up
-  /// to its buttons or the edge.
+  /// Where the text sits: `(c.title("Stue")) { align = "center" }`. Centred, it
+  /// stays so whatever buttons sit beside it.
+  hidden align: "left"|"center"|"right" = "left"
+  /// A line through the middle of the free space beside the text, up to the
+  /// buttons or the edge: on both sides of a centred one.
   hidden divider: Boolean = false
-  stateClasses { when (divider) { "fh-head-ruled" } }
+  stateClasses {
+    when (align != "left") { "fh-head-\(align)" }
+    when (divider) { "fh-head-ruled" }
+  }
   slots {
     labelSlot.of(text)
     when (card == "sectionHead") {

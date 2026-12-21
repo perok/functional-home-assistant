@@ -100,7 +100,7 @@ class LayoutFillSmokeSuite extends SmokeSuite {
   }
 
   test(
-    "a divider title draws a line across each side's free space, the text still centred"
+    "a centred divider title draws a line across each side's free space, the text still centred"
   ) {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>
@@ -124,6 +124,31 @@ class LayoutFillSmokeSuite extends SmokeSuite {
     }
   }
 
+  test(
+    "a title is at the left by default, one line up to its buttons; a right one ends at them"
+  ) {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val left = box(page, ".left")
+          assertEqualsDouble(
+            box(page, ".left .fh-head-title .fh-text-run").x,
+            left.x,
+            0.5
+          )
+          val title = box(page, ".left .fh-head-title")
+          val end = box(page, ".left .fh-head-end")
+          assertEqualsDouble(end.x, title.x + title.width + 8, 0.5)
+          assertEqualsDouble(end.x + end.width, left.x + left.width, 0.5)
+          assertEquals(page.locator(".left .fh-head-start").isVisible, false)
+
+          val text = box(page, ".right .fh-head-title .fh-text-run")
+          val button = box(page, ".right .fh-head-end")
+          assertEqualsDouble(text.x + text.width + 8, button.x, 1.0)
+        }
+    }
+  }
+
   test("a wrapped row's buttons keep their labels' widths, on one line") {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>
@@ -138,7 +163,7 @@ class LayoutFillSmokeSuite extends SmokeSuite {
   }
 
   test(
-    "a title's text is centred in its head, a button on one side only, level with it"
+    "a centred title's text is centred in its head, a button on one side only, level with it"
   ) {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>
