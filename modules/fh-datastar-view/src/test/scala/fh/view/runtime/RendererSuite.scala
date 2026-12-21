@@ -483,7 +483,7 @@ class RendererSuite extends munit.FunSuite {
     // With no page card, the root renders with no frame.
     assertEquals(
       page,
-      """<style id="fh-theme"></style><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><div class="fh-row"><div class="fh-cell" id="c_0_0"><button>Go</button></div></div></div></div></div>"""
+      """<style id="fh-tokens"></style><style id="fh-css"></style><style id="fh-theme"></style><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><div class="fh-row"><div class="fh-cell" id="c_0_0"><button>Go</button></div></div></div></div></div>"""
     )
     // A container is structure: addressable as an element for remove/insert,
     // but not rendered by id, since its bytes hold its children.
@@ -646,7 +646,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     val page = Renderer.create(d).renderPage(Map.empty)
-    val markup = page.substring(page.indexOf("</style>"))
+    val markup = page.substring(page.lastIndexOf("</style>"))
     assert(
       markup.contains(
         """<main class="fh-main"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></main>"""
@@ -949,16 +949,16 @@ class RendererSuite extends munit.FunSuite {
     assert(
       // Outside the root, so a repaint need not re-send it (ADR 0011).
       page.startsWith(
-        """<style id="fh-theme">:root{color-scheme:light dark;--accent-color:#000;--primary-color:#bada55;}.card{color:red}</style><div class="fh-cell" id="c">"""
+        """<style id="fh-tokens">:root{color-scheme:light dark;--accent-color:#000;--primary-color:#bada55;}</style><style id="fh-css"></style><style id="fh-theme">.card{color:red}</style><div class="fh-cell" id="c">"""
       ),
       clue = page
     )
     assert(!page.contains("prefers-color-scheme"), clue = page)
   }
 
-  test("the style block layers base CSS, then cards, then the theme") {
+  test("the style blocks layer base CSS, then cards, then the theme") {
     // Cascade order is the layering (ADR 0020): each override wins only by
-    // arriving later in one <style>. The content is `pkl test`'s to assert.
+    // arriving later in the document. The content is `pkl test`'s to assert.
     val d = Dashboard(
       Map(
         "b" -> TestCard("<b></b>", css = ".b{color:blue}"),
@@ -971,8 +971,8 @@ class RendererSuite extends munit.FunSuite {
     val style = Renderer.create(d).themeStyleTag
     assertEquals(
       style,
-      """<style id="fh-theme">:root{--fh-accent:teal}.a{color:green}""" +
-        "\n" + """.b{color:blue}.card{color:red}</style>"""
+      """<style id="fh-tokens"></style><style id="fh-css">:root{--fh-accent:teal}.a{color:green}""" +
+        "\n" + """.b{color:blue}</style><style id="fh-theme">.card{color:red}</style>"""
     )
   }
 
@@ -998,6 +998,47 @@ class RendererSuite extends munit.FunSuite {
     )
   }
 
+  test(
+    "a navigation patches only the head parts that differ from the page's"
+  ) {
+    val theme = Theme(
+      tokens = Map("primary-color" -> "#bada55"),
+      styles = ".card{color:red}",
+      stylesheets = List("https://x/a.css")
+    )
+    def page(css: String, t: Theme = theme) = Renderer.create(
+      Dashboard(
+        Map("a" -> TestCard("<i></i>", css = css)),
+        LayoutNode.Component(card = "a"),
+        theme = t
+      )
+    )
+    def sent(r: Renderer, leaving: Option[Renderer]) =
+      Server
+        .headPatches(r, "to", identity, leaving)
+        .map(f => new String(f.bytes.toArray, "UTF-8"))
+        .mkString
+    val from = page(".a{color:green}")
+    val to = page(".a{color:blue}")
+    val delta = sent(to, Some(from))
+    assert(delta.contains("""<style id="fh-css">"""), clue = delta)
+    assert(delta.contains("""<title id="""), clue = delta)
+    for (part <- List("fh-tokens", "fh-theme", "fhHead(", "fhScripts("))
+      assert(!delta.contains(part), clue = (part, delta))
+    // Every part, where the page's head is not known to be `from`'s.
+    val whole = sent(to, None)
+    for (
+      part <- List("fh-tokens", "fh-css", "fh-theme", "fhHead(", "fhScripts(")
+    )
+      assert(whole.contains(part), clue = (part, whole))
+    // Another theme: its tokens, styles and links go too.
+    val other = sent(
+      page(".a{color:blue}", theme.copy(styles = ".card{color:teal}")),
+      Some(from)
+    )
+    assert(other.contains("fh-theme") && !other.contains("fh-tokens"), other)
+  }
+
   test("dark token overrides go under prefers-color-scheme: dark") {
     val d = Dashboard(
       cards,
@@ -1020,7 +1061,12 @@ class RendererSuite extends munit.FunSuite {
     val d = Dashboard(cards, col())
     val page = Renderer.create(d).renderPage(Map.empty)
     // Always emitted, as a navigate's morph target.
-    assert(page.startsWith("""<style id="fh-theme"></style>"""), clue = page)
+    assert(
+      page.startsWith(
+        """<style id="fh-tokens"></style><style id="fh-css"></style><style id="fh-theme"></style>"""
+      ),
+      clue = page
+    )
     assert(!page.contains(":root"), clue = page)
     assertEquals(Renderer.create(d).stylesheets, Nil)
   }

@@ -1056,37 +1056,38 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   def title: Option[String] = dashboard.title
 
-  /** Tokens, then `dashboard.css`, card css, theme styles: document order is
-    * the cascade (ADR 0020). Outside the root because it is most of a repaint's
-    * bytes (7.7 of 9.6 KB on a small demo); it is patched by id only when
-    * [[patchHash]] moves.
+  /** Tokens, then `dashboard.css` and card css, then theme styles: document
+    * order is the cascade (ADR 0020). Outside the root because they are most of
+    * a repaint's bytes (7.7 of 9.6 KB on a small demo). Three elements, so a
+    * navigation between dashboards wearing one theme sends only the css that
+    * differs ([[Server.headPatches]]).
     */
-  val themeStyleTag: String = {
+  val styleTags: List[String] = {
     val theme = dashboard.theme
     def vars(tokens: Map[String, String]): String =
       tokens.toList
         .sortBy(_._1)
         .map { case (name, value) => s"--$name:$value;" }
         .mkString
+    // Always the elements, even empty: a later head patch needs a target.
+    def tag(id: String, parts: String*) =
+      parts.filter(_.nonEmpty).mkString(s"""<style id="$id">""", "", "</style>")
 
-    val parts = List(
-      if (theme.tokens.isEmpty) ""
-      else s":root{color-scheme:light dark;${vars(theme.tokens)}}",
-      if (theme.tokensDark.isEmpty) ""
-      else
-        s"@media (prefers-color-scheme:dark){:root{${vars(theme.tokensDark)}}}",
-      dashboard.css,
-      dashboard.cardCss,
-      theme.styles
-    ).filter(_.nonEmpty)
-
-    // Always the element, even empty: a later head patch needs a target.
-    parts.mkString(
-      s"""<style id="${Renderer.ThemeStyleId}">""",
-      "",
-      "</style>"
+    List(
+      tag(
+        Renderer.TokensStyleId,
+        if (theme.tokens.isEmpty) ""
+        else s":root{color-scheme:light dark;${vars(theme.tokens)}}",
+        if (theme.tokensDark.isEmpty) ""
+        else
+          s"@media (prefers-color-scheme:dark){:root{${vars(theme.tokensDark)}}}"
+      ),
+      tag(Renderer.CssStyleId, dashboard.css, dashboard.cardCss),
+      tag(Renderer.ThemeStyleId, theme.styles)
     )
   }
+
+  val themeStyleTag: String = styleTags.mkString
 
   /** The tree's root, `root` on a built dashboard: what a repaint morphs. */
   private[runtime] val rootId: NodeId = dashboard.index.id(Ix(0))
@@ -2370,6 +2371,8 @@ object Renderer {
   private def fingerprint(s: String): String =
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)
 
+  val TokensStyleId: String = "fh-tokens"
+  val CssStyleId: String = "fh-css"
   val ThemeStyleId: String = "fh-theme"
 
   val BannersId: String = "fh-banners"

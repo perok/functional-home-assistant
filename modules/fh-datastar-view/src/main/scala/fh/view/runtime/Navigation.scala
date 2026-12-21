@@ -34,11 +34,13 @@ private[runtime] final case class Navigation(
     s"fhLeave(${Json.fromString(path).noSpaces}, $push)"
 }
 
-/** A navigation's opening: the root it replaces, the new `conn`, and where the
-  * new page can navigate to in turn ([[Server.NavSignal]]).
+/** A navigation's opening: the root it replaces, the dashboard whose head the
+  * page has (none when unsure: the whole head is sent), the new `conn`, and
+  * where the new page can navigate to in turn ([[Server.NavSignal]]).
   */
 private[runtime] final case class Navigated(
     replacing: NodeId,
+    leaving: Option[Renderer],
     to: Navigation,
     conn: String,
     nav: Json

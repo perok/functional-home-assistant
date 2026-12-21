@@ -525,14 +525,15 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
                                                or Back to another dashboard)
   the page decides first: only a path in `_nav` (same reloadHash, computed at the
     page load and each navigation) is posted; anything else is a page load.
-    Before posting, `fhNavigate` adds the target's sheets (each `_nav` entry
-    carries them, as served) unapplied (`media="not all"`) and waits for them,
-    then starts the view transition and posts from inside it, so the screen
-    holds the old page until `fhLanded`. A click it takes sets the ask
+    `fhNavigate` starts the view transition and posts from inside it, so the
+    screen holds the old page until `fhLanded`. Nothing is fetched first: a
+    target's new sheets arrive with its head patch and are added beside the old
+    ones, which go once they load, so a first visit may paint in the old sheets
+    for a moment. A click it takes sets the ask
     `_path__pending` (ADR 0002), which lights the target's links and, past
     300 ms, spins their glyph as a slow tap's does. One navigation at a time: a click
-    during one is dropped, a Back loads. Sheets not in by `PreloadMs`, or no
-    `fhLanded` by `LostMs`, is a page load; `FreezeMs` ends the freeze early
+    during one is dropped, a Back loads. No
+    `fhLanded` by `LostMs` is a page load; `FreezeMs` ends the freeze early
     under Chrome's 4 s limit
   Server.swap: the page stream serving conn swaps to a NEW session for the path's slug
     refused (no stream serves conn, not served, no access, another reloadHash):
@@ -1799,7 +1800,8 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a document establishes a session | `runtime/Server.scala` · `pageResponse`, `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
-| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go), `preload` in `fhNavigate`; `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
+| a navigation's head, only what changed | `runtime/Server.scala` · `headPatches` over `Navigated.leaving` (the dashboard the page leaves, when the old session last painted it): each part sent only when it differs; `runtime/Renderer.scala` · `styleTags`, three `<style>`s in cascade order (`fh-tokens`, `fh-css`, `fh-theme`), so two dashboards wearing the site's theme swap only their css |
 | a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup by version, its undo before the next or when it leaves the set; the theme's as `theme:<n>`, after the cards'); `runtime/Renderer.scala` · `scriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `reloadFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |

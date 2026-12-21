@@ -285,9 +285,7 @@ class PageStreamSuite extends ServerHarness {
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
           "fhLeave(\"d/second\", true)",
-          "fhHead([], [], [])",
-          s"""<style id="${Renderer.ThemeStyleId}">""",
-          "fhScripts([])",
+          s"""<title id="${Server.TitleId}">""",
           "mode replace",
           "b-one",
           s"""id="${Server.VarShellId}"""",
@@ -297,6 +295,9 @@ class PageStreamSuite extends ServerHarness {
         assert(order.forall(_ >= 0), clue = (order, sent))
         assertEquals(order, order.sorted, clue = sent)
         assert(!sent.contains("a-one"), sent)
+        // One theme, one set of scripts: the head the page has is kept.
+        for (kept <- List("fhHead(", "fhScripts(", "<style"))
+          assert(!sent.contains(kept), clue = (kept, sent))
         assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
         // The page runs the transition, around the whole opening.
         assert(!sent.contains("useViewTransition"), sent)
@@ -313,13 +314,8 @@ class PageStreamSuite extends ServerHarness {
         status <- navigate(ts, doc.conn, "d/restyled")
         events <- until(seen)(_.exists(mentions("fhLanded(")))
       } yield {
-        // The page knows the sheets to load before it posts.
-        assert(
-          doc.html.contains(
-            Server.escapeHtml(s"""{"p":"d/restyled","s":["$restyledServed"]}""")
-          ),
-          doc.html
-        )
+        // The page knows it can repaint there.
+        assert(doc.html.contains(Server.escapeHtml("\"d/restyled\"")), doc.html)
         assert(!doc.html.contains("d/themed"), doc.html)
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
