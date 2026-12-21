@@ -55,6 +55,8 @@ const local paletteVars: String = """
 ///   - `.fh-wrap` on a row: cells keep their own width and wrap, where the
 ///     default `1 1 0` with `min-width:0` shrinks them all onto one line.
 ///   - `.fh-justify-center`/`-end`: along the box's own direction.
+///   - `--fh-max-width` (`maxWidth(size)`, inline on the cell): the cell grows
+///     no wider. Reset on its children, so a nested cell does not inherit it.
 ///
 /// A container states its children's layout as custom properties (`--fh-cell-flex`,
 /// …) set on its children (`>*`), which every cell reads for its own box. Set on
@@ -88,6 +90,8 @@ const layoutCss: String = """
   .fh-col{display:flex;flex-direction:column;gap:var(--fh-gap,1rem)}
   .fh-col>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
   .fh-cell.fh-stretch{align-self:stretch}
+  .fh-cell{max-inline-size:var(--fh-max-width,none)}
+  .fh-cell>*{--fh-max-width:none}
   .fh-ifhost:empty{display:none}
   @media (max-width:640px){.fh-grid>.fh-cell,.fh-group>.fh-cell{flex-basis:100%}}
   """

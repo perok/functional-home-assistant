@@ -575,7 +575,13 @@ object SmokeDashboard {
          |  }
          |}.grow())
          |  .header((c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap())
-         |  .nav((c.row) { children { c.label("Foot") } }.wrap().justify("center"))
+         |  .nav((c.row) {
+         |    children {
+         |      for (l in List("A", "A longer label", "Mid")) {
+         |        c.button(l, c.view.navigate("smoke-layout-fill-$rows")).icon("mdi:home").vertical().maxWidth("6rem")
+         |      }
+         |    }
+         |  }.justify("center"))
          |""".stripMargin,
       HouseFixture.transformedDump
     )

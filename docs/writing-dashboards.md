@@ -47,16 +47,18 @@ brings the new one without touching your files.
   For a bar of them at the bottom of the page, put the dashboard's card in a
   `c.frame` and give it a `.nav(…)`: the bar stays at the screen's bottom edge
   whether the page scrolls or not. Give each button an icon and `.vertical()`,
-  which puts the icon above a smaller label, so four fit across a phone. To
-  put one bar on every dashboard, wrap them in `site.pkl`:
+  which puts the icon above a smaller label, so four fit across a phone. The
+  buttons share the bar's width equally; `.maxWidth("7rem")` on each stops
+  them growing past that on a wide screen, and `.justify("center")` on the row
+  centres the group. To put one bar on every dashboard, wrap them in `site.pkl`:
 
   ```pkl
   local floors = (c.row) {
     children {
-      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical()
-      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical()
+      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
     }
-  }
+  }.justify("center")
 
   local function withFloors(dash) = (dash) { card = c.frame(dash.card).nav(floors) }
 

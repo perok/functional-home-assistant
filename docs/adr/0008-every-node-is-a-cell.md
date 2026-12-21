@@ -43,7 +43,8 @@ users already know.
    So `columns(n)`/`fullWidth()` are grid-only; inside a row or column you do not size children.
    Whether a cell fills its share is a separate question: `hug()` shrinks it to content (a row of
    pills reads as pills), `grow()` takes what the container leaves along its direction,
-   `stretch()` takes its other axis (a row's card as tall as the row), `stick(edge)` keeps it on
+   `stretch()` takes its other axis (a row's card as tall as the row), `maxWidth(size)` caps
+   its share (a bar's buttons equal up to a width), `stick(edge)` keeps it on
    screen. Filling the screen is not a cell's: the frame card is a column the screen's height,
    so a dashboard's card that grows fills what its header and nav leave (ADR 0002); a
    screen-high column inside it would be taller than the screen by the bars. A container hands these to its

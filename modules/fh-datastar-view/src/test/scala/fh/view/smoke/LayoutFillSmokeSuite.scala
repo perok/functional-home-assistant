@@ -81,14 +81,19 @@ class LayoutFillSmokeSuite extends SmokeSuite {
   private def centre(b: BoundingBox): Double = b.x + b.width / 2
 
   test(
-    "a centred bar is centred in the nav, whatever the theme does to <nav>"
+    "capped buttons in a centred nav are equal, at the cap, and centred, whatever the theme does to <nav>"
   ) {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>
         IO.blocking {
           val nav = box(page, ".fh-frame-bottom")
-          val foot = box(page, ".fh-frame-bottom .fh-text-run")
-          assertEqualsDouble(centre(foot), centre(nav), 1.0)
+          val buttons = page.locator(".fh-frame-bottom .fh-press").all()
+          val boxes = (0 until buttons.size).map(buttons.get(_).boundingBox())
+          assertEquals(boxes.size, 3)
+          boxes.foreach(b => assertEqualsDouble(b.width, 96.0, 0.5))
+          val group =
+            boxes.head.x + (boxes.last.x + boxes.last.width - boxes.head.x) / 2
+          assertEqualsDouble(group, centre(nav), 1.0)
         }
     }
   }
