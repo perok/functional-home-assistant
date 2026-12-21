@@ -37,7 +37,9 @@ object DumpOnTimeout:
   private def dump(suite: CatsEffectSuite): String =
     val fibers = suite.munitIORuntime.liveFiberSnapshot()
     val threads = ManagementFactory.getThreadMXBean.dumpAllThreads(true, true)
-    val out = StringBuilder(s"=== ${suite.getClass.getName} timed out: fibers\n")
+    val out = StringBuilder(
+      s"=== ${suite.getClass.getName} timed out: fibers\n"
+    )
     fibers.workers.foreach((worker, infos) =>
       if infos.nonEmpty then
         out ++= s"-- worker ${worker.index} (${worker.thread.getName})\n"
