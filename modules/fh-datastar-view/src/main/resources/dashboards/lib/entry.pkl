@@ -14,7 +14,8 @@ import "core/page.pkl" as pageMod
 import "components/base/frame.pkl" as frameMod
 import "components/popup.pkl" as popupMod
 import "core/text.pkl" as textMod
-import "theme-beer.pkl" as themeMod
+import "theme.pkl" as themeMod
+import "theme-beer.pkl" as beerMod
 
 /// Every card [[card]] and its popups use, read off their nodes. A card class
 /// of your own needs no registering:
@@ -39,10 +40,15 @@ css = cssMod.baseCss + "\n" + textMod.rootCss(textOverflow)
 /// theme's `fh-label-error` rule applies at compile.
 failedLabel = textMod.label("error", "{{text}}")
 
-/// BeerCSS Material 3 (`theme-beer.pkl`). Swap with
-/// `theme = import("theme-mine.pkl").theme`, or amend:
-/// `theme { md3Light { ["primary"] = "#..." } }`.
-theme = themeMod.theme
+/// The site's theme, which `site.pkl` puts here for [[theme]] to follow; the
+/// default one for a dashboard evaluated by itself.
+hidden siteTheme: themeMod.Theme = beerMod.theme
+
+/// The site's ([[siteTheme]]), BeerCSS Material 3 (`theme-beer.pkl`) unless
+/// `site.pkl` says otherwise. Amending changes the site's for this dashboard:
+/// `theme { palette = "sage" }`. Swap with
+/// `theme = import("theme-mine.pkl").theme`.
+theme = siteTheme
 
 /// The page `<title>`; null falls back to the slug.
 title: String? = null

@@ -13,6 +13,8 @@ amends "pkl:test"
 import "../../main/resources/dashboards/lib/site.pkl" as siteMod
 import "../../main/resources/dashboards/lib/components.pkl" as c
 import "../../main/resources/dashboards/lib/hass.pkl"
+import "../../main/resources/dashboards/lib/theme.pkl" as themeMod
+import "../../main/resources/dashboards/lib/theme-beer-palettes.pkl" as palettes
 
 // A stand-in for a dump user: this suite has no `@fh-home`, and what it pins is
 // the SHAPE an access rule takes, not where the users came from.
@@ -66,6 +68,22 @@ local globbedSite = (siteMod) {
   }
 }
 
+// One palette for the site, and each way a dashboard can answer it. Read off
+// `output.value`, what the wire holds: `dashboards` is what the author wrote.
+local themedSite = (siteMod) {
+  theme { palette = "dusk"; tokens { ["ha-card-border-radius"] = "4px" } }
+  dashboards {
+    ["plain"] { card = c.title("x") }
+    ["kitchen"] = import("site-kitchen.pkl")
+    ["amended"] { theme { palette = "sage" }; card = c.title("x") }
+    ["own"] { theme = new themeMod.Theme {}; card = c.title("x") }
+  }
+}
+
+local const function wired(site, slug: String) = site.output.value["dashboards"][slug].theme
+
+local const function dusk(k: String): String = palettes.byName["dusk"].tokens[k]
+
 facts {
   ["an empty site names no dashboards and has no default"] {
     siteMod.dashboards.isEmpty
@@ -91,6 +109,36 @@ facts {
   ["every dashboard carries the entry scaffold — cards and a theme"] {
     !inlineSite.dashboards["home"].cards.isEmpty
     inlineSite.dashboards["home"].theme != null
+  }
+
+  ["a dashboard follows the site's theme, inline or in its own file"] {
+    for (slug in List("plain", "kitchen")) {
+      wired(themedSite, slug).tokens["primary-color"] == dusk("primary-color")
+      wired(themedSite, slug).tokensDark["primary-color"] == palettes.byName["dusk"].md3Dark["primary"]
+      wired(themedSite, slug).styles.contains("--surface-container-highest:" + palettes.byName["dusk"].md3Light["surface-container-highest"])
+    }
+    wired(inlineSite, "home").tokens["primary-color"] == "#03a9f4"
+  }
+
+  ["a dashboard amends the site's theme, or replaces it"] {
+    wired(themedSite, "amended").tokens["primary-color"] == palettes.byName["sage"].md3Light["primary"]
+    wired(themedSite, "amended").tokens["ha-card-border-radius"] == "4px"
+    wired(themedSite, "own") == new themeMod.Theme {}
+  }
+
+  ["a palette nobody has fails the build, naming the ones there are"] {
+    module.catch(() -> wired((siteMod) {
+      theme { palette = "dsk" }
+      dashboards { ["plain"] { card = c.title("x") } }
+    }, "plain").styles).contains("\"dusk\"")
+  }
+
+  // A role left out would fall back to BeerCSS's own purple.
+  ["every palette names the same roles, light and dark"] {
+    for (_, p in palettes.byName) {
+      p.md3Light.keys == palettes.byName["ha"].md3Light.keys
+      p.md3Dark.keys == palettes.byName["ha"].md3Light.keys
+    }
   }
 
   // Access (issue #89). The two halves that matter are the DEFAULT (a site that

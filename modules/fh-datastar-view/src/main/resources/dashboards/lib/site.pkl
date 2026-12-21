@@ -17,6 +17,7 @@ module site
 import "entry.pkl"
 import "core/access.pkl" as accessMod
 import "core/node.pkl" as nodeMod
+import "theme-beer.pkl" as beerMod
 
 /// Every dashboard, keyed by slug — the key is the route (`/d/<slug>`). Amend
 /// a key into existence (`["home"] { card = ... }`), or assign a module that
@@ -35,4 +36,21 @@ default: String? = null
 /// with buttons that still act on the home.
 access: accessMod.Access = accessMod.authenticated
 
-output { renderer = nodeMod.wireRenderer }
+/// The theme of every dashboard that does not set its own: `theme { palette =
+/// "dusk" }` picks a palette of the default one, `theme =
+/// import("theme-mine.pkl").theme` another theme. A dashboard's own
+/// `theme { … }` amends this one.
+hidden theme = beerMod.theme
+
+// The wire holds each dashboard with the site's theme under it. Not done in
+// [[dashboards]], which an author assigns whole modules into. A `Map`, because
+// a `Dynamic` keeps `default` to itself.
+output {
+  renderer = nodeMod.wireRenderer
+  value = Map(
+    "dashboards", new Mapping {
+      for (slug, d in module.dashboards) { [slug] = (d) { siteTheme = module.theme } }
+    },
+    "default", module.default,
+    "access", module.access)
+}

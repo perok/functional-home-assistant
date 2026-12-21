@@ -36,6 +36,19 @@ brings the new one without touching your files.
   a dashboard per floor.
 - `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
   dashboard keyed `dashboard`, else the first one.
+- **`theme { palette = "dusk" }` in `site.pkl` recolours every dashboard**, in
+  light and dark. The palettes are `"ha"` (Home Assistant's blue, the default),
+  `"dusk"` (dusty blue), `"fjord"` (grey-green teal), `"sage"` (muted green) and
+  `"clay"` (terracotta); all but the first sit on warm greys. The same line in
+  one dashboard changes that one, and keeps whatever else the site's theme
+  sets. Single colours go by Home Assistant's names, on top of any palette:
+
+  ```pkl
+  theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
+  ```
+
+  The palettes belong to the default theme. A theme of your own, `theme =
+  import("theme-mine.pkl").theme`, replaces it and them, also in either place.
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,

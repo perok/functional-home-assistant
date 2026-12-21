@@ -64,9 +64,11 @@ the default is the parallel-mechanism smell.
 - **Free-standing dashboards beside the entrypoint** (a naming convention, or "any file the
   entrypoint does not import") — keeps two answers to "what is a dashboard", and a helper module one
   careless filename from being served.
-- **Hoisting `theme`/`css` to the site** — probably right, but it needs an inheritance rule in Pkl
-  and the decoder and moves every dashboard's wire; deferred, since repeating them costs ~29 KB in a
-  ~1 MB tree.
+- **`theme`/`css` once on the wire, at the site** — it needs an inheritance rule in the decoder and
+  moves every dashboard's wire; deferred, since repeating them costs ~29 KB in a ~1 MB tree. The
+  AUTHOR sets the theme once: `site.pkl`'s output lays its `theme` under each dashboard
+  (`siteTheme`), and a dashboard's own `theme { … }` amends it. The decoder sees a whole theme per
+  dashboard, so one pushed alone needs no site.
 
 ## Consequences
 
