@@ -155,7 +155,9 @@ const local shellCss: String = """
 /// `fh-section`, a heading over a group, centred; `fh-head`, a heading between
 /// buttons (a section title's, a popup's close): its `fh-head-title` centred
 /// between equal sides, `fh-head-start` and `fh-head-end`, so a button beside
-/// it never moves the text; `fh-badge`, the round seat a card's
+/// it never moves the text, and with `fh-head-ruled` (not "divider": BeerCSS
+/// flattens any `[class*=divider]`) a line across each side's
+/// free space, an empty side's included; `fh-badge`, the round seat a card's
 /// glyph sits in (`badge.pkl`), `--fh-badge-size` across (a button sizes it to
 /// itself); `fh-lines`, a title with its reading and second line under it;
 /// `fh-tile-card` and its `fh-tile` row, badge then lines then whatever the
@@ -185,6 +187,9 @@ const local sharedCss: String = """
   .fh-head>.fh-head-end{grid-column:3;justify-self:end}
   .fh-head-start,.fh-head-end{display:flex;align-items:center;gap:.25rem}
   .fh-head-start:empty,.fh-head-end:empty{display:none}
+  .fh-head.fh-head-ruled>:is(.fh-head-start,.fh-head-end){display:flex;justify-self:stretch;gap:.5rem}
+  .fh-head.fh-head-ruled>.fh-head-start::after,.fh-head.fh-head-ruled>.fh-head-end::before{content:"";
+  flex:1 1 0;min-inline-size:1rem;border-block-start:1px solid var(--fh-border)}
   .fh-head-start>*,.fh-head-end>*,.fh-head-title>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
   .fh-cell{--_fh-on:initial}
   .fh-cell.fh-active{--_fh-on:var(--fh-accent)}

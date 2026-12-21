@@ -571,6 +571,12 @@ object SmokeDashboard {
          |  children {
          |    (c.row) { children { (c.column) { children { c.label("Tall"); c.label("Tall") } }; c.label("Stretched").stretch() } }
          |    (c.title("Mid")) { end = List(c.label("Button")) }
+         |    (c.title("Lined")) { end = List(c.label("B")); divider = true }
+         |    (c.row) {
+         |      children {
+         |        for (l in List("A", "A longer label")) { c.button(l, c.view.navigate("smoke-layout-fill-$rows")).cellClass("wrapped") }
+         |      }
+         |    }.wrap()
          |    for (i in IntSeq(1, $rows)) { c.label("Row " + i.toString()) }
          |  }
          |}.grow())
