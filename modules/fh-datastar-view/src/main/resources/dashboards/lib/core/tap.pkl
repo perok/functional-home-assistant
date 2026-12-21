@@ -31,6 +31,9 @@ const tappable: slotMod.Slot = slotMod.bool("tappable")
 const busy: slotMod.Slot = slotMod.bool("busy")
 const busyVisual: slotMod.Slot = slotMod.bool("busyVisual")
 const current: slotMod.Slot = slotMod.bool("current")
+/// The path a navigate goes to, for [[currentLive]] and [[navSpinner]] to read
+/// as `jsValue`.
+const navPath: slotMod.Slot = slotMod.slot("navPath")
 
 /// A [[Press]] or a [[Click]], rendered in one place ([[tapRoute]]).
 ///
@@ -465,12 +468,19 @@ class Navigate extends Click {
   hidden byPageLoad: Boolean = false
   /// This navigate, always loading the target as a new document.
   function pageLoad(): this = (this) { byPageLoad = true }
-  // `location.assign` ignores <base href>, so the URL is built here.
+  // `location.assign` ignores <base href>, so the URL is built here. The ask
+  // ([[navAsk]]) is set only when `fhNavigate` takes the click: a modifier
+  // click opens a tab and this page stays where it is.
   onclick =
     let (path = jsString("d/" + page!!))
-      if (byPageLoad) "window.location.assign(new URL(\(path),document.baseURI))"
-      else "fhNavigate(\(path), evt, $conn, $_nav)"
+      if (byPageLoad) "\(navAsk) = \(path); window.location.assign(new URL(\(path),document.baseURI))"
+      else "fhNavigate(\(path), evt, $conn, $_nav) && (\(navAsk) = \(path))"
 }
+
+/// A navigate's pending ask: the path a press asked for, until the page it
+/// opens lands (`Navigated.landingFrames` clears it); `_path` is the committed
+/// one. Page-wide, since one navigation is out at a time.
+const navAsk: String = "$_path__pending"
 
 const local function jsString(s: String): String =
   "'" + s.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
@@ -493,6 +503,7 @@ const anchorClick: String = onclick.ifSet(#" data-on:click="\#(onclick.raw)""#)
 /// since a module does not know its slug.
 const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
   when (t.page != null) {
+    navPath.of("d/" + t.page!!)
     (current) {
       value = new slotMod.Reading {
         source = new slotMod.CelRead {
@@ -507,3 +518,16 @@ const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
 /// after a space, then the attribute.
 const currentClass: String = current.ifTrue("fh-current-dashboard")
 const currentAttr: String = current.ifTrue(#" aria-current="page""#)
+
+/// [[currentClass]] kept live for the ask, as a tab lights the one pressed
+/// (ADR 0025): while [[navAsk]] is out, the dashboard it names is the current
+/// one; otherwise the renderer's answer. On the anchor beside the class.
+const currentLive: String =
+  navPath.ifSet(#" data-class:fh-current-dashboard="\#(navAsk) ? \#(navAsk) === \#(navPath.jsValue) : \#(current.ifTrueElse("true", "false"))""#)
+
+/// The spinner on the glyph of the dashboard asked for, once the ask has been
+/// out [[busyDelayMs]]: a tap's, on the page-wide ask (the shell keeps the
+/// slow copy). Both halves, so it stops the moment the ask ends.
+const navSpinner: String =
+  let (asked = "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)")
+    navPath.ifSet(#" data-class:fh-busy-spin="\#(asked)" data-attr:aria-busy="\#(asked)""#)

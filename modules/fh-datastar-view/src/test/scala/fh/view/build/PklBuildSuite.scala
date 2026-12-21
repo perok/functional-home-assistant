@@ -1907,7 +1907,9 @@ class PklBuildSuite extends munit.FunSuite {
     assertEquals(nav.valueSlots("href").literal, Some("d/other"))
     assertEquals(
       nav.valueSlots("onclick").literal,
-      Some("fhNavigate('d/other', evt, $conn, $_nav)")
+      Some(
+        "fhNavigate('d/other', evt, $conn, $_nav) && ($_path__pending = 'd/other')"
+      )
     )
     val loaded = probeComponent(
       """node = c.button("Home", c.view.navigate("other").pageLoad())"""

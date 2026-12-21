@@ -69,7 +69,9 @@ brings the new one without touching your files.
   }
   ```
 
-  The current dashboard's button lights up by itself. `.header(…)` is the
+  The current dashboard's button lights up by itself, and a pressed one
+  lights the moment it is pressed, its icon spinning if the page takes a
+  while. `.header(…)` is the
   same at the top of the screen, and `(c.frame(…)) { navLabel = "Floors" }`
   is what a screen reader calls the bar (`"Pages"` by default). A frame is
   the top of a dashboard: one inside a column is a build error. To let the

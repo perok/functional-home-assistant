@@ -33,7 +33,7 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   private val home = entry(
     """    c.title("Home page")
-      |    c.button("Away", c.view.navigate("away"))
+      |    c.button("Away", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Themed", c.view.navigate("themed"))
       |    c.button("Restyled", c.view.navigate("restyled"))
       |    c.button("Nowhere", c.view.navigate("nowhere"))""".stripMargin
@@ -41,7 +41,8 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   private val away = entry(
     """    c.title("Away page")
-      |    c.button("Home", c.view.navigate("home"))
+      |    c.button("Home", c.view.navigate("home")).icon("mdi:home")
+      |    c.button("Here", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
       |    c.entitySlider(dump.lights.all.first)""".stripMargin
   )
@@ -183,6 +184,71 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
       } yield assert(same, "the page was loaded again")
+    }
+  }
+
+  private def link(slug: String) = s"a[href$$='d/$slug']"
+
+  private def lit(page: Page, slug: String): IO[Boolean] =
+    IO.blocking(
+      page
+        .locator(link(slug))
+        .getAttribute("class")
+        .split(' ')
+        .contains("fh-current-dashboard")
+    )
+
+  private def spinning(page: Page, slug: String): IO[Boolean] =
+    IO.blocking(
+      // Datastar writes a true attribute empty, `aria-busy=""`.
+      page.locator(s"${link(slug)} .fh-badge").getAttribute("aria-busy") != null
+    )
+
+  test(
+    "a press lights the dashboard asked for at once, spins while it is slow, and the landing ends both"
+  ) {
+    // As a tab lights the one pressed: the ask, before any answer (ADR 0025).
+    // The stream is held before the navigation's first frame, so the old page
+    // stays with the ask out.
+    withPageOn(served) { (page, ts) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- mark(page)
+        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        before <- spinning(page, "away")
+        _ <- press(page, "Away")
+        _ <- eventually(lit(page, "away"))(identity)
+        _ <- eventually(spinning(page, "away"))(identity)
+        _ <- at(page, "/d/away", "Away page")
+        here <- lit(page, "away")
+        home <- lit(page, "home")
+        spun <- spinning(page, "away")
+        same <- sameDocument(page)
+      } yield {
+        assert(!before, "spinning before any press")
+        assert(here, "the dashboard landed on is not lit")
+        assert(!home, "the dashboard left is still lit")
+        assert(!spun, "still spinning after the landing")
+        assert(same, "the page was loaded again")
+      }
+    }
+  }
+
+  test("a modifier click opens a tab and asks for nothing") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- IO.blocking(
+          page
+            .locator(link("away"))
+            .dispatchEvent(
+              "click",
+              java.util.Map.of("ctrlKey", true, "bubbles", true)
+            )
+        )
+        _ <- IO.sleep(500.millis)
+        asked <- lit(page, "away")
+      } yield assert(!asked, "a click left to the browser lit its target")
     }
   }
 

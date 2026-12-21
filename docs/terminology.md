@@ -264,7 +264,9 @@ shows the pending one while there is one and the committed one otherwise, so an 
 never has to be rolled back — nothing wrong was ever committed. Pending is client-written only, and
 clears four ways: the committed value agrees, the server refused, a response came back that the
 page cannot read (not 200), or the stream connects, whose opening block ends every ask. A dead
-stream is not one: the ask waits for the reconnect. ADR 0025.
+stream is not one: the ask waits for the reconnect. ADR 0025. A navigation has the same pair,
+page-wide: `_path__pending` is the dashboard a press asked for, `_path` the one the page is on, and
+the landing ends the ask (ADR 0002).
 
 **Held Back** — Back or Forward within a dashboard, kept from moving the URL until the server
 answers the entry's post (the Navigation API's `precommitHandler`), so it waits as a tap's pending

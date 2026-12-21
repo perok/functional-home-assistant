@@ -139,7 +139,8 @@
   data-on-signal-patch__delay.300ms="$_c_6_features_1__busy_slow = $_c_6_features_1__busy"
   data-class:fh-busy-spin="$_c_6_features_1__busy_slow"
   data-attr:aria-busy="$_c_6_features_1__busy_slow"><i class="mdi mdi-door-open" ></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article><a class="fh-cell fh-button fh-press fh-size-large  " id="c_7" href="d/home"
-  data-on:click="fhNavigate('d/home', evt, $conn, $_nav)"><span class="fh-text"><span class="fh-text-run">Home</span></span></a><button class="fh-cell fh-press fh-size-large " id="c_8"
+  data-class:fh-current-dashboard="$_path__pending ? $_path__pending === 'd/home' : false"
+  data-on:click="fhNavigate('d/home', evt, $conn, $_nav) && ($_path__pending = 'd/home')"><span class="fh-text"><span class="fh-text-run">Home</span></span></a><button class="fh-cell fh-press fh-size-large " id="c_8"
   data-signals="{_e: {sensor: {outside_temp: {t#2: false, t#11: '12.4', t#10: 12.4}}}}"
   data-on:click="$_c_8__busy ? '' : $_e.sensor.outside_temp.t#2 ? '' : @post('sse/call/taps/call_10?node=c_8', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'value': $_e.sensor.outside_temp.t#10}} } })"
   data-attr:disabled="$_e.sensor.outside_temp.t#2"
@@ -368,7 +369,8 @@
   data-attr:aria-busy="$_c_6_features_1__busy_slow"><i class="mdi mdi-door-open" ></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button>
 <!-- ==== as fixtured · patch c_7 ==== -->
 <a class="fh-cell fh-button fh-press fh-size-large  " id="c_7" href="d/home"
-  data-on:click="fhNavigate('d/home', evt, $conn, $_nav)"><span class="fh-text"><span class="fh-text-run">Home</span></span></a>
+  data-class:fh-current-dashboard="$_path__pending ? $_path__pending === 'd/home' : false"
+  data-on:click="fhNavigate('d/home', evt, $conn, $_nav) && ($_path__pending = 'd/home')"><span class="fh-text"><span class="fh-text-run">Home</span></span></a>
 <!-- ==== as fixtured · patch c_8 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="c_8"
   data-on:click="$_c_8__busy ? '' : $_e.sensor.outside_temp.t#2 ? '' : @post('sse/call/taps/call_10?node=c_8', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'value': $_e.sensor.outside_temp.t#10}} } })"
@@ -611,7 +613,8 @@
   data-on-signal-patch__delay.300ms="$_c_6_features_1__busy_slow = $_c_6_features_1__busy"
   data-class:fh-busy-spin="$_c_6_features_1__busy_slow"
   data-attr:aria-busy="$_c_6_features_1__busy_slow"><i class="mdi mdi-door-open" ></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article><a class="fh-cell fh-button fh-press fh-size-large  " id="c_7" href="d/home"
-  data-on:click="fhNavigate('d/home', evt, $conn, $_nav)"><span class="fh-text"><span class="fh-text-run">Home</span></span></a><button class="fh-cell fh-press fh-size-large " id="c_8"
+  data-class:fh-current-dashboard="$_path__pending ? $_path__pending === 'd/home' : false"
+  data-on:click="fhNavigate('d/home', evt, $conn, $_nav) && ($_path__pending = 'd/home')"><span class="fh-text"><span class="fh-text-run">Home</span></span></a><button class="fh-cell fh-press fh-size-large " id="c_8"
   data-signals="{_e: {sensor: {outside_temp: {t#2: false, t#11: '12.4', t#10: 12.4}}}}"
   data-on:click="$_c_8__busy ? '' : $_e.sensor.outside_temp.t#2 ? '' : @post('sse/call/taps/call_10?node=c_8', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'value': $_e.sensor.outside_temp.t#10}} } })"
   data-attr:disabled="$_e.sensor.outside_temp.t#2"
@@ -838,7 +841,8 @@
   data-on-signal-patch__delay.300ms="$_c_6_features_1__busy_slow = $_c_6_features_1__busy"
   data-class:fh-busy-spin="$_c_6_features_1__busy_slow"
   data-attr:aria-busy="$_c_6_features_1__busy_slow"><i class="mdi mdi-door-open" ></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article><a class="fh-cell fh-button fh-press fh-size-large  " id="c_7" href="d/home"
-  data-on:click="fhNavigate('d/home', evt, $conn, $_nav)"><span class="fh-text"><span class="fh-text-run">Home</span></span></a><button class="fh-cell fh-press fh-size-large " id="c_8"
+  data-class:fh-current-dashboard="$_path__pending ? $_path__pending === 'd/home' : false"
+  data-on:click="fhNavigate('d/home', evt, $conn, $_nav) && ($_path__pending = 'd/home')"><span class="fh-text"><span class="fh-text-run">Home</span></span></a><button class="fh-cell fh-press fh-size-large " id="c_8"
   data-signals="{_e: {sensor: {outside_temp: {t#2: true, t#10: '', t#11: 'unavailable'}}}}"
   data-on:click="$_c_8__busy ? '' : $_e.sensor.outside_temp.t#2 ? '' : @post('sse/call/taps/call_10?node=c_8', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {data: {'value': $_e.sensor.outside_temp.t#10}} } })" disabled data-attr:disabled="$_e.sensor.outside_temp.t#2"
   data-indicator="_c_8__busy"
