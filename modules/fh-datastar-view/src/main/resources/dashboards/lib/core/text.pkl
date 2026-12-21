@@ -33,6 +33,11 @@ const function vars(o: Overflow): String =
     "--fh-text-flex:\(if (o == "scroll") "1 1 auto" else "0 1 auto")"
     "--fh-text-run:\(if (o == "scroll") "inline-block" else "inline")"
     "--fh-text-motion:\(if (o == "scroll") "fh-text-scroll 12s linear infinite" else "none")"
+    // 1 where a run scrolls, which makes it a compositor layer of its own: an
+    // ancestor painting its text with `background-clip:text` (a slider's label
+    // over its fill) does not reach it. Made transparent for one, the label
+    // vanished, and Chromium painted the clip at the page's corner.
+    "--fh-text-layer:\(if (o == "scroll") "1" else "0")"
   }.toList().join(";")
 
 /// The dashboard default, at `:root`, so a node's [[cls]] is nearer.

@@ -772,7 +772,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           // The switch-fill token: a switch-only light reports no colour.
           assert(html.contains("--fh-fill: 0%"), clue = html)
           assert(
-            html.contains("background:var(--fh-default-color)"),
+            html.contains("--fh-fill-colour: var(--fh-default-color)"),
             clue = html
           )
           // A percentage of an axis it lacks would read 0 % forever.

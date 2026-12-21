@@ -133,13 +133,15 @@ surface designed against no client is what #133 exists to avoid.
 |---|---|---|
 | `state` | `text` | the readout |
 | `value` | `attr:value` | the server's position, read by the adopt and rollback handlers; the input binds the client-owned `_<id>__slide` (ADR 0025) |
-| `fill` | `style:--fh-fill` | the track fill, on the track's `<span>` |
-| `fillColor` | `style:background` | a light's colour, on the same `<span>` |
+| `fill` | `style:--fh-fill` | the track fill, on the track's `<span>` and on the label line |
+| `fillColor` | `style:--fh-fill-colour` | a light's colour, beside it on both |
 
 Both styles bind the `<span>`, not the wrapper: BeerCSS's script rewrites the wrapper's whole
 `style` on every input, and Datastar re-applies its property when anything else writes there, so a
 fill on the wrapper snapped back on every move of a drag. The drag paints the fill itself from
-`data-on:input`, optimistically; the server's next value overwrites it.
+`data-on:input`, optimistically; the server's next value overwrites it. The label line, the
+`<span>`'s sibling, binds the same two signals, so its text can take a colour that reads on the
+fill up to the fill's edge; one signal each still means one frame entry.
 
 ### Signal values are sent, never compared
 

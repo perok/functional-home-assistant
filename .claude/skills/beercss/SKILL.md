@@ -61,8 +61,11 @@ Two traps in that repaint, both bitten:
 
 - It assigns **`style.cssText`**, so it REPLACES the `.slider` wrapper's whole
   inline style. Nothing else may live there — the fill colour goes on the inner
-  `<span>`'s own `style` (`background:…`, which beats
-  `.slider.max>span{background:currentcolor}` by being inline).
+  `<span>`'s own `style` (`--fh-fill-colour`, painted by
+  `.fh-slider-body>.fh-slider.fh-slider>span:not([class])`, which outranks
+  `.slider.max>span{background:currentcolor}` and
+  `.slider>input:disabled~span:not([class]){background:var(--outline)}` — at
+  equal class count the latter greyed every disabled row's fill).
 - It computes the percentage **unrounded**. A rounded server value therefore
   twitches into place one frame after load (`39%` → `39.37…%`), so the baked
   `fill` transform must not `$round`.
