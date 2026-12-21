@@ -289,7 +289,7 @@
                                                                                     ]
                                                                                   },
                                                                                   "fillColor" : {
-                                                                                    "default" : "currentcolor",
+                                                                                    "default" : "var(--fh-default-color)",
                                                                                     "kind" : "Value",
                                                                                     "signal" : {
                                                                                       "kind" : "Style",
@@ -1044,7 +1044,7 @@
                                                                                   },
                                                                                   "fillColor" : {
                                                                                     "kind" : "Value",
-                                                                                    "source" : "currentcolor"
+                                                                                    "source" : "var(--fh-default-color)"
                                                                                   },
                                                                                   "label" : {
                                                                                     "kind" : "Value",
@@ -1263,7 +1263,7 @@
                                                                                   },
                                                                                   "fillColor" : {
                                                                                     "kind" : "Value",
-                                                                                    "source" : "currentcolor"
+                                                                                    "source" : "var(--fh-default-color)"
                                                                                   },
                                                                                   "greyed" : {
                                                                                     "kind" : "Value",
@@ -1487,7 +1487,7 @@
                                                                                   },
                                                                                   "fillColor" : {
                                                                                     "kind" : "Value",
-                                                                                    "source" : "currentcolor"
+                                                                                    "source" : "var(--fh-default-color)"
                                                                                   },
                                                                                   "greyed" : {
                                                                                     "kind" : "Value",
@@ -2081,7 +2081,7 @@
                                                                           ]
                                                                         },
                                                                         "fillColor" : {
-                                                                          "default" : "currentcolor",
+                                                                          "default" : "var(--fh-default-color)",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Style",
@@ -3027,7 +3027,7 @@
                                                                                     ]
                                                                                   },
                                                                                   "fillColor" : {
-                                                                                    "default" : "currentcolor",
+                                                                                    "default" : "var(--fh-default-color)",
                                                                                     "kind" : "Value",
                                                                                     "signal" : {
                                                                                       "kind" : "Style",
@@ -4008,7 +4008,7 @@
                                                                                     ]
                                                                                   },
                                                                                   "fillColor" : {
-                                                                                    "default" : "currentcolor",
+                                                                                    "default" : "var(--fh-default-color)",
                                                                                     "kind" : "Value",
                                                                                     "signal" : {
                                                                                       "kind" : "Style",
@@ -4835,7 +4835,7 @@
                                               },
                                               "fillColor" : {
                                                 "kind" : "Value",
-                                                "source" : "currentcolor"
+                                                "source" : "var(--fh-default-color)"
                                               },
                                               "icon" : {
                                                 "kind" : "Value",
@@ -5177,7 +5177,7 @@
                                               },
                                               "fillColor" : {
                                                 "kind" : "Value",
-                                                "source" : "currentcolor"
+                                                "source" : "var(--fh-default-color)"
                                               },
                                               "icon" : {
                                                 "kind" : "Value",

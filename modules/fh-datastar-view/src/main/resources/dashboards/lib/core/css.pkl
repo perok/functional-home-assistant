@@ -13,7 +13,8 @@ import "text.pkl" as textMod
 ///
 /// Three carry literals because neither HA nor a framework names the role:
 /// `--fh-default-color`, the paint where a card must assume a colour the device
-/// did not report (an `onoff` light), `--fh-scrim`, behind an open popup, and
+/// did not report (a light with no colour modes: a 2700 K warm white, the
+/// colour-temperature ramp's warm end), `--fh-scrim`, behind an open popup, and
 /// `--fh-raise`, the shadow a card-like control rests on.
 const local paletteVars: String = """
   :root{
@@ -30,7 +31,7 @@ const local paletteVars: String = """
   --fh-error:var(--error-color);
   --fh-on-error:var(--text-primary-color);
   --fh-warning:var(--warning-color);
-  --fh-default-color:rgb(189, 189, 176);
+  --fh-default-color:rgb(255, 167, 87);
   --fh-scrim:rgb(0 0 0 / .32);
   }
   """

@@ -201,7 +201,7 @@
                                               },
                                               "fillColor" : {
                                                 "kind" : "Value",
-                                                "source" : "currentcolor"
+                                                "source" : "var(--fh-default-color)"
                                               },
                                               "icon" : {
                                                 "kind" : "Value",
@@ -423,7 +423,7 @@
                                               },
                                               "fillColor" : {
                                                 "kind" : "Value",
-                                                "source" : "currentcolor"
+                                                "source" : "var(--fh-default-color)"
                                               },
                                               "icon" : {
                                                 "kind" : "Value",
@@ -732,7 +732,7 @@
                                               },
                                               "fillColor" : {
                                                 "kind" : "Value",
-                                                "source" : "currentcolor"
+                                                "source" : "var(--fh-default-color)"
                                               },
                                               "icon" : {
                                                 "kind" : "Value",

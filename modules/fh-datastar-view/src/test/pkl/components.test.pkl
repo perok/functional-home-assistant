@@ -895,7 +895,7 @@ facts {
     row.headNode.slotsByName["fillColor"].value == "var(--fh-default-color)"
     // ...and the token is one the contract actually defines. A `var()` naming
     // nothing paints TRANSPARENT, and only a browser would ever say so.
-    cssMod.baseCss.contains("--fh-default-color:rgb(189, 189, 176)")
+    cssMod.baseCss.contains("--fh-default-color:rgb(255, 167, 87)")
     // A percentage of an axis it does not have reads 0 % forever, so the row
     // reads out its state instead — and nothing drags the readout.
     // The state readout opted in as the raw-state shape.
@@ -1149,6 +1149,7 @@ facts {
         bypassUnavailable = false
       }
       reading = simpleMod.state()
+      fillDefault = "var(--fh-default-color)"
       commit = c.tap.call("light/turn_on", kitchen).postingChecked("brightness", (sliderBase.slide) { type = "int" }, simpleMod.within(1, 255))
       subject = kitchen.entity_id
       active = slotMod.activeOf(kitchen)!!
@@ -1778,6 +1779,17 @@ facts {
     !opensOnMode.apply(recipeSlider.apply(c.recipes.floorView(floor)))
     !opensOnMode.apply(new c.EntitySlider { on = lamp })
     opensOnMode.apply(new c.EntitySlider { on = lamp; defaults = ws.defaults })
+  }
+
+  ["a light whose colour is unknown is painted the assumed warm white, never the accent"] {
+    c.entitySlider(dimmer).headNode.slotsByName["fillColor"].value == "var(--fh-default-color)"
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "hs" }
+    }
+    // Between states a colour light reports no `rgb_color` either.
+    (c.entitySlider(lamp).headNode.slotsByName["fillColor"].value as slotMod.Reading).default
+      == "var(--fh-default-color)"
   }
 
   ["a hue slider's marker is painted in the hue it marks"] {
