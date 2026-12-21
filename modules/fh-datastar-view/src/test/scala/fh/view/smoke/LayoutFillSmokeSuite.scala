@@ -78,6 +78,32 @@ class LayoutFillSmokeSuite extends SmokeSuite {
     }
   }
 
+  private def centre(b: BoundingBox): Double = b.x + b.width / 2
+
+  test(
+    "a centred bar is centred in the nav, whatever the theme does to <nav>"
+  ) {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val nav = box(page, ".fh-frame-bottom")
+          val foot = box(page, ".fh-frame-bottom .fh-text-run")
+          assertEqualsDouble(centre(foot), centre(nav), 1.0)
+        }
+    }
+  }
+
+  test("a title's text is centred in its head, a button on one side only") {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val head = box(page, ".fh-main .fh-head")
+          val text = box(page, ".fh-main .fh-head-title .fh-text-run")
+          assertEqualsDouble(centre(text), centre(head), 1.0)
+        }
+    }
+  }
+
   test("a stretched card is as tall as its row") {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>

@@ -25,7 +25,7 @@
 /// (`PklLibraryTestSuite` checks every card), so these are all your `styles`
 /// and [[classes]] need: `.fh-grid`/`.fh-row`/`.fh-col`, every card's root
 /// `.fh-cell` (a tab's root is its bare `<a>`), a query set's `.fh-group` (always a passthrough),
-/// `.fh-cols-<1..12>`/`.fh-cols-full`, `.fh-start`, `.fh-card`, `.fh-section`,
+/// `.fh-cols-<1..12>`/`.fh-cols-full`, `.fh-start`, `.fh-card`, `.fh-section`, a head between buttons `.fh-head`,
 /// a labelled button's `.fh-press` and an icon-only one's `.fh-circle`, a link
 /// button's `.fh-button`, `.fh-chip`, a tile's `.fh-tile` row, the toggle's
 /// `.fh-switch` (a `<label>` round a checkbox and a `<span>`), the shared glyph

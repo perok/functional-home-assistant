@@ -570,11 +570,12 @@ object SmokeDashboard {
          |card = c.frame((c.column) {
          |  children {
          |    (c.row) { children { (c.column) { children { c.label("Tall"); c.label("Tall") } }; c.label("Stretched").stretch() } }
+         |    (c.title("Mid")) { end = List(c.label("Button")) }
          |    for (i in IntSeq(1, $rows)) { c.label("Row " + i.toString()) }
          |  }
          |}.grow())
          |  .header((c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap())
-         |  .nav((c.row) { children { c.label("Foot") } })
+         |  .nav((c.row) { children { c.label("Foot") } }.wrap().justify("center"))
          |""".stripMargin,
       HouseFixture.transformedDump
     )

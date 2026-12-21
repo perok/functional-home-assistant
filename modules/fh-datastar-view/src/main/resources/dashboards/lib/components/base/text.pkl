@@ -13,18 +13,11 @@ const local toneSlot: slotMod.Slot = slotMod.slot("tone")
 const local startSlot: slotMod.NodesSlot = slotMod.nodes("start")
 const local endSlot: slotMod.NodesSlot = slotMod.nodes("end")
 
-// The heading as a row between its button groups: the title the bare form's
-// `h2` is, and pill rows that never shrink. A side with none takes no room.
+// The heading between its button groups, laid out as every head is
+// (`fh-head`, `core/css.pkl`): the title the bare form's `h2` is.
 const local headDef: nodeMod.CardDef = new {
-  classes = "fh-section-head"
-  template = #"<div class="fh-section-buttons">\#(startSlot)</div><h2 class="fh-section \#(textMod.BOX)">\#(textMod.run(labelSlot))</h2><div class="fh-section-buttons">\#(endSlot)</div>"#
-  css = """
-    .fh-section-head{display:flex;align-items:center;gap:.5rem}
-    .fh-section-head>.fh-section{flex:1 1 auto;min-inline-size:0}
-    .fh-section-buttons{display:flex;flex:0 0 auto;align-items:center;gap:.25rem}
-    .fh-section-buttons:empty{display:none}
-    .fh-section-buttons>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
-    """
+  classes = "fh-head"
+  template = #"<div class="fh-head-start">\#(startSlot)</div><h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.run(labelSlot))</h2><div class="fh-head-end">\#(endSlot)</div>"#
 }
 
 /// A button beside a title: a tap, shown as a pill in the tap's own look, or

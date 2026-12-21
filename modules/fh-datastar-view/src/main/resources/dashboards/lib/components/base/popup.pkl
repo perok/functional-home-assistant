@@ -30,9 +30,9 @@ class Popup extends nodeMod.Node {
     // only one on the backdrop itself closes.
     classes = "fh-popup-backdrop"
     attrs = #"\#(marker) data-on:click="evt.target === el && \#(closeExpr)""#
-    template = #"<dialog open class="fh-popup"><div class="fh-popup-head">\#(headSlot)"#
-      + #"<button class="fh-popup-close" aria-label="Close" data-on:click="\#(closeExpr)" data-on:keydown__window="evt.key === 'Escape' && \#(closeExpr)"><i class="mdi mdi-close"></i></button></div>\#(slotMod.childrenSlot)</dialog>"#
-    // The frame is the theme's `<dialog>`. The close sits in the header's flow,
+    template = #"<dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title">\#(headSlot)</div>"#
+      + #"<div class="fh-head-end"><button class="fh-popup-close" aria-label="Close" data-on:click="\#(closeExpr)" data-on:keydown__window="evt.key === 'Escape' && \#(closeExpr)"><i class="mdi mdi-close"></i></button></div></div>\#(slotMod.childrenSlot)</dialog>"#
+    // The frame is the theme's `<dialog>`. The close sits in the head's end (`fh-head`),
     // never over the body: floated in the corner, it covered the first row. It
     // is a section title's pill (`text.pkl`), at the 44px touch minimum. The
     // dialog is not modal, so the backdrop is what stops a tap beside it
@@ -40,10 +40,9 @@ class Popup extends nodeMod.Node {
     css = """
       .fh-popup-backdrop{position:fixed;inset:0;z-index:100;background:var(--fh-scrim)}
       dialog.fh-popup{max-inline-size:min(90vw,32rem);z-index:101}
-      .fh-popup-head{display:flex;align-items:center;gap:.5rem;margin-block-end:.75rem}
-      .fh-popup-head>*{--fh-cell-flex:1 1 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
+      .fh-popup-head{margin-block-end:.75rem}
       .fh-popup-close{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
-      flex:0 0 auto;margin-inline-start:auto;
+      flex:0 0 auto;
       inline-size:2.75rem;block-size:2.75rem;padding:0;border:0;border-radius:999px;
       background:var(--fh-surface-alt);color:var(--fh-accent);box-shadow:none;
       font-size:1.5rem;line-height:1;cursor:pointer}
