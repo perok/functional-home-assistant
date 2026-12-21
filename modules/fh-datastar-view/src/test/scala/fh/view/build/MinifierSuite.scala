@@ -1,5 +1,7 @@
 package fh.view.build
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import fh.view.FHError
 import fh.view.runtime.JsIsolate
@@ -8,7 +10,7 @@ import fh.view.testkit.PklFixture
 import io.circe.Json
 import org.graalvm.polyglot.Engine
 
-class MinifierSuite extends munit.CatsEffectSuite {
+class MinifierSuite extends DumpOnTimeout {
 
   override val munitIOTimeout = scala.concurrent.duration.Duration(3, "min")
 

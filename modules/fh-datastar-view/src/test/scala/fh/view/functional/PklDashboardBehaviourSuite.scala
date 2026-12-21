@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.runtime.TestServer
@@ -14,7 +16,7 @@ import scala.concurrent.duration.*
   * `render_template`, and it and the seeded state come from one
   * [[FixtureEntity]] set, so they cannot drift.
   */
-class PklDashboardBehaviourSuite extends munit.CatsEffectSuite {
+class PklDashboardBehaviourSuite extends DumpOnTimeout {
 
   /** The entry's entities, the fake's seed and the source of its dump. */
   private val entities: List[FixtureEntity] =

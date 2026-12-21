@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.NodeId
 import fh.view.testkit.HouseFixture
@@ -10,7 +12,7 @@ import scala.concurrent.duration.*
   * shows nothing until a viewer chooses, a clear returns to nothing, and
   * neither the commit nor the URL names a value.
   */
-class NoValueSuite extends munit.CatsEffectSuite {
+class NoValueSuite extends DumpOnTimeout {
 
   override def munitIOTimeout: Duration = 90.seconds
 

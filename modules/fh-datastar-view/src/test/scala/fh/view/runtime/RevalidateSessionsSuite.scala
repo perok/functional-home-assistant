@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
 import cats.effect.Ref
@@ -25,7 +27,7 @@ import scala.concurrent.duration.*
   * field that once broke production. Tests drive one sweep, not the schedule,
   * so nothing waits on a clock.
   */
-class RevalidateSessionsSuite extends munit.CatsEffectSuite {
+class RevalidateSessionsSuite extends DumpOnTimeout {
 
   private val user = TestAuth.admin
 

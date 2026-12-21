@@ -1,10 +1,11 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import fh.view.build.{PklDump, Site}
 import fh.view.testkit.PklWorkspace
 import io.circe.Json
-import munit.CatsEffectSuite
 import org.http4s.Status
 
 import scala.concurrent.duration.*
@@ -13,7 +14,7 @@ import scala.concurrent.duration.*
   * its next step repaints under the new renderer, and the choices that one no
   * longer takes are checked once ([[Renderer.recheck]]) and fall back.
   */
-class SessionSwapSuite extends CatsEffectSuite {
+class SessionSwapSuite extends DumpOnTimeout {
 
   private def site(tabs: String*) =
     s"""amends "@fh-dashboard/site.pkl"

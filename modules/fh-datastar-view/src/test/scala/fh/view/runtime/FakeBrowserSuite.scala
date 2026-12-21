@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
 
@@ -7,7 +9,7 @@ import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
   * one, and one that missed a frame does not, so a green oracle run means
   * something.
   */
-class FakeBrowserSuite extends munit.CatsEffectSuite {
+class FakeBrowserSuite extends DumpOnTimeout {
 
   private val js = ResourceSuiteLocalFixture("js", FakePage.runtime)
 

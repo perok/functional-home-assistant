@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.{HomeAssistantApi, ServiceTarget}
 import cats.effect.{IO, Ref}
 import fh.view.FHError
@@ -19,7 +21,7 @@ import java.time.Instant
   * over a stub backend, since the sign-out below hangs on its contract that a
   * non-200 means the grant is gone.
   */
-class ActingAsUserSuite extends munit.CatsEffectSuite {
+class ActingAsUserSuite extends DumpOnTimeout {
 
   private val user = TestAuth.admin
   private val MintedClient = "http://fh.test"

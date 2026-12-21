@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{IO, Resource}
 import fh.view.telemetry.Telemetry
 import fh.view.testkit.{FixtureEntries, PklFixture}
@@ -18,7 +20,7 @@ import scala.jdk.CollectionConverters.*
   * route returns, so a span that silently opened its own trace (#75) is the
   * failure to catch, beside the attributes.
   */
-class StreamOpenSpanSuite extends munit.CatsEffectSuite {
+class StreamOpenSpanSuite extends DumpOnTimeout {
 
   private val entry = FixtureEntries.cards
   private val dash =

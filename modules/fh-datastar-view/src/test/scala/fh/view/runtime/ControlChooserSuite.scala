@@ -1,16 +1,17 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.model.NodeId
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
 /** One main-control switch over sliders that are `.fromChooser()`: a
   * `c.controlChooser`'s, or a group head's.
   */
-class ControlChooserSuite extends CatsEffectSuite {
+class ControlChooserSuite extends DumpOnTimeout {
 
   private def light(id: String, modes: List[String]): FixtureEntity =
     FixtureEntity(

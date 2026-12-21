@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklFixture}
@@ -9,7 +11,7 @@ import scala.concurrent.duration.*
 /** A theme's class rules (`Theme.classes`) on a real page: every place the
   * server emits a class, from a card's template to the wrapper it adds itself.
   */
-class ThemeClassesPageSuite extends munit.CatsEffectSuite {
+class ThemeClassesPageSuite extends DumpOnTimeout {
 
   private val kitchen = HouseFixture.kitchenLight
   private val entities: List[FixtureEntity] = List(kitchen)

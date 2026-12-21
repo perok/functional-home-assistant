@@ -1,11 +1,12 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.{CallDecl, IdKind, NodeId}
 import fh.view.testkit.{FixtureEntity, HouseFixture}
 import io.circe.Json
-import munit.CatsEffectSuite
 import org.http4s.Status
 
 import scala.concurrent.duration.*
@@ -13,7 +14,7 @@ import scala.concurrent.duration.*
 /** `c.select` as the Pkl library writes it, built and validated by the real
   * pipeline: over a variable a plain node declares, and over an entity.
   */
-class SelectSuite extends CatsEffectSuite {
+class SelectSuite extends DumpOnTimeout {
 
   private val sensor = HouseFixture.outsideTemp
 

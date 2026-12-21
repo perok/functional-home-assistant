@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.effect.kernel.Ref
 import org.http4s.{HttpApp, Status}
@@ -10,7 +12,7 @@ import org.http4s.dsl.io.*
   * the `/assets` serving contract. All network is a stubbed [[Client]]
   * ([[Client.fromHttpApp]]); all disk is a temp dir.
   */
-class AssetCacheSuite extends munit.CatsEffectSuite {
+class AssetCacheSuite extends DumpOnTimeout {
 
   private val cssUrl = "https://cdn.example/lib@1.0/dist/style.min.css"
   private val jsUrl = "https://cdn.example/lib@1.0/dist/app.min.js"

@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets.UTF_8
   * the URL its mirrors leave, the request a reconnect makes, and a press's
   * round trip.
   */
-class FakePageSuite extends munit.CatsEffectSuite {
+class FakePageSuite extends DumpOnTimeout {
 
   private val js = ResourceSuiteLocalFixture("js", FakePage.runtime)
 

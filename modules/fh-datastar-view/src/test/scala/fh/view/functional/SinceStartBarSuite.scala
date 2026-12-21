@@ -1,10 +1,11 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.HistoryPoint
 import cats.effect.{IO, Ref}
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FakeConfig, HouseFixture}
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
@@ -12,7 +13,7 @@ import scala.concurrent.duration.*
   * its highest reading since it last read 0, from the recorder, read in the
   * bar's CEL as a fetch and sent as a signal (#541 E3b).
   */
-class SinceStartBarSuite extends CatsEffectSuite {
+class SinceStartBarSuite extends DumpOnTimeout {
 
   private val left = HouseFixture.washerRemaining
 

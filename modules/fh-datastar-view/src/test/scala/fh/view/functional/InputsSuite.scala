@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.Dashboard
 import fh.view.runtime.{TestServer, VarKey}
@@ -13,7 +15,7 @@ import scala.concurrent.duration.*
   * a tick that leaves the count alone must send nothing — so the flip test is
   * the control that shows the harness would have seen it.
   */
-class InputsSuite extends munit.CatsEffectSuite {
+class InputsSuite extends DumpOnTimeout {
 
   private val kitchen = HouseFixture.kitchenLight
   private val living = HouseFixture.livingRoomLight

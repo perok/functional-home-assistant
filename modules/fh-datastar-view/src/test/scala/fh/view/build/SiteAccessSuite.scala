@@ -1,5 +1,7 @@
 package fh.view.build
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.Access
 import fh.view.testkit.PklWorkspace
@@ -10,7 +12,7 @@ import fh.view.testkit.PklWorkspace
   * anyone with a login. Through the real entrypoint, so `site.pkl` and
   * `entry.pkl` are pinned to emit the field.
   */
-class SiteAccessSuite extends munit.CatsEffectSuite {
+class SiteAccessSuite extends DumpOnTimeout {
 
   private def decodeSite(siteBody: String): IO[Map[String, Access]] = {
     val tmp = os.temp.dir()

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 
 import scala.concurrent.duration.*
@@ -12,7 +14,7 @@ import scala.util.Using
   * (`docs/issue-report-3-graalvm-polyglot-isolate.md`). `Engine.getVersion`
   * reports the LIBRARY's version, so compare it to the jars'.
   */
-class JsIsolateSuite extends munit.CatsEffectSuite {
+class JsIsolateSuite extends DumpOnTimeout {
 
   test("the isolate library is the polyglot jars' version") {
     // GraalVM publishes no isolate for macOS, where the chart falls back.

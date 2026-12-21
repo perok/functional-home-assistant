@@ -1,8 +1,9 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.testkit.HouseFixture
-import munit.CatsEffectSuite
 import org.http4s.*
 
 import scala.concurrent.duration.*
@@ -14,7 +15,7 @@ import scala.concurrent.duration.*
   * the ids come out of a real page's markup and the server builds its frame
   * from them.
   */
-class ActionSignalNamesSuite extends CatsEffectSuite {
+class ActionSignalNamesSuite extends DumpOnTimeout {
 
   private val light = HouseFixture.kitchenLight
 

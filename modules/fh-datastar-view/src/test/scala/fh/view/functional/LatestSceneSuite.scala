@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.runtime.TestServer
 import fh.view.testkit.FixtureEntity
@@ -9,7 +11,7 @@ import scala.concurrent.duration.*
 /** A fixed row of scene pills lighting the one activated last, from a real Pkl
   * entry: `first()` over a live ordering, read as each pill's `active`.
   */
-class LatestSceneSuite extends munit.CatsEffectSuite {
+class LatestSceneSuite extends DumpOnTimeout {
 
   private val kveld = FixtureEntity("scene.kveld", "2026-10-12T16:03:11+00:00")
   private val morgen =

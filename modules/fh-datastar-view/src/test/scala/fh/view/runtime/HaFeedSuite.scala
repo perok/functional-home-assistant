@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.testkit.{FakeHomeAssistant, FixtureEntity}
@@ -16,7 +18,7 @@ import scala.concurrent.duration.*
   * `ServerApp.watchRegistryEvents` does). Subscriptions are not durable; see
   * `HaFeed.routingFacade`.
   */
-class HaFeedSuite extends munit.CatsEffectSuite {
+class HaFeedSuite extends DumpOnTimeout {
 
   /** Closable on demand, counting how often it was established. */
   private def controllable(fake: FakeHomeAssistant) =

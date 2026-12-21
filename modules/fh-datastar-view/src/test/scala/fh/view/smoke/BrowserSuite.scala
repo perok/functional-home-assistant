@@ -1,5 +1,7 @@
 package fh.view.smoke
 
+import fh.view.testkit.DumpOnTimeout
+
 import com.microsoft.playwright.{Browser, BrowserType, Playwright}
 import com.microsoft.playwright.assertions.PlaywrightAssertions
 
@@ -23,7 +25,7 @@ trait SlowSuite extends munit.FunSuite {
 /** One headless Chromium per suite: contexts and pages are cheap, launching is
   * not. Only the lifecycle; what to do with the browser differs per suite.
   */
-trait BrowserSuite extends munit.CatsEffectSuite with SlowSuite {
+trait BrowserSuite extends DumpOnTimeout with SlowSuite {
 
   private var playwright: Playwright = uninitialized
   protected var browser: Browser = uninitialized

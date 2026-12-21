@@ -1,14 +1,15 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
-import munit.CatsEffectSuite
 import org.http4s.Status
 
 import scala.concurrent.duration.*
 
 /** `c.iff(v.valueIs(x))`: an If chosen by a node variable, per viewer. */
-class IfVariableSuite extends CatsEffectSuite {
+class IfVariableSuite extends DumpOnTimeout {
 
   private val entry =
     """amends "@fh-dashboard/entry.pkl"

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.EntitiesEvent
 import api.homeassistant.ws.protocol.client.CommandPhase
 import api.homeassistant.ws.protocol.server.WSCommandPhaseServerPayload
@@ -13,7 +15,7 @@ import io.circe.parser.parse
   * promises stability (see [[EntitiesEvent]]), and every other suite drives the
   * fake, which cannot catch a decoder disagreeing with real HA.
   */
-class EntitiesFeedSuite extends munit.CatsEffectSuite {
+class EntitiesFeedSuite extends DumpOnTimeout {
 
   private def decode(raw: String): EntitiesEvent =
     parse(raw)

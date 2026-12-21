@@ -1,5 +1,7 @@
 package fh.view.build
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklWorkspace}
 import io.circe.Json
 
@@ -8,7 +10,7 @@ import io.circe.Json
   * `.fh/pins.json` pin to the new snapshot, the previous stays cached as the
   * trail, and a rejection leaves the pin (ADR 0010).
   */
-class DumpRefreshSuite extends munit.CatsEffectSuite {
+class DumpRefreshSuite extends DumpOnTimeout {
 
   private val bundledLib =
     os.pwd / "modules" / "fh-datastar-view" / "src" / "main" / "resources" / "dashboards" / "lib"

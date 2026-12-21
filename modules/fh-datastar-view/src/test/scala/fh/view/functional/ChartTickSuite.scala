@@ -1,18 +1,19 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.HistoryPoint
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FakeConfig, HouseFixture}
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
 /** A chart on an open page moves when its bucket rolls, with no HA change: its
   * provider logs the fetch's key (ADR 0031).
   */
-class ChartTickSuite extends CatsEffectSuite {
+class ChartTickSuite extends DumpOnTimeout {
 
   private val sensor = HouseFixture.outsideTemp
 

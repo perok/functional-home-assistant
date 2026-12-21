@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.data.NonEmptyList
 import cats.effect.IO
 import com.comcast.ip4s.{host, port}
@@ -38,7 +40,7 @@ import scala.concurrent.duration.*
   * against a fully local project; an instance is synced from and pushed to,
   * never imported from.
   */
-class UseCaseSuite extends munit.CatsEffectSuite {
+class UseCaseSuite extends DumpOnTimeout {
 
   private val dashboards =
     os.pwd / "modules" / "fh-datastar-view" / "src" / "main" / "resources" / "dashboards"

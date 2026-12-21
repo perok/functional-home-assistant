@@ -1,5 +1,7 @@
 package fh.view.functional
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.runtime.TestServer
 import fh.view.testkit.FixtureEntity
@@ -11,7 +13,7 @@ import scala.concurrent.duration.*
 /** A scene's or a button's state is when it last fired, and its entity card
   * reads that out as a clock time in the server's zone, from a real Pkl entry.
   */
-class ClockTimeSuite extends munit.CatsEffectSuite {
+class ClockTimeSuite extends DumpOnTimeout {
 
   private val activated = "2026-10-12T16:03:11.552123+00:00"
   private val pressed = "2026-01-12T07:05:00+00:00"

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.Dashboard
 import fh.view.testkit.{FixtureEntity, HouseFixture}
@@ -9,7 +11,7 @@ import scala.concurrent.duration.*
 /** A popup outlives its opener: the opener leaving the page, a set member or a
   * tab panel, is a patch of its own host and leaves the popup open.
   */
-class PopupOutlivesOpenerSuite extends munit.CatsEffectSuite {
+class PopupOutlivesOpenerSuite extends DumpOnTimeout {
 
   override def munitIOTimeout: Duration = 90.seconds
 

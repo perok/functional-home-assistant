@@ -1,5 +1,7 @@
 package fh.view.telemetry
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
 import org.typelevel.log4cats.testing.StructuredTestingLogger
@@ -9,7 +11,7 @@ import org.typelevel.otel4s.trace.Tracer
   * collecting, and when somebody is, a log line can be tied to the trace it
   * happened in.
   */
-class TelemetrySuite extends munit.CatsEffectSuite {
+class TelemetrySuite extends DumpOnTimeout {
 
   // Every unconfigured spelling: absent, empty, and whitespace — the last two
   // being what an add-on option the user cleared actually arrives as.

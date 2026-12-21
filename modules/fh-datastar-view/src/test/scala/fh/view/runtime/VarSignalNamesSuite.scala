@@ -1,8 +1,9 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import fh.view.model.{Dashboard, NodeId}
 import fh.view.testkit.HouseFixture
-import munit.CatsEffectSuite
 
 import scala.concurrent.duration.*
 
@@ -12,7 +13,7 @@ import scala.concurrent.duration.*
   * server commits a signal no highlight reads — so the declarers come off a
   * real page and every name is checked against the server's.
   */
-class VarSignalNamesSuite extends CatsEffectSuite {
+class VarSignalNamesSuite extends DumpOnTimeout {
 
   private val sensor = HouseFixture.outsideTemp
 

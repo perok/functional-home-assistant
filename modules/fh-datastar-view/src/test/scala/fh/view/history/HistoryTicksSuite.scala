@@ -1,5 +1,7 @@
 package fh.view.history
 
+import fh.view.testkit.DumpOnTimeout
+
 import api.homeassistant.ws.domain.StatisticsPeriod
 import cats.effect.testkit.TestControl
 import cats.effect.{IO, Ref}
@@ -15,7 +17,7 @@ import scala.concurrent.duration.*
   * requests, so only what is asked again keeps ticking (ADR 0031). On the fake
   * clock, which starts at the epoch.
   */
-class HistoryTicksSuite extends munit.CatsEffectSuite {
+class HistoryTicksSuite extends DumpOnTimeout {
 
   private val hour: Window = Window.Raw(3600L) // a 1-minute bucket
   private val week: Window = Window.Raw(604800L) // a 14-minute bucket

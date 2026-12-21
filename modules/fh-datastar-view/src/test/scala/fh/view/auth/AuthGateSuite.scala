@@ -1,5 +1,7 @@
 package fh.view.auth
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import fh.view.model.Access
 import fh.view.testkit.TestAuth
@@ -14,7 +16,7 @@ import org.http4s.{Method, Request, Response, Status, Uri}
   * `AuthGateBehaviourSuite`; the login flow's URL choice lives in
   * `HaOAuthSuite`.
   */
-class AuthGateSuite extends munit.CatsEffectSuite {
+class AuthGateSuite extends DumpOnTimeout {
 
   private def gateFor(access: Access) =
     AuthSessions

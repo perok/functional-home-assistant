@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.testkit.DumpOnTimeout
+
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.NodeId
@@ -11,7 +13,7 @@ import scala.concurrent.duration.*
 /** `.inHistory()`: a variable whose choices are history entries, and Back or
   * Forward, which post the URL they moved to for the server to read again.
   */
-class VarHistorySuite extends munit.CatsEffectSuite {
+class VarHistorySuite extends DumpOnTimeout {
 
   override def munitIOTimeout: Duration = 90.seconds
 
