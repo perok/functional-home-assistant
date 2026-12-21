@@ -37,15 +37,21 @@ brings the new one without touching your files.
 - `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
   dashboard keyed `dashboard`, else the first one.
 - **`theme { palette = "dusk" }` in `site.pkl` recolours every dashboard**, in
-  light and dark. The palettes are `"ha"` (Home Assistant's blue, the default),
-  `"dusk"` (dusty blue), `"fjord"` (grey-green teal), `"sage"` (muted green) and
-  `"clay"` (terracotta); all but the first sit on warm greys. The same line in
-  one dashboard changes that one, and keeps whatever else the site's theme
-  sets. Single colours go by Home Assistant's names, on top of any palette:
+  light and dark. The palettes are `"fjord"` (grey-green teal, the default),
+  `"ha"` (Home Assistant's blue), `"dusk"` (dusty blue), `"sage"` (muted green)
+  and `"clay"` (terracotta); all but `"ha"` sit on warm greys. Single colours go
+  by Home Assistant's names, on top of any palette:
 
   ```pkl
   theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
   ```
+
+  A dashboard that sets no `theme` wears the site's. One that sets its own
+  wears only that, so start it from a theme: with
+  `import "@fh-dashboard/theme-beer.pkl" as beer`,
+  `theme = (beer.theme) { palette = "sage" }`. To share more than the
+  default between the site and a dashboard, put the theme in a module of your
+  own and point both at it: `theme = import("my-theme.pkl").theme`.
 
   The palettes belong to the default theme. A theme of your own, `theme =
   import("theme-mine.pkl").theme`, replaces it and them, also in either place.

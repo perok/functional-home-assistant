@@ -1,0 +1,126 @@
+package fh.view.build
+
+import cats.effect.IO
+import fh.view.model.Dashboard
+import fh.view.runtime.TestServer
+import fh.view.testkit.{PklFixture, PklWorkspace}
+import io.circe.Json
+import org.http4s.{Method, Request, Status, Uri}
+import org.http4s.syntax.literals.*
+
+/** Where a dashboard's theme comes from: its own, else the site's, which the
+  * wire carries once and `Site.wearing` gives the rest. A dashboard pushed
+  * alone wears the site the instance serves.
+  */
+class SiteThemeSuite extends munit.CatsEffectSuite {
+
+  private val oneCard = """card = c.title("hi")"""
+
+  private def evalSite(siteBody: String) = {
+    val tmp = os.temp.dir()
+    val _ = PklWorkspace.bootstrap(tmp)
+    os.write.over(
+      tmp / Site.EntryFile,
+      s"""amends "@fh-dashboard/site.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-dashboard/theme.pkl" as th
+         |
+         |$siteBody
+         |""".stripMargin
+    )
+    SourceEval
+      .eval(tmp, Site.EntryFile)
+      .fold(e => fail(s"site eval failed: $e"), identity)
+  }
+
+  private def primary(t: Json): Option[String] =
+    t.hcursor.downField("tokens").get[String]("primary-color").toOption
+
+  test(
+    "a dashboard that sets no theme wears the site's; the wire holds it once"
+  ) {
+    val result = evalSite(
+      s"""theme { palette = "dusk" }
+         |dashboards {
+         |  ["home"] { $oneCard }
+         |  ["own"] { theme = new th.Theme { tokens { ["primary-color"] = "#123456" } }; $oneCard }
+         |}""".stripMargin
+    )
+    val wire = result.value.hcursor
+    val sitePrimary = wire.downField("theme").focus.flatMap(primary)
+    assert(sitePrimary.isDefined, clue = wire.downField("theme").focus)
+    assertEquals(
+      wire
+        .downField(Site.DashboardsKey)
+        .downField("home")
+        .downField("theme")
+        .focus,
+      None
+    )
+    Site.decode(result.value, result.imports).map { site =>
+      val theme = site.dashboards.collect { case (slug, Right(v)) =>
+        slug -> v.dashboard.theme.tokens.get("primary-color")
+      }.toMap
+      assertEquals(theme.get("home"), Some(sitePrimary))
+      assertEquals(theme.get("own"), Some(Some("#123456")))
+    }
+  }
+
+  test("a dashboard pushed alone wears the theme of the site it joins") {
+    val sitePrimary = PklFixture.defaultSiteTheme.flatMap(primary)
+    val alone = PklFixture
+      .eval(
+        "alone",
+        s"""amends "@fh-dashboard/entry.pkl"
+           |import "@fh-dashboard/components.pkl" as c
+           |access = c.access.public
+           |$oneCard
+           |""".stripMargin
+      )
+      .value
+    assertEquals(alone.hcursor.downField("theme").focus, None)
+    TestServer
+      .fromWorkspace(
+        "home",
+        s"""amends "@fh-dashboard/entry.pkl"
+           |import "@fh-dashboard/components.pkl" as c
+           |access = c.access.public
+           |$oneCard
+           |""".stripMargin,
+        Nil
+      )
+      .use { ts =>
+        for {
+          pushed <- ts.gatedApp.run(
+            Request[IO](Method.POST, uri"/system/push/alone")
+              .withEntity(alone.noSpaces)
+          )
+          page <- ts.gatedApp.run(
+            Request[IO](Method.GET, uri"/d/alone")
+          )
+          html <- page.body.through(fs2.text.utf8.decode).compile.string
+        } yield {
+          assertEquals(pushed.status, Status.Ok)
+          assertEquals(page.status, Status.Ok)
+          assert(sitePrimary.isDefined)
+          assert(sitePrimary.exists(html.contains), clue = html.take(3000))
+        }
+      }
+  }
+
+  // The fixture's decode applies the same rule; a dashboard that drifted from
+  // it would test a theme production never serves.
+  test("a fixture dashboard wears the default site's theme") {
+    val d: Dashboard = PklFixture.buildDashboard(
+      "fixture",
+      s"""amends "@fh-dashboard/entry.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |$oneCard
+         |""".stripMargin
+    )
+    assertEquals(
+      d.theme.tokens.get("primary-color"),
+      PklFixture.defaultSiteTheme.flatMap(primary)
+    )
+  }
+}

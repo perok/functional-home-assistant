@@ -24,7 +24,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |import "@fh-dashboard/core/simple.pkl" as simpleMod
        |import "@fh-home/dump.pkl" as dump
        |
-       |theme { classes { $themeRules } }
+       |theme = (import("@fh-dashboard/theme-beer.pkl").theme) { classes { $themeRules } }
        |
        |local kitchenOn = (simpleMod.stateIn(new Listing { "on" })) {
        |  entityId = dump.entities.${kitchen.dumpKey}.entity_id
@@ -111,7 +111,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |import "@fh-dashboard/core/simple.pkl" as simpleMod
        |import "@fh-home/dump.pkl" as dump
        |
-       |theme { classes {
+       |theme = (import("@fh-dashboard/theme-beer.pkl").theme) { classes {
        |  ["fh-boxed"] = "fh-boxed padded"
        |  ["fh-lit"] = "fh-lit bright"
        |  ["fh-offline"] = "fh-offline banner"

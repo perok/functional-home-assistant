@@ -18,7 +18,7 @@ object SmokeDashboard {
     * keeps its system stack.
     */
   private val fontPinnedTheme =
-    """theme {
+    """theme = (import("@fh-dashboard/theme-beer.pkl").theme) {
       |  stylesheets {
       |    "https://cdn.jsdelivr.net/npm/@fontsource/inter@5/latin.css"
       |  }

@@ -64,11 +64,14 @@ the default is the parallel-mechanism smell.
 - **Free-standing dashboards beside the entrypoint** (a naming convention, or "any file the
   entrypoint does not import") — keeps two answers to "what is a dashboard", and a helper module one
   careless filename from being served.
-- **`theme`/`css` once on the wire, at the site** — it needs an inheritance rule in the decoder and
-  moves every dashboard's wire; deferred, since repeating them costs ~29 KB in a ~1 MB tree. The
-  AUTHOR sets the theme once: `site.pkl`'s output lays its `theme` under each dashboard
-  (`siteTheme`), and a dashboard's own `theme { … }` amends it. The decoder sees a whole theme per
-  dashboard, so one pushed alone needs no site.
+- **The site's theme laid under each dashboard in Pkl**, so a dashboard's `theme { … }` amends it
+  — the wire then repeats the whole theme per dashboard (~29 KB each), and the amend is an implicit
+  layer a reader cannot see. Instead `site.pkl`'s `theme` is on the wire once; a dashboard's
+  `theme` defaults to null and, when set, replaces the site's whole, so sharing part of one is an
+  explicit module both import. `Site.decode` gives the site's to every dashboard without one
+  (`Site.wearing`, before decoding, so the minifier and the theme's classes see it), the same
+  precedence `access` has; the instance keeps it, so a dashboard pushed alone wears the site it
+  joins. `css` stays per dashboard: it is the library's, and the same bytes for each.
 
 ## Consequences
 

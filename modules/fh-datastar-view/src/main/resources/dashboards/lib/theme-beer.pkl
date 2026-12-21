@@ -35,7 +35,7 @@ class BeerTheme extends themeMod.Theme {
 
   /// The colours, by name: `theme { palette = "dusk" }`. The names are this
   /// theme's; another theme has its own, or none.
-  hidden palette: palettes.Name = "ha"
+  hidden palette: palettes.Name = "fjord"
 
   /// The [[palette]]'s MD3 roles, read late-bound by [[styles]].
   hidden md3Light: Mapping<String, String> = palettes.byName[palette].md3Light

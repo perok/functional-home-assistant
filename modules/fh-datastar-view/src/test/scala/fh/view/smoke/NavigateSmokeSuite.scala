@@ -56,7 +56,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   private val restyled = entry(
     """    c.title("Restyled page")""",
     theme =
-      """theme { stylesheets { "data:text/css,html%7B--fh-probe%3Arestyled%7D" } }"""
+      """theme = (import("@fh-dashboard/theme-beer.pkl").theme) { stylesheets { "data:text/css,html%7B--fh-probe%3Arestyled%7D" } }"""
   )
 
   private def probe(page: Page): IO[String] =

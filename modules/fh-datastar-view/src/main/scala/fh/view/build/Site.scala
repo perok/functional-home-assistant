@@ -24,10 +24,15 @@ object Site {
 
   private val AccessKey = "access"
 
-  /** Slug-sorted, so logs and the default-slug fallback are stable. */
+  private val ThemeKey = "theme"
+
+  /** Slug-sorted, so logs and the default-slug fallback are stable. `theme` is
+    * the site's, for a dashboard pushed alone to wear ([[wearing]]).
+    */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
-      default: Option[String]
+      default: Option[String],
+      theme: Option[Json]
   ) {
     def slugs: List[String] = dashboards.map(_._1)
   }
@@ -53,9 +58,12 @@ object Site {
             .flatMap(_.as[Access].toOption)
             .getOrElse(Access.default)
 
+        val siteTheme = json.asObject.flatMap(_(ThemeKey)).filterNot(_.isNull)
+        val themed =
+          ds.toList.sortBy(_._1).map((slug, d) => slug -> wearing(siteTheme)(d))
+
         // One engine session for the whole site, not one per dashboard.
-        minifier.prepare(ds.values.toList) *> ds.toList
-          .sortBy(_._1)
+        minifier.prepare(themed.map(_._2)) *> themed
           .traverse { case (slug, value) =>
             DashboardBuild
               .decode(value, sources, Some(slug), minifier, live.get(slug))
@@ -74,10 +82,22 @@ object Site {
               json.asObject
                 .flatMap(_(DefaultKey))
                 .flatMap(_.asString)
-                .filter(_.nonEmpty)
+                .filter(_.nonEmpty),
+              siteTheme
             )
           )
     }
+
+  /** A dashboard with no theme of its own wears the site's, which the wire
+    * carries once (ADR 0021). Before decoding, so the minifier and the theme's
+    * classes see the theme the page is served in.
+    */
+  def wearing(siteTheme: Option[Json])(dashboard: Json): Json =
+    siteTheme.fold(dashboard)(theme =>
+      dashboard.mapObject(d =>
+        if (d(ThemeKey).forall(_.isNull)) d.add(ThemeKey, theme) else d
+      )
+    )
 
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the
     * message is the instructions.

@@ -14,6 +14,7 @@ import "../../main/resources/dashboards/lib/site.pkl" as siteMod
 import "../../main/resources/dashboards/lib/components.pkl" as c
 import "../../main/resources/dashboards/lib/hass.pkl"
 import "../../main/resources/dashboards/lib/theme.pkl" as themeMod
+import "../../main/resources/dashboards/lib/theme-beer.pkl" as beer
 import "../../main/resources/dashboards/lib/theme-beer-palettes.pkl" as palettes
 
 // A stand-in for a dump user: this suite has no `@fh-home`, and what it pins is
@@ -68,19 +69,18 @@ local globbedSite = (siteMod) {
   }
 }
 
-// One palette for the site, and each way a dashboard can answer it. Read off
-// `output.value`, what the wire holds: `dashboards` is what the author wrote.
+// One palette for the site, and each way a dashboard can answer it. The server
+// gives the site's to a dashboard that sets none (`Site.wearing`), so the wire
+// carries it once.
 local themedSite = (siteMod) {
   theme { palette = "dusk"; tokens { ["ha-card-border-radius"] = "4px" } }
   dashboards {
     ["plain"] { card = c.title("x") }
     ["kitchen"] = import("site-kitchen.pkl")
-    ["amended"] { theme { palette = "sage" }; card = c.title("x") }
+    ["sage"] { theme = (beer.theme) { palette = "sage" }; card = c.title("x") }
     ["own"] { theme = new themeMod.Theme {}; card = c.title("x") }
   }
 }
-
-local const function wired(site, slug: String) = site.output.value["dashboards"][slug].theme
 
 local const function dusk(k: String): String = palettes.byName["dusk"].tokens[k]
 
@@ -106,31 +106,28 @@ facts {
     globbedSite.dashboards["site-attic"].title == "Attic"
   }
 
-  ["every dashboard carries the entry scaffold — cards and a theme"] {
+  ["every dashboard carries the entry scaffold, and no theme it did not set"] {
     !inlineSite.dashboards["home"].cards.isEmpty
-    inlineSite.dashboards["home"].theme != null
+    inlineSite.dashboards["home"].theme == null
+    themedSite.dashboards["plain"].theme == null
+    themedSite.dashboards["kitchen"].theme == null
   }
 
-  ["a dashboard follows the site's theme, inline or in its own file"] {
-    for (slug in List("plain", "kitchen")) {
-      wired(themedSite, slug).tokens["primary-color"] == dusk("primary-color")
-      wired(themedSite, slug).tokensDark["primary-color"] == palettes.byName["dusk"].md3Dark["primary"]
-      wired(themedSite, slug).styles.contains("--surface-container-highest:" + palettes.byName["dusk"].md3Light["surface-container-highest"])
-    }
-    wired(inlineSite, "home").tokens["primary-color"] == "#03a9f4"
+  ["the site's theme is fjord unless it says otherwise"] {
+    siteMod.theme.tokens["primary-color"] == palettes.byName["fjord"].tokens["primary-color"]
+    themedSite.theme.tokens["primary-color"] == dusk("primary-color")
+    themedSite.theme.tokensDark["primary-color"] == palettes.byName["dusk"].md3Dark["primary"]
+    themedSite.theme.styles.contains("--surface-container-highest:" + palettes.byName["dusk"].md3Light["surface-container-highest"])
   }
 
-  ["a dashboard amends the site's theme, or replaces it"] {
-    wired(themedSite, "amended").tokens["primary-color"] == palettes.byName["sage"].md3Light["primary"]
-    wired(themedSite, "amended").tokens["ha-card-border-radius"] == "4px"
-    wired(themedSite, "own") == new themeMod.Theme {}
+  ["a dashboard's own theme replaces the site's whole"] {
+    themedSite.dashboards["sage"].theme.tokens["primary-color"] == palettes.byName["sage"].md3Light["primary"]
+    themedSite.dashboards["sage"].theme.tokens["ha-card-border-radius"] != "4px"
+    themedSite.dashboards["own"].theme == new themeMod.Theme {}
   }
 
   ["a palette nobody has fails the build, naming the ones there are"] {
-    module.catch(() -> wired((siteMod) {
-      theme { palette = "dsk" }
-      dashboards { ["plain"] { card = c.title("x") } }
-    }, "plain").styles).contains("\"dusk\"")
+    module.catch(() -> (siteMod) { theme { palette = "dsk" } }.theme.styles).contains("\"dusk\"")
   }
 
   // A role left out would fall back to BeerCSS's own purple.
