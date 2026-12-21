@@ -332,17 +332,20 @@ serves; an entry's key in it is that dashboard's **slug** (its URL segment). ADR
 
 **Template** — the whole card's markup, holes included. There is one per card.
 
-**Chrome** — two senses, and they are unrelated, so always say which:
-
-- **The dashboard's chrome** (`Theme.chrome`) — the frame: the page card's template, placing the
-  dashboard's card and the popup host. Ours, and made of HTML.
-- **The browser's chrome** (`ChromeColors`) — the UI the *device* paints around our page: the URL
-  bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme,
-  which we can only ask for (`<meta name="theme-color">`, the manifest's themeable members).
-  ADR 0014.
+**Chrome** — the browser's (`ChromeColors`): the UI the *device* paints around our page, the URL
+bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme, which
+we can only ask for (`<meta name="theme-color">`, the manifest's themeable members). ADR 0014.
+What we draw around a dashboard is its **frame card**.
 
 The vendor is a third thing again, and the reason the sentence "Chrome ignores the chrome colour
 in an installed app" needs writing out rather than shortening.
+
+**Frame card** (`c.frame`, `components/base/frame.pkl`) — the top of a dashboard's tree: a column
+at least the screen's height holding a `header`, the dashboard's card in `<main>` and a `nav`, the
+bars outside `<main>`'s padding and stuck to the screen's edges. `entry.pkl` puts a plain one round
+a card that is not one; anywhere else it is a build error. A card like any other, so the page knows
+no bars; a theme reaches it through `classes`. Always "frame card": a bare *frame* is a store's or
+a stream's batch (below). ADR 0002.
 
 **Nodes slot** — a slot whose value is nodes, where a value slot's is a reading or a literal. A card
 module declares the handle (`const local features = slotMod.nodes("features")`), its template
@@ -412,8 +415,8 @@ another pick that flips, is in that placement instead. ADR 0007.
 0022.
 
 **Page card** — the card a built dashboard's tree hangs from (`core/page.pkl`): the node `root`,
-its template the theme's **chrome**, its `body` slot the author's card (`c`) and its `popups`
-slot the popup host, the node `popups`, which holds the match over the page's `popups` variable
+its `body` slot the dashboard's **frame card** (`frame`, holding the author's card `c`) and its
+`popups` slot the popup host, the node `popups`, which holds the match over the page's `popups` variable
 the node `root` declares. Library-written, so `root` and `popups` are not an author's ids, nor
 `popups` a variable below the page. A repaint morphs it whole. ADR 0002.
 

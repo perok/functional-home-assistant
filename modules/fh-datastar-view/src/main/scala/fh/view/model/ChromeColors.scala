@@ -2,10 +2,10 @@ package fh.view.model
 
 import cats.syntax.apply.*
 
-/** The browser's own chrome colour (URL bar, PWA status bar), not
-  * [[Theme.chrome]]; see `docs/terminology.md`. The dashboard's background, so
-  * the bar reads as the page's top. Consumers take the pair: the metas and the
-  * manifest reach different surfaces.
+/** The browser's own chrome colour (URL bar, PWA status bar); see
+  * `docs/terminology.md`. The dashboard's background, so the bar reads as the
+  * page's top. Consumers take the pair: the metas and the manifest reach
+  * different surfaces.
   */
 final case class ChromeColors(light: String, dark: String) {
 

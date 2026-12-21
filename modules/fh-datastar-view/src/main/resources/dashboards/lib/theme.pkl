@@ -83,12 +83,11 @@
 ///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`
 ///      (else none), `--fh-chart-grid` (else `--fh-border`) and
 ///      `--fh-chart-label` (else `--fh-text-dim`).
-///   5. `classes`: see above.
-///   6. `chrome`: the frame, the page card's template (`core/page.pkl`). It
-///      places `{{{body}}}`, the dashboard, and `{{{popups}}}`, the element
-///      popups open in, once each and bare: the page card writes both
-///      elements. The build refuses a frame missing either.
-///   7. `offlineBanners`: the "connection lost" and "Home Assistant
+///   5. `classes`: see above. The frame round a dashboard is a
+///      card (`components/base/frame.pkl`); its `<main>` is `fh-main`, its bars `fh-frame-top`
+///      and `fh-frame-bottom`, so a framework's container class goes on with
+///      `["fh-main"] = "fh-main container"`.
+///   6. `offlineBanners`: the "connection lost" and "Home Assistant
 ///      unavailable" notices, to restyle or translate. Leave it out to keep
 ///      the default.
 module theme
@@ -135,12 +134,6 @@ open class Theme {
   /// undoes it, called when a dashboard without it is shown.
   inlineScripts: Listing<String> = new {}
   styles: String = ""
-  /// The page frame; the default is exactly the two holes. Off the wire: the
-  /// page card carries it.
-  hidden chrome: String = """
-    <main>{{{body}}}</main>
-    {{{popups}}}
-    """
   /// The "connection lost" and "Home Assistant unavailable" banners, as markup:
   /// restyle or translate them here. Keep each `data-show` and its inline
   /// `display:none`; the conditions are `core/shell.pkl`'s (`streamRetrying`,

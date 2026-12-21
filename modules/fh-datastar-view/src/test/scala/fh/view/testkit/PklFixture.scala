@@ -167,30 +167,34 @@ object PklFixture {
         if b.id.contains("c") then b.copy(id = None) else b
       )
 
-  /** A built dashboard's own card: the page card's body (`core/page.pkl`). */
+  /** A dashboard's own card: in the page's frame card's `<main>`
+    * (`core/page.pkl`, `components/base/frame.pkl`).
+    */
   def body(d: Dashboard): LayoutNode.Component =
-    pageBody(d.card) match
-      case c: LayoutNode.Component => c
+    only(only(d.card, "body"), "main")
 
-  /** `d` with its page card's body replaced. */
+  /** `d` with its own card replaced. */
   def withBody(d: Dashboard, node: LayoutNode): Dashboard =
-    d.card match
-      case page: LayoutNode.Component =>
-        d.copy(card =
-          page.copy(slots =
-            page.slots.updated(
-              BodySlot,
-              Slot.Nodes(Fill.Nodes(Choice.Fixed(List(node))))
-            )
-          )
-        )
+    val frame = only(d.card, "body")
+    d.copy(card = replaced(d.card, "body", replaced(frame, "main", node)))
 
-  private val BodySlot = "body"
-
-  private def pageBody(page: LayoutNode): LayoutNode =
-    page match
+  private def only(n: LayoutNode, slot: String): LayoutNode.Component =
+    n match
       case c: LayoutNode.Component =>
-        c.slotNodes.getOrElse(BodySlot, sys.error(s"no page card: $c")).head
+        c.slotNodes.getOrElse(slot, sys.error(s"no $slot slot: $c")).head match
+          case k: LayoutNode.Component => k
+
+  private def replaced(
+      n: LayoutNode,
+      slot: String,
+      node: LayoutNode
+  ): LayoutNode.Component =
+    n match
+      case c: LayoutNode.Component =>
+        c.copy(slots =
+          c.slots
+            .updated(slot, Slot.Nodes(Fill.Nodes(Choice.Fixed(List(node)))))
+        )
 
   /** [[snippet]]'s `card`, as a [[Shape]]. */
   def shape(body: String, extras: FixtureEntity*): Shape =

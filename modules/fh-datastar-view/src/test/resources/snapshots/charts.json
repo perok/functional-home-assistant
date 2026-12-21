@@ -13,6 +13,15 @@
       ],
       "template" : "<div class=\"fh-cell fh-col{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
+    "frame" : {
+      "layoutCell" : false,
+      "regions" : [
+        "header",
+        "main",
+        "nav"
+      ],
+      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}}><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
+    },
     "group_div__false" : {
       "layoutCell" : false,
       "regions" : [
@@ -32,7 +41,7 @@
         "body",
         "popups"
       ],
-      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}><main>{{{body}}}</main>\n{{{popups}}}</div>"
+      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{body}}}{{{popups}}}</div>"
     },
     "selectButtons" : {
       "regions" : [
@@ -65,271 +74,22 @@
         "fill" : {
           "choice" : [
             {
-              "card" : "fhcol",
-              "id" : "c",
+              "card" : "frame",
+              "id" : "frame",
               "kind" : "Component",
               "vars" : [
               ],
               "wireSlots" : {
-                "children" : {
+                "main" : {
                   "fill" : {
                     "choice" : [
                       {
-                        "card" : "historyChart",
+                        "card" : "fhcol",
+                        "id" : "c",
                         "kind" : "Component",
                         "vars" : [
                         ],
                         "wireSlots" : {
-                          "chart" : {
-                            "kind" : "Value",
-                            "source" : {
-                              "fetch" : {
-                                "entity" : "sensor.outside_temp",
-                                "provider" : "history",
-                                "window" : {
-                                  "fallback" : true,
-                                  "kind" : "Statistics",
-                                  "period" : "5minute",
-                                  "span" : 86400
-                                }
-                              },
-                              "kind" : "Fetch"
-                            },
-                            "steps" : [
-                              {
-                                "kind" : "Chart",
-                                "style" : {
-                                  "unit" : "°C"
-                                }
-                              }
-                            ],
-                            "type" : "textRaw"
-                          }
-                        }
-                      },
-                      {
-                        "card" : "chooser",
-                        "cell" : {
-                          "layout" : [
-                            "fh-cols-full"
-                          ]
-                        },
-                        "kind" : "Component",
-                        "vars" : [
-                          {
-                            "default" : "24h",
-                            "name" : "window"
-                          }
-                        ],
-                        "wireSlots" : {
-                          "bar" : {
-                            "fill" : {
-                              "choice" : [
-                                {
-                                  "card" : "selectButtons",
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "children" : {
-                                      "fill" : {
-                                        "choice" : [
-                                          {
-                                            "calls" : {
-                                              "tap" : {
-                                                "kind" : "SetVar",
-                                                "value" : "1h",
-                                                "variable" : "window"
-                                              }
-                                            },
-                                            "card" : "tab",
-                                            "cell" : {
-                                              "classes" : {
-                                                "fh-chosen" : {
-                                                  "source" : {
-                                                    "kind" : "Var",
-                                                    "name" : "window"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "1h"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "busy" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "busyVisual" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "label" : {
-                                                "kind" : "Value",
-                                                "source" : "1h"
-                                              }
-                                            }
-                                          },
-                                          {
-                                            "calls" : {
-                                              "tap" : {
-                                                "kind" : "SetVar",
-                                                "value" : "24h",
-                                                "variable" : "window"
-                                              }
-                                            },
-                                            "card" : "tab",
-                                            "cell" : {
-                                              "classes" : {
-                                                "fh-chosen" : {
-                                                  "source" : {
-                                                    "kind" : "Var",
-                                                    "name" : "window"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "24h"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "busy" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "busyVisual" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "label" : {
-                                                "kind" : "Value",
-                                                "source" : "24h"
-                                              }
-                                            }
-                                          },
-                                          {
-                                            "calls" : {
-                                              "tap" : {
-                                                "kind" : "SetVar",
-                                                "value" : "7d",
-                                                "variable" : "window"
-                                              }
-                                            },
-                                            "card" : "tab",
-                                            "cell" : {
-                                              "classes" : {
-                                                "fh-chosen" : {
-                                                  "source" : {
-                                                    "kind" : "Var",
-                                                    "name" : "window"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "7d"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "busy" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "busyVisual" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "label" : {
-                                                "kind" : "Value",
-                                                "source" : "7d"
-                                              }
-                                            }
-                                          },
-                                          {
-                                            "calls" : {
-                                              "tap" : {
-                                                "kind" : "SetVar",
-                                                "value" : "30d",
-                                                "variable" : "window"
-                                              }
-                                            },
-                                            "card" : "tab",
-                                            "cell" : {
-                                              "classes" : {
-                                                "fh-chosen" : {
-                                                  "source" : {
-                                                    "kind" : "Var",
-                                                    "name" : "window"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "30d"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "busy" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "busyVisual" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "label" : {
-                                                "kind" : "Value",
-                                                "source" : "30d"
-                                              }
-                                            }
-                                          }
-                                        ],
-                                        "kind" : "Nodes"
-                                      },
-                                      "kind" : "Nodes"
-                                    }
-                                  }
-                                }
-                              ],
-                              "kind" : "Nodes"
-                            },
-                            "kind" : "Nodes"
-                          },
                           "children" : {
                             "fill" : {
                               "choice" : [
@@ -346,51 +106,10 @@
                                           "entity" : "sensor.outside_temp",
                                           "provider" : "history",
                                           "window" : {
-                                            "by" : {
-                                              "source" : {
-                                                "kind" : "Var",
-                                                "name" : "window"
-                                              },
-                                              "steps" : [
-                                              ]
-                                            },
-                                            "cases" : [
-                                              {
-                                                "is" : "1h",
-                                                "value" : {
-                                                  "kind" : "Raw",
-                                                  "span" : 3600
-                                                }
-                                              },
-                                              {
-                                                "is" : "24h",
-                                                "value" : {
-                                                  "fallback" : true,
-                                                  "kind" : "Statistics",
-                                                  "period" : "5minute",
-                                                  "span" : 86400
-                                                }
-                                              },
-                                              {
-                                                "is" : "7d",
-                                                "value" : {
-                                                  "fallback" : true,
-                                                  "kind" : "Statistics",
-                                                  "period" : "hour",
-                                                  "span" : 604800
-                                                }
-                                              },
-                                              {
-                                                "is" : "30d",
-                                                "value" : {
-                                                  "fallback" : true,
-                                                  "kind" : "Statistics",
-                                                  "period" : "hour",
-                                                  "span" : 2592000
-                                                }
-                                              }
-                                            ],
-                                            "kind" : "Chosen"
+                                            "fallback" : true,
+                                            "kind" : "Statistics",
+                                            "period" : "5minute",
+                                            "span" : 86400
                                           }
                                         },
                                         "kind" : "Fetch"
@@ -406,6 +125,357 @@
                                       "type" : "textRaw"
                                     }
                                   }
+                                },
+                                {
+                                  "card" : "chooser",
+                                  "cell" : {
+                                    "layout" : [
+                                      "fh-cols-full"
+                                    ]
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                    {
+                                      "default" : "24h",
+                                      "name" : "window"
+                                    }
+                                  ],
+                                  "wireSlots" : {
+                                    "bar" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "selectButtons",
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "children" : {
+                                                "fill" : {
+                                                  "choice" : [
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "SetVar",
+                                                          "value" : "1h",
+                                                          "variable" : "window"
+                                                        }
+                                                      },
+                                                      "card" : "tab",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Var",
+                                                              "name" : "window"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "1h"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "1h"
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "SetVar",
+                                                          "value" : "24h",
+                                                          "variable" : "window"
+                                                        }
+                                                      },
+                                                      "card" : "tab",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Var",
+                                                              "name" : "window"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "24h"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "24h"
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "SetVar",
+                                                          "value" : "7d",
+                                                          "variable" : "window"
+                                                        }
+                                                      },
+                                                      "card" : "tab",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Var",
+                                                              "name" : "window"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "7d"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "7d"
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "SetVar",
+                                                          "value" : "30d",
+                                                          "variable" : "window"
+                                                        }
+                                                      },
+                                                      "card" : "tab",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Var",
+                                                              "name" : "window"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "30d"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "30d"
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    },
+                                    "children" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "historyChart",
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "chart" : {
+                                                "kind" : "Value",
+                                                "source" : {
+                                                  "fetch" : {
+                                                    "entity" : "sensor.outside_temp",
+                                                    "provider" : "history",
+                                                    "window" : {
+                                                      "by" : {
+                                                        "source" : {
+                                                          "kind" : "Var",
+                                                          "name" : "window"
+                                                        },
+                                                        "steps" : [
+                                                        ]
+                                                      },
+                                                      "cases" : [
+                                                        {
+                                                          "is" : "1h",
+                                                          "value" : {
+                                                            "kind" : "Raw",
+                                                            "span" : 3600
+                                                          }
+                                                        },
+                                                        {
+                                                          "is" : "24h",
+                                                          "value" : {
+                                                            "fallback" : true,
+                                                            "kind" : "Statistics",
+                                                            "period" : "5minute",
+                                                            "span" : 86400
+                                                          }
+                                                        },
+                                                        {
+                                                          "is" : "7d",
+                                                          "value" : {
+                                                            "fallback" : true,
+                                                            "kind" : "Statistics",
+                                                            "period" : "hour",
+                                                            "span" : 604800
+                                                          }
+                                                        },
+                                                        {
+                                                          "is" : "30d",
+                                                          "value" : {
+                                                            "fallback" : true,
+                                                            "kind" : "Statistics",
+                                                            "period" : "hour",
+                                                            "span" : 2592000
+                                                          }
+                                                        }
+                                                      ],
+                                                      "kind" : "Chosen"
+                                                    }
+                                                  },
+                                                  "kind" : "Fetch"
+                                                },
+                                                "steps" : [
+                                                  {
+                                                    "kind" : "Chart",
+                                                    "style" : {
+                                                      "unit" : "°C"
+                                                    }
+                                                  }
+                                                ],
+                                                "type" : "textRaw"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "historyReadings",
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "entity_id" : {
+                                      "kind" : "Value",
+                                      "source" : "sensor.outside_temp"
+                                    },
+                                    "label" : {
+                                      "kind" : "Value",
+                                      "source" : "Outside Temperature"
+                                    },
+                                    "postfix" : {
+                                      "kind" : "Value",
+                                      "source" : " °C"
+                                    },
+                                    "readings" : {
+                                      "kind" : "Value",
+                                      "source" : {
+                                        "fetch" : {
+                                          "entity" : "sensor.outside_temp",
+                                          "provider" : "history",
+                                          "window" : {
+                                            "fallback" : true,
+                                            "kind" : "Statistics",
+                                            "period" : "5minute",
+                                            "span" : 86400
+                                          }
+                                        },
+                                        "kind" : "Fetch"
+                                      },
+                                      "steps" : [
+                                        {
+                                          "kind" : "Json"
+                                        },
+                                        {
+                                          "kind" : "JsonText"
+                                        }
+                                      ]
+                                    }
+                                  }
                                 }
                               ],
                               "kind" : "Nodes"
@@ -413,55 +483,15 @@
                             "kind" : "Nodes"
                           }
                         }
-                      },
-                      {
-                        "card" : "historyReadings",
-                        "kind" : "Component",
-                        "vars" : [
-                        ],
-                        "wireSlots" : {
-                          "entity_id" : {
-                            "kind" : "Value",
-                            "source" : "sensor.outside_temp"
-                          },
-                          "label" : {
-                            "kind" : "Value",
-                            "source" : "Outside Temperature"
-                          },
-                          "postfix" : {
-                            "kind" : "Value",
-                            "source" : " °C"
-                          },
-                          "readings" : {
-                            "kind" : "Value",
-                            "source" : {
-                              "fetch" : {
-                                "entity" : "sensor.outside_temp",
-                                "provider" : "history",
-                                "window" : {
-                                  "fallback" : true,
-                                  "kind" : "Statistics",
-                                  "period" : "5minute",
-                                  "span" : 86400
-                                }
-                              },
-                              "kind" : "Fetch"
-                            },
-                            "steps" : [
-                              {
-                                "kind" : "Json"
-                              },
-                              {
-                                "kind" : "JsonText"
-                              }
-                            ]
-                          }
-                        }
                       }
                     ],
                     "kind" : "Nodes"
                   },
                   "kind" : "Nodes"
+                },
+                "navLabel" : {
+                  "kind" : "Value",
+                  "source" : "Pages"
                 }
               }
             }

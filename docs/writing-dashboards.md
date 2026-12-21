@@ -44,18 +44,35 @@ brings the new one without touching your files.
   `scripts`, and a new tab, load the page as any link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
 
-  For a bar of them at the bottom of every page, put the buttons in a row
-  with `.stick("bottom")` and give each an icon and `.vertical()`, which puts
-  the icon above a smaller label, so four fit across a phone:
+  For a bar of them at the bottom of the page, put the dashboard's card in a
+  `c.frame` and give it a `.nav(…)`: the bar stays at the screen's bottom edge
+  whether the page scrolls or not. Give each button an icon and `.vertical()`,
+  which puts the icon above a smaller label, so four fit across a phone. To
+  put one bar on every dashboard, wrap them in `site.pkl`:
 
   ```pkl
-  (c.row) {
+  local floors = (c.row) {
     children {
       c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical()
       c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical()
     }
-  }.stick("bottom")
+  }
+
+  local function withFloors(dash) = (dash) { card = c.frame(dash.card).nav(floors) }
+
+  dashboards {
+    for (path, dash in import*("*.dashboard.pkl")) {
+      [path.replaceAll(".dashboard.pkl", "")] = withFloors(dash)
+    }
+  }
   ```
+
+  The current dashboard's button lights up by itself. `.header(…)` is the
+  same at the top of the screen, and `(c.frame(…)) { navLabel = "Floors" }`
+  is what a screen reader calls the bar (`"Pages"` by default). A frame is
+  the top of a dashboard: one inside a column is a build error. To let the
+  dashboard fill the height the bars leave, end its card with `.grow()`;
+  `.justify("end")` on a column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
 - **Every edit hot-reloads**, including adding or removing a dashboard:

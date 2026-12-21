@@ -111,7 +111,7 @@ object Templates {
     def fhView(slot: String, view: View): AnyRef = null
 
     /** A raw `{{{name}}}` written straight into the writer: a region's
-      * children, the chrome's body. A string would be a full copy of them.
+      * children, the page's body. A string would be a full copy of them.
       */
     def writerHoles: Map[String, Writer => Unit] = Map.empty
 

@@ -1053,7 +1053,7 @@ class PklBuildSuite extends munit.FunSuite {
   }
 
   test(
-    "theme-beer.pkl emits the {tokens, tokensDark, stylesheets, styles} shape, its chrome placing both holes"
+    "theme-beer.pkl emits the {tokens, tokensDark, stylesheets, styles} shape, its container on the page's main"
   ) {
     // The probe re-exposes the theme so the assertions read a pinned shape,
     // independent of the lib module's other exports.
@@ -1064,21 +1064,15 @@ class PklBuildSuite extends munit.FunSuite {
       """module probe
         |import "lib/theme-beer.pkl" as themeMod
         |theme = themeMod.theme
-        |chrome = themeMod.theme.chrome
         |""".stripMargin
     )
     val result = SourceEval.eval(tmp, "probe.pkl")
     assert(result.isRight, clue = result)
     val probe = result.toOption.get.value.hcursor
     val theme = probe.downField("theme")
-    // The page card's template, off the wire.
-    assert(theme.downField("chrome").failed, clue = result)
-    assert(
-      probe
-        .get[String]("chrome")
-        .toOption
-        .exists(c => c.contains("{{{body}}}") && c.contains("{{{popups}}}")),
-      clue = result
+    assertEquals(
+      theme.downField("classes").get[String]("fh-main").toOption,
+      Some("fh-main responsive")
     )
     assertEquals(
       theme.downField("tokens").get[String]("primary-color").toOption,
@@ -1149,10 +1143,10 @@ class PklBuildSuite extends munit.FunSuite {
         |card = (c.column) { children { c.title("only this") } }
         |""".stripMargin
     )
-    // The page card and its popups group come with every page.
+    // The page card, its frame and its popups group come with every page.
     assertEquals(
       dashboard.cards.keySet,
-      Set("page", "group_div__false", "fhcol", "sectionTitle")
+      Set("page", "frame", "group_div__false", "fhcol", "sectionTitle")
     )
     // The slider's structure CSS ships with a slider, not with every page.
     assert(
@@ -1212,7 +1206,8 @@ class PklBuildSuite extends munit.FunSuite {
       "selectChoice",
       "selectChoiceIcon",
       "selectEntityOption",
-      "colourWheel"
+      "colourWheel",
+      "frame"
     )
     assertEquals(
       cards.keys.map(_.toSet),
@@ -1228,12 +1223,18 @@ class PklBuildSuite extends munit.FunSuite {
         clue = name
       )
       // The layoutCell opt-outs: `tab` and an entity's option (the `.fh-tabs > a`
-      // selector), and the slider's pill and controls, boxes inside its card.
+      // selector), the slider's pill and controls, boxes inside its card, and
+      // the frame, the top of a page and in no container.
       assertEquals(
         card.get[Boolean]("layoutCell").toOption,
         Some(
-          !Set("tab", "selectEntityOption", "sliderPill", "sliderControls")
-            .contains(name)
+          !Set(
+            "tab",
+            "selectEntityOption",
+            "sliderPill",
+            "sliderControls",
+            "frame"
+          ).contains(name)
         ),
         clue = name
       )

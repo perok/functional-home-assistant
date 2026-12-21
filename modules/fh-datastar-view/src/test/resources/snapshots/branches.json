@@ -19,6 +19,15 @@
       ],
       "template" : "<div class=\"fh-cell fh-row{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
+    "frame" : {
+      "layoutCell" : false,
+      "regions" : [
+        "header",
+        "main",
+        "nav"
+      ],
+      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}}><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
+    },
     "group_div__false" : {
       "layoutCell" : false,
       "regions" : [
@@ -45,7 +54,7 @@
         "body",
         "popups"
       ],
-      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}><main>{{{body}}}</main>\n{{{popups}}}</div>"
+      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{body}}}{{{popups}}}</div>"
     },
     "sectionTitle" : {
       "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\">{{label}}</span></h2>"
@@ -91,153 +100,388 @@
         "fill" : {
           "choice" : [
             {
-              "card" : "fhcol",
-              "id" : "c",
+              "card" : "frame",
+              "id" : "frame",
               "kind" : "Component",
               "vars" : [
               ],
               "wireSlots" : {
-                "children" : {
+                "main" : {
                   "fill" : {
                     "choice" : [
                       {
-                        "card" : "tabs",
-                        "cell" : {
-                          "layout" : [
-                            "fh-cols-full"
-                          ]
-                        },
+                        "card" : "fhcol",
+                        "id" : "c",
                         "kind" : "Component",
                         "vars" : [
-                          {
-                            "default" : "0",
-                            "name" : "tab"
-                          }
                         ],
                         "wireSlots" : {
                           "children" : {
                             "fill" : {
                               "choice" : [
                                 {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "SetVar",
-                                      "value" : "0",
-                                      "variable" : "tab"
-                                    }
-                                  },
-                                  "card" : "tab",
+                                  "card" : "tabs",
                                   "cell" : {
-                                    "classes" : {
-                                      "fh-chosen" : {
-                                        "source" : {
-                                          "kind" : "Var",
-                                          "name" : "tab"
-                                        },
-                                        "steps" : [
-                                          {
-                                            "kind" : "Compare",
-                                            "op" : "eq",
-                                            "to" : "0"
-                                          }
-                                        ]
-                                      }
-                                    }
+                                    "layout" : [
+                                      "fh-cols-full"
+                                    ]
                                   },
                                   "kind" : "Component",
                                   "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : "Light"
+                                    {
+                                      "default" : "0",
+                                      "name" : "tab"
                                     }
-                                  }
-                                },
-                                {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "SetVar",
-                                      "value" : "1",
-                                      "variable" : "tab"
-                                    }
-                                  },
-                                  "card" : "tab",
-                                  "cell" : {
-                                    "classes" : {
-                                      "fh-chosen" : {
-                                        "source" : {
-                                          "kind" : "Var",
-                                          "name" : "tab"
-                                        },
-                                        "steps" : [
-                                          {
-                                            "kind" : "Compare",
-                                            "op" : "eq",
-                                            "to" : "1"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : "Text"
-                                    }
-                                  }
-                                }
-                              ],
-                              "kind" : "Nodes"
-                            },
-                            "kind" : "Nodes"
-                          },
-                          "panel" : {
-                            "fill" : {
-                              "choice" : [
-                                {
-                                  "card" : "group_div_fh_tab_panel_false",
-                                  "kind" : "Component",
-                                  "vars" : [
                                   ],
                                   "wireSlots" : {
                                     "children" : {
                                       "fill" : {
+                                        "choice" : [
+                                          {
+                                            "calls" : {
+                                              "tap" : {
+                                                "kind" : "SetVar",
+                                                "value" : "0",
+                                                "variable" : "tab"
+                                              }
+                                            },
+                                            "card" : "tab",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-chosen" : {
+                                                  "source" : {
+                                                    "kind" : "Var",
+                                                    "name" : "tab"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "kind" : "Compare",
+                                                      "op" : "eq",
+                                                      "to" : "0"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "busy" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "busyVisual" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "Light"
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "calls" : {
+                                              "tap" : {
+                                                "kind" : "SetVar",
+                                                "value" : "1",
+                                                "variable" : "tab"
+                                              }
+                                            },
+                                            "card" : "tab",
+                                            "cell" : {
+                                              "classes" : {
+                                                "fh-chosen" : {
+                                                  "source" : {
+                                                    "kind" : "Var",
+                                                    "name" : "tab"
+                                                  },
+                                                  "steps" : [
+                                                    {
+                                                      "kind" : "Compare",
+                                                      "op" : "eq",
+                                                      "to" : "1"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "busy" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "busyVisual" : {
+                                                "kind" : "Value",
+                                                "source" : true,
+                                                "type" : "bool"
+                                              },
+                                              "label" : {
+                                                "kind" : "Value",
+                                                "source" : "Text"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    },
+                                    "panel" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "group_div_fh_tab_panel_false",
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "children" : {
+                                                "fill" : {
+                                                  "choice" : {
+                                                    "by" : {
+                                                      "source" : {
+                                                        "kind" : "Var",
+                                                        "name" : "tab"
+                                                      },
+                                                      "steps" : [
+                                                      ]
+                                                    },
+                                                    "cases" : [
+                                                      {
+                                                        "is" : "0",
+                                                        "value" : [
+                                                          {
+                                                            "card" : "fhrow",
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "children" : {
+                                                                "fill" : {
+                                                                  "choice" : [
+                                                                    {
+                                                                      "calls" : {
+                                                                        "tap" : {
+                                                                          "kind" : "Service",
+                                                                          "service" : "light/toggle",
+                                                                          "target" : {
+                                                                            "entity_id" : [
+                                                                              "light.kitchen"
+                                                                            ]
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "card" : "switch",
+                                                                      "cell" : {
+                                                                        "classes" : {
+                                                                          "fh-active" : {
+                                                                            "source" : {
+                                                                              "kind" : "Entity"
+                                                                            },
+                                                                            "steps" : [
+                                                                              {
+                                                                                "cases" : {
+                                                                                  "on" : true
+                                                                                },
+                                                                                "kind" : "Match",
+                                                                                "otherwise" : false
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "kind" : "Component",
+                                                                      "vars" : [
+                                                                      ],
+                                                                      "wireSlots" : {
+                                                                        "busy" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : true,
+                                                                          "type" : "bool"
+                                                                        },
+                                                                        "busyVisual" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : true,
+                                                                          "type" : "bool"
+                                                                        },
+                                                                        "checked" : {
+                                                                          "default" : "",
+                                                                          "kind" : "Value",
+                                                                          "signal" : {
+                                                                            "kind" : "Bind"
+                                                                          },
+                                                                          "source" : {
+                                                                            "kind" : "Entity"
+                                                                          },
+                                                                          "steps" : [
+                                                                            {
+                                                                              "cases" : {
+                                                                                "on" : "on"
+                                                                              },
+                                                                              "kind" : "Match",
+                                                                              "otherwise" : ""
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "entity_id" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "light.kitchen"
+                                                                        },
+                                                                        "icon" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "mdi mdi-lightbulb",
+                                                                          "steps" : [
+                                                                            {
+                                                                              "kind" : "ThemeClasses"
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "label" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "Kitchen"
+                                                                        },
+                                                                        "onoff" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : true,
+                                                                          "type" : "bool"
+                                                                        },
+                                                                        "switched" : {
+                                                                          "default" : "",
+                                                                          "kind" : "Value",
+                                                                          "signal" : {
+                                                                            "kind" : "Attr",
+                                                                            "name" : "data-switched"
+                                                                          },
+                                                                          "source" : {
+                                                                            "kind" : "Entity"
+                                                                          },
+                                                                          "steps" : [
+                                                                            {
+                                                                              "cases" : {
+                                                                                "on" : "on"
+                                                                              },
+                                                                              "kind" : "Match",
+                                                                              "otherwise" : ""
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "tapDisabled" : {
+                                                                          "kind" : "Value",
+                                                                          "signal" : {
+                                                                            "kind" : "Handler"
+                                                                          },
+                                                                          "source" : {
+                                                                            "kind" : "Entity"
+                                                                          },
+                                                                          "steps" : [
+                                                                            {
+                                                                              "cases" : {
+                                                                                "unavailable" : true
+                                                                              },
+                                                                              "kind" : "Match",
+                                                                              "otherwise" : false
+                                                                            }
+                                                                          ],
+                                                                          "type" : "bool"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  ],
+                                                                  "kind" : "Nodes"
+                                                                },
+                                                                "kind" : "Nodes"
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "is" : "1",
+                                                        "value" : [
+                                                          {
+                                                            "card" : "fhrow",
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "children" : {
+                                                                "fill" : {
+                                                                  "choice" : [
+                                                                    {
+                                                                      "card" : "sectionTitle",
+                                                                      "kind" : "Component",
+                                                                      "vars" : [
+                                                                      ],
+                                                                      "wireSlots" : {
+                                                                        "label" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "Text"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  ],
+                                                                  "kind" : "Nodes"
+                                                                },
+                                                                "kind" : "Nodes"
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ],
+                                                    "kind" : "Chosen"
+                                                  },
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
+                                },
+                                {
+                                  "card" : "ifhost",
+                                  "cell" : {
+                                    "layout" : [
+                                      "fh-cols-full"
+                                    ]
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "branch" : {
+                                      "fill" : {
                                         "choice" : {
                                           "by" : {
                                             "source" : {
-                                              "kind" : "Var",
-                                              "name" : "tab"
+                                              "kind" : "Entity",
+                                              "of" : "light.kitchen"
                                             },
                                             "steps" : [
+                                              {
+                                                "kind" : "Compare",
+                                                "op" : "eq",
+                                                "to" : "on"
+                                              }
                                             ]
                                           },
                                           "cases" : [
                                             {
-                                              "is" : "0",
+                                              "is" : true,
                                               "value" : [
                                                 {
                                                   "card" : "fhrow",
@@ -383,460 +627,6 @@
                                                   }
                                                 }
                                               ]
-                                            },
-                                            {
-                                              "is" : "1",
-                                              "value" : [
-                                                {
-                                                  "card" : "fhrow",
-                                                  "kind" : "Component",
-                                                  "vars" : [
-                                                  ],
-                                                  "wireSlots" : {
-                                                    "children" : {
-                                                      "fill" : {
-                                                        "choice" : [
-                                                          {
-                                                            "card" : "sectionTitle",
-                                                            "kind" : "Component",
-                                                            "vars" : [
-                                                            ],
-                                                            "wireSlots" : {
-                                                              "label" : {
-                                                                "kind" : "Value",
-                                                                "source" : "Text"
-                                                              }
-                                                            }
-                                                          }
-                                                        ],
-                                                        "kind" : "Nodes"
-                                                      },
-                                                      "kind" : "Nodes"
-                                                    }
-                                                  }
-                                                }
-                                              ]
-                                            }
-                                          ],
-                                          "kind" : "Chosen"
-                                        },
-                                        "kind" : "Nodes"
-                                      },
-                                      "kind" : "Nodes"
-                                    }
-                                  }
-                                }
-                              ],
-                              "kind" : "Nodes"
-                            },
-                            "kind" : "Nodes"
-                          }
-                        }
-                      },
-                      {
-                        "card" : "ifhost",
-                        "cell" : {
-                          "layout" : [
-                            "fh-cols-full"
-                          ]
-                        },
-                        "kind" : "Component",
-                        "vars" : [
-                        ],
-                        "wireSlots" : {
-                          "branch" : {
-                            "fill" : {
-                              "choice" : {
-                                "by" : {
-                                  "source" : {
-                                    "kind" : "Entity",
-                                    "of" : "light.kitchen"
-                                  },
-                                  "steps" : [
-                                    {
-                                      "kind" : "Compare",
-                                      "op" : "eq",
-                                      "to" : "on"
-                                    }
-                                  ]
-                                },
-                                "cases" : [
-                                  {
-                                    "is" : true,
-                                    "value" : [
-                                      {
-                                        "card" : "fhrow",
-                                        "kind" : "Component",
-                                        "vars" : [
-                                        ],
-                                        "wireSlots" : {
-                                          "children" : {
-                                            "fill" : {
-                                              "choice" : [
-                                                {
-                                                  "calls" : {
-                                                    "tap" : {
-                                                      "kind" : "Service",
-                                                      "service" : "light/toggle",
-                                                      "target" : {
-                                                        "entity_id" : [
-                                                          "light.kitchen"
-                                                        ]
-                                                      }
-                                                    }
-                                                  },
-                                                  "card" : "switch",
-                                                  "cell" : {
-                                                    "classes" : {
-                                                      "fh-active" : {
-                                                        "source" : {
-                                                          "kind" : "Entity"
-                                                        },
-                                                        "steps" : [
-                                                          {
-                                                            "cases" : {
-                                                              "on" : true
-                                                            },
-                                                            "kind" : "Match",
-                                                            "otherwise" : false
-                                                          }
-                                                        ]
-                                                      }
-                                                    }
-                                                  },
-                                                  "kind" : "Component",
-                                                  "vars" : [
-                                                  ],
-                                                  "wireSlots" : {
-                                                    "busy" : {
-                                                      "kind" : "Value",
-                                                      "source" : true,
-                                                      "type" : "bool"
-                                                    },
-                                                    "busyVisual" : {
-                                                      "kind" : "Value",
-                                                      "source" : true,
-                                                      "type" : "bool"
-                                                    },
-                                                    "checked" : {
-                                                      "default" : "",
-                                                      "kind" : "Value",
-                                                      "signal" : {
-                                                        "kind" : "Bind"
-                                                      },
-                                                      "source" : {
-                                                        "kind" : "Entity"
-                                                      },
-                                                      "steps" : [
-                                                        {
-                                                          "cases" : {
-                                                            "on" : "on"
-                                                          },
-                                                          "kind" : "Match",
-                                                          "otherwise" : ""
-                                                        }
-                                                      ]
-                                                    },
-                                                    "entity_id" : {
-                                                      "kind" : "Value",
-                                                      "source" : "light.kitchen"
-                                                    },
-                                                    "icon" : {
-                                                      "kind" : "Value",
-                                                      "source" : "mdi mdi-lightbulb",
-                                                      "steps" : [
-                                                        {
-                                                          "kind" : "ThemeClasses"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "label" : {
-                                                      "kind" : "Value",
-                                                      "source" : "Kitchen"
-                                                    },
-                                                    "onoff" : {
-                                                      "kind" : "Value",
-                                                      "source" : true,
-                                                      "type" : "bool"
-                                                    },
-                                                    "switched" : {
-                                                      "default" : "",
-                                                      "kind" : "Value",
-                                                      "signal" : {
-                                                        "kind" : "Attr",
-                                                        "name" : "data-switched"
-                                                      },
-                                                      "source" : {
-                                                        "kind" : "Entity"
-                                                      },
-                                                      "steps" : [
-                                                        {
-                                                          "cases" : {
-                                                            "on" : "on"
-                                                          },
-                                                          "kind" : "Match",
-                                                          "otherwise" : ""
-                                                        }
-                                                      ]
-                                                    },
-                                                    "tapDisabled" : {
-                                                      "kind" : "Value",
-                                                      "signal" : {
-                                                        "kind" : "Handler"
-                                                      },
-                                                      "source" : {
-                                                        "kind" : "Entity"
-                                                      },
-                                                      "steps" : [
-                                                        {
-                                                          "cases" : {
-                                                            "unavailable" : true
-                                                          },
-                                                          "kind" : "Match",
-                                                          "otherwise" : false
-                                                        }
-                                                      ],
-                                                      "type" : "bool"
-                                                    }
-                                                  }
-                                                }
-                                              ],
-                                              "kind" : "Nodes"
-                                            },
-                                            "kind" : "Nodes"
-                                          }
-                                        }
-                                      }
-                                    ]
-                                  }
-                                ],
-                                "kind" : "Chosen",
-                                "otherwise" : [
-                                  {
-                                    "card" : "fhrow",
-                                    "kind" : "Component",
-                                    "vars" : [
-                                    ],
-                                    "wireSlots" : {
-                                      "children" : {
-                                        "fill" : {
-                                          "choice" : [
-                                            {
-                                              "card" : "sectionTitle",
-                                              "kind" : "Component",
-                                              "vars" : [
-                                              ],
-                                              "wireSlots" : {
-                                                "label" : {
-                                                  "kind" : "Value",
-                                                  "source" : "Off"
-                                                }
-                                              }
-                                            }
-                                          ],
-                                          "kind" : "Nodes"
-                                        },
-                                        "kind" : "Nodes"
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "kind" : "Nodes"
-                            },
-                            "kind" : "Nodes"
-                          }
-                        }
-                      },
-                      {
-                        "card" : "chooser",
-                        "cell" : {
-                          "layout" : [
-                            "fh-cols-full"
-                          ]
-                        },
-                        "kind" : "Component",
-                        "vars" : [
-                          {
-                            "default" : "simple",
-                            "name" : "view"
-                          }
-                        ],
-                        "wireSlots" : {
-                          "bar" : {
-                            "fill" : {
-                              "choice" : [
-                                {
-                                  "card" : "selectButtons",
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "children" : {
-                                      "fill" : {
-                                        "choice" : [
-                                          {
-                                            "calls" : {
-                                              "tap" : {
-                                                "kind" : "SetVar",
-                                                "value" : "simple",
-                                                "variable" : "view"
-                                              }
-                                            },
-                                            "card" : "tab",
-                                            "cell" : {
-                                              "classes" : {
-                                                "fh-chosen" : {
-                                                  "source" : {
-                                                    "kind" : "Var",
-                                                    "name" : "view"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "simple"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "busy" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "busyVisual" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "label" : {
-                                                "kind" : "Value",
-                                                "source" : "simple"
-                                              }
-                                            }
-                                          },
-                                          {
-                                            "calls" : {
-                                              "tap" : {
-                                                "kind" : "SetVar",
-                                                "value" : "detail",
-                                                "variable" : "view"
-                                              }
-                                            },
-                                            "card" : "tab",
-                                            "cell" : {
-                                              "classes" : {
-                                                "fh-chosen" : {
-                                                  "source" : {
-                                                    "kind" : "Var",
-                                                    "name" : "view"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "detail"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "busy" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "busyVisual" : {
-                                                "kind" : "Value",
-                                                "source" : true,
-                                                "type" : "bool"
-                                              },
-                                              "label" : {
-                                                "kind" : "Value",
-                                                "source" : "detail"
-                                              }
-                                            }
-                                          }
-                                        ],
-                                        "kind" : "Nodes"
-                                      },
-                                      "kind" : "Nodes"
-                                    }
-                                  }
-                                }
-                              ],
-                              "kind" : "Nodes"
-                            },
-                            "kind" : "Nodes"
-                          },
-                          "children" : {
-                            "fill" : {
-                              "choice" : [
-                                {
-                                  "card" : "ifhost",
-                                  "cell" : {
-                                    "layout" : [
-                                      "fh-cols-full"
-                                    ]
-                                  },
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "branch" : {
-                                      "fill" : {
-                                        "choice" : {
-                                          "by" : {
-                                            "source" : {
-                                              "kind" : "Var",
-                                              "name" : "view"
-                                            },
-                                            "steps" : [
-                                            ]
-                                          },
-                                          "cases" : [
-                                            {
-                                              "is" : "detail",
-                                              "value" : [
-                                                {
-                                                  "card" : "fhrow",
-                                                  "kind" : "Component",
-                                                  "vars" : [
-                                                  ],
-                                                  "wireSlots" : {
-                                                    "children" : {
-                                                      "fill" : {
-                                                        "choice" : [
-                                                          {
-                                                            "card" : "sectionTitle",
-                                                            "kind" : "Component",
-                                                            "vars" : [
-                                                            ],
-                                                            "wireSlots" : {
-                                                              "label" : {
-                                                                "kind" : "Value",
-                                                                "source" : "Detail"
-                                                              }
-                                                            }
-                                                          }
-                                                        ],
-                                                        "kind" : "Nodes"
-                                                      },
-                                                      "kind" : "Nodes"
-                                                    }
-                                                  }
-                                                }
-                                              ]
                                             }
                                           ],
                                           "kind" : "Chosen",
@@ -858,7 +648,7 @@
                                                         "wireSlots" : {
                                                           "label" : {
                                                             "kind" : "Value",
-                                                            "source" : "Simple"
+                                                            "source" : "Off"
                                                           }
                                                         }
                                                       }
@@ -876,6 +666,242 @@
                                       "kind" : "Nodes"
                                     }
                                   }
+                                },
+                                {
+                                  "card" : "chooser",
+                                  "cell" : {
+                                    "layout" : [
+                                      "fh-cols-full"
+                                    ]
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                    {
+                                      "default" : "simple",
+                                      "name" : "view"
+                                    }
+                                  ],
+                                  "wireSlots" : {
+                                    "bar" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "selectButtons",
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "children" : {
+                                                "fill" : {
+                                                  "choice" : [
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "SetVar",
+                                                          "value" : "simple",
+                                                          "variable" : "view"
+                                                        }
+                                                      },
+                                                      "card" : "tab",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Var",
+                                                              "name" : "view"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "simple"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "simple"
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "calls" : {
+                                                        "tap" : {
+                                                          "kind" : "SetVar",
+                                                          "value" : "detail",
+                                                          "variable" : "view"
+                                                        }
+                                                      },
+                                                      "card" : "tab",
+                                                      "cell" : {
+                                                        "classes" : {
+                                                          "fh-chosen" : {
+                                                            "source" : {
+                                                              "kind" : "Var",
+                                                              "name" : "view"
+                                                            },
+                                                            "steps" : [
+                                                              {
+                                                                "kind" : "Compare",
+                                                                "op" : "eq",
+                                                                "to" : "detail"
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      },
+                                                      "kind" : "Component",
+                                                      "vars" : [
+                                                      ],
+                                                      "wireSlots" : {
+                                                        "busy" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "busyVisual" : {
+                                                          "kind" : "Value",
+                                                          "source" : true,
+                                                          "type" : "bool"
+                                                        },
+                                                        "label" : {
+                                                          "kind" : "Value",
+                                                          "source" : "detail"
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    },
+                                    "children" : {
+                                      "fill" : {
+                                        "choice" : [
+                                          {
+                                            "card" : "ifhost",
+                                            "cell" : {
+                                              "layout" : [
+                                                "fh-cols-full"
+                                              ]
+                                            },
+                                            "kind" : "Component",
+                                            "vars" : [
+                                            ],
+                                            "wireSlots" : {
+                                              "branch" : {
+                                                "fill" : {
+                                                  "choice" : {
+                                                    "by" : {
+                                                      "source" : {
+                                                        "kind" : "Var",
+                                                        "name" : "view"
+                                                      },
+                                                      "steps" : [
+                                                      ]
+                                                    },
+                                                    "cases" : [
+                                                      {
+                                                        "is" : "detail",
+                                                        "value" : [
+                                                          {
+                                                            "card" : "fhrow",
+                                                            "kind" : "Component",
+                                                            "vars" : [
+                                                            ],
+                                                            "wireSlots" : {
+                                                              "children" : {
+                                                                "fill" : {
+                                                                  "choice" : [
+                                                                    {
+                                                                      "card" : "sectionTitle",
+                                                                      "kind" : "Component",
+                                                                      "vars" : [
+                                                                      ],
+                                                                      "wireSlots" : {
+                                                                        "label" : {
+                                                                          "kind" : "Value",
+                                                                          "source" : "Detail"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  ],
+                                                                  "kind" : "Nodes"
+                                                                },
+                                                                "kind" : "Nodes"
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ],
+                                                    "kind" : "Chosen",
+                                                    "otherwise" : [
+                                                      {
+                                                        "card" : "fhrow",
+                                                        "kind" : "Component",
+                                                        "vars" : [
+                                                        ],
+                                                        "wireSlots" : {
+                                                          "children" : {
+                                                            "fill" : {
+                                                              "choice" : [
+                                                                {
+                                                                  "card" : "sectionTitle",
+                                                                  "kind" : "Component",
+                                                                  "vars" : [
+                                                                  ],
+                                                                  "wireSlots" : {
+                                                                    "label" : {
+                                                                      "kind" : "Value",
+                                                                      "source" : "Simple"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              ],
+                                                              "kind" : "Nodes"
+                                                            },
+                                                            "kind" : "Nodes"
+                                                          }
+                                                        }
+                                                      }
+                                                    ]
+                                                  },
+                                                  "kind" : "Nodes"
+                                                },
+                                                "kind" : "Nodes"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "kind" : "Nodes"
+                                      },
+                                      "kind" : "Nodes"
+                                    }
+                                  }
                                 }
                               ],
                               "kind" : "Nodes"
@@ -888,6 +914,10 @@
                     "kind" : "Nodes"
                   },
                   "kind" : "Nodes"
+                },
+                "navLabel" : {
+                  "kind" : "Value",
+                  "source" : "Pages"
                 }
               }
             }
