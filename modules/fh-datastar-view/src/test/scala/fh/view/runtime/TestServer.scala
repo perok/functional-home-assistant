@@ -118,6 +118,12 @@ final class TestServer(
   def awaitLive(subscribers: Int = 1): IO[Unit] =
     awaitChangeSubscribers(subscribers) *> awaitSharedSubscribers(1)
 
+  /** Await the stream of the page named `conn`: a navigate posted before it is
+    * refused, and the page then loads its target instead.
+    */
+  def awaitPageStream(conn: String): IO[Unit] =
+    TestServer.poll(sessions.streamOf(conn))(_.isDefined).void
+
   /** The state of an idle page once its stream has dropped and
     * [[Server.LingerWindow]] has passed. Reaping cuts the browser's stream, so
     * Datastar reconnects for real: the path ADR 0009's known gap hid three

@@ -27,7 +27,7 @@ declare global {
       conn: unknown,
       nav: unknown,
       back?: boolean,
-    ) => void
+    ) => boolean
     fhLeave: (path: string, push: boolean) => void
     fhLanded: (slug: string, conn: string) => void
     fhHead: (
@@ -198,6 +198,10 @@ window.fhPath = () =>
  *
  * Every page with JS navigates by repaint. A per-device opt-out back to page
  * loads (a `localStorage` flag read here) is designed in #732 and not built.
+ *
+ * True when this page goes to `path`, by repaint or load: the click then sets
+ * the page's ask (`core/tap.pkl`'s `navAsk`). False for a click left to the
+ * browser and one during another navigation.
  */
 window.fhNavigate = (path, evt, conn, nav, back = false) => {
   if (
@@ -205,7 +209,7 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     (evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey ||
       evt.shiftKey || evt.altKey)
   )
-    return
+    return false
   evt?.preventDefault()
   const query = back ? location.search : ""
   const load = () =>
@@ -213,12 +217,17 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   // One at a time: a second would post the old `conn`, and the first's
   // `fhLanded` would end its transition. Back has already moved the URL, so
   // it cannot wait and loads instead.
-  if (navigating) return back ? load() : undefined
+  if (navigating) {
+    if (back) load()
+    return back
+  }
   const target = Array.isArray(nav)
     ? (nav as { p?: unknown; s?: unknown }[]).find((n) => n?.p === path)
     : undefined
-  if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s))
-    return load()
+  if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s)) {
+    load()
+    return true
+  }
   navigating = true
   const move = (): Promise<void> => {
     // Set before the post: the stream can deliver `fhLanded` before the
@@ -251,6 +260,7 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     const t = document.startViewTransition(moved)
     for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
   })
+  return true
 }
 
 /** Under Chrome's 4 s limit on a transition's update; past it the opening

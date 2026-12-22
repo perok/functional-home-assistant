@@ -78,6 +78,14 @@ modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageL
 loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
 
+**A press shows at once, as a tab's does** (ADR 0025): the click sets the page's ask,
+`_path__pending`, to the path it goes to, and a link to a dashboard is lit as the current one while
+the ask names it, the renderer's own answer otherwise, so the pressed button lights and the old
+one goes dark before any answer. Past 300 ms its glyph spins, as a slow tap's does. The landing
+clears the ask; a failed navigation is a page load, which starts clean. Under a view transition
+the screen holds a picture of the old page, taken after the click, so the light shows and the
+spinner does not move; without one the page stays live.
+
 **The scroll offset does not re-derive**, so it is carried: a page holding a streaming fetch is not
 back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per slug,
 on `pagehide` and when a navigation leaves, and re-applies it as the last thing in `<body>`, or

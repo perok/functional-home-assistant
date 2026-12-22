@@ -528,7 +528,9 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     Before posting, `fhNavigate` adds the target's sheets (each `_nav` entry
     carries them, as served) unapplied (`media="not all"`) and waits for them,
     then starts the view transition and posts from inside it, so the screen
-    holds the old page until `fhLanded`. One navigation at a time: a click
+    holds the old page until `fhLanded`. A click it takes sets the ask
+    `_path__pending` (ADR 0002), which lights the target's links and, past
+    300 ms, spins their glyph as a slow tap's does. One navigation at a time: a click
     during one is dropped, a Back loads. Sheets not in by `PreloadMs`, or no
     `fhLanded` by `LostMs`, is a page load; `FreezeMs` ends the freeze early
     under Chrome's 4 s limit
@@ -547,7 +549,8 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     theme-color), tokens, the banners (`#fh-banners`) and the script set; the root REPLACED
     (`Patches.navigated`, a plain replace: a morph would carry one dashboard's
     node state into the other's node of the same id); the var shell
-    (`#fh-vars`), the signals (committed, `_path`, `_nav`, initial values);
+    (`#fh-vars`), the signals (committed, `_path`, the ask cleared, `_nav`,
+    initial values);
     `fhLanded` (scroll, and the transition's end)
   the new session opens at a page load's initial values and the query Back
     carried (`Navigation.openingRequest`; the navigation's pure parts are `Navigation.scala`), never resumed: the page's cursor is the old

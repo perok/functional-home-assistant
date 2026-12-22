@@ -33,7 +33,7 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   private val home = entry(
     """    c.title("Home page")
-      |    c.button("Away", c.view.navigate("away"))
+      |    c.button("Away", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Themed", c.view.navigate("themed"))
       |    c.button("Restyled", c.view.navigate("restyled"))
       |    c.button("Nowhere", c.view.navigate("nowhere"))""".stripMargin
@@ -41,7 +41,8 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   private val away = entry(
     """    c.title("Away page")
-      |    c.button("Home", c.view.navigate("home"))
+      |    c.button("Home", c.view.navigate("home")).icon("mdi:home")
+      |    c.button("Here", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
       |    c.entitySlider(dump.lights.all.first)""".stripMargin
   )
@@ -74,6 +75,14 @@ class NavigateSmokeSuite extends SmokeSuite {
       List(HouseFixture.kitchenLight),
       others = List("away" -> away, "themed" -> themed, "restyled" -> restyled)
     )
+
+  /** The home page, once its stream is open: a click before that loads. */
+  private def onHome[A](f: (Page, TestServer) => IO[A]): IO[A] =
+    withPageOn(served) { (page, ts) =>
+      IO.blocking(
+        page.evaluate("() => sessionStorage.getItem('fh.conn')").toString
+      ).flatMap(ts.awaitPageStream) *> f(page, ts)
+    }
 
   private val exactText = new Page.GetByTextOptions().setExact(true)
 
@@ -155,7 +164,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     shows(page, "Home page") *> eventually(href(page))(_ == start).void
 
   test("a link repaints the page in place, and Back and Forward follow it") {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         _ <- shows(page, "Home page")
         start <- href(page)
@@ -175,7 +184,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     // A page that listened for `fhLanded` only once the answer came missed it,
     // then waited out its 3 s fallback: past Chrome's 4 s transition limit,
     // a page error.
-    withPageOn(served) { (page, ts) =>
+    onHome { (page, ts) =>
       for {
         _ <- mark(page)
         _ <- ts.holdNavigateAnswers(1500.millis)
@@ -186,10 +195,75 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
+  private def link(slug: String) = s"a[href$$='d/$slug']"
+
+  private def lit(page: Page, slug: String): IO[Boolean] =
+    IO.blocking(
+      page
+        .locator(link(slug))
+        .getAttribute("class")
+        .split(' ')
+        .contains("fh-current-dashboard")
+    )
+
+  private def spinning(page: Page, slug: String): IO[Boolean] =
+    IO.blocking(
+      // Datastar writes a true attribute empty, `aria-busy=""`.
+      page.locator(s"${link(slug)} .fh-badge").getAttribute("aria-busy") != null
+    )
+
+  test(
+    "a press lights the dashboard asked for at once, spins while it is slow, and the landing ends both"
+  ) {
+    // As a tab lights the one pressed: the ask, before any answer (ADR 0025).
+    // The stream is held before the navigation's first frame, so the old page
+    // stays with the ask out.
+    onHome { (page, ts) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- mark(page)
+        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        before <- spinning(page, "away")
+        _ <- press(page, "Away")
+        _ <- eventually(lit(page, "away"))(identity)
+        _ <- eventually(spinning(page, "away"))(identity)
+        _ <- at(page, "/d/away", "Away page")
+        here <- lit(page, "away")
+        home <- lit(page, "home")
+        spun <- spinning(page, "away")
+        same <- sameDocument(page)
+      } yield {
+        assert(!before, "spinning before any press")
+        assert(here, "the dashboard landed on is not lit")
+        assert(!home, "the dashboard left is still lit")
+        assert(!spun, "still spinning after the landing")
+        assert(same, "the page was loaded again")
+      }
+    }
+  }
+
+  test("a modifier click opens a tab and asks for nothing") {
+    onHome { (page, _) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- IO.blocking(
+          page
+            .locator(link("away"))
+            .dispatchEvent(
+              "click",
+              java.util.Map.of("ctrlKey", true, "bubbles", true)
+            )
+        )
+        _ <- IO.sleep(500.millis)
+        asked <- lit(page, "away")
+      } yield assert(!asked, "a click left to the browser lit its target")
+    }
+  }
+
   test("a navigation started during another is ignored") {
     // A second would post the conn the first is replacing, and the first's
     // `fhLanded` would end the second's transition. Taken, it would end on Home.
-    withPageOn(served) { (page, ts) =>
+    onHome { (page, ts) =>
       val hold = 2.seconds
       for {
         _ <- mark(page)
@@ -208,7 +282,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     // The stream stalls before the first opening's `fhLanded`, so the freeze
     // gives up waiting and a second navigation starts while it is still due.
     // A single landing slot let it end the second's freeze on the old page.
-    withPageOn(served) { (page, ts) =>
+    onHome { (page, ts) =>
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
@@ -230,7 +304,7 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   test("Back during a navigation is a page load") {
     // Back has already moved the URL, so it cannot wait for the navigation.
-    withPageOn(served) { (page, ts) =>
+    onHome { (page, ts) =>
       for {
         start <- href(page)
         _ <- mark(page)
@@ -247,7 +321,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("on the dashboard navigated to, Back closes its popup, then leaves it") {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         start <- href(page)
         _ <- mark(page)
@@ -271,7 +345,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("another theme is a page load") {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         _ <- mark(page)
         _ <- IO.blocking(page.getByText("Themed", exactText).click())
@@ -284,7 +358,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   test(
     "a theme with its own stylesheet repaints, and the sheet comes and goes"
   ) {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         start <- href(page)
         _ <- mark(page)
@@ -308,7 +382,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     // An unknown slug is gated as restrictive, so this logged-out page is sent
     // to log in at a Home Assistant the test has not got: the request is what
     // is asserted.
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       IO.blocking(
         page.waitForRequest(
           "**/d/nowhere",

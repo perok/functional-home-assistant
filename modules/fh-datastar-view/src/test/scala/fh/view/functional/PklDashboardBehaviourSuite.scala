@@ -95,7 +95,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .use(_.page())
         .timeout(60.seconds)
         .map { html =>
-          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-on:click="fhNavigate\('d/\1'[^"]*">""".r
+          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-class:fh-current-dashboard="[^"]*" data-on:click="fhNavigate\('d/\1'[^"]*">""".r
             .findAllMatchIn(html)
             .map(_.group(1))
             .toList
@@ -114,7 +114,8 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       // through the theme's class rules.
       assert(
         ("""<a class="fh-cell fh-button button fh-press large  " id="[^"]+" href="d/other" """ +
-          """data-on:click="fhNavigate\('d/other', evt, \$conn, \$_nav\)">""" +
+          """data-class:fh-current-dashboard="[^"]*" """ +
+          """data-on:click="fhNavigate\('d/other', evt, \$conn, \$_nav\) && \(\$_path__pending = 'd/other'\)">""" +
           """<span class="fh-text"><span class="fh-text-run">Elsewhere</span></span></a>""").r
           .findFirstIn(html)
           .nonEmpty,

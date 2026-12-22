@@ -2290,7 +2290,7 @@ class Server(
           .escapeJsString(restore.conn)}', ${Server.PathSignal}: '${Server
           .escapeHtml(
             Server.escapeJsString(path)
-          )}', ${Server.NavSignal}: ${Server
+          )}', ${Server.PathAskSignal}: '', ${Server.NavSignal}: ${Server
           .escapeHtml(
             navigable.noSpaces
           )}$varSeed}"
@@ -3107,6 +3107,12 @@ object Server {
     * compares the URL to, and what a session this process forgot opens.
     */
   val PathSignal: SignalId = SignalId.derived("_path")
+
+  /** A navigate's pending ask: the path a press asked for (`core/tap.pkl`'s
+    * `navAsk`), until the landing clears it, as a tab's pending choice (ADR
+    * 0025). Not in [[SseInclude]]: a reconnect does not carry an ask.
+    */
+  val PathAskSignal: SignalId = SignalId.derived("_path__pending")
 
   /** Where this page can navigate to by repaint: the dashboards whose head's
     * unpatchable part is its own, `{p: path, s: stylesheets}` each. Read by

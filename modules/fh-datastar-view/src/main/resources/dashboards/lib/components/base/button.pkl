@@ -42,7 +42,7 @@ const local roundOrPress: String = roundSlot.ifSetElse("fh-circle", pressClass)
 
 // The anchor's attributes, as its card's root writes them.
 const local anchorAttrs: String =
-  #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.anchorClick
+  #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorClick
 
 const local pressAttrs: String =
   #"data-on:click="\#(tapMod.guardClick)\#(tapMod.click)"\#(tapMod.refusedAttr)\#(tapMod.guard)"#
@@ -54,7 +54,7 @@ const local buttonLinkDef: nodeMod.CardDef = new {
   tag = "a"
   classes = "fh-button \(roundOrPress) \(tapMod.currentClass)"
   attrs = anchorAttrs
-  template = glyphSlot.ifSet(roundSlot.ifSetElse(glyphTag, #"<span class="fh-badge">\#(glyphTag)</span>"#))
+  template = glyphSlot.ifSet(roundSlot.ifSetElse(glyphTag, #"<span class="fh-badge fh-icon-shape"\#(tapMod.navSpinner)>\#(glyphTag)</span>"#))
     + buttonText
   css = pressCss
 }

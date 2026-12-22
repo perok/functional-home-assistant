@@ -45,7 +45,8 @@ private[runtime] final case class Navigated(
 ) {
 
   /** After the root: the shell's per-dashboard parts, the signals a page load
-    * seeds, and the landing (`fhLanded`: the scroll and the tab's `conn`).
+    * seeds (the ask ended: the path is committed), and the landing (`fhLanded`:
+    * the scroll and the tab's `conn`).
     */
   def landingFrames(renderer: Renderer, s: SessionState): List[SseFrame] =
     List(
@@ -57,6 +58,7 @@ private[runtime] final case class Navigated(
       Datastar.patchSignals(
         Map(
           Server.PathSignal -> Json.fromString(to.path),
+          Server.PathAskSignal -> Json.fromString(""),
           Server.NavSignal -> nav
         ) ++ Server
           .initialSeeds(renderer, s.initialValues)
