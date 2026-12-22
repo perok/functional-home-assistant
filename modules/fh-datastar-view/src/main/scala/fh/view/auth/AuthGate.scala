@@ -107,11 +107,15 @@ open class AuthGate(
   /** The handler gets "does the rule still hold" over the same `permits` the
     * door used, and decides itself how to say goodbye (`Server.untilRevoked`).
     */
-  def handleStream(req: Request[IO], slug: Option[String])(
+  def handleStream(
+      req: Request[IO],
+      slug: Option[String],
+      onInvalid: (Status, String) => Response[IO] = AuthGate.saySo
+  )(
       handler: Stream[IO, Boolean] => IO[Response[IO]]
   ): IO[Response[IO]] =
     streamAccess(req, slug).flatMap(
-      _.fold(d => IO.pure(AuthGate.saySo.tupled(d)), handler)
+      _.fold(d => IO.pure(onInvalid.tupled(d)), handler)
     )
 
   /** [[handleStream]]'s decision without a response: a stream that moves to

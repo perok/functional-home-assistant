@@ -225,7 +225,12 @@ class Server(
     // at the URL it was opened with.
     case req @ GET -> Root / "sse" / "dashboard" / path / "patch" =>
       slugOf(req, path).flatMap(slug =>
-        gate.handleStream(req, Some(slug))(sseStream(slug, req, _))
+        gate.handleStream(
+          req,
+          Some(slug),
+          (status, message) =>
+            refusedStream(req)(AuthGate.saySo(status, message))
+        )(sseStream(slug, req, _))
       )
 
     case req @ GET -> Root / "sse" / "dashboard" / slug / "recover" =>
@@ -766,7 +771,7 @@ class Server(
       // read could disagree (slug removed in between) and answer a 200 empty
       // SSE. Nothing is registered yet — that is bracketed to `stream`.
       resp <- liveOpt match
-        case None    => NotFound()
+        case None    => NotFound().map(refusedStream(req))
         case Some(l) =>
           (
             SignallingRef[IO].of(
@@ -841,9 +846,10 @@ class Server(
 
             Ok(
               Server
-                .untilRevoked(pageStream.serving.discrete.switchMap(_.allowed))(
-                  stream
-                )
+                .untilRevoked(
+                  pageStream.serving.discrete
+                    .switchMap(c => c.allowed.merge(ruleMoved(c.live)))
+                )(stream)
                 // A second stream for one session displaces the first: two
                 // sharing one position would each skip what the other was sent.
                 // Asked of the session served NOW: a swap retires the one it
@@ -1011,15 +1017,45 @@ class Server(
     liveFor(slug).flatMap {
       case None       => NotFound()
       case Some(live) =>
-        val left = site.changes
-          .find(!_.get(slug).exists(_ eq live))
-          .as(Server.reloadPatch)
+        val left = gone(live).as(Server.reloadPatch)
         Ok(
           Server.untilRevoked(allowed)(
             recoverTransitions(live).merge(left).merge(keepAliveComments)
           )
         )
     }
+
+  private def gone(live: Server.LiveSlug): Stream[IO, Unit] =
+    site.changes.find(!_.values.exists(_ eq live)).void
+
+  /** False once an open page has to pass the gate again: its dashboard is gone,
+    * or admits others than when it opened.
+    */
+  private def ruleMoved(live: Server.LiveSlug): Stream[IO, Boolean] =
+    gone(live)
+      .merge(
+        live.renderer.discrete
+          .map(_.rendererOf.map(_.access))
+          .unNone
+          .filterWithPrevious(_ != _)
+          .drop(1)
+          .void
+      )
+      .as(false)
+
+  /** A page (it names its `conn`) whose stream is refused is told to reload,
+    * since the bundle would retry the refusal for days ([[Server.SseRetry]]).
+    * The page's own GET meets the same gate and holds no stream when refused,
+    * so this cannot loop.
+    */
+  private def refusedStream(
+      req: Request[IO]
+  )(refusal: Response[IO]): Response[IO] =
+    if (Server.connOf(req).isEmpty) refusal
+    else
+      Response[IO](Status.Ok).withEntity(
+        Stream.emit(Server.reloadPatch).covary[IO]
+      )
 
   /** Reload on every change except an unchanged `Failed`, which the page
     * already shows (a reload would loop). The first element is the connection
@@ -3584,8 +3620,7 @@ object Server {
     s"^($ConnSignal$$|$QuerySignal$$|$BackAskSignal$$|$PathSignal$$|$CursorSignal\\.|${VarKey.SignalPrefix}(?!.*__pending$$))"
 
   /** `always`: the pinned bundle's default retries a dropped connection but not
-    * a completed 200, and this stream should never end. A deleted slug's
-    * non-200 then runs the retries out and shows the banner.
+    * a completed 200, and this stream should never end.
     *
     * The bundle counts retries over the page's whole life, successful
     * reconnects between them included, so its default of 10 would strand a wall

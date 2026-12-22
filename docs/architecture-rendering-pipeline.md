@@ -459,6 +459,8 @@ GET /sse/dashboard/:slug/patch
     // could disagree (a slug removed between them) and answer a 200 empty-body
     // SSE instead. Nothing is registered by the time the gate says no
     // (registration is bracketed to the stream body, which never runs).
+    // A request naming a `conn` is an open page's: it gets `_reload` instead of
+    // a 404 or 401, or it would retry for days (`refusedStream`)
   announce `conn` ONLY if this URL named none (a bookmarked SSE endpoint):
     the document seeds it, so echoing it back says nothing
   retire the session `?prev=` names, if any, unless a stream is HOLDING it

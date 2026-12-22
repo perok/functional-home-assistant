@@ -73,6 +73,9 @@ predicate the door used: logging out, revocation in HA or losing a role reaches 
 A revoked stream says goodbye with the page's reload signal, so the tab is sent to login rather
 than left showing the house. Only a cookie session can be withdrawn, so only a cookie-admitted
 stream watches the store (watching for an ingress or bearer request looped the page forever).
+The rule itself moves too: when a dashboard's `access` changes, or it leaves the site, every page
+open on it reloads and meets the gate again (`Server.ruleMoved`). A page that reconnects to a
+stream it is refused is told to reload as well, not left retrying.
 
 **Revalidation is one background sweep**: a session older than HA's access-token life is refreshed
 and its role re-read. ANY answer from HA other than a refreshed token ends the session — a bug of

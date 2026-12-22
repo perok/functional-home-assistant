@@ -349,6 +349,68 @@ class FailedDashboardSuite extends ServerHarness {
     }
   }
 
+  /** What an open page is told while `edit` happens; its stream must end. */
+  private def toldWhile(ts: TestServer, page: Uri)(
+      edit: IO[Unit]
+  ): IO[Vector[ServerSentEvent]] =
+    ts.gatedApp
+      .run(Request[IO](Method.GET, page))
+      .flatMap { resp =>
+        assertEquals(resp.status, Status.Ok)
+        Ref[IO].of(Vector.empty[ServerSentEvent]).flatMap { seen =>
+          val read = resp.body
+            .through(ServerSentEvent.decoder[IO])
+            .evalMap(e => seen.update(_ :+ e))
+            .compile
+            .drain
+          val opened = fs2.Stream
+            .repeatEval(seen.get <* IO.sleep(10.millis))
+            .find(_.nonEmpty)
+            .compile
+            .drain
+          read.background.use(ended =>
+            opened *> seen.set(Vector.empty) *> edit *> ended
+          ) *> seen.get
+        }
+      }
+      .timeout(20.seconds)
+
+  test("an open page reloads when its dashboard is removed from the site") {
+    booted(kitchenSite(secondKey)).use { case (ws, ts) =>
+      toldWhile(ts, uri"/sse/dashboard/second/patch?conn=k1")(
+        ts.edit(ws / Site.EntryFile, kitchenSite())
+      ).map(told => assertEquals(told.count(reloadEvent), 1, clue = told))
+    }
+  }
+
+  test("an open page reloads, to pass the gate again, when its rule changes") {
+    // Only the rule moved, so nothing else would repaint the page: an open one
+    // went on streaming to a viewer the new rule refuses.
+    booted(kitchenSite(access = "public")).use { case (ws, ts) =>
+      toldWhile(ts, uri"/sse/dashboard/dash/patch?conn=k1")(
+        ts.edit(ws / Site.EntryFile, kitchenSite(access = "admin"))
+      ).map(told => assert(told.exists(reloadEvent), clue = told))
+    }
+  }
+
+  test("a page reconnecting to a dashboard that is gone is told to reload") {
+    withLiveServer(Some(failed)) { (ts, _) =>
+      for {
+        resp <- ts.gatedApp.run(
+          Request[IO](Method.GET, uri"/sse/dashboard/nope/patch?conn=k1")
+        )
+        told <- resp.body
+          .through(ServerSentEvent.decoder[IO])
+          .compile
+          .toVector
+          .timeout(10.seconds)
+      } yield {
+        assertEquals(resp.status, Status.Ok)
+        assertEquals(told.count(reloadEvent), 1, clue = told)
+      }
+    }
+  }
+
   test("a file dropped in becomes a dashboard, through the watcher") {
     // A new file is nobody's import yet, so only the workspace directory's
     // watch can see it; `edit` waits for that watch. Also pinned: a `Created`
