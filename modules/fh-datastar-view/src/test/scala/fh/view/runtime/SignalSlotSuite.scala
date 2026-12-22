@@ -104,7 +104,7 @@ class SignalSlotSuite extends ServerHarness {
 
   extension (s: String) private def asJson = io.circe.Json.fromString(s)
 
-  private def renderer = Renderer.create(dash)
+  private def renderer = TestRenderer(dash)
 
   /** Slot values are strings on the wire; [[Patch.Signals]] is `Json` so the
     * cursor, a nested object, can merge into the same patch.
@@ -148,7 +148,7 @@ class SignalSlotSuite extends ServerHarness {
   ) {
     // The patch form leaves a live style to its binding, which repaints it
     // after the morph; a fixed one has none, so the morph would drop it.
-    val r = Renderer.create(
+    val r = TestRenderer(
       PklFixture.snippet(
         """card = (t.state("sensor.a")).cellStyle("--fh-gap", ".5rem")""",
         FixtureEntity("sensor.a", "21.4")
@@ -171,7 +171,7 @@ class SignalSlotSuite extends ServerHarness {
   test("x.ifSignal renders its body in both forms, and only where x is one") {
     val write =
       """<u data-on:x="{{#value.signal}}${{value.signal}} = 1{{/value.signal}}"></u>"""
-    def guarded(value: TemplateSlot) = Renderer.create(
+    def guarded(value: TemplateSlot) = TestRenderer(
       Dashboard(
         Map("gauge" -> TestCard(gaugeMarkup + write)),
         gauge("sensor.a").copy(slots =
@@ -305,7 +305,7 @@ class SignalSlotSuite extends ServerHarness {
         )
       )
     )
-    val html = Renderer.create(two).renderPage(at("21.4"))
+    val html = TestRenderer(two).renderPage(at("21.4"))
     assertEquals(
       "data-signals".r.findAllIn(html).size,
       1,
@@ -355,7 +355,7 @@ class SignalSlotSuite extends ServerHarness {
         )
       )
     )
-    val r = Renderer.create(Dashboard(cards, set))
+    val r = TestRenderer(Dashboard(cards, set))
     val states = Map("light.a" -> st("light.a", "on"))
     val html = r.renderPage(states)
     assert(html.contains("data-text=\"$_e.light.a.state\""), clue = html)
@@ -428,7 +428,7 @@ class SignalSlotSuite extends ServerHarness {
     )
 
   test("each binding kind renders its own Datastar attribute") {
-    val html = Renderer.create(sliderish).renderPage(lit(40))
+    val html = TestRenderer(sliderish).renderPage(lit(40))
     // The two-way one takes the signal's name, not a `$`-read, because it
     // writes back.
     assert(
@@ -510,7 +510,7 @@ class SignalSlotSuite extends ServerHarness {
   )
 
   test("a boolean slot binds bare, and seeds an unquoted boolean") {
-    val html = Renderer.create(boolDash).renderPage(lit(40))
+    val html = TestRenderer(boolDash).renderPage(lit(40))
     val s = Renderer.signalName(
       leaf,
       "",
@@ -535,11 +535,10 @@ class SignalSlotSuite extends ServerHarness {
     // Mustache drives `{{#off}}` off `java.lang.Boolean`, and the string
     // "false" is truthy there, so a stringified value would leave a no-JS
     // browser with a permanently disabled button while everything above passed.
-    val off = Renderer.create(boolDash).renderPage(lit(40))
+    val off = TestRenderer(boolDash).renderPage(lit(40))
     assert(!off.contains("<button disabled"), clue = off)
 
-    val on = Renderer
-      .create(boolDash)
+    val on = TestRenderer(boolDash)
       .renderPage(Map("light.a" -> st("light.a", "unavailable")))
     assert(on.contains("<button disabled"), clue = on)
   }
@@ -586,11 +585,10 @@ class SignalSlotSuite extends ServerHarness {
       (shape, subject) <- subjects
     do
       val clue = s"reads=$reads subject=$shape"
-      val off = Renderer.create(dash(reads, subject)).renderPage(lit(40))
+      val off = TestRenderer(dash(reads, subject)).renderPage(lit(40))
       assert(!off.contains("""<i class="on""""), clue = s"$clue\n$off")
       assert(!off.contains("'false'"), clue = s"$clue\n$off")
-      val on = Renderer
-        .create(dash(reads, subject))
+      val on = TestRenderer(dash(reads, subject))
         .renderPage(Map("light.a" -> st("light.a", "unavailable")))
       assert(on.contains("""<i class="on""""), clue = s"$clue\n$on")
   }
@@ -628,7 +626,7 @@ class SignalSlotSuite extends ServerHarness {
         ) ++ Slots.kids(LayoutNode.Component("plain", Slots.values(Map.empty)))
       )
     )
-    val r = Renderer.create(boxed)
+    val r = TestRenderer(boxed)
     val out = resumeNow(
       r,
       List("light.a"),
@@ -642,7 +640,7 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test("a brightness tick moves four values and sends no element patch") {
-    val r = Renderer.create(sliderish)
+    val r = TestRenderer(sliderish)
     val out = resumeNow(
       r,
       List("light.a"),
@@ -676,7 +674,7 @@ class SignalSlotSuite extends ServerHarness {
     def state(id: String) = ValueExpr(Value.Entity(Some(id)))
     def text(value: ValueExpr) =
       TemplateSlot(value, signal = Some(SignalBind.Text))
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         Map(
           "three" -> TestCard(
@@ -792,13 +790,13 @@ class SignalSlotSuite extends ServerHarness {
     Map("lock.front" -> st("lock.front", state))
 
   test("one template serves a literal service and a signalled one") {
-    val static = Renderer
-      .create(tile(TemplateSlot(ValueExpr.literal("light/toggle"))))
-      .renderPage(lock("locked"))
+    val static =
+      TestRenderer(tile(TemplateSlot(ValueExpr.literal("light/toggle"))))
+        .renderPage(lock("locked"))
     assert(static.contains("""@post('a/' + 'light/toggle')"""), clue = static)
     assert(!static.contains("light/toggle'}"), clue = static)
 
-    val live = Renderer.create(lockish).renderPage(lock("locked"))
+    val live = TestRenderer(lockish).renderPage(lock("locked"))
     assert(
       live.contains(s"""@post('a/' + $$${sig("lock.front", lockService)})"""),
       clue = live
@@ -806,7 +804,7 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test("a handler signal binds nothing, and the service leaves the bytes") {
-    val html = Renderer.create(lockish).renderPage(lock("locked"))
+    val html = TestRenderer(lockish).renderPage(lock("locked"))
     // Every other kind emits an attribute, so a `data-*` here would mean the
     // wrong kind.
     assert(!html.contains("""data-attr:service"""), clue = html)
@@ -818,8 +816,7 @@ class SignalSlotSuite extends ServerHarness {
     // only there: the element is byte-identical either way, which keeps it in
     // the identity cache.
     def click(s: String): String =
-      Renderer
-        .create(lockish)
+      TestRenderer(lockish)
         .renderPage(lock(s))
         .split("data-on:click=", 2)(1)
         .takeWhile(_ != '>')
@@ -827,7 +824,7 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test("locking moves the service signal and sends NO element patch") {
-    val r = Renderer.create(lockish)
+    val r = TestRenderer(lockish)
     val out = resumeNow(
       r,
       List("lock.front"),
@@ -878,7 +875,7 @@ class SignalSlotSuite extends ServerHarness {
   test("one entity on two nodes is ONE signal, carried once") {
     // Node-scoped names made these two signals, equal forever, riding every
     // frame twice.
-    val r = Renderer.create(twiceOver)
+    val r = TestRenderer(twiceOver)
     val out =
       resumeNow(
         r,
@@ -941,7 +938,7 @@ class SignalSlotSuite extends ServerHarness {
         )
       )
     )
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         trio,
         LayoutNode.Component(
@@ -979,7 +976,7 @@ class SignalSlotSuite extends ServerHarness {
     val tabs = PklFixture.shape(
       """card = (c.tabs) { tabs { ["A"] { t.hole("a") } ["B"] { t.hole("b") } } }"""
     )
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         cards ++ tabs.cards,
         tabs.fill("a" -> gauge("sensor.a"), "b" -> gauge("sensor.unseen"))
@@ -1020,7 +1017,7 @@ class SignalSlotSuite extends ServerHarness {
   test("a frame MERGES every node the batch touched") {
     // `signalFrame` collects across all candidates, so two entities moving in
     // one HA frame are one frame.
-    val r = Renderer.create(twoNodes)
+    val r = TestRenderer(twoNodes)
     val out =
       resumeNow(
         r,
@@ -1175,7 +1172,7 @@ class SignalSlotSuite extends ServerHarness {
         )
       }.toMap
     )
-    val r = Renderer.create(Dashboard(cards, set))
+    val r = TestRenderer(Dashboard(cards, set))
     val on =
       Map("light.a" -> st("light.a", "on"), "light.b" -> st("light.b", "on"))
     val gone = on.updated("light.a", st("light.a", "off"))
@@ -1248,7 +1245,10 @@ class SignalSlotSuite extends ServerHarness {
     )
     // `.jsValue` is for composing a URL, `.signal` the bare name for anything
     // else.
-    assertEquals(card("""<i x="{{{service.jsValue}}}"></i>""").validate(), Nil)
+    assertEquals(
+      card("""<i x="{{{service.jsValue}}}"></i>""").validate(),
+      Nil
+    )
     assertEquals(
       card(
         """<i x="{{#service.signal}}${{service.signal}}{{/service.signal}}"></i>"""
@@ -1420,7 +1420,7 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test("structure seeds its signal on its own cell wrapper") {
-    val html = Renderer.create(structural).renderPage(tinted("red"))
+    val html = TestRenderer(structural).renderPage(tinted("red"))
     assert(
       html.contains(
         "data-signals=\"{_e: {sensor: {a: " +
@@ -1437,7 +1437,7 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test("a change to structure's signal sends a frame and patches nothing") {
-    val r = Renderer.create(structural)
+    val r = TestRenderer(structural)
     val out =
       resumeNow(r, List("sensor.a"), tinted("blue"), was = tinted("red"))
     assertEquals(

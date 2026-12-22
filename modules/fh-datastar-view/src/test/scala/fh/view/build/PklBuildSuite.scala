@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.runtime.validated
 import fh.view.testkit.Sets
 
 import fh.view.testkit.TestCard
@@ -1043,12 +1044,13 @@ class PklBuildSuite extends munit.FunSuite {
     )
     assertEquals(dashboard.validate(), Nil)
     assert(TestPage.popups(dashboard).nonEmpty, clue = dashboard.card)
-    assertEquals(dashboard.theme.tokens.get("primary-color"), Some("#03a9f4"))
-    assert(dashboard.theme.tokensDark.nonEmpty)
+    val theme = dashboard.theme.getOrElse(fail("no theme"))
+    assertEquals(theme.tokens.get("primary-color"), Some("#03a9f4"))
+    assert(theme.tokensDark.nonEmpty)
     // The slider card's CSS makes its range input inert on touch and relies on
     // its own gesture script to drive it, whatever the theme.
-    assertEquals(dashboard.theme.inlineScripts, Nil)
-    val page = fh.view.runtime.Renderer.create(dashboard).inlineScripts
+    assertEquals(theme.inlineScripts, Nil)
+    val page = fh.view.runtime.TestRenderer(dashboard).inlineScripts
     assert(page.exists(_.contains("pointerdown")), clue = page)
   }
 
@@ -1076,7 +1078,7 @@ class PklBuildSuite extends munit.FunSuite {
     )
     assertEquals(
       theme.downField("tokens").get[String]("primary-color").toOption,
-      Some("#03a9f4")
+      Some("#326765")
     )
     assert(
       theme.downField("tokensDark").keys.exists(_.nonEmpty),
@@ -1907,7 +1909,9 @@ class PklBuildSuite extends munit.FunSuite {
     assertEquals(nav.valueSlots("href").literal, Some("d/other"))
     assertEquals(
       nav.valueSlots("onclick").literal,
-      Some("fhNavigate('d/other', evt, $conn, $_nav)")
+      Some(
+        "fhNavigate('d/other', evt, $conn, $_nav) && ($_path__pending = 'd/other')"
+      )
     )
     val loaded = probeComponent(
       """node = c.button("Home", c.view.navigate("other").pageLoad())"""
@@ -2654,7 +2658,8 @@ class PklBuildSuite extends munit.FunSuite {
       SmokeDashboard.longLabelRows,
       SmokeDashboard.switchSlider
     ).foreach { d =>
-      d.validated().left.foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
+      d.validated.left
+        .foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
     }
   }
 }

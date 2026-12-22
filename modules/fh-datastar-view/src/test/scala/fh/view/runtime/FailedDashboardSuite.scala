@@ -122,7 +122,7 @@ class FailedDashboardSuite extends ServerHarness {
             // The error document has no root or head to patch, so a reload.
             install(failed) *> awaitReloads(seen, 1) *>
             install(
-              Server.RendererState.Ready(Renderer.create(liveLeafDash))
+              Server.RendererState.Ready(TestRenderer(liveLeafDash))
             ) *>
             awaitReloads(seen, 2)
         }
@@ -164,7 +164,7 @@ class FailedDashboardSuite extends ServerHarness {
     "a recover stream is not reloaded on open under a failed slug, " +
       "but reloads when the slug recovers"
   ) {
-    recoveryReload(Server.RendererState.Ready(Renderer.create(liveLeafDash)))
+    recoveryReload(Server.RendererState.Ready(TestRenderer(liveLeafDash)))
   }
 
   test(
@@ -390,7 +390,8 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, Server.Content])
           ),
-          "dash"
+          "dash",
+          None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         reload = ServerApp.reloadSite(ws, site, imports)
@@ -430,7 +431,8 @@ class FailedDashboardSuite extends ServerHarness {
         site <- Server.LiveSite.of(
           Map("dash" -> ref),
           Map("dash" -> (Left("seeded"): Either[String, Server.Content])),
-          "dash"
+          "dash",
+          None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- ServerApp.reloadSite(ws, site, imports)
@@ -496,7 +498,8 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, Server.Content])
           ),
-          "dash"
+          "dash",
+          None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- ServerApp.reloadSite(ws, site, imports)
@@ -524,12 +527,13 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, Server.Content])
           ),
-          "dash"
+          "dash",
+          None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- site.installPushed(
           "preview",
-          Server.RendererState.Ready(Renderer.create(liveLeafDash))
+          Server.RendererState.Ready(TestRenderer(liveLeafDash))
         )
         // The first also drops "second", so the removal path ran.
         _ <- IO.blocking(
@@ -557,9 +561,9 @@ class FailedDashboardSuite extends ServerHarness {
     // new site.
     val dash = liveLeafDash
     def validated(d: Dashboard) =
-      Right(d.validated().fold(e => fail(e.mkString("\n")), identity))
+      Right(d.validated.fold(e => fail(e.mkString("\n")), identity))
     val renamed = dash.copy(title = Some("Renamed"))
-    val content = Server.Content(dash, Access.default)
+    val content = Server.Content.of(TestRenderer(dash).validated)
     for {
       live <- Server.LiveSlug.of(Server.RendererState.Failed("x"))
       current = Map(

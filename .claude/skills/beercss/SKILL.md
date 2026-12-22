@@ -61,8 +61,10 @@ Two traps in that repaint, both bitten:
 
 - It assigns **`style.cssText`**, so it REPLACES the `.slider` wrapper's whole
   inline style. Nothing else may live there — the fill colour goes on the inner
-  `<span>`'s own `style` (`background:…`, which beats
-  `.slider.max>span{background:currentcolor}` by being inline).
+  `<span>`'s own `style` (`--fh-fill-colour`, painted by
+  `.fh-slider-body>.fh-slider>span:not([class])`). BeerCSS's
+  `.slider>input:disabled~span:not([class]){background:var(--outline)}` greys a
+  disabled row's fill over it; `theme-beer.pkl` puts the colour back.
 - It computes the percentage **unrounded**. A rounded server value therefore
   twitches into place one frame after load (`39%` → `39.37…%`), so the baked
   `fill` transform must not `$round`.
@@ -105,10 +107,11 @@ swap + `data-class` active toggling, theming is our token system. Nothing uses
   interpolates into its `styles`. BeerCSS helpers are still fine ON cards
   (via `cellClass`/card templates), but cell sizing rides on `fh-cols-*`.
 - The color variable names are BeerCSS's MD3 roles — **SETTINGS.md via
-  context7 is the authoritative list**. The palettes live ON `BeerTheme`
-  (`theme-beer.pkl`) as amendable `hidden md3Light`/`md3Dark` props (styles
-  recompute late-bound: `(beer.theme) { md3Light { ["primary"] = … } }`);
-  HA-named tokens stay in the shared `tokens.pkl` and win last via the
+  context7 is the authoritative list**. The palettes are
+  `theme-beer-palettes.pkl`, picked by `theme { palette = "dusk" }` and
+  amendable as `BeerTheme`'s `hidden md3Light`/`md3Dark` (styles recompute
+  late-bound); HA-named tokens (the shared `tokens.pkl`, or the palette's own
+  roles under those names) win last via the
   re-pointing layer. Nothing uses `material-dynamic-colors` at runtime.
 - Pin the CDN version in the stylesheet URL; never `@latest` (wire snapshots +
   visual stability).

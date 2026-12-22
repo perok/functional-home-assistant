@@ -118,6 +118,12 @@ final class TestServer(
   def awaitLive(subscribers: Int = 1): IO[Unit] =
     awaitChangeSubscribers(subscribers) *> awaitSharedSubscribers(1)
 
+  /** Await the stream of the page named `conn`: a navigate posted before it is
+    * refused, and the page then loads its target instead.
+    */
+  def awaitPageStream(conn: String): IO[Unit] =
+    TestServer.poll(sessions.streamOf(conn))(_.isDefined).void
+
   /** The state of an idle page once its stream has dropped and
     * [[Server.LingerWindow]] has passed. Reaping cuts the browser's stream, so
     * Datastar reconnects for real: the path ADR 0009's known gap hid three
@@ -420,6 +426,13 @@ final class TestServer(
     */
   private def recorded(emit: IO[Unit]): IO[Unit] =
     for {
+      live <- server.liveSlug(slug)
+      // A swap logs its marker, which moves the store too: one landing after
+      // `before` was read passed for the emit.
+      _ <- TestServer.poll((live.renderer.get, live.marked.get).tupled) {
+        (installed, marked) =>
+          installed.rendererOf.forall(r => marked.exists(_._1 eq r.generation))
+      }
       // A topic delivers only to current subscribers, and the dashboard step
       // starts asynchronously, so a frame that beats it rings nobody.
       // Connecting a client does not imply it.
@@ -427,7 +440,6 @@ final class TestServer(
       before <- store.version
       _ <- emit
       now <- TestServer.poll(store.version)(_ > before)
-      live <- server.liveSlug(slug)
       _ <- TestServer.poll(
         (live.renderer.get, live.published.get).mapN((installed, at) =>
           installed.rendererOf.isEmpty || at.exists(_.version >= now)
@@ -652,7 +664,7 @@ object TestServer {
       validated <- (dashboard :: others)
         .traverse(d =>
           IO.fromEither(
-            d.validated()
+            d.validated
               .leftMap(errs =>
                 IllegalArgumentException(
                   s"'${d.slug}' does not validate: ${errs.mkString("; ")}"
@@ -800,8 +812,7 @@ object TestServer {
     for {
       validated <- IO
         .fromEither(
-          dashboard
-            .validated()
+          dashboard.validated
             .leftMap(errs => IllegalArgumentException(errs.mkString("; ")))
         )
         .toResource
@@ -999,7 +1010,8 @@ object TestServer {
         ServerApp.Prepared(
           validated.map(v => v.dashboard.slug -> Right(v)).toMap,
           validated.headOption.map(_.dashboard.slug),
-          Set.empty
+          Set.empty,
+          None
         )
       )
 

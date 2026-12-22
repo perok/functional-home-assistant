@@ -109,6 +109,20 @@ object Datastar {
     (w.end(PatchElementsEvent), a)
   }
 
+  /** `head`'s elements, then `fill`'s, each replaced by its id, in ONE event
+    * under Datastar's view transition: one morph, so new styles never paint on
+    * the old root, and the old page stays live until the event arrives.
+    */
+  def landingWritten[A](head: String)(fill: Sink => A): (SseFrame, A) = {
+    val w = elementsHead(None, Some(PatchMode.Replace), viewTransition = true)
+    w.write(collapse(head))
+    val folding = new Sink.Folding(w)
+    val a = fill(folding)
+    folding.finish()
+    w.write('\n')
+    (w.end(PatchElementsEvent), a)
+  }
+
   /** A script for the page to run, appended to the body and removing itself.
     * One `elements` line per line of it, which the bundle joins with newlines:
     * [[collapse]]d, a line comment would swallow the code after it.
@@ -128,11 +142,13 @@ object Datastar {
 
   private def elementsHead(
       selector: Option[String],
-      mode: Option[PatchMode]
+      mode: Option[PatchMode],
+      viewTransition: Boolean = false
   ): FrameWriter = {
     val w = new FrameWriter(selector.fold(0)(_.length) + 96)
     selector.foreach(s => w.line("selector ", s))
     mode.foreach(m => w.line("mode ", m.wire))
+    if (viewTransition) w.line("useViewTransition ", "true")
     w.write("data: elements ")
     w
   }

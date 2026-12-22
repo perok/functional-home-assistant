@@ -5,7 +5,7 @@ val http4sVersion = "0.23.37"
 // log4cats already arrives transitively (http4s logs through it); named here
 // so the version the app logs on is chosen rather than inherited.
 val log4catsVersion = "2.8.0"
-val otel4sVersion = "1.2.0"
+val otel4sVersion = "1.3.0"
 val hedgehodVersion = "0.15.0"
 // Pinned to what otel4s-oteljava resolves, so the exporter cannot drift from
 // the SDK it plugs into. otel4s' own SDK modules are NOT used: they moved to a
@@ -237,7 +237,7 @@ lazy val `ha-api` = project // todo add api layer here as well
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion
     ),
     libraryDependencies ++= Seq(
-      "org.scalameta" %% "munit" % "1.3.6" % Test,
+      "org.scalameta" %% "munit" % "1.3.7" % Test,
       "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
       // Test-only: without a binding on the classpath slf4j prints two
       // "Failed to load class ... StaticLoggerBinder" lines at the top of
@@ -524,7 +524,7 @@ lazy val `fh-datastar-view` = project
       // filesystem paths/IO for the build phase
       "com.lihaoyi" %% "os-lib" % "0.11.10",
       // pkl evaluation for the build phase (pure Java, needs JDK 17+)
-      "org.pkl-lang" % "pkl-core" % "0.33.1",
+      "org.pkl-lang" % "pkl-core" % "0.33.2",
       // already a runtime dep of pkl-core; explicit so PklDump can compile
       // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
       "org.pkl-lang" % "pkl-parser" % "0.33.1",
@@ -579,7 +579,7 @@ lazy val `fh-datastar-view` = project
       // claim `fh.view.runtime.Logging` makes, and otel4s ships no logs testkit
       // to check it with.
       "io.opentelemetry" % "opentelemetry-sdk-testing" % otelJavaVersion % Test,
-      "org.scalameta" %% "munit" % "1.3.6" % Test,
+      "org.scalameta" %% "munit" % "1.3.7" % Test,
       // Lets tests return IO[Unit] directly (no unsafeRunSync / global runtime)
       // and adds IO-aware assertions (assertIO, IO#assertEquals).
       "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
@@ -659,7 +659,7 @@ lazy val root = project
     commands ++= snapshotUpdateCommands,
     // libraryDependencies += ("org.scalameta" %% "scalameta" % "4.11.0")
     // .cross(CrossVersion.for3Use2_13),
-    libraryDependencies += "org.scalameta" %% "munit" % "1.3.6" % Test,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.3.7" % Test,
     libraryDependencies ++= Seq(
       "org.http4s" %% "http4s-ember-client" % http4sVersion,
       "org.http4s" %% "http4s-ember-server" % http4sVersion,

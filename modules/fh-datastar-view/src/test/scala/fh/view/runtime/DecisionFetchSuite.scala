@@ -161,7 +161,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   test("a set's clause reads a fetch, answered before it decides") {
     val d = dashboard(set(Some(hasPast)))
     assertEquals(d.validate(), Nil)
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val outside = intercept[FHError](
       r.renderBodyTraced(
         Shared.of(states()).viewing(r.vars.env(Map.empty)),
@@ -184,7 +184,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     // The chain: decided over `some`, then `sensor.left` moves
     // after the answer has gone `empty`.
     def afterMove(when: ValueExpr): String = {
-      val r = Renderer.create(dashboard(set(Some(when))))
+      val r = TestRenderer(dashboard(set(Some(when))))
       def answer(json: String) =
         holding(SlotAsk(history, Step.Json).fixed -> json)
       val before = r.shared(
@@ -229,7 +229,7 @@ class DecisionFetchSuite extends munit.FunSuite {
     )
     val d = dashboard(set(None, List(byPast)))
     assertEquals(d.validate(), Nil)
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     def order(json: String) = {
       val html = body(r, answering(json))
       html.indexOf("member-b") < html.indexOf("member-a")
@@ -248,7 +248,8 @@ class DecisionFetchSuite extends munit.FunSuite {
       )
     assertEquals(d.decisionFetches, List("the choice at 'c'" -> history))
     assert(
-      d.validate().exists(_.contains("by a fetch, whose answer could only be")),
+      d.validate()
+        .exists(_.contains("by a fetch, whose answer could only be")),
       clue = d.validate()
     )
   }
@@ -284,7 +285,7 @@ class DecisionFetchSuite extends munit.FunSuite {
       d.decisionFetches.map((where, f) => where -> f.entity),
       List("the call light/turn_off" -> "sensor.left")
     )
-    val ready = d.validated().toOption.get.ready
+    val ready = d.validated.toOption.get.ready
     val call = ready.calls.values.head match
       case s: Ready.ServiceCall => s
       case other                => fail(s"a service call, not $other")
@@ -293,7 +294,7 @@ class DecisionFetchSuite extends munit.FunSuite {
         col.regions(LayoutNode.DefaultRegion) match
           case List(c: Ready.Component) => c
           case _                        => fail("one call node")
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     def pressed(json: String) =
       r.decide(answering(json))(run =>
         r.press(call, Nil, node, Shared.of(states()).asking(run), Map.empty)
@@ -338,11 +339,11 @@ class DecisionFetchSuite extends munit.FunSuite {
   test("siblings are asked in one round, a decision inside another in two") {
     for (d <- List(siblings, nested)) assertEquals(d.validate(), Nil)
     val once = ListBuffer.empty[Set[SlotRead]]
-    val _ = body(Renderer.create(siblings), answering(some, once))
+    val _ = body(TestRenderer(siblings), answering(some, once))
     assertEquals(once.toList, List(Set(left, right)))
     val twice = ListBuffer.empty[Set[SlotRead]]
     assert(
-      body(Renderer.create(nested), answering(some, twice)).contains("inner")
+      body(TestRenderer(nested), answering(some, twice)).contains("inner")
     )
     assertEquals(twice.toList, List(Set(left), Set(right)))
   }
@@ -350,7 +351,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   test("a hidden decision's fetch is never asked") {
     val asked = ListBuffer.empty[Set[SlotRead]]
     val html = body(
-      Renderer.create(nested),
+      TestRenderer(nested),
       answeringBy(r => if (r == left) empty else some, asked)
     )
     assert(!html.contains("outer"))
@@ -360,7 +361,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   test("a decision over a fetch is decided afresh after its key's tick") {
     // The same entities: a tick moves the version and nothing else.
     val s = states()
-    val r = Renderer.create(dashboard(set(Some(hasPast))))
+    val r = TestRenderer(dashboard(set(Some(hasPast))))
     val before = r.shared(StoreState(s, 1L, SourceLog.empty))
     val first = session(r, before)
     assert(body(r, answering(some), before, Some(first)).contains("member-b"))
@@ -379,7 +380,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("every session reads the step's decisions over a held answer") {
-    val r = Renderer.create(nested)
+    val r = TestRenderer(nested)
     val shared = r.shared(
       StoreState(
         states(),
@@ -392,7 +393,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("what no answer is held for, each session works out and nobody keeps") {
-    val r = Renderer.create(nested)
+    val r = TestRenderer(nested)
     val shared = r.shared(StoreState(states(), 1L, SourceLog.empty))
     for (_ <- 1 to 2) {
       val asked = ListBuffer.empty[Set[SlotRead]]
@@ -442,7 +443,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("a pull asks only for the decisions shown that no answer is held for") {
-    val r = Renderer.create(siblings)
+    val r = TestRenderer(siblings)
     val held = holding(right -> some)
     val before =
       r.shared(StoreState(states(), 1L, SourceLog.empty, answers = held))
@@ -454,7 +455,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("a hidden dirty decision asks nothing") {
-    val r = Renderer.create(nested)
+    val r = TestRenderer(nested)
     val held = holding(left -> empty)
     val before =
       r.shared(StoreState(states(), 1L, SourceLog.empty, answers = held))
@@ -464,7 +465,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   }
 
   test("a dashboard whose decisions read no fetch answers nothing") {
-    val r = Renderer.create(dashboard(set(None), item("plain")))
+    val r = TestRenderer(dashboard(set(None), item("plain")))
     assert(body(r).contains("member-a"))
   }
 }

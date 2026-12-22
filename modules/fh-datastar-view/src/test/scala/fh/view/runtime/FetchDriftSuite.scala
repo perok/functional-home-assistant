@@ -41,7 +41,7 @@ class FetchDriftSuite extends munit.FunSuite {
 
   private def built(d: Dashboard): Renderer =
     Renderer(
-      d.validated().fold(e => fail(e.mkString("; ")), identity)
+      d.validated.fold(e => fail(e.mkString("; ")), identity)
     )
 
   private def fixture(name: String): Case = {

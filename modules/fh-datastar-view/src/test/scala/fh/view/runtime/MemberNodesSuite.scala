@@ -84,7 +84,7 @@ class MemberNodesSuite extends ServerHarness {
     v.change(next).map(elementPatches)
 
   test("every element a member paints is a node the renderer can find") {
-    val r = Renderer.create(columns)
+    val r = TestRenderer(columns)
     val html = r.renderBody(allOn)
     val painted =
       """id="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
@@ -212,7 +212,7 @@ class MemberNodesSuite extends ServerHarness {
 
   test("a choice inside a member shows this viewer's member") {
     assertEquals(tabbed.validate(), Nil)
-    val r = Renderer.create(tabbed)
+    val r = TestRenderer(tabbed)
     // Each member's pick reads its own scope's value.
     val html = r.renderBody(
       twoOn,

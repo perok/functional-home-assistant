@@ -51,7 +51,7 @@ class VarEnvBench {
   @Setup(Level.Trial)
   def setup(): Unit = {
     st = Shared.of(RenderBench.states(RenderBench.Leaves))
-    renderer = Renderer.create(dashboard)
+    renderer = TestRenderer(dashboard)
     cache = RenderCache.create.unsafeRunSync()
     println(s"\nnodes in scope: ${renderer.vars.env(Map.empty).size}")
   }

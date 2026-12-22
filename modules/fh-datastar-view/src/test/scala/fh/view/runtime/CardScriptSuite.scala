@@ -3,9 +3,9 @@ package fh.view.runtime
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.build.Minifier
+import fh.view.build.{DashboardBuild, Minifier}
 import fh.view.model.CardScript
-import fh.view.testkit.{FixtureEntries, PklFixture}
+import fh.view.testkit.{FixtureEntries, InlinePieces, PklFixture}
 import io.circe.Json
 import org.graalvm.polyglot.Context
 
@@ -35,13 +35,15 @@ class CardScriptSuite extends DumpOnTimeout {
     )
 
   private val written: IO[List[CardScript]] =
-    IO(scriptsOf(Minifier.piecesOf(wire)))
+    DashboardBuild
+      .decode(wire, None)
+      .map(v => scriptsOf(InlinePieces.of(v)))
 
   private val minified: IO[List[CardScript]] =
     Minifier
       .isolated(os.temp.dir())
-      .flatMap(_.dashboard(wire))
-      .map(out => scriptsOf(Minifier.piecesOf(out)))
+      .flatMap(m => DashboardBuild.decode(wire, None, minifier = m))
+      .map(out => scriptsOf(InlinePieces.of(out)))
 
   /** A page with only what the shell and the scripts touch: the scripts'
     * `document` listeners are counted, the shell's own left out, and nothing
@@ -122,10 +124,10 @@ class CardScriptSuite extends DumpOnTimeout {
       .getOrElse(fail("no theme on the wire"))
     Minifier
       .isolated(os.temp.dir())
-      .flatMap(_.dashboard(themed))
+      .flatMap(m => DashboardBuild.decode(themed, None, minifier = m))
       .map { out =>
-        val body = Minifier
-          .piecesOf(out)
+        val body = InlinePieces
+          .of(out)
           .collectFirst { case ("theme inlineScripts[0]", p) => p.source }
           .getOrElse(fail("no theme script"))
         val theme = List(CardScript("theme:0", body))

@@ -47,7 +47,7 @@ class KeptDecisionsPropertySuite extends HedgehogSuite {
   private def fixture(e: FixtureEntries.Entry): Fixture = {
     val d = PklFixture.buildDashboard(e.slug, e.source, e.dump)
     Fixture(
-      Renderer.create(d),
+      TestRenderer(d),
       d,
       e.entities.map(x => x.entityId -> x.toEntityState).toMap
     )

@@ -38,7 +38,7 @@ class RenderCacheContentionSuite extends ServerHarness {
     * selection, so every viewer shares them.
     */
   private val Live: NodeId = "c_0_2"
-  private val LiveIx = Renderer.create(leafDash).ixOf(Live)
+  private val LiveIx = TestRenderer(leafDash).ixOf(Live)
 
   private def leafDash = PklFixture.snippet(
     """card = (c.column) {
@@ -164,7 +164,9 @@ class RenderCacheContentionSuite extends ServerHarness {
       node: NodeId
   ): IO[Double] = {
     val renderer =
-      new PerNode(dash.validated().fold(e => fail(e.mkString("\n")), identity))
+      new PerNode(
+        dash.validated.fold(e => fail(e.mkString("\n")), identity)
+      )
     liveWorldOf(renderer, initial) { world =>
       for {
         _ <- queries.traverse_(world.connect(_))
@@ -300,7 +302,7 @@ class RenderCacheContentionSuite extends ServerHarness {
   }
 
   test("one entry per node, however many values are posted") {
-    val renderer = Renderer.create(varDash)
+    val renderer = TestRenderer(varDash)
     val on = (v: String) => ByteValues(Map("window" -> v))
     for {
       cache <- RenderCache.create
@@ -319,7 +321,7 @@ class RenderCacheContentionSuite extends ServerHarness {
     * would mean retained dead HTML.
     */
   test("entries are bounded, however many frames go by") {
-    val renderer = Renderer.create(leafDash)
+    val renderer = TestRenderer(leafDash)
     val v = (n: Long) => at(n)
 
     for {
@@ -344,7 +346,7 @@ class RenderCacheContentionSuite extends ServerHarness {
 
     for {
       cache <- RenderCache.create
-      renderer = Renderer.create(leafDash)
+      renderer = TestRenderer(leafDash)
       newest <- IO(cache(LiveIx, renderer, at(2))(render("<b>v2</b>")))
       late <- IO(cache(LiveIx, renderer, at(1))(render("<b>v1</b>")))
       third <- IO(cache(LiveIx, renderer, at(2))(render("<b>v2 again</b>")))
@@ -365,7 +367,7 @@ class RenderCacheContentionSuite extends ServerHarness {
 
     for {
       cache <- RenderCache.create
-      renderer = Renderer.create(leafDash)
+      renderer = TestRenderer(leafDash)
       _ <- IO(cache(LiveIx, renderer, at(1))(render("<b>v1</b>")))
       _ <- IO(cache(LiveIx, renderer, at(2))(render("<b>v2</b>")))
       hit <- IO(cache(LiveIx, renderer, at(2))(render("<b>never</b>")))
@@ -379,8 +381,8 @@ class RenderCacheContentionSuite extends ServerHarness {
 
   /** By identity: nothing the previous dashboard rendered is worth keeping. */
   test("a renderer swap replaces what a node holds") {
-    val before = Renderer.create(leafDash)
-    val after = Renderer.create(leafDash)
+    val before = TestRenderer(leafDash)
+    val after = TestRenderer(leafDash)
 
     for {
       cache <- RenderCache.create

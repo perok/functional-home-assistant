@@ -65,7 +65,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
       Map("light.m" -> Sets.Member(List(Sets.Clause(Some(guard), inside))))
   )
 
-  private def page(card: LayoutNode): Renderer = Renderer.create(
+  private def page(card: LayoutNode): Renderer = TestRenderer(
     Dashboard(
       cards = Sets.cards ++ Map(
         "item" -> TestCard("<i>{{label}}</i>"),

@@ -188,7 +188,7 @@ trait ServerHarness extends DumpOnTimeout {
       .unsafeRunSync()
   }
 
-  def tabsRenderer: Renderer = Renderer.create(tabsDash)
+  def tabsRenderer: Renderer = TestRenderer(tabsDash)
 
   /** The shipped tab bar at the root "c", tab `A` over sensor.a and `B` over
     * sensor.b.
@@ -564,7 +564,8 @@ trait ServerHarness extends DumpOnTimeout {
       site <- Server.LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
-        "dashboard"
+        "dashboard",
+        None
       )
       _ <- Server
         .withSite(

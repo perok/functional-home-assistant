@@ -197,8 +197,7 @@ class SlotTypeSuite extends munit.FunSuite {
     )
     val read =
       SlotRead(FetchRequest.History("sensor.t", Windows.day), Step.Json)
-    val html = Renderer
-      .create(d)
+    val html = TestRenderer(d)
       .renderBodyTraced(
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.of(Map(read -> Staged(1L, """{"points":[]}"""))))

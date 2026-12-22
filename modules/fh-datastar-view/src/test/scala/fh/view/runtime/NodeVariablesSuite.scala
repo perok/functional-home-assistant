@@ -233,7 +233,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)), List("7d"))
     val r = Renderer(
-      d.validated().fold(e => fail(e.mkString), identity)
+      d.validated.fold(e => fail(e.mkString), identity)
     )
     val set = r.members
       .setContainer(NodeId.derived("c_0"))
@@ -252,7 +252,7 @@ class NodeVariablesSuite extends munit.FunSuite {
       dash(box(Map.empty, setOf(box(Map("window" -> "24h"), chartNode()))))
     assertEquals(d.validate(), Nil)
     val r = Renderer(
-      d.validated().fold(e => fail(e.mkString), identity)
+      d.validated.fold(e => fail(e.mkString), identity)
     )
     val set = r.members
       .setContainer(NodeId.derived("c_0"))
@@ -283,7 +283,8 @@ class NodeVariablesSuite extends munit.FunSuite {
         .map(_.declarer),
       Some(Dashboard.PageRootId)
     )
-    val errs = dashboard("""c.button("Week", window.choose("7d"))""").validate()
+    val errs =
+      dashboard("""c.button("Week", window.choose("7d"))""").validate()
     assert(errs.exists(_.contains("'window'")), clue = errs)
   }
 
@@ -348,14 +349,14 @@ class NodeVariablesSuite extends munit.FunSuite {
 
   test("the renderer resolves a chart's window from the declaring ancestor") {
     val d = dash(box(Map("window" -> "7d"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val html = paint(r, r.vars.env(Map.empty), "7d" -> "<svg id='seven'/>")
     assert(html.contains("<svg id='seven'/>"), clue = html)
   }
 
   test("a viewer's choice overrides the declared value") {
     val d = dash(named("panel", Map("window" -> "24h"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val chose7d =
       r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "7d"))
     assertEquals(
@@ -369,7 +370,7 @@ class NodeVariablesSuite extends munit.FunSuite {
 
   test("two viewers on two windows are two reads, and neither sees the other") {
     val d = dash(named("panel", Map("window" -> "24h"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val a = r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "1h"))
     val b = r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "30d"))
 
@@ -409,7 +410,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     // Choosing on the outer `window` must not move the chart that shadows it.
     val inner = named("inner", Map("window" -> "1h"), chartNode())
     val d = dash(named("panel", Map("window" -> "24h"), chartNode(), inner))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val env =
       r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "30d"))
     assertEquals(
@@ -425,7 +426,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     val d = dash(
       named("panel", Map("window" -> "24h"), chartNode(), box(Map.empty, inner))
     )
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val chosen = Map(VarKey(NodeId.derived("inner"), "window") -> "7d")
     val env = r.vars.env(chosen)
     val scoped = d.varScopes.filter(_._2.nonEmpty)
@@ -452,7 +453,7 @@ class NodeVariablesSuite extends munit.FunSuite {
   test("a choice naming a variable nothing declares is inert, not an error") {
     // A stale URL naming a lost node matches no scope and is never read.
     val d = dash(named("panel", Map("window" -> "24h"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val env = r.vars.env(
       Map(
         VarKey(NodeId.derived("gone"), "window") -> "7d",

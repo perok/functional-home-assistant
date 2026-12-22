@@ -168,8 +168,9 @@ class EntitySlider extends sliderBase.Slider {
     else simpleMod.attr(valueAttr)) {
       default = rangeMin.toString()
     }
-  // Not rounded: beer.min.js recomputes the same percentage unrounded after
-  // every morph, and a rounded value twitched into place.
+  // Not rounded: a theme's script may recompute the same percentage from the
+  // input after every morph (beer.min.js does, unrounded), and a rounded value
+  // twitched into place.
   fill =
     (if (toggleOnly) simpleMod.enumOf("on", "0%", "100%")
     else if (hue) slotMod.celReading("\(valueExpr).optMap(v, str(100.0 - (v - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr))) + '%').orValue('100%')")
@@ -177,12 +178,14 @@ class EntitySlider extends sliderBase.Slider {
       default = "100%"
     }
   fillColor = if (fillColourMoves) slotMod.celReading(fillColorExpr) else null
-  // A toggle-only light reports no colour, and `currentcolor` on a full fill
-  // reads as text: `--fh-default-color` is the paint for an assumed colour.
+  // A light that reports no colour (a dimmer, an `onoff` toggle, a colour one
+  // between states) is painted as an assumed warm white, `--fh-default-color`,
+  // not the theme's accent, which read as a blue lamp.
   fillDefault =
-    if (toggleOnly) "var(--fh-default-color)" else if (hue) "#fff"
+    if (hue) "#fff"
     else if (on is hass.ColourTemp && reportsKelvin) "transparent"
-    else "currentcolor"
+    else if (entity is hass.LightEntity) "var(--fh-default-color)"
+    else "var(--fh-accent)"
   hueTrack = hue
   kelvinTrack = on is hass.ColourTemp && reportsKelvin
   reading =

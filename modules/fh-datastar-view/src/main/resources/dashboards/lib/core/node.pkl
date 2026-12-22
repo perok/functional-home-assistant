@@ -129,6 +129,11 @@ abstract class LayoutNode {
   /// Take the surrounding box's other axis: a card in a row as tall as the
   /// row. A column's cells already fill its width.
   function stretch(): this = addLayoutClass("fh-stretch")
+  /// Grow no wider than `size` (any CSS length): a bar's buttons share the
+  /// row equally up to it, and `justify` places what is left.
+  ///
+  ///     (c.row) { children { for (…) { c.button(…).maxWidth("7rem") } } }.justify("center")
+  function maxWidth(size: String): this = cellStyle("--fh-max-width", size)
   /// Stay on screen while the page scrolls, at that edge, for as long as the
   /// surrounding box is. A bar on the screen's edge is a `c.frame`'s `header`
   /// or `nav` instead. A `"top"` card sticks at the screen's top, behind a

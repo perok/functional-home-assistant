@@ -134,7 +134,9 @@ class TabVariableSuite extends ServerHarness {
     )
     assertEquals(dash.validate(), Nil)
     assertEquals(
-      Renderer(dash.validated().fold(e => fail(e.mkString), identity)).vars
+      Renderer(
+        dash.validated.fold(e => fail(e.mkString), identity)
+      ).vars
         .panelsSelectedBy(VarKey(NodeId.derived("bar"), "tab")),
       List(NodeId.derived("bar_panel_0"))
     )

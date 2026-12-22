@@ -271,7 +271,7 @@ object ByteValuesShapePropertySuite {
   final class Sample(val shape: Shape, val w1: World, val w2: World) {
     lazy val errors: List[String] = shape.dashboard.validate()
     def valid: Boolean = errors.isEmpty
-    private lazy val r = Renderer.create(shape.dashboard)
+    private lazy val r = TestRenderer(shape.dashboard)
     private lazy val id = shape.target(r)
 
     // The cache's key: the node's place beside its values, since two clauses

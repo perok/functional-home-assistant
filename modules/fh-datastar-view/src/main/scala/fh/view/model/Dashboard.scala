@@ -4,7 +4,7 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.fetch.{FetchKey, FetchRequest}
 import fh.view.history.Window
-import fh.view.runtime.{Cel, Evaluator, Templates}
+import fh.view.runtime.{Cel, CompiledTheme, Evaluator, Templates}
 import io.circe.{Decoder, DecodingFailure, HCursor}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
 
@@ -1055,6 +1055,8 @@ case class Theme(
   *   - `card`: the tree's root, a built dashboard's page card (`core/page.pkl`,
   *     the node `root`). A dashboard a test writes in Scala may root at any
   *     card, rendered with no frame.
+  *   - `theme`: the author's; `None` wears the site's, which [[validated]]
+  *     resolves (ADR 0021).
   *   - `slug`: the site's `dashboards` key, applied by `DashboardBuild.decode`
   *     before validation.
   *   - `css`: the base every dashboard gets, here rather than on [[Theme]] so a
@@ -1067,7 +1069,7 @@ case class Theme(
 case class Dashboard(
     cards: Map[String, CardDef],
     card: LayoutNode,
-    theme: Theme = Theme(),
+    theme: Option[Theme] = None,
     slug: String = "dashboard",
     title: Option[String] = None,
     css: String = "",
@@ -1079,19 +1081,10 @@ case class Dashboard(
     * for unshown cases and set clauses (ADR 0020's open work). Distinct, since
     * a card's variants (`button`, `buttonLink`) share one stylesheet.
     */
-  lazy val cardCss: String =
-    cards.toList
-      .sortBy(_._1)
-      .map(_._2.css)
-      .filter(_.nonEmpty)
-      .distinct
-      .mkString("\n")
+  lazy val cardCss: String = Dashboard.cardCssOf(cards)
 
   /** Same selection as [[cardCss]]. */
-  lazy val cardScripts: List[CardScript] =
-    cards.toList
-      .sortBy(_._1)
-      .flatMap((name, c) => c.script.map(CardScript(name, _)))
+  lazy val cardScripts: List[CardScript] = Dashboard.cardScriptsOf(cards)
 
   /** Every entity this dashboard can ever address — what a viewer's variable
     * value may make a fetch read (ADR 0023). Static and sound: a set's
@@ -1186,28 +1179,31 @@ case class Dashboard(
   def validate(
       locateTransform: String => Option[String] = _ => None
   ): List[String] =
-    Validate.errors(
-      this,
-      locateTransform,
-      compiledCards,
-      compiledFailedLabel
-    )
+    Validate.errors(this, locateTransform, cardsIn(None), failedLabelIn(None))
 
-  // Each template once, theme classes applied, so what validation reads is
-  // what renders.
-  private def compiledCards: Map[String, Either[String, Templates.Card]] =
+  /** The theme this dashboard is served in: its own, else the site's. */
+  def wearing(siteTheme: Theme): Theme = theme.getOrElse(siteTheme)
+
+  // Each template once, `theme`'s classes applied, so what a build checks is
+  // what renders. Without one the checks answer the same: `theme.pkl` holds a
+  // class rule to `[\w -]*`, so it places no hole.
+  private def cardsIn(
+      theme: Option[ThemeClasses]
+  ): Map[String, Either[String, Templates.Card]] =
     cards.map((name, cd) =>
       name -> Templates.card(
         name,
-        theme.classes.rewriteTemplate(cd.template),
+        theme.fold(cd.template)(_.rewriteTemplate(cd.template)),
         cd.holes
       )
     )
 
-  private def compiledFailedLabel: Either[String, Templates.Card] =
+  private def failedLabelIn(
+      theme: Option[ThemeClasses]
+  ): Either[String, Templates.Card] =
     Templates.card(
       "failedLabel",
-      theme.classes.rewriteTemplate(failedLabel),
+      theme.fold(failedLabel)(_.rewriteTemplate(failedLabel)),
       Set.empty
     )
 
@@ -1310,18 +1306,20 @@ case class Dashboard(
         c.set.toList.flatMap((_, s) => s.nodes.flatMap(scopedSlots(_, here)))
 
   /** [[validate]] plus the compiled tree and templates, so the renderer never
-    * recompiles or defends against a bad expression.
+    * recompiles or defends against a bad expression. `theme` is the one it
+    * wears, compiled, shared with every dashboard that wears it.
     */
-  def validated(
-      locateTransform: String => Option[String] = _ => None
+  def compiledIn(
+      theme: CompiledTheme,
+      locateTransform: String => Option[String]
   ): Either[List[String], Dashboard.Validated] =
-    val compiled = compiledCards
-    val label = compiledFailedLabel
+    val compiled = cardsIn(Some(theme.classes))
+    val label = failedLabelIn(Some(theme.classes))
     Validate.errors(this, locateTransform, compiled, label) match
       case Nil =>
         Ready
           .Compile(Evaluator.Scope(slug))
-          .dashboard(this)
+          .dashboard(this, theme)
           .left
           .map(m => List(m.message))
           .map(ready =>
@@ -1437,8 +1435,8 @@ object Dashboard:
     ConfiguredDecoder.derived[Dashboard]
   }
 
-  /** Constructed only by [[Dashboard.validated]]: the type is the proof, so its
-    * constructor, `apply` and `copy` are private to the model.
+  /** Constructed only by [[Dashboard.compiledIn]]: the type is the proof, so
+    * its constructor, `apply` and `copy` are private to the model.
     */
   case class Validated private[model] (
       dashboard: Dashboard,
@@ -1451,6 +1449,39 @@ object Dashboard:
   ):
     def withAccess(siteDefault: Access): Validated =
       copy(access = dashboard.access.getOrElse(siteDefault))
+
+    /** The theme it is served in, as authored: its own or the site's. */
+    def worn: Theme = ready.theme.authored
+
+    /** Its own inline CSS and JS, each through `css` or `script`: what the
+      * minifier replaces (ADR 0032); its theme comes minified. `dashboard`
+      * stays as authored, so an unchanged build is still recognised.
+      */
+    def inline(css: String => String, script: String => String): Validated =
+      val cards = ready.cards.view
+        .mapValues(c => c.copy(css = css(c.css), script = c.script.map(script)))
+        .toMap
+      copy(ready =
+        ready.copy(
+          cards = cards,
+          css = css(ready.css),
+          cardCss = cardCssOf(cards),
+          cardScripts = cardScriptsOf(cards)
+        )
+      )
+
+  private def cardCssOf(cards: Map[String, CardDef]): String =
+    cards.toList
+      .sortBy(_._1)
+      .map(_._2.css)
+      .filter(_.nonEmpty)
+      .distinct
+      .mkString("\n")
+
+  private def cardScriptsOf(cards: Map[String, CardDef]): List[CardScript] =
+    cards.toList
+      .sortBy(_._1)
+      .flatMap((name, c) => c.script.map(CardScript(name, _)))
 
   /** What a failed read gives [[Dashboard.failedLabel]]. */
   val FailedLabelHoles: Set[String] = Set("text")

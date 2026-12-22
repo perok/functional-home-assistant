@@ -36,6 +36,34 @@ brings the new one without touching your files.
   a dashboard per floor.
 - `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
   dashboard keyed `dashboard`, else the first one.
+- **`theme { palette = "dusk" }` in `site.pkl` recolours every dashboard**, in
+  light and dark. The palettes are `"fjord"` (grey-green teal, the default),
+  `"ha"` (Home Assistant's blue), `"dusk"` (dusty blue), `"sage"` (muted green)
+  and `"clay"` (terracotta); all but `"ha"` sit on warm greys. Single colours go
+  by Home Assistant's names, on top of any palette:
+
+  ```pkl
+  theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
+  ```
+
+  A dashboard that sets no `theme` wears the site's. One that sets its own
+  wears only that, so start it from a theme: with
+  `import "@fh-dashboard/theme-beer.pkl" as beer`,
+  `theme = (beer.theme) { palette = "sage" }`. To share more than the
+  default between the site and a dashboard, put the theme in a module of your
+  own and point both at it: `theme = import("my-theme.pkl").theme`.
+
+  The palettes belong to the default theme. A theme of your own, `theme =
+  import("theme-mine.pkl").theme`, replaces it and them, also in either place.
+
+  Text on a slider's fill takes a dark or a light shade of the fill, whichever
+  reads, so a label stays readable on a warm white lamp and on a deep blue one.
+  A label set to scroll (`textOverflow = "scroll"`) keeps the theme's colour.
+- **A press vibrates the phone where it can**: a button, a tab, a link, a
+  slider as a drag starts and again as it lets go. Nothing to set. In the
+  Home Assistant app it is the app's own haptic, on iPhone too, and each
+  person's "Vibrate" setting in their HA profile decides. In a browser only
+  Android vibrates.
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,
@@ -47,16 +75,18 @@ brings the new one without touching your files.
   For a bar of them at the bottom of the page, put the dashboard's card in a
   `c.frame` and give it a `.nav(…)`: the bar stays at the screen's bottom edge
   whether the page scrolls or not. Give each button an icon and `.vertical()`,
-  which puts the icon above a smaller label, so four fit across a phone. To
-  put one bar on every dashboard, wrap them in `site.pkl`:
+  which puts the icon above a smaller label, so four fit across a phone. The
+  buttons share the bar's width equally; `.maxWidth("7rem")` on each stops
+  them growing past that on a wide screen, and `.justify("center")` on the row
+  centres the group. To put one bar on every dashboard, wrap them in `site.pkl`:
 
   ```pkl
   local floors = (c.row) {
     children {
-      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical()
-      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical()
+      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
     }
-  }
+  }.justify("center")
 
   local function withFloors(dash) = (dash) { card = c.frame(dash.card).nav(floors) }
 
@@ -67,7 +97,9 @@ brings the new one without touching your files.
   }
   ```
 
-  The current dashboard's button lights up by itself. `.header(…)` is the
+  The current dashboard's button lights up by itself, and a pressed one
+  lights the moment it is pressed, its icon spinning if the page takes a
+  while. `.header(…)` is the
   same at the top of the screen, and `(c.frame(…)) { navLabel = "Floors" }`
   is what a screen reader calls the bar (`"Pages"` by default). A frame is
   the top of a dashboard: one inside a column is a build error. To let the
@@ -267,6 +299,11 @@ local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on
   )
 }
 ```
+
+The text sits at the left. `align = "center"` or `"right"` in the same braces
+moves it, in a popup's title too; a centred one stays centred whatever sits
+beside it. `divider = true` draws a line across the free space, up to the
+buttons or the edge, on both sides of a centred text.
 
 `.exclude(x)` leaves something out of the target, and takes the same kinds: an
 entity, an area, a floor or a set. Turn off the whole loft except the bedroom:

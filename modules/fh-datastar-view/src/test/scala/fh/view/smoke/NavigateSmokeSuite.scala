@@ -4,7 +4,6 @@ import cats.effect.IO
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
-import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.HouseFixture
 
 import scala.concurrent.duration.*
@@ -19,6 +18,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     s"""amends "@fh-dashboard/entry.pkl"
        |
        |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/query.pkl" as q
        |import "@fh-dashboard/theme.pkl" as themeMod
        |import "@fh-home/dump.pkl" as dump
        |
@@ -33,15 +33,18 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   private val home = entry(
     """    c.title("Home page")
-      |    c.button("Away", c.view.navigate("away"))
+      |    c.button("Away", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Themed", c.view.navigate("themed"))
       |    c.button("Restyled", c.view.navigate("restyled"))
-      |    c.button("Nowhere", c.view.navigate("nowhere"))""".stripMargin
+      |    c.button("Nowhere", c.view.navigate("nowhere"))
+      |    c.button("Tall", c.view.navigate("tall"))
+      |    c.button("Watching", c.view.navigate("watching"))""".stripMargin
   )
 
   private val away = entry(
     """    c.title("Away page")
-      |    c.button("Home", c.view.navigate("home"))
+      |    c.button("Home", c.view.navigate("home")).icon("mdi:home")
+      |    c.button("Here", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
       |    c.entitySlider(dump.lights.all.first)""".stripMargin
   )
@@ -51,11 +54,26 @@ class NavigateSmokeSuite extends SmokeSuite {
     theme = "theme = new themeMod.Theme {}"
   )
 
+  private val tall = entry(
+    """    c.title("Tall page")
+      |    for (i in IntSeq(1, 80)) { c.title("Row \(i)") }
+      |    c.button("Home", c.view.navigate("home"))""".stripMargin
+  )
+
+  // One state, as a signal and as an element.
+  private val watching = entry(
+    s"""    c.title("Watching page")
+       |    (c.button("Home", c.view.navigate("home"))) {
+       |      secondary = c.exprOf(dump.entities.${HouseFixture.kitchenLight.dumpKey}, "'is ' + value.state")
+       |    }
+       |    q.from(dump.lights.all).where(q.eq(q.stateProp, "off")).render((l) -> c.title("Element off")).build()""".stripMargin
+  )
+
   // The same theme plus a sheet of its own: same scripts, so a repaint.
   private val restyled = entry(
     """    c.title("Restyled page")""",
     theme =
-      """theme { stylesheets { "data:text/css,html%7B--fh-probe%3Arestyled%7D" } }"""
+      """theme = (import("@fh-dashboard/theme-beer.pkl").theme) { stylesheets { "data:text/css,html%7B--fh-probe%3Arestyled%7D" } }"""
   )
 
   private def probe(page: Page): IO[String] =
@@ -72,8 +90,22 @@ class NavigateSmokeSuite extends SmokeSuite {
       "home",
       home,
       List(HouseFixture.kitchenLight),
-      others = List("away" -> away, "themed" -> themed, "restyled" -> restyled)
+      others = List(
+        "away" -> away,
+        "themed" -> themed,
+        "restyled" -> restyled,
+        "tall" -> tall,
+        "watching" -> watching
+      )
     )
+
+  /** The home page, once its stream is open: a click before that loads. */
+  private def onHome[A](f: (Page, TestServer) => IO[A]): IO[A] =
+    withPageOn(served) { (page, ts) =>
+      IO.blocking(
+        page.evaluate("() => sessionStorage.getItem('fh.conn')").toString
+      ).flatMap(ts.awaitPageStream) *> f(page, ts)
+    }
 
   private val exactText = new Page.GetByTextOptions().setExact(true)
 
@@ -121,41 +153,35 @@ class NavigateSmokeSuite extends SmokeSuite {
       )
     ).void
 
-  /** A click with no hit test: the view transition's snapshot covers the page
-    * while a navigation is held, and a real click waits it out.
+  /** A click with no hit test: a landing's view transition covers the page with
+    * its snapshot while it runs, and a real click waits it out.
     */
   private def press(page: Page, text: String): IO[Unit] =
     IO.blocking(page.getByText(text, exactText).dispatchEvent("click"))
 
-  /** From now on, the page's text as each view transition's update ends: what
-    * the screen unfreezes on.
-    */
-  private def recordFreezeEnds(page: Page): IO[Unit] =
+  /** The frames the page renders in the next `ms`. */
+  private def framesIn(page: Page, ms: Int): IO[Int] =
     IO.blocking(
-      page.evaluate(
-        """() => {
-          |  window.__fhFreezeEnds = []
-          |  const start = document.startViewTransition.bind(document)
-          |  document.startViewTransition = (update) => {
-          |    const t = start(update)
-          |    t.updateCallbackDone.then(
-          |      () => window.__fhFreezeEnds.push(document.body.innerText),
-          |      () => {})
-          |    return t
-          |  }
-          |}""".stripMargin
-      )
-    ).void
-
-  private def freezeEnds(page: Page): IO[List[String]] =
-    IO.blocking(page.evaluate("() => window.__fhFreezeEnds").asJsStrings)
+      page
+        .evaluate(
+          s"""() => new Promise(done => {
+             |  let n = 0
+             |  const end = performance.now() + $ms
+             |  const tick = t => t < end ? (n++, requestAnimationFrame(tick)) : done(n)
+             |  requestAnimationFrame(tick)
+             |})""".stripMargin
+        )
+        .toString
+        .toDouble
+        .toInt
+    )
 
   /** Back on the page opened first: the site's `/`, the home dashboard. */
   private def back(page: Page, start: String): IO[Unit] =
     shows(page, "Home page") *> eventually(href(page))(_ == start).void
 
   test("a link repaints the page in place, and Back and Forward follow it") {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         _ <- shows(page, "Home page")
         start <- href(page)
@@ -171,11 +197,58 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("Back from a short dashboard to a tall one restores its scroll") {
+    // Restored while the short page was still in, the offset was cut to that
+    // page's height: Datastar does not wait for the landing's view transition
+    // before it applies the next event.
+    onHome { (page, _) =>
+      val scrollY =
+        IO.blocking(page.evaluate("() => scrollY").toString.toDouble)
+      for {
+        _ <- navigate(page, "Tall")
+        _ <- at(page, "/d/tall", "Tall page")
+        _ <- IO.blocking(page.evaluate("() => scrollTo(0, 1500)"))
+        left <- eventually(scrollY)(_ == 1500)
+        _ <- press(page, "Home")
+        _ <- at(page, "/d/home", "Home page")
+        _ <- IO.blocking(page.goBack())
+        _ <- at(page, "/d/tall", "Tall page")
+        back <- scrollY
+      } yield assertEquals(back, left)
+    }
+  }
+
+  test("a change right behind the landing is on the page it lands") {
+    // Datastar applies it before the landing, whose older values then win:
+    // `behind` in `shell.ts` holds it.
+    val landed =
+      """() => { window.__landing = '';
+        |  document.addEventListener('datastar-fetch', (e) => {
+        |    if (e.detail.argsRaw?.useViewTransition)
+        |      window.__landing = e.detail.argsRaw.elements }, true) }""".stripMargin
+    onHome { (page, ts) =>
+      for {
+        _ <- IO.blocking(page.evaluate(landed))
+        _ <- ts.stallStreamAt("useViewTransition", 1500.millis)
+        _ <- navigate(page, "Watching")
+        _ <- IO.sleep(500.millis)
+        _ <- ts.record(HouseFixture.kitchenLight.copy(state = "off"))
+        _ <- at(page, "/d/watching", "Watching page")
+        landing <- IO.blocking(page.evaluate("() => window.__landing").toString)
+        _ = assert(
+          landing.contains("is on") && !landing.contains("Element off"),
+          "the change was not behind the landing"
+        )
+        _ <- shows(page, "is off")
+        _ <- shows(page, "Element off")
+      } yield ()
+    }
+  }
+
   test("an opening that lands before the post is answered still repaints") {
     // A page that listened for `fhLanded` only once the answer came missed it,
-    // then waited out its 3 s fallback: past Chrome's 4 s transition limit,
-    // a page error.
-    withPageOn(served) { (page, ts) =>
+    // then waited out its fallback.
+    onHome { (page, ts) =>
       for {
         _ <- mark(page)
         _ <- ts.holdNavigateAnswers(1500.millis)
@@ -186,10 +259,75 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
+  private def link(slug: String) = s"a[href$$='d/$slug']"
+
+  private def lit(page: Page, slug: String): IO[Boolean] =
+    IO.blocking(
+      page
+        .locator(link(slug))
+        .getAttribute("class")
+        .split(' ')
+        .contains("fh-current-dashboard")
+    )
+
+  private def spinning(page: Page, slug: String): IO[Boolean] =
+    IO.blocking(
+      // Datastar writes a true attribute empty, `aria-busy=""`.
+      page.locator(s"${link(slug)} .fh-badge").getAttribute("aria-busy") != null
+    )
+
+  test(
+    "a press lights the dashboard asked for at once, spins while it is slow, and the landing ends both"
+  ) {
+    // As a tab lights the one pressed: the ask, before any answer (ADR 0025).
+    // The stream is held before the navigation's first frame, so the old page
+    // stays with the ask out.
+    onHome { (page, ts) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- mark(page)
+        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        before <- spinning(page, "away")
+        _ <- press(page, "Away")
+        _ <- eventually(lit(page, "away"))(identity)
+        _ <- eventually(spinning(page, "away"))(identity)
+        _ <- at(page, "/d/away", "Away page")
+        here <- lit(page, "away")
+        home <- lit(page, "home")
+        spun <- spinning(page, "away")
+        same <- sameDocument(page)
+      } yield {
+        assert(!before, "spinning before any press")
+        assert(here, "the dashboard landed on is not lit")
+        assert(!home, "the dashboard left is still lit")
+        assert(!spun, "still spinning after the landing")
+        assert(same, "the page was loaded again")
+      }
+    }
+  }
+
+  test("a modifier click opens a tab and asks for nothing") {
+    onHome { (page, _) =>
+      for {
+        _ <- shows(page, "Home page")
+        _ <- IO.blocking(
+          page
+            .locator(link("away"))
+            .dispatchEvent(
+              "click",
+              java.util.Map.of("ctrlKey", true, "bubbles", true)
+            )
+        )
+        _ <- IO.sleep(500.millis)
+        asked <- lit(page, "away")
+      } yield assert(!asked, "a click left to the browser lit its target")
+    }
+  }
+
   test("a navigation started during another is ignored") {
-    // A second would post the conn the first is replacing, and the first's
-    // `fhLanded` would end the second's transition. Taken, it would end on Home.
-    withPageOn(served) { (page, ts) =>
+    // A second would post the conn the first is replacing. Taken, it would end
+    // on Home.
+    onHome { (page, ts) =>
       val hold = 2.seconds
       for {
         _ <- mark(page)
@@ -204,25 +342,22 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a landing late past the freeze ends its own navigation, not the next") {
-    // The stream stalls before the first opening's `fhLanded`, so the freeze
-    // gives up waiting and a second navigation starts while it is still due.
-    // A single landing slot let it end the second's freeze on the old page.
-    withPageOn(served) { (page, ts) =>
+  test("the old page keeps rendering until the landing") {
+    // The view transition starts as the landing arrives, not at the press: a
+    // transition held open over the post froze the screen, so the pressed
+    // link's spinner never turned.
+    onHome { (page, ts) =>
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
-        _ <- recordFreezeEnds(page)
-        _ <- ts.stallStreamAt("fhLanded(", 4.seconds)
+        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
         _ <- press(page, "Away")
-        first <- eventually(freezeEnds(page))(_.nonEmpty)
-        _ <- press(page, "Home")
-        ends <- eventually(freezeEnds(page))(_.size == 2)
-        _ <- at(page, "/d/home", "Home page")
+        frames <- framesIn(page, 500)
+        _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
       } yield {
-        assert(first.head.contains("Away page"), clue = first)
-        assert(ends(1).contains("Home page"), clue = ends)
+        // A free page draws ~30 frames in 500 ms; a frozen one none.
+        assert(frames > 10, clue = frames)
         assert(same, "the page was loaded again")
       }
     }
@@ -230,7 +365,7 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   test("Back during a navigation is a page load") {
     // Back has already moved the URL, so it cannot wait for the navigation.
-    withPageOn(served) { (page, ts) =>
+    onHome { (page, ts) =>
       for {
         start <- href(page)
         _ <- mark(page)
@@ -247,7 +382,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("on the dashboard navigated to, Back closes its popup, then leaves it") {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         start <- href(page)
         _ <- mark(page)
@@ -271,7 +406,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("another theme is a page load") {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         _ <- mark(page)
         _ <- IO.blocking(page.getByText("Themed", exactText).click())
@@ -284,7 +419,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   test(
     "a theme with its own stylesheet repaints, and the sheet comes and goes"
   ) {
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       for {
         start <- href(page)
         _ <- mark(page)
@@ -308,7 +443,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     // An unknown slug is gated as restrictive, so this logged-out page is sent
     // to log in at a Home Assistant the test has not got: the request is what
     // is asserted.
-    withPageOn(served) { (page, _) =>
+    onHome { (page, _) =>
       IO.blocking(
         page.waitForRequest(
           "**/d/nowhere",

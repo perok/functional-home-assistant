@@ -29,16 +29,16 @@ class Frame extends nodeMod.Node {
     layoutCell = false
     template = #"<header class="fh-frame-top">\#(headerSlot)</header><main class="fh-main">\#(mainSlot)</main><nav class="fh-frame-bottom" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
     // `body` has no margin, or a bar would stop 8 px short of the edge; `main`
-    // pads instead, under any theme's own rule. A bar's children read the cell
-    // contract as a column's do.
+    // pads instead, under any theme's own rule. A bar states its own layout, a
+    // column whose card spans it as `main` is, whatever a theme makes of
+    // `<nav>`: BeerCSS's start-justified flex row shrank it to the left edge.
     css = """
       :where(body){margin:0}
       .fh-frame{display:flex;flex-direction:column;min-block-size:100vh;min-block-size:100dvh}
       .fh-frame>.fh-main{flex:1 0 auto;inline-size:100%;box-sizing:border-box;display:flex;flex-direction:column}
       :where(.fh-main){padding:.5rem}
-      .fh-main>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
-      .fh-frame-top,.fh-frame-bottom{position:sticky;z-index:5;background:var(--fh-page)}
-      .fh-frame-top>*,.fh-frame-bottom>*{--fh-cell-width:auto;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
+      .fh-main>*,.fh-frame-top>*,.fh-frame-bottom>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
+      .fh-frame-top,.fh-frame-bottom{position:sticky;z-index:5;background:var(--fh-page);display:flex;flex-direction:column}
       .fh-frame-top{top:0}
       .fh-frame-bottom{bottom:0;padding-block:.5rem}
       .fh-frame-top:empty,.fh-frame-bottom:empty{display:none}

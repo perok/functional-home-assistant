@@ -89,7 +89,7 @@ class ChosenFillSuite extends munit.FunSuite {
     )
 
   test("a chain over state shows the case of the first condition that holds") {
-    val r = Renderer.create(dash(stateHost))
+    val r = TestRenderer(dash(stateHost))
     assertEquals(shown(r, lights("off", "off", "off")), List("none"))
     assertEquals(shown(r, lights("off", "on", "off")), List("B"))
     assertEquals(shown(r, lights("on", "on", "on")), List("A"))
@@ -121,7 +121,7 @@ class ChosenFillSuite extends munit.FunSuite {
   )
 
   test("a match over a variable shows each viewer its own case") {
-    val r = Renderer.create(dash(matchHost))
+    val r = TestRenderer(dash(matchHost))
     def viewing(choice: Option[String]) =
       val env = r.vars.env(
         choice.map(c => VarKey(NodeId.derived("c"), "mode") -> c).toMap
@@ -136,7 +136,7 @@ class ChosenFillSuite extends munit.FunSuite {
   }
 
   test("the otherwise takes the value no case names") {
-    val r = Renderer.create(dash(matchHost))
+    val r = TestRenderer(dash(matchHost))
     assertEquals(
       r.refusals(Map(VarKey(NodeId.derived("c"), "mode") -> "away")),
       Nil

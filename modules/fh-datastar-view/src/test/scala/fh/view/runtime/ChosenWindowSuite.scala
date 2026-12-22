@@ -76,7 +76,7 @@ class ChosenWindowSuite extends munit.FunSuite {
       .html
 
   test("an entity's state picks the window, per version") {
-    val r = Renderer.create(dash(chart(byState())))
+    val r = TestRenderer(dash(chart(byState())))
     assertEquals(paint(r, at("day"))._1, List(readOf(Windows.day)))
     assertEquals(paint(r, at("hour"))._1, List(readOf(Windows.hour)))
   }
@@ -89,14 +89,14 @@ class ChosenWindowSuite extends munit.FunSuite {
   }
 
   test("no case is no value: it asks nothing and shows the slot's default") {
-    val r = Renderer.create(dash(chart(byState())))
+    val r = TestRenderer(dash(chart(byState())))
     val (reads, html) = paint(r, at("week"))
     assertEquals(reads, Nil)
     assert(html.contains("no window") && !html.contains("<svg"), html)
   }
 
   test("otherwise takes what no case does") {
-    val r = Renderer.create(dash(chart(byState(Some(Windows.month)))))
+    val r = TestRenderer(dash(chart(byState(Some(Windows.month)))))
     assertEquals(paint(r, at("week"))._1, List(readOf(Windows.month)))
   }
 
@@ -173,7 +173,7 @@ class ChosenWindowSuite extends munit.FunSuite {
       Value.Var("a"),
       List(Step.Cel("value + '_' + b", Map("b" -> ValueExpr(Value.Var("b")))))
     )
-    val r = Renderer.create(
+    val r = TestRenderer(
       dash(
         LayoutNode.Component(
           "box",
@@ -214,7 +214,8 @@ class ChosenWindowSuite extends munit.FunSuite {
     val by = ValueExpr(
       Value.Cel("size(past) > 0 ? '24h' : '4h'", Map("past" -> past))
     )
-    val errs = dash(chosenBy(by, Case(Lit.Text("24h"), Windows.day))).validate()
+    val errs =
+      dash(chosenBy(by, Case(Lit.Text("24h"), Windows.day))).validate()
     // It types, so only the fetch rule stands between it and evaluating `by`.
     assert(!errs.exists(_.contains("does not type")), clue = errs)
     assert(

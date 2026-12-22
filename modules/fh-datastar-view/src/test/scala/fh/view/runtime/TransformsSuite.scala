@@ -127,6 +127,7 @@ class TransformsSuite extends DumpOnTimeout {
     // dispatches without the engine.
     val simpleWire = Json.obj(
       "slug" -> Json.fromString("k"),
+      "theme" -> Json.obj(),
       "cards" -> Json.obj(
         "c" -> Json.obj(
           "template" -> Json.fromString(TestCard.root("<b>{{v}}</b>")),
@@ -153,7 +154,7 @@ class TransformsSuite extends DumpOnTimeout {
         )
       )
     )
-    DashboardBuild.decode(simpleWire).map { validated =>
+    DashboardBuild.decode(simpleWire, None).map { validated =>
       validated.dashboard.card match {
         case c: LayoutNode.Component =>
           assertEquals(
@@ -198,7 +199,7 @@ class TransformsSuite extends DumpOnTimeout {
         )
       )
     )
-    val errs = bad.validated().fold(identity, _ => Nil)
+    val errs = bad.validated.fold(identity, _ => Nil)
     assert(errs.exists(_.contains("degenerate")), clue = errs)
   }
 
@@ -222,7 +223,7 @@ class TransformsSuite extends DumpOnTimeout {
             )
           )
         )
-        .validated()
+        .validated
         .fold(identity, _ => Nil)
 
     assert(scaled(0.0).exists(_.contains("duration scale")), clue = scaled(0.0))
@@ -248,7 +249,7 @@ class TransformsSuite extends DumpOnTimeout {
             )
           )
         )
-        .validated()
+        .validated
         .fold(identity, _ => Nil)
 
     val mixed = withMatch(
@@ -292,7 +293,7 @@ class TransformsSuite extends DumpOnTimeout {
     Cel.parse(Cel.Key(src)).fold(fail(_), identity)
 
   private def programOf(d: Dashboard, src: String): Cel.Program =
-    d.validated()
+    d.validated
       .fold(e => fail(e.mkString("\n")), _ => program(src))
 
   private def dashboard(slug: String) =
@@ -325,6 +326,7 @@ class TransformsSuite extends DumpOnTimeout {
   private def wire(slug: String): Json =
     Json.obj(
       "slug" -> Json.fromString(slug),
+      "theme" -> Json.obj(),
       "cards" -> Json.obj(
         "c" -> Json.obj(
           "template" -> Json.fromString(TestCard.root("<b>{{onclick}}</b>")),
@@ -366,7 +368,7 @@ class TransformsSuite extends DumpOnTimeout {
     */
   test("a pushed dashboard is validated under the slug it will be served as") {
     DashboardBuild
-      .decode(wire("as-authored"), slug = Some("renamed"))
+      .decode(wire("as-authored"), None, slug = Some("renamed"))
       .map { validated =>
         assertEquals(validated.dashboard.slug, "renamed")
         assertEquals(
@@ -383,7 +385,7 @@ class TransformsSuite extends DumpOnTimeout {
 
   test("decoding without a slug leaves the authored one alone") {
     DashboardBuild
-      .decode(wire("as-authored"))
+      .decode(wire("as-authored"), None)
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
   }
 
@@ -421,7 +423,7 @@ class TransformsSuite extends DumpOnTimeout {
         slots = Slots.values(Map("v" -> TemplateSlot(e))),
         inputs = nodeInputs
       )
-    ).validated()
+    ).validated
       .fold(errs => fail(errs.mkString("\n")), _.ready.card) match
       case c: Ready.Component =>
         Steps.text(c.slots("v").run(null, Map.empty, Evaluator.unanswered))

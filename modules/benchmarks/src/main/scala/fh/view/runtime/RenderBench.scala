@@ -399,15 +399,13 @@ class RenderBench {
     stLights = st.view
       .mapValues(e => e.copy(attributes = LightAttributes ++ e.attributes))
       .toMap
-    plain = Renderer.create(Dashboard(cards, tree(Leaves, 4, signals = false)))
-    signalled =
-      Renderer.create(Dashboard(cards, tree(Leaves, 4, signals = true)))
-    valued = Renderer.create(Dashboard(cards, tree(Leaves, 4, valued = true)))
-    narrow = Renderer.create(Dashboard(cards, tree(Leaves, 2, signals = true)))
-    flat =
-      Renderer.create(Dashboard(cards, tree(Leaves, Leaves, signals = true)))
-    set = Renderer.create(Dashboard(cards, setTree(Leaves)))
-    setShared = Renderer.create(
+    plain = TestRenderer(Dashboard(cards, tree(Leaves, 4, signals = false)))
+    signalled = TestRenderer(Dashboard(cards, tree(Leaves, 4, signals = true)))
+    valued = TestRenderer(Dashboard(cards, tree(Leaves, 4, valued = true)))
+    narrow = TestRenderer(Dashboard(cards, tree(Leaves, 2, signals = true)))
+    flat = TestRenderer(Dashboard(cards, tree(Leaves, Leaves, signals = true)))
+    set = TestRenderer(Dashboard(cards, setTree(Leaves)))
+    setShared = TestRenderer(
       Dashboard(
         cards,
         setTree(Leaves, nameWhile = Some(availableGuard(Some(SharedEntity))))
@@ -419,23 +417,23 @@ class RenderBench {
     )
     sunStates = stSun
     sunShared = setShared.shared(StoreState(stSun, 0L, SourceLog.empty))
-    setOrdered =
-      Renderer.create(Dashboard(cards, setTree(Leaves, orderBy = LitBrightest)))
-    setPlain =
-      Renderer.create(Dashboard(cards, setTree(Leaves, signals = false)))
-    setGuarded = Renderer.create(
+    setOrdered = TestRenderer(
+      Dashboard(cards, setTree(Leaves, orderBy = LitBrightest))
+    )
+    setPlain = TestRenderer(Dashboard(cards, setTree(Leaves, signals = false)))
+    setGuarded = TestRenderer(
       Dashboard(cards, setTree(Leaves, guard = Some(availableGuard(None))))
     )
     // Named on a ticked entity, so every frame re-decides the set.
-    setNamedGuard = Renderer.create(
+    setNamedGuard = TestRenderer(
       Dashboard(
         cards,
         setTree(Leaves, guard = Some(availableGuard(Some(entityId(0)))))
       )
     )
-    setTiles = Renderer.create(Dashboard(cards, tileSetTree(Leaves)))
-    manySets = Renderer.create(Dashboard(cards, manySetsTree(Leaves)))
-    shared = Renderer.create(
+    setTiles = TestRenderer(Dashboard(cards, tileSetTree(Leaves)))
+    manySets = TestRenderer(Dashboard(cards, manySetsTree(Leaves)))
+    shared = TestRenderer(
       Dashboard(cards, tree(Leaves, 4, signals = true, distinct = Distinct))
     )
     def cparse(src: String): Cel.Program =
@@ -489,9 +487,9 @@ class RenderBench {
       .take(3)
     tickEntities = Vector.tabulate(TickEntities)(entityId)
     tickNodeIds = tickEntities.flatMap(signalled.componentsFor(_).toList)
-    pure = Renderer.create(Dashboard(cards, tree(Leaves, 4, signalOnly = true)))
+    pure = TestRenderer(Dashboard(cards, tree(Leaves, 4, signalOnly = true)))
     liveCache = RenderCache.create.unsafeRunSync()
-    flipped = Renderer.create(flipDash())
+    flipped = TestRenderer(flipDash())
     // Disarmed, so the `else` branch is the one the fill supplies.
     flipStates =
       st + (FlipEntity -> EntityState(FlipEntity, "disarmed", Map.empty))
@@ -519,7 +517,7 @@ class RenderBench {
         lastUpdated = Some(BaseInstant)
       )
     }
-    setIfs = Renderer.create(ifSetDash(Leaves))
+    setIfs = TestRenderer(ifSetDash(Leaves))
     setIfsFrames = Vector.tabulate(4)(i => publishFrame(ifStates, i % 2))
     val (ifBefore, ifAfter) =
       (Shared.of(ifStates), Shared.of(windowFlip(1)._2))
@@ -548,7 +546,7 @@ class RenderBench {
         .sorted
     )
     checkTickShapes()
-    clauseSet = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
+    clauseSet = TestRenderer(Dashboard(cards, clauseSetTree(Leaves)))
     def lit(state: String, brightness: Int) =
       st.updated(
         entityId(0),
@@ -575,14 +573,14 @@ class RenderBench {
       sys.error("memberClauseSteady switches a clause")
     clauseFlipsAt = clauseFlips.map(stepped(clauseSet, _))
     clauseSteadyAt = clauseSteady.map(stepped(clauseSet, _))
-    clauseSetMany = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
-    clauseSetOne = Renderer.create(Dashboard(cards, clauseSetTree(Leaves)))
+    clauseSetMany = TestRenderer(Dashboard(cards, clauseSetTree(Leaves)))
+    clauseSetOne = TestRenderer(Dashboard(cards, clauseSetTree(Leaves)))
     oneSwitchFrames = Vector.tabulate(4)(i =>
       publishFrame(st, i % 2, tickEntities.take(1).toList)
     )
     checkClauseSwitchShape(clauseSetMany, pubFrames, TickEntities)
     checkClauseSwitchShape(clauseSetOne, oneSwitchFrames, 1)
-    viewers = Renderer.create(viewerDash())
+    viewers = TestRenderer(viewerDash())
     viewerPaint = states(ViewerEntities)
     viewerStates = viewerPaint
     viewerShared = viewers.shared(StoreState(viewerStates, 0L, SourceLog.empty))
@@ -591,7 +589,7 @@ class RenderBench {
       viewerSession(viewers, viewerPaint, if (i % 2 == 0) "a" else "b")
     )
     checkViewerShape()
-    popups = Renderer.create(popupsDash(Leaves))
+    popups = TestRenderer(popupsDash(Leaves))
     popupShared = popups.shared(StoreState(st, 0L, SourceLog.empty))
     popupCache = RenderCache.create.unsafeRunSync()
     val opens = popupWrite(Some(popupId(0))).map(_.patch)

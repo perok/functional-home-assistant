@@ -4,10 +4,10 @@
 /// (`fh-slider` -> `slider max`), so `styles` carries only paint (ADR 0020): two
 /// colour bridges and the few rules that name something BeerCSS owns.
 ///
-/// Retune by amending: `theme = (beer.theme) { md3Light { ["primary"] = "#7d5260" } }`,
-/// or the HA tokens with `(beer.theme) { tokens { ["primary-color"] = "#..." } }`.
-/// The MD3 roles are BeerCSS's own
-/// (https://github.com/beercss/beercss/blob/main/docs/SETTINGS.md).
+/// `theme { palette = "dusk" }` picks one of its palettes
+/// (`theme-beer-palettes.pkl`). Retune by amending: `theme { md3Light {
+/// ["primary"] = "#7d5260" } }`, or the HA tokens, which win over the MD3 roles
+/// they are laid on, with `theme { tokens { ["primary-color"] = "#..." } }`.
 ///
 /// The palette is emitted at body specificity, all three class states in every
 /// selector, because BeerCSS has no `prefers-color-scheme` query and sets
@@ -16,6 +16,7 @@
 module themeBeer
 
 import "theme.pkl" as themeMod
+import "theme-beer-palettes.pkl" as palettes
 
 /// Pinned; bump deliberately and re-check the facts ADR 0026 rests on.
 const local beerVersion: String = "4.0.23"
@@ -32,88 +33,18 @@ const local function cssVars(m: Mapping<String, String>): String =
 
 class BeerTheme extends themeMod.Theme {
 
-  /// The 36-role MD3 palette, generated once from HA's blue seed `#03a9f4` with
-  /// `@material/material-color-utilities` (the `surface-*` tiers are the
-  /// neutral palette at the spec tones). Read late-bound by [[styles]]. HA's
-  /// brighter blue comes back through the token re-pointing in [[styles]].
-  hidden md3Light: Mapping<String, String> = new {
-    ["primary"] = "#006493"
-    ["on-primary"] = "#ffffff"
-    ["primary-container"] = "#cae6ff"
-    ["on-primary-container"] = "#001e30"
-    ["secondary"] = "#50606e"
-    ["on-secondary"] = "#ffffff"
-    ["secondary-container"] = "#d3e5f5"
-    ["on-secondary-container"] = "#0c1d29"
-    ["tertiary"] = "#65587b"
-    ["on-tertiary"] = "#ffffff"
-    ["tertiary-container"] = "#ebddff"
-    ["on-tertiary-container"] = "#201634"
-    ["error"] = "#ba1a1a"
-    ["on-error"] = "#ffffff"
-    ["error-container"] = "#ffdad6"
-    ["on-error-container"] = "#410002"
-    ["background"] = "#fcfcff"
-    ["on-background"] = "#1a1c1e"
-    ["surface"] = "#fcfcff"
-    ["on-surface"] = "#1a1c1e"
-    ["surface-variant"] = "#dde3ea"
-    ["on-surface-variant"] = "#41474d"
-    ["outline"] = "#72787e"
-    ["outline-variant"] = "#c1c7ce"
-    ["shadow"] = "#000000"
-    ["scrim"] = "#000000"
-    ["inverse-surface"] = "#2e3133"
-    ["inverse-on-surface"] = "#f0f0f3"
-    ["inverse-primary"] = "#8dcdff"
-    ["surface-dim"] = "#d9dadd"
-    ["surface-bright"] = "#f9f9fc"
-    ["surface-container-lowest"] = "#ffffff"
-    ["surface-container-low"] = "#f3f3f6"
-    ["surface-container"] = "#edeef1"
-    ["surface-container-high"] = "#e8e8eb"
-    ["surface-container-highest"] = "#e2e2e5"
-  }
+  /// The colours, by name: `theme { palette = "dusk" }`. The names are this
+  /// theme's; another theme has its own, or none.
+  hidden palette: palettes.Name = "fjord"
 
-  /// The dark counterpart of [[md3Light]] (same generation run).
-  hidden md3Dark: Mapping<String, String> = new {
-    ["primary"] = "#8dcdff"
-    ["on-primary"] = "#00344f"
-    ["primary-container"] = "#004b70"
-    ["on-primary-container"] = "#cae6ff"
-    ["secondary"] = "#b7c9d9"
-    ["on-secondary"] = "#22323f"
-    ["secondary-container"] = "#384956"
-    ["on-secondary-container"] = "#d3e5f5"
-    ["tertiary"] = "#cfc0e8"
-    ["on-tertiary"] = "#362b4b"
-    ["tertiary-container"] = "#4d4162"
-    ["on-tertiary-container"] = "#ebddff"
-    ["error"] = "#ffb4ab"
-    ["on-error"] = "#690005"
-    ["error-container"] = "#93000a"
-    ["on-error-container"] = "#ffb4ab"
-    ["background"] = "#1a1c1e"
-    ["on-background"] = "#e2e2e5"
-    ["surface"] = "#1a1c1e"
-    ["on-surface"] = "#e2e2e5"
-    ["surface-variant"] = "#41474d"
-    ["on-surface-variant"] = "#c1c7ce"
-    ["outline"] = "#8b9198"
-    ["outline-variant"] = "#41474d"
-    ["shadow"] = "#000000"
-    ["scrim"] = "#000000"
-    ["inverse-surface"] = "#e2e2e5"
-    ["inverse-on-surface"] = "#2e3133"
-    ["inverse-primary"] = "#006493"
-    ["surface-dim"] = "#111416"
-    ["surface-bright"] = "#37393c"
-    ["surface-container-lowest"] = "#0c0e11"
-    ["surface-container-low"] = "#1a1c1e"
-    ["surface-container"] = "#1e2022"
-    ["surface-container-high"] = "#282a2d"
-    ["surface-container-highest"] = "#333537"
-  }
+  /// The [[palette]]'s MD3 roles, read late-bound by [[styles]].
+  hidden md3Light: Mapping<String, String> = palettes.byName[palette].md3Light
+
+  /// The dark counterpart of [[md3Light]].
+  hidden md3Dark: Mapping<String, String> = palettes.byName[palette].md3Dark
+
+  tokens = palettes.byName[palette].tokens
+  tokensDark = palettes.byName[palette].tokensDark
 
   stylesheets {
     "\(beerCdn)/beer.min.css"
@@ -153,8 +84,9 @@ class BeerTheme extends themeMod.Theme {
        siblings, where BeerCSS's flow rule (this selector, without .fh-cell) adds
        1rem on top of the layout's gap. Its own opt-out, a class containing
        "margin", would also pad every parent (:has(>[class*=margin])). The
-       page's nav is one too: 1rem above it is a gap under a dashboard that grows. */
-    :not(.grid,nav,.row)>:not(progress.max)+:is(.fh-cell,.fh-frame-bottom):is(address,article,blockquote,code,.field,fieldset,form,.grid,h1,h2,h3,h4,h5,h6,nav,ol,p,pre,.row,section,aside,table,.tabs,ul){margin-block-start:0}
+       page's nav is one too: 1rem above it is a gap under a dashboard that grows,
+       and a head's title, which sat that much below its buttons. */
+    :not(.grid,nav,.row)>:not(progress.max)+:is(.fh-cell,.fh-frame-bottom,.fh-head-title):is(address,article,blockquote,code,.field,fieldset,form,.grid,h1,h2,h3,h4,h5,h6,nav,ol,p,pre,.row,section,aside,table,.tabs,ul){margin-block-start:0}
     /* The MD3 palette, late-bound from md3Light/md3Dark. */
     body,body.light,body.dark{\(cssVars(md3Light))}
     @media (prefers-color-scheme:dark){
@@ -219,6 +151,9 @@ class BeerTheme extends themeMod.Theme {
     /* The track fill is the card's `--fh-fill`, on the span where BeerCSS reads
        `--_end`; the wrapper's `--_end` is beer.min.js's. */
     .fh-slider>span:not([class]){--_end:var(--fh-fill)}
+    /* BeerCSS greys the span after a disabled input: a disabled row's fill,
+       and any slider's while its change is out. The fill keeps its colour. */
+    .fh-slider.slider>input:disabled~span:not([class]){background:var(--fh-fill-colour)}
     """
 }
 

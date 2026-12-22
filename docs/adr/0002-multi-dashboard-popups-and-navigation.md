@@ -65,18 +65,32 @@ link to the dashboard already open is marked current from a slot read once per r
 
 Going to another dashboard **swaps the session the page's one stream serves for a new one on the target**
 (`POST sse/navigate`, `Server.swap`) and repaints the page in place: the old root replaced by the
-target's opening, under a view transition the page starts and ends around the whole opening, so
-the screen never goes blank and never shows the new styles on the old page. **Nothing in the old
+target's, together with the head elements that changed, in one Datastar event under its view
+transition (`Patches.landing`). So the screen never goes blank and never shows the new styles on
+the old page, and the old page stays live until that event arrives. The transition starts then,
+not at the click, and Datastar does not wait for it: a later frame can apply while the old page is
+still in. So whatever needs the new page is in that event too, `fhLanded` (the scroll) included; the
+seeded signals follow it, which is fine because the new root carries its values inline. **Nothing in the old
 session is worth keeping**: the new one opens exactly as a page load of the target would, entity
 state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
 The slug never changes under a session; only the stream changes hands.
 
 It is decided per click, on the page: a target whose theme loads the same module `scripts` (`reloadHash`,
-listed in `_nav`) is repainted, its stylesheets loaded before the post and swapped on landing;
+listed in `_nav`) is repainted, and its head patch carries only what differs from the page's (the
+site's theme is the same, so usually the css and the title). Its stylesheets are not fetched
+before the post: a new one is added beside the old ones, which go once it loads, so the first
+visit to a dashboard with sheets of its own may paint in the old ones for a moment, and later
+visits find them cached;
 anything else — a theme with other module scripts, a dashboard not served, a refusal, a new tab, a
 modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageLoad()` always
 loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
+
+**A press shows at once, as a tab's does** (ADR 0025): the click sets the page's ask,
+`_path__pending`, to the path it goes to, and a link to a dashboard is lit as the current one while
+the ask names it, the renderer's own answer otherwise, so the pressed button lights and the old
+one goes dark before any answer. Past 300 ms its glyph spins, as a slow tap's does. The landing
+clears the ask; a failed navigation is a page load, which starts clean.
 
 **The scroll offset does not re-derive**, so it is carried: a page holding a streaming fetch is not
 back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per slug,

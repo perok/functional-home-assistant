@@ -4,7 +4,8 @@ import api.homeassistant.HomeAssistantApi
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, Theme}
+import fh.view.runtime.CompiledTheme
 import io.circe.Json
 import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}
@@ -62,46 +63,104 @@ object DashboardBuild {
           .liftTo[IO]
       )
 
-  /** `sources` only locates bad transforms in their source. `live` is the
-    * slug's serving dashboard, given back unvalidated when this decodes equal
-    * to it: a reload re-installs only what changed (`Server.planSite`).
+  /** One dashboard, decoded, compiled in `siteTheme` where it sets none, and
+    * minified. With neither it is refused: `siteTheme` is `None` until the
+    * instance's site has evaluated. `sources` only locates bad transforms in
+    * their source. `serving` is what [[compiler]] takes.
     */
   def decode(
       json: Json,
+      siteTheme: Option[Theme],
       sources: Set[os.Path] = Set.empty,
-      // Applied before validation, so a `Validated` is not proven against a
-      // slug it no longer has.
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
-      live: Option[Dashboard.Validated] = None
+      serving: Iterable[Dashboard.Validated] = Nil
   ): IO[Dashboard.Validated] =
     for {
-      minified <- minifier.dashboard(json)
-      decoded <- minified
-        .as[Dashboard]
-        .leftMap(err =>
-          FHError.badCondition(s"dashboard is not a valid Dashboard: $err")
+      d <- parse(json, slug)
+      theme <- d.theme
+        .orElse(siteTheme)
+        .toRight(
+          FHError.badCondition(
+            "the dashboard sets no theme, and the site's is not known until " +
+              s"${Site.EntryFile} evaluates"
+          )
         )
         .liftTo[IO]
-      dashboard = slug.fold(decoded)(s => decoded.copy(slug = s))
-      validated <- live.filter(_.dashboard == dashboard) match {
-        case Some(same) => IO.pure(same)
-        case None       =>
-          dashboard.validated(SourceEval.literalLocator(sources)) match {
-            case Right(v)   => IO.pure(v)
-            case Left(errs) =>
-              FHError
-                .badCondition(
-                  s"dashboard failed validation (${errs.size} error(s)):\n" +
-                    errs.mkString("\n")
-                )
-                .raiseError[IO, Dashboard.Validated]
-          }
+      compile <- compiler(List(d), theme, sources, minifier, serving)
+      v <- compile(d)
+    } yield v
+
+  /** The dashboard its author wrote. The slug is applied here, before
+    * validation, so a `Validated` is not proven against a slug it no longer
+    * has.
+    */
+  def parse(json: Json, slug: Option[String] = None): IO[Dashboard] =
+    json
+      .as[Dashboard]
+      .leftMap(err =>
+        FHError.badCondition(s"dashboard is not a valid Dashboard: $err")
+      )
+      .liftTo[IO]
+      .map(d => slug.fold(d)(s => d.copy(slug = s)))
+
+  /** `live`, when it was built from `d` in the theme `d` wears now. */
+  def reused(
+      d: Dashboard,
+      siteTheme: Theme,
+      live: Option[Dashboard.Validated]
+  ): Option[Dashboard.Validated] =
+    live.filter(l => l.dashboard == d && l.worn == d.wearing(siteTheme))
+
+  /** Compiles any of `ds`. Each theme they wear is compiled once, first, and
+    * the dashboards wearing it share that one; a theme something in `serving`
+    * wears already is shared with it. One minifier batch for all of it, since a
+    * batch may start an engine (ADR 0032).
+    */
+  def compiler(
+      ds: List[Dashboard],
+      siteTheme: Theme,
+      sources: Set[os.Path],
+      minifier: Minifier,
+      serving: Iterable[Dashboard.Validated]
+  ): IO[Dashboard => IO[Dashboard.Validated]] = {
+    def ownPieces(d: Dashboard) = Minifier.piecesOf(d.css, d.cards)
+    def themePieces(t: Theme) = Minifier.themePieces(t.styles, t.inlineScripts)
+    val served = serving.map(v => v.worn -> v.ready.theme).toMap
+    val unseen =
+      ds.map(_.wearing(siteTheme)).distinct.filterNot(served.contains)
+    minifier
+      .minify(
+        (ds.flatMap(ownPieces) ++ unseen.flatMap(themePieces)).map(_._2).toSet
+      )
+      .map { small =>
+        val themes = served.view.mapValues(Right(_)).toMap ++
+          unseen.map(t => t -> CompiledTheme.of(t, small.css, small.script))
+        val locate = SourceEval.literalLocator(sources)
+        d =>
+          val worn = d.wearing(siteTheme)
+          IO(
+            themes(worn).fold(
+              errs => Left(d.validate(locate) ++ errs),
+              d.compiledIn(_, locate)
+            )
+          )
+            .map(
+              _.leftMap(errs =>
+                s"dashboard failed validation (${errs.size} error(s)):\n" +
+                  errs.mkString("\n")
+              ).flatMap(v =>
+                small
+                  .failed(ownPieces(d) ++ themePieces(worn))
+                  .toLeft(v.inline(small.css, small.script))
+              )
+            )
+            .flatMap(_.leftMap(FHError.badCondition).liftTo[IO])
       }
-    } yield validated
+  }
 
   /** An evaluation error raises (no slug to blame); one dashboard's error is a
-    * `Left` that costs only that slug. `live`: [[decode]]'s, by slug.
+    * `Left` that costs only that slug. `live`: [[Site.decode]]'s.
     */
   def evalSite(
       dashboardsDir: os.Path,
