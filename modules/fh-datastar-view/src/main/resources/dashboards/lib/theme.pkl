@@ -33,7 +33,8 @@
 /// `.fh-popup`/`.fh-popup-close`, a tab bar's `.fh-tabs` with the open tab's
 /// `.fh-chosen`, `.fh-entity-info`/`.fh-entity-info-id`/`.fh-entity-info-attrs`,
 /// and the slider's `.fh-slider-card`/`.fh-slider-head`/`.fh-slider-icon`/
-/// `.fh-slider-actions`/`.fh-slider-body`/`.fh-slider-members`/`.fh-slider-group`.
+/// `.fh-slider-actions`/`.fh-slider-body`/`.fh-slider-members`/`.fh-slider-group`,
+/// `.fh-slider-master` on the row over a group's members.
 /// Its track is `.fh-slider`, a range input and a class-less `<span>`.
 ///
 /// ## What the base leaves to you

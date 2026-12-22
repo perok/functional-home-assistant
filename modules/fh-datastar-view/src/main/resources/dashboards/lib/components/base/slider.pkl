@@ -80,8 +80,9 @@ const local rollbackToCommitted: String =
       kelvinTrackSlot.ifSet(fillColorSlot.ifSignal(", \(kelvinMarker(committed))"))
 
 // On the track's span, which paints it, and on the head, whose text takes its
-// colour over it (`sliderCss`): the two are siblings, and the wrapper's style
-// is the theme's (`theme.pkl`).
+// colour over it (`sliderCss`): the two are siblings, the wrapper's style is
+// the theme's (`theme.pkl`), and the root's is the renderer's, for
+// `cellStyle`, whose signals a drag could not name.
 const local fillStyle: String =
   #"style="--fh-fill: \#(fillSlot);--fh-fill-colour: \#(fillColorSlot)" \#(fillSlot.bind) \#(fillColorSlot.bind)"#
 
@@ -389,6 +390,10 @@ open class Slider extends nodeMod.Node {
     let (own = inputs.toMap().filter((name, _) ->
         ownRead.containsKey(name) || !(headInputs.containsKey(name) || textInputs.containsKey(name))))
       if (own.isEmpty) null else own.mapValues((_, v) -> slotMod.wireInput(v))
+  // Over member rows a head is the master (`sliderCss`), whichever control it
+  // shows.
+  local overMembers = (h: SliderHead) ->
+    if (members.isEmpty) h else h.addCellClass("fh-slider-master")
   /// This slider's own row; a slider with [[controls]] shows one of theirs.
   hidden headNode: SliderHead =
     let (headActive = active) (new SliderHead {}) {
@@ -402,7 +407,8 @@ open class Slider extends nodeMod.Node {
     groupSlot.setIf(!members.isEmpty)
     headNodesSlot.of(new Listing {
       when (controls.length > 1) {
-        let (cs = controls) let (bs = shownButtons) let (pill = declaresControl)
+        let (cs = controls.map((m) -> (m) { head = overMembers.apply(m.head) }))
+        let (bs = shownButtons) let (pill = declaresControl)
           new SliderControls {
             controls = cs
             children {
@@ -412,7 +418,7 @@ open class Slider extends nodeMod.Node {
             }
           }
       } else {
-        headNode
+        overMembers.apply(headNode)
       }
     })
     slotMod.childrenSlot.of(members)
@@ -492,7 +498,6 @@ const local sliderTouchScript: String = """
       wrap = slider; input = range;
       x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; pointerId = e.pointerId;
       tap = Date.now() - lastScroll > STILL_MS;
-      if (!range.disabled && window.fhTouched) window.fhTouched();
     };
 
     const move = (e) => {
@@ -504,6 +509,7 @@ const local sliderTouchScript: String = """
         armed = true;
         wrap.classList.add('fh-armed');
         try { wrap.setPointerCapture(pointerId); } catch (e) {}
+        if (!input.disabled && window.fhDragged) window.fhDragged();
       }
       setAt(e.clientX, false);
     };
@@ -609,14 +615,13 @@ const local sliderCss: String = """
   .fh-slider-members .fh-slider-controls-panel{display:grid}
   .fh-slider-members .fh-slider-pill{padding-inline:.25rem}
   .fh-slider-greyed{opacity:.45}
-  /* Through `.fh-slider-body`, so these miss the members' own heads. Two rows,
-     label over second line, which the badge, readout and buttons span. A
-     tile's height with a second line. */
-  :is(.fh-slider-group>.fh-slider-body,.fh-slider-group>:not(.fh-slider-members) .fh-slider-body)>.fh-slider-head{grid-template-rows:auto auto;
+  /* Two rows, label over second line, which the badge, readout and buttons
+     span. A tile's height with a second line. */
+  .fh-slider-master>.fh-slider-head{grid-template-rows:auto auto;
   align-content:center;min-block-size:5rem;box-sizing:border-box}
-  :is(.fh-slider-group>.fh-slider-body,.fh-slider-group>:not(.fh-slider-members) .fh-slider-body)>.fh-slider-head .fh-slider-text{display:contents}
-  :is(.fh-slider-group>.fh-slider-body,.fh-slider-group>:not(.fh-slider-members) .fh-slider-body)>.fh-slider-head .fh-slider-text>strong{grid-column:2;grid-row:1}
-  :is(.fh-slider-group>.fh-slider-body,.fh-slider-group>:not(.fh-slider-members) .fh-slider-body)>.fh-slider-head .fh-slider-text>.fh-sub{grid-column:2;grid-row:2}
+  .fh-slider-master>.fh-slider-head .fh-slider-text{display:contents}
+  .fh-slider-master>.fh-slider-head .fh-slider-text>strong{grid-column:2;grid-row:1}
+  .fh-slider-master>.fh-slider-head .fh-slider-text>.fh-sub{grid-column:2;grid-row:2}
   /* The buttons are the row's only controls, so they take the pointer back. */
   .fh-slider-actions{display:flex;align-items:center;gap:.25rem;pointer-events:auto}
   .fh-slider-actions:empty{display:none}
@@ -624,7 +629,7 @@ const local sliderCss: String = """
   .fh-slider-actions>button.fh-cell:not(.fh-active){background:var(--fh-surface-alt);color:var(--fh-text)}
   /* The master's track spans the whole card, members included, so a drag lands
      on the master wherever its fill is. */
-  :is(.fh-slider-group>.fh-slider-body,.fh-slider-group>:not(.fh-slider-members) .fh-slider-body)>.fh-slider>span:not([class]){inset:0 var(--fh-fill) 0 0;block-size:auto;border-radius:0;opacity:.45;pointer-events:none}
+  .fh-slider-master.fh-slider-body>.fh-slider>span:not([class]){inset:0 var(--fh-fill) 0 0;block-size:auto;border-radius:0;opacity:.45;pointer-events:none}
   /* Above the master's span, and indented to the head's badge, so the rows read
      as the head's own. */
   .fh-slider-members{display:flex;flex-direction:column;gap:.25rem;
@@ -649,8 +654,8 @@ const local sliderCss: String = """
   background:linear-gradient(var(--fh-track-veil),var(--fh-track-veil)),
   linear-gradient(to right,rgb(255,166,87),rgb(201,226,255))}
   /* The marker is a knob in the hue it marks, ringed so it reads on any band.
-     `.fh-slider-card` outranks a group master's span rule. */
-  .fh-slider-card .fh-slider-body>.fh-slider:is(.fh-track-hue,.fh-track-kelvin)>span:not([class]){inset:.375rem var(--fh-fill) .375rem auto;
+     Below the master's and the members' span rules, which weigh the same. */
+  .fh-slider-body>.fh-slider:is(.fh-track-hue,.fh-track-kelvin)>span:not([class]){inset:.375rem var(--fh-fill) .375rem auto;
   block-size:auto;inline-size:.875rem;transform:translateX(50%);border-radius:.4375rem;opacity:1;pointer-events:none;
   box-shadow:0 0 0 .1875rem #fff,0 0 0 .25rem rgba(0,0,0,.35),0 .125rem .375rem .25rem rgba(0,0,0,.25)}
   /* No kelvin, no marker. By the inline paint, because a light in a colour mode
@@ -688,6 +693,6 @@ const local sliderCss: String = """
      split is then off by the pill's width. */
   :is(.fh-hug,.fh-wrap>*) .fh-slider-controls{container-type:normal}
   :is(.fh-hug,.fh-wrap>*) .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100%) 100%}
-  :is(.fh-slider-group>.fh-slider-body,.fh-slider-group>:not(.fh-slider-members) .fh-slider-body)>.fh-slider-head>.fh-fill-text{--fh-fill-seen:color-mix(in srgb,var(--fh-fill-colour) 45%,var(--fh-surface))}
+  .fh-slider-master>.fh-slider-head>.fh-fill-text{--fh-fill-seen:color-mix(in srgb,var(--fh-fill-colour) 45%,var(--fh-surface))}
   }
   """
