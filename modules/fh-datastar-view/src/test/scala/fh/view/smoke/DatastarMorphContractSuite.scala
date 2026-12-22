@@ -148,22 +148,15 @@ class DatastarMorphContractSuite extends BrowserSuite {
           assertEquals(label, "NEW", "the ancestor morph must still apply")
         )
 
+        // Nor can the server patch into it: fatal for a server-filled panel,
+        // required for a host whose JS owns the DOM.
         kept <- text(p, "#w_keep")
         _ <- IO(
           assertEquals(
             kept,
             "KEEP",
-            "a client-owned subtree must survive an ancestor morph"
-          )
-        )
-
-        // (3) The server cannot patch into it: fatal for a server-filled panel,
-        // required for a host whose JS owns the DOM.
-        _ <- IO(
-          assertEquals(
-            kept,
-            "KEEP",
-            "a patch aimed inside a protected subtree must be dropped"
+            "a client-owned subtree must survive an ancestor morph, and drop " +
+              "a patch aimed inside it"
           )
         )
       } yield ()

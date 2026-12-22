@@ -5,7 +5,6 @@ import fh.view.testkit.FixtureEntries
 import hedgehog.*
 import hedgehog.core.SuccessCount
 
-
 /** The oracle over steps it makes up, on one dashboard. A suite each, because
   * suites run side by side and tests in one do not: these are most of the test
   * run's length.

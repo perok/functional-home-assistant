@@ -5,12 +5,7 @@ import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.history.ChartRenderer
 import fh.view.model.{CallDecl, CallId, Dashboard}
-import fh.view.testkit.{
-  FakePage,
-  FixtureEntity,
-  FixtureEntries,
-  PklFixture
-}
+import fh.view.testkit.{FakePage, FixtureEntity, FixtureEntries, PklFixture}
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite
 
