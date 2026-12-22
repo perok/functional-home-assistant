@@ -160,7 +160,7 @@ class DecisionFetchSuite extends munit.FunSuite {
 
   test("a set's clause reads a fetch, answered before it decides") {
     val d = dashboard(set(Some(hasPast)))
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val r = Renderer.create(d)
     val outside = intercept[FHError](
       r.renderBodyTraced(
@@ -228,7 +228,7 @@ class DecisionFetchSuite extends munit.FunSuite {
       SortTerm.Dir.Desc
     )
     val d = dashboard(set(None, List(byPast)))
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val r = Renderer.create(d)
     def order(json: String) = {
       val html = body(r, answering(json))
@@ -248,8 +248,9 @@ class DecisionFetchSuite extends munit.FunSuite {
       )
     assertEquals(d.decisionFetches, List("the choice at 'c'" -> history))
     assert(
-      d.validate().exists(_.contains("by a fetch, whose answer could only be")),
-      clue = d.validate()
+      d.validate(Theme())
+        .exists(_.contains("by a fetch, whose answer could only be")),
+      clue = d.validate(Theme())
     )
   }
 
@@ -279,12 +280,12 @@ class DecisionFetchSuite extends munit.FunSuite {
         )
       )
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     assertEquals(
       d.decisionFetches.map((where, f) => where -> f.entity),
       List("the call light/turn_off" -> "sensor.left")
     )
-    val ready = d.validated().toOption.get.ready
+    val ready = d.validated(Theme()).toOption.get.ready
     val call = ready.calls.values.head match
       case s: Ready.ServiceCall => s
       case other                => fail(s"a service call, not $other")
@@ -310,7 +311,7 @@ class DecisionFetchSuite extends munit.FunSuite {
       DashboardBuilders.chosenBy("window", Map("day" -> Windows.day))
     )
     val guard = ValueExpr(Value.Cel("size(past) > 0", past(chosen)))
-    val errs = dashboard(set(Some(guard))).validate()
+    val errs = dashboard(set(Some(guard))).validate(Theme())
     assert(
       errs.exists(
         _.contains(
@@ -336,7 +337,7 @@ class DecisionFetchSuite extends munit.FunSuite {
   private val (left, right) = (readOf("sensor.left"), readOf("sensor.right"))
 
   test("siblings are asked in one round, a decision inside another in two") {
-    for (d <- List(siblings, nested)) assertEquals(d.validate(), Nil)
+    for (d <- List(siblings, nested)) assertEquals(d.validate(Theme()), Nil)
     val once = ListBuffer.empty[Set[SlotRead]]
     val _ = body(Renderer.create(siblings), answering(some, once))
     assertEquals(once.toList, List(Set(left, right)))

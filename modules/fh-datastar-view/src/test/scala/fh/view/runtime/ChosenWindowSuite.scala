@@ -101,7 +101,7 @@ class ChosenWindowSuite extends munit.FunSuite {
   }
 
   private def refused(d: Dashboard, fragment: String): Unit =
-    val errs = d.validate()
+    val errs = d.validate(Theme())
     assert(errs.exists(_.contains(fragment)), clue = errs)
 
   private def chosenBy(by: ValueExpr, cases: Case[Window]*) =
@@ -161,10 +161,10 @@ class ChosenWindowSuite extends munit.FunSuite {
         vars = declared("window" -> default)
       )
     val one = chosenBy(window, Case(Lit.Text("24h"), Windows.day))
-    assertEquals(dash(box("24h", one)).validate(), Nil)
+    assertEquals(dash(box("24h", one)).validate(Theme()), Nil)
     refused(dash(box("4h", one)), "'4h' is not one of 24h")
     // Over state the build cannot know: the choice decides at render.
-    assertEquals(dash(chart(byState())).validate(), Nil)
+    assertEquals(dash(chart(byState())).validate(Theme()), Nil)
   }
 
   test("a renderer checks a session's values together, the start beneath") {
@@ -214,7 +214,8 @@ class ChosenWindowSuite extends munit.FunSuite {
     val by = ValueExpr(
       Value.Cel("size(past) > 0 ? '24h' : '4h'", Map("past" -> past))
     )
-    val errs = dash(chosenBy(by, Case(Lit.Text("24h"), Windows.day))).validate()
+    val errs =
+      dash(chosenBy(by, Case(Lit.Text("24h"), Windows.day))).validate(Theme())
     // It types, so only the fetch rule stands between it and evaluating `by`.
     assert(!errs.exists(_.contains("does not type")), clue = errs)
     assert(

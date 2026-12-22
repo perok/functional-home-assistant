@@ -28,7 +28,8 @@ import fh.view.model.{
   Step,
   Value,
   ValueExpr,
-  TemplateSlot
+  TemplateSlot,
+  Theme
 }
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import fh.view.history.{ChartStyle, History, SeriesSource, Window, Windows}
@@ -404,7 +405,7 @@ class FetchSlotSuite extends DumpOnTimeout {
             )
           )
         )
-      ).validate()
+      ).validate(Theme())
 
     assert(
       errsFor("{{chart}}").exists(
@@ -432,7 +433,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         ),
         `type` = SlotType.TextRaw
       )
-    ).validate()
+    ).validate(Theme())
     assert(errs.exists(_.contains("shorter than the span")), clue = errs)
   }
 }

@@ -20,7 +20,8 @@ import fh.view.model.{
   FetchTemplate,
   Value,
   ValueExpr,
-  TemplateSlot
+  TemplateSlot,
+  Theme
 }
 import fh.view.history.Windows
 import fh.view.testkit.{FakeConfig, FixtureEntity}
@@ -414,7 +415,7 @@ class VarTapSuite extends ServerHarness {
             )
           )
         )
-    val errors = stray.validate()
+    val errors = stray.validate(Theme())
     assert(
       errors.exists(_.contains("chooses the variable 'nosuch', which no node")),
       clue = errors
@@ -745,7 +746,7 @@ class VarTapSuite extends ServerHarness {
     // Total over the declarations, so a control still showing last session's
     // window is corrected on connect.
     val renderer = Renderer(
-      dash.validated().fold(e => sys.error(e.mkString("; ")), identity)
+      dash.validated(Theme()).fold(e => sys.error(e.mkString("; ")), identity)
     )
     val declared = Server
       .openingSignals(renderer, Map.empty, Reached(0L, 0L), haDown = false)

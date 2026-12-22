@@ -41,7 +41,8 @@ import fh.view.model.{
   CallField,
   CallId,
   ThemeClasses,
-  VarValue
+  VarValue,
+  Theme
 }
 import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
@@ -2297,9 +2298,11 @@ object Renderer {
     def fhGet(name: String): AnyRef = values.getOrElse(name, null)
   }
 
-  /** For tests and benchmarks: a dashboard the build would refuse throws. */
+  /** For tests and benchmarks: a dashboard the build would refuse throws, and
+    * one with no theme wears an empty one.
+    */
   def create(dashboard: Dashboard, caches: Boolean = true): Renderer =
-    dashboard.validated() match
+    dashboard.validated(Theme()) match
       case Right(v)   => Renderer(v, caches)
       case Left(errs) =>
         throw IllegalArgumentException(

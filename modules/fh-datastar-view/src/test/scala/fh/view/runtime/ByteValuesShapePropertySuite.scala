@@ -269,7 +269,7 @@ object ByteValuesShapePropertySuite {
   }
 
   final class Sample(val shape: Shape, val w1: World, val w2: World) {
-    lazy val errors: List[String] = shape.dashboard.validate()
+    lazy val errors: List[String] = shape.dashboard.validate(Theme())
     def valid: Boolean = errors.isEmpty
     private lazy val r = Renderer.create(shape.dashboard)
     private lazy val id = shape.target(r)

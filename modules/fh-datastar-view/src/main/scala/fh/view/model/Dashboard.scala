@@ -1177,8 +1177,8 @@ case class Dashboard(
     * transform to a source location for the message.
     */
   def validate(
-      locateTransform: String => Option[String] = _ => None,
-      siteTheme: Theme = Theme()
+      siteTheme: Theme,
+      locateTransform: String => Option[String] = _ => None
   ): List[String] =
     val worn = wearing(siteTheme)
     Validate.errors(
@@ -1314,8 +1314,8 @@ case class Dashboard(
     * recompiles or defends against a bad expression.
     */
   def validated(
-      locateTransform: String => Option[String] = _ => None,
-      siteTheme: Theme = Theme()
+      siteTheme: Theme,
+      locateTransform: String => Option[String] = _ => None
   ): Either[List[String], Dashboard.Validated] =
     val worn = wearing(siteTheme)
     val compiled = compiledCards(worn)

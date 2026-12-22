@@ -14,7 +14,8 @@ import fh.view.model.{
   SignalBind,
   Value,
   ValueExpr,
-  TemplateSlot
+  TemplateSlot,
+  Theme
 }
 import fh.view.testkit.DashboardBuilders.{declared, st}
 import fh.view.testkit.PklFixture
@@ -164,7 +165,9 @@ class RenderCacheContentionSuite extends ServerHarness {
       node: NodeId
   ): IO[Double] = {
     val renderer =
-      new PerNode(dash.validated().fold(e => fail(e.mkString("\n")), identity))
+      new PerNode(
+        dash.validated(Theme()).fold(e => fail(e.mkString("\n")), identity)
+      )
     liveWorldOf(renderer, initial) { world =>
       for {
         _ <- queries.traverse_(world.connect(_))

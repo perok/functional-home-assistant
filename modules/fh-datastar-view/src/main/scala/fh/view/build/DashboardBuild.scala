@@ -70,11 +70,11 @@ object DashboardBuild {
     */
   def decode(
       json: Json,
+      siteTheme: Theme,
       sources: Set[os.Path] = Set.empty,
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
-      live: Option[Dashboard.Validated] = None,
-      siteTheme: Theme = Theme()
+      live: Option[Dashboard.Validated] = None
   ): IO[Dashboard.Validated] =
     parse(json, slug).flatMap(d =>
       reused(d, siteTheme, live).fold(
@@ -113,7 +113,7 @@ object DashboardBuild {
       siteTheme: Theme,
       sources: Set[os.Path] = Set.empty
   ): IO[Dashboard.Validated] =
-    d.validated(SourceEval.literalLocator(sources), siteTheme)
+    d.validated(siteTheme, SourceEval.literalLocator(sources))
       .leftMap(errs =>
         FHError.badCondition(
           s"dashboard failed validation (${errs.size} error(s)):\n" +

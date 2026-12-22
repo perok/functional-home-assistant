@@ -85,28 +85,37 @@ class HapticsSmokeSuite extends SmokeSuite {
   }
 
   test(
-    "a finger down on a slider vibrates before anything is posted"
+    "a slider's drag vibrates as it starts; a finger down or a scroll does not"
   ) {
-    // A finger going down is no user activation yet, so the action path's
-    // check would drop it. Playwright's touchscreen only taps, so the down is
-    // dispatched; the slider's script reads it the same.
+    // A drag has no user activation before the finger lifts, so the action
+    // path's check would drop it. Playwright's touchscreen only taps, so the
+    // pointer events are dispatched; the slider's script reads them the same.
     withPageOn(served, touch = true) { (page, ts) =>
+      def finger(kind: String, dx: Int, dy: Int) = page.evaluate(
+        """([kind, dx, dy]) => {
+          |  const s = document.querySelector('.fh-slider');
+          |  const b = s.getBoundingClientRect();
+          |  s.dispatchEvent(new PointerEvent(kind, {bubbles: true,
+          |    pointerType: 'touch', pointerId: 7,
+          |    clientX: b.x + b.width / 2 + dx, clientY: b.y + b.height / 2 + dy}));
+          |}""".stripMargin,
+        java.util.List.of(kind, dx, dy)
+      )
       for {
         felt <- IO.blocking {
           recordVibrate(page)
-          val _ = page.evaluate(
-            """() => {
-              |  const s = document.querySelector('.fh-slider');
-              |  const b = s.getBoundingClientRect();
-              |  s.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true,
-              |    pointerType: 'touch', pointerId: 7,
-              |    clientX: b.x + b.width / 2, clientY: b.y + b.height / 2}));
-              |}""".stripMargin
-          )
-          vibrated(page)
+          val _ = finger("pointerdown", 0, 0)
+          val down = vibrated(page)
+          val _ = finger("pointermove", 2, 20)
+          val _ = finger("pointermove", 20, 40)
+          val scrolled = vibrated(page)
+          val _ = finger("pointerdown", 0, 0)
+          val _ = finger("pointermove", 10, 0)
+          val _ = finger("pointermove", 20, 0)
+          (down, scrolled, vibrated(page))
         }
         calls <- ts.fake.recordedCalls
-      } yield assertEquals((felt, calls), ("[50]", Vector.empty))
+      } yield assertEquals((felt, calls), (("[]", "[]", "[50]"), Vector.empty))
     }
   }
 }

@@ -1869,9 +1869,9 @@ class Server(
               .flatMap(theme =>
                 DashboardBuild.decode(
                   json,
+                  theme,
                   slug = Some(slug),
-                  minifier = minifier,
-                  siteTheme = theme
+                  minifier = minifier
                 )
               )
               .flatMap(v => push(v).as(v))
@@ -2697,7 +2697,7 @@ object Server {
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
         defaultSlug: String,
-        theme: Theme = Theme()
+        theme: Theme
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList

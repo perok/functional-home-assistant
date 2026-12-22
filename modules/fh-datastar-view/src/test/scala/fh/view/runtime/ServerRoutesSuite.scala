@@ -740,9 +740,9 @@ class ServerRoutesSuite extends ServerHarness {
       base.copy(cards = base.cards ++ Map("a" -> shared, "b" -> shared))
     assert(
       dash
-        .validate()
+        .validate(Theme())
         .exists(_.contains("cards 'a', 'b' carry the same script")),
-      dash.validate()
+      dash.validate(Theme())
     )
   }
 

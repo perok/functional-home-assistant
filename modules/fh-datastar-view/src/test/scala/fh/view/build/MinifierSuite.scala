@@ -3,7 +3,7 @@ package fh.view.build
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Ref, Resource}
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, Theme}
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
 import fh.view.testkit.PklFixture
@@ -41,7 +41,7 @@ class MinifierSuite extends DumpOnTimeout {
       new AssertionError("an engine was started")
     )
 
-  private def compiled(json: Json) = DashboardBuild.decode(json)
+  private def compiled(json: Json) = DashboardBuild.decode(json, Theme())
 
   private def minified(m: Minifier, json: Json) =
     compiled(json).flatMap(v => m.validated(List(v))).map(_.head)

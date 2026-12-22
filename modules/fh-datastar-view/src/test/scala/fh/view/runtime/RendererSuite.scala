@@ -523,7 +523,7 @@ class RendererSuite extends munit.FunSuite {
         cell = Some(classes("hero"))
       )
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val r = Renderer.create(d)
     assertEquals(
       r.renderIndependently(
@@ -548,8 +548,8 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     assert(
-      sized.validate().exists(_.contains("layoutCell=false")),
-      clue = sized.validate()
+      sized.validate(Theme()).exists(_.contains("layoutCell=false")),
+      clue = sized.validate(Theme())
     )
     // A live slot has its morph target and a set clause its patch target.
     val live = Dashboard(
@@ -565,7 +565,7 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     )
-    assertEquals(live.validate(), Nil)
+    assertEquals(live.validate(Theme()), Nil)
     val clause = Dashboard(
       bareCards,
       onSet(
@@ -573,7 +573,7 @@ class RendererSuite extends munit.FunSuite {
         List((None, "naked", Map("state" -> lit("x")), None))
       )
     )
-    assertEquals(clause.validate(), Nil)
+    assertEquals(clause.validate(Theme()), Nil)
   }
 
   test("validate refuses a card whose template does not write the root") {
@@ -585,8 +585,8 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     assert(
-      d.validate().exists(_.contains("{{{cell}}} exactly once")),
-      clue = d.validate()
+      d.validate(Theme()).exists(_.contains("{{{cell}}} exactly once")),
+      clue = d.validate(Theme())
     )
   }
 
@@ -1222,9 +1222,9 @@ class RendererSuite extends munit.FunSuite {
     )
     assert(
       eagerMissing
-        .validate()
+        .validate(Theme())
         .exists(e => e.contains("kids") && e.contains("{{{kids}}}")),
-      clue = eagerMissing.validate()
+      clue = eagerMissing.validate(Theme())
     )
 
     val bakedWrongHole = dash(
@@ -1236,9 +1236,9 @@ class RendererSuite extends munit.FunSuite {
     )
     assert(
       bakedWrongHole
-        .validate()
+        .validate(Theme())
         .exists(e => e.contains("panel") && e.contains("write {{{panel}}}")),
-      clue = bakedWrongHole.validate()
+      clue = bakedWrongHole.validate(Theme())
     )
 
     // Non-vacuous: the raw hole, placed for both fills, is accepted.
@@ -1248,7 +1248,7 @@ class RendererSuite extends munit.FunSuite {
           """<div>{{{kids}}}<i>{{{panel}}}</i></div>""",
           regions = Set("kids", "panel")
         )
-      ).validate(),
+      ).validate(Theme()),
       Nil
     )
   }
@@ -1323,7 +1323,7 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val html = Renderer.create(d).renderBody(Map.empty)
 
     assert(html.contains("<b><div class=\"fh-cell\""), clue = html)
@@ -1360,7 +1360,7 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val html = Renderer.create(d).renderBody(Map.empty)
 
     assert(html.contains("""id="panel""""), clue = html)
@@ -1381,13 +1381,17 @@ class RendererSuite extends munit.FunSuite {
         LayoutNode.Component("col", id = Some(b))
       )
     )
-    assertEquals(two("detail", "detail_0").validate(), Nil)
-    assertEquals(two("detail", "summary").validate(), Nil)
+    assertEquals(two("detail", "detail_0").validate(Theme()), Nil)
+    assertEquals(two("detail", "summary").validate(Theme()), Nil)
 
-    assert(two("same", "same").validate().exists(_.contains("more than once")))
     assert(
-      two("ok", "no-dashes").validate().exists(_.contains("plain token")),
-      clue = two("ok", "no-dashes").validate()
+      two("same", "same").validate(Theme()).exists(_.contains("more than once"))
+    )
+    assert(
+      two("ok", "no-dashes")
+        .validate(Theme())
+        .exists(_.contains("plain token")),
+      clue = two("ok", "no-dashes").validate(Theme())
     )
   }
 
@@ -1412,7 +1416,7 @@ class RendererSuite extends munit.FunSuite {
         LayoutNode.Component("col", id = Some("detail_x"))
       )
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val index = Renderer.create(d).index
     def ix(id: NodeId): Ix = index.ixsOf(id).head
 
@@ -1461,14 +1465,16 @@ class RendererSuite extends munit.FunSuite {
     )
 
     assert(
-      dash(Reads.Live).validate().exists(_.contains("never a patch target")),
-      clue = dash(Reads.Live).validate()
+      dash(Reads.Live)
+        .validate(Theme())
+        .exists(_.contains("never a patch target")),
+      clue = dash(Reads.Live).validate(Theme())
     )
 
     // `once` would be accepted too, and wrong for a name: it memoizes, so a
     // rename would not show.
     val ok = dash(Reads.OnRender)
-    assertEquals(ok.validate(), Nil)
+    assertEquals(ok.validate(Theme()), Nil)
     val html = Renderer
       .create(ok)
       .renderBody(
@@ -1494,11 +1500,11 @@ class RendererSuite extends munit.FunSuite {
     )
     // `c_0_0` would be ambiguous: region "0" index 0, or index 0 then index 0?
     assert(
-      card("0").validate().exists(_.contains("all digits")),
-      clue = card("0").validate()
+      card("0").validate(Theme()).exists(_.contains("all digits")),
+      clue = card("0").validate(Theme())
     )
     // Non-vacuous: a name merely containing digits can never be a whole index.
-    assertEquals(card("tab2").validate(), Nil)
+    assertEquals(card("tab2").validate(Theme()), Nil)
   }
 
   test("validate: `root` and `popups` are the page card's ids alone") {
@@ -1510,7 +1516,7 @@ class RendererSuite extends munit.FunSuite {
       )
     for id <- List("root", "popups") do
       val errs =
-        TestPage.around(Dashboard(cards, col(col(named(id))))).validate()
+        TestPage.around(Dashboard(cards, col(col(named(id))))).validate(Theme())
       assertEquals(
         errs,
         List(
@@ -1519,7 +1525,10 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     // Its own are not refused.
-    assertEquals(TestPage.around(Dashboard(cards, col())).validate(), Nil)
+    assertEquals(
+      TestPage.around(Dashboard(cards, col())).validate(Theme()),
+      Nil
+    )
   }
 
   test(
@@ -1820,9 +1829,9 @@ class RendererSuite extends munit.FunSuite {
       dash(TestCard("<div>{{{children}}}</div>"))
     assert(
       undeclared
-        .validate()
+        .validate(Theme())
         .exists(e => e.contains("box") && e.contains("children")),
-      clue = undeclared.validate()
+      clue = undeclared.validate(Theme())
     )
 
     val declared = dash(
@@ -1831,7 +1840,7 @@ class RendererSuite extends munit.FunSuite {
         regions = Set("children")
       )
     )
-    assertEquals(declared.validate(), Nil)
+    assertEquals(declared.validate(Theme()), Nil)
     val states = Map("sensor.a" -> st("sensor.a", "A0"))
     assertEquals(
       Renderer
@@ -2119,7 +2128,7 @@ class RendererSuite extends munit.FunSuite {
       LayoutNode.Component("probe"),
       slug = "kitchen"
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val page = Renderer.create(d).renderPage(Map.empty)
     names.foreach(v => assert(!page.contains(s"$v=[]"), clue = page))
     assert(page.contains("dashboardSlug=[kitchen]"), clue = page)

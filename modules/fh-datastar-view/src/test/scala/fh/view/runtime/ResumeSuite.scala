@@ -193,7 +193,8 @@ class ResumeSuite extends ServerHarness {
       site <- Server.LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
-        "dashboard"
+        "dashboard",
+        Theme()
       )
       sessions <- Sessions.create
       fake <- FakeHomeAssistant.create(Nil)

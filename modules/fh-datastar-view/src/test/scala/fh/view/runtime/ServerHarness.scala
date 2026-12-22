@@ -24,7 +24,8 @@ import fh.view.model.{
   Op,
   Value,
   ValueExpr,
-  TemplateSlot
+  TemplateSlot,
+  Theme
 }
 import fh.view.testkit.{FakeHomeAssistant, FixtureEntity, PklFixture}
 import fh.view.testkit.DashboardBuilders.st
@@ -564,7 +565,8 @@ trait ServerHarness extends DumpOnTimeout {
       site <- Server.LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
-        "dashboard"
+        "dashboard",
+        Theme()
       )
       _ <- Server
         .withSite(

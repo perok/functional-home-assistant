@@ -78,7 +78,7 @@ class FetchValueSuite extends munit.FunSuite {
 
   test("a slot's CEL reads a fetch value as its points") {
     val d = dashboard()
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val html = Renderer
       .create(d)
       .renderBodyTraced(
@@ -113,7 +113,7 @@ class FetchValueSuite extends munit.FunSuite {
 
   test("a value's fetch is the node's, so a render reads it first") {
     val d = dashboard()
-    val fetches = d.validated().map(_.ready.card) match
+    val fetches = d.validated(Theme()).map(_.ready.card) match
       case Right(c: Ready.Component) => c.fetches
       case other                     => fail(s"not a component: $other")
     assertEquals(fetches, List(SlotAsk(history, Step.Json)))
@@ -125,7 +125,7 @@ class FetchValueSuite extends munit.FunSuite {
       ofSlot = of(inputs = Map.empty),
       nodeInputs = Map("past" -> ValueExpr(Value.Fetch(history)))
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     assert(
       Renderer
         .create(d)
@@ -137,7 +137,7 @@ class FetchValueSuite extends munit.FunSuite {
   }
 
   test("a slot's inputs are checked as a node's are") {
-    def errs(d: Dashboard) = d.validate().mkString("\n")
+    def errs(d: Dashboard) = d.validate(Theme()).mkString("\n")
     assert(
       errs(
         dashboard(nodeInputs =
@@ -271,7 +271,7 @@ class FetchValueSuite extends munit.FunSuite {
   test("a slot reads a fetch at any depth, answered before it runs") {
     depths.foreach { (where, value, shown) =>
       val d = holding(value)
-      assertEquals(d.validate(), Nil, clue = where)
+      assertEquals(d.validate(Theme()), Nil, clue = where)
       val html = Renderer
         .create(d)
         .renderBodyTraced(Shared.of(both), Viewing(answered()))
@@ -283,7 +283,7 @@ class FetchValueSuite extends munit.FunSuite {
   test("a fetch at any depth is the node's, so a render reads it first") {
     depths.foreach { (where, value, _) =>
       val d = holding(value)
-      val asks = d.validated().map(_.ready.card) match
+      val asks = d.validated(Theme()).map(_.ready.card) match
         case Right(c: Ready.Component) => c.fetches
         case other => fail(s"$where: not a component: $other")
       assertEquals(asks, List(SlotAsk(history, Step.Json)), clue = where)
@@ -303,7 +303,7 @@ class FetchValueSuite extends munit.FunSuite {
             )
           )
         )
-      ).validate().mkString("\n")
+      ).validate(Theme()).mkString("\n")
     assert(
       errs(past + ("unread" -> ValueExpr(Value.Literal(Lit.Whole(1)))))
         .contains("'unread' its expression does not read")
@@ -341,7 +341,7 @@ class FetchValueSuite extends munit.FunSuite {
       ),
       nodeInputs = Map("k" -> ValueExpr(Value.Literal(Lit.Whole(2))))
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val html = Renderer
       .create(d)
       .renderBodyTraced(Shared.of(both), Viewing(answered()))

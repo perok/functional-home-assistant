@@ -4,7 +4,7 @@ import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.{CallDecl, IdKind, NodeId}
+import fh.view.model.{CallDecl, IdKind, NodeId, Theme}
 import fh.view.testkit.{FixtureEntity, HouseFixture}
 import io.circe.Json
 import org.http4s.Status
@@ -185,7 +185,7 @@ class SelectSuite extends DumpOnTimeout {
     val errors =
       fh.view.testkit.PklFixture
         .buildDashboard("select-baked", bakedEntry("1y"))
-        .validate()
+        .validate(Theme())
     assert(
       errors.exists(e =>
         e.contains("declared '1y'") &&

@@ -30,7 +30,7 @@ declare global {
     ) => boolean
     fhLeave: (path: string, push: boolean) => void
     fhLanded: (slug: string, conn: string) => void
-    fhTouched: () => void
+    fhDragged: () => void
     fhHead: (
       sheets: string[],
       deferred: string[],
@@ -466,11 +466,11 @@ addEventListener("DOMContentLoaded", () => {
  * included, and the browser frontend only when the person's profile has
  * "Vibrate" on. Elsewhere `navigator.vibrate`, which only Android's browsers
  * have. HA's `light` pattern, 50 ms. Only under a user activation, which
- * outlives its tap by seconds; `touched` is a finger going down, which is none
- * yet (activation comes at its lift).
+ * outlives its tap by seconds; `dragged` is a drag starting, which is none yet
+ * (activation comes at the finger's lift).
  */
-const haptic = (touched = false) => {
-  if (!touched && navigator.userActivation && !navigator.userActivation.isActive) return
+const haptic = (dragged = false) => {
+  if (!dragged && navigator.userActivation && !navigator.userActivation.isActive) return
   try {
     const ha = window.top
     if (ha && ha !== window && "hass" in (ha.document.querySelector("home-assistant") ?? {})) {
@@ -483,8 +483,8 @@ const haptic = (touched = false) => {
   navigator.vibrate?.(50)
 }
 
-/** A card's own gesture: a finger down on a slider (`base/slider.pkl`). */
-window.fhTouched = () => haptic(true)
+/** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
+window.fhDragged = () => haptic(true)
 
 /** Every Datastar action (a tap, a choice, a slider's commit); not the
  * stream, which is `<body>`'s, nor Back's post, which the activation of a tap
