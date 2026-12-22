@@ -492,6 +492,7 @@ const local sliderTouchScript: String = """
       wrap = slider; input = range;
       x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; pointerId = e.pointerId;
       tap = Date.now() - lastScroll > STILL_MS;
+      if (!range.disabled && window.fhTouched) window.fhTouched();
     };
 
     const move = (e) => {

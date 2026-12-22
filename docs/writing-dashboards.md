@@ -60,7 +60,7 @@ brings the new one without touching your files.
   reads, so a label stays readable on a warm white lamp and on a deep blue one.
   A label set to scroll (`textOverflow = "scroll"`) keeps the theme's colour.
 - **A press vibrates the phone where it can**: a button, a tab, a link, a
-  slider let go. Nothing to set. In the Home Assistant app it is the app's own
+  slider as a finger lands on it and again as it lets go. Nothing to set. In the Home Assistant app it is the app's own
   haptic, on iPhone too, and each person's "Vibrate" setting in their HA
   profile decides. In a browser only Android vibrates.
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a

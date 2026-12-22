@@ -18,12 +18,14 @@ class HapticsSmokeSuite extends SmokeSuite {
       s"""amends "@fh-dashboard/entry.pkl"
          |
          |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
          |
          |access = c.access.public
          |card = (c.column) {
          |  children {
          |    c.title("Page")
          |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
+         |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})
          |  }
          |}
          |""".stripMargin,
@@ -33,20 +35,24 @@ class HapticsSmokeSuite extends SmokeSuite {
   private def vibrated(page: Page): String =
     page.evaluate("() => JSON.stringify(window.__vibrated)").toString
 
+  private def recordVibrate(page: Page): Unit = {
+    val _ = page.evaluate(
+      """() => {
+        |  window.__vibrated = [];
+        |  Object.defineProperty(navigator, 'vibrate', {
+        |    configurable: true,
+        |    value: (p) => { window.__vibrated.push(p); return true; }
+        |  });
+        |}""".stripMargin
+    )
+  }
+
   test(
     "an action vibrates; a click that does nothing does not"
   ) {
     withPageOn(served) { (page, _) =>
       IO.blocking {
-        val _ = page.evaluate(
-          """() => {
-            |  window.__vibrated = [];
-            |  Object.defineProperty(navigator, 'vibrate', {
-            |    configurable: true,
-            |    value: (p) => { window.__vibrated.push(p); return true; }
-            |  });
-            |}""".stripMargin
-        )
+        recordVibrate(page)
         page.getByText("Page").click()
         val idle = vibrated(page)
         page.waitForResponse(
@@ -56,5 +62,31 @@ class HapticsSmokeSuite extends SmokeSuite {
         (idle, vibrated(page))
       }
     }.map((idle, pressed) => assertEquals((idle, pressed), ("[]", "[50]")))
+  }
+
+  test(
+    "a finger down on a slider vibrates before anything is posted"
+  ) {
+    // A finger going down is no user activation yet, so the action path's
+    // check would drop it. Playwright's touchscreen only taps, so the down is
+    // dispatched; the slider's script reads it the same.
+    withPageOn(served, touch = true) { (page, ts) =>
+      for {
+        felt <- IO.blocking {
+          recordVibrate(page)
+          val _ = page.evaluate(
+            """() => {
+              |  const s = document.querySelector('.fh-slider');
+              |  const b = s.getBoundingClientRect();
+              |  s.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true,
+              |    pointerType: 'touch', pointerId: 7,
+              |    clientX: b.x + b.width / 2, clientY: b.y + b.height / 2}));
+              |}""".stripMargin
+          )
+          vibrated(page)
+        }
+        calls <- ts.fake.recordedCalls
+      } yield assertEquals((felt, calls), ("[50]", Vector.empty))
+    }
   }
 }
