@@ -275,7 +275,44 @@ window.fhLanded = (slug, conn) => {
   const done = landing
   landing = null
   done?.()
+  // After Datastar has set up the new root, whose seeds would undo them.
+  queueMicrotask(() => {
+    const held = behind ?? []
+    behind = null
+    for (const detail of held)
+      document.dispatchEvent(new CustomEvent("datastar-fetch", { detail }))
+  })
 }
+
+/**
+ * WORKAROUND for Datastar (v1.0.4; still so on `main`, 2026-12-22): the patches
+ * that arrive behind a landing, held until it is in. Datastar does not wait for
+ * the view transition it starts, so it applies them to the page being left, and
+ * the landing then replaces that page with its older values.
+ *
+ * Delete this, and the release in `fhLanded`, once
+ * `DatastarMorphContractSuite`'s "a patch overtakes the view-transition patch
+ * before it" fails: `vendor/datastar/KNOWN-ISSUES.md` has the cause and a bug
+ * report's text.
+ *
+ * A landing that never comes leaves them held, and `LostMs` loads the page.
+ */
+let behind: unknown[] | null = null
+document.addEventListener(
+  "datastar-fetch",
+  (e: Event) => {
+    const { detail } = e as CustomEvent<{
+      type: string
+      argsRaw?: { useViewTransition?: string }
+    }>
+    if (behind && detail.type.startsWith("datastar-patch")) {
+      e.stopImmediatePropagation()
+      behind.push(detail)
+    } else if (detail.argsRaw?.useViewTransition === "true") behind = []
+  },
+  // Capture: before Datastar's own listener on `document`.
+  true,
+)
 
 /**
  * The theme's links and theme-color, which `fhHead` owns: each carries

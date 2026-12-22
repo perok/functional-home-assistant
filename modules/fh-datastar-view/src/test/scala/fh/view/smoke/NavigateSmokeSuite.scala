@@ -18,6 +18,7 @@ class NavigateSmokeSuite extends SmokeSuite {
     s"""amends "@fh-dashboard/entry.pkl"
        |
        |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/query.pkl" as q
        |import "@fh-dashboard/theme.pkl" as themeMod
        |import "@fh-home/dump.pkl" as dump
        |
@@ -36,7 +37,8 @@ class NavigateSmokeSuite extends SmokeSuite {
       |    c.button("Themed", c.view.navigate("themed"))
       |    c.button("Restyled", c.view.navigate("restyled"))
       |    c.button("Nowhere", c.view.navigate("nowhere"))
-      |    c.button("Tall", c.view.navigate("tall"))""".stripMargin
+      |    c.button("Tall", c.view.navigate("tall"))
+      |    c.button("Watching", c.view.navigate("watching"))""".stripMargin
   )
 
   private val away = entry(
@@ -56,6 +58,15 @@ class NavigateSmokeSuite extends SmokeSuite {
     """    c.title("Tall page")
       |    for (i in IntSeq(1, 80)) { c.title("Row \(i)") }
       |    c.button("Home", c.view.navigate("home"))""".stripMargin
+  )
+
+  // One state, as a signal and as an element.
+  private val watching = entry(
+    s"""    c.title("Watching page")
+       |    (c.button("Home", c.view.navigate("home"))) {
+       |      secondary = c.exprOf(dump.entities.${HouseFixture.kitchenLight.dumpKey}, "'is ' + value.state")
+       |    }
+       |    q.from(dump.lights.all).where(q.eq(q.stateProp, "off")).render((l) -> c.title("Element off")).build()""".stripMargin
   )
 
   // The same theme plus a sheet of its own: same scripts, so a repaint.
@@ -83,7 +94,8 @@ class NavigateSmokeSuite extends SmokeSuite {
         "away" -> away,
         "themed" -> themed,
         "restyled" -> restyled,
-        "tall" -> tall
+        "tall" -> tall,
+        "watching" -> watching
       )
     )
 
@@ -203,6 +215,33 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- at(page, "/d/tall", "Tall page")
         back <- scrollY
       } yield assertEquals(back, left)
+    }
+  }
+
+  test("a change right behind the landing is on the page it lands") {
+    // Datastar applies it before the landing, whose older values then win:
+    // `behind` in `shell.ts` holds it.
+    val landed =
+      """() => { window.__landing = '';
+        |  document.addEventListener('datastar-fetch', (e) => {
+        |    if (e.detail.argsRaw?.useViewTransition)
+        |      window.__landing = e.detail.argsRaw.elements }, true) }""".stripMargin
+    onHome { (page, ts) =>
+      for {
+        _ <- IO.blocking(page.evaluate(landed))
+        _ <- ts.stallStreamAt("useViewTransition", 1500.millis)
+        _ <- navigate(page, "Watching")
+        _ <- IO.sleep(500.millis)
+        _ <- ts.record(HouseFixture.kitchenLight.copy(state = "off"))
+        _ <- at(page, "/d/watching", "Watching page")
+        landing <- IO.blocking(page.evaluate("() => window.__landing").toString)
+        _ = assert(
+          landing.contains("is on") && !landing.contains("Element off"),
+          "the change was not behind the landing"
+        )
+        _ <- shows(page, "is off")
+        _ <- shows(page, "Element off")
+      } yield ()
     }
   }
 
