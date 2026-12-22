@@ -5,7 +5,7 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.{Access, Dashboard}
 import fh.view.telemetry.Logging
-import io.circe.Json
+import io.circe.{Json, JsonObject}
 import org.typelevel.log4cats.Logger
 
 /** The one entrypoint: slug -> dashboard plus site-wide settings (ADR 0021).
@@ -24,15 +24,16 @@ object Site {
 
   private val AccessKey = "access"
 
-  private val ThemeKey = "theme"
+  /** What a dashboard that sets none takes from the site ([[wearing]]). */
+  private val WornKeys = List("theme", "haptics")
 
-  /** Slug-sorted, so logs and the default-slug fallback are stable. `theme` is
+  /** Slug-sorted, so logs and the default-slug fallback are stable. `worn` is
     * the site's, for a dashboard pushed alone to wear ([[wearing]]).
     */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
       default: Option[String],
-      theme: Option[Json]
+      worn: JsonObject
   ) {
     def slugs: List[String] = dashboards.map(_._1)
   }
@@ -58,9 +59,9 @@ object Site {
             .flatMap(_.as[Access].toOption)
             .getOrElse(Access.default)
 
-        val siteTheme = json.asObject.flatMap(_(ThemeKey)).filterNot(_.isNull)
+        val siteWorn = worn(json)
         val themed =
-          ds.toList.sortBy(_._1).map((slug, d) => slug -> wearing(siteTheme)(d))
+          ds.toList.sortBy(_._1).map((slug, d) => slug -> wearing(siteWorn)(d))
 
         // One engine session for the whole site, not one per dashboard.
         minifier.prepare(themed.map(_._2)) *> themed
@@ -83,20 +84,28 @@ object Site {
                 .flatMap(_(DefaultKey))
                 .flatMap(_.asString)
                 .filter(_.nonEmpty),
-              siteTheme
+              siteWorn
             )
           )
     }
 
-  /** A dashboard with no theme of its own wears the site's, which the wire
-    * carries once (ADR 0021). Before decoding, so the minifier and the theme's
-    * classes see the theme the page is served in.
-    */
-  def wearing(siteTheme: Option[Json])(dashboard: Json): Json =
-    siteTheme.fold(dashboard)(theme =>
-      dashboard.mapObject(d =>
-        if (d(ThemeKey).forall(_.isNull)) d.add(ThemeKey, theme) else d
+  /** What `site`, the whole site's JSON, gives a dashboard that sets none. */
+  def worn(site: Json): JsonObject =
+    JsonObject.fromIterable(
+      WornKeys.flatMap(k =>
+        site.asObject.flatMap(_(k)).filterNot(_.isNull).map(k -> _)
       )
+    )
+
+  /** A dashboard with no theme (or `haptics`) of its own wears the site's,
+    * which the wire carries once (ADR 0021). Before decoding, so the minifier
+    * and the theme's classes see the theme the page is served in.
+    */
+  def wearing(worn: JsonObject)(dashboard: Json): Json =
+    dashboard.mapObject(d =>
+      worn.toList.foldLeft(d) { case (d, (k, v)) =>
+        if (d(k).forall(_.isNull)) d.add(k, v) else d
+      }
     )
 
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the

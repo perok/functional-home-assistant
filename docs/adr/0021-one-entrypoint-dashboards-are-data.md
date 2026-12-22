@@ -71,7 +71,8 @@ the default is the parallel-mechanism smell.
   explicit module both import. `Site.decode` gives the site's to every dashboard without one
   (`Site.wearing`, before decoding, so the minifier and the theme's classes see it), the same
   precedence `access` has; the instance keeps it, so a dashboard pushed alone wears the site it
-  joins. `css` stays per dashboard: it is the library's, and the same bytes for each.
+  joins. `css` stays per dashboard: it is the library's, and the same bytes for each. `haptics` is worn
+  the same way.
 
 ## Consequences
 

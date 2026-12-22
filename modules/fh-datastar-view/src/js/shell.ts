@@ -472,6 +472,29 @@ addEventListener("DOMContentLoaded", () => {
 })
 
 /**
+ * A press vibrates the phone where the dashboard asks (`data-fh-haptics` on
+ * `<html>`, the site's `haptics`). Inside Home Assistant (ingress serves this
+ * page in a same-origin frame) the frontend's own `haptic` event goes to it:
+ * the companion app answers natively, iOS included, and the browser frontend
+ * only when the person's profile has "Vibrate" on. Elsewhere `navigator.vibrate`,
+ * which only Android's browsers have. Patterns are HA's (`light` = 50 ms).
+ */
+document.addEventListener("click", (e) => {
+  if (!document.documentElement.hasAttribute("data-fh-haptics")) return
+  if (!(e.target instanceof Element) || !e.target.closest("[data-on\\:click]")) return
+  try {
+    const ha = window.top
+    if (ha && ha !== window && "hass" in (ha.document.querySelector("home-assistant") ?? {})) {
+      ha.dispatchEvent(new (ha as unknown as typeof globalThis).CustomEvent("haptic", { detail: "light" }))
+      return
+    }
+  } catch {
+    /* another origin's frame: not Home Assistant's */
+  }
+  navigator.vibrate?.(50)
+})
+
+/**
  * The action-failure half of this page's Datastar fetch events. Datastar
  * dispatches a `datastar-fetch` CustomEvent on `document` for every fetch its
  * attributes make, `detail = {type, el, argsRaw}` (verified against the

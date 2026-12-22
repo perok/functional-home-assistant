@@ -47,6 +47,10 @@ failedLabel = textMod.label("error", "{{text}}")
 /// `theme = import("theme-mine.pkl").theme`, a module the site can share.
 theme: themeMod.Theme? = null
 
+/// Whether a press vibrates the phone here; null wears the site's
+/// (`site.pkl`'s `haptics`).
+haptics: Boolean? = null
+
 /// The page `<title>`; null falls back to the slug.
 title: String? = null
 

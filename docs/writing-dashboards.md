@@ -59,6 +59,11 @@ brings the new one without touching your files.
   Text on a slider's fill takes a dark or a light shade of the fill, whichever
   reads, so a label stays readable on a warm white lamp and on a deep blue one.
   A label set to scroll (`textOverflow = "scroll"`) keeps the theme's colour.
+- **`haptics = true` in `site.pkl` makes a press vibrate the phone**: a
+  button, a tab, a link. In the Home Assistant app it is the app's own haptic,
+  on iPhone too, and each person's "Vibrate" setting in their HA profile still
+  decides. In a browser only Android vibrates. A dashboard can say otherwise
+  with its own `haptics = false` (or `true`).
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,

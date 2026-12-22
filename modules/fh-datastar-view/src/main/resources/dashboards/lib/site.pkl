@@ -44,4 +44,10 @@ access: accessMod.Access = accessMod.authenticated
 /// import.
 theme: themeMod.Theme = beerMod.theme
 
+/// A press of a button, tab or link vibrates the phone, in every dashboard that
+/// does not say otherwise. In Home Assistant's app it is the app's own haptic,
+/// and the person's "Vibrate" setting in their HA profile still decides; in a
+/// browser, Android's only (iOS Safari offers none).
+haptics: Boolean = false
+
 output { renderer = nodeMod.wireRenderer }

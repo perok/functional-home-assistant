@@ -1858,10 +1858,10 @@ class Server(
               if json.asObject.exists(_.contains(Site.DashboardsKey)) =>
             pushSite(json)
           case Right(json) =>
-            site.theme.get
-              .flatMap(theme =>
+            site.worn.get
+              .flatMap(worn =>
                 DashboardBuild.decode(
-                  Site.wearing(theme)(json),
+                  Site.wearing(worn)(json),
                   slug = Some(slug),
                   minifier = minifier
                 )
@@ -1888,7 +1888,7 @@ class Server(
             }
             ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
-              this.site.theme.set(site.theme) *>
+              this.site.worn.set(site.worn) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
               )
@@ -2125,6 +2125,7 @@ class Server(
               Server.ingressPrefixOf(req),
               restore,
               editMode,
+              haptics = renderer.haptics,
               haDown = !live,
               committed = renderer.vars.committed(initialValues ++ choices),
               initialValues = Server.initialSeeds(renderer, initialValues),
@@ -2212,6 +2213,7 @@ class Server(
       ingressPrefix: Option[String],
       restore: Server.Restore,
       editMode: Boolean,
+      haptics: Boolean,
       haDown: Boolean,
       // Seeded ahead of the body: a control seeding its own highlight could
       // only name the declared value, and would mirror it into the URL over
@@ -2311,7 +2313,7 @@ class Server(
          |$bannersTag
          |</div>""".stripMargin
     val _ = out.append(s"""<!doctype html>
-       |<html lang="en">
+       |<html lang="en"${if (haptics) " data-fh-haptics" else ""}>
        |<head>
        |  <meta charset="utf-8">
        |  <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2458,8 +2460,8 @@ object Server {
       entries: SignallingRef[IO, Map[String, Entry]],
       // May name a slug that no longer exists.
       preferred: Ref[IO, Option[String]],
-      // The site's theme, for a dashboard pushed alone (`Site.wearing`).
-      val theme: Ref[IO, Option[Json]],
+      // What the site gives a dashboard pushed alone (`Site.wearing`).
+      val worn: Ref[IO, JsonObject],
       // The slug the boot registered its `Failed` state under, so a workspace
       // that never evaluated shows the error at `/`, not a 404.
       fallback: String
@@ -2548,11 +2550,11 @@ object Server {
     def applySite(
         dashboards: List[(String, Either[String, Dashboard.Validated])],
         prefer: Option[String],
-        siteTheme: Option[Json]
+        siteWorn: JsonObject
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
-        _ <- theme.set(siteTheme)
+        _ <- worn.set(siteWorn)
         current <- entries.get
         plan = planSite(current, dashboards)
         installs <- plan.installs.traverse { case (slug, result, change) =>
@@ -2685,7 +2687,7 @@ object Server {
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
         defaultSlug: String,
-        theme: Option[Json] = None
+        worn: JsonObject = JsonObject.empty
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList
@@ -2704,8 +2706,8 @@ object Server {
           .map(_.toMap)
         entries <- SignallingRef[IO].of(seeded)
         preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
-        siteTheme <- Ref[IO].of(theme)
-      } yield new LiveSite(entries, preferred, siteTheme, defaultSlug)
+        siteWorn <- Ref[IO].of(worn)
+      } yield new LiveSite(entries, preferred, siteWorn, defaultSlug)
   }
 
   /** Membership only, never build status: a preferred dashboard that failed
