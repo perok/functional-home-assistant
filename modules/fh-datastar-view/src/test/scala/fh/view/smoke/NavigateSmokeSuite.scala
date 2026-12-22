@@ -4,7 +4,6 @@ import cats.effect.IO
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
-import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.HouseFixture
 
 import scala.concurrent.duration.*
@@ -130,34 +129,28 @@ class NavigateSmokeSuite extends SmokeSuite {
       )
     ).void
 
-  /** A click with no hit test: the view transition's snapshot covers the page
-    * while a navigation is held, and a real click waits it out.
+  /** A click with no hit test: a landing's view transition covers the page with
+    * its snapshot while it runs, and a real click waits it out.
     */
   private def press(page: Page, text: String): IO[Unit] =
     IO.blocking(page.getByText(text, exactText).dispatchEvent("click"))
 
-  /** From now on, the page's text as each view transition's update ends: what
-    * the screen unfreezes on.
-    */
-  private def recordFreezeEnds(page: Page): IO[Unit] =
+  /** The frames the page renders in the next `ms`. */
+  private def framesIn(page: Page, ms: Int): IO[Int] =
     IO.blocking(
-      page.evaluate(
-        """() => {
-          |  window.__fhFreezeEnds = []
-          |  const start = document.startViewTransition.bind(document)
-          |  document.startViewTransition = (update) => {
-          |    const t = start(update)
-          |    t.updateCallbackDone.then(
-          |      () => window.__fhFreezeEnds.push(document.body.innerText),
-          |      () => {})
-          |    return t
-          |  }
-          |}""".stripMargin
-      )
-    ).void
-
-  private def freezeEnds(page: Page): IO[List[String]] =
-    IO.blocking(page.evaluate("() => window.__fhFreezeEnds").asJsStrings)
+      page
+        .evaluate(
+          s"""() => new Promise(done => {
+             |  let n = 0
+             |  const end = performance.now() + $ms
+             |  const tick = t => t < end ? (n++, requestAnimationFrame(tick)) : done(n)
+             |  requestAnimationFrame(tick)
+             |})""".stripMargin
+        )
+        .toString
+        .toDouble
+        .toInt
+    )
 
   /** Back on the page opened first: the site's `/`, the home dashboard. */
   private def back(page: Page, start: String): IO[Unit] =
@@ -182,8 +175,7 @@ class NavigateSmokeSuite extends SmokeSuite {
 
   test("an opening that lands before the post is answered still repaints") {
     // A page that listened for `fhLanded` only once the answer came missed it,
-    // then waited out its 3 s fallback: past Chrome's 4 s transition limit,
-    // a page error.
+    // then waited out its fallback.
     onHome { (page, ts) =>
       for {
         _ <- mark(page)
@@ -261,8 +253,8 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("a navigation started during another is ignored") {
-    // A second would post the conn the first is replacing, and the first's
-    // `fhLanded` would end the second's transition. Taken, it would end on Home.
+    // A second would post the conn the first is replacing. Taken, it would end
+    // on Home.
     onHome { (page, ts) =>
       val hold = 2.seconds
       for {
@@ -278,25 +270,22 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a landing late past the freeze ends its own navigation, not the next") {
-    // The stream stalls before the first opening's `fhLanded`, so the freeze
-    // gives up waiting and a second navigation starts while it is still due.
-    // A single landing slot let it end the second's freeze on the old page.
+  test("the old page keeps rendering until the landing") {
+    // The view transition starts as the landing arrives, not at the press: a
+    // transition held open over the post froze the screen, so the pressed
+    // link's spinner never turned.
     onHome { (page, ts) =>
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
-        _ <- recordFreezeEnds(page)
-        _ <- ts.stallStreamAt("fhLanded(", 4.seconds)
+        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
         _ <- press(page, "Away")
-        first <- eventually(freezeEnds(page))(_.nonEmpty)
-        _ <- press(page, "Home")
-        ends <- eventually(freezeEnds(page))(_.size == 2)
-        _ <- at(page, "/d/home", "Home page")
+        frames <- framesIn(page, 500)
+        _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
       } yield {
-        assert(first.head.contains("Away page"), clue = first)
-        assert(ends(1).contains("Home page"), clue = ends)
+        // A free page draws ~30 frames in 500 ms; a frozen one none.
+        assert(frames > 10, clue = frames)
         assert(same, "the page was loaded again")
       }
     }

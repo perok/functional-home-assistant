@@ -1013,11 +1013,12 @@ class RendererSuite extends munit.FunSuite {
         theme = t
       )
     )
-    def sent(r: Renderer, leaving: Option[Renderer]) =
-      Server
-        .headPatches(r, "to", identity, leaving)
-        .map(f => new String(f.bytes.toArray, "UTF-8"))
-        .mkString
+    def sent(r: Renderer, leaving: Option[Renderer]) = {
+      val h = Server.head(r, "to", identity, leaving)
+      def text(f: Option[SseFrame]) =
+        f.fold("")(f => new String(f.bytes.toArray, "UTF-8"))
+      text(h.sheets) + h.elements + text(h.scripts)
+    }
     val from = page(".a{color:green}")
     val to = page(".a{color:blue}")
     val delta = sent(to, Some(from))

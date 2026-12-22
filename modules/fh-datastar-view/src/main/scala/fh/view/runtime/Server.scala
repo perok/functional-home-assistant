@@ -979,7 +979,7 @@ class Server(
           session,
           to.openingRequest,
           Some(target),
-          Some(Navigated(from.rootId, leaving, to, next, nav))
+          Some(Navigated(leaving, to, next, nav))
         )
       )
       _ <- pageStream.serving.set(Server.Serving(next, session, 1, l, allowed))
@@ -1149,10 +1149,11 @@ class Server(
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
-    * resume or a repaint ([[headPatches]]), and either ends with the number of
-    * the snapshot it read and the session-wide signals
-    * ([[Server.openingSignals]]): a banner frame lost in flight is restated
-    * there too.
+    * resume or a repaint ([[headPatches]]); a navigation, which always repaints
+    * (its request has no cursor), carries its head in its landing
+    * ([[Patches.landing]]). Either ends with the number of the snapshot it read
+    * and the session-wide signals ([[Server.openingSignals]]): a banner frame
+    * lost in flight is restated there too.
     */
   private def openingPatches(
       slug: String,
@@ -1177,23 +1178,16 @@ class Server(
         marked = marked.collect { case (r, m) if serving.exists(_ eq r) => m },
         head = head
       )
+      def staleHead(renderer: Renderer): List[SseFrame] =
+        if (cursor.exists(_.patchHash != renderer.patchHash))
+          Server.headPatches(renderer, slug, assets.rewrite)
+        else Nil
       def opened(
           renderer: Renderer,
           next: SessionState,
+          head: List[SseFrame],
           frames: List[SseFrame]
       ): IO[Session.Step[Unit]] =
-        val head =
-          if (
-            navigated.isDefined ||
-            cursor.exists(_.patchHash != renderer.patchHash)
-          )
-            Server.headPatches(
-              renderer,
-              slug,
-              assets.rewrite,
-              navigated.flatMap(_.leaving)
-            )
-          else Nil
         session.haDown
           .set(Some(!up))
           .as(
@@ -1249,6 +1243,7 @@ class Server(
                     Painter.By(renderer.generation, e)
                   case _ => next.painter
               ),
+              staleHead(renderer),
               patches.map(_.patch.toSse)
             )
           } yield step
@@ -1259,16 +1254,27 @@ class Server(
             viewer = renderer.viewer(base, snap)
             page <- pageAnswers(renderer, snap, viewer)
             (fragments, at) = page
-            frames = navigated.fold(
-              Patches.repaint(renderer, at, Viewing(fragments))
-            )(n =>
-              Patches.navigated(renderer, at, Viewing(fragments), n.replacing)
-            )
+            (head, frames) = navigated.fold(
+              staleHead(renderer) -> Patches.repaint(
+                renderer,
+                at,
+                Viewing(fragments)
+              )
+            ) { n =>
+              val h = Server.head(renderer, slug, assets.rewrite, n.leaving)
+              (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
+                renderer,
+                at,
+                Viewing(fragments),
+                h.elements
+              )
+            }
             step <- opened(
               renderer,
               base
                 .decided(viewer)
                 .painted(renderer.generation, snap.version),
+              head,
               frames
             )
           } yield step
@@ -3245,32 +3251,49 @@ object Server {
   private[runtime] def titleTag(title: Option[String], slug: String): String =
     s"""<title id="$TitleId">${escapeHtml(title.getOrElse(slug))}</title>"""
 
-  /** Everything [[Renderer.patchHash]] covers, patched rather than reloaded so
-    * a slider mid-drag and the scroll position survive. Over `leaving`, the
-    * page's head as a navigation finds it, only the parts that differ.
+  /** What [[Renderer.patchHash]] covers in the head: the `fhHead` call, the
+    * elements replaced by id (styles, title, banners), and the `fhScripts`
+    * call.
     */
-  private[runtime] def headPatches(
+  private[runtime] final case class Head(
+      sheets: Option[SseFrame],
+      elements: String,
+      scripts: Option[SseFrame]
+  )
+
+  /** Over `leaving`, the page's head as a navigation finds it, only the parts
+    * that differ; all of them where it is unknown.
+    */
+  private[runtime] def head(
       renderer: Renderer,
       slug: String,
       rewrite: String => String,
       leaving: Option[Renderer] = None
-  ): List[SseFrame] = {
+  ): Head = {
     def moved[A](part: Renderer => A): Boolean =
       leaving.forall(part(_) != part(renderer))
-    val styles = renderer.styleTags.zipWithIndex.collect {
-      case (tag, i) if moved(_.styleTags(i)) => tag
-    }
-    List(
+    Head(
       Option.when(moved(headCall(_, rewrite)))(
         Datastar.script(headCall(renderer, rewrite))
       ),
-      Option.when(styles.nonEmpty)(Datastar.patchElements(styles.mkString)),
-      Some(Datastar.patchElements(titleTag(renderer.title, slug))),
-      Option.when(moved(_.bannersTag))(
-        Datastar.patchElements(renderer.bannersTag)
-      ),
+      renderer.styleTags.zipWithIndex.collect {
+        case (tag, i) if moved(_.styleTags(i)) => tag
+      }.mkString + titleTag(renderer.title, slug) +
+        (if (moved(_.bannersTag)) renderer.bannersTag else ""),
       Option.when(moved(_.scriptSet))(Datastar.script(renderer.scriptSet))
-    ).flatten
+    )
+  }
+
+  /** The whole [[head]], patched rather than reloaded so a slider mid-drag and
+    * the scroll position survive.
+    */
+  private[runtime] def headPatches(
+      renderer: Renderer,
+      slug: String,
+      rewrite: String => String
+  ): List[SseFrame] = {
+    val h = head(renderer, slug, rewrite)
+    h.sheets.toList ++ (Datastar.patchElements(h.elements) :: h.scripts.toList)
   }
 
   /** `fhHead`: the theme's links and theme-color, as served. */
