@@ -2,6 +2,7 @@ package fh.view.smoke
 
 import cats.effect.IO
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.HouseFixture
 
@@ -62,6 +63,25 @@ class HapticsSmokeSuite extends SmokeSuite {
         (idle, vibrated(page))
       }
     }.map((idle, pressed) => assertEquals((idle, pressed), ("[]", "[50]")))
+  }
+
+  test("Back does not vibrate, even right after a tap") {
+    // A tap's user activation lasts seconds, so it covers a Back's post.
+    withPageOn(served) { (page, _) =>
+      IO.blocking {
+        recordVibrate(page)
+        val popup = page.locator("dialog.fh-popup")
+        page.getByText("Open info").click()
+        assertThat(popup).containsText("Info popup")
+        page.waitForURL("**v.popups=info**")
+        page.waitForResponse(
+          "**/sse/history**",
+          () => { val _ = page.goBack() }
+        )
+        assertThat(popup).hasCount(0)
+        vibrated(page)
+      }
+    }.map(assertEquals(_, "[50]"))
   }
 
   test(

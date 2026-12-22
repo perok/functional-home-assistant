@@ -552,12 +552,13 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     scripts (`fhHead`: the sheets flipped on, the old ones removed, the
     theme-color; the script set), each only if it differs; the LANDING, one
     event under a view transition (`Patches.landing`): the changed style
-    elements, the title, the banners (`#fh-banners`) if they differ, and the
-    root, all REPLACED by id (a morph would carry one dashboard's node state
-    into the other's node of the same id; every root is `core/page.pkl`'s
-    `root`); the var shell (`#fh-vars`), the signals (committed, `_path`, the
-    ask cleared, `_nav`, initial values);
-    `fhLanded` (scroll, and the navigation's end)
+    elements, the title, the banners (`#fh-banners`) if they differ, the var
+    shell (`#fh-vars`), whose `data-init` is `fhLanded` (scroll, and the
+    navigation's end), and the root, all REPLACED by id (a morph would carry
+    one dashboard's node state into the other's node of the same id; every
+    root is `core/page.pkl`'s `root`); the signals (committed, `_path`, the
+    ask cleared, `_nav`, initial values). Datastar does not wait for the
+    transition, so a frame after the landing can apply to the old page
   the new session opens at a page load's initial values and the query Back
     carried (`Navigation.openingRequest`; the navigation's pure parts are `Navigation.scala`), never resumed: the page's cursor is the old
     renderer's
@@ -1810,7 +1811,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup by version, its undo before the next or when it leaves the set; the theme's as `theme:<n>`, after the cards'); `runtime/Renderer.scala` · `scriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `reloadFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
-| a press vibrating the phone | `src/js/shell.ts` · `haptic`, best effort and in nothing the server sends: on every `datastar-fetch` `started` but the stream's, and in `fhNavigate`, under a user activation; `fhTouched` for a finger down on a slider (`base/slider.pkl`'s script), which has none yet (HA's `haptic` event on its frame inside HA, else `navigator.vibrate`) |
+| a press vibrating the phone | `src/js/shell.ts` · `haptic`, best effort and in nothing the server sends: on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`, under a user activation; `fhTouched` for a finger down on a slider (`base/slider.pkl`'s script), which has none yet (HA's `haptic` event on its frame inside HA, else `navigator.vibrate`) |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so an aborted stream cannot paint an outage on the page being left |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets` (the icon font); `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair. In `reloadFingerprint` like any other `<link>`, and prefetched by `AssetCache` like any other theme URL |
 | the actual rendering | `runtime/Renderer.scala` · `renderHost` |

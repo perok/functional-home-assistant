@@ -465,9 +465,9 @@ addEventListener("DOMContentLoaded", () => {
  * frontend's own `haptic` event: the companion app answers natively, iOS
  * included, and the browser frontend only when the person's profile has
  * "Vibrate" on. Elsewhere `navigator.vibrate`, which only Android's browsers
- * have. HA's `light` pattern, 50 ms. Only under a user activation, so a Back's
- * post or a reconnect never buzzes; `touched` is a finger going down, which is
- * none yet (activation comes at its lift).
+ * have. HA's `light` pattern, 50 ms. Only under a user activation, which
+ * outlives its tap by seconds; `touched` is a finger going down, which is none
+ * yet (activation comes at its lift).
  */
 const haptic = (touched = false) => {
   if (!touched && navigator.userActivation && !navigator.userActivation.isActive) return
@@ -487,10 +487,13 @@ const haptic = (touched = false) => {
 window.fhTouched = () => haptic(true)
 
 /** Every Datastar action (a tap, a choice, a slider's commit); not the
- * stream, which is `<body>`'s. A navigation is `fhNavigate`'s own fetch. */
+ * stream, which is `<body>`'s, nor Back's post, which the activation of a tap
+ * seconds before it would let through. A navigation is `fhNavigate`'s own
+ * fetch. */
 document.addEventListener("datastar-fetch", (e: Event) => {
   const detail = (e as CustomEvent<{ type: string; el: Element | null }>).detail
-  if (detail?.type === "started" && detail.el !== document.body) haptic()
+  if (detail?.type !== "started" || detail.el === document.body) return
+  if (!detail.el?.hasAttribute("data-on:popstate__window")) haptic()
 })
 
 /**

@@ -416,11 +416,11 @@ private[runtime] object Patches {
       Datastar.patchWritten(s"#${renderer.rootId}")
     )
 
-  /** Another dashboard's page, with `head`, the head elements that changed
-    * ([[Server.Head]]). Replaced, not morphed, since node ids are per dashboard
-    * and a morph would hand one dashboard's focus, input value or scroll to the
-    * other's node of that id. By its id: every page's root is `core/page.pkl`'s
-    * `root`.
+  /** Another dashboard's page, with `head`: the head elements that changed
+    * ([[Server.Head]]) and the variable shell ([[Navigated.landedShell]]).
+    * Replaced, not morphed, since node ids are per dashboard and a morph would
+    * hand one dashboard's focus, input value or scroll to the other's node of
+    * that id. By its id: every page's root is `core/page.pkl`'s `root`.
     */
   private[runtime] def landing(
       renderer: Renderer,
