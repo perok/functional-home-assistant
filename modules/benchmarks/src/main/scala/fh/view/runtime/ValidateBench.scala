@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, Theme}
 import io.circe.parser.parse
 import org.openjdk.jmh.annotations.*
 import org.openjdk.jmh.infra.Blackhole
@@ -43,5 +43,5 @@ class ValidateBench {
   def decode(): Unit = dashboard = wire.as[Dashboard].fold(throw _, identity)
 
   @Benchmark
-  def validated(bh: Blackhole): Unit = bh.consume(dashboard.validated())
+  def validated(bh: Blackhole): Unit = bh.consume(dashboard.validated(Theme()))
 }

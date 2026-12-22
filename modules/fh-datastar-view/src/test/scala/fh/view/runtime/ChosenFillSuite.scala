@@ -14,7 +14,8 @@ import fh.view.model.{
   TemplateSlot,
   Value,
   ValueExpr,
-  ValueType
+  ValueType,
+  Theme
 }
 import fh.view.runtime.RendererTestOps.*
 import fh.view.testkit.{Conds, Slots, TestCard}
@@ -105,7 +106,7 @@ class ChosenFillSuite extends munit.FunSuite {
       d.picks.values.map(_.cases).toList,
       List(List("c_branch_0", "c_branch_1", "c_branch_2", "c_branch_3"))
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
   }
 
   private val mode = ValueExpr(Value.Var("mode"))
@@ -147,7 +148,7 @@ class ChosenFillSuite extends munit.FunSuite {
     assert(body.contains("<span>off</span>"), clue = body)
   }
 
-  private def errors(n: LayoutNode) = dash(n).validate()
+  private def errors(n: LayoutNode) = dash(n).validate(Theme())
 
   test("validate refuses a key of the wrong type") {
     val bad = host(

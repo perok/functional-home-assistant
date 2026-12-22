@@ -26,7 +26,8 @@ import fh.view.model.{
   Step,
   Value,
   ValueExpr,
-  TemplateSlot
+  TemplateSlot,
+  Theme
 }
 import fh.view.testkit.DashboardBuilders.{asComponent, st}
 import fh.view.testkit.{FixtureEntity, PklFixture}
@@ -1206,7 +1207,7 @@ class SignalSlotSuite extends ServerHarness {
       )
     )
     assertEquals(
-      unbound.validate(),
+      unbound.validate(Theme()),
       List(
         "c: card 'gauge' has slot 'value' marked as a signal slot, but no " +
           "part of its template places {{{value.bind}}} — the value would " +
@@ -1237,7 +1238,7 @@ class SignalSlotSuite extends ServerHarness {
     // There is no binding to place, so the `.bind` rule cannot be what checks
     // it.
     assertEquals(
-      card("""<i data-on:click="@post('a')"></i>""").validate(),
+      card("""<i data-on:click="@post('a')"></i>""").validate(Theme()),
       List(
         "c: card 't' never reads slots: service — its template names none " +
           "of them; drop them",
@@ -1248,11 +1249,14 @@ class SignalSlotSuite extends ServerHarness {
     )
     // `.jsValue` is for composing a URL, `.signal` the bare name for anything
     // else.
-    assertEquals(card("""<i x="{{{service.jsValue}}}"></i>""").validate(), Nil)
+    assertEquals(
+      card("""<i x="{{{service.jsValue}}}"></i>""").validate(Theme()),
+      Nil
+    )
     assertEquals(
       card(
         """<i x="{{#service.signal}}${{service.signal}}{{/service.signal}}"></i>"""
-      ).validate(),
+      ).validate(Theme()),
       Nil
     )
   }
@@ -1282,7 +1286,7 @@ class SignalSlotSuite extends ServerHarness {
       )
     )
     assertEquals(
-      bad.validate(),
+      bad.validate(Theme()),
       List(
         "c: card 't' reads slot 'service' as {{{service.jsValue}}}, but the " +
           "slot is live and not a signal — its value moves in the element's " +
@@ -1308,7 +1312,7 @@ class SignalSlotSuite extends ServerHarness {
       )
     )
     assertEquals(
-      constant.validate(),
+      constant.validate(Theme()),
       List(
         "c: slot 'value' is a constant literal and cannot be a signal slot " +
           "— a value that never moves has nothing to patch"
@@ -1345,7 +1349,7 @@ class SignalSlotSuite extends ServerHarness {
       )
     )
     assertEquals(
-      subject.validate(),
+      subject.validate(Theme()),
       List(
         "c: slot 'entity_id' must be a literal — it names the entity the " +
           "card's other slots read, which is a build-time fact"
@@ -1391,7 +1395,7 @@ class SignalSlotSuite extends ServerHarness {
     )
 
   test("a signal slot on a structural card is accepted") {
-    assertEquals(structural.validate(), Nil)
+    assertEquals(structural.validate(Theme()), Nil)
   }
 
   test("a live BYTES slot on a structural card is still rejected") {
@@ -1414,8 +1418,8 @@ class SignalSlotSuite extends ServerHarness {
         )
     )
     assert(
-      bytes.validate().exists(_.contains("as BYTES")),
-      clue = bytes.validate()
+      bytes.validate(Theme()).exists(_.contains("as BYTES")),
+      clue = bytes.validate(Theme())
     )
   }
 

@@ -17,7 +17,8 @@ import fh.view.model.{
   Op,
   Value,
   ValueExpr,
-  TemplateSlot
+  TemplateSlot,
+  Theme
 }
 import fh.view.fetch.FetchSnapshot
 import fh.view.testkit.{FixtureEntity, PklFixture}
@@ -211,7 +212,7 @@ class MemberNodesSuite extends ServerHarness {
     Map("light.a" -> on("light.a"), "light.b" -> on("light.b"))
 
   test("a choice inside a member shows this viewer's member") {
-    assertEquals(tabbed.validate(), Nil)
+    assertEquals(tabbed.validate(Theme()), Nil)
     val r = Renderer.create(tabbed)
     // Each member's pick reads its own scope's value.
     val html = r.renderBody(
@@ -265,7 +266,7 @@ class MemberNodesSuite extends ServerHarness {
         |""".stripMargin,
       twoLights*
     )
-    assertEquals(flipping.validate(), Nil)
+    assertEquals(flipping.validate(Theme()), Nil)
   }
 
   test(

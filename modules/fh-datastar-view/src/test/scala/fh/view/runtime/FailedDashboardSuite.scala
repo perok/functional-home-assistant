@@ -390,7 +390,8 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, Server.Content])
           ),
-          "dash"
+          "dash",
+          Theme()
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         reload = ServerApp.reloadSite(ws, site, imports)
@@ -430,7 +431,8 @@ class FailedDashboardSuite extends ServerHarness {
         site <- Server.LiveSite.of(
           Map("dash" -> ref),
           Map("dash" -> (Left("seeded"): Either[String, Server.Content])),
-          "dash"
+          "dash",
+          Theme()
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- ServerApp.reloadSite(ws, site, imports)
@@ -496,7 +498,8 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, Server.Content])
           ),
-          "dash"
+          "dash",
+          Theme()
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- ServerApp.reloadSite(ws, site, imports)
@@ -524,7 +527,8 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, Server.Content])
           ),
-          "dash"
+          "dash",
+          Theme()
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- site.installPushed(
@@ -557,7 +561,7 @@ class FailedDashboardSuite extends ServerHarness {
     // new site.
     val dash = liveLeafDash
     def validated(d: Dashboard) =
-      Right(d.validated().fold(e => fail(e.mkString("\n")), identity))
+      Right(d.validated(Theme()).fold(e => fail(e.mkString("\n")), identity))
     val renamed = dash.copy(title = Some("Renamed"))
     val content = Server.Content(dash, Theme(), Access.default)
     for {

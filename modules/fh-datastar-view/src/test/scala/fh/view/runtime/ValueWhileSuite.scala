@@ -87,7 +87,7 @@ class ValueWhileSuite extends munit.FunSuite {
 
   test("while it does not hold, no fetch is read and the slot is empty") {
     val d = dashboard(node(peak(Some(above0(None)))))
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val r = Renderer.create(d)
     assertEquals(
       r.fetchesForPage(Shared.of(states("0")), Map.empty),
@@ -188,7 +188,7 @@ class ValueWhileSuite extends munit.FunSuite {
         List(Step.Cel("double(value.state) > 0.0"))
       )
     val d = dashboard(node(peak(Some(cel))))
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val r = Renderer.create(d)
     assertEquals(
       r.fetchesForPage(Shared.of(states("0")), Map.empty),
@@ -231,7 +231,7 @@ class ValueWhileSuite extends munit.FunSuite {
       )
     )
     val d = dashboard(node(peak(Some(readsFetch))))
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     val r = Renderer.create(d)
     def of(decided: String) =
       r.decide(reads =>
@@ -261,7 +261,8 @@ class ValueWhileSuite extends munit.FunSuite {
   }
 
   test("the build refuses one that is not a bool, or is once") {
-    def errs(of: TemplateSlot) = dashboard(node(of)).validate().mkString("\n")
+    def errs(of: TemplateSlot) =
+      dashboard(node(of)).validate(Theme()).mkString("\n")
     assert(
       errs(
         peak(
@@ -295,10 +296,13 @@ class ValueWhileSuite extends munit.FunSuite {
       )
     )
     val one = ValueExpr(Value.Literal(Lit.Whole(1)))
-    assertEquals(dashboard(node(peak(gate(Map("n" -> one))))).validate(), Nil)
+    assertEquals(
+      dashboard(node(peak(gate(Map("n" -> one))))).validate(Theme()),
+      Nil
+    )
     assert(
       dashboard(node(peak(gate(Map("n" -> one, "unread" -> one)))))
-        .validate()
+        .validate(Theme())
         .mkString("\n")
         .contains(
           "'of.valueWhile' has an input 'unread' its expression does not read"

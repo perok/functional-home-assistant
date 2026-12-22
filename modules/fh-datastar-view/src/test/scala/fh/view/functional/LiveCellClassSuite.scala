@@ -1,5 +1,6 @@
 package fh.view.functional
 
+import fh.view.model.Theme
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -161,7 +162,7 @@ class LiveCellClassSuite extends DumpOnTimeout {
            |      .cellClassWhen("not-a\\"token", kitchenOn)""".stripMargin
       )
     )
-    val errs = d.validate()
+    val errs = d.validate(Theme())
     assert(errs.exists(_.contains("not a plain CSS class token")), errs)
   }
 

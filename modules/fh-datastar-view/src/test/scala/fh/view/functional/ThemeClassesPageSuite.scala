@@ -1,5 +1,6 @@
 package fh.view.functional
 
+import fh.view.model.Theme
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -193,7 +194,7 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
       "theme-classes",
       entry("""["fh-cell"] = "s12"""")
     )
-    val errs = dashboard.validate()
+    val errs = dashboard.validate(Theme())
     assert(
       errs.exists(_.contains("'fh-cell' must stay in its own content")),
       errs

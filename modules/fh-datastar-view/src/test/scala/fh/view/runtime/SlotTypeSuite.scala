@@ -21,7 +21,8 @@ import fh.view.model.{
   TemplateSlot,
   Value,
   ValueExpr,
-  ValueType
+  ValueType,
+  Theme
 }
 
 /** A slot's type names its hole, and what reaches it must fit the type. */
@@ -36,7 +37,7 @@ class SlotTypeSuite extends munit.FunSuite {
         card = "c",
         slots = Slots.values(Map("x" -> slot))
       )
-    ).validate()
+    ).validate(Theme())
 
   private def literalFor(t: SlotType) =
     ValueExpr(Value.Literal(t match

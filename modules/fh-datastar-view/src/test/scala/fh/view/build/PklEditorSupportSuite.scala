@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.model.Theme
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
@@ -168,7 +169,7 @@ class PklEditorSupportSuite extends DumpOnTimeout {
         .Try(PklFixture.buildDashboard("probe", module))
         .toEither
         .flatMap(
-          _.validated().left.map(e => RuntimeException(e.mkString("\n")))
+          _.validated(Theme()).left.map(e => RuntimeException(e.mkString("\n")))
         )
       k.ask match
         case _: Ask.Diagnostic =>

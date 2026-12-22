@@ -85,18 +85,18 @@ class ViewerGateSuite extends ServerHarness {
   }
 
   test("a valueWhile reading a variable is no build error") {
-    assertEquals(withGate.validate(), Nil)
+    assertEquals(withGate.validate(Theme()), Nil)
   }
 
   test("it still needs a declarer, and no signal") {
-    val undeclared = dash(List(gated(peak)), vars = Nil).validate()
+    val undeclared = dash(List(gated(peak)), vars = Nil).validate(Theme())
     assert(
       undeclared.exists(_.contains("which no ancestor declares")),
       clue = undeclared
     )
     val signalled =
       dash(choices("mode", "a", "b") :+ gated(peak, Some(SignalBind.Text)))
-        .validate()
+        .validate(Theme())
     assert(
       signalled.exists(_.contains("signal, which every viewer shares")),
       clue = signalled

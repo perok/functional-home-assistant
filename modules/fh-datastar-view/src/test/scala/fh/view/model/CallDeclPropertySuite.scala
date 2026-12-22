@@ -47,7 +47,7 @@ class CallDeclPropertySuite extends HedgehogSuite {
       val expected = n.doing.collect {
         case (field, r) if !r.fetchy && !r.posted && r.reads.nonEmpty => field
       }.toSet
-      n.dashboard.validated() match
+      n.dashboard.validated(Theme()) match
         case Left(errors) => Result.failure.log(errors.mkString("\n"))
         case Right(v)     =>
           v.ready.card match
@@ -78,7 +78,7 @@ class CallDeclValidateSuite extends _root_.munit.FunSuite {
         slots = Slots.values(slots),
         calls = Map("tap" -> decl)
       )
-    ).validate()
+    ).validate(Theme())
 
   private def on(
       service: ValueExpr,
@@ -171,7 +171,7 @@ class CallDeclValidateSuite extends _root_.munit.FunSuite {
           )
         ),
         card = card
-      ).validated().left.getOrElse(Nil)
+      ).validated(Theme()).left.getOrElse(Nil)
     val refused = "the posted 'v' is read outside a call"
     assertEquals(built(tapped(Map.empty)), Nil)
     val inSlots = List(

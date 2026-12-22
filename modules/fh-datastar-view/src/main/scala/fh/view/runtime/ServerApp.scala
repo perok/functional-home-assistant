@@ -528,7 +528,7 @@ object ServerApp extends IOApp {
       default: Option[String],
       imports: Set[os.Path],
       // The site's, for a dashboard pushed alone to wear.
-      theme: Theme = Theme()
+      theme: Theme
   ) {
 
     lazy val states: Map[String, Server.RendererState] =
@@ -590,7 +590,10 @@ object ServerApp extends IOApp {
                 Prepared(
                   Map(Server.DefaultSlug -> Left(Site.messageOf(err))),
                   None,
-                  Set(dashboardsDir / Site.EntryFile)
+                  Set(dashboardsDir / Site.EntryFile),
+                  // Unknown until the entrypoint evaluates: a dashboard pushed
+                  // before that wears the base CSS alone.
+                  Theme()
                 )
               )
           }

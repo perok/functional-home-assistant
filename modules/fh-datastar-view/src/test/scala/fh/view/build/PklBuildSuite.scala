@@ -20,7 +20,8 @@ import fh.view.model.{
   Part,
   Step,
   Value,
-  ValueExpr
+  ValueExpr,
+  Theme
 }
 import scala.collection.immutable.ListMap
 import fh.view.testkit.DashboardBuilders.{asComponent, asSet}
@@ -1041,7 +1042,7 @@ class PklBuildSuite extends munit.FunSuite {
         |}
         |""".stripMargin
     )
-    assertEquals(dashboard.validate(), Nil)
+    assertEquals(dashboard.validate(Theme()), Nil)
     assert(TestPage.popups(dashboard).nonEmpty, clue = dashboard.card)
     val theme = dashboard.theme.getOrElse(fail("no theme"))
     assertEquals(theme.tokens.get("primary-color"), Some("#03a9f4"))
@@ -1295,7 +1296,7 @@ class PklBuildSuite extends munit.FunSuite {
       "home",
       fh.view.build.AddonBootstrap.starterSite
     )
-    assertEquals(d.validate(), Nil)
+    assertEquals(d.validate(Theme()), Nil)
     // The layout names no concrete entity; the sections are queries over the
     // dump's lists. Only the code after `card =` is checked: the header
     // mentions `dump.entities.`.
@@ -1332,7 +1333,7 @@ class PklBuildSuite extends munit.FunSuite {
     val d =
       built.value.as[Dashboard].fold(err => fail(s"decode: $err"), identity)
     assertEquals(
-      d.validate(SourceEval.literalLocator(built.imports)),
+      d.validate(Theme(), SourceEval.literalLocator(built.imports)),
       Nil,
       clue = e.slug
     )
@@ -1563,7 +1564,7 @@ class PklBuildSuite extends munit.FunSuite {
           "{{/busyVisual}}{{/busy}}{{/tappable}}{{/onoff}}{{/icon}}"
       )
     )
-    assertEquals(Dashboard(cards = cards, card = set).validate(), Nil)
+    assertEquals(Dashboard(cards = cards, card = set).validate(Theme()), Nil)
     val broken = set.copy(slots = set.slots.map {
       case (n, Slot.Nodes(s: Fill.Set)) =>
         n -> Slot.Nodes(s.copy(candidates = s.candidates :+ "light.ghost"))
@@ -1571,11 +1572,11 @@ class PklBuildSuite extends munit.FunSuite {
     })
     assert(
       Dashboard(cards = cards, card = broken)
-        .validate()
+        .validate(Theme())
         .exists(
           _.contains("light.ghost")
         ),
-      clue = Dashboard(cards = cards, card = broken).validate()
+      clue = Dashboard(cards = cards, card = broken).validate(Theme())
     )
   }
 
@@ -2657,7 +2658,9 @@ class PklBuildSuite extends munit.FunSuite {
       SmokeDashboard.longLabelRows,
       SmokeDashboard.switchSlider
     ).foreach { d =>
-      d.validated().left.foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
+      d.validated(Theme())
+        .left
+        .foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
     }
   }
 }

@@ -19,7 +19,8 @@ import fh.view.model.{
   Value,
   ValueExpr,
   TemplateSlot,
-  ValueType
+  ValueType,
+  Theme
 }
 import io.circe.Json
 
@@ -153,7 +154,7 @@ class TransformsSuite extends DumpOnTimeout {
         )
       )
     )
-    DashboardBuild.decode(simpleWire).map { validated =>
+    DashboardBuild.decode(simpleWire, Theme()).map { validated =>
       validated.dashboard.card match {
         case c: LayoutNode.Component =>
           assertEquals(
@@ -198,7 +199,7 @@ class TransformsSuite extends DumpOnTimeout {
         )
       )
     )
-    val errs = bad.validated().fold(identity, _ => Nil)
+    val errs = bad.validated(Theme()).fold(identity, _ => Nil)
     assert(errs.exists(_.contains("degenerate")), clue = errs)
   }
 
@@ -222,7 +223,7 @@ class TransformsSuite extends DumpOnTimeout {
             )
           )
         )
-        .validated()
+        .validated(Theme())
         .fold(identity, _ => Nil)
 
     assert(scaled(0.0).exists(_.contains("duration scale")), clue = scaled(0.0))
@@ -248,7 +249,7 @@ class TransformsSuite extends DumpOnTimeout {
             )
           )
         )
-        .validated()
+        .validated(Theme())
         .fold(identity, _ => Nil)
 
     val mixed = withMatch(
@@ -292,7 +293,7 @@ class TransformsSuite extends DumpOnTimeout {
     Cel.parse(Cel.Key(src)).fold(fail(_), identity)
 
   private def programOf(d: Dashboard, src: String): Cel.Program =
-    d.validated()
+    d.validated(Theme())
       .fold(e => fail(e.mkString("\n")), _ => program(src))
 
   private def dashboard(slug: String) =
@@ -366,7 +367,7 @@ class TransformsSuite extends DumpOnTimeout {
     */
   test("a pushed dashboard is validated under the slug it will be served as") {
     DashboardBuild
-      .decode(wire("as-authored"), slug = Some("renamed"))
+      .decode(wire("as-authored"), Theme(), slug = Some("renamed"))
       .map { validated =>
         assertEquals(validated.dashboard.slug, "renamed")
         assertEquals(
@@ -383,7 +384,7 @@ class TransformsSuite extends DumpOnTimeout {
 
   test("decoding without a slug leaves the authored one alone") {
     DashboardBuild
-      .decode(wire("as-authored"))
+      .decode(wire("as-authored"), Theme())
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
   }
 
@@ -421,7 +422,7 @@ class TransformsSuite extends DumpOnTimeout {
         slots = Slots.values(Map("v" -> TemplateSlot(e))),
         inputs = nodeInputs
       )
-    ).validated()
+    ).validated(Theme())
       .fold(errs => fail(errs.mkString("\n")), _.ready.card) match
       case c: Ready.Component =>
         Steps.text(c.slots("v").run(null, Map.empty, Evaluator.unanswered))

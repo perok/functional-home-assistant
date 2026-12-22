@@ -15,7 +15,7 @@ import fh.view.build.{
   SourceEval,
   SystemPkl
 }
-import fh.view.model.{Access, Dashboard}
+import fh.view.model.{Access, Dashboard, Theme}
 import fh.view.runtime.TestServer
 
 import fh.view.testkit.{
@@ -610,7 +610,7 @@ class UseCaseSuite extends DumpOnTimeout {
     val dashboard = built.value
       .as[Dashboard]
       .fold(err => fail(s"decode failed: $err"), identity)
-    assertEquals(dashboard.validate(), Nil)
+    assertEquals(dashboard.validate(Theme()), Nil)
     assertEquals(
       dashboard.cards.get("badge").map(_.template),
       // The root the library writes for a card that names no tag, which is the
