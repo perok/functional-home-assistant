@@ -261,10 +261,10 @@ const guardClick: String = busy.ifSet(guardOn(busySig))
 const busyDelayMs: Int = 300
 
 /// A copy of `sig` that follows it [[busyDelayMs]] late, so a fast action never
-/// shows a spinner. A derived signal rather than `animation-delay`, because
-/// BeerCSS's `shape` class also changes the element's box, which no delay can
-/// hold back — and it must be absent at rest, since `.shape>i{filter:invert(1)}`
-/// is unconditional.
+/// shows a spinner. A derived signal rather than `animation-delay`, because a
+/// theme's spinner classes may change the element's box, which no delay can
+/// hold back, and must then be absent at rest (BeerCSS's `shape` does both:
+/// its `.shape>i{filter:invert(1)}` is unconditional).
 ///
 /// The `-filter` keeps every other signal patch from arming a timer.
 /// `__ifmissing`, because a plain seed would reset the copy on every morph the

@@ -168,8 +168,9 @@ class EntitySlider extends sliderBase.Slider {
     else simpleMod.attr(valueAttr)) {
       default = rangeMin.toString()
     }
-  // Not rounded: beer.min.js recomputes the same percentage unrounded after
-  // every morph, and a rounded value twitched into place.
+  // Not rounded: a theme's script may recompute the same percentage from the
+  // input after every morph (beer.min.js does, unrounded), and a rounded value
+  // twitched into place.
   fill =
     (if (toggleOnly) simpleMod.enumOf("on", "0%", "100%")
     else if (hue) slotMod.celReading("\(valueExpr).optMap(v, str(100.0 - (v - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr))) + '%').orValue('100%')")

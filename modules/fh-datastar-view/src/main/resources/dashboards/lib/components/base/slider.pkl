@@ -81,7 +81,7 @@ const local rollbackToCommitted: String =
 
 // On the track's span, which paints it, and on the head, whose text takes its
 // colour over it (`sliderCss`): the two are siblings, and the wrapper's style
-// is beer.min.js's.
+// is the theme's (`theme.pkl`).
 const local fillStyle: String =
   #"style="--fh-fill: \#(fillSlot);--fh-fill-colour: \#(fillColorSlot)" \#(fillSlot.bind) \#(fillColorSlot.bind)"#
 
@@ -424,12 +424,13 @@ open class Slider extends nodeMod.Node {
     (this) { buttons = xs }
   function busyVisual(b: Boolean): this = (this) { busyVisual = b }
   function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
-  // BeerCSS's slider markup, `fh-slider` being its `.slider.max`: the wrapper
-  // and a trailing `<span>` painted as the track, without `.tooltip`, whose
+  // The track is the wrapper, its input and a trailing `<span>` the theme draws
+  // (`theme.pkl`; the markup is BeerCSS's, ADR 0026), without `.tooltip`, whose
   // text bled through behind the track. The fill is ours, `--fh-fill` on the
-  // span, not BeerCSS's: its JS writes the wrapper's inline style, which a morph
-  // wipes. The label line is `.fh-slider-head`, not a `<header>` (BeerCSS makes
-  // that an app bar) nor `.row` (which squeezes the readout).
+  // span, not on the wrapper, whose inline style a theme's script may write and
+  // a morph wipes. The label line is `.fh-slider-head`, not a `<header>` or a
+  // `.row`, which a theme may lay out as its own (BeerCSS: an app bar, a row
+  // that squeezes the readout).
   //
   // A press row puts its button LAST, over the fill, and reuses the commit's
   // `__busy_change` signal: it stands where the commit did, and the power button
@@ -526,10 +527,10 @@ const local sliderTouchScript: String = """
     };
   """
 
-// Colour goes through `--fh-*`; BeerCSS's private knobs stay with the theme.
-// The track is `.fh-slider-body>.fh-slider`, never `.fh-slider` alone: BeerCSS
-// styles it as `.slider.max` (`all:unset`, its own cursor), and one class less
-// would lose to that and leave the touch rules inert.
+// Colour goes through `--fh-*`; a framework's own knobs stay with the theme.
+// The track is `.fh-slider-body>.fh-slider`, never `.fh-slider` alone, so these
+// rules outrank a theme's track class (BeerCSS's `.slider.max` unsets
+// everything, cursor included) and the touch rules hold.
 const local sliderCss: String = """
   /* Painted over the track, so it must not take the pointer. The readout is
      pushed right rather than `space-between`, which would centre the label
@@ -560,10 +561,8 @@ const local sliderCss: String = """
   .fh-slider-body>.fh-slider.fh-loading>input::-moz-range-thumb{cursor:progress}
   /* Slide the fill to a state change, but not under a drag, where a transition
      reads as lag. `:focus-within` too: a pointer drag ends with the input
-     focused. `.fh-slider` twice, to outrank beer.min.css's
-     `input:disabled~span`, which greys the fill of a disabled row, or of any
-     slider while its change is out. */
-  .fh-slider-body>.fh-slider.fh-slider>span:not([class]){background:var(--fh-fill-colour);transition:inset .3s cubic-bezier(.2,0,0,1),background .3s linear}
+     focused. */
+  .fh-slider-body>.fh-slider>span:not([class]){background:var(--fh-fill-colour);transition:inset .3s cubic-bezier(.2,0,0,1),background .3s linear}
   .fh-slider-body>.fh-slider:is(:active,:focus-within,.fh-armed)>span:not([class]){transition:none}
   /* Touch: the input is inert so a swipe scrolls; sliderTouchScript drives the
      value. */
@@ -574,8 +573,8 @@ const local sliderCss: String = """
   }
   /* The toggle variant's whole-track button, invisible on purpose: the fill is
      the feedback. Not `all:unset`, which drops the box the click needs.
-     `block-size:auto`: BeerCSS's fixed button height over-constrains `inset:0`,
-     leaving a 40px strip at the top of the card. */
+     `block-size:auto`: a theme's fixed button height over-constrains
+     `inset:0`, leaving a strip at the top of the card (BeerCSS's, 40px). */
   .fh-slider-toggle{position:absolute;inset:0;block-size:auto;inline-size:auto;
   z-index:1;margin:0;padding:0;border:0;
   background:none;box-shadow:none;color:inherit;font:inherit;border-radius:inherit;
@@ -587,8 +586,8 @@ const local sliderCss: String = """
   .fh-slider-group{overflow:hidden}
   /* Main controls: the shown head beside the pill, which sits over the track's end as
      any slider's buttons do: the track is the card's, a group's rows included.
-     Static, or BeerCSS's `*{position:relative}` makes a wrapper the track's
-     box. Only a `div` cell in the pill is a wrapper (a variable cycle's root):
+     Static, or a theme that positions every element (BeerCSS's
+     `*{position:relative}`) makes a wrapper the track's box. Only a `div` cell in the pill is a wrapper (a variable cycle's root):
      a pill and the mode dropdown are their own cells and boxes. */
   .fh-slider-pill div.fh-cell{display:contents}
   .fh-slider-controls{display:flex;flex-wrap:nowrap;align-items:center;position:static}

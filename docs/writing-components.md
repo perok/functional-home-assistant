@@ -578,12 +578,15 @@ cardDef = new nodeMod.CardDef {
 }
 ```
 
-Two rules keep your card working under any theme:
+Three rules keep your card working under any theme:
 
 - Write **structure** — size, spacing, layout. Leave colours and fonts to the
   theme where you can.
 - When you do need a colour, use the `--fh-*` variables, never a colour name
   from a CSS framework. Someone may be using a theme that never loaded it.
+- Don't target a framework's own rules. If the default theme's framework breaks
+  your card (a grey it paints, a height it pins), fix it in the theme's
+  `styles`, where that framework is loaded, not in your card's CSS.
 
 A theme may rename the `fh-` classes your template writes. It sees a class
 written in the template text, and a class held in a slot made with
