@@ -1060,7 +1060,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * order is the cascade (ADR 0020). Outside the root because they are most of
     * a repaint's bytes (7.7 of 9.6 KB on a small demo). Three elements, so a
     * navigation between dashboards wearing one theme sends only the css that
-    * differs ([[Server.headPatches]]).
+    * differs ([[Server.head]]).
     */
   val styleTags: List[String] = {
     val theme = dashboard.theme
