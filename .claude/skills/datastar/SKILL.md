@@ -8,11 +8,9 @@ description: Datastar reference for the fh-datastar-view dashboard — points to
 For general Datastar docs — attribute syntax, SSE event types, philosophy ("Tao"),
 patterns/howtos, anti-patterns — use the **context7 MCP tool**
 (`resolve-library-id` → `/websites/data-star_dev`, then `query-docs`) instead of
-web search or vendored copies. It tracks upstream data-star.dev directly, so it
-stays current without us maintaining a local mirror. We pin Datastar v1.x and
-track latest v1 intentionally; v1 updates are not expected to break this
-project, so current-upstream docs are the right reference, not a pinned
-snapshot.
+web search or vendored copies. We vendor the latest v1, so the current upstream docs are the
+right reference. A patch release can still break us: v1.0.5 did, twice (`KNOWN-ISSUES.md`,
+below).
 
 What context7 can't tell you — covered below instead:
 
@@ -20,15 +18,23 @@ What context7 can't tell you — covered below instead:
 
 Any docs (context7 included) describe upstream behavior, not necessarily
 the vendored bundle, `modules/fh-datastar-view/src/js/vendor/datastar/datastar.js` (its
-first line names the version; v1.0.4 now). Where they disagree, the bundle wins. Check it for
+first line names the version). Where they disagree, the bundle wins. Check it for
 anything load-bearing; `grep -o` on the minified source is enough to settle most questions in
 a minute. Minified names change between versions, so a quote below is only as current as the
 version it names.
 
 **Upgrading** is replacing the three files in that folder (`datastar.js` and `datastar.d.ts`
-from the release tag's `bundles/`, `LICENSE.md` from its root), then re-reading every
-claim in this file and in the ADRs that names a version against the new bundle.
-`DatastarMorphContractSuite` and the smoke suites only prove the subset they exercise.
+from the release tag's `bundles/`, `LICENSE.md` from its root), leaving our own
+`KNOWN-ISSUES.md` there. Then:
+
+1. Diff `library/src` between the two tags (`engine/`, `plugins/`). The release notes miss
+   changes: v1.0.5's two breaks were one understated line and one absent.
+2. Run `DatastarMorphContractSuite`, `OracleSuite` and the smoke suites. A contract failure
+   means something we rely on moved; `KNOWN-ISSUES.md` says which failures are good news.
+3. `git grep` the old version number and re-check each claim that names it.
+
+**Bugs and traps in this bundle** (retry budget, a first read that throws, view-transition
+order) are in `modules/fh-datastar-view/src/js/vendor/datastar/KNOWN-ISSUES.md`.
 
 **Signal filtering on an action.** Docs have shown a flat `@post('/api', {include: ...})`
 form in the past. The real option is nested:
@@ -74,12 +80,13 @@ Two plugins, two readings of the same value, and only one of them is documented:
 **`data-ignore-morph` makes a subtree PERMANENTLY unpatchable, not merely morph-skipped.**
 The docs state none of this. Two independent guards, read off the bundle.
 
-The top-level entry, which runs **before any mode branch** (`n` is `"outer"`/`"inner"`):
+The top-level entry (`morph` in `library/src/plugins/watchers/patchElements.ts`), which runs
+**before any mode branch**:
 
-```js
-jn=(e,t,n="outer")=>{ if( ne(e)&&ne(t)&&e.hasAttribute(Pe)&&t.hasAttribute(Pe)
-                        || e.parentElement?.closest(Bn) ) return;
-// Pe="data-ignore-morph", Bn="[data-ignore-morph]", ne=isElement (v1.0.4's names)
+```ts
+if ((isHTMLOrSVG(oldElt) && isHTMLOrSVG(newContent) &&
+     oldElt.hasAttribute('data-ignore-morph') && newContent.hasAttribute('data-ignore-morph')) ||
+    oldElt.parentElement?.closest('[data-ignore-morph]')) return
 ```
 
 Precedence is `(A&&B&&C&&D)||E`, so:
@@ -98,8 +105,8 @@ Precedence is `(A&&B&&C&&D)||E`, so:
 The per-node walk has the both-sided check too, so the skip also applies while an ancestor is
 being morphed:
 
-```js
-Tt=(e,t)=>{ … if(r.hasAttribute(Pe)&&s.hasAttribute(Pe))return e; …
+```ts
+if (oldElt.hasAttribute('data-ignore-morph') && newElt.hasAttribute('data-ignore-morph')) return oldNode
 ```
 
 It returns the existing node *before* attribute reconciliation, so the element's own
@@ -111,7 +118,7 @@ raises the browser's dirty-value flag, so the content attribute never positions
 the control even once. Reasoning from the HTML spec alone gets this wrong (it
 predicts "inert only after a drag"); the answer is inert at t=0.
 
-All four measured in `DatastarMorphContractSuite`, which carries a CONTROL for
+All of these are measured in `DatastarMorphContractSuite`, which carries a CONTROL for
 the silent ones — a deliberately throwing expression IS reported — because an
 earlier version of that test concluded far too much from a silence it had not
 shown was meaningful. **Do that:** when a spike's result is a surprise, add the
@@ -122,19 +129,19 @@ before writing the conclusion down.
 
 - Attributes use **colon** syntax: `data-on:click`, `data-bind`, `data-signals`
   (not `data-on-click`).
-- The backend pushes only `datastar-patch-elements` fragments whose HTML actually
-  changed (per-node last-rendered cache in `Server.scala`).
-- Value-carrying actions ride in the URL path
-  (`POST /sse/action/:domain/:service/:entityId/:key/:value`), built client-side
-  with string concatenation (`'.../key/' + $signal`) — template-literal URL
-  interpolation is not used.
-- **Signals are not free.** Every non-`_` signal is serialised into every request this
-  page makes — each action POST and each SSE reconnect. Name a signal the server never
-  reads from a request body with a `_` prefix. The deliberate exceptions are `conn` (read
-  from action POST bodies) and the resume cursor (`logId`/`storeVersion`/`reloadHash`/
-  `patchHash`, read on reconnect); see ADR 0011.
-- **`Server.cursorOf` reads the cursor ALL-OR-NOTHING from signals**, falling back to the
-  `data-init` URL params only if the whole set is missing. So `_`-prefixing *some* of those
-  four does not shrink the payload — it drops the read to the query params, whose
-  `storeVersion` is frozen at page-render time, and the client silently resumes from its
-  original version forever.
+- The server sends what a change reaches: a value with a `signal` as one
+  `datastar-patch-signals` frame per batch, the rest as morphs, the frame FIRST (ADR 0012, 0017).
+- A tap posts `sse/call/<slug>/<callId>?node=<id>`: the id of a call the dashboard declares,
+  never a service or an entity. Values go in the body, `payload: {conn, posted, seen}`, and it
+  is sent once (`retryMaxCount: 0`). `core/tap.pkl`'s `post` is the one place that spells it
+  (ADR 0023, 0024).
+- A refused action answers 200 with `datastar-patch-signals`: the bundle drops the body of
+  anything else.
+- **Signals are not free.** Every non-`_` signal is serialised into every action POST that sets
+  no `payload`. Prefix a signal with `_` unless the server reads it from such a body.
+- **The page's stream names what it sends** (`Server.SseRetry`'s `filterSignals`, from
+  `Server.SseInclude`): `conn`, the resume cursor `_cursor.*`, the committed node variables. A new
+  signal the reconnect must carry goes in that regex, or the server never sees it.
+- **`Server.cursorOf` reads the cursor all or nothing** (`_cursor`: `reloadHash`, `patchHash`,
+  `send`, `own`; ADR 0011), falling back to the URL's params, which are frozen at page render.
+  Drop one field and every reconnect resumes from the page's first version.

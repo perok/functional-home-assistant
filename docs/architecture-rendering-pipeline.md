@@ -1640,7 +1640,8 @@ writes it back, so sharing it would let one card's drag drive another card's rea
 
 The frame goes FIRST in a batch, which is what makes a member insert correct: its bytes are
 patch-form and carry no seed, so the frame is the only thing that gives it a value. Measured at
-paint level in `DatastarMorphContractSuite` — the other order paints a blank first.
+paint level in `DatastarMorphContractSuite` — the other order paints a blank, and since Datastar
+v1.0.5 the blank is permanent: a binding whose first read throws is dropped (`KNOWN-ISSUES.md`).
 
 Nothing is compared with what this client was sent (ADR 0012): a card whose HTML a key reached is
 morphed, and where the changed input renders the same, the morph changes nothing in the DOM.
