@@ -5,6 +5,7 @@ import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.{Dashboard, Theme}
+import fh.view.runtime.CompiledTheme
 import io.circe.Json
 import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}
@@ -63,10 +64,8 @@ object DashboardBuild {
       )
 
   /** One dashboard, decoded, compiled in `siteTheme` where it sets none, and
-    * minified. `sources` only locates bad transforms in their source. `live` is
-    * the slug's serving dashboard, given back as it is when this is the same
-    * dashboard in the same theme: a reload re-installs only what changed
-    * (`Server.planSite`).
+    * minified. `sources` only locates bad transforms in their source. `serving`
+    * is what [[compiler]] takes.
     */
   def decode(
       json: Json,
@@ -74,16 +73,10 @@ object DashboardBuild {
       sources: Set[os.Path] = Set.empty,
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
-      live: Option[Dashboard.Validated] = None
+      serving: Iterable[Dashboard.Validated] = Nil
   ): IO[Dashboard.Validated] =
     parse(json, slug).flatMap(d =>
-      reused(d, siteTheme, live).fold(
-        compile(d, siteTheme, sources).flatMap(v =>
-          minifier
-            .validated(List(v))
-            .flatMap(_.head.leftMap(FHError.badCondition).liftTo[IO])
-        )
-      )(IO.pure)
+      compiler(List(d), siteTheme, sources, minifier, serving).flatMap(_(d))
     )
 
   /** The dashboard its author wrote. The slug is applied here, before
@@ -107,23 +100,55 @@ object DashboardBuild {
   ): Option[Dashboard.Validated] =
     live.filter(l => l.dashboard == d && l.worn == d.wearing(siteTheme))
 
-  /** Validated in the theme it wears; not minified. */
-  def compile(
-      d: Dashboard,
+  /** Compiles any of `ds`. Each theme they wear is compiled once, first, and
+    * the dashboards wearing it share that one; a theme something in `serving`
+    * wears already is shared with it. One minifier batch for all of it, since a
+    * batch may start an engine (ADR 0032).
+    */
+  def compiler(
+      ds: List[Dashboard],
       siteTheme: Theme,
-      sources: Set[os.Path] = Set.empty
-  ): IO[Dashboard.Validated] =
-    d.validated(siteTheme, SourceEval.literalLocator(sources))
-      .leftMap(errs =>
-        FHError.badCondition(
-          s"dashboard failed validation (${errs.size} error(s)):\n" +
-            errs.mkString("\n")
-        )
+      sources: Set[os.Path],
+      minifier: Minifier,
+      serving: Iterable[Dashboard.Validated]
+  ): IO[Dashboard => IO[Dashboard.Validated]] = {
+    def ownPieces(d: Dashboard) = Minifier.piecesOf(d.css, d.cards)
+    def themePieces(t: Theme) = Minifier.themePieces(t.styles, t.inlineScripts)
+    val served = serving.map(v => v.worn -> v.ready.theme).toMap
+    val unseen =
+      ds.map(_.wearing(siteTheme)).distinct.filterNot(served.contains)
+    minifier
+      .minify(
+        (ds.flatMap(ownPieces) ++ unseen.flatMap(themePieces)).map(_._2).toSet
       )
-      .liftTo[IO]
+      .map { small =>
+        val themes = served ++ unseen.map(t =>
+          t -> new CompiledTheme(
+            t,
+            small.css(t.styles),
+            t.inlineScripts.map(small.script)
+          )
+        )
+        val locate = SourceEval.literalLocator(sources)
+        d =>
+          val worn = d.wearing(siteTheme)
+          IO(d.compiledIn(themes(worn), locate))
+            .map(
+              _.leftMap(errs =>
+                s"dashboard failed validation (${errs.size} error(s)):\n" +
+                  errs.mkString("\n")
+              ).flatMap(v =>
+                small
+                  .failed(ownPieces(d) ++ themePieces(worn))
+                  .toLeft(v.inline(small.css, small.script))
+              )
+            )
+            .flatMap(_.leftMap(FHError.badCondition).liftTo[IO])
+      }
+  }
 
   /** An evaluation error raises (no slug to blame); one dashboard's error is a
-    * `Left` that costs only that slug. `live`: [[decode]]'s, by slug.
+    * `Left` that costs only that slug. `live`: [[Site.decode]]'s.
     */
   def evalSite(
       dashboardsDir: os.Path,

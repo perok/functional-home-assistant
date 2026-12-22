@@ -4,7 +4,7 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.fetch.{FetchKey, FetchRequest}
 import fh.view.history.Window
-import fh.view.runtime.{Cel, Evaluator, Templates}
+import fh.view.runtime.{Cel, CompiledTheme, Evaluator, Templates}
 import io.circe.{Decoder, DecodingFailure, HCursor}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
 
@@ -1311,26 +1311,26 @@ case class Dashboard(
         c.set.toList.flatMap((_, s) => s.nodes.flatMap(scopedSlots(_, here)))
 
   /** [[validate]] plus the compiled tree and templates, so the renderer never
-    * recompiles or defends against a bad expression.
+    * recompiles or defends against a bad expression. `theme` is the one it
+    * wears, compiled, shared with every dashboard that wears it.
     */
-  def validated(
-      siteTheme: Theme,
-      locateTransform: String => Option[String] = _ => None
+  def compiledIn(
+      theme: CompiledTheme,
+      locateTransform: String => Option[String]
   ): Either[List[String], Dashboard.Validated] =
-    val worn = wearing(siteTheme)
+    val worn = theme.authored
     val compiled = compiledCards(worn)
     val label = compiledFailedLabel(worn)
     Validate.errors(this, worn, locateTransform, compiled, label) match
       case Nil =>
         Ready
           .Compile(Evaluator.Scope(slug))
-          .dashboard(this, worn)
+          .dashboard(this, theme)
           .left
           .map(m => List(m.message))
           .map(ready =>
             Dashboard.Validated(
               this,
-              worn,
               ready,
               Templates(
                 compiled.collect { case (n, Right(c)) => n -> c },
@@ -1340,6 +1340,10 @@ case class Dashboard(
             )
           )
       case errs => Left(errs)
+
+  /** For tests and benchmarks: [[compiledIn]] a theme shared with nothing. */
+  def validated(siteTheme: Theme): Either[List[String], Dashboard.Validated] =
+    compiledIn(CompiledTheme(wearing(siteTheme)), _ => None)
 
 object Dashboard:
 
@@ -1446,8 +1450,6 @@ object Dashboard:
     */
   case class Validated private[model] (
       dashboard: Dashboard,
-      // The theme it is served in, as authored: its own or the site's.
-      worn: Theme,
       // What the runtime walks; `dashboard` is the source it came from.
       ready: Ready.Dashboard,
       templates: Templates,
@@ -1458,22 +1460,20 @@ object Dashboard:
     def withAccess(siteDefault: Access): Validated =
       copy(access = dashboard.access.getOrElse(siteDefault))
 
-    /** Its inline CSS and JS, each through `css` or `script`: what the minifier
-      * replaces (ADR 0032). `dashboard` and `worn` stay as authored, so an
-      * unchanged build is still recognised.
+    /** The theme it is served in, as authored: its own or the site's. */
+    def worn: Theme = ready.theme.authored
+
+    /** Its own inline CSS and JS, each through `css` or `script`: what the
+      * minifier replaces (ADR 0032); its theme comes minified. `dashboard`
+      * stays as authored, so an unchanged build is still recognised.
       */
     def inline(css: String => String, script: String => String): Validated =
       val cards = ready.cards.view
         .mapValues(c => c.copy(css = css(c.css), script = c.script.map(script)))
         .toMap
-      val t = ready.theme
       copy(ready =
         ready.copy(
           cards = cards,
-          theme = t.copy(
-            styles = css(t.styles),
-            inlineScripts = t.inlineScripts.map(script)
-          ),
           css = css(ready.css),
           cardCss = cardCssOf(cards),
           cardScripts = cardScriptsOf(cards)

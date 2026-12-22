@@ -64,9 +64,11 @@ the default is the parallel-mechanism smell.
 `site.pkl`'s `theme` is on the wire once. A dashboard's `theme` defaults to null and wears the
 site's; one it sets replaces the site's whole, so sharing part of one is an explicit module both
 import. A dashboard decodes with the theme its author set, or none; the site's decodes once, and
-compiling (`Dashboard.validated`) gives it to every dashboard without one, so the theme's classes,
-the minifier and the page all read the one it wears. The same precedence `access` has; the instance
-keeps it, so a dashboard pushed alone wears the site it joins. `css` stays per dashboard: it is the
+compiling gives it to every dashboard without one. Each distinct theme is compiled once
+(`CompiledTheme`: minified, its page tags built) and the dashboards wearing it hold that one, a
+dashboard rebuilt by a reload or pushed alone included (`DashboardBuild.compiler`). A theme that
+does not minify fails the dashboards wearing it. The same precedence `access` has; the instance
+keeps the site's theme, so a dashboard pushed alone wears the site it joins. `css` stays per dashboard: it is the
 library's, and the same bytes for each.
 
 ## Alternatives rejected

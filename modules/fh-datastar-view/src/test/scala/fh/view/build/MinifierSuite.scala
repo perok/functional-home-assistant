@@ -6,7 +6,7 @@ import cats.effect.{IO, Ref, Resource}
 import fh.view.model.{Dashboard, Theme}
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
-import fh.view.testkit.PklFixture
+import fh.view.testkit.{InlinePieces, PklFixture}
 import io.circe.Json
 import org.graalvm.polyglot.Engine
 
@@ -44,7 +44,10 @@ class MinifierSuite extends DumpOnTimeout {
   private def compiled(json: Json) = DashboardBuild.decode(json, Theme())
 
   private def minified(m: Minifier, json: Json) =
-    compiled(json).flatMap(v => m.validated(List(v))).map(_.head)
+    DashboardBuild
+      .decode(json, Theme(), minifier = m)
+      .attempt
+      .map(_.left.map(_.getMessage))
 
   private def minifiedOk(m: Minifier, json: Json) =
     minified(m, json).flatMap(
@@ -52,7 +55,7 @@ class MinifierSuite extends DumpOnTimeout {
     )
 
   private def sources(v: Dashboard.Validated) =
-    Minifier.piecesOf(v).map(_._2.source)
+    InlinePieces.of(v).map(_._2.source)
 
   private lazy val brokenWire = wire.hcursor
     .downField("cards")
@@ -67,8 +70,8 @@ class MinifierSuite extends DumpOnTimeout {
       in <- compiled(wire)
       out <- isolated(os.temp.dir()).flatMap(minifiedOk(_, wire))
     } yield {
-      val before = Minifier.piecesOf(in)
-      val after = Minifier.piecesOf(out).map(_._2).toSet
+      val before = InlinePieces.of(in)
+      val after = InlinePieces.of(out).map(_._2).toSet
       assert(before.exists(_._1 == "card 'slider' script"), before.map(_._1))
       // A one-line rule with no comment may already be as small as it gets.
       before
@@ -76,11 +79,11 @@ class MinifierSuite extends DumpOnTimeout {
         .foreach { case (where, p) =>
           assert(!after.contains(p), clue = s"$where left as written")
         }
-      val css = Minifier.piecesOf(out).collect {
+      val css = InlinePieces.of(out).collect {
         case (_, p) if p.lang == Minifier.Lang.Css => p.source
       }
       assert(css.forall(!_.contains("/*")), clue = css)
-      val script = Minifier.piecesOf(out).collectFirst {
+      val script = InlinePieces.of(out).collectFirst {
         case ("card 'slider' script", p) => p.source
       }
       assert(script.exists(_.contains("pointerdown")), clue = script)
@@ -153,7 +156,7 @@ class MinifierSuite extends DumpOnTimeout {
       val ds = decoded.dashboards.map(_._2.fold(e => fail(e), _.ready))
       val (a, b) = (ds(0), ds(1))
       assert(a.theme.styles.nonEmpty && !a.theme.styles.contains("/*"))
-      assert(a.theme.styles eq b.theme.styles, "the theme minified twice")
+      assert(a.theme eq b.theme, "the theme compiled twice")
     }
   }
 }
