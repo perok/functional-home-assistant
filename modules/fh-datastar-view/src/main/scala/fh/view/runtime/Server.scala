@@ -886,22 +886,11 @@ class Server(
       }
     }
 
-  /** [[Server.NavSignal]] for a page painted by `r`, its hrefs as served. */
+  /** [[Server.NavSignal]] for a page painted by `r`. */
   private def navOf(r: Renderer): IO[Json] =
     site
       .navigable(r.reloadHash)
-      .map(entries =>
-        Json.fromValues(
-          entries.map((path, sheets) =>
-            Json.obj(
-              "p" -> Json.fromString(path),
-              "s" -> Json.fromValues(
-                sheets.map(h => Json.fromString(assets.rewrite(h)))
-              )
-            )
-          )
-        )
-      )
+      .map(paths => Json.fromValues(paths.map(Json.fromString)))
 
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(Server.ConnSignal -> Json.fromString(conn)))
@@ -964,6 +953,13 @@ class Server(
       _ <- was.session.update(identity).recover {
         case e if Session.isEnded(e) => ()
       }
+      // The head the page has, if it is `from`'s: an edit's repaint still
+      // queued behind the detach never reached it.
+      painted <- was.session.state.map(_.painter)
+      leaving = painted match
+        case Painter.By(stamp, _) if stamp.patchHash == from.patchHash =>
+          Some(from)
+        case _ => None
       _ <- pageStream.outlet.put(
         Vector(connPatch(next), Datastar.script(to.leaveCall))
       )
@@ -983,7 +979,7 @@ class Server(
           session,
           to.openingRequest,
           Some(target),
-          Some(Navigated(from.rootId, to, next, nav))
+          Some(Navigated(from.rootId, leaving, to, next, nav))
         )
       )
       _ <- pageStream.serving.set(Server.Serving(next, session, 1, l, allowed))
@@ -1191,7 +1187,12 @@ class Server(
             navigated.isDefined ||
             cursor.exists(_.patchHash != renderer.patchHash)
           )
-            Server.headPatches(renderer, slug, assets.rewrite)
+            Server.headPatches(
+              renderer,
+              slug,
+              assets.rewrite,
+              navigated.flatMap(_.leaving)
+            )
           else Nil
         session.haDown
           .set(Some(!up))
@@ -2613,10 +2614,10 @@ object Server {
     def defaultSlug: IO[String] =
       (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
 
-    /** The dashboards whose head's unpatchable part is `head`, each with its
-      * stylesheets, by path: `d/<slug>`, and `` for the default.
+    /** The dashboards whose head's unpatchable part is `head`, by path:
+      * `d/<slug>`, and `` for the default.
       */
-    def navigable(head: String): IO[List[(String, List[String])]] =
+    def navigable(head: String): IO[List[String]] =
       (entries.get, defaultSlug).flatMapN { (es, home) =>
         es.toList
           .flatTraverse((slug, e) =>
@@ -2624,13 +2625,12 @@ object Server {
               _.rendererOf
                 .filter(_.reloadHash == head)
                 .toList
-                .flatMap(r =>
-                  (s"d/$slug" :: (if (slug == home) List("") else Nil))
-                    .map(_ -> r.stylesheets)
+                .flatMap(_ =>
+                  s"d/$slug" :: (if (slug == home) List("") else Nil)
                 )
             )
           )
-          .map(_.sortBy(_._1))
+          .map(_.sorted)
       }
   }
 
@@ -3128,9 +3128,8 @@ object Server {
   val PathAskSignal: SignalId = SignalId.derived("_path__pending")
 
   /** Where this page can navigate to by repaint: the dashboards whose head's
-    * unpatchable part is its own, `{p: path, s: stylesheets}` each. Read by
-    * `fhNavigate`, which loads the sheets first, so a click knows without a
-    * round trip; [[swap]] checks again.
+    * unpatchable part is its own, by path. Read by `fhNavigate`, so a click
+    * knows without a round trip; [[swap]] checks again.
     */
   val NavSignal: SignalId = SignalId.derived("_nav")
 
@@ -3247,20 +3246,32 @@ object Server {
     s"""<title id="$TitleId">${escapeHtml(title.getOrElse(slug))}</title>"""
 
   /** Everything [[Renderer.patchHash]] covers, patched rather than reloaded so
-    * a slider mid-drag and the scroll position survive.
+    * a slider mid-drag and the scroll position survive. Over `leaving`, the
+    * page's head as a navigation finds it, only the parts that differ.
     */
   private[runtime] def headPatches(
       renderer: Renderer,
       slug: String,
-      rewrite: String => String
-  ): List[SseFrame] =
+      rewrite: String => String,
+      leaving: Option[Renderer] = None
+  ): List[SseFrame] = {
+    def moved[A](part: Renderer => A): Boolean =
+      leaving.forall(part(_) != part(renderer))
+    val styles = renderer.styleTags.zipWithIndex.collect {
+      case (tag, i) if moved(_.styleTags(i)) => tag
+    }
     List(
-      Datastar.script(headCall(renderer, rewrite)),
-      Datastar.patchElements(renderer.themeStyleTag),
-      Datastar.patchElements(titleTag(renderer.title, slug)),
-      Datastar.patchElements(renderer.bannersTag),
-      Datastar.script(renderer.scriptSet)
-    )
+      Option.when(moved(headCall(_, rewrite)))(
+        Datastar.script(headCall(renderer, rewrite))
+      ),
+      Option.when(styles.nonEmpty)(Datastar.patchElements(styles.mkString)),
+      Some(Datastar.patchElements(titleTag(renderer.title, slug))),
+      Option.when(moved(_.bannersTag))(
+        Datastar.patchElements(renderer.bannersTag)
+      ),
+      Option.when(moved(_.scriptSet))(Datastar.script(renderer.scriptSet))
+    ).flatten
+  }
 
   /** `fhHead`: the theme's links and theme-color, as served. */
   private[runtime] def headCall(

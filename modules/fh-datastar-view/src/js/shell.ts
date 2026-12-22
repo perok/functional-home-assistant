@@ -221,10 +221,7 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     if (back) load()
     return back
   }
-  const target = Array.isArray(nav)
-    ? (nav as { p?: unknown; s?: unknown }[]).find((n) => n?.p === path)
-    : undefined
-  if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s)) {
+  if (typeof conn !== "string" || !conn || !Array.isArray(nav) || !nav.includes(path)) {
     load()
     return true
   }
@@ -246,20 +243,20 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
       return landed
     })
   }
-  void preload(target.s as string[]).then((ok) => {
-    if (!ok) return load()
-    const moved = () =>
-      move().then(
-        () => void (navigating = false),
-        () => load(),
-      )
-    // The screen holds the old page until the whole opening is in, so the
-    // new stylesheets and tokens never paint on the old root.
-    if (!document.startViewTransition) return void moved()
-    // A skipped or timed-out transition is no failure: the opening applies.
-    const t = document.startViewTransition(moved)
-    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
-  })
+  const moved = () =>
+    move().then(
+      () => void (navigating = false),
+      () => load(),
+    )
+  // The screen holds the old page until the whole opening is in, so the
+  // new tokens never paint on the old root.
+  if (!document.startViewTransition) {
+    void moved()
+    return true
+  }
+  // A skipped or timed-out transition is no failure: the opening applies.
+  const t = document.startViewTransition(moved)
+  for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
   return true
 }
 
@@ -268,8 +265,6 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
 const FreezeMs = 3000
 /** No `fhLanded` by then: the opening is lost, so the target is loaded. */
 const LostMs = 10000
-/** A target's sheets not in by then: loaded instead. */
-const PreloadMs = 8000
 
 let navigating = false
 /** Navigations still waiting for their `fhLanded`, oldest first. Their openings
@@ -312,7 +307,7 @@ const settled = (l: HTMLLinkElement): Promise<boolean> =>
       })
 
 /** `hrefs` in order after the anchor; the links it kept and those it added. */
-const ensure = (hrefs: string[], hidden: boolean) => {
+const ensure = (hrefs: string[]) => {
   const anchor = document.head.querySelector('meta[name="fh-sheets"]')
   const have = new Map(headLinks().map((l) => [l.getAttribute("href"), l]))
   const kept = new Set<HTMLLinkElement>()
@@ -332,7 +327,6 @@ const ensure = (hrefs: string[], hidden: boolean) => {
     l.rel = "stylesheet"
     l.href = href
     l.dataset.fhHead = ""
-    if (hidden) l.media = "not all"
     if (prev) prev.after(l)
     else document.head.append(l)
     kept.add(l)
@@ -342,21 +336,12 @@ const ensure = (hrefs: string[], hidden: boolean) => {
   return { kept, added }
 }
 
-/** A navigation's sheets, fetched but not applied, before it posts. */
-const preload = (sheets: string[]): Promise<boolean> =>
-  Promise.race([
-    Promise.all(ensure(sheets, true).added.map(settled)).then((r) =>
-      r.every(Boolean),
-    ),
-    new Promise<boolean>((done) => setTimeout(() => done(false), PreloadMs)),
-  ])
-
 window.fhHead = (sheets, deferred, colors) => {
-  const { kept, added } = ensure([...sheets, ...deferred], false)
-  for (const l of kept) if (l.media === "not all") l.removeAttribute("media")
+  const { kept, added } = ensure([...sheets, ...deferred])
   const stale = headLinks().filter((l) => !kept.has(l))
-  // A sheet not preloaded (an edit) is added in the old ones' styles, never
-  // in none.
+  // A new sheet is added in the old ones' styles, never in none: the first
+  // visit to a dashboard with sheets of its own paints in the old ones until
+  // they load.
   const waits = added.filter((l) => !deferred.includes(l.getAttribute("href") ?? ""))
   void Promise.all(waits.map(settled)).then(() => {
     for (const l of stale) l.remove()
