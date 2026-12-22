@@ -30,6 +30,7 @@ import fh.view.fetch.{
 }
 import fh.view.model.{
   Access,
+  Theme,
   Ready,
   CallDecl,
   CallField,
@@ -1867,9 +1868,10 @@ class Server(
             site.theme.get
               .flatMap(theme =>
                 DashboardBuild.decode(
-                  Site.wearing(theme)(json),
+                  json,
                   slug = Some(slug),
-                  minifier = minifier
+                  minifier = minifier,
+                  siteTheme = theme
                 )
               )
               .flatMap(v => push(v).as(v))
@@ -2423,13 +2425,17 @@ object Server {
     case Pushed
   }
 
-  /** What a reload compares: the model AND its resolved rule, since the site's
-    * rule is outside the model and can change on its own.
+  /** What a reload compares: the model AND its resolved theme and rule, since
+    * the site's are outside the model and can change on their own.
     */
-  private[runtime] case class Content(dashboard: Dashboard, access: Access)
+  private[runtime] case class Content(
+      dashboard: Dashboard,
+      worn: Theme,
+      access: Access
+  )
   private[runtime] object Content {
     def of(validated: Dashboard.Validated): Content =
-      Content(validated.dashboard, validated.access)
+      Content(validated.dashboard, validated.worn, validated.access)
   }
 
   private[runtime] case class Entry(live: LiveSlug, origin: Origin)
@@ -2464,8 +2470,8 @@ object Server {
       entries: SignallingRef[IO, Map[String, Entry]],
       // May name a slug that no longer exists.
       preferred: Ref[IO, Option[String]],
-      // The site's theme, for a dashboard pushed alone (`Site.wearing`).
-      val theme: Ref[IO, Option[Json]],
+      // The site's theme, for a dashboard pushed alone to wear.
+      val theme: Ref[IO, Theme],
       // The slug the boot registered its `Failed` state under, so a workspace
       // that never evaluated shows the error at `/`, not a 404.
       fallback: String
@@ -2554,7 +2560,7 @@ object Server {
     def applySite(
         dashboards: List[(String, Either[String, Dashboard.Validated])],
         prefer: Option[String],
-        siteTheme: Option[Json]
+        siteTheme: Theme
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
@@ -2691,7 +2697,7 @@ object Server {
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
         defaultSlug: String,
-        theme: Option[Json] = None
+        theme: Theme = Theme()
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList

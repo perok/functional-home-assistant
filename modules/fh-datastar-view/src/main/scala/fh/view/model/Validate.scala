@@ -13,6 +13,7 @@ private[model] object Validate:
 
   def errors(
       d: Dashboard,
+      worn: Theme,
       locateTransform: String => Option[String],
       compiled: Map[String, Either[String, Templates.Card]],
       label: Either[String, Templates.Card]
@@ -1284,7 +1285,7 @@ private[model] object Validate:
       viewErrors ++
       regionNameErrors ++
       failedLabelErrors ++
-      theme.classes.errors ++
+      worn.classes.errors ++
       unboundConditions ++
       walk(index.root, Map.empty)
 

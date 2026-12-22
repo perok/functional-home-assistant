@@ -940,9 +940,11 @@ class RendererSuite extends munit.FunSuite {
     val d = Dashboard(
       cards,
       col(),
-      theme = Theme(
-        tokens = Map("primary-color" -> "#bada55", "accent-color" -> "#000"),
-        styles = ".card{color:red}"
+      theme = Some(
+        Theme(
+          tokens = Map("primary-color" -> "#bada55", "accent-color" -> "#000"),
+          styles = ".card{color:red}"
+        )
       )
     )
     val page = Renderer.create(d).renderPage(Map.empty)
@@ -965,7 +967,7 @@ class RendererSuite extends munit.FunSuite {
         "a" -> TestCard("<i></i>", css = ".a{color:green}")
       ),
       LayoutNode.Component(card = "a"),
-      theme = Theme(styles = ".card{color:red}"),
+      theme = Some(Theme(styles = ".card{color:red}")),
       css = ":root{--fh-accent:teal}"
     )
     val style = Renderer.create(d).themeStyleTag
@@ -1001,12 +1003,14 @@ class RendererSuite extends munit.FunSuite {
   test(
     "a navigation patches only the head parts that differ from the page's"
   ) {
-    val theme = Theme(
-      tokens = Map("primary-color" -> "#bada55"),
-      styles = ".card{color:red}",
-      stylesheets = List("https://x/a.css")
+    val theme = Some(
+      Theme(
+        tokens = Map("primary-color" -> "#bada55"),
+        styles = ".card{color:red}",
+        stylesheets = List("https://x/a.css")
+      )
     )
-    def page(css: String, t: Theme = theme) = Renderer.create(
+    def page(css: String, t: Option[Theme] = theme) = Renderer.create(
       Dashboard(
         Map("a" -> TestCard("<i></i>", css = css)),
         LayoutNode.Component(card = "a"),
@@ -1034,7 +1038,7 @@ class RendererSuite extends munit.FunSuite {
       assert(whole.contains(part), clue = (part, whole))
     // Another theme: its tokens, styles and links go too.
     val other = sent(
-      page(".a{color:blue}", theme.copy(styles = ".card{color:teal}")),
+      page(".a{color:blue}", theme.map(_.copy(styles = ".card{color:teal}"))),
       Some(from)
     )
     assert(other.contains("fh-theme") && !other.contains("fh-tokens"), other)
@@ -1044,9 +1048,11 @@ class RendererSuite extends munit.FunSuite {
     val d = Dashboard(
       cards,
       col(),
-      theme = Theme(
-        tokens = Map("primary-text-color" -> "#212121"),
-        tokensDark = Map("primary-text-color" -> "#e1e1e1")
+      theme = Some(
+        Theme(
+          tokens = Map("primary-text-color" -> "#212121"),
+          tokensDark = Map("primary-text-color" -> "#e1e1e1")
+        )
       )
     )
     val page = Renderer.create(d).renderPage(Map.empty)

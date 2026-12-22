@@ -274,7 +274,7 @@ object Ready:
         gates.getOrElseUpdate(Fetching.Gate.keyOf(w), gates.size)
       )
 
-    def dashboard(d: fh.view.model.Dashboard): Built[Dashboard] =
+    def dashboard(d: fh.view.model.Dashboard, worn: Theme): Built[Dashboard] =
       val i = d.index
       (
         node(i, i.root),
@@ -292,7 +292,7 @@ object Ready:
           i,
           d.cards,
           card,
-          d.theme,
+          worn,
           picksIn(card).toMap,
           d.slug,
           d.title,

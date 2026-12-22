@@ -9,8 +9,8 @@ import org.http4s.{Method, Request, Status, Uri}
 import org.http4s.syntax.literals.*
 
 /** Where a dashboard's theme comes from: its own, else the site's, which the
-  * wire carries once and `Site.wearing` gives the rest. A dashboard pushed
-  * alone wears the site the instance serves.
+  * wire carries once and compiling gives the rest. A dashboard pushed alone
+  * wears the site the instance serves.
   */
 class SiteThemeSuite extends munit.CatsEffectSuite {
 
@@ -59,7 +59,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     )
     Site.decode(result.value, result.imports).map { site =>
       val theme = site.dashboards.collect { case (slug, Right(v)) =>
-        slug -> v.dashboard.theme.tokens.get("primary-color")
+        slug -> v.worn.tokens.get("primary-color")
       }.toMap
       assertEquals(theme.get("home"), Some(sitePrimary))
       assertEquals(theme.get("own"), Some(Some("#123456")))
@@ -67,7 +67,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
   }
 
   test("a dashboard pushed alone wears the theme of the site it joins") {
-    val sitePrimary = PklFixture.defaultSiteTheme.flatMap(primary)
+    val sitePrimary = PklFixture.defaultSiteTheme.tokens.get("primary-color")
     val alone = PklFixture
       .eval(
         "alone",
@@ -119,8 +119,8 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
          |""".stripMargin
     )
     assertEquals(
-      d.theme.tokens.get("primary-color"),
-      PklFixture.defaultSiteTheme.flatMap(primary)
+      d.theme.flatMap(_.tokens.get("primary-color")),
+      PklFixture.defaultSiteTheme.tokens.get("primary-color")
     )
   }
 }

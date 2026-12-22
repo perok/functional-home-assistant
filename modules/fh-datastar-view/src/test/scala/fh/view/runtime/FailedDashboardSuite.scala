@@ -4,7 +4,7 @@ import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
 import cats.effect.std.Supervisor
 import fh.view.build.{DashboardBuild, PklDump, Site}
-import fh.view.model.{Access, Dashboard}
+import fh.view.model.{Access, Dashboard, Theme}
 import fh.view.testkit.{HouseFixture, PklWorkspace}
 import fs2.concurrent.SignallingRef
 import org.http4s.*
@@ -559,7 +559,7 @@ class FailedDashboardSuite extends ServerHarness {
     def validated(d: Dashboard) =
       Right(d.validated().fold(e => fail(e.mkString("\n")), identity))
     val renamed = dash.copy(title = Some("Renamed"))
-    val content = Server.Content(dash, Access.default)
+    val content = Server.Content(dash, Theme(), Access.default)
     for {
       live <- Server.LiveSlug.of(Server.RendererState.Failed("x"))
       current = Map(

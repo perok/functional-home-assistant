@@ -1043,11 +1043,12 @@ class PklBuildSuite extends munit.FunSuite {
     )
     assertEquals(dashboard.validate(), Nil)
     assert(TestPage.popups(dashboard).nonEmpty, clue = dashboard.card)
-    assertEquals(dashboard.theme.tokens.get("primary-color"), Some("#03a9f4"))
-    assert(dashboard.theme.tokensDark.nonEmpty)
+    val theme = dashboard.theme.getOrElse(fail("no theme"))
+    assertEquals(theme.tokens.get("primary-color"), Some("#03a9f4"))
+    assert(theme.tokensDark.nonEmpty)
     // The slider card's CSS makes its range input inert on touch and relies on
     // its own gesture script to drive it, whatever the theme.
-    assertEquals(dashboard.theme.inlineScripts, Nil)
+    assertEquals(theme.inlineScripts, Nil)
     val page = fh.view.runtime.Renderer.create(dashboard).inlineScripts
     assert(page.exists(_.contains("pointerdown")), clue = page)
   }

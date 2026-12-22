@@ -3,10 +3,9 @@ package fh.view.build
 import cats.effect.std.Mutex
 import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.FHError
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
-import io.circe.{Json, JsonObject}
+import fh.view.model.Dashboard.Validated
 import org.graalvm.polyglot.{Engine, Source}
 import org.typelevel.log4cats.Logger
 
@@ -20,23 +19,20 @@ import scala.util.Using
   */
 trait Minifier {
 
-  /** Minify every piece `dashboards` hold in one batch, so a site's later
-    * per-dashboard [[dashboard]] calls find them all done.
+  /** Each dashboard with its CSS and JS minified, every distinct piece across
+    * them in one batch: a site's theme is one piece however many dashboards
+    * wear it. A piece that does not parse fails only the dashboards holding it,
+    * each naming where it sits.
     */
-  def prepare(dashboards: List[Json]): IO[Unit]
-
-  /** One dashboard's wire JSON with its CSS and JS minified. A piece that does
-    * not parse fails the dashboard, naming where it sits.
-    */
-  def dashboard(json: Json): IO[Json]
+  def validated(vs: List[Validated]): IO[List[Either[String, Validated]]]
 }
 
 object Minifier {
 
   /** Leaves everything as written. */
   val none: Minifier = new Minifier {
-    def prepare(dashboards: List[Json]): IO[Unit] = IO.unit
-    def dashboard(json: Json): IO[Json] = IO.pure(json)
+    def validated(vs: List[Validated]): IO[List[Either[String, Validated]]] =
+      IO.pure(vs.map(Right(_)))
   }
 
   /** csso and terser in a GraalJS isolate. An isolate costs hundreds of MB on a
@@ -74,67 +70,25 @@ object Minifier {
 
   case class Piece(lang: Lang, source: String) derives CanEqual
 
-  /** Where a dashboard's inline CSS and JS sit in its wire JSON, each with the
-    * place an error names.
+  /** Where a dashboard's inline CSS and JS sit, each with the place an error
+    * names. Read off the compiled dashboard, so a theme it wears from the site
+    * is its own.
     */
-  def piecesOf(dashboard: Json): List[(String, Piece)] = {
-    val obj = dashboard.asObject.getOrElse(JsonObject.empty)
-    val cards = obj("cards").flatMap(_.asObject).toList.flatMap(_.toList)
-    val theme = obj("theme").flatMap(_.asObject).getOrElse(JsonObject.empty)
-    text(obj, "css").map("the dashboard's css" -> Piece(Lang.Css, _)).toList ++
-      cards.sortBy(_._1).flatMap { case (name, c) =>
-        c.asObject.toList.flatMap(o =>
-          text(o, "css")
-            .map(s"card '$name' css" -> Piece(Lang.Css, _))
-            .toList ++
-            text(o, "script")
-              .map(s"card '$name' script" -> Piece(Lang.Setup, _))
-        )
+  def piecesOf(v: Validated): List[(String, Piece)] = {
+    val r = v.ready
+    def css(where: String, s: String) =
+      Option.when(s.nonEmpty)(where -> Piece(Lang.Css, s)).toList
+    css("the dashboard's css", r.css) ++
+      r.cards.toList.sortBy(_._1).flatMap { (name, c) =>
+        css(s"card '$name' css", c.css) ++
+          c.script.map(s"card '$name' script" -> Piece(Lang.Setup, _))
       } ++
-      text(theme, "styles").map("theme styles" -> Piece(Lang.Css, _)).toList ++
-      theme("inlineScripts")
-        .flatMap(_.asArray)
-        .toList
-        .flatten
-        .zipWithIndex
-        .flatMap { case (s, i) =>
-          s.asString
-            .filter(_.nonEmpty)
-            .map(s"theme inlineScripts[$i]" -> Piece(Lang.Setup, _))
-        }
+      css("theme styles", r.theme.styles) ++
+      r.theme.inlineScripts.zipWithIndex.collect {
+        case (js, i) if js.nonEmpty =>
+          s"theme inlineScripts[$i]" -> Piece(Lang.Setup, js)
+      }
   }
-
-  /** Every place [[piecesOf]] names, replaced by `f` of its piece. */
-  def rewrite(dashboard: Json, f: Piece => String): Json = {
-    def at(o: JsonObject, k: String, lang: Lang): JsonObject =
-      text(o, k).fold(o)(s => o.add(k, Json.fromString(f(Piece(lang, s)))))
-    def script(s: Json): Json =
-      s.asString
-        .filter(_.nonEmpty)
-        .fold(s)(js => Json.fromString(f(Piece(Lang.Setup, js))))
-    dashboard.mapObject { obj =>
-      val cards = obj("cards").map(
-        _.mapObject(
-          _.mapValues(
-            _.mapObject(c => at(at(c, "css", Lang.Css), "script", Lang.Setup))
-          )
-        )
-      )
-      val theme = obj("theme").map(_.mapObject { t =>
-        val styled = at(t, "styles", Lang.Css)
-        t("inlineScripts")
-          .fold(styled)(ss =>
-            styled.add("inlineScripts", ss.mapArray(_.map(script)))
-          )
-      })
-      val base = at(obj, "css", Lang.Css)
-      val withCards = cards.fold(base)(base.add("cards", _))
-      theme.fold(withCards)(withCards.add("theme", _))
-    }
-  }
-
-  private def text(o: JsonObject, k: String): Option[String] =
-    o(k).flatMap(_.asString).filter(_.nonEmpty)
 
   private final class Isolated(
       store: os.Path,
@@ -145,25 +99,23 @@ object Minifier {
       log: Logger[IO]
   ) extends Minifier {
 
-    def prepare(dashboards: List[Json]): IO[Unit] =
-      results(dashboards.flatMap(piecesOf(_).map(_._2)).toSet).void
-
-    def dashboard(json: Json): IO[Json] = {
-      val pieces = piecesOf(json)
-      results(pieces.map(_._2).toSet).flatMap { done =>
-        val bad = pieces.flatMap { case (where, p) =>
-          done(p).left.toOption.map(e => s"$where: $e")
+    def validated(vs: List[Validated]): IO[List[Either[String, Validated]]] =
+      val pieces = vs.map(piecesOf)
+      results(pieces.flatten.map(_._2).toSet).map { done =>
+        def as(lang: Lang)(s: String) =
+          done.get(Piece(lang, s)).flatMap(_.toOption).getOrElse(s)
+        vs.zip(pieces).map { (v, ps) =>
+          val bad = ps.flatMap { (where, p) =>
+            done(p).left.toOption.map(e => s"$where: $e")
+          }
+          Either.cond(
+            bad.isEmpty,
+            v.inline(as(Lang.Css), as(Lang.Setup)),
+            s"${bad.size} inline CSS/JS piece(s) could not be minified:\n" +
+              bad.mkString("\n")
+          )
         }
-        if (bad.nonEmpty)
-          FHError
-            .badCondition(
-              s"${bad.size} inline CSS/JS piece(s) could not be minified:\n" +
-                bad.mkString("\n")
-            )
-            .raiseError[IO, Json]
-        else IO.pure(rewrite(json, p => done(p).getOrElse(p.source)))
       }
-    }
 
     private def results(
         pieces: Set[Piece]

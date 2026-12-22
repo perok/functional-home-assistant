@@ -344,9 +344,11 @@ evaluate the ONE entrypoint        // site.pkl -> slug -> dashboard (ADR 0021);
                                    // decoded PER SLUG, and neither a broken
                                    // dashboard nor a broken entrypoint crashes
                                    // the boot — both register
-  minify every inline CSS/JS piece  // build/Minifier: content-addressed on disk,
-                                   // so only an unseen piece starts an engine,
-                                   // closed after the batch (#153)
+  compile each slug in the theme it wears  // its own, else the site's (ADR 0021)
+  minify every inline CSS/JS piece  // build/Minifier, over the compiled slugs in one
+                                   // batch, so a site theme is minified once;
+                                   // content-addressed on disk, so only an unseen
+                                   // piece starts an engine, closed after it (#153)
   per slug: one RendererState in a SignallingRef
       Ready(renderer) when it built, Failed(message) when it did not
       // hot-swapped on edit; a failed dashboard is watched, serves an
@@ -400,8 +402,9 @@ Four properties worth stating, because each is silent when broken:
   in the workspace; writing a `Ready` state anyway emits on the slug's
   `SignallingRef` and installs a new renderer, which repaints
   every open browser. The comparison is per slug, so one author's edit repaints one
-  dashboard, and validates one: a slug that decodes equal to what it serves
-  gets the served `Validated` back (`LiveSite.serving`, `DashboardBuild.decode`).
+  dashboard, and validates one: a slug that decodes equal to what it serves, in
+  the same theme, gets the served `Validated` back, neither compiled nor
+  minified again (`LiveSite.serving`, `DashboardBuild.reused`).
 - **The registry also decides what HA is asked for.** The upstream
   `subscribe_entities` carries the union of the registered slugs'
   `watchedEntities` (ADR 0030), so installing, removing or rebuilding a
