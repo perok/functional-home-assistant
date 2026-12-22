@@ -1076,7 +1076,7 @@ class PklBuildSuite extends munit.FunSuite {
     )
     assertEquals(
       theme.downField("tokens").get[String]("primary-color").toOption,
-      Some("#03a9f4")
+      Some("#326765")
     )
     assert(
       theme.downField("tokensDark").keys.exists(_.nonEmpty),

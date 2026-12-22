@@ -1857,8 +1857,14 @@ class Server(
               if json.asObject.exists(_.contains(Site.DashboardsKey)) =>
             pushSite(json)
           case Right(json) =>
-            DashboardBuild
-              .decode(json, slug = Some(slug), minifier = minifier)
+            site.theme.get
+              .flatMap(theme =>
+                DashboardBuild.decode(
+                  Site.wearing(theme)(json),
+                  slug = Some(slug),
+                  minifier = minifier
+                )
+              )
               .flatMap(v => push(v).as(v))
               .flatMap(v =>
                 Ok(
@@ -1881,6 +1887,7 @@ class Server(
             }
             ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
+              this.site.theme.set(site.theme) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
               )
@@ -2450,6 +2457,8 @@ object Server {
       entries: SignallingRef[IO, Map[String, Entry]],
       // May name a slug that no longer exists.
       preferred: Ref[IO, Option[String]],
+      // The site's theme, for a dashboard pushed alone (`Site.wearing`).
+      val theme: Ref[IO, Option[Json]],
       // The slug the boot registered its `Failed` state under, so a workspace
       // that never evaluated shows the error at `/`, not a 404.
       fallback: String
@@ -2537,10 +2546,12 @@ object Server {
       */
     def applySite(
         dashboards: List[(String, Either[String, Dashboard.Validated])],
-        prefer: Option[String]
+        prefer: Option[String],
+        siteTheme: Option[Json]
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
+        _ <- theme.set(siteTheme)
         current <- entries.get
         plan = planSite(current, dashboards)
         installs <- plan.installs.traverse { case (slug, result, change) =>
@@ -2673,7 +2684,8 @@ object Server {
     def of(
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
-        defaultSlug: String
+        defaultSlug: String,
+        theme: Option[Json] = None
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList
@@ -2692,7 +2704,8 @@ object Server {
           .map(_.toMap)
         entries <- SignallingRef[IO].of(seeded)
         preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
-      } yield new LiveSite(entries, preferred, defaultSlug)
+        siteTheme <- Ref[IO].of(theme)
+      } yield new LiveSite(entries, preferred, siteTheme, defaultSlug)
   }
 
   /** Membership only, never build status: a preferred dashboard that failed

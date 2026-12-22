@@ -64,7 +64,7 @@ object PklFixture {
       dump: Json = HouseFixture.transformedDump
   ): Dashboard = {
     val built = eval(slug, entrySource, dump)
-    decodeDashboard(slug, built.value)
+    decodeDashboard(slug, Site.wearing(defaultSiteTheme)(built.value))
   }
 
   /** For a fixture that is a site (ADR 0021), the shipped starter above all. */
@@ -76,13 +76,23 @@ object PklFixture {
     val built = eval(Site.EntryFile.stripSuffix(".pkl"), entrySource, dump)
     decodeDashboard(
       slug,
-      built.value.hcursor
-        .downField(Site.DashboardsKey)
-        .downField(slug)
-        .focus
-        .getOrElse(sys.error(s"the site names no dashboard '$slug'"))
+      Site.wearing(built.value.hcursor.downField("theme").focus)(
+        built.value.hcursor
+          .downField(Site.DashboardsKey)
+          .downField(slug)
+          .focus
+          .getOrElse(sys.error(s"the site names no dashboard '$slug'"))
+      )
     )
   }
+
+  /** The theme a site that sets none gives its dashboards, which a dashboard
+    * built on its own wears, as it would in any site.
+    */
+  lazy val defaultSiteTheme: Option[Json] =
+    eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value.hcursor
+      .downField("theme")
+      .focus
 
   /** What a [[snippet]] body sees: the facade `c`, `q`, `dump`, the core
     * `nodeMod`/`groupMod`, and `t`, the test leaves (`fixture-leaves.pkl`).
