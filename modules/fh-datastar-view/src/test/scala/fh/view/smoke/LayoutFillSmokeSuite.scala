@@ -78,6 +78,106 @@ class LayoutFillSmokeSuite extends SmokeSuite {
     }
   }
 
+  private def centre(b: BoundingBox): Double = b.x + b.width / 2
+  private def middle(b: BoundingBox): Double = b.y + b.height / 2
+
+  test(
+    "capped buttons in a centred nav are equal, at the cap, and centred, whatever the theme does to <nav>"
+  ) {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val nav = box(page, ".fh-frame-bottom")
+          val buttons = page.locator(".fh-frame-bottom .fh-press").all()
+          val boxes = (0 until buttons.size).map(buttons.get(_).boundingBox())
+          assertEquals(boxes.size, 3)
+          boxes.foreach(b => assertEqualsDouble(b.width, 96.0, 0.5))
+          val group =
+            boxes.head.x + (boxes.last.x + boxes.last.width - boxes.head.x) / 2
+          assertEqualsDouble(group, centre(nav), 1.0)
+        }
+    }
+  }
+
+  test(
+    "a centred divider title draws a line across each side's free space, the text still centred"
+  ) {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val head = box(page, ".fh-head-ruled")
+          val text = box(page, ".fh-head-ruled .fh-head-title .fh-text-run")
+          assertEqualsDouble(centre(text), centre(head), 1.0)
+          assertEqualsDouble(middle(text), middle(head), 1.0)
+          def line(side: String, pseudo: String): Double =
+            page
+              .evaluate(
+                s"getComputedStyle(document.querySelector('.fh-head-ruled>.fh-head-$side'), '$pseudo').width"
+              )
+              .toString
+              .stripSuffix("px")
+              .toDouble
+          val start = line("start", "::after")
+          val end = line("end", "::before")
+          assert(start > 100 && end > 100, s"lines $start, $end")
+        }
+    }
+  }
+
+  test(
+    "a title is at the left by default, one line up to its buttons; a right one ends at them"
+  ) {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val left = box(page, ".left")
+          assertEqualsDouble(
+            box(page, ".left .fh-head-title .fh-text-run").x,
+            left.x,
+            0.5
+          )
+          val title = box(page, ".left .fh-head-title")
+          val end = box(page, ".left .fh-head-end")
+          assertEqualsDouble(end.x, title.x + title.width + 8, 0.5)
+          assertEqualsDouble(end.x + end.width, left.x + left.width, 0.5)
+          assertEquals(page.locator(".left .fh-head-start").isVisible, false)
+
+          val text = box(page, ".right .fh-head-title .fh-text-run")
+          val button = box(page, ".right .fh-head-end")
+          assertEqualsDouble(text.x + text.width + 8, button.x, 1.0)
+        }
+    }
+  }
+
+  test("a wrapped row's buttons keep their labels' widths, on one line") {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val short = box(page, ".wrapped >> nth=0")
+          val long = box(page, ".wrapped >> nth=1")
+          assertEqualsDouble(short.y, long.y, 0.5)
+          assert(short.width < long.width, s"$short vs $long")
+          assert(short.width + long.width < 400 / 2, s"$short + $long")
+        }
+    }
+  }
+
+  test(
+    "a centred title's text is centred in its head, a button on one side only, level with it"
+  ) {
+    withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
+      (page, _) =>
+        IO.blocking {
+          val head = box(page, ".fh-main .fh-head")
+          val text = box(page, ".fh-main .fh-head-title .fh-text-run")
+          val button = box(page, ".fh-main .fh-head-end .fh-text-run")
+          assertEqualsDouble(centre(text), centre(head), 1.0)
+          assertEqualsDouble(middle(text), middle(head), 1.0)
+          assertEqualsDouble(middle(text), middle(button), 1.0)
+        }
+    }
+  }
+
   test("a stretched card is as tall as its row") {
     withPage(Scene.of(SmokeDashboard.layoutFill(2)), Some(400 -> height)) {
       (page, _) =>

@@ -420,6 +420,13 @@ final class TestServer(
     */
   private def recorded(emit: IO[Unit]): IO[Unit] =
     for {
+      live <- server.liveSlug(slug)
+      // A swap logs its marker, which moves the store too: one landing after
+      // `before` was read passed for the emit.
+      _ <- TestServer.poll((live.renderer.get, live.marked.get).tupled) {
+        (installed, marked) =>
+          installed.rendererOf.forall(r => marked.exists(_._1 eq r.generation))
+      }
       // A topic delivers only to current subscribers, and the dashboard step
       // starts asynchronously, so a frame that beats it rings nobody.
       // Connecting a client does not imply it.
@@ -427,7 +434,6 @@ final class TestServer(
       before <- store.version
       _ <- emit
       now <- TestServer.poll(store.version)(_ > before)
-      live <- server.liveSlug(slug)
       _ <- TestServer.poll(
         (live.renderer.get, live.published.get).mapN((installed, at) =>
           installed.rendererOf.isEmpty || at.exists(_.version >= now)

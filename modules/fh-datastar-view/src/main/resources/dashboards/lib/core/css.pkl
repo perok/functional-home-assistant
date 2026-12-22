@@ -55,6 +55,8 @@ const local paletteVars: String = """
 ///   - `.fh-wrap` on a row: cells keep their own width and wrap, where the
 ///     default `1 1 0` with `min-width:0` shrinks them all onto one line.
 ///   - `.fh-justify-center`/`-end`: along the box's own direction.
+///   - `--fh-max-width` (`maxWidth(size)`, inline on the cell): the cell grows
+///     no wider. Reset on its children, so a nested cell does not inherit it.
 ///
 /// A container states its children's layout as custom properties (`--fh-cell-flex`,
 /// …) set on its children (`>*`), which every cell reads for its own box. Set on
@@ -88,6 +90,8 @@ const layoutCss: String = """
   .fh-col{display:flex;flex-direction:column;gap:var(--fh-gap,1rem)}
   .fh-col>*{--fh-cell-width:100%;--fh-cell-flex:0 1 auto;--fh-cell-align-self:stretch}
   .fh-cell.fh-stretch{align-self:stretch}
+  .fh-cell{max-inline-size:var(--fh-max-width,none)}
+  .fh-cell>*{--fh-max-width:none}
   .fh-ifhost:empty{display:none}
   @media (max-width:640px){.fh-grid>.fh-cell,.fh-group>.fh-cell{flex-basis:100%}}
   """
@@ -148,7 +152,13 @@ const local shellCss: String = """
 
 /// The roles every card shares: `fh-reading`, a card's own live value;
 /// `fh-sub`, a smaller line about it (`em`, so it scales where nested);
-/// `fh-section`, a heading over a group; `fh-badge`, the round seat a card's
+/// `fh-section`, a heading over a group; `fh-head`, a heading between buttons
+/// (a section title's, a popup's close): its `fh-head-title` between
+/// `fh-head-start` and `fh-head-end`. Either heading is at the left unless
+/// `fh-head-center` or `fh-head-right`; centred, the sides are equal, so a
+/// button beside it never moves the text. `fh-head-ruled` (not "divider":
+/// BeerCSS flattens any `[class*=divider]`) draws a line across the free
+/// space, on both sides of a centred text; `fh-badge`, the round seat a card's
 /// glyph sits in (`badge.pkl`), `--fh-badge-size` across (a button sizes it to
 /// itself); `fh-lines`, a title with its reading and second line under it;
 /// `fh-tile-card` and its `fh-tile` row, badge then lines then whatever the
@@ -171,6 +181,24 @@ const local sharedCss: String = """
   .fh-sub{font-size:.8em;color:var(--fh-text-dim)}
   .fh-section{color:var(--fh-accent);font-size:1.125rem;font-weight:600;
   line-height:1.3;margin:0}
+  .fh-head-center{text-align:center}
+  .fh-head-right{text-align:end}
+  .fh-head{display:flex;align-items:center;gap:.5rem}
+  .fh-head>.fh-head-title{flex:1 1 auto;min-inline-size:0}
+  .fh-head:is(.fh-head-center,:has(>.fh-head-title>.fh-head-center)){display:grid;
+  grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr)}
+  .fh-head>.fh-head-start{grid-column:1;justify-self:start}
+  .fh-head>.fh-head-title{grid-column:2}
+  .fh-head>.fh-head-end{grid-column:3;justify-self:end}
+  .fh-head-start,.fh-head-end{display:flex;align-items:center;gap:.25rem}
+  .fh-head-start:empty,.fh-head-end:empty{display:none}
+  .fh-head-ruled>.fh-head-title{flex:0 1 auto}
+  .fh-head-ruled:not(.fh-head-right)>.fh-head-end,
+  .fh-head-ruled:is(.fh-head-center,.fh-head-right)>.fh-head-start{display:flex;flex:1 1 auto;justify-self:stretch;gap:.5rem}
+  .fh-head-ruled:is(.fh-head-center,.fh-head-right)>.fh-head-start::after,
+  .fh-head-ruled:not(.fh-head-right)>.fh-head-end::before{content:"";
+  flex:1 1 0;min-inline-size:1rem;border-block-start:1px solid var(--fh-border)}
+  .fh-head-start>*,.fh-head-end>*,.fh-head-title>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
   .fh-cell{--_fh-on:initial}
   .fh-cell.fh-active{--_fh-on:var(--fh-accent)}
   .fh-badge{display:inline-flex;align-items:center;justify-content:center;

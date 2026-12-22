@@ -350,7 +350,8 @@ facts {
     withButtons.regions["head"].toList().map((n) -> n.card) == List("sectionHead")
     // In the header's flow, so it can never sit over the body's first row.
     local tpl = titled.cardDef.template
-    tpl.indexOf("fh-popup-close") < tpl.indexOf("</div>")
+    tpl.indexOf("fh-popup-close") < tpl.indexOf("{{{children}}}")
+    tpl.indexOf("fh-head-title") < tpl.indexOf("fh-popup-close")
     tpl.indexOf("fh-popup-head") < tpl.indexOf("fh-popup-close")
     !titled.cardDef.css.contains("position:absolute")
   }
