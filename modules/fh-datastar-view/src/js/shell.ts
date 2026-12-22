@@ -31,6 +31,7 @@ declare global {
     fhLeave: (path: string, push: boolean) => void
     fhLanded: (slug: string, conn: string) => void
     fhDragged: () => void
+    fhPressed: () => void
     fhHead: (
       sheets: string[],
       deferred: string[],
@@ -522,6 +523,9 @@ const haptic = (dragged = false) => {
 
 /** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
 window.fhDragged = () => haptic(true)
+
+/** A press that makes no Datastar action: a popup's close (`base/popup.pkl`). */
+window.fhPressed = () => haptic()
 
 /** Every Datastar action (a tap, a choice, a slider's commit); not the
  * stream, which is `<body>`'s, nor Back's post, which the activation of a tap

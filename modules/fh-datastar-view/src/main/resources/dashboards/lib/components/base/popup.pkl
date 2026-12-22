@@ -10,7 +10,8 @@ import "text.pkl" as textMod
 /// Closing a popup is going back: each open popup has a history entry of its
 /// own, whose popstate clears or restores the variable (ADR 0005). Guarded by
 /// the popup's own root, so a close outside a popup cannot leave the page.
-const closeExpr: String = "el.closest('[\(marker)]') && history.back()"
+/// `fhPressed` is its vibration: the page cannot tell it from the browser's Back.
+const closeExpr: String = "el.closest('[\(marker)]') && (fhPressed(), history.back())"
 
 // An attribute, not `fh-popup-backdrop`: a theme may replace an `fh-` class.
 const local marker = "data-fh-popup-marker"
