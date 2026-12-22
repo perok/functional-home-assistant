@@ -255,7 +255,8 @@ class UiSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(kitchenCard.click())
         _ <- IO.blocking(assertThat(popup).containsText("Kitchen Detail"))
         // The mirror wrote ?v.popups=<id>, so the reload restores it the way a
-        // tab selection is restored.
+        // tab selection is restored. Its commit is a frame after the popup's.
+        _ <- IO.blocking(page.waitForURL("**v.popups=detail**"))
         _ <- IO.blocking(page.reload())
         _ <- IO.blocking(assertThat(popup).containsText("Kitchen Detail"))
         // Rendered into the page card's popup host, so there is no
