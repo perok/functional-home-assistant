@@ -216,9 +216,10 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   const query = back ? location.search : ""
   const load = () =>
     back ? location.reload() : location.assign(new URL(path, document.baseURI))
-  // One at a time: a second would post the old `conn`, and the first's
-  // `fhLanded` would end its transition. Back has already moved the URL, so
-  // it cannot wait and loads instead.
+  // One at a time: a second would post the old `conn`. The old page stays live
+  // until the landing (one event under Datastar's view transition,
+  // `Patches.landing`), so a second click can come. Back has already moved
+  // the URL, so it cannot wait and loads instead.
   if (navigating) {
     if (back) load()
     return back
@@ -228,51 +229,34 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     return true
   }
   navigating = true
-  const move = (): Promise<void> => {
-    // Set before the post: the stream can deliver `fhLanded` before the
-    // post's answer.
-    const landed = new Promise<void>((done) => {
-      landings.push(done)
-      setTimeout(done, FreezeMs)
-      setTimeout(() => landings.includes(done) && load(), LostMs)
-    })
-    return fetch(new URL("sse/navigate", document.baseURI), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ conn, path, query, back }),
-    }).then((r) => {
+  // Set before the post: the stream can deliver `fhLanded` before the post's
+  // answer.
+  const landed = new Promise<void>((done) => {
+    landing = done
+    setTimeout(() => landing === done && load(), LostMs)
+  })
+  void fetch(new URL("sse/navigate", document.baseURI), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conn, path, query, back }),
+  })
+    .then((r) => {
       if (r.status !== 204) throw r.status
       return landed
     })
-  }
-  const moved = () =>
-    move().then(
+    .then(
       () => void (navigating = false),
       () => load(),
     )
-  // The screen holds the old page until the whole opening is in, so the
-  // new tokens never paint on the old root.
-  if (!document.startViewTransition) {
-    void moved()
-    return true
-  }
-  // A skipped or timed-out transition is no failure: the opening applies.
-  const t = document.startViewTransition(moved)
-  for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
   return true
 }
 
-/** Under Chrome's 4 s limit on a transition's update; past it the opening
- * still applies, only the freeze ends. */
-const FreezeMs = 3000
 /** No `fhLanded` by then: the opening is lost, so the target is loaded. */
 const LostMs = 10000
 
 let navigating = false
-/** Navigations still waiting for their `fhLanded`, oldest first. Their openings
- * reach this page in that order on its one stream, so a landing late past
- * `FreezeMs` ends its own navigation, never the one started after it. */
-const landings: (() => void)[] = []
+/** The navigation waiting for its `fhLanded`. */
+let landing: (() => void) | null = null
 
 /** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
 window.fhLeave = (path, push) => {
@@ -288,7 +272,9 @@ window.fhLanded = (slug, conn) => {
     /* the next load waits out the old session's adoption window */
   }
   restoreScroll(slug, true)
-  landings.shift()?.()
+  const done = landing
+  landing = null
+  done?.()
 }
 
 /**

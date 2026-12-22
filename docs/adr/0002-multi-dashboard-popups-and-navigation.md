@@ -65,8 +65,11 @@ link to the dashboard already open is marked current from a slot read once per r
 
 Going to another dashboard **swaps the session the page's one stream serves for a new one on the target**
 (`POST sse/navigate`, `Server.swap`) and repaints the page in place: the old root replaced by the
-target's opening, under a view transition the page starts and ends around the whole opening, so
-the screen never goes blank and never shows the new styles on the old page. **Nothing in the old
+target's, together with the head elements that changed, in one Datastar event under its view
+transition (`Patches.landing`). So the screen never goes blank and never shows the new styles on
+the old page, and the old page stays live until that event arrives. The transition starts then,
+not at the click: a frame that comes later (the seeded signals) cannot join it, which is fine
+because the new root carries its values inline. **Nothing in the old
 session is worth keeping**: the new one opens exactly as a page load of the target would, entity
 state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
 The slug never changes under a session; only the stream changes hands.
@@ -86,9 +89,7 @@ popup reopens.
 `_path__pending`, to the path it goes to, and a link to a dashboard is lit as the current one while
 the ask names it, the renderer's own answer otherwise, so the pressed button lights and the old
 one goes dark before any answer. Past 300 ms its glyph spins, as a slow tap's does. The landing
-clears the ask; a failed navigation is a page load, which starts clean. Under a view transition
-the screen holds a picture of the old page, taken after the click, so the light shows and the
-spinner does not move; without one the page stays live.
+clears the ask; a failed navigation is a page load, which starts clean.
 
 **The scroll offset does not re-derive**, so it is carried: a page holding a streaming fetch is not
 back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per slug,

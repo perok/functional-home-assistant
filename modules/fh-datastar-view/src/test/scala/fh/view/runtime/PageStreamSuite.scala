@@ -286,7 +286,6 @@ class PageStreamSuite extends ServerHarness {
         val order = List(
           "fhLeave(\"d/second\", true)",
           s"""<title id="${Server.TitleId}">""",
-          "mode replace",
           "b-one",
           s"""id="${Server.VarShellId}"""",
           s""""${Server.PathSignal}":"d/second"""",
@@ -299,8 +298,18 @@ class PageStreamSuite extends ServerHarness {
         for (kept <- List("fhHead(", "fhScripts(", "<style"))
           assert(!sent.contains(kept), clue = (kept, sent))
         assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
-        // The page runs the transition, around the whole opening.
-        assert(!sent.contains("useViewTransition"), sent)
+        // The title and the root land together, under one view transition.
+        val landing = events.flatMap(_.data).filter(_.contains("b-one"))
+        assertEquals(landing.size, 1, clue = sent)
+        for (
+          part <- List(
+            "mode replace",
+            "useViewTransition true",
+            s"""<title id="${Server.TitleId}">"""
+          )
+        )
+          assert(landing.head.contains(part), clue = (part, landing))
+        assertEquals(sent.split("useViewTransition").length, 2, clue = sent)
       }
     }
   }
@@ -338,11 +347,17 @@ class PageStreamSuite extends ServerHarness {
         val sent = events.flatMap(_.data).mkString("\n")
         val root = sent.indexOf("mode replace")
         val script = sent.indexOf("\"theme:0\"")
-        val banners = sent.indexOf(
-          s"""<div id="${Renderer.BannersId}" style="display:contents"><p>Lost</p></div>"""
-        )
         assert(script >= 0 && script < root, sent)
-        assert(banners >= 0 && banners < root, sent)
+        // In the root's own event, so they swap in the same morph.
+        val landing =
+          events.flatMap(_.data).filter(_.contains("useViewTransition"))
+        assertEquals(landing.size, 1, clue = sent)
+        assert(
+          landing.head.contains(
+            s"""<div id="${Renderer.BannersId}" style="display:contents"><p>Lost</p></div>"""
+          ),
+          clue = landing
+        )
       }
     }
   }
