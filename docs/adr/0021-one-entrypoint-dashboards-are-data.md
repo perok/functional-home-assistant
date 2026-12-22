@@ -68,8 +68,9 @@ the default is the parallel-mechanism smell.
   — the wire then repeats the whole theme per dashboard (~29 KB each), and the amend is an implicit
   layer a reader cannot see. Instead `site.pkl`'s `theme` is on the wire once; a dashboard's
   `theme` defaults to null and, when set, replaces the site's whole, so sharing part of one is an
-  explicit module both import. `Site.decode` gives the site's to every dashboard without one
-  (`Site.wearing`, before decoding, so the minifier and the theme's classes see it), the same
+  explicit module both import. A dashboard decodes with the theme its author set, or none; the
+  site's decodes once, and compiling (`Dashboard.validated`) gives it to every dashboard without
+  one, so the theme's classes, the minifier and the page all read the one it wears. The same
   precedence `access` has; the instance keeps it, so a dashboard pushed alone wears the site it
   joins. `css` stays per dashboard: it is the library's, and the same bytes for each.
 

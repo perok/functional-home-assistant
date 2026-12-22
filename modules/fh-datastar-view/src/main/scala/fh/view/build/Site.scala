@@ -3,7 +3,7 @@ package fh.view.build
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{Access, Dashboard}
+import fh.view.model.{Access, Dashboard, Theme}
 import fh.view.telemetry.Logging
 import io.circe.Json
 import org.typelevel.log4cats.Logger
@@ -27,18 +27,21 @@ object Site {
   private val ThemeKey = "theme"
 
   /** Slug-sorted, so logs and the default-slug fallback are stable. `theme` is
-    * the site's, for a dashboard pushed alone to wear ([[wearing]]).
+    * the site's, worn by every dashboard that sets none, one pushed alone
+    * included (ADR 0021).
     */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
       default: Option[String],
-      theme: Option[Json]
+      theme: Theme
   ) {
     def slugs: List[String] = dashboards.map(_._1)
   }
 
   /** Only the site shape raises; a failed dashboard is a `Left`, since the
-    * others still serve. `sources` only locates invalid transforms.
+    * others still serve. `sources` only locates invalid transforms. What `live`
+    * already serves unchanged is given back as it is; the rest is compiled,
+    * then minified together.
     */
   def decode(
       json: Json,
@@ -58,16 +61,20 @@ object Site {
             .flatMap(_.as[Access].toOption)
             .getOrElse(Access.default)
 
-        val siteTheme = json.asObject.flatMap(_(ThemeKey)).filterNot(_.isNull)
-        val themed =
-          ds.toList.sortBy(_._1).map((slug, d) => slug -> wearing(siteTheme)(d))
-
-        // One engine session for the whole site, not one per dashboard.
-        minifier.prepare(themed.map(_._2)) *> themed
-          .traverse { case (slug, value) =>
+        for {
+          siteTheme <- themeOf(json)
+          built <- ds.toList.sortBy(_._1).traverse { (slug, value) =>
             DashboardBuild
-              .decode(value, sources, Some(slug), minifier, live.get(slug))
-              .map(_.withAccess(siteAccess))
+              .parse(value, Some(slug))
+              .flatMap(d =>
+                DashboardBuild
+                  .reused(d, siteTheme, live.get(slug))
+                  .fold(
+                    DashboardBuild
+                      .compile(d, siteTheme, sources)
+                      .map(_ -> true)
+                  )(v => IO.pure(v -> false))
+              )
               .attempt
               .timed
               .flatMap { (took, r) =>
@@ -76,28 +83,40 @@ object Site {
                   .as(slug -> r.leftMap(messageOf))
               }
           }
-          .map(
-            Decoded(
-              _,
-              json.asObject
-                .flatMap(_(DefaultKey))
-                .flatMap(_.asString)
-                .filter(_.nonEmpty),
-              siteTheme
-            )
-          )
+          fresh = built.collect { case (slug, Right((v, true))) => slug -> v }
+          minified <- minifier
+            .validated(fresh.map(_._2))
+            .map(fresh.map(_._1).zip(_).toMap)
+        } yield Decoded(
+          built.map((slug, r) =>
+            slug -> r
+              .flatMap((v, isFresh) =>
+                if (isFresh) minified(slug) else Right(v)
+              )
+              .map(_.withAccess(siteAccess))
+          ),
+          json.asObject
+            .flatMap(_(DefaultKey))
+            .flatMap(_.asString)
+            .filter(_.nonEmpty),
+          siteTheme
+        )
     }
 
-  /** A dashboard with no theme of its own wears the site's, which the wire
-    * carries once (ADR 0021). Before decoding, so the minifier and the theme's
-    * classes see the theme the page is served in.
+  /** A site's theme comes from the library's typed `Theme`, so one that does
+    * not decode is the library's fault, and no dashboard can be served in it.
     */
-  def wearing(siteTheme: Option[Json])(dashboard: Json): Json =
-    siteTheme.fold(dashboard)(theme =>
-      dashboard.mapObject(d =>
-        if (d(ThemeKey).forall(_.isNull)) d.add(ThemeKey, theme) else d
+  private def themeOf(site: Json): IO[Theme] =
+    site.asObject
+      .flatMap(_(ThemeKey))
+      .filterNot(_.isNull)
+      .fold(IO.pure(Theme()))(
+        _.as[Theme]
+          .leftMap(err =>
+            FHError.badCondition(s"the site's theme is not a valid Theme: $err")
+          )
+          .liftTo[IO]
       )
-    )
 
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the
     * message is the instructions.

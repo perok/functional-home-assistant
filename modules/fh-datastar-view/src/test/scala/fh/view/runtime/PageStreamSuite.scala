@@ -69,18 +69,20 @@ class PageStreamSuite extends ServerHarness {
           leaf("second", "sensor.b"),
           // A theme script: a head no patch can turn into this one.
           leaf("themed", "sensor.b").copy(theme =
-            Theme(scripts = List("https://example.test/theme.js"))
+            Some(Theme(scripts = List("https://example.test/theme.js")))
           ),
           // Inline scripts and banners only: both swapped in place.
           leaf("scripted", "sensor.b").copy(theme =
-            Theme(
-              inlineScripts = List("void 0;"),
-              offlineBanners = "<p>Lost</p>"
+            Some(
+              Theme(
+                inlineScripts = List("void 0;"),
+                offlineBanners = "<p>Lost</p>"
+              )
             )
           ),
           // Other stylesheets only: `fhHead` swaps them.
           leaf("restyled", "sensor.b")
-            .copy(theme = Theme(stylesheets = List(RestyledSheet)))
+            .copy(theme = Some(Theme(stylesheets = List(RestyledSheet))))
         )
       )
       .use(use)

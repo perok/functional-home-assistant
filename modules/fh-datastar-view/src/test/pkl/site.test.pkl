@@ -70,7 +70,7 @@ local globbedSite = (siteMod) {
 }
 
 // One palette for the site, and each way a dashboard can answer it. The server
-// gives the site's to a dashboard that sets none (`Site.wearing`), so the wire
+// gives the site's to a dashboard that sets none (`Dashboard.wearing`), so the wire
 // carries it once.
 local themedSite = (siteMod) {
   theme { palette = "dusk"; tokens { ["ha-card-border-radius"] = "4px" } }

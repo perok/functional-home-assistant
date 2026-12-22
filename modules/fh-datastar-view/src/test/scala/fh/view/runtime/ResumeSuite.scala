@@ -345,7 +345,7 @@ class ResumeSuite extends ServerHarness {
     */
   test("a step after a swap answers with the repaint or reload, never a diff") {
     val reheaded = liveLeafDash.copy(theme =
-      Theme(scripts = List("https://example.test/theme.js"))
+      Some(Theme(scripts = List("https://example.test/theme.js")))
     )
     def text(fs: List[SseFrame]) = fs.flatMap(_.data).mkString("\n")
     live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "cold"))) { ts =>
@@ -502,7 +502,7 @@ class ResumeSuite extends ServerHarness {
       Renderer
         .create(
           liveLeafDash.copy(theme =
-            Theme(scripts = List("https://example.test/theme.js"))
+            Some(Theme(scripts = List("https://example.test/theme.js")))
           )
         )
         .reloadHash,
@@ -517,7 +517,7 @@ class ResumeSuite extends ServerHarness {
       Theme(inlineScripts = List("void 0;")),
       Theme(offlineBanners = "<p>Lost</p>")
     ).foreach { t =>
-      val r = Renderer.create(liveLeafDash.copy(theme = t))
+      val r = Renderer.create(liveLeafDash.copy(theme = Some(t)))
       assertEquals(r.reloadHash, base.reloadHash, clue = t)
       assertNotEquals(r.patchHash, base.patchHash, clue = t)
     }
@@ -558,7 +558,8 @@ class ResumeSuite extends ServerHarness {
 
   test("an edited stylesheet reaches a live page through fhHead, no reload") {
     val sheet =
-      (url: String) => liveLeafDash.copy(theme = Theme(stylesheets = List(url)))
+      (url: String) =>
+        liveLeafDash.copy(theme = Some(Theme(stylesheets = List(url))))
     live(sheet("https://example.test/a.css"), cold) { ts =>
       for {
         client <- ts.connect()
@@ -582,11 +583,13 @@ class ResumeSuite extends ServerHarness {
     // Inline CSS and the title are patched, so they move patchHash, not
     // reloadHash.
     val restyled =
-      liveLeafDash.copy(theme = Theme(styles = ".card{color:red}"))
+      liveLeafDash.copy(theme = Some(Theme(styles = ".card{color:red}")))
     val renamed = liveLeafDash.copy(title = Some("Renamed"))
     // A token beyond the chrome background.
     val retoned =
-      liveLeafDash.copy(theme = Theme(tokens = Map("primary-color" -> "#0af")))
+      liveLeafDash.copy(theme =
+        Some(Theme(tokens = Map("primary-color" -> "#0af")))
+      )
     List(restyled, renamed, retoned).foreach { d =>
       assertNotEquals(Renderer.create(d).patchHash, base.patchHash)
       assertEquals(Renderer.create(d).reloadHash, base.reloadHash)

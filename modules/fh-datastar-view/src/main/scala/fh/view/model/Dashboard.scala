@@ -1055,6 +1055,8 @@ case class Theme(
   *   - `card`: the tree's root, a built dashboard's page card (`core/page.pkl`,
   *     the node `root`). A dashboard a test writes in Scala may root at any
   *     card, rendered with no frame.
+  *   - `theme`: the author's; `None` wears the site's, which [[validated]]
+  *     resolves (ADR 0021).
   *   - `slug`: the site's `dashboards` key, applied by `DashboardBuild.decode`
   *     before validation.
   *   - `css`: the base every dashboard gets, here rather than on [[Theme]] so a
@@ -1067,7 +1069,7 @@ case class Theme(
 case class Dashboard(
     cards: Map[String, CardDef],
     card: LayoutNode,
-    theme: Theme = Theme(),
+    theme: Option[Theme] = None,
     slug: String = "dashboard",
     title: Option[String] = None,
     css: String = "",
@@ -1079,19 +1081,10 @@ case class Dashboard(
     * for unshown cases and set clauses (ADR 0020's open work). Distinct, since
     * a card's variants (`button`, `buttonLink`) share one stylesheet.
     */
-  lazy val cardCss: String =
-    cards.toList
-      .sortBy(_._1)
-      .map(_._2.css)
-      .filter(_.nonEmpty)
-      .distinct
-      .mkString("\n")
+  lazy val cardCss: String = Dashboard.cardCssOf(cards)
 
   /** Same selection as [[cardCss]]. */
-  lazy val cardScripts: List[CardScript] =
-    cards.toList
-      .sortBy(_._1)
-      .flatMap((name, c) => c.script.map(CardScript(name, _)))
+  lazy val cardScripts: List[CardScript] = Dashboard.cardScriptsOf(cards)
 
   /** Every entity this dashboard can ever address — what a viewer's variable
     * value may make a fetch read (ADR 0023). Static and sound: a set's
@@ -1184,30 +1177,38 @@ case class Dashboard(
     * transform to a source location for the message.
     */
   def validate(
-      locateTransform: String => Option[String] = _ => None
+      locateTransform: String => Option[String] = _ => None,
+      siteTheme: Theme = Theme()
   ): List[String] =
+    val worn = wearing(siteTheme)
     Validate.errors(
       this,
+      worn,
       locateTransform,
-      compiledCards,
-      compiledFailedLabel
+      compiledCards(worn),
+      compiledFailedLabel(worn)
     )
+
+  /** The theme this dashboard is served in: its own, else the site's. */
+  def wearing(siteTheme: Theme): Theme = theme.getOrElse(siteTheme)
 
   // Each template once, theme classes applied, so what validation reads is
   // what renders.
-  private def compiledCards: Map[String, Either[String, Templates.Card]] =
+  private def compiledCards(
+      worn: Theme
+  ): Map[String, Either[String, Templates.Card]] =
     cards.map((name, cd) =>
       name -> Templates.card(
         name,
-        theme.classes.rewriteTemplate(cd.template),
+        worn.classes.rewriteTemplate(cd.template),
         cd.holes
       )
     )
 
-  private def compiledFailedLabel: Either[String, Templates.Card] =
+  private def compiledFailedLabel(worn: Theme): Either[String, Templates.Card] =
     Templates.card(
       "failedLabel",
-      theme.classes.rewriteTemplate(failedLabel),
+      worn.classes.rewriteTemplate(failedLabel),
       Set.empty
     )
 
@@ -1313,20 +1314,23 @@ case class Dashboard(
     * recompiles or defends against a bad expression.
     */
   def validated(
-      locateTransform: String => Option[String] = _ => None
+      locateTransform: String => Option[String] = _ => None,
+      siteTheme: Theme = Theme()
   ): Either[List[String], Dashboard.Validated] =
-    val compiled = compiledCards
-    val label = compiledFailedLabel
-    Validate.errors(this, locateTransform, compiled, label) match
+    val worn = wearing(siteTheme)
+    val compiled = compiledCards(worn)
+    val label = compiledFailedLabel(worn)
+    Validate.errors(this, worn, locateTransform, compiled, label) match
       case Nil =>
         Ready
           .Compile(Evaluator.Scope(slug))
-          .dashboard(this)
+          .dashboard(this, worn)
           .left
           .map(m => List(m.message))
           .map(ready =>
             Dashboard.Validated(
               this,
+              worn,
               ready,
               Templates(
                 compiled.collect { case (n, Right(c)) => n -> c },
@@ -1442,6 +1446,8 @@ object Dashboard:
     */
   case class Validated private[model] (
       dashboard: Dashboard,
+      // The theme it is served in, as authored: its own or the site's.
+      worn: Theme,
       // What the runtime walks; `dashboard` is the source it came from.
       ready: Ready.Dashboard,
       templates: Templates,
@@ -1451,6 +1457,41 @@ object Dashboard:
   ):
     def withAccess(siteDefault: Access): Validated =
       copy(access = dashboard.access.getOrElse(siteDefault))
+
+    /** Its inline CSS and JS, each through `css` or `script`: what the minifier
+      * replaces (ADR 0032). `dashboard` and `worn` stay as authored, so an
+      * unchanged build is still recognised.
+      */
+    def inline(css: String => String, script: String => String): Validated =
+      val cards = ready.cards.view
+        .mapValues(c => c.copy(css = css(c.css), script = c.script.map(script)))
+        .toMap
+      val t = ready.theme
+      copy(ready =
+        ready.copy(
+          cards = cards,
+          theme = t.copy(
+            styles = css(t.styles),
+            inlineScripts = t.inlineScripts.map(script)
+          ),
+          css = css(ready.css),
+          cardCss = cardCssOf(cards),
+          cardScripts = cardScriptsOf(cards)
+        )
+      )
+
+  private def cardCssOf(cards: Map[String, CardDef]): String =
+    cards.toList
+      .sortBy(_._1)
+      .map(_._2.css)
+      .filter(_.nonEmpty)
+      .distinct
+      .mkString("\n")
+
+  private def cardScriptsOf(cards: Map[String, CardDef]): List[CardScript] =
+    cards.toList
+      .sortBy(_._1)
+      .flatMap((name, c) => c.script.map(CardScript(name, _)))
 
   /** What a failed read gives [[Dashboard.failedLabel]]. */
   val FailedLabelHoles: Set[String] = Set("text")

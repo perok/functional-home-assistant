@@ -103,7 +103,7 @@ class ChartSlotSuite extends munit.FunSuite {
       )
     )
     val d = dashboardWith("{{{chart}}}").copy(
-      theme = Theme(classes = classes),
+      theme = Some(Theme(classes = classes)),
       failedLabel = """<span class="fh-label fh-label-error">{{text}}</span>"""
     )
     def body(f: FetchSnapshot) =

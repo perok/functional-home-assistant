@@ -1,7 +1,7 @@
 package fh.view.testkit
 
 import fh.view.build.{PklBuild, PklDump, Site, SourceEval}
-import fh.view.model.{CardDef, Choice, Dashboard, Fill, LayoutNode, Slot}
+import fh.view.model.{CardDef, Choice, Dashboard, Fill, LayoutNode, Slot, Theme}
 import io.circe.{Json, parser}
 import org.pkl.core.{Evaluator, EvaluatorBuilder, ModuleSource, OutputFormat}
 import org.pkl.core.project.Project
@@ -64,7 +64,7 @@ object PklFixture {
       dump: Json = HouseFixture.transformedDump
   ): Dashboard = {
     val built = eval(slug, entrySource, dump)
-    decodeDashboard(slug, Site.wearing(defaultSiteTheme)(built.value))
+    decodeDashboard(slug, built.value, defaultSiteTheme)
   }
 
   /** For a fixture that is a site (ADR 0021), the shipped starter above all. */
@@ -76,23 +76,30 @@ object PklFixture {
     val built = eval(Site.EntryFile.stripSuffix(".pkl"), entrySource, dump)
     decodeDashboard(
       slug,
-      Site.wearing(built.value.hcursor.downField("theme").focus)(
-        built.value.hcursor
-          .downField(Site.DashboardsKey)
-          .downField(slug)
-          .focus
-          .getOrElse(sys.error(s"the site names no dashboard '$slug'"))
-      )
+      built.value.hcursor
+        .downField(Site.DashboardsKey)
+        .downField(slug)
+        .focus
+        .getOrElse(sys.error(s"the site names no dashboard '$slug'")),
+      themeOf(built.value)
     )
   }
 
   /** The theme a site that sets none gives its dashboards, which a dashboard
     * built on its own wears, as it would in any site.
     */
-  lazy val defaultSiteTheme: Option[Json] =
-    eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value.hcursor
+  lazy val defaultSiteTheme: Theme =
+    themeOf(eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value)
+
+  private def themeOf(site: Json): Theme =
+    site.hcursor
       .downField("theme")
-      .focus
+      .as[Option[Theme]]
+      .fold(
+        err => sys.error(s"the site's theme does not decode: $err"),
+        identity
+      )
+      .getOrElse(Theme())
 
   /** What a [[snippet]] body sees: the facade `c`, `q`, `dump`, the core
     * `nodeMod`/`groupMod`, and `t`, the test leaves (`fixture-leaves.pkl`).
@@ -123,7 +130,7 @@ object PklFixture {
       (body, extras.toList),
       PklBuild.serialized {
         val ws = workspaces.getOrElseUpdate(extras.toList, Snippets(extras))
-        decodeDashboard("fixture", ws.eval(SnippetHeader + body))
+        decodeDashboard("fixture", ws.eval(SnippetHeader + body), Theme())
       }
     )
 
@@ -261,11 +268,18 @@ object PklFixture {
     }
   }
 
-  private def decodeDashboard(slug: String, value: Json): Dashboard =
+  /** Built alone, a dashboard has no site: it is handed the theme it would wear
+    * in one as its own, so whatever validates it serves it in that.
+    */
+  private def decodeDashboard(
+      slug: String,
+      value: Json,
+      siteTheme: Theme
+  ): Dashboard =
     value
       .as[Dashboard]
       .fold(
         err => sys.error(s"decoding $slug as Dashboard failed: $err"),
-        _.copy(slug = slug)
+        d => d.copy(slug = slug, theme = Some(d.wearing(siteTheme)))
       )
 }
