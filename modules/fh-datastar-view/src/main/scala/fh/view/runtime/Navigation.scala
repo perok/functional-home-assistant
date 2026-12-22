@@ -44,29 +44,31 @@ private[runtime] final case class Navigated(
     nav: Json
 ) {
 
-  /** After the root: the shell's per-dashboard parts, the signals a page load
-    * seeds (the ask ended: the path is committed), and the landing (`fhLanded`:
-    * the scroll and the tab's `conn`).
+  /** The target's variable shell, whose arrival is the landing (`fhLanded`: the
+    * scroll and the tab's `conn`). An element of the landing's own event
+    * ([[Patches.landing]]), not a frame after it: Datastar does not wait for an
+    * event's view transition, so a later frame runs on the page being left, and
+    * the scroll was cut to that page's height.
     */
-  def landingFrames(renderer: Renderer, s: SessionState): List[SseFrame] =
-    List(
-      Datastar.patch(
-        Server.varShell(renderer.vars.defaults.keys),
-        PatchMode.Replace,
-        Some(s"#${Server.VarShellId}")
-      ),
-      Datastar.patchSignals(
-        Map(
-          Server.PathSignal -> Json.fromString(to.path),
-          Server.PathAskSignal -> Json.fromString(""),
-          Server.NavSignal -> nav
-        ) ++ Server
-          .initialSeeds(renderer, s.initialValues)
-          .map((k, v) => k.initialValueSignal -> Json.fromString(v))
-      ),
-      Datastar.script(
+  def landedShell(renderer: Renderer): String =
+    Server.varShell(
+      renderer.vars.defaults.keys,
+      init = Some(
         s"fhLanded(${Json.fromString(to.slug).noSpaces}, " +
           s"${Json.fromString(conn).noSpaces})"
       )
+    )
+
+  /** The signals a page load seeds; the ask ended, since the path is committed.
+    */
+  def landingSignals(renderer: Renderer, s: SessionState): SseFrame =
+    Datastar.patchSignals(
+      Map(
+        Server.PathSignal -> Json.fromString(to.path),
+        Server.PathAskSignal -> Json.fromString(""),
+        Server.NavSignal -> nav
+      ) ++ Server
+        .initialSeeds(renderer, s.initialValues)
+        .map((k, v) => k.initialValueSignal -> Json.fromString(v))
     )
 }

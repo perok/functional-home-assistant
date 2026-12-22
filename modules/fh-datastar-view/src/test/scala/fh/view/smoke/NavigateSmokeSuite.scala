@@ -35,7 +35,8 @@ class NavigateSmokeSuite extends SmokeSuite {
       |    c.button("Away", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Themed", c.view.navigate("themed"))
       |    c.button("Restyled", c.view.navigate("restyled"))
-      |    c.button("Nowhere", c.view.navigate("nowhere"))""".stripMargin
+      |    c.button("Nowhere", c.view.navigate("nowhere"))
+      |    c.button("Tall", c.view.navigate("tall"))""".stripMargin
   )
 
   private val away = entry(
@@ -49,6 +50,12 @@ class NavigateSmokeSuite extends SmokeSuite {
   private val themed = entry(
     """    c.title("Themed page")""",
     theme = "theme = new themeMod.Theme {}"
+  )
+
+  private val tall = entry(
+    """    c.title("Tall page")
+      |    for (i in IntSeq(1, 80)) { c.title("Row \(i)") }
+      |    c.button("Home", c.view.navigate("home"))""".stripMargin
   )
 
   // The same theme plus a sheet of its own: same scripts, so a repaint.
@@ -72,7 +79,12 @@ class NavigateSmokeSuite extends SmokeSuite {
       "home",
       home,
       List(HouseFixture.kitchenLight),
-      others = List("away" -> away, "themed" -> themed, "restyled" -> restyled)
+      others = List(
+        "away" -> away,
+        "themed" -> themed,
+        "restyled" -> restyled,
+        "tall" -> tall
+      )
     )
 
   /** The home page, once its stream is open: a click before that loads. */
@@ -170,6 +182,27 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- at(page, "/d/away", "Away page")
         same <- sameDocument(page)
       } yield assert(same, "the page was loaded again")
+    }
+  }
+
+  test("Back from a short dashboard to a tall one restores its scroll") {
+    // Restored while the short page was still in, the offset was cut to that
+    // page's height: Datastar does not wait for the landing's view transition
+    // before it applies the next event.
+    onHome { (page, _) =>
+      val scrollY =
+        IO.blocking(page.evaluate("() => scrollY").toString.toDouble)
+      for {
+        _ <- navigate(page, "Tall")
+        _ <- at(page, "/d/tall", "Tall page")
+        _ <- IO.blocking(page.evaluate("() => scrollTo(0, 1500)"))
+        left <- eventually(scrollY)(_ == 1500)
+        _ <- press(page, "Home")
+        _ <- at(page, "/d/home", "Home page")
+        _ <- IO.blocking(page.goBack())
+        _ <- at(page, "/d/tall", "Tall page")
+        back <- scrollY
+      } yield assertEquals(back, left)
     }
   }
 

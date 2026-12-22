@@ -481,7 +481,7 @@ class Navigate extends Click {
 }
 
 /// A navigate's pending ask: the path a press asked for, until the page it
-/// opens lands (`Navigated.landingFrames` clears it); `_path` is the committed
+/// opens lands (`Navigated.landingSignals` clears it); `_path` is the committed
 /// one. Page-wide, since one navigation is out at a time.
 const local navAskSig: String = "_path__pending"
 const navAsk: String = "$\(navAskSig)"

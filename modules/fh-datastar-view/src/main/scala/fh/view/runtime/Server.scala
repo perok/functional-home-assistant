@@ -1203,7 +1203,7 @@ class Server(
                   next.sent,
                   haDown = !up,
                   Server.backAskOf(req)
-                ) :: navigated.toList.flatMap(_.landingFrames(renderer, next))
+                ) :: navigated.toList.map(_.landingSignals(renderer, next))
               ),
               ()
             )
@@ -1267,7 +1267,7 @@ class Server(
                 renderer,
                 at,
                 Viewing(fragments),
-                h.elements
+                h.elements + n.landedShell(renderer)
               )
             }
             step <- opened(
@@ -3153,9 +3153,13 @@ object Server {
 
   /** Every ask's clear in one effect: pending signals are client-only, so the
     * shell can hold them for every declarer, shown or not. Per dashboard, so a
-    * navigation replaces it.
+    * navigation replaces it; `init` runs as it arrives
+    * ([[Navigated.landedShell]]).
     */
-  private[runtime] def varShell(keys: Iterable[VarKey]): String = {
+  private[runtime] def varShell(
+      keys: Iterable[VarKey],
+      init: Option[String] = None
+  ): String = {
     // An empty `data-effect` is an error in the bundle.
     val effect =
       if (keys.isEmpty) ""
@@ -3164,7 +3168,8 @@ object Server {
           .sortBy(_.committedSignal)
           .map(_.pendingClear)
           .mkString(" data-effect=\"", "; ", "\"")
-    s"""<div id="$VarShellId" style="display:none"$effect></div>"""
+    val onInit = init.fold("")(js => s""" data-init="${escapeHtml(js)}"""")
+    s"""<div id="$VarShellId" style="display:none"$effect$onInit></div>"""
   }
 
   /** Where the page opened each variable a URL mirror compares to. */

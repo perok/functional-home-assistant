@@ -281,17 +281,19 @@ class PageStreamSuite extends ServerHarness {
         seen <- reading(ts, doc)
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/second")
-        events <- until(seen)(_.exists(mentions("fhLanded(")))
+        events <- until(seen)(
+          _.exists(mentions(s""""${Server.PathSignal}":"d/second""""))
+        )
       } yield {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
           "fhLeave(\"d/second\", true)",
           s"""<title id="${Server.TitleId}">""",
-          "b-one",
           s"""id="${Server.VarShellId}"""",
-          s""""${Server.PathSignal}":"d/second"""",
-          "fhLanded(\"second\","
+          Server.escapeHtml("fhLanded(\"second\","),
+          "b-one",
+          s""""${Server.PathSignal}":"d/second""""
         ).map(sent.indexOf(_))
         assert(order.forall(_ >= 0), clue = (order, sent))
         assertEquals(order, order.sorted, clue = sent)
@@ -300,14 +302,16 @@ class PageStreamSuite extends ServerHarness {
         for (kept <- List("fhHead(", "fhScripts(", "<style"))
           assert(!sent.contains(kept), clue = (kept, sent))
         assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
-        // The title and the root land together, under one view transition.
+        // The title, the root and `fhLanded` land together, under one view
+        // transition: Datastar runs a later event without waiting for it.
         val landing = events.flatMap(_.data).filter(_.contains("b-one"))
         assertEquals(landing.size, 1, clue = sent)
         for (
           part <- List(
             "mode replace",
             "useViewTransition true",
-            s"""<title id="${Server.TitleId}">"""
+            s"""<title id="${Server.TitleId}">""",
+            "fhLanded("
           )
         )
           assert(landing.head.contains(part), clue = (part, landing))
