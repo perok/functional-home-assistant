@@ -1063,7 +1063,6 @@ case class Theme(
   *     read could not be answered. Empty shows nothing.
   *   - `title`: `None` falls back to the slug.
   *   - `access`: `None` until `Site.decode` folds in the site default.
-  *   - `haptics`: a press vibrates the phone (`shell.ts`'s `fhHaptic`).
   */
 case class Dashboard(
     cards: Map[String, CardDef],
@@ -1073,8 +1072,7 @@ case class Dashboard(
     title: Option[String] = None,
     css: String = "",
     failedLabel: String = "",
-    access: Option[Access] = None,
-    haptics: Boolean = false
+    access: Option[Access] = None
 ):
 
   /** Every registered card, not only those used: pruning would have to account

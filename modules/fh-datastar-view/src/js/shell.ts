@@ -211,6 +211,7 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   )
     return false
   evt?.preventDefault()
+  if (evt) haptic()
   const query = back ? location.search : ""
   const load = () =>
     back ? location.reload() : location.assign(new URL(path, document.baseURI))
@@ -472,16 +473,16 @@ addEventListener("DOMContentLoaded", () => {
 })
 
 /**
- * A press vibrates the phone where the dashboard asks (`data-fh-haptics` on
- * `<html>`, the site's `haptics`). Inside Home Assistant (ingress serves this
- * page in a same-origin frame) the frontend's own `haptic` event goes to it:
- * the companion app answers natively, iOS included, and the browser frontend
- * only when the person's profile has "Vibrate" on. Elsewhere `navigator.vibrate`,
- * which only Android's browsers have. Patterns are HA's (`light` = 50 ms).
+ * Best effort: every action a person starts vibrates the phone. Inside Home
+ * Assistant (ingress serves this page in a same-origin frame) it is the
+ * frontend's own `haptic` event: the companion app answers natively, iOS
+ * included, and the browser frontend only when the person's profile has
+ * "Vibrate" on. Elsewhere `navigator.vibrate`, which only Android's browsers
+ * have. HA's `light` pattern, 50 ms. Only under a user activation, so a Back's
+ * post or a reconnect never buzzes.
  */
-document.addEventListener("click", (e) => {
-  if (!document.documentElement.hasAttribute("data-fh-haptics")) return
-  if (!(e.target instanceof Element) || !e.target.closest("[data-on\\:click]")) return
+const haptic = () => {
+  if (navigator.userActivation && !navigator.userActivation.isActive) return
   try {
     const ha = window.top
     if (ha && ha !== window && "hass" in (ha.document.querySelector("home-assistant") ?? {})) {
@@ -492,6 +493,13 @@ document.addEventListener("click", (e) => {
     /* another origin's frame: not Home Assistant's */
   }
   navigator.vibrate?.(50)
+}
+
+/** Every Datastar action (a tap, a choice, a slider's commit); not the
+ * stream, which is `<body>`'s. A navigation is `fhNavigate`'s own fetch. */
+document.addEventListener("datastar-fetch", (e: Event) => {
+  const detail = (e as CustomEvent<{ type: string; el: Element | null }>).detail
+  if (detail?.type === "started" && detail.el !== document.body) haptic()
 })
 
 /**

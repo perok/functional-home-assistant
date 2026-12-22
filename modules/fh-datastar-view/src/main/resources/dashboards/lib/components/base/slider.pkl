@@ -503,7 +503,6 @@ const local sliderTouchScript: String = """
         armed = true;
         wrap.classList.add('fh-armed');
         try { wrap.setPointerCapture(pointerId); } catch (e) {}
-        if (navigator.vibrate) navigator.vibrate(8);
       }
       setAt(e.clientX, false);
     };

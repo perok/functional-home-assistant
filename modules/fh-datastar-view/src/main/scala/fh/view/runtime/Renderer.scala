@@ -1056,8 +1056,6 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   def title: Option[String] = dashboard.title
 
-  def haptics: Boolean = dashboard.haptics
-
   /** Tokens, then `dashboard.css` and card css, then theme styles: document
     * order is the cascade (ADR 0020). Outside the root because they are most of
     * a repaint's bytes (7.7 of 9.6 KB on a small demo). Three elements, so a
@@ -2313,7 +2311,7 @@ object Renderer {
     * are `String`-keyed and hold no identity hashes.
     */
   private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
-    fingerprint((dashboard.theme.scripts, dashboard.haptics).toString)
+    fingerprint(dashboard.theme.scripts.toString)
 
   /** Follows the device's scheme outside the installed app; Chrome ignores it
     * inside one ([[PwaAssets]]).

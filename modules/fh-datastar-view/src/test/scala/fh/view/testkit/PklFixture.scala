@@ -2,7 +2,7 @@ package fh.view.testkit
 
 import fh.view.build.{PklBuild, PklDump, Site, SourceEval}
 import fh.view.model.{CardDef, Choice, Dashboard, Fill, LayoutNode, Slot}
-import io.circe.{Json, JsonObject, parser}
+import io.circe.{Json, parser}
 import org.pkl.core.{Evaluator, EvaluatorBuilder, ModuleSource, OutputFormat}
 import org.pkl.core.project.Project
 
@@ -64,7 +64,7 @@ object PklFixture {
       dump: Json = HouseFixture.transformedDump
   ): Dashboard = {
     val built = eval(slug, entrySource, dump)
-    decodeDashboard(slug, Site.wearing(defaultSiteWorn)(built.value))
+    decodeDashboard(slug, Site.wearing(defaultSiteTheme)(built.value))
   }
 
   /** For a fixture that is a site (ADR 0021), the shipped starter above all. */
@@ -76,7 +76,7 @@ object PklFixture {
     val built = eval(Site.EntryFile.stripSuffix(".pkl"), entrySource, dump)
     decodeDashboard(
       slug,
-      Site.wearing(Site.worn(built.value))(
+      Site.wearing(built.value.hcursor.downField("theme").focus)(
         built.value.hcursor
           .downField(Site.DashboardsKey)
           .downField(slug)
@@ -86,13 +86,13 @@ object PklFixture {
     )
   }
 
-  /** What a site that sets nothing gives its dashboards, which a dashboard
+  /** The theme a site that sets none gives its dashboards, which a dashboard
     * built on its own wears, as it would in any site.
     */
-  lazy val defaultSiteWorn: JsonObject =
-    Site.worn(eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value)
-
-  lazy val defaultSiteTheme: Option[Json] = defaultSiteWorn("theme")
+  lazy val defaultSiteTheme: Option[Json] =
+    eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value.hcursor
+      .downField("theme")
+      .focus
 
   /** What a [[snippet]] body sees: the facade `c`, `q`, `dump`, the core
     * `nodeMod`/`groupMod`, and `t`, the test leaves (`fixture-leaves.pkl`).

@@ -37,7 +37,7 @@ import fh.view.auth.{
 import api.homeassistant.ws.domain.HaUser
 import fh.view.history.ChartRenderer
 import fh.view.model.Dashboard
-import io.circe.JsonObject
+import io.circe.Json
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
 import cats.effect.MonadCancelThrow
@@ -374,7 +374,7 @@ object ServerApp extends IOApp {
           rendererRefs,
           prepared.content,
           defaultSlugFrom(prepared.default, prepared.states.keys.toList),
-          prepared.worn
+          prepared.theme
         )
         .toResource
       // Not part of the feed: the registry does not exist when it is
@@ -528,7 +528,7 @@ object ServerApp extends IOApp {
       default: Option[String],
       imports: Set[os.Path],
       // The site's, for a dashboard pushed alone (`Site.wearing`).
-      worn: JsonObject = JsonObject.empty
+      theme: Option[Json] = None
   ) {
 
     lazy val states: Map[String, Server.RendererState] =
@@ -582,7 +582,7 @@ object ServerApp extends IOApp {
                   site.dashboards.toMap,
                   site.default,
                   imports,
-                  site.worn
+                  site.theme
                 )
               )
             case Left(err) =>
@@ -806,7 +806,7 @@ object ServerApp extends IOApp {
             changes <- site.applySite(
               decoded.dashboards,
               decoded.default,
-              decoded.worn
+              decoded.theme
             )
             _ <- report(changes, log)
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
