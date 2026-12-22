@@ -926,7 +926,7 @@ facts {
     // the registry rather than on the class: a card whose `css` never reaches
     // it renders unstyled.
     local cards = c.cards
-    cards["slider"].css.contains(".fh-slider-head{display:flex")
+    cards["slider"].css.contains(".fh-slider-head{display:grid")
     cards["tile"].css.contains(".fh-card.fh-tappable,.fh-tile.fh-tappable{cursor:pointer}")
     cards["entityInfo"].css.contains(".fh-entity-info-attrs{")
     cards["popup"].css.contains("dialog.fh-popup{")

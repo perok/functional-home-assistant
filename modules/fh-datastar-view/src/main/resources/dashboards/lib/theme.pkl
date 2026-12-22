@@ -48,6 +48,9 @@
 ///     `--fh-fill-colour`, and the text of `.fh-slider-head` over it, so leave
 ///     both alone. The track wrapper's inline `style` is yours; the card puts
 ///     nothing there.
+///   - A badge's seat. To recolour it, set `--fh-seat` on `.fh-badge`, not
+///     `background`: the base draws the seat's rim from it, and a transparent
+///     seat has none.
 ///
 /// A glyph spinning for a slow tap has `aria-busy="true"`, whatever
 /// [[classes]] made of `fh-busy-spin`.

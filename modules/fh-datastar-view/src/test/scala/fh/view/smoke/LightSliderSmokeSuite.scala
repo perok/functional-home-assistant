@@ -255,7 +255,7 @@ class LightSliderSmokeSuite extends SmokeSuite {
       |  // A scheme switch starts the fill's colour transition; measured mid-way, it is neither colour.
       |  await Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
       |  return JSON.stringify([...document.querySelectorAll('.fh-fill-text')].map(h => {
-      |    const span = h.parentElement.querySelector(':scope > .fh-slider > span:not([class])');
+      |    const span = h.closest('.fh-slider-head').parentElement.querySelector(':scope > .fh-slider > span:not([class])');
       |    const k = +getComputedStyle(span).opacity * +getComputedStyle(span.parentElement).opacity;
       |    const fill = srgb(h, getComputedStyle(span).backgroundColor), card = srgb(h, 'var(--fh-surface)');
       |    const a = lum(fill.map((v, i) => v * k + card[i] * (1 - k))), b = lum(srgb(h, 'var(--fh-on-fill)'));
