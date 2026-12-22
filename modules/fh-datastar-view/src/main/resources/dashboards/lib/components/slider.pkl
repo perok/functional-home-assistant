@@ -177,11 +177,13 @@ class EntitySlider extends sliderBase.Slider {
       default = "100%"
     }
   fillColor = if (fillColourMoves) slotMod.celReading(fillColorExpr) else null
-  // A toggle-only light reports no colour, and `currentcolor` on a full fill
-  // reads as text: `--fh-default-color` is the paint for an assumed colour.
+  // A light that reports no colour (a dimmer, an `onoff` toggle, a colour one
+  // between states) is painted as an assumed warm white, `--fh-default-color`,
+  // not the theme's accent, which read as a blue lamp.
   fillDefault =
-    if (toggleOnly) "var(--fh-default-color)" else if (hue) "#fff"
+    if (hue) "#fff"
     else if (on is hass.ColourTemp && reportsKelvin) "transparent"
+    else if (entity is hass.LightEntity) "var(--fh-default-color)"
     else "currentcolor"
   hueTrack = hue
   kelvinTrack = on is hass.ColourTemp && reportsKelvin

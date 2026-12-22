@@ -528,7 +528,7 @@
                                                                           ]
                                                                         },
                                                                         "fillColor" : {
-                                                                          "default" : "currentcolor",
+                                                                          "default" : "var(--fh-default-color)",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Style",
@@ -1702,7 +1702,7 @@
                                                                           ]
                                                                         },
                                                                         "fillColor" : {
-                                                                          "default" : "currentcolor",
+                                                                          "default" : "var(--fh-default-color)",
                                                                           "kind" : "Value",
                                                                           "signal" : {
                                                                             "kind" : "Style",
