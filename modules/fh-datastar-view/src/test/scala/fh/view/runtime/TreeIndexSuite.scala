@@ -61,7 +61,9 @@ class TreeIndexSuite extends munit.FunSuite {
     test(s"the index has every id a render writes, in its container: $slug") {
       val d = build()
       val r =
-        Renderer(d.validated().fold(errs => fail(errs.mkString), identity))
+        Renderer(
+          d.validated.fold(errs => fail(errs.mkString), identity)
+        )
       val shared = RenderGoldenSuite.declaredViewer(r, states)
       val v = Viewing(RenderGoldenSuite.answers(r, d, shared, Nil))
       val rendered: Set[NodeId] =

@@ -60,7 +60,7 @@ class BulkFoldBench {
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    renderer = Renderer.create(dashboard(owner == "session"))
+    renderer = TestRenderer(dashboard(owner == "session"))
     states = ids.indices.map(i => ids(i) -> light(i, level(i))).toMap
     snap = renderer.shared(StoreState(states, 0L, log))
     val moved =

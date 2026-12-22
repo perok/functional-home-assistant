@@ -32,6 +32,14 @@ defines one semantic variable per job (`--fh-accent`, `--fh-surface-alt`, …), 
 token that means the same, and a theme re-points them. Cards cannot read HA's tokens directly:
 some colours they need have no HA equivalent.
 
+**Layers 1 and 2 assume no framework.** Where a framework's rule breaks a card (BeerCSS greying a
+disabled slider's fill), the fix is a rule in that framework's theme, in its terms, not a card rule
+built to outrank it: a card rule aimed at one framework is dead weight under every other, and it
+hides the dependency from whoever writes the next theme. A base or card rule may still defend
+generically (a `block-size:auto` against any theme's button height) and name a framework as the
+example. What a card needs a theme to provide, such as drawing the slider's track, is listed for
+theme authors in `theme.pkl` ("What the base leaves to you").
+
 ### A theme gets its own class names into a card's markup by declaration
 
 The spinner forced it: its look is a framework's own classes (an SVG mask), and CSS cannot lend one
@@ -53,8 +61,9 @@ is what makes "the core kit renders under any theme" true.
 - **The markup is framework-shaped; its classes are all ours.** Templates keep the semantic
   structure BeerCSS styles (ADR 0026), but every class a template writes or a card's CSS selects is
   an `fh-` one, checked per card; the theme puts the framework's classes beside them.
-- **A card rule overriding a framework rule must match its specificity on the `fh-` side**, or the
-  card's rules go inert with nothing failing.
+- **A card's structural rule must outrank whatever a theme puts on the same element**, through
+  `fh-` selectors alone (`.fh-slider-body>.fh-slider`, not `.fh-slider`), or it goes inert with
+  nothing failing. Outranking a framework's rule to undo its paint is the theme's job (above).
 - **A card's CSS cannot tell a theme's state by the theme's class**: a spinning glyph also carries
   `aria-busy`, which no class rule reaches.
 - **A page carries the CSS of the cards its dashboard uses, and no others.**

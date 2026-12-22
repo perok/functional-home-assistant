@@ -22,7 +22,7 @@ class SessionFoldPropertySuite extends HedgehogSuite {
   private val mode = VarKey(NodeId.derived("c_0"), "mode")
   private lazy val dash =
     PklFixture.buildDashboard(entry.slug, entry.source, entry.dump)
-  private lazy val r = Renderer.create(dash)
+  private lazy val r = TestRenderer(dash)
   private lazy val base: Map[String, EntityState] =
     entry.entities.map(x => x.entityId -> x.toEntityState).toMap
   private lazy val lights: Vector[String] =

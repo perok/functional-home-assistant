@@ -65,8 +65,7 @@ class SimpleReadsSuite extends munit.FunSuite {
   )
 
   private def value(d: Dashboard, st: Map[String, EntityState]) =
-    Renderer
-      .create(d)
+    TestRenderer(d)
       .signalsFor(
         LayoutNode.rootId(d.card),
         Shared.of(st),
@@ -88,7 +87,7 @@ class SimpleReadsSuite extends munit.FunSuite {
   test("a condition is a slot's source, woken by the entity it names") {
     val d = dashboard(slot(condition(doorOpen), bool = true))
     assertEquals(d.validate(), Nil)
-    assert(Renderer.create(d).componentsFor("binary_sensor.door").nonEmpty)
+    assert(TestRenderer(d).componentsFor("binary_sensor.door").nonEmpty)
     assertEquals(value(d, states("on")), List[SlotValue](true))
     assertEquals(value(d, states("off")), List[SlotValue](false))
   }
@@ -143,7 +142,7 @@ class SimpleReadsSuite extends munit.FunSuite {
   test("a value read may name another entity, which wakes the slot") {
     val d = dashboard(slot(reading(Some("sensor.b"), Part.Attr("battery"))()))
     assertEquals(d.validate(), Nil)
-    assert(Renderer.create(d).componentsFor("sensor.b").nonEmpty)
+    assert(TestRenderer(d).componentsFor("sensor.b").nonEmpty)
     assertEquals(value(d, states("on")), List[SlotValue]("80"))
     // One the store does not hold has no value.
     assertEquals(
@@ -260,7 +259,9 @@ class SimpleReadsSuite extends munit.FunSuite {
     def bypassing(part: Part): Value.Operand =
       Value.Entity(Some("sensor.a"), part, bypassUnavailable = true)
     def refused(v: TemplateSlot) =
-      dashboard(v).validate().exists(_.contains(ValueExpr.MisplacedBypass))
+      dashboard(v)
+        .validate()
+        .exists(_.contains(ValueExpr.MisplacedBypass))
     assert(!refused(slot(ValueExpr(bypassing(Part.State)))))
     assert(!refused(slot(ValueExpr(bypassing(Part.Whole)))))
     assert(refused(slot(ValueExpr(bypassing(Part.Attr("x"))))))

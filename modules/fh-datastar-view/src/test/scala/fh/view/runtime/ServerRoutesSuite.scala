@@ -267,9 +267,11 @@ class ServerRoutesSuite extends ServerHarness {
     // installed app caches the manifest, so a wrong value shows on a phone days
     // after the deploy.
     val themed = titleDash("home", None).copy(theme =
-      Theme(
-        tokens = Map("primary-background-color" -> "#fafafa"),
-        tokensDark = Map("primary-background-color" -> "#223344")
+      Some(
+        Theme(
+          tokens = Map("primary-background-color" -> "#fafafa"),
+          tokensDark = Map("primary-background-color" -> "#223344")
+        )
       )
     )
     response("/manifest.webmanifest", themed).flatMap { r =>
@@ -303,7 +305,7 @@ class ServerRoutesSuite extends ServerHarness {
     // A member left out falls back to the browser's white chrome on that
     // scheme.
     val themed = titleDash("home", None).copy(theme =
-      Theme(tokens = Map("primary-background-color" -> "#fafafa"))
+      Some(Theme(tokens = Map("primary-background-color" -> "#fafafa")))
     )
     response("/manifest.webmanifest", themed).flatMap { r =>
       r.as[String].map { body =>
@@ -392,9 +394,11 @@ class ServerRoutesSuite extends ServerHarness {
 
   test("the phone's chrome follows the theme's background, per scheme") {
     val themed = titleDash("home", None).copy(theme =
-      Theme(
-        tokens = Map("primary-background-color" -> "#fafafa"),
-        tokensDark = Map("primary-background-color" -> "#111111")
+      Some(
+        Theme(
+          tokens = Map("primary-background-color" -> "#fafafa"),
+          tokensDark = Map("primary-background-color" -> "#111111")
+        )
       )
     )
     pageHtml(themed).map { html =>
@@ -426,7 +430,7 @@ class ServerRoutesSuite extends ServerHarness {
     // A missing tag means the browser paints its own white chrome above a page
     // the theme coloured: the reported symptom.
     val lightOnly = titleDash("home", None).copy(theme =
-      Theme(tokens = Map("primary-background-color" -> "#fafafa"))
+      Some(Theme(tokens = Map("primary-background-color" -> "#fafafa")))
     )
     pageHtml(lightOnly).map { html =>
       assert(
@@ -651,9 +655,11 @@ class ServerRoutesSuite extends ServerHarness {
 
   test("a deferred stylesheet does not block the first paint") {
     val themed = titleDash("home", None).copy(theme =
-      Theme(
-        stylesheets = List("https://example.test/frame.css"),
-        deferredStylesheets = List("https://example.test/icons.css")
+      Some(
+        Theme(
+          stylesheets = List("https://example.test/frame.css"),
+          deferredStylesheets = List("https://example.test/icons.css")
+        )
       )
     )
     // Linked as the local copy the asset cache fetched at boot.
@@ -695,7 +701,7 @@ class ServerRoutesSuite extends ServerHarness {
     // Authored in the theme, and emitted raw: escaping would break its JS.
     val js = "document.addEventListener('pointerdown',e=>{if(e.x<1)return});"
     val dash = titleDash("home", None)
-      .copy(theme = Theme(inlineScripts = List(js)))
+      .copy(theme = Some(Theme(inlineScripts = List(js))))
     pageHtml(dash).map { html =>
       assert(html.contains(s"function(){$js\n}"), html)
       assert(html.contains("\"theme:0\""), html)
@@ -713,7 +719,7 @@ class ServerRoutesSuite extends ServerHarness {
         "a" -> TestCard("<i></i>", script = Some(aJs)),
         "b" -> TestCard("<b></b>", script = Some(bJs))
       ),
-      theme = Theme(inlineScripts = List(themeJs))
+      theme = Some(Theme(inlineScripts = List(themeJs)))
     )
     pageHtml(dash).map { html =>
       val set = html.indexOf("<script>fhScripts([")

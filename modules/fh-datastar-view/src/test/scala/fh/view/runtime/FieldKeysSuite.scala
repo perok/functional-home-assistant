@@ -54,7 +54,7 @@ class FieldKeysSuite extends munit.FunSuite {
   )
 
   private def rendererOf(leaves: LayoutNode*): Renderer =
-    Renderer.create(
+    TestRenderer(
       Dashboard(
         cards,
         LayoutNode.Component("col", slots = Slots.kids(leaves*))
@@ -284,7 +284,10 @@ class FieldKeysSuite extends munit.FunSuite {
   test("the fields that can move a card's HTML name every entity that can") {
     val cards = snapshots.flatMap((_, d) =>
       components(
-        d.validated().fold(e => fail(e.mkString("; ")), identity).ready.card
+        d.validated
+          .fold(e => fail(e.mkString("; ")), identity)
+          .ready
+          .card
       )
     )
     // A fetch or a variable moves the HTML without an entity key.
@@ -307,7 +310,7 @@ class FieldKeysSuite extends munit.FunSuite {
     assert(all.nonEmpty)
     all.foreach { (name, d) =>
       val ready =
-        d.validated().fold(e => fail(e.mkString("; ")), identity).ready
+        d.validated.fold(e => fail(e.mkString("; ")), identity).ready
       val nodes = components(ready.card)
       assert(nodes.nonEmpty, clue = name)
       nodes.foreach { c =>
@@ -414,7 +417,7 @@ class FieldKeysSuite extends munit.FunSuite {
   test("the store watches no field no value declares") {
     val checked = snapshots.map { (name, d) =>
       val ready =
-        d.validated().fold(e => fail(e.mkString("; ")), identity).ready
+        d.validated.fold(e => fail(e.mkString("; ")), identity).ready
       val nodes = components(ready.card)
       val setReads = nodes.flatMap(_.content match
         case Ready.Content.Live(_, Ready.LiveFill.Set(s)) =>
@@ -437,7 +440,7 @@ class FieldKeysSuite extends munit.FunSuite {
         .view
         .mapValues(_.toSet)
         .toMap
-      val watched = Renderer.create(d).watched.byEntity
+      val watched = TestRenderer(d).watched.byEntity
       watched.size -> watched.toList.flatMap { (id, of) =>
         val parts = declared.getOrElse(id, Set.empty)
         val beyond =
@@ -488,7 +491,7 @@ class FieldKeysSuite extends munit.FunSuite {
     val lookup = Evaluator.Lookup.answering(f => fail(s"reads a fetch: $f"))
     val failures = snapshots.flatMap { (name, d) =>
       val ready =
-        d.validated().fold(e => fail(e.mkString("; ")), identity).ready
+        d.validated.fold(e => fail(e.mkString("; ")), identity).ready
       val nodes = components(ready.card)
       val runs = declared(nodes, ready.picks.values.toList)
       val exprs = nodes

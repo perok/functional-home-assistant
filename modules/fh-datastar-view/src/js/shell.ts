@@ -27,9 +27,10 @@ declare global {
       conn: unknown,
       nav: unknown,
       back?: boolean,
-    ) => void
+    ) => boolean
     fhLeave: (path: string, push: boolean) => void
     fhLanded: (slug: string, conn: string) => void
+    fhDragged: () => void
     fhHead: (
       sheets: string[],
       deferred: string[],
@@ -198,6 +199,10 @@ window.fhPath = () =>
  *
  * Every page with JS navigates by repaint. A per-device opt-out back to page
  * loads (a `localStorage` flag read here) is designed in #732 and not built.
+ *
+ * True when this page goes to `path`, by repaint or load: the click then sets
+ * the page's ask (`core/tap.pkl`'s `navAsk`). False for a click left to the
+ * browser and one during another navigation.
  */
 window.fhNavigate = (path, evt, conn, nav, back = false) => {
   if (
@@ -205,67 +210,53 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     (evt.defaultPrevented || evt.button > 0 || evt.metaKey || evt.ctrlKey ||
       evt.shiftKey || evt.altKey)
   )
-    return
+    return false
   evt?.preventDefault()
+  if (evt) haptic()
   const query = back ? location.search : ""
   const load = () =>
     back ? location.reload() : location.assign(new URL(path, document.baseURI))
-  // One at a time: a second would post the old `conn`, and the first's
-  // `fhLanded` would end its transition. Back has already moved the URL, so
-  // it cannot wait and loads instead.
-  if (navigating) return back ? load() : undefined
-  const target = Array.isArray(nav)
-    ? (nav as { p?: unknown; s?: unknown }[]).find((n) => n?.p === path)
-    : undefined
-  if (typeof conn !== "string" || !conn || !target || !Array.isArray(target.s))
-    return load()
+  // One at a time: a second would post the old `conn`. The old page stays live
+  // until the landing (one event under Datastar's view transition,
+  // `Patches.landing`), so a second click can come. Back has already moved
+  // the URL, so it cannot wait and loads instead.
+  if (navigating) {
+    if (back) load()
+    return back
+  }
+  if (typeof conn !== "string" || !conn || !Array.isArray(nav) || !nav.includes(path)) {
+    load()
+    return true
+  }
   navigating = true
-  const move = (): Promise<void> => {
-    // Set before the post: the stream can deliver `fhLanded` before the
-    // post's answer.
-    const landed = new Promise<void>((done) => {
-      landings.push(done)
-      setTimeout(done, FreezeMs)
-      setTimeout(() => landings.includes(done) && load(), LostMs)
-    })
-    return fetch(new URL("sse/navigate", document.baseURI), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ conn, path, query, back }),
-    }).then((r) => {
+  // Set before the post: the stream can deliver `fhLanded` before the post's
+  // answer.
+  const landed = new Promise<void>((done) => {
+    landing = done
+    setTimeout(() => landing === done && load(), LostMs)
+  })
+  void fetch(new URL("sse/navigate", document.baseURI), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conn, path, query, back }),
+  })
+    .then((r) => {
       if (r.status !== 204) throw r.status
       return landed
     })
-  }
-  void preload(target.s as string[]).then((ok) => {
-    if (!ok) return load()
-    const moved = () =>
-      move().then(
-        () => void (navigating = false),
-        () => load(),
-      )
-    // The screen holds the old page until the whole opening is in, so the
-    // new stylesheets and tokens never paint on the old root.
-    if (!document.startViewTransition) return void moved()
-    // A skipped or timed-out transition is no failure: the opening applies.
-    const t = document.startViewTransition(moved)
-    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => {})
-  })
+    .then(
+      () => void (navigating = false),
+      () => load(),
+    )
+  return true
 }
 
-/** Under Chrome's 4 s limit on a transition's update; past it the opening
- * still applies, only the freeze ends. */
-const FreezeMs = 3000
 /** No `fhLanded` by then: the opening is lost, so the target is loaded. */
 const LostMs = 10000
-/** A target's sheets not in by then: loaded instead. */
-const PreloadMs = 8000
 
 let navigating = false
-/** Navigations still waiting for their `fhLanded`, oldest first. Their openings
- * reach this page in that order on its one stream, so a landing late past
- * `FreezeMs` ends its own navigation, never the one started after it. */
-const landings: (() => void)[] = []
+/** The navigation waiting for its `fhLanded`. */
+let landing: (() => void) | null = null
 
 /** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
 window.fhLeave = (path, push) => {
@@ -281,8 +272,47 @@ window.fhLanded = (slug, conn) => {
     /* the next load waits out the old session's adoption window */
   }
   restoreScroll(slug, true)
-  landings.shift()?.()
+  const done = landing
+  landing = null
+  done?.()
+  // After Datastar has set up the new root, whose seeds would undo them.
+  queueMicrotask(() => {
+    const held = behind ?? []
+    behind = null
+    for (const detail of held)
+      document.dispatchEvent(new CustomEvent("datastar-fetch", { detail }))
+  })
 }
+
+/**
+ * WORKAROUND for Datastar (v1.0.4; still so on `main`, 2026-12-22): the patches
+ * that arrive behind a landing, held until it is in. Datastar does not wait for
+ * the view transition it starts, so it applies them to the page being left, and
+ * the landing then replaces that page with its older values.
+ *
+ * Delete this, and the release in `fhLanded`, once
+ * `DatastarMorphContractSuite`'s "a patch overtakes the view-transition patch
+ * before it" fails: `vendor/datastar/KNOWN-ISSUES.md` has the cause and a bug
+ * report's text.
+ *
+ * A landing that never comes leaves them held, and `LostMs` loads the page.
+ */
+let behind: unknown[] | null = null
+document.addEventListener(
+  "datastar-fetch",
+  (e: Event) => {
+    const { detail } = e as CustomEvent<{
+      type: string
+      argsRaw?: { useViewTransition?: string }
+    }>
+    if (behind && detail.type.startsWith("datastar-patch")) {
+      e.stopImmediatePropagation()
+      behind.push(detail)
+    } else if (detail.argsRaw?.useViewTransition === "true") behind = []
+  },
+  // Capture: before Datastar's own listener on `document`.
+  true,
+)
 
 /**
  * The theme's links and theme-color, which `fhHead` owns: each carries
@@ -302,7 +332,7 @@ const settled = (l: HTMLLinkElement): Promise<boolean> =>
       })
 
 /** `hrefs` in order after the anchor; the links it kept and those it added. */
-const ensure = (hrefs: string[], hidden: boolean) => {
+const ensure = (hrefs: string[]) => {
   const anchor = document.head.querySelector('meta[name="fh-sheets"]')
   const have = new Map(headLinks().map((l) => [l.getAttribute("href"), l]))
   const kept = new Set<HTMLLinkElement>()
@@ -322,7 +352,6 @@ const ensure = (hrefs: string[], hidden: boolean) => {
     l.rel = "stylesheet"
     l.href = href
     l.dataset.fhHead = ""
-    if (hidden) l.media = "not all"
     if (prev) prev.after(l)
     else document.head.append(l)
     kept.add(l)
@@ -332,21 +361,12 @@ const ensure = (hrefs: string[], hidden: boolean) => {
   return { kept, added }
 }
 
-/** A navigation's sheets, fetched but not applied, before it posts. */
-const preload = (sheets: string[]): Promise<boolean> =>
-  Promise.race([
-    Promise.all(ensure(sheets, true).added.map(settled)).then((r) =>
-      r.every(Boolean),
-    ),
-    new Promise<boolean>((done) => setTimeout(() => done(false), PreloadMs)),
-  ])
-
 window.fhHead = (sheets, deferred, colors) => {
-  const { kept, added } = ensure([...sheets, ...deferred], false)
-  for (const l of kept) if (l.media === "not all") l.removeAttribute("media")
+  const { kept, added } = ensure([...sheets, ...deferred])
   const stale = headLinks().filter((l) => !kept.has(l))
-  // A sheet not preloaded (an edit) is added in the old ones' styles, never
-  // in none.
+  // A new sheet is added in the old ones' styles, never in none: the first
+  // visit to a dashboard with sheets of its own paints in the old ones until
+  // they load.
   const waits = added.filter((l) => !deferred.includes(l.getAttribute("href") ?? ""))
   void Promise.all(waits.map(settled)).then(() => {
     for (const l of stale) l.remove()
@@ -474,6 +494,43 @@ addEventListener("DOMContentLoaded", () => {
   } catch {
     /* storage unavailable */
   }
+})
+
+/**
+ * Best effort: every action a person starts vibrates the phone. Inside Home
+ * Assistant (ingress serves this page in a same-origin frame) it is the
+ * frontend's own `haptic` event: the companion app answers natively, iOS
+ * included, and the browser frontend only when the person's profile has
+ * "Vibrate" on. Elsewhere `navigator.vibrate`, which only Android's browsers
+ * have. HA's `light` pattern, 50 ms. Only under a user activation, which
+ * outlives its tap by seconds; `dragged` is a drag starting, which is none yet
+ * (activation comes at the finger's lift).
+ */
+const haptic = (dragged = false) => {
+  if (!dragged && navigator.userActivation && !navigator.userActivation.isActive) return
+  try {
+    const ha = window.top
+    if (ha && ha !== window && "hass" in (ha.document.querySelector("home-assistant") ?? {})) {
+      ha.dispatchEvent(new (ha as unknown as typeof globalThis).CustomEvent("haptic", { detail: "light" }))
+      return
+    }
+  } catch {
+    /* another origin's frame: not Home Assistant's */
+  }
+  navigator.vibrate?.(50)
+}
+
+/** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
+window.fhDragged = () => haptic(true)
+
+/** Every Datastar action (a tap, a choice, a slider's commit); not the
+ * stream, which is `<body>`'s, nor Back's post, which the activation of a tap
+ * seconds before it would let through. A navigation is `fhNavigate`'s own
+ * fetch. */
+document.addEventListener("datastar-fetch", (e: Event) => {
+  const detail = (e as CustomEvent<{ type: string; el: Element | null }>).detail
+  if (detail?.type !== "started" || detail.el === document.body) return
+  if (!detail.el?.hasAttribute("data-on:popstate__window")) haptic()
 })
 
 /**

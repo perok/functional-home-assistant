@@ -101,7 +101,7 @@ class PickGraphSuite extends munit.FunSuite {
     )
 
   private def rendererOf(card: LayoutNode): Renderer =
-    Renderer.create(Dashboard(cards = cards, card = card))
+    TestRenderer(Dashboard(cards = cards, card = card))
 
   private def graphOf(card: LayoutNode = col()): PickGraph =
     rendererOf(card).picks

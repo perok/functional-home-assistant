@@ -3,7 +3,7 @@ package fh.view.build
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{Access, Dashboard}
+import fh.view.model.{Access, Dashboard, Theme}
 import fh.view.telemetry.Logging
 import io.circe.Json
 import org.typelevel.log4cats.Logger
@@ -24,16 +24,24 @@ object Site {
 
   private val AccessKey = "access"
 
-  /** Slug-sorted, so logs and the default-slug fallback are stable. */
+  private val ThemeKey = "theme"
+
+  /** Slug-sorted, so logs and the default-slug fallback are stable. `theme` is
+    * the site's, worn by every dashboard that sets none, one pushed alone
+    * included (ADR 0021).
+    */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
-      default: Option[String]
+      default: Option[String],
+      theme: Theme
   ) {
     def slugs: List[String] = dashboards.map(_._1)
   }
 
   /** Only the site shape raises; a failed dashboard is a `Left`, since the
-    * others still serve. `sources` only locates invalid transforms.
+    * others still serve. `sources` only locates invalid transforms. What `live`
+    * already serves unchanged is given back as it is; the rest is compiled
+    * together ([[DashboardBuild.compiler]]).
     */
   def decode(
       json: Json,
@@ -53,31 +61,61 @@ object Site {
             .flatMap(_.as[Access].toOption)
             .getOrElse(Access.default)
 
-        // One engine session for the whole site, not one per dashboard.
-        minifier.prepare(ds.values.toList) *> ds.toList
-          .sortBy(_._1)
-          .traverse { case (slug, value) =>
+        for {
+          siteTheme <- themeOf(json)
+          parsed <- ds.toList.sortBy(_._1).traverse { (slug, value) =>
             DashboardBuild
-              .decode(value, sources, Some(slug), minifier, live.get(slug))
-              .map(_.withAccess(siteAccess))
+              .parse(value, Some(slug))
+              .map(d =>
+                DashboardBuild.reused(d, siteTheme, live.get(slug)).toRight(d)
+              )
+              .attempt
+              .map(slug -> _)
+          }
+          compile <- DashboardBuild.compiler(
+            parsed.collect { case (_, Right(Left(d))) => d },
+            siteTheme,
+            sources,
+            minifier,
+            live.values
+          )
+          built <- parsed.traverse { (slug, r) =>
+            r.liftTo[IO]
+              .flatMap(_.fold(compile, IO.pure))
               .attempt
               .timed
-              .flatMap { (took, r) =>
+              .flatMap { (took, v) =>
                 log
-                  .info(s"dashboard '$slug' decoded in ${took.toMillis} ms")
-                  .as(slug -> r.leftMap(messageOf))
+                  .info(s"dashboard '$slug' compiled in ${took.toMillis} ms")
+                  .as(
+                    slug -> v.bimap(messageOf, _.withAccess(siteAccess))
+                  )
               }
           }
-          .map(
-            Decoded(
-              _,
-              json.asObject
-                .flatMap(_(DefaultKey))
-                .flatMap(_.asString)
-                .filter(_.nonEmpty)
-            )
-          )
+        } yield Decoded(
+          built,
+          json.asObject
+            .flatMap(_(DefaultKey))
+            .flatMap(_.asString)
+            .filter(_.nonEmpty),
+          siteTheme
+        )
     }
+
+  /** The library's `site.pkl` always sets a theme, a typed one, so a missing or
+    * undecodable one is not the author's, and no dashboard can be served.
+    */
+  private def themeOf(site: Json): IO[Theme] =
+    site.asObject
+      .flatMap(_(ThemeKey))
+      .filterNot(_.isNull)
+      .toRight(FHError.badCondition("the site sets no theme"))
+      .flatMap(
+        _.as[Theme].leftMap(err =>
+          FHError.badCondition(s"the site's theme is not a valid Theme: $err")
+        )
+      )
+      .liftTo[IO]
 
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the
     * message is the instructions.

@@ -34,6 +34,11 @@ the version is part of the visual contract and rides the wire snapshots.
 `theme.pkl` stays the contract (`open class Theme`), and a new look is a sibling
 module exporting a `theme: Theme` (the theme-author notes in `theme.pkl`'s module doc).
 
+**Its palettes are its own** (`lib/theme-beer-palettes.pkl`, picked with `theme { palette = "dusk" }`).
+What one holds is the MD3 role set BeerCSS paints with, so a palette means nothing to a theme on
+another framework, and the setting is on `BeerTheme`, not on the `Theme` contract. Every palette but
+HA's derives its HA tokens from its roles, so the two cannot disagree.
+
 Three properties of the framework are load-bearing for everything downstream,
 and each is a trap if forgotten.
 

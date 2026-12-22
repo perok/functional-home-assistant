@@ -79,8 +79,7 @@ class FetchValueSuite extends munit.FunSuite {
   test("a slot's CEL reads a fetch value as its points") {
     val d = dashboard()
     assertEquals(d.validate(), Nil)
-    val html = Renderer
-      .create(d)
+    val html = TestRenderer(d)
       .renderBodyTraced(
         Shared.of(states("47")),
         Viewing(answered())
@@ -93,7 +92,7 @@ class FetchValueSuite extends munit.FunSuite {
     "the signal path reads the fetch too, and a missing answer is no points"
   ) {
     val d = dashboard()
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     def ofNow(left: String, f: FetchSnapshot) =
       r.signalsFor(rootId(d), Shared.of(states(left)), f).values.toSet
     assert(ofNow("46", answered()).contains("101"))
@@ -103,7 +102,7 @@ class FetchValueSuite extends munit.FunSuite {
 
   test("viewers of one version each see their own fetch in a signal") {
     val d = dashboard()
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val shared = Shared.of(states("46"))
     def ofNow(f: FetchSnapshot) =
       r.signalsFor(rootId(d), shared, f).values.toSet
@@ -113,7 +112,7 @@ class FetchValueSuite extends munit.FunSuite {
 
   test("a value's fetch is the node's, so a render reads it first") {
     val d = dashboard()
-    val fetches = d.validated().map(_.ready.card) match
+    val fetches = d.validated.map(_.ready.card) match
       case Right(c: Ready.Component) => c.fetches
       case other                     => fail(s"not a component: $other")
     assertEquals(fetches, List(SlotAsk(history, Step.Json)))
@@ -127,8 +126,7 @@ class FetchValueSuite extends munit.FunSuite {
     )
     assertEquals(d.validate(), Nil)
     assert(
-      Renderer
-        .create(d)
+      TestRenderer(d)
         .signalsFor(rootId(d), Shared.of(states("46")), answered())
         .values
         .toSet
@@ -272,8 +270,7 @@ class FetchValueSuite extends munit.FunSuite {
     depths.foreach { (where, value, shown) =>
       val d = holding(value)
       assertEquals(d.validate(), Nil, clue = where)
-      val html = Renderer
-        .create(d)
+      val html = TestRenderer(d)
         .renderBodyTraced(Shared.of(both), Viewing(answered()))
         .html
       assert(html.contains(shown), clue = s"$where: $html")
@@ -283,7 +280,7 @@ class FetchValueSuite extends munit.FunSuite {
   test("a fetch at any depth is the node's, so a render reads it first") {
     depths.foreach { (where, value, _) =>
       val d = holding(value)
-      val asks = d.validated().map(_.ready.card) match
+      val asks = d.validated.map(_.ready.card) match
         case Right(c: Ready.Component) => c.fetches
         case other => fail(s"$where: not a component: $other")
       assertEquals(asks, List(SlotAsk(history, Step.Json)), clue = where)
@@ -342,8 +339,7 @@ class FetchValueSuite extends munit.FunSuite {
       nodeInputs = Map("k" -> ValueExpr(Value.Literal(Lit.Whole(2))))
     )
     assertEquals(d.validate(), Nil)
-    val html = Renderer
-      .create(d)
+    val html = TestRenderer(d)
       .renderBodyTraced(Shared.of(both), Viewing(answered()))
       .html
     assert(html.contains("k=3"), clue = html)

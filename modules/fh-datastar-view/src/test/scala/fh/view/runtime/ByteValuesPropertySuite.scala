@@ -106,7 +106,7 @@ class ByteValuesPropertySuite extends HedgehogSuite {
       w <- genValue.forAll
       signal <- genSignal.forAll
     } yield {
-      val r = Renderer.create(dashboard(signal))
+      val r = TestRenderer(dashboard(signal))
       val id = NodeId.derived("c")
       val viewing = Viewing(FetchSnapshot.empty)
       def values(s: String) = r.byteSlotValues(id, at(s), FetchSnapshot.empty)
@@ -128,7 +128,7 @@ class ByteValuesPropertySuite extends HedgehogSuite {
       w <- genValue.forAll
       signal <- genSignal.forAll
     } yield {
-      val r = Renderer.create(setDashboard(signal))
+      val r = TestRenderer(setDashboard(signal))
       val mid = NodeId.derived(r.members.memberIdOf(setId("c"), "alpha"))
       val viewing = Viewing(FetchSnapshot.empty)
       def values(s: String) = r.byteSlotValues(mid, at(s), FetchSnapshot.empty)

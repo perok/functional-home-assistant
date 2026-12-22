@@ -69,18 +69,20 @@ class PageStreamSuite extends ServerHarness {
           leaf("second", "sensor.b"),
           // A theme script: a head no patch can turn into this one.
           leaf("themed", "sensor.b").copy(theme =
-            Theme(scripts = List("https://example.test/theme.js"))
+            Some(Theme(scripts = List("https://example.test/theme.js")))
           ),
           // Inline scripts and banners only: both swapped in place.
           leaf("scripted", "sensor.b").copy(theme =
-            Theme(
-              inlineScripts = List("void 0;"),
-              offlineBanners = "<p>Lost</p>"
+            Some(
+              Theme(
+                inlineScripts = List("void 0;"),
+                offlineBanners = "<p>Lost</p>"
+              )
             )
           ),
           // Other stylesheets only: `fhHead` swaps them.
           leaf("restyled", "sensor.b")
-            .copy(theme = Theme(stylesheets = List(RestyledSheet)))
+            .copy(theme = Some(Theme(stylesheets = List(RestyledSheet))))
         )
       )
       .use(use)
@@ -279,27 +281,41 @@ class PageStreamSuite extends ServerHarness {
         seen <- reading(ts, doc)
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/second")
-        events <- until(seen)(_.exists(mentions("fhLanded(")))
+        events <- until(seen)(
+          _.exists(mentions(s""""${Server.PathSignal}":"d/second""""))
+        )
       } yield {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
           "fhLeave(\"d/second\", true)",
-          "fhHead([], [], [])",
-          s"""<style id="${Renderer.ThemeStyleId}">""",
-          "fhScripts([])",
-          "mode replace",
-          "b-one",
+          s"""<title id="${Server.TitleId}">""",
           s"""id="${Server.VarShellId}"""",
-          s""""${Server.PathSignal}":"d/second"""",
-          "fhLanded(\"second\","
+          Server.escapeHtml("fhLanded(\"second\","),
+          "b-one",
+          s""""${Server.PathSignal}":"d/second""""
         ).map(sent.indexOf(_))
         assert(order.forall(_ >= 0), clue = (order, sent))
         assertEquals(order, order.sorted, clue = sent)
         assert(!sent.contains("a-one"), sent)
+        // One theme, one set of scripts: the head the page has is kept.
+        for (kept <- List("fhHead(", "fhScripts(", "<style"))
+          assert(!sent.contains(kept), clue = (kept, sent))
         assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
-        // The page runs the transition, around the whole opening.
-        assert(!sent.contains("useViewTransition"), sent)
+        // The title, the root and `fhLanded` land together, under one view
+        // transition: Datastar runs a later event without waiting for it.
+        val landing = events.flatMap(_.data).filter(_.contains("b-one"))
+        assertEquals(landing.size, 1, clue = sent)
+        for (
+          part <- List(
+            "mode replace",
+            "useViewTransition true",
+            s"""<title id="${Server.TitleId}">""",
+            "fhLanded("
+          )
+        )
+          assert(landing.head.contains(part), clue = (part, landing))
+        assertEquals(sent.split("useViewTransition").length, 2, clue = sent)
       }
     }
   }
@@ -313,13 +329,8 @@ class PageStreamSuite extends ServerHarness {
         status <- navigate(ts, doc.conn, "d/restyled")
         events <- until(seen)(_.exists(mentions("fhLanded(")))
       } yield {
-        // The page knows the sheets to load before it posts.
-        assert(
-          doc.html.contains(
-            Server.escapeHtml(s"""{"p":"d/restyled","s":["$restyledServed"]}""")
-          ),
-          doc.html
-        )
+        // The page knows it can repaint there.
+        assert(doc.html.contains(Server.escapeHtml("\"d/restyled\"")), doc.html)
         assert(!doc.html.contains("d/themed"), doc.html)
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
@@ -342,11 +353,17 @@ class PageStreamSuite extends ServerHarness {
         val sent = events.flatMap(_.data).mkString("\n")
         val root = sent.indexOf("mode replace")
         val script = sent.indexOf("\"theme:0\"")
-        val banners = sent.indexOf(
-          s"""<div id="${Renderer.BannersId}" style="display:contents"><p>Lost</p></div>"""
-        )
         assert(script >= 0 && script < root, sent)
-        assert(banners >= 0 && banners < root, sent)
+        // In the root's own event, so they swap in the same morph.
+        val landing =
+          events.flatMap(_.data).filter(_.contains("useViewTransition"))
+        assertEquals(landing.size, 1, clue = sent)
+        assert(
+          landing.head.contains(
+            s"""<div id="${Renderer.BannersId}" style="display:contents"><p>Lost</p></div>"""
+          ),
+          clue = landing
+        )
       }
     }
   }

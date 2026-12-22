@@ -561,7 +561,7 @@ class UseCaseSuite extends DumpOnTimeout {
           // server log, so the rejection comes back on the wire.
           bogus <- push(
             "bogus",
-            """{"cards":{},"root":{"kind":"Component","card":"nosuchcard",
+            """{"theme":{},"cards":{},"root":{"kind":"Component","card":"nosuchcard",
               |"children":[],"wireSlots":{}}}""".stripMargin
           )
           bogusBody <- bogus.body.through(fs2.text.utf8.decode).compile.string

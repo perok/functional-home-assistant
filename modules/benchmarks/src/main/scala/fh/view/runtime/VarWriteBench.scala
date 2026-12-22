@@ -63,7 +63,7 @@ class VarWriteBench {
   @Setup(Level.Trial)
   def setup(): Unit = {
     st = Shared.of(RenderBench.states(RenderBench.Leaves))
-    renderer = Renderer.create(dashboard)
+    renderer = TestRenderer(dashboard)
     resolver = (for {
       history <- History.create(
         new SeriesSource {

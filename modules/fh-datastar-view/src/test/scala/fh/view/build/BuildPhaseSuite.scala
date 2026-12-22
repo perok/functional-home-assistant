@@ -593,7 +593,10 @@ class BuildPhaseSuite extends munit.FunSuite {
       cards = Map.empty,
       card = LayoutNode.Component("nope")
     )
-    assert(d.validate().exists(_.contains("unknown card")), clue = d.validate())
+    assert(
+      d.validate().exists(_.contains("unknown card")),
+      clue = d.validate()
+    )
   }
 
   test("literalLocator points a transform back at its Pkl source line") {

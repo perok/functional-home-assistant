@@ -33,7 +33,7 @@ class PageStreamRouteSuite extends ServerHarness {
         component("leaf", "v" -> lit(s"value-$i-" + "x" * 40))
       )*
     ),
-    theme = Theme(styles = ".x{color:red}\n" * 200)
+    theme = Some(Theme(styles = ".x{color:red}\n" * 200))
   )
 
   test("a page response is a stream of chunks, not one buffered body") {

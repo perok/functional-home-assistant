@@ -13,6 +13,9 @@ amends "pkl:test"
 import "../../main/resources/dashboards/lib/site.pkl" as siteMod
 import "../../main/resources/dashboards/lib/components.pkl" as c
 import "../../main/resources/dashboards/lib/hass.pkl"
+import "../../main/resources/dashboards/lib/theme.pkl" as themeMod
+import "../../main/resources/dashboards/lib/theme-beer.pkl" as beer
+import "../../main/resources/dashboards/lib/theme-beer-palettes.pkl" as palettes
 
 // A stand-in for a dump user: this suite has no `@fh-home`, and what it pins is
 // the SHAPE an access rule takes, not where the users came from.
@@ -66,6 +69,21 @@ local globbedSite = (siteMod) {
   }
 }
 
+// One palette for the site, and each way a dashboard can answer it. The server
+// gives the site's to a dashboard that sets none (`Dashboard.wearing`), so the wire
+// carries it once.
+local themedSite = (siteMod) {
+  theme { palette = "dusk"; tokens { ["ha-card-border-radius"] = "4px" } }
+  dashboards {
+    ["plain"] { card = c.title("x") }
+    ["kitchen"] = import("site-kitchen.pkl")
+    ["sage"] { theme = (beer.theme) { palette = "sage" }; card = c.title("x") }
+    ["own"] { theme = new themeMod.Theme {}; card = c.title("x") }
+  }
+}
+
+local const function dusk(k: String): String = palettes.byName["dusk"].tokens[k]
+
 facts {
   ["an empty site names no dashboards and has no default"] {
     siteMod.dashboards.isEmpty
@@ -88,9 +106,36 @@ facts {
     globbedSite.dashboards["site-attic"].title == "Attic"
   }
 
-  ["every dashboard carries the entry scaffold — cards and a theme"] {
+  ["every dashboard carries the entry scaffold, and no theme it did not set"] {
     !inlineSite.dashboards["home"].cards.isEmpty
-    inlineSite.dashboards["home"].theme != null
+    inlineSite.dashboards["home"].theme == null
+    themedSite.dashboards["plain"].theme == null
+    themedSite.dashboards["kitchen"].theme == null
+  }
+
+  ["the site's theme is fjord unless it says otherwise"] {
+    siteMod.theme.tokens["primary-color"] == palettes.byName["fjord"].tokens["primary-color"]
+    themedSite.theme.tokens["primary-color"] == dusk("primary-color")
+    themedSite.theme.tokensDark["primary-color"] == palettes.byName["dusk"].md3Dark["primary"]
+    themedSite.theme.styles.contains("--surface-container-highest:" + palettes.byName["dusk"].md3Light["surface-container-highest"])
+  }
+
+  ["a dashboard's own theme replaces the site's whole"] {
+    themedSite.dashboards["sage"].theme.tokens["primary-color"] == palettes.byName["sage"].md3Light["primary"]
+    themedSite.dashboards["sage"].theme.tokens["ha-card-border-radius"] != "4px"
+    themedSite.dashboards["own"].theme == new themeMod.Theme {}
+  }
+
+  ["a palette nobody has fails the build, naming the ones there are"] {
+    module.catch(() -> (siteMod) { theme { palette = "dsk" } }.theme.styles).contains("\"dusk\"")
+  }
+
+  // A role left out would fall back to BeerCSS's own purple.
+  ["every palette names the same roles, light and dark"] {
+    for (_, p in palettes.byName) {
+      p.md3Light.keys == palettes.byName["ha"].md3Light.keys
+      p.md3Dark.keys == palettes.byName["ha"].md3Light.keys
+    }
   }
 
   // Access (issue #89). The two halves that matter are the DEFAULT (a site that

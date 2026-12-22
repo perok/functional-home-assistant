@@ -413,7 +413,7 @@ one dashboard), or a profile of a real tick shows `signalFrame` above the render
 
 ## A compiled card shared across dashboards and reloads
 
-Each `Dashboard.validated` compiles every card it uses (`Templates.card`: mustache.java's compile,
+Each `Dashboard.compiledIn` compiles every card it uses (`Templates.card`: mustache.java's compile,
 then what the template reads off its tree, `readCodes` and `inExpression`). Nothing is shared
 between two dashboards on the same theme, or with the serving dashboard on a reload. Is a cache
 of compiled cards worth it?

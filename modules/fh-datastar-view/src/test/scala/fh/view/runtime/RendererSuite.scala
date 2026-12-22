@@ -93,7 +93,7 @@ class RendererSuite extends munit.FunSuite {
 
   private def renderer(layout: LayoutNode): Renderer = {
     val d = Dashboard(cards, layout)
-    Renderer.create(d)
+    TestRenderer(d)
   }
 
   /** Each clause is `(extra guard, card, slots, cell)`. The node names its own
@@ -259,7 +259,7 @@ class RendererSuite extends munit.FunSuite {
     // `unavailable` it is false, never the word in a section.
     val off =
       Conds.cmp("state", Op.Eq, Json.fromString("off"), Some("switch.x"))
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         Map(
           "flag" -> TestCard("<b>{{#off}}OFF{{/off}}{{^off}}lit{{/off}}</b>")
@@ -293,7 +293,7 @@ class RendererSuite extends munit.FunSuite {
       Value.Present(List("light.a", "light.b")),
       List(Step.First(List(brightest)), Step.Cel("value + '!'"))
     )
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         Map("lead" -> TestCard("<b>{{lead}}</b>")),
         LayoutNode.Component(
@@ -483,7 +483,7 @@ class RendererSuite extends munit.FunSuite {
     // With no page card, the root renders with no frame.
     assertEquals(
       page,
-      """<style id="fh-theme"></style><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><div class="fh-row"><div class="fh-cell" id="c_0_0"><button>Go</button></div></div></div></div></div>"""
+      """<style id="fh-tokens"></style><style id="fh-css"></style><style id="fh-theme"></style><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><div class="fh-row"><div class="fh-cell" id="c_0_0"><button>Go</button></div></div></div></div></div>"""
     )
     // A container is structure: addressable as an element for remove/insert,
     // but not rendered by id, since its bytes hold its children.
@@ -524,7 +524,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     assertEquals(d.validate(), Nil)
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     assertEquals(
       r.renderIndependently(
         "c",
@@ -645,8 +645,8 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     )
-    val page = Renderer.create(d).renderPage(Map.empty)
-    val markup = page.substring(page.indexOf("</style>"))
+    val page = TestRenderer(d).renderPage(Map.empty)
+    val markup = page.substring(page.lastIndexOf("</style>"))
     assert(
       markup.contains(
         """<main class="fh-main"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></main>"""
@@ -940,39 +940,41 @@ class RendererSuite extends munit.FunSuite {
     val d = Dashboard(
       cards,
       col(),
-      theme = Theme(
-        tokens = Map("primary-color" -> "#bada55", "accent-color" -> "#000"),
-        styles = ".card{color:red}"
+      theme = Some(
+        Theme(
+          tokens = Map("primary-color" -> "#bada55", "accent-color" -> "#000"),
+          styles = ".card{color:red}"
+        )
       )
     )
-    val page = Renderer.create(d).renderPage(Map.empty)
+    val page = TestRenderer(d).renderPage(Map.empty)
     assert(
       // Outside the root, so a repaint need not re-send it (ADR 0011).
       page.startsWith(
-        """<style id="fh-theme">:root{color-scheme:light dark;--accent-color:#000;--primary-color:#bada55;}.card{color:red}</style><div class="fh-cell" id="c">"""
+        """<style id="fh-tokens">:root{color-scheme:light dark;--accent-color:#000;--primary-color:#bada55;}</style><style id="fh-css"></style><style id="fh-theme">.card{color:red}</style><div class="fh-cell" id="c">"""
       ),
       clue = page
     )
     assert(!page.contains("prefers-color-scheme"), clue = page)
   }
 
-  test("the style block layers base CSS, then cards, then the theme") {
+  test("the style blocks layer base CSS, then cards, then the theme") {
     // Cascade order is the layering (ADR 0020): each override wins only by
-    // arriving later in one <style>. The content is `pkl test`'s to assert.
+    // arriving later in the document. The content is `pkl test`'s to assert.
     val d = Dashboard(
       Map(
         "b" -> TestCard("<b></b>", css = ".b{color:blue}"),
         "a" -> TestCard("<i></i>", css = ".a{color:green}")
       ),
       LayoutNode.Component(card = "a"),
-      theme = Theme(styles = ".card{color:red}"),
+      theme = Some(Theme(styles = ".card{color:red}")),
       css = ":root{--fh-accent:teal}"
     )
-    val style = Renderer.create(d).themeStyleTag
+    val style = TestRenderer(d).themeStyleTag
     assertEquals(
       style,
-      """<style id="fh-theme">:root{--fh-accent:teal}.a{color:green}""" +
-        "\n" + """.b{color:blue}.card{color:red}</style>"""
+      """<style id="fh-tokens"></style><style id="fh-css">:root{--fh-accent:teal}.a{color:green}""" +
+        "\n" + """.b{color:blue}</style><style id="fh-theme">.card{color:red}</style>"""
     )
   }
 
@@ -989,25 +991,71 @@ class RendererSuite extends munit.FunSuite {
         Map("a" -> TestCard("<i></i>", css = ".a{color:green}"))
       )
     assertNotEquals(
-      Renderer.create(base).patchHash,
-      Renderer.create(styled).patchHash
+      TestRenderer(base).patchHash,
+      TestRenderer(styled).patchHash
     )
     assertNotEquals(
-      Renderer.create(base).patchHash,
-      Renderer.create(base.copy(css = ":root{--fh-accent:teal}")).patchHash
+      TestRenderer(base).patchHash,
+      TestRenderer(base.copy(css = ":root{--fh-accent:teal}")).patchHash
     )
+  }
+
+  test(
+    "a navigation patches only the head parts that differ from the page's"
+  ) {
+    val theme = Some(
+      Theme(
+        tokens = Map("primary-color" -> "#bada55"),
+        styles = ".card{color:red}",
+        stylesheets = List("https://x/a.css")
+      )
+    )
+    def page(css: String, t: Option[Theme] = theme) = TestRenderer(
+      Dashboard(
+        Map("a" -> TestCard("<i></i>", css = css)),
+        LayoutNode.Component(card = "a"),
+        theme = t
+      )
+    )
+    def sent(r: Renderer, leaving: Option[Renderer]) = {
+      val h = Server.head(r, "to", identity, leaving)
+      def text(f: Option[SseFrame]) =
+        f.fold("")(f => new String(f.bytes.toArray, "UTF-8"))
+      text(h.sheets) + h.elements + text(h.scripts)
+    }
+    val from = page(".a{color:green}")
+    val to = page(".a{color:blue}")
+    val delta = sent(to, Some(from))
+    assert(delta.contains("""<style id="fh-css">"""), clue = delta)
+    assert(delta.contains("""<title id="""), clue = delta)
+    for (part <- List("fh-tokens", "fh-theme", "fhHead(", "fhScripts("))
+      assert(!delta.contains(part), clue = (part, delta))
+    // Every part, where the page's head is not known to be `from`'s.
+    val whole = sent(to, None)
+    for (
+      part <- List("fh-tokens", "fh-css", "fh-theme", "fhHead(", "fhScripts(")
+    )
+      assert(whole.contains(part), clue = (part, whole))
+    // Another theme: its tokens, styles and links go too.
+    val other = sent(
+      page(".a{color:blue}", theme.map(_.copy(styles = ".card{color:teal}"))),
+      Some(from)
+    )
+    assert(other.contains("fh-theme") && !other.contains("fh-tokens"), other)
   }
 
   test("dark token overrides go under prefers-color-scheme: dark") {
     val d = Dashboard(
       cards,
       col(),
-      theme = Theme(
-        tokens = Map("primary-text-color" -> "#212121"),
-        tokensDark = Map("primary-text-color" -> "#e1e1e1")
+      theme = Some(
+        Theme(
+          tokens = Map("primary-text-color" -> "#212121"),
+          tokensDark = Map("primary-text-color" -> "#e1e1e1")
+        )
       )
     )
-    val page = Renderer.create(d).renderPage(Map.empty)
+    val page = TestRenderer(d).renderPage(Map.empty)
     assert(
       page.contains(
         "@media (prefers-color-scheme:dark){:root{--primary-text-color:#e1e1e1;}}"
@@ -1018,17 +1066,22 @@ class RendererSuite extends munit.FunSuite {
 
   test("no theme -> no :root style block") {
     val d = Dashboard(cards, col())
-    val page = Renderer.create(d).renderPage(Map.empty)
+    val page = TestRenderer(d).renderPage(Map.empty)
     // Always emitted, as a navigate's morph target.
-    assert(page.startsWith("""<style id="fh-theme"></style>"""), clue = page)
+    assert(
+      page.startsWith(
+        """<style id="fh-tokens"></style><style id="fh-css"></style><style id="fh-theme"></style>"""
+      ),
+      clue = page
+    )
     assert(!page.contains(":root"), clue = page)
-    assertEquals(Renderer.create(d).stylesheets, Nil)
+    assertEquals(TestRenderer(d).stylesheets, Nil)
   }
 
   test(
     "tabs: the chosen panel is rendered into the tabs card; a panel renders without dialog chrome"
   ) {
-    val rr = Renderer.create(tabsDashboard)
+    val rr = TestRenderer(tabsDashboard)
     val states = Map(
       "sensor.a" -> EntityState("sensor.a", "AA", Map.empty),
       "sensor.b" -> EntityState("sensor.b", "BB", Map.empty)
@@ -1084,7 +1137,7 @@ class RendererSuite extends munit.FunSuite {
   test(
     "chosen picks the chosen member; none chosen is none"
   ) {
-    val rr = Renderer.create(tabsDashboard)
+    val rr = TestRenderer(tabsDashboard)
     assertEquals(
       rr.picks.chosen(Shared.of(Map.empty).viewing(tabbedAt(rr, "1"))),
       rr.picks.openOf(Set("c_panel_0_1"))
@@ -1099,7 +1152,7 @@ class RendererSuite extends munit.FunSuite {
   test(
     "render of a tabs component with a chosen member renders that tab"
   ) {
-    val rr = Renderer.create(tabsDashboard)
+    val rr = TestRenderer(tabsDashboard)
     val states = Map(
       "sensor.a" -> EntityState("sensor.a", "AA", Map.empty),
       "sensor.b" -> EntityState("sensor.b", "BB", Map.empty)
@@ -1115,7 +1168,7 @@ class RendererSuite extends munit.FunSuite {
   }
 
   test("decide looks up a plain variable's chosen member, and none when none") {
-    val rr = Renderer.create(tabsDashboard)
+    val rr = TestRenderer(tabsDashboard)
     assertEquals(
       rr.picks.decide(
         "c_panel_0",
@@ -1271,7 +1324,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     assertEquals(d.validate(), Nil)
-    val html = Renderer.create(d).renderBody(Map.empty)
+    val html = TestRenderer(d).renderBody(Map.empty)
 
     assert(html.contains("<b><div class=\"fh-cell\""), clue = html)
     assert(
@@ -1308,7 +1361,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     assertEquals(d.validate(), Nil)
-    val html = Renderer.create(d).renderBody(Map.empty)
+    val html = TestRenderer(d).renderBody(Map.empty)
 
     assert(html.contains("""id="panel""""), clue = html)
     assert(html.contains("""id="panel_0""""), clue = html)
@@ -1331,9 +1384,13 @@ class RendererSuite extends munit.FunSuite {
     assertEquals(two("detail", "detail_0").validate(), Nil)
     assertEquals(two("detail", "summary").validate(), Nil)
 
-    assert(two("same", "same").validate().exists(_.contains("more than once")))
     assert(
-      two("ok", "no-dashes").validate().exists(_.contains("plain token")),
+      two("same", "same").validate().exists(_.contains("more than once"))
+    )
+    assert(
+      two("ok", "no-dashes")
+        .validate()
+        .exists(_.contains("plain token")),
       clue = two("ok", "no-dashes").validate()
     )
   }
@@ -1360,7 +1417,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     assertEquals(d.validate(), Nil)
-    val index = Renderer.create(d).index
+    val index = TestRenderer(d).index
     def ix(id: NodeId): Ix = index.ixsOf(id).head
 
     assert(index.contains(ix("detail"), ix("detail_0")), clue = "real child")
@@ -1408,7 +1465,9 @@ class RendererSuite extends munit.FunSuite {
     )
 
     assert(
-      dash(Reads.Live).validate().exists(_.contains("never a patch target")),
+      dash(Reads.Live)
+        .validate()
+        .exists(_.contains("never a patch target")),
       clue = dash(Reads.Live).validate()
     )
 
@@ -1416,8 +1475,7 @@ class RendererSuite extends munit.FunSuite {
     // rename would not show.
     val ok = dash(Reads.OnRender)
     assertEquals(ok.validate(), Nil)
-    val html = Renderer
-      .create(ok)
+    val html = TestRenderer(ok)
       .renderBody(
         Map(
           "sensor.a" -> st("sensor.a", "on")
@@ -1466,7 +1524,10 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     // Its own are not refused.
-    assertEquals(TestPage.around(Dashboard(cards, col())).validate(), Nil)
+    assertEquals(
+      TestPage.around(Dashboard(cards, col())).validate(),
+      Nil
+    )
   }
 
   test(
@@ -1481,7 +1542,7 @@ class RendererSuite extends munit.FunSuite {
         |}
         |""".stripMargin
     )
-    val rr = Renderer.create(d)
+    val rr = TestRenderer(d)
     val states = Map(
       "sensor.title" -> st("sensor.title", "Live"),
       "sensor.a" -> st("sensor.a", "AA"),
@@ -1622,7 +1683,7 @@ class RendererSuite extends munit.FunSuite {
   test(
     "decide picks the case `by` reads, else the otherwise"
   ) {
-    val r = Renderer.create(ifDashboard())
+    val r = TestRenderer(ifDashboard())
     assertEquals(
       r.picks.decide("c", Shared.of(armedStates("armed"))),
       Some(0)
@@ -1634,7 +1695,7 @@ class RendererSuite extends munit.FunSuite {
   }
 
   test("decide: no member holds -> None; the host is empty") {
-    val r = Renderer.create(ifDashboard(withElse = false))
+    val r = TestRenderer(ifDashboard(withElse = false))
     val states = armedStates("disarmed")
     assertEquals(r.picks.decide("c", Shared.of(states)), None)
     // The host still renders, empty, so a branch matching later has its patch
@@ -1671,7 +1732,7 @@ class RendererSuite extends munit.FunSuite {
     val allOn = Map("l.a" -> st("l.a", "on"), "l.b" -> st("l.b", "on"))
     val allOff = Map("l.a" -> st("l.a", "off"), "l.b" -> st("l.b", "off"))
 
-    val anyR = Renderer.create(dash(s"$onSet.any()"))
+    val anyR = TestRenderer(dash(s"$onSet.any()"))
     assertEquals(
       anyR.picks.decide("c", Shared.of(mixed)),
       Some(0)
@@ -1681,7 +1742,7 @@ class RendererSuite extends munit.FunSuite {
       None
     )
 
-    val noneR = Renderer.create(dash(s"$onSet.none()"))
+    val noneR = TestRenderer(dash(s"$onSet.none()"))
     assertEquals(
       noneR.picks.decide("c", Shared.of(allOff)),
       Some(0)
@@ -1691,7 +1752,7 @@ class RendererSuite extends munit.FunSuite {
       None
     )
 
-    val allR = Renderer.create(dash(s"$onSet.all()"))
+    val allR = TestRenderer(dash(s"$onSet.all()"))
     assertEquals(
       allR.picks.decide("c", Shared.of(allOn)),
       Some(0)
@@ -1703,7 +1764,7 @@ class RendererSuite extends munit.FunSuite {
 
     // A lone entity is a lookup, so an unrelated entity's state cannot decide
     // it.
-    val oneR = Renderer.create(
+    val oneR = TestRenderer(
       dash("""q.entity(dump.entities.l_a).stateIs("on")""")
     )
     assertEquals(
@@ -1719,7 +1780,7 @@ class RendererSuite extends munit.FunSuite {
   test(
     "a choice over state shows by condition"
   ) {
-    val r = Renderer.create(ifDashboard())
+    val r = TestRenderer(ifDashboard())
     val bodyArmed = r.renderBody(armedStates("armed"))
     assert(bodyArmed.contains("""id="c_branch_0""""), clue = bodyArmed)
     assert(bodyArmed.contains("<span>A</span>"), clue = bodyArmed)
@@ -1729,7 +1790,7 @@ class RendererSuite extends munit.FunSuite {
     assert(!bodyElse.contains("<span>A</span>"), clue = bodyElse)
     assertEquals(r.picks.statePicks, Set("c"))
     assertEquals(r.picks.varPicks, Set.empty[String])
-    val tabs = Renderer.create(tabsDashboard)
+    val tabs = TestRenderer(tabsDashboard)
     assertEquals(tabs.picks.varPicks, Set("c_panel_0"))
     assertEquals(tabs.picks.statePicks, Set.empty[String])
   }
@@ -1781,8 +1842,7 @@ class RendererSuite extends munit.FunSuite {
     assertEquals(declared.validate(), Nil)
     val states = Map("sensor.a" -> st("sensor.a", "A0"))
     assertEquals(
-      Renderer
-        .create(declared)
+      TestRenderer(declared)
         .renderIndependently(
           "c",
           Shared.of(states),
@@ -1791,8 +1851,7 @@ class RendererSuite extends munit.FunSuite {
       None
     )
     assert(
-      Renderer
-        .create(declared)
+      TestRenderer(declared)
         .renderIndependently(
           "c_0",
           Shared.of(states),
@@ -1821,7 +1880,7 @@ class RendererSuite extends munit.FunSuite {
         regions = Set("children")
       )
     )
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         cards,
         LayoutNode.Component(
@@ -1878,7 +1937,7 @@ class RendererSuite extends munit.FunSuite {
         |}
         |""".stripMargin
     )
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     def shown(id: String, open: Set[String]) =
       r.picks.visibleNode(
         NodeId.derived(id),
@@ -1974,7 +2033,7 @@ class RendererSuite extends munit.FunSuite {
   ))
 
   private def splitRenderer: Renderer =
-    Renderer.create(
+    TestRenderer(
       Dashboard(
         splitCards,
         LayoutNode.Component(
@@ -2045,7 +2104,7 @@ class RendererSuite extends munit.FunSuite {
   test(
     "a pick's host is its node's root, the one its cases name"
   ) {
-    val r = Renderer.create(tabsDashboard)
+    val r = TestRenderer(tabsDashboard)
     assertEquals(r.hostId("c_panel_0"), r.elementId("c_panel_0"))
     assertEquals(
       r.picks.cases("c_panel_0"),
@@ -2067,7 +2126,7 @@ class RendererSuite extends munit.FunSuite {
       slug = "kitchen"
     )
     assertEquals(d.validate(), Nil)
-    val page = Renderer.create(d).renderPage(Map.empty)
+    val page = TestRenderer(d).renderPage(Map.empty)
     names.foreach(v => assert(!page.contains(s"$v=[]"), clue = page))
     assert(page.contains("dashboardSlug=[kitchen]"), clue = page)
   }

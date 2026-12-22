@@ -61,7 +61,7 @@ class PullReadsSuite extends munit.FunSuite {
     """card = (c.tabs) { id = "charted"; tabs { ["A"] { t.hole("p") } } }"""
   )
 
-  private val renderer = Renderer.create(
+  private val renderer = TestRenderer(
     Dashboard(
       cards = tabs.cards ++ Map(
         "dot" -> TestCard("<span>{{state}}</span>"),

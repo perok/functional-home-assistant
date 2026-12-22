@@ -344,9 +344,12 @@ evaluate the ONE entrypoint        // site.pkl -> slug -> dashboard (ADR 0021);
                                    // decoded PER SLUG, and neither a broken
                                    // dashboard nor a broken entrypoint crashes
                                    // the boot — both register
-  minify every inline CSS/JS piece  // build/Minifier: content-addressed on disk,
-                                   // so only an unseen piece starts an engine,
-                                   // closed after the batch (#153)
+  minify every inline CSS/JS piece  // build/Minifier, the themes' and the slugs' in
+                                   // one batch; content-addressed on disk, so only
+                                   // an unseen piece starts an engine, closed
+                                   // after it (#153)
+  compile each distinct theme once // CompiledTheme, held by every slug wearing it
+  compile each slug in the theme it wears  // its own, else the site's (ADR 0021)
   per slug: one RendererState in a SignallingRef
       Ready(renderer) when it built, Failed(message) when it did not
       // hot-swapped on edit; a failed dashboard is watched, serves an
@@ -400,8 +403,9 @@ Four properties worth stating, because each is silent when broken:
   in the workspace; writing a `Ready` state anyway emits on the slug's
   `SignallingRef` and installs a new renderer, which repaints
   every open browser. The comparison is per slug, so one author's edit repaints one
-  dashboard, and validates one: a slug that decodes equal to what it serves
-  gets the served `Validated` back (`LiveSite.serving`, `DashboardBuild.decode`).
+  dashboard, and validates one: a slug that decodes equal to what it serves, in
+  the same theme, gets the served `Validated` back, neither compiled nor
+  minified again (`LiveSite.serving`, `DashboardBuild.reused`).
 - **The registry also decides what HA is asked for.** The upstream
   `subscribe_entities` carries the union of the registered slugs'
   `watchedEntities` (ADR 0030), so installing, removing or rebuilding a
@@ -525,13 +529,16 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
                                                or Back to another dashboard)
   the page decides first: only a path in `_nav` (same reloadHash, computed at the
     page load and each navigation) is posted; anything else is a page load.
-    Before posting, `fhNavigate` adds the target's sheets (each `_nav` entry
-    carries them, as served) unapplied (`media="not all"`) and waits for them,
-    then starts the view transition and posts from inside it, so the screen
-    holds the old page until `fhLanded`. One navigation at a time: a click
-    during one is dropped, a Back loads. Sheets not in by `PreloadMs`, or no
-    `fhLanded` by `LostMs`, is a page load; `FreezeMs` ends the freeze early
-    under Chrome's 4 s limit
+    `fhNavigate` posts and the old page stays live; the landing's one event
+    (`Patches.landing`: the changed head elements and the new root, replaced
+    by id, `useViewTransition`) is where Datastar's view transition starts.
+    Nothing is fetched first: a target's new sheets arrive with `fhHead` and
+    are added beside the old ones, which go once they load, so a first visit
+    may paint in the old sheets for a moment. A click it takes sets the ask
+    `_path__pending` (ADR 0002), which lights the target's links and, past
+    300 ms, spins their glyph as a slow tap's does. One navigation at a time: a click
+    during one is dropped, a Back loads. No
+    `fhLanded` by `LostMs` is a page load
   Server.swap: the page stream serving conn swaps to a NEW session for the path's slug
     refused (no stream serves conn, not served, no access, another reloadHash):
       not 204, and the page loads the target instead
@@ -542,13 +549,18 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     step queued behind the detach is awaited, so nothing it ran before lands
     after the new session's frames
   on the same stream, in order: the new conn; `fhLeave` (scroll saved, the URL
-    mirrors let go, the target's URL pushed unless Back moved it); the head
-    patches (`fhHead`: the sheets flipped on, the old ones removed, the
-    theme-color), tokens, the banners (`#fh-banners`) and the script set; the root REPLACED
-    (`Patches.navigated`, a plain replace: a morph would carry one dashboard's
-    node state into the other's node of the same id); the var shell
-    (`#fh-vars`), the signals (committed, `_path`, `_nav`, initial values);
-    `fhLanded` (scroll, and the transition's end)
+    mirrors let go, the target's URL pushed unless Back moved it); the head's
+    scripts (`fhHead`: the sheets flipped on, the old ones removed, the
+    theme-color; the script set), each only if it differs; the LANDING, one
+    event under a view transition (`Patches.landing`): the changed style
+    elements, the title, the banners (`#fh-banners`) if they differ, the var
+    shell (`#fh-vars`), whose `data-init` is `fhLanded` (scroll, and the
+    navigation's end), and the root, all REPLACED by id (a morph would carry
+    one dashboard's node state into the other's node of the same id; every
+    root is `core/page.pkl`'s `root`); the signals (committed, `_path`, the
+    ask cleared, `_nav`, initial values). Datastar does not wait for the
+    transition and would apply a frame behind the landing to the old page, so
+    `shell.ts` holds those until `fhLanded` (`behind`, a workaround)
   the new session opens at a page load's initial values and the query Back
     carried (`Navigation.openingRequest`; the navigation's pure parts are `Navigation.scala`), never resumed: the page's cursor is the old
     renderer's
@@ -1796,10 +1808,12 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a document establishes a session | `runtime/Server.scala` · `pageResponse`, `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
-| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go), `preload` in `fhNavigate`; `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
+| a navigation's head, only what changed | `runtime/Server.scala` · `head` over `Navigated.leaving` (the dashboard the page leaves, when the old session last painted it): each part sent only when it differs, its elements in the landing (`Patches.landing`, `Datastar.landingWritten`); `runtime/Renderer.scala` · `styleTags`, three `<style>`s in cascade order (`fh-tokens`, `fh-css`, `fh-theme`), so two dashboards wearing the site's theme swap only their css |
 | a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup by version, its undo before the next or when it leaves the set; the theme's as `theme:<n>`, after the cards'); `runtime/Renderer.scala` · `scriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `reloadFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
+| a press vibrating the phone | `src/js/shell.ts` · `haptic`, best effort and in nothing the server sends: on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`, under a user activation; `fhDragged` for a slider's drag starting (`base/slider.pkl`'s script), which has none yet (HA's `haptic` event on its frame inside HA, else `navigator.vibrate`) |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so an aborted stream cannot paint an outage on the page being left |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets` (the icon font); `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair. In `reloadFingerprint` like any other `<link>`, and prefetched by `AssetCache` like any other theme URL |
 | the actual rendering | `runtime/Renderer.scala` · `renderHost` |

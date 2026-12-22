@@ -30,6 +30,7 @@ import fh.view.fetch.{
 }
 import fh.view.model.{
   Access,
+  Theme,
   Ready,
   CallDecl,
   CallField,
@@ -886,22 +887,11 @@ class Server(
       }
     }
 
-  /** [[Server.NavSignal]] for a page painted by `r`, its hrefs as served. */
+  /** [[Server.NavSignal]] for a page painted by `r`. */
   private def navOf(r: Renderer): IO[Json] =
     site
       .navigable(r.reloadHash)
-      .map(entries =>
-        Json.fromValues(
-          entries.map((path, sheets) =>
-            Json.obj(
-              "p" -> Json.fromString(path),
-              "s" -> Json.fromValues(
-                sheets.map(h => Json.fromString(assets.rewrite(h)))
-              )
-            )
-          )
-        )
-      )
+      .map(paths => Json.fromValues(paths.map(Json.fromString)))
 
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(Server.ConnSignal -> Json.fromString(conn)))
@@ -964,6 +954,13 @@ class Server(
       _ <- was.session.update(identity).recover {
         case e if Session.isEnded(e) => ()
       }
+      // The head the page has, if it is `from`'s: an edit's repaint still
+      // queued behind the detach never reached it.
+      painted <- was.session.state.map(_.painter)
+      leaving = painted match
+        case Painter.By(stamp, _) if stamp.patchHash == from.patchHash =>
+          Some(from)
+        case _ => None
       _ <- pageStream.outlet.put(
         Vector(connPatch(next), Datastar.script(to.leaveCall))
       )
@@ -983,7 +980,7 @@ class Server(
           session,
           to.openingRequest,
           Some(target),
-          Some(Navigated(from.rootId, to, next, nav))
+          Some(Navigated(leaving, to, next, nav))
         )
       )
       _ <- pageStream.serving.set(Server.Serving(next, session, 1, l, allowed))
@@ -1153,10 +1150,11 @@ class Server(
   }
 
   /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
-    * resume or a repaint ([[headPatches]]), and either ends with the number of
-    * the snapshot it read and the session-wide signals
-    * ([[Server.openingSignals]]): a banner frame lost in flight is restated
-    * there too.
+    * resume or a repaint ([[headPatches]]); a navigation, which always repaints
+    * (its request has no cursor), carries its head in its landing
+    * ([[Patches.landing]]). Either ends with the number of the snapshot it read
+    * and the session-wide signals ([[Server.openingSignals]]): a banner frame
+    * lost in flight is restated there too.
     */
   private def openingPatches(
       slug: String,
@@ -1181,18 +1179,16 @@ class Server(
         marked = marked.collect { case (r, m) if serving.exists(_ eq r) => m },
         head = head
       )
+      def staleHead(renderer: Renderer): List[SseFrame] =
+        if (cursor.exists(_.patchHash != renderer.patchHash))
+          Server.headPatches(renderer, slug, assets.rewrite)
+        else Nil
       def opened(
           renderer: Renderer,
           next: SessionState,
+          head: List[SseFrame],
           frames: List[SseFrame]
       ): IO[Session.Step[Unit]] =
-        val head =
-          if (
-            navigated.isDefined ||
-            cursor.exists(_.patchHash != renderer.patchHash)
-          )
-            Server.headPatches(renderer, slug, assets.rewrite)
-          else Nil
         session.haDown
           .set(Some(!up))
           .as(
@@ -1207,7 +1203,7 @@ class Server(
                   next.sent,
                   haDown = !up,
                   Server.backAskOf(req)
-                ) :: navigated.toList.flatMap(_.landingFrames(renderer, next))
+                ) :: navigated.toList.map(_.landingSignals(renderer, next))
               ),
               ()
             )
@@ -1248,6 +1244,7 @@ class Server(
                     Painter.By(renderer.generation, e)
                   case _ => next.painter
               ),
+              staleHead(renderer),
               patches.map(_.patch.toSse)
             )
           } yield step
@@ -1258,16 +1255,27 @@ class Server(
             viewer = renderer.viewer(base, snap)
             page <- pageAnswers(renderer, snap, viewer)
             (fragments, at) = page
-            frames = navigated.fold(
-              Patches.repaint(renderer, at, Viewing(fragments))
-            )(n =>
-              Patches.navigated(renderer, at, Viewing(fragments), n.replacing)
-            )
+            (head, frames) = navigated.fold(
+              staleHead(renderer) -> Patches.repaint(
+                renderer,
+                at,
+                Viewing(fragments)
+              )
+            ) { n =>
+              val h = Server.head(renderer, slug, assets.rewrite, n.leaving)
+              (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
+                renderer,
+                at,
+                Viewing(fragments),
+                h.elements + n.landedShell(renderer)
+              )
+            }
             step <- opened(
               renderer,
               base
                 .decided(viewer)
                 .painted(renderer.generation, snap.version),
+              head,
               frames
             )
           } yield step
@@ -1857,8 +1865,16 @@ class Server(
               if json.asObject.exists(_.contains(Site.DashboardsKey)) =>
             pushSite(json)
           case Right(json) =>
-            DashboardBuild
-              .decode(json, slug = Some(slug), minifier = minifier)
+            (site.theme.get, site.serving)
+              .flatMapN((theme, serving) =>
+                DashboardBuild.decode(
+                  json,
+                  theme,
+                  slug = Some(slug),
+                  minifier = minifier,
+                  serving = serving.values
+                )
+              )
               .flatMap(v => push(v).as(v))
               .flatMap(v =>
                 Ok(
@@ -1881,6 +1897,7 @@ class Server(
             }
             ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
+              this.site.theme.set(Some(site.theme)) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
               )
@@ -2290,7 +2307,7 @@ class Server(
           .escapeJsString(restore.conn)}', ${Server.PathSignal}: '${Server
           .escapeHtml(
             Server.escapeJsString(path)
-          )}', ${Server.NavSignal}: ${Server
+          )}', ${Server.PathAskSignal}: '', ${Server.NavSignal}: ${Server
           .escapeHtml(
             navigable.noSpaces
           )}$varSeed}"
@@ -2409,13 +2426,17 @@ object Server {
     case Pushed
   }
 
-  /** What a reload compares: the model AND its resolved rule, since the site's
-    * rule is outside the model and can change on its own.
+  /** What a reload compares: the model AND its resolved theme and rule, since
+    * the site's are outside the model and can change on their own.
     */
-  private[runtime] case class Content(dashboard: Dashboard, access: Access)
+  private[runtime] case class Content(
+      dashboard: Dashboard,
+      worn: Theme,
+      access: Access
+  )
   private[runtime] object Content {
     def of(validated: Dashboard.Validated): Content =
-      Content(validated.dashboard, validated.access)
+      Content(validated.dashboard, validated.worn, validated.access)
   }
 
   private[runtime] case class Entry(live: LiveSlug, origin: Origin)
@@ -2450,6 +2471,9 @@ object Server {
       entries: SignallingRef[IO, Map[String, Entry]],
       // May name a slug that no longer exists.
       preferred: Ref[IO, Option[String]],
+      // The site's theme, for a dashboard pushed alone to wear; `None` until
+      // an entrypoint has evaluated.
+      val theme: Ref[IO, Option[Theme]],
       // The slug the boot registered its `Failed` state under, so a workspace
       // that never evaluated shows the error at `/`, not a 404.
       fallback: String
@@ -2537,10 +2561,12 @@ object Server {
       */
     def applySite(
         dashboards: List[(String, Either[String, Dashboard.Validated])],
-        prefer: Option[String]
+        prefer: Option[String],
+        siteTheme: Theme
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
+        _ <- theme.set(Some(siteTheme))
         current <- entries.get
         plan = planSite(current, dashboards)
         installs <- plan.installs.traverse { case (slug, result, change) =>
@@ -2602,10 +2628,10 @@ object Server {
     def defaultSlug: IO[String] =
       (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
 
-    /** The dashboards whose head's unpatchable part is `head`, each with its
-      * stylesheets, by path: `d/<slug>`, and `` for the default.
+    /** The dashboards whose head's unpatchable part is `head`, by path:
+      * `d/<slug>`, and `` for the default.
       */
-    def navigable(head: String): IO[List[(String, List[String])]] =
+    def navigable(head: String): IO[List[String]] =
       (entries.get, defaultSlug).flatMapN { (es, home) =>
         es.toList
           .flatTraverse((slug, e) =>
@@ -2613,13 +2639,12 @@ object Server {
               _.rendererOf
                 .filter(_.reloadHash == head)
                 .toList
-                .flatMap(r =>
-                  (s"d/$slug" :: (if (slug == home) List("") else Nil))
-                    .map(_ -> r.stylesheets)
+                .flatMap(_ =>
+                  s"d/$slug" :: (if (slug == home) List("") else Nil)
                 )
             )
           )
-          .map(_.sortBy(_._1))
+          .map(_.sorted)
       }
   }
 
@@ -2673,7 +2698,8 @@ object Server {
     def of(
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
-        defaultSlug: String
+        defaultSlug: String,
+        theme: Option[Theme]
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList
@@ -2692,7 +2718,8 @@ object Server {
           .map(_.toMap)
         entries <- SignallingRef[IO].of(seeded)
         preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
-      } yield new LiveSite(entries, preferred, defaultSlug)
+        siteTheme <- Ref[IO].of(theme)
+      } yield new LiveSite(entries, preferred, siteTheme, defaultSlug)
   }
 
   /** Membership only, never build status: a preferred dashboard that failed
@@ -3108,10 +3135,15 @@ object Server {
     */
   val PathSignal: SignalId = SignalId.derived("_path")
 
+  /** A navigate's pending ask: the path a press asked for (`core/tap.pkl`'s
+    * `navAsk`), until the landing clears it, as a tab's pending choice (ADR
+    * 0025). Not in [[SseInclude]]: a reconnect does not carry an ask.
+    */
+  val PathAskSignal: SignalId = SignalId.derived("_path__pending")
+
   /** Where this page can navigate to by repaint: the dashboards whose head's
-    * unpatchable part is its own, `{p: path, s: stylesheets}` each. Read by
-    * `fhNavigate`, which loads the sheets first, so a click knows without a
-    * round trip; [[swap]] checks again.
+    * unpatchable part is its own, by path. Read by `fhNavigate`, so a click
+    * knows without a round trip; [[swap]] checks again.
     */
   val NavSignal: SignalId = SignalId.derived("_nav")
 
@@ -3123,9 +3155,13 @@ object Server {
 
   /** Every ask's clear in one effect: pending signals are client-only, so the
     * shell can hold them for every declarer, shown or not. Per dashboard, so a
-    * navigation replaces it.
+    * navigation replaces it; `init` runs as it arrives
+    * ([[Navigated.landedShell]]).
     */
-  private[runtime] def varShell(keys: Iterable[VarKey]): String = {
+  private[runtime] def varShell(
+      keys: Iterable[VarKey],
+      init: Option[String] = None
+  ): String = {
     // An empty `data-effect` is an error in the bundle.
     val effect =
       if (keys.isEmpty) ""
@@ -3134,7 +3170,8 @@ object Server {
           .sortBy(_.committedSignal)
           .map(_.pendingClear)
           .mkString(" data-effect=\"", "; ", "\"")
-    s"""<div id="$VarShellId" style="display:none"$effect></div>"""
+    val onInit = init.fold("")(js => s""" data-init="${escapeHtml(js)}"""")
+    s"""<div id="$VarShellId" style="display:none"$effect$onInit></div>"""
   }
 
   /** Where the page opened each variable a URL mirror compares to. */
@@ -3227,21 +3264,50 @@ object Server {
   private[runtime] def titleTag(title: Option[String], slug: String): String =
     s"""<title id="$TitleId">${escapeHtml(title.getOrElse(slug))}</title>"""
 
-  /** Everything [[Renderer.patchHash]] covers, patched rather than reloaded so
-    * a slider mid-drag and the scroll position survive.
+  /** What [[Renderer.patchHash]] covers in the head: the `fhHead` call, the
+    * elements replaced by id (styles, title, banners), and the `fhScripts`
+    * call.
+    */
+  private[runtime] final case class Head(
+      sheets: Option[SseFrame],
+      elements: String,
+      scripts: Option[SseFrame]
+  )
+
+  /** Over `leaving`, the page's head as a navigation finds it, only the parts
+    * that differ; all of them where it is unknown.
+    */
+  private[runtime] def head(
+      renderer: Renderer,
+      slug: String,
+      rewrite: String => String,
+      leaving: Option[Renderer] = None
+  ): Head = {
+    def moved[A](part: Renderer => A): Boolean =
+      leaving.forall(part(_) != part(renderer))
+    Head(
+      Option.when(moved(headCall(_, rewrite)))(
+        Datastar.script(headCall(renderer, rewrite))
+      ),
+      renderer.styleTags.zipWithIndex.collect {
+        case (tag, i) if moved(_.styleTags(i)) => tag
+      }.mkString + titleTag(renderer.title, slug) +
+        (if (moved(_.bannersTag)) renderer.bannersTag else ""),
+      Option.when(moved(_.scriptSet))(Datastar.script(renderer.scriptSet))
+    )
+  }
+
+  /** The whole [[head]], patched rather than reloaded so a slider mid-drag and
+    * the scroll position survive.
     */
   private[runtime] def headPatches(
       renderer: Renderer,
       slug: String,
       rewrite: String => String
-  ): List[SseFrame] =
-    List(
-      Datastar.script(headCall(renderer, rewrite)),
-      Datastar.patchElements(renderer.themeStyleTag),
-      Datastar.patchElements(titleTag(renderer.title, slug)),
-      Datastar.patchElements(renderer.bannersTag),
-      Datastar.script(renderer.scriptSet)
-    )
+  ): List[SseFrame] = {
+    val h = head(renderer, slug, rewrite)
+    h.sheets.toList ++ (Datastar.patchElements(h.elements) :: h.scripts.toList)
+  }
 
   /** `fhHead`: the theme's links and theme-color, as served. */
   private[runtime] def headCall(

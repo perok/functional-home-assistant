@@ -239,7 +239,9 @@ class InputsSuite extends DumpOnTimeout {
   }
 
   private def errorsOf(body: String): List[String] =
-    PklFixture.buildDashboard("expression-values", entry(body)).validate()
+    PklFixture
+      .buildDashboard("expression-values", entry(body))
+      .validate()
 
   private def anyOn(value: String): String =
     s"""    ((c.button("Stue", c.view.closePopup())) {

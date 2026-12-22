@@ -38,7 +38,7 @@ is built, and the order below is a proposal.
   surfaces and cells (regions recurse through the node given), and
   `enableUnusedFieldPolicyCheck(FailOnIgnoredSourceVal)` failed the build listing exactly the
   fields the stage drops, so a field added on either side fails to compile. A field read inside a
-  computed one must be marked unused. Chimney's string errors lose nothing: `Dashboard.validated`
+  computed one must be marked unused. Chimney's string errors lose nothing: `Dashboard.compiledIn`
   already keeps only a compile failure's message. After the typed expressions the compile cannot
   fail, so the copy is a total `into`, and a failure there is `FHError.internal`. One tree typed by
   its stage (`Node[E]`, GHC's trees that grow) does not fit: four leaf

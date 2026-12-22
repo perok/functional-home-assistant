@@ -1284,7 +1284,6 @@ private[model] object Validate:
       viewErrors ++
       regionNameErrors ++
       failedLabelErrors ++
-      theme.classes.errors ++
       unboundConditions ++
       walk(index.root, Map.empty)
 

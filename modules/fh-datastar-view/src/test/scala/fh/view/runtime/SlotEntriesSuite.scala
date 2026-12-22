@@ -52,7 +52,7 @@ class SlotEntriesSuite extends munit.FunSuite {
       )
     )
     val root = box("root", chart)
-    val r = Renderer.create(Dashboard(cards, root))
+    val r = TestRenderer(Dashboard(cards, root))
     // The key is the gate's alone; the card reads the gate's key, which its
     // owner logs when the gate moves.
     val card = firstChild("root", chart)
@@ -88,7 +88,7 @@ class SlotEntriesSuite extends munit.FunSuite {
         )
       )
     )
-    val r = Renderer.create(Dashboard(cards, box("root", set)))
+    val r = TestRenderer(Dashboard(cards, box("root", set)))
     val decided = r
       .shared(StoreState(Map.empty, 1L, SourceLog.empty))
       .here
@@ -121,7 +121,7 @@ class SlotEntriesSuite extends munit.FunSuite {
       vars = declared("window" -> "24h"),
       id = Some("panel")
     )
-    val r = Renderer.create(Dashboard(cards, panel))
+    val r = TestRenderer(Dashboard(cards, panel))
     val id = firstChild("panel", both)
     val byEntity = owe(r, state("sensor.x")).cards.get(id)
     assert(byEntity != null, "the signal slot reads it")

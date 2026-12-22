@@ -170,6 +170,55 @@ class DatastarMorphContractSuite extends BrowserSuite {
     }
   }
 
+  /** A bug in the bundle, pinned so that its fix is noticed. When the last
+    * assertion fails with `second`, Datastar waits for its view transition: see
+    * `src/js/vendor/datastar/KNOWN-ISSUES.md` for what to delete.
+    */
+  test("a patch overtakes the view-transition patch before it") {
+    val page =
+      """<div id="t">start</div>
+        |<script>
+        |  const start = document.startViewTransition.bind(document);
+        |  document.startViewTransition = (f) => (window.__transition = start(f));
+        |</script>""".stripMargin
+
+    val second = Datastar.patch("""<div id="t">second</div>""")
+    // One write, so both events are read before the browser's next frame.
+    def endsOn(first: SseFrame): IO[(String, Boolean)] =
+      served(page, List(SseFrame(first.bytes ++ second.bytes))).use {
+        case (p, uri) =>
+          for {
+            _ <- IO.blocking(p.navigate(uri.renderString))
+            _ <- eventually(text(p, "#done"))(_ == "yes")
+            // The late patch is in, and a frame has passed for whatever a
+            // fixed bundle would have held behind it.
+            transitioned <- IO.blocking(
+              p.evaluate("""async () => {
+                |  await window.__transition?.updateCallbackDone;
+                |  await new Promise(requestAnimationFrame);
+                |  return !!window.__transition }""".stripMargin)
+                .toString
+                .toBoolean
+            )
+            shown <- text(p, "#t")
+          } yield (shown, transitioned)
+      }
+
+    for {
+      plain <- endsOn(Datastar.patch("""<div id="t">first</div>"""))
+      late <- endsOn(
+        Datastar.landingWritten("""<div id="t">first</div>""")(_ => ())._1
+      )
+    } yield {
+      assertEquals(plain, ("second", false), "CONTROL: no transition, in order")
+      assertEquals(
+        late,
+        ("first", true),
+        "Datastar now waits for its view transition: see KNOWN-ISSUES.md"
+      )
+    }
+  }
+
   private def text(page: Page, selector: String): IO[String] =
     IO.blocking(
       Option(page.querySelector(selector)).fold("<gone>")(_.innerText)

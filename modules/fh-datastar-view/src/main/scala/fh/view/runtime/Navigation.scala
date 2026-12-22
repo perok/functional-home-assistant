@@ -1,7 +1,6 @@
 package fh.view.runtime
 
 import cats.effect.IO
-import fh.view.model.NodeId
 import io.circe.Json
 import org.http4s.{Request, Uri}
 
@@ -34,37 +33,41 @@ private[runtime] final case class Navigation(
     s"fhLeave(${Json.fromString(path).noSpaces}, $push)"
 }
 
-/** A navigation's opening: the root it replaces, the new `conn`, and where the
-  * new page can navigate to in turn ([[Server.NavSignal]]).
+/** A navigation's opening: the dashboard whose head the page has (none when
+  * unsure: the whole head is sent), the new `conn`, and where the new page can
+  * navigate to in turn ([[Server.NavSignal]]).
   */
 private[runtime] final case class Navigated(
-    replacing: NodeId,
+    leaving: Option[Renderer],
     to: Navigation,
     conn: String,
     nav: Json
 ) {
 
-  /** After the root: the shell's per-dashboard parts, the signals a page load
-    * seeds, and the landing (`fhLanded`: the scroll and the tab's `conn`).
+  /** The target's variable shell, whose arrival is the landing (`fhLanded`: the
+    * scroll and the tab's `conn`). An element of the landing's own event
+    * ([[Patches.landing]]), not a frame after it: it is also what releases the
+    * frames the page holds behind the landing (`behind` in `shell.ts`).
     */
-  def landingFrames(renderer: Renderer, s: SessionState): List[SseFrame] =
-    List(
-      Datastar.patch(
-        Server.varShell(renderer.vars.defaults.keys),
-        PatchMode.Replace,
-        Some(s"#${Server.VarShellId}")
-      ),
-      Datastar.patchSignals(
-        Map(
-          Server.PathSignal -> Json.fromString(to.path),
-          Server.NavSignal -> nav
-        ) ++ Server
-          .initialSeeds(renderer, s.initialValues)
-          .map((k, v) => k.initialValueSignal -> Json.fromString(v))
-      ),
-      Datastar.script(
+  def landedShell(renderer: Renderer): String =
+    Server.varShell(
+      renderer.vars.defaults.keys,
+      init = Some(
         s"fhLanded(${Json.fromString(to.slug).noSpaces}, " +
           s"${Json.fromString(conn).noSpaces})"
       )
+    )
+
+  /** The signals a page load seeds; the ask ended, since the path is committed.
+    */
+  def landingSignals(renderer: Renderer, s: SessionState): SseFrame =
+    Datastar.patchSignals(
+      Map(
+        Server.PathSignal -> Json.fromString(to.path),
+        Server.PathAskSignal -> Json.fromString(""),
+        Server.NavSignal -> nav
+      ) ++ Server
+        .initialSeeds(renderer, s.initialValues)
+        .map((k, v) => k.initialValueSignal -> Json.fromString(v))
     )
 }

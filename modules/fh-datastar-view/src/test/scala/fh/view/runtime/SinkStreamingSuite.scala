@@ -44,9 +44,9 @@ class SinkStreamingSuite extends munit.FunSuite {
 
   // A real stylesheet: the shell writes it in one `append`, and the peak
   // measurement must not count that as a per-connection cost.
-  private val theme = Theme(styles = ".x{color:red}\n" * 200)
+  private val theme = Some(Theme(styles = ".x{color:red}\n" * 200))
 
-  private val renderer = Renderer.create(
+  private val renderer = TestRenderer(
     Dashboard(
       cards,
       col(

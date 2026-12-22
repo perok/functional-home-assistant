@@ -2,11 +2,11 @@ package fh.view.build
 
 import fh.view.testkit.DumpOnTimeout
 
-import cats.effect.{IO, Resource}
-import fh.view.FHError
+import cats.effect.{IO, Ref, Resource}
+import fh.view.model.Dashboard
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
-import fh.view.testkit.PklFixture
+import fh.view.testkit.{InlinePieces, PklFixture}
 import io.circe.Json
 import org.graalvm.polyglot.Engine
 
@@ -41,10 +41,38 @@ class MinifierSuite extends DumpOnTimeout {
       new AssertionError("an engine was started")
     )
 
+  private def compiled(json: Json) =
+    DashboardBuild.decode(json, Some(PklFixture.defaultSiteTheme))
+
+  private def minified(m: Minifier, json: Json) =
+    DashboardBuild
+      .decode(json, Some(PklFixture.defaultSiteTheme), minifier = m)
+      .attempt
+      .map(_.left.map(_.getMessage))
+
+  private def minifiedOk(m: Minifier, json: Json) =
+    minified(m, json).flatMap(
+      _.fold(e => IO.raiseError(new AssertionError(e)), IO.pure)
+    )
+
+  private def sources(v: Dashboard.Validated) =
+    InlinePieces.of(v).map(_._2.source)
+
+  private lazy val brokenWire = wire.hcursor
+    .downField("cards")
+    .downField("slider")
+    .downField("script")
+    .withFocus(_ => Json.fromString("function ( {"))
+    .top
+    .getOrElse(fail("no slider script"))
+
   test("every inline CSS and JS piece is minified") {
-    isolated(os.temp.dir()).flatMap(_.dashboard(wire)).map { out =>
-      val before = Minifier.piecesOf(wire)
-      val after = Minifier.piecesOf(out).map(_._2).toSet
+    for {
+      in <- compiled(wire)
+      out <- isolated(os.temp.dir()).flatMap(minifiedOk(_, wire))
+    } yield {
+      val before = InlinePieces.of(in)
+      val after = InlinePieces.of(out).map(_._2).toSet
       assert(before.exists(_._1 == "card 'slider' script"), before.map(_._1))
       // A one-line rule with no comment may already be as small as it gets.
       before
@@ -52,62 +80,42 @@ class MinifierSuite extends DumpOnTimeout {
         .foreach { case (where, p) =>
           assert(!after.contains(p), clue = s"$where left as written")
         }
-      val css = Minifier.piecesOf(out).collect {
+      val css = InlinePieces.of(out).collect {
         case (_, p) if p.lang == Minifier.Lang.Css => p.source
       }
       assert(css.forall(!_.contains("/*")), clue = css)
-      val script = Minifier.piecesOf(out).collectFirst {
+      val script = InlinePieces.of(out).collectFirst {
         case ("card 'slider' script", p) => p.source
       }
       assert(script.exists(_.contains("pointerdown")), clue = script)
-      def bytes(j: Json) = Minifier.piecesOf(j).map(_._2.source.length).sum
-      assert(
-        bytes(out) < bytes(wire) * 85 / 100,
-        clue = (bytes(out), bytes(wire))
-      )
+      def bytes(v: Dashboard.Validated) = sources(v).map(_.length).sum
+      assert(bytes(out) < bytes(in) * 85 / 100, clue = (bytes(out), bytes(in)))
     }
   }
 
   test("content the store has seen starts no engine") {
     val store = os.temp.dir()
     for {
-      first <- isolated(store).flatMap(_.dashboard(wire))
+      first <- isolated(store).flatMap(minifiedOk(_, wire))
       again <- Minifier
         .onEngine(store, noEngine, log)
-        .flatMap(_.dashboard(wire))
-    } yield assertEquals(again, first)
+        .flatMap(minifiedOk(_, wire))
+    } yield assertEquals(sources(again), sources(first))
   }
 
   test("a script that does not parse fails the dashboard, naming the card") {
-    val broken = wire.hcursor
-      .downField("cards")
-      .downField("slider")
-      .downField("script")
-      .withFocus(_ => Json.fromString("function ( {"))
-      .top
-      .getOrElse(fail("no slider script"))
-    isolated(os.temp.dir())
-      .flatMap(_.dashboard(broken))
-      .attempt
-      .map {
-        case Left(e: FHError) =>
-          assert(e.getMessage.contains("card 'slider' script"), e.getMessage)
-        case other => fail(s"expected an FHError, got $other")
-      }
+    isolated(os.temp.dir()).flatMap(minified(_, brokenWire)).map {
+      case Left(e) => assert(e.contains("card 'slider' script"), e)
+      case other   => fail(s"expected a failure, got $other")
+    }
   }
 
   test(
     "a site serves minified CSS, and a broken script fails only its dashboard"
   ) {
-    val broken = wire.hcursor
-      .downField("cards")
-      .downField("slider")
-      .downField("script")
-      .withFocus(_ => Json.fromString("function ( {"))
-      .top
-      .getOrElse(fail("no slider script"))
     val site = Json.obj(
-      "dashboards" -> Json.obj("good" -> wire, "bad" -> broken)
+      "theme" -> Json.obj(),
+      "dashboards" -> Json.obj("good" -> wire, "bad" -> brokenWire)
     )
     isolated(os.temp.dir())
       .flatMap(m => Site.decode(site, minifier = m))
@@ -117,18 +125,40 @@ class MinifierSuite extends DumpOnTimeout {
           bySlug("bad").left.exists(_.contains("card 'slider' script")),
           bySlug("bad")
         )
-        val good = bySlug("good").fold(e => fail(e), _.dashboard)
+        val good = bySlug("good").fold(e => fail(e), _.ready)
         assert(!good.css.contains("/*"), good.css.take(200))
         assert(!good.css.contains("\n"), good.css.take(200))
       }
   }
 
-  test("a site is minified in one batch, so its dashboards start no engine") {
-    val store = os.temp.dir()
+  test(
+    "a site is minified in one batch, its theme once for every dashboard"
+  ) {
+    val siteTheme = PklFixture
+      .eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n")
+      .value
+      .hcursor
+      .downField("theme")
+      .focus
+      .getOrElse(fail("the default site sets no theme"))
+    val site = Json.obj(
+      "theme" -> siteTheme,
+      "dashboards" -> Json.obj("a" -> wire, "b" -> wire)
+    )
     for {
-      m <- isolated(store)
-      _ <- m.prepare(List(wire))
-      out <- Minifier.onEngine(store, noEngine, log).flatMap(_.dashboard(wire))
-    } yield assertNotEquals(out, wire)
+      engines <- Ref.of[IO, Int](0)
+      counted = Resource
+        .eval(engines.update(_ + 1))
+        .flatMap(_ => JsIsolate.engineOrInHeap(_ => IO.unit))
+      m <- Minifier.onEngine(os.temp.dir(), counted, log)
+      decoded <- Site.decode(site, minifier = m)
+      started <- engines.get
+    } yield {
+      assertEquals(started, 1)
+      val ds = decoded.dashboards.map(_._2.fold(e => fail(e), _.ready))
+      val (a, b) = (ds(0), ds(1))
+      assert(a.theme.styles.nonEmpty && !a.theme.styles.contains("/*"))
+      assert(a.theme eq b.theme, "the theme compiled twice")
+    }
   }
 }

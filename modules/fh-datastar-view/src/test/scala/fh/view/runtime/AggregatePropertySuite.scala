@@ -70,7 +70,7 @@ class AggregatePropertySuite extends HedgehogSuite {
   )
 
   private def page(values: Seq[ValueExpr]): Renderer =
-    Renderer.create(
+    TestRenderer(
       Dashboard(
         cards,
         LayoutNode.Component(
