@@ -139,7 +139,7 @@ const local pressCss: String = """
   background:var(--fh-surface);color:var(--fh-text);box-shadow:var(--fh-raise)}
   .fh-cell:is(.fh-button,button).fh-press.fh-badged{padding-inline-start:.5rem}
   .fh-card .fh-cell:is(.fh-button,button).fh-press{background:var(--fh-surface-alt);box-shadow:none}
-  .fh-card .fh-press .fh-badge:not([aria-busy=true]){background:var(--fh-surface)}
+  .fh-card .fh-press .fh-badge:not([aria-busy=true]){--fh-seat:var(--fh-surface)}
   .fh-press .fh-sub{color:var(--fh-text-dim)}
   .fh-cell.fh-active:is(.fh-button,button){background:var(--fh-accent);color:var(--fh-on-accent)}
   .fh-cell.fh-active.fh-press .fh-sub{color:inherit;opacity:.8}
@@ -147,7 +147,7 @@ const local pressCss: String = """
   .fh-cell.fh-active:is(.fh-button,button).fh-circle{background:var(--fh-accent);color:var(--fh-on-accent)}
   .fh-cell:is(.fh-button,button).fh-press.fh-vertical{flex-direction:column;align-items:center;justify-content:center;
   gap:0;padding:.25rem;border-radius:1.25rem;text-align:center;font-size:var(--fh-vertical-font-size,.75rem);line-height:1.2;--fh-badge-size:2rem}
-  .fh-press.fh-vertical .fh-badge:not([aria-busy=true]){background:transparent}
+  .fh-press.fh-vertical .fh-badge:not([aria-busy=true]){--fh-seat:transparent}
   .fh-active.fh-press.fh-vertical .fh-badge{color:inherit}
   .fh-press.fh-vertical>.fh-text,.fh-press.fh-vertical .fh-lines{max-inline-size:100%;align-items:center}
   """

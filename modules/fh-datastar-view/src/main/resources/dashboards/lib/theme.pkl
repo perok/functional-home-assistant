@@ -34,8 +34,23 @@
 /// `.fh-chosen`, `.fh-entity-info`/`.fh-entity-info-id`/`.fh-entity-info-attrs`,
 /// and the slider's `.fh-slider-card`/`.fh-slider-head`/`.fh-slider-icon`/
 /// `.fh-slider-actions`/`.fh-slider-body`/`.fh-slider-members`/`.fh-slider-group`.
-/// Its track is `.fh-slider`, a range input and a class-less `<span>` whose
-/// `--fh-fill` is the fill's distance from the right edge.
+/// Its track is `.fh-slider`, a range input and a class-less `<span>`.
+///
+/// ## What the base leaves to you
+///
+/// The base and the cards assume no framework: a rule your framework has that
+/// breaks a card is fixed in your `styles`, in your framework's terms, never in
+/// the card's CSS (`theme-beer.pkl` keeps a disabled slider's fill coloured
+/// against BeerCSS's grey). What they do leave to a theme:
+///
+///   - The slider's track. Draw the span as the fill: `--fh-fill` on it is the
+///     fill's distance from the right edge. The base paints its colour,
+///     `--fh-fill-colour`, and the text of `.fh-slider-head` over it, so leave
+///     both alone. The track wrapper's inline `style` is yours; the card puts
+///     nothing there.
+///   - A badge's seat. To recolour it, set `--fh-seat` on `.fh-badge`, not
+///     `background`: the base draws the seat's rim from it, and a transparent
+///     seat has none.
 ///
 /// A glyph spinning for a slow tap has `aria-busy="true"`, whatever
 /// [[classes]] made of `fh-busy-spin`.

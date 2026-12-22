@@ -151,6 +151,9 @@ class BeerTheme extends themeMod.Theme {
     /* The track fill is the card's `--fh-fill`, on the span where BeerCSS reads
        `--_end`; the wrapper's `--_end` is beer.min.js's. */
     .fh-slider>span:not([class]){--_end:var(--fh-fill)}
+    /* BeerCSS greys the span after a disabled input: a disabled row's fill,
+       and any slider's while its change is out. The fill keeps its colour. */
+    .fh-slider.slider>input:disabled~span:not([class]){background:var(--fh-fill-colour)}
     """
 }
 

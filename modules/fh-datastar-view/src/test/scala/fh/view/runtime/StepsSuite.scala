@@ -280,8 +280,8 @@ class StepsSuite extends munit.FunSuite {
       light("color_temp_kelvin" -> Json.fromInt(1800)),
       "rgb(255,166,87)"
     )
-    // A cover, a fan or an off light: `''`, so the slot's `currentcolor`
-    // default takes over.
+    // A cover, a fan or an off light: `''`, so the slot's default takes over:
+    // the accent, or a light's warm white.
     assertEquals(light("brightness" -> Json.fromInt(155)), "")
   }
 

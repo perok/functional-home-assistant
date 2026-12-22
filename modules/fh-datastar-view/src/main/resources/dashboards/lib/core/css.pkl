@@ -171,7 +171,11 @@ const local shellCss: String = """
 /// sensor); a badge marked `fh-onoff` (one that can be off, `badge.pkl`) dims
 /// its glyph while its cell is not `fh-active`. No fill and no tint: a filled
 /// badge read as a different card, and an accent tint as a dim grey on a dark
-/// card. On rides an inherited variable that every cell resets, so a slider's
+/// card. The seat's rim is a 1px ring of `--fh-text` at 12 % over the seat,
+/// as opaque as the seat, so a card that clears the seat (`--fh-seat`, not
+/// `background`) clears the ring with it. It is the seat's own gradient, not a
+/// shadow: an inset shadow is a second edge on the circle's, and GPU Chrome
+/// drew it uneven, gone at one side. On rides an inherited variable that every cell resets, so a slider's
 /// member rows never wear the slider's look.
 ///
 /// Prefixed, because these share the cascade with the theme's framework, whose
@@ -204,7 +208,11 @@ const local sharedCss: String = """
   .fh-cell.fh-active{--_fh-on:var(--fh-accent)}
   .fh-badge{display:inline-flex;align-items:center;justify-content:center;
   flex:0 0 auto;inline-size:var(--fh-badge-size,2.25rem);block-size:var(--fh-badge-size,2.25rem);
-  border-radius:50%;background:var(--fh-surface-alt);color:var(--fh-accent)}
+  border-radius:50%;--fh-seat:var(--fh-surface-alt);background:var(--fh-seat);color:var(--fh-accent)}
+  @supports (color:oklch(from red l c h)){
+  .fh-badge{background:radial-gradient(circle closest-side,var(--fh-seat) calc(100% - 1.5px),
+  oklch(from color-mix(in oklab,var(--fh-seat),var(--fh-text) 12%) l c h / calc((alpha - .12) / .88)) calc(100% - 1px))}
+  }
   .fh-badge.fh-onoff{color:var(--_fh-on,var(--fh-text-dim))}
   .fh-badge>i{font-size:calc(var(--fh-badge-size,2.25rem) * 5 / 9);line-height:1}
   .fh-lines{display:flex;flex-direction:column;align-items:flex-start;min-inline-size:0}
