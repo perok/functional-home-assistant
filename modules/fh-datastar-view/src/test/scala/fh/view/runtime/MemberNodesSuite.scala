@@ -17,8 +17,7 @@ import fh.view.model.{
   Op,
   Value,
   ValueExpr,
-  TemplateSlot,
-  Theme
+  TemplateSlot
 }
 import fh.view.fetch.FetchSnapshot
 import fh.view.testkit.{FixtureEntity, PklFixture}
@@ -85,7 +84,7 @@ class MemberNodesSuite extends ServerHarness {
     v.change(next).map(elementPatches)
 
   test("every element a member paints is a node the renderer can find") {
-    val r = Renderer.create(columns)
+    val r = TestRenderer(columns)
     val html = r.renderBody(allOn)
     val painted =
       """id="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
@@ -212,8 +211,8 @@ class MemberNodesSuite extends ServerHarness {
     Map("light.a" -> on("light.a"), "light.b" -> on("light.b"))
 
   test("a choice inside a member shows this viewer's member") {
-    assertEquals(tabbed.validate(Theme()), Nil)
-    val r = Renderer.create(tabbed)
+    assertEquals(tabbed.validate(), Nil)
+    val r = TestRenderer(tabbed)
     // Each member's pick reads its own scope's value.
     val html = r.renderBody(
       twoOn,
@@ -266,7 +265,7 @@ class MemberNodesSuite extends ServerHarness {
         |""".stripMargin,
       twoLights*
     )
-    assertEquals(flipping.validate(Theme()), Nil)
+    assertEquals(flipping.validate(), Nil)
   }
 
   test(

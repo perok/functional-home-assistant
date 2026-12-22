@@ -82,8 +82,7 @@ class ChartSlotSuite extends munit.FunSuite {
   test("a series slot renders its chart into the page") {
     val d = dashboardWith("{{{chart}}}")
     val html =
-      Renderer
-        .create(d)
+      TestRenderer(d)
         .renderBodyTraced(
           Shared.of(states),
           Viewing(fragments())
@@ -107,8 +106,7 @@ class ChartSlotSuite extends munit.FunSuite {
       failedLabel = """<span class="fh-label fh-label-error">{{text}}</span>"""
     )
     def body(f: FetchSnapshot) =
-      Renderer
-        .create(d)
+      TestRenderer(d)
         .renderBodyTraced(Shared.of(states), Viewing(f))
         .html
     val failed =
@@ -140,10 +138,9 @@ class ChartSlotSuite extends munit.FunSuite {
           """t.label("error", "Chart unavailable")"""
         )
       finally ev.close()
-    val html = Renderer
-      .create(
-        dashboardWith("{{{chart}}}").copy(failedLabel = built.failedLabel)
-      )
+    val html = TestRenderer(
+      dashboardWith("{{{chart}}}").copy(failedLabel = built.failedLabel)
+    )
       .renderBodyTraced(
         Shared.of(states),
         Viewing(FetchSnapshot.of(Map(read -> Staged.failed(stage))))
@@ -157,8 +154,7 @@ class ChartSlotSuite extends munit.FunSuite {
     // forgetting to resolve must fail, not render empty.
     val d = dashboardWith("{{{chart}}}")
     val e = intercept[fh.view.FHError](
-      Renderer
-        .create(d)
+      TestRenderer(d)
         .renderBodyTraced(
           Shared.of(states),
           Viewing(FetchSnapshot.empty)
@@ -170,8 +166,7 @@ class ChartSlotSuite extends munit.FunSuite {
     // …and when it IS resolved the rest of the card still renders from state;
     // the slot's `default` is not what fills a fetch slot.
     val html =
-      Renderer
-        .create(d)
+      TestRenderer(d)
         .renderBodyTraced(
           Shared.of(states),
           Viewing(fragments())
@@ -185,7 +180,7 @@ class ChartSlotSuite extends munit.FunSuite {
     // Without its charts every series slot would compare equal, so a session
     // would keep the first chart drawn for the dashboard's life.
     val d = dashboardWith("{{{chart}}}")
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val id = rootId(d)
     assertNotEquals(
       r.byteSlotValues(id, Shared.of(states), fragments()),

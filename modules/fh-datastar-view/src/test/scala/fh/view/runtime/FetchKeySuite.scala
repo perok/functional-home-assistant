@@ -54,7 +54,7 @@ class FetchKeySuite extends munit.FunSuite {
     )
 
   private def keys(d: Dashboard, env: Map[VarKey, String] = Map.empty) = {
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     r.fetchesForPage(Shared.of(Map.empty), r.vars.env(env)).map(_.key)
   }
 
@@ -68,7 +68,7 @@ class FetchKeySuite extends munit.FunSuite {
     val key =
       FetchKey.Closed(FetchRequest.History("sensor.t", Windows.day))
     assertEquals(keys(d), List(key))
-    assert(Renderer.create(d).sourceIndex.reads(SourceKey.Fetch(key)))
+    assert(TestRenderer(d).sourceIndex.reads(SourceKey.Fetch(key)))
   }
 
   test("a chosen window is open: its variable named by its declaration") {
@@ -78,7 +78,7 @@ class FetchKeySuite extends munit.FunSuite {
     // Whatever the viewer picks, the key is the declaration's.
     assertEquals(keys(d), List(key))
     assertEquals(keys(d, Map(panel -> "7d")), List(key))
-    assert(Renderer.create(d).sourceIndex.reads(SourceKey.Fetch(key)))
+    assert(TestRenderer(d).sourceIndex.reads(SourceKey.Fetch(key)))
   }
 
   test("a shadowing declaration is a key of its own") {

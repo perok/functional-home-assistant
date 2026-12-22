@@ -130,6 +130,48 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       }
   }
 
+  test(
+    "before the site has evaluated, only a dashboard with a theme installs"
+  ) {
+    def alone(theme: String) = PklFixture
+      .eval(
+        "alone",
+        s"""amends "@fh-dashboard/entry.pkl"
+           |import "@fh-dashboard/components.pkl" as c
+           |import "@fh-dashboard/theme.pkl" as th
+           |access = c.access.public
+           |$theme
+           |$oneCard
+           |""".stripMargin
+      )
+      .value
+    TestServer.fromWorkspace("home", "card = nope", Nil).use { ts =>
+      def push(body: Json) = ts.gatedApp
+        .run(
+          Request[IO](Method.POST, uri"/system/push/alone")
+            .withEntity(body.noSpaces)
+        )
+        .flatMap(r =>
+          r.body.through(fs2.text.utf8.decode).compile.string.map(r.status -> _)
+        )
+      for {
+        refused <- push(alone(""))
+        own <- push(alone("theme = new th.Theme {}"))
+      } yield {
+        assertEquals(refused._1, Status.BadRequest, clue = refused)
+        assert(refused._2.contains("sets no theme"), clue = refused)
+        assertEquals(own._1, Status.Ok, clue = own)
+      }
+    }
+  }
+
+  test("a site with no theme is refused") {
+    Site.decode(Json.obj(Site.DashboardsKey -> Json.obj())).attempt.map {
+      case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
+      case ok      => fail(s"expected a refusal, got $ok")
+    }
+  }
+
   // The fixture's decode applies the same rule; a dashboard that drifted from
   // it would test a theme production never serves.
   test("a fixture dashboard wears the default site's theme") {

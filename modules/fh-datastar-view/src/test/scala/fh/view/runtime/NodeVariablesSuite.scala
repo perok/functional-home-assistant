@@ -90,7 +90,7 @@ class NodeVariablesSuite extends munit.FunSuite {
 
   test("a reference resolves to the nearest declaring ancestor's value") {
     val d = dash(box(Map("window" -> "7d"), chartNode()))
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)), List("7d"))
   }
 
@@ -103,7 +103,7 @@ class NodeVariablesSuite extends munit.FunSuite {
         box(Map.empty, box(Map.empty, chartNode()))
       )
     )
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)), List("30d"))
   }
 
@@ -117,7 +117,7 @@ class NodeVariablesSuite extends munit.FunSuite {
         box(Map("window" -> "1h"), chartNode())
       )
     )
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)).sorted, List("1h", "24h"))
   }
 
@@ -134,7 +134,7 @@ class NodeVariablesSuite extends munit.FunSuite {
       )
     )
     assertEquals(
-      under(box(Map.empty, box(Map("window" -> "1h")))).validate(Theme()),
+      under(box(Map.empty, box(Map("window" -> "1h")))).validate(),
       List
         .fill(2)(
           "the variable 'window' is declared by 'top' above, which no node " +
@@ -149,7 +149,7 @@ class NodeVariablesSuite extends munit.FunSuite {
         """card = (c.column) { vars { c.variable("popups").defaultingTo("x") } }
           |""".stripMargin
       )
-      .validate(Theme())
+      .validate()
     assert(errs.exists(_.contains("'popups' is declared by 'root'")), errs)
   }
 
@@ -161,7 +161,7 @@ class NodeVariablesSuite extends munit.FunSuite {
         vars = declared("window" -> "7d")
       )
     )
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)), List("7d"))
   }
 
@@ -178,7 +178,7 @@ class NodeVariablesSuite extends munit.FunSuite {
   }
 
   test("a reference with no declarer is a build error naming both") {
-    val errs = dash(box(Map.empty, chartNode())).validate(Theme())
+    val errs = dash(box(Map.empty, chartNode())).validate()
     assertEquals(errs.size, 1, clue = errs)
     assert(errs.head.contains("'window'"), clue = errs.head)
     assert(errs.head.contains("no ancestor declares"), clue = errs.head)
@@ -190,7 +190,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     // What a variable may hold is its readers' question; a declaration alone
     // can only get its name wrong.
     val d = dash(box(Map("window" -> "24h"), chartNode()))
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)), List("24h"))
   }
 
@@ -202,7 +202,7 @@ class NodeVariablesSuite extends munit.FunSuite {
       dash(
         box(Map("my window" -> "24h"), chartNode(Choice.Fixed(Windows.hour)))
       )
-        .validate(Theme())
+        .validate()
     assertEquals(errs.size, 1, clue = errs)
     assert(errs.head.contains("'my window'"), clue = errs.head)
     assert(errs.head.contains("plain name"), clue = errs.head)
@@ -211,7 +211,7 @@ class NodeVariablesSuite extends munit.FunSuite {
   test("a declared value the table has no option for is a build error") {
     // The build checks what the dashboard asks before anybody chooses; every
     // later value is untrusted input, refused at the write.
-    val errs = dash(box(Map("window" -> "4h"), chartNode())).validate(Theme())
+    val errs = dash(box(Map("window" -> "4h"), chartNode())).validate()
     assert(errs.exists(_.contains("'4h' is not one of")), clue = errs)
   }
 
@@ -230,10 +230,10 @@ class NodeVariablesSuite extends munit.FunSuite {
     // Candidates and member ids are fixed at build time, so a member reads the
     // scope at its set like any node (ADR 0033).
     val d = dash(box(Map("window" -> "7d"), setOf(chartNode())))
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(windowOf(d.fetchesIn(d.card)), List("7d"))
     val r = Renderer(
-      d.validated(Theme()).fold(e => fail(e.mkString), identity)
+      d.validated.fold(e => fail(e.mkString), identity)
     )
     val set = r.members
       .setContainer(NodeId.derived("c_0"))
@@ -250,9 +250,9 @@ class NodeVariablesSuite extends munit.FunSuite {
     // is its own declarer and its readers resolve to it (#556).
     val d =
       dash(box(Map.empty, setOf(box(Map("window" -> "24h"), chartNode()))))
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     val r = Renderer(
-      d.validated(Theme()).fold(e => fail(e.mkString), identity)
+      d.validated.fold(e => fail(e.mkString), identity)
     )
     val set = r.members
       .setContainer(NodeId.derived("c_0"))
@@ -275,7 +275,7 @@ class NodeVariablesSuite extends munit.FunSuite {
          |""".stripMargin
     )
     val d = dashboard("""c.button("Close", c.view.closePopup())""")
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
     assertEquals(
       d.varScopes
         .get(NodeId.derived("help"))
@@ -284,7 +284,7 @@ class NodeVariablesSuite extends munit.FunSuite {
       Some(Dashboard.PageRootId)
     )
     val errs =
-      dashboard("""c.button("Week", window.choose("7d"))""").validate(Theme())
+      dashboard("""c.button("Week", window.choose("7d"))""").validate()
     assert(errs.exists(_.contains("'window'")), clue = errs)
   }
 
@@ -303,7 +303,7 @@ class NodeVariablesSuite extends munit.FunSuite {
       cards = library.cards + ("chart" -> chartCard),
       card = library.fill("chart" -> chartNode())
     )
-    val errs = d.validate(Theme())
+    val errs = d.validate()
     assert(!errs.exists(_.contains("no ancestor declares")), clue = errs)
     assertEquals(windowOf(d.allFetches), List("7d"))
     assertEquals(
@@ -349,14 +349,14 @@ class NodeVariablesSuite extends munit.FunSuite {
 
   test("the renderer resolves a chart's window from the declaring ancestor") {
     val d = dash(box(Map("window" -> "7d"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val html = paint(r, r.vars.env(Map.empty), "7d" -> "<svg id='seven'/>")
     assert(html.contains("<svg id='seven'/>"), clue = html)
   }
 
   test("a viewer's choice overrides the declared value") {
     val d = dash(named("panel", Map("window" -> "24h"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val chose7d =
       r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "7d"))
     assertEquals(
@@ -370,7 +370,7 @@ class NodeVariablesSuite extends munit.FunSuite {
 
   test("two viewers on two windows are two reads, and neither sees the other") {
     val d = dash(named("panel", Map("window" -> "24h"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val a = r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "1h"))
     val b = r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "30d"))
 
@@ -410,7 +410,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     // Choosing on the outer `window` must not move the chart that shadows it.
     val inner = named("inner", Map("window" -> "1h"), chartNode())
     val d = dash(named("panel", Map("window" -> "24h"), chartNode(), inner))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val env =
       r.vars.env(Map(VarKey(NodeId.derived("panel"), "window") -> "30d"))
     assertEquals(
@@ -426,7 +426,7 @@ class NodeVariablesSuite extends munit.FunSuite {
     val d = dash(
       named("panel", Map("window" -> "24h"), chartNode(), box(Map.empty, inner))
     )
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val chosen = Map(VarKey(NodeId.derived("inner"), "window") -> "7d")
     val env = r.vars.env(chosen)
     val scoped = d.varScopes.filter(_._2.nonEmpty)
@@ -453,7 +453,7 @@ class NodeVariablesSuite extends munit.FunSuite {
   test("a choice naming a variable nothing declares is inert, not an error") {
     // A stale URL naming a lost node matches no scope and is never read.
     val d = dash(named("panel", Map("window" -> "24h"), chartNode()))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val env = r.vars.env(
       Map(
         VarKey(NodeId.derived("gone"), "window") -> "7d",

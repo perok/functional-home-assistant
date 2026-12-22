@@ -14,7 +14,7 @@ class RenderCacheSuite extends munit.FunSuite {
 
   /** Renderers compare by identity, so only distinct instances matter. */
   private def aRenderer: Renderer =
-    Renderer.create(
+    TestRenderer(
       Dashboard(
         Map("card" -> TestCard("<i></i>")),
         LayoutNode.Component("card")

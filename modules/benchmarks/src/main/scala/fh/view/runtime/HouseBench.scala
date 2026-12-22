@@ -86,7 +86,7 @@ class HouseBench {
     bh.consume(repaintFrames().foldLeft(0)(_ + _.bytes.size))
   }
 
-  /** `Dashboard.validated` and the renderer's construction, the source index
+  /** `Dashboard.compiledIn` and the renderer's construction, the source index
     * included: what a boot, a reload or a dump refresh pays per dashboard after
     * Pkl. The dashboard was validated once in setup, so its slots' typing is
     * cached, as a reload's is not; read it for the change between two trees.
@@ -100,7 +100,7 @@ class HouseBench {
     value = 5,
     jvmArgsAppend = Array("-XX:+UseSerialGC", "-Xms64M", "-Xmx512M")
   )
-  def build(bh: Blackhole): Unit = bh.consume(Renderer.create(built))
+  def build(bh: Blackhole): Unit = bh.consume(TestRenderer(built))
 
   @Benchmark
   @BenchmarkMode(Array(Mode.SingleShotTime))

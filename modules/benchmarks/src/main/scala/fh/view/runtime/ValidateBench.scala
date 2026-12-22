@@ -1,14 +1,14 @@
 package fh.view.runtime
 
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.Dashboard
 import io.circe.parser.parse
 import org.openjdk.jmh.annotations.*
 import org.openjdk.jmh.infra.Blackhole
 
 import java.util.concurrent.TimeUnit
 
-/** `Dashboard.validated` over each checked-in wire snapshot: what a boot, and a
-  * reload or dump refresh that changes it, pays per dashboard. Read from the
+/** `Dashboard.compiledIn` over each checked-in wire snapshot: what a boot, and
+  * a reload or dump refresh that changes it, pays per dashboard. Read from the
   * branch's own snapshots, so the same file measures a wire change before and
   * after it. Each call validates a freshly decoded dashboard, as a reload does:
   * a node caches its slots' typing, so validating one dashboard twice would
@@ -43,5 +43,5 @@ class ValidateBench {
   def decode(): Unit = dashboard = wire.as[Dashboard].fold(throw _, identity)
 
   @Benchmark
-  def validated(bh: Blackhole): Unit = bh.consume(dashboard.validated(Theme()))
+  def validated(bh: Blackhole): Unit = bh.consume(dashboard.validated)
 }

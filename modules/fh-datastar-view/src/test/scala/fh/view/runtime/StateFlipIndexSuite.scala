@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.model.{Dashboard, Ix, NodeId, Ready, Theme}
+import fh.view.model.{Dashboard, Ix, NodeId, Ready}
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklFixture}
 import io.circe.parser.parse
 
@@ -104,7 +104,7 @@ class StateFlipIndexSuite extends munit.FunSuite {
 
   private def agree(name: String, d: Dashboard): Unit = {
     val validated =
-      d.validated(Theme()).fold(e => fail(e.mkString("; ")), identity)
+      d.validated.fold(e => fail(e.mkString("; ")), identity)
     val r = Renderer(validated)
     val g = r.picks
     assert(g.statePicks.nonEmpty, s"$name has no state group to flip")

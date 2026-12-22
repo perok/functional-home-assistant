@@ -217,7 +217,7 @@ class LiveStreamSuite extends ServerHarness {
     // and in the client's own signal, so a resume's bytes fit every viewer.
     // Asserted because the failure it replaced, a tab-1 client handed tab 0's
     // bar, was silent.
-    val r = Renderer.create(serverHighlightDash)
+    val r = TestRenderer(serverHighlightDash)
     val states = Map(
       "sensor.title" -> es("sensor.title", "T1"),
       "sensor.a" -> es("sensor.a", "A0"),
@@ -259,7 +259,7 @@ class LiveStreamSuite extends ServerHarness {
   }
 
   test("a resume cannot move a viewer onto a tab it did not choose") {
-    val r = Renderer.create(bareTabsDash)
+    val r = TestRenderer(bareTabsDash)
     val before =
       Map(
         "sensor.a" -> es("sensor.a", "A0"),
@@ -299,7 +299,7 @@ class LiveStreamSuite extends ServerHarness {
   test(
     "a live pull is owed what the changed keys reach, and nothing they do not"
   ) {
-    val r = Renderer.create(bareTabsDash)
+    val r = TestRenderer(bareTabsDash)
     val before =
       Map(
         "sensor.a" -> es("sensor.a", "A0"),
@@ -357,7 +357,7 @@ class LiveStreamSuite extends ServerHarness {
   test("a reconnect is not owed another client's tab") {
     // A change in tab 0's panel is a changed key; the tab-1 viewer's resume
     // must not carry it. The key knows what changed, not who is looking.
-    val r = Renderer.create(tabsInBranchDash)
+    val r = TestRenderer(tabsInBranchDash)
     val states = Map(
       "alarm.h" -> es("alarm.h", "armed"),
       "sensor.shared" -> es("sensor.shared", "s0"),

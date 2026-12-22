@@ -527,8 +527,9 @@ object ServerApp extends IOApp {
       dashboards: Map[String, Either[String, Dashboard.Validated]],
       default: Option[String],
       imports: Set[os.Path],
-      // The site's, for a dashboard pushed alone to wear.
-      theme: Theme
+      // The site's, for a dashboard pushed alone to wear; `None` until the
+      // entrypoint evaluates.
+      theme: Option[Theme]
   ) {
 
     lazy val states: Map[String, Server.RendererState] =
@@ -582,7 +583,7 @@ object ServerApp extends IOApp {
                   site.dashboards.toMap,
                   site.default,
                   imports,
-                  site.theme
+                  Some(site.theme)
                 )
               )
             case Left(err) =>
@@ -591,9 +592,7 @@ object ServerApp extends IOApp {
                   Map(Server.DefaultSlug -> Left(Site.messageOf(err))),
                   None,
                   Set(dashboardsDir / Site.EntryFile),
-                  // Unknown until the entrypoint evaluates: a dashboard pushed
-                  // before that wears the base CSS alone.
-                  Theme()
+                  None
                 )
               )
           }

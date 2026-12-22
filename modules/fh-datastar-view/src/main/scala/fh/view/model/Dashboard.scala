@@ -1177,38 +1177,33 @@ case class Dashboard(
     * transform to a source location for the message.
     */
   def validate(
-      siteTheme: Theme,
       locateTransform: String => Option[String] = _ => None
   ): List[String] =
-    val worn = wearing(siteTheme)
-    Validate.errors(
-      this,
-      worn,
-      locateTransform,
-      compiledCards(worn),
-      compiledFailedLabel(worn)
-    )
+    Validate.errors(this, locateTransform, cardsIn(None), failedLabelIn(None))
 
   /** The theme this dashboard is served in: its own, else the site's. */
   def wearing(siteTheme: Theme): Theme = theme.getOrElse(siteTheme)
 
-  // Each template once, theme classes applied, so what validation reads is
-  // what renders.
-  private def compiledCards(
-      worn: Theme
+  // Each template once, `theme`'s classes applied, so what a build checks is
+  // what renders. Without one the checks answer the same: `theme.pkl` holds a
+  // class rule to `[\w -]*`, so it places no hole.
+  private def cardsIn(
+      theme: Option[ThemeClasses]
   ): Map[String, Either[String, Templates.Card]] =
     cards.map((name, cd) =>
       name -> Templates.card(
         name,
-        worn.classes.rewriteTemplate(cd.template),
+        theme.fold(cd.template)(_.rewriteTemplate(cd.template)),
         cd.holes
       )
     )
 
-  private def compiledFailedLabel(worn: Theme): Either[String, Templates.Card] =
+  private def failedLabelIn(
+      theme: Option[ThemeClasses]
+  ): Either[String, Templates.Card] =
     Templates.card(
       "failedLabel",
-      worn.classes.rewriteTemplate(failedLabel),
+      theme.fold(failedLabel)(_.rewriteTemplate(failedLabel)),
       Set.empty
     )
 
@@ -1318,10 +1313,9 @@ case class Dashboard(
       theme: CompiledTheme,
       locateTransform: String => Option[String]
   ): Either[List[String], Dashboard.Validated] =
-    val worn = theme.authored
-    val compiled = compiledCards(worn)
-    val label = compiledFailedLabel(worn)
-    Validate.errors(this, worn, locateTransform, compiled, label) match
+    val compiled = cardsIn(Some(theme.classes))
+    val label = failedLabelIn(Some(theme.classes))
+    Validate.errors(this, locateTransform, compiled, label) match
       case Nil =>
         Ready
           .Compile(Evaluator.Scope(slug))
@@ -1340,10 +1334,6 @@ case class Dashboard(
             )
           )
       case errs => Left(errs)
-
-  /** For tests and benchmarks: [[compiledIn]] a theme shared with nothing. */
-  def validated(siteTheme: Theme): Either[List[String], Dashboard.Validated] =
-    compiledIn(CompiledTheme(wearing(siteTheme)), _ => None)
 
 object Dashboard:
 
@@ -1445,8 +1435,8 @@ object Dashboard:
     ConfiguredDecoder.derived[Dashboard]
   }
 
-  /** Constructed only by [[Dashboard.validated]]: the type is the proof, so its
-    * constructor, `apply` and `copy` are private to the model.
+  /** Constructed only by [[Dashboard.compiledIn]]: the type is the proof, so
+    * its constructor, `apply` and `copy` are private to the model.
     */
   case class Validated private[model] (
       dashboard: Dashboard,

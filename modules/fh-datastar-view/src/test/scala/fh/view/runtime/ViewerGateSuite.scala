@@ -85,18 +85,18 @@ class ViewerGateSuite extends ServerHarness {
   }
 
   test("a valueWhile reading a variable is no build error") {
-    assertEquals(withGate.validate(Theme()), Nil)
+    assertEquals(withGate.validate(), Nil)
   }
 
   test("it still needs a declarer, and no signal") {
-    val undeclared = dash(List(gated(peak)), vars = Nil).validate(Theme())
+    val undeclared = dash(List(gated(peak)), vars = Nil).validate()
     assert(
       undeclared.exists(_.contains("which no ancestor declares")),
       clue = undeclared
     )
     val signalled =
       dash(choices("mode", "a", "b") :+ gated(peak, Some(SignalBind.Text)))
-        .validate(Theme())
+        .validate()
     assert(
       signalled.exists(_.contains("signal, which every viewer shares")),
       clue = signalled
@@ -106,13 +106,13 @@ class ViewerGateSuite extends ServerHarness {
   test(
     "two viewers at one version: the slot is empty for one, read for the other"
   ) {
-    val r = Renderer.create(withGate)
+    val r = TestRenderer(withGate)
     assert(!page(r, "a").contains("101"), clue = page(r, "a"))
     assert(page(r, "b").contains("<b>101</b>"), clue = page(r, "b"))
   }
 
   test("its fetch is asked only for the viewer it holds for") {
-    val r = Renderer.create(withGate)
+    val r = TestRenderer(withGate)
     def asked(on: String) =
       r.fetchesForPage(
         Shared.of(states).viewing(r.vars.env(Map(mode -> on))),

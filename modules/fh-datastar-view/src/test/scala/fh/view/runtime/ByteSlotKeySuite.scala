@@ -195,7 +195,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     )
   )
 
-  private val renderer = Renderer.create(dashboard)
+  private val renderer = TestRenderer(dashboard)
 
   private val initial = Map(
     "sensor.t" -> st(
@@ -298,8 +298,8 @@ class ByteSlotKeySuite extends munit.FunSuite {
       entity <- List("light.a", "light.b")
       (a, i) <- line.zipWithIndex
       (b, j) <- line.zipWithIndex
-      ra = Renderer.create(dashboard)
-      rb = Renderer.create(dashboard)
+      ra = TestRenderer(dashboard)
+      rb = TestRenderer(dashboard)
       id = ra.members.memberIdOf(setId("c_3"), entity)
       key <- ra
         .keyOf(id, Shared.of(a), fragments = FetchSnapshot.empty)
@@ -418,7 +418,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     )
 
   test("a card holding a choice, with a live signal of its own, has no key") {
-    val tabs = Renderer.create(tabsOwner)
+    val tabs = TestRenderer(tabsOwner)
     assertEquals(
       tabs.byteSlotValues(
         "c",
@@ -482,7 +482,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     // Both kinds, since only one reads the viewer: `dashboard` is decided by
     // state, `tabsOwner` by a variable.
     check("state-activated", renderer, line.head)
-    check("user-selected", Renderer.create(tabsOwner), line.head)
+    check("user-selected", TestRenderer(tabsOwner), line.head)
   }
 
   test("a member's clause is in its key, even when no slot value moves") {
@@ -512,7 +512,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
         )
       )
     )
-    val r = Renderer.create(twoCards)
+    val r = TestRenderer(twoCards)
     val id = r.members.memberIdOf(setId("c"), "light.a")
     def at(state: String) = Shared.of(Map("light.a" -> st("light.a", state)))
     def bytes(state: String) =
@@ -532,7 +532,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
     // The reverse of the property above does not hold: a slot read only as a
     // section's test renders the same for any non-empty value. The key reached
     // the slot, so the morph goes, to bytes that change nothing in the DOM.
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         Map("card" -> TestCard("<b>{{#v}}set{{/v}}</b>")),
         LayoutNode.Component(

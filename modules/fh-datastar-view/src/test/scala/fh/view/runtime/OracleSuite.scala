@@ -171,7 +171,7 @@ class OracleSuite extends HedgehogSuite {
             .liveSlug(ts.slug)
             .flatMap(
               _.install(
-                Server.RendererState.Ready(Renderer.create(d, caches = false))
+                Server.RendererState.Ready(TestRenderer(d, caches = false))
               )
             )
         )
@@ -347,7 +347,7 @@ class OracleSuite extends HedgehogSuite {
                     .flatMap(
                       _.install(
                         Server.RendererState.Ready(
-                          Renderer.create(next, caches)
+                          TestRenderer(next, caches)
                         )
                       )
                     )
@@ -708,7 +708,7 @@ class OracleSuite extends HedgehogSuite {
             _.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get
           )
           _ <- v.choose(tab, Some("1")) *> v.deliver
-          _ <- live.install(Server.RendererState.Ready(Renderer.create(b)))
+          _ <- live.install(Server.RendererState.Ready(TestRenderer(b)))
           _ <- v.deliver
           r <- v.check
         } yield r
@@ -763,7 +763,7 @@ class OracleSuite extends HedgehogSuite {
           .liveSlug(ts.slug)
           .flatMap(
             _.install(
-              Server.RendererState.Ready(Renderer.create(build(leaning)))
+              Server.RendererState.Ready(TestRenderer(build(leaning)))
             )
           ) *> v.deliver
     )
@@ -880,7 +880,7 @@ class OracleSuite extends HedgehogSuite {
       served(build(e), e, 1)
         .use { (ts, viewers) =>
           val v = viewers(0)
-          val renderer = Renderer.create(build(e))
+          val renderer = TestRenderer(build(e))
           for {
             _ <- FakeBrowser.forgetAll(ts, viewers.toList)
             live <- ts.server.liveSlug(ts.slug)
@@ -938,9 +938,7 @@ class OracleSuite extends HedgehogSuite {
   for (e <- entries) {
     lazy val both = variants(e)
     lazy val watched =
-      Renderer
-        .create(both._1)
-        .watchedEntities
+      TestRenderer(both._1).watchedEntities
         .intersect(e.entities.map(_.entityId).toSet)
     property(
       s"${e.slug}: what a viewer was sent leaves its page equal to a fresh one",

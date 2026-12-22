@@ -76,7 +76,7 @@ class MemberGraphSuite extends munit.FunSuite {
       s: LayoutNode.Component,
       inCase: Boolean = false
   ): Renderer =
-    Renderer.create(
+    TestRenderer(
       if (inCase)
         Dashboard(
           cards = cards ++ tabs.cards,

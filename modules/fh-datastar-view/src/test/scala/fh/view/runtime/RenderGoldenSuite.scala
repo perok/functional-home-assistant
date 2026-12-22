@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.fetch.{FetchSnapshot, Staged}
-import fh.view.model.{Dashboard, NodeId, SlotRead, Theme}
+import fh.view.model.{Dashboard, NodeId, SlotRead}
 import fh.view.testkit.{FixtureEntries, PklFixture, TextSnapshot}
 
 /** What the test dashboards render, checked in: each one's body, every popup,
@@ -51,7 +51,7 @@ class RenderGoldenSuite extends munit.FunSuite {
   private def golden(e: FixtureEntries.Entry): String = {
     val d = PklFixture.buildDashboard(e.slug, e.source, e.dump)
     val r = Renderer(
-      d.validated(Theme()).fold(errs => fail(errs.mkString("; ")), identity)
+      d.validated.fold(errs => fail(errs.mkString("; ")), identity)
     )
     val caseIds = d.picks.values.toList.flatMap(_.cases).distinct.sorted
     val out = new StringBuilder

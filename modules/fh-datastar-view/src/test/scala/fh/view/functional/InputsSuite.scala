@@ -3,7 +3,7 @@ package fh.view.functional
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.Dashboard
 import fh.view.runtime.{TestServer, VarKey}
 import fh.view.testkit.{HouseFixture, PklFixture}
 import io.circe.Json
@@ -241,7 +241,7 @@ class InputsSuite extends DumpOnTimeout {
   private def errorsOf(body: String): List[String] =
     PklFixture
       .buildDashboard("expression-values", entry(body))
-      .validate(Theme())
+      .validate()
 
   private def anyOn(value: String): String =
     s"""    ((c.button("Stue", c.view.closePopup())) {

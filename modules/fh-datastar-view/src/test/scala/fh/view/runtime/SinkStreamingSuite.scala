@@ -46,7 +46,7 @@ class SinkStreamingSuite extends munit.FunSuite {
   // measurement must not count that as a per-connection cost.
   private val theme = Some(Theme(styles = ".x{color:red}\n" * 200))
 
-  private val renderer = Renderer.create(
+  private val renderer = TestRenderer(
     Dashboard(
       cards,
       col(

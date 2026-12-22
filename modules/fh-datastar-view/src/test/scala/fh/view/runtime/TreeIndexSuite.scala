@@ -4,7 +4,7 @@ import org.jsoup.Jsoup
 
 import scala.jdk.CollectionConverters.*
 
-import fh.view.model.{Dashboard, Ix, NodeId, Theme}
+import fh.view.model.{Dashboard, Ix, NodeId}
 import fh.view.testkit.{FixtureEntries, PklFixture}
 
 /** The index against what the runtime does with the same dashboard: every id a
@@ -62,7 +62,7 @@ class TreeIndexSuite extends munit.FunSuite {
       val d = build()
       val r =
         Renderer(
-          d.validated(Theme()).fold(errs => fail(errs.mkString), identity)
+          d.validated.fold(errs => fail(errs.mkString), identity)
         )
       val shared = RenderGoldenSuite.declaredViewer(r, states)
       val v = Viewing(RenderGoldenSuite.answers(r, d, shared, Nil))

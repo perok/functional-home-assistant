@@ -36,7 +36,7 @@ class OrderedFoldPropertySuite extends HedgehogSuite {
     r.renderBodyTraced(shared, Viewing(FetchSnapshot.empty)).html
 
   private def run(session: Boolean)(ops: List[Act]): Result = {
-    val r = Renderer.create(dashboard(session))
+    val r = TestRenderer(dashboard(session))
     var states = ids.indices.map(i => ids(i) -> light(i, 1 + i % 4)).toMap
     var version = 1L
     var log = SourceLog.empty.written(ids.toList.map(SourceKey.Entity(_)), 1L)

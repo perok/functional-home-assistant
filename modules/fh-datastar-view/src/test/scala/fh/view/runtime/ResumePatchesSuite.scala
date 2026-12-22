@@ -33,7 +33,7 @@ class ResumePatchesSuite extends munit.FunSuite {
 
   // One set at the root, ordered by `rank`, so members are
   // `c_<sanitized entity>`.
-  private val renderer = Renderer.create(
+  private val renderer = TestRenderer(
     Dashboard(
       cards =
         Sets.cards ++ Map("dot" -> TestCard("<span>{{state}} {{x}}</span>")),
@@ -206,7 +206,7 @@ class ResumePatchesSuite extends munit.FunSuite {
     * first, reading sensor.x, off the second, reading sensor.y.
     */
   private object TwoClauses {
-    val r: Renderer = Renderer.create(
+    val r: Renderer = TestRenderer(
       Dashboard(
         cards = Sets.cards ++ Map("dot" -> TestCard("<span>{{state}}</span>")),
         card = Sets.node(

@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
 class AggregateBench {
   import AggregateBench.*
 
-  private val renderer = Renderer.create(dashboard)
+  private val renderer = TestRenderer(dashboard)
   private val cache = RenderCache.create.unsafeRunSync()
   private var states: Map[String, EntityState] =
     ids.zipWithIndex.map((id, i) => id -> light(id, i % 2 == 0, i)).toMap

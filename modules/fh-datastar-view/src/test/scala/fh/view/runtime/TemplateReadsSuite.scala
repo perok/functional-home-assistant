@@ -100,5 +100,5 @@ class TemplateReadsSuite extends munit.FunSuite:
         )
       )
     )
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
   }

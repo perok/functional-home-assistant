@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.{NodeId, Theme}
+import fh.view.model.NodeId
 import fh.view.testkit.FixtureEntity
 import fh.view.testkit.DashboardBuilders.declared
 import fh.view.testkit.PklFixture
@@ -120,22 +120,22 @@ class TabVariableSuite extends ServerHarness {
     val undeclared = PklFixture.withBody(dash, bar.copy(vars = Nil))
     assert(
       undeclared
-        .validate(Theme())
+        .validate()
         .exists(_.contains("which no ancestor declares")),
-      clue = undeclared.validate(Theme())
+      clue = undeclared.validate()
     )
     val outside =
       PklFixture.withBody(dash, bar.copy(vars = declared("tab" -> "2")))
     assert(
       outside
-        .validate(Theme())
+        .validate()
         .exists(_.contains("declared '2', which no case takes")),
-      clue = outside.validate(Theme())
+      clue = outside.validate()
     )
-    assertEquals(dash.validate(Theme()), Nil)
+    assertEquals(dash.validate(), Nil)
     assertEquals(
       Renderer(
-        dash.validated(Theme()).fold(e => fail(e.mkString), identity)
+        dash.validated.fold(e => fail(e.mkString), identity)
       ).vars
         .panelsSelectedBy(VarKey(NodeId.derived("bar"), "tab")),
       List(NodeId.derived("bar_panel_0"))

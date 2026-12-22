@@ -11,7 +11,7 @@ import com.comcast.ip4s.{host, port}
 import fh.view.auth.{AuthSessions, HaOAuth}
 import fh.view.build.{Minifier, PklDump, Site}
 import fh.view.history.ChartRenderer
-import fh.view.model.{Access, CallDecl, Dashboard, VarValue, Theme}
+import fh.view.model.{Access, CallDecl, Dashboard, VarValue}
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.testkit.{
   FakeConfig,
@@ -664,7 +664,7 @@ object TestServer {
       validated <- (dashboard :: others)
         .traverse(d =>
           IO.fromEither(
-            d.validated(Theme())
+            d.validated
               .leftMap(errs =>
                 IllegalArgumentException(
                   s"'${d.slug}' does not validate: ${errs.mkString("; ")}"
@@ -812,8 +812,7 @@ object TestServer {
     for {
       validated <- IO
         .fromEither(
-          dashboard
-            .validated(Theme())
+          dashboard.validated
             .leftMap(errs => IllegalArgumentException(errs.mkString("; ")))
         )
         .toResource
@@ -1012,7 +1011,7 @@ object TestServer {
           validated.map(v => v.dashboard.slug -> Right(v)).toMap,
           validated.headOption.map(_.dashboard.slug),
           Set.empty,
-          Theme()
+          None
         )
       )
 

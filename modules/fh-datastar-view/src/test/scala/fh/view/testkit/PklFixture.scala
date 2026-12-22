@@ -94,12 +94,11 @@ object PklFixture {
   private def themeOf(site: Json): Theme =
     site.hcursor
       .downField("theme")
-      .as[Option[Theme]]
+      .as[Theme]
       .fold(
         err => sys.error(s"the site's theme does not decode: $err"),
         identity
       )
-      .getOrElse(Theme())
 
   /** What a [[snippet]] body sees: the facade `c`, `q`, `dump`, the core
     * `nodeMod`/`groupMod`, and `t`, the test leaves (`fixture-leaves.pkl`).
@@ -130,7 +129,11 @@ object PklFixture {
       (body, extras.toList),
       PklBuild.serialized {
         val ws = workspaces.getOrElseUpdate(extras.toList, Snippets(extras))
-        decodeDashboard("fixture", ws.eval(SnippetHeader + body), Theme())
+        decodeDashboard(
+          "fixture",
+          ws.eval(SnippetHeader + body),
+          defaultSiteTheme
+        )
       }
     )
 
@@ -274,12 +277,12 @@ object PklFixture {
   private def decodeDashboard(
       slug: String,
       value: Json,
-      siteTheme: Theme
+      siteTheme: => Theme
   ): Dashboard =
     value
       .as[Dashboard]
       .fold(
         err => sys.error(s"decoding $slug as Dashboard failed: $err"),
-        d => d.copy(slug = slug, theme = Some(d.wearing(siteTheme)))
+        d => d.copy(slug = slug, theme = d.theme.orElse(Some(siteTheme)))
       )
 }

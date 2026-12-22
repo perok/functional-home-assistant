@@ -1,5 +1,6 @@
 package fh.view.model
 
+import fh.view.runtime.validated
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -47,7 +48,7 @@ class CallDeclPropertySuite extends HedgehogSuite {
       val expected = n.doing.collect {
         case (field, r) if !r.fetchy && !r.posted && r.reads.nonEmpty => field
       }.toSet
-      n.dashboard.validated(Theme()) match
+      n.dashboard.validated match
         case Left(errors) => Result.failure.log(errors.mkString("\n"))
         case Right(v)     =>
           v.ready.card match
@@ -78,7 +79,7 @@ class CallDeclValidateSuite extends _root_.munit.FunSuite {
         slots = Slots.values(slots),
         calls = Map("tap" -> decl)
       )
-    ).validate(Theme())
+    ).validate()
 
   private def on(
       service: ValueExpr,
@@ -171,7 +172,7 @@ class CallDeclValidateSuite extends _root_.munit.FunSuite {
           )
         ),
         card = card
-      ).validated(Theme()).left.getOrElse(Nil)
+      ).validated.left.getOrElse(Nil)
     val refused = "the posted 'v' is read outside a call"
     assertEquals(built(tapped(Map.empty)), Nil)
     val inSlots = List(

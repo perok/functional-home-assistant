@@ -1897,7 +1897,7 @@ class Server(
             }
             ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
-              this.site.theme.set(site.theme) *>
+              this.site.theme.set(Some(site.theme)) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
               )
@@ -2471,8 +2471,9 @@ object Server {
       entries: SignallingRef[IO, Map[String, Entry]],
       // May name a slug that no longer exists.
       preferred: Ref[IO, Option[String]],
-      // The site's theme, for a dashboard pushed alone to wear.
-      val theme: Ref[IO, Theme],
+      // The site's theme, for a dashboard pushed alone to wear; `None` until
+      // an entrypoint has evaluated.
+      val theme: Ref[IO, Option[Theme]],
       // The slug the boot registered its `Failed` state under, so a workspace
       // that never evaluated shows the error at `/`, not a 404.
       fallback: String
@@ -2565,7 +2566,7 @@ object Server {
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
-        _ <- theme.set(siteTheme)
+        _ <- theme.set(Some(siteTheme))
         current <- entries.get
         plan = planSite(current, dashboards)
         installs <- plan.installs.traverse { case (slug, result, change) =>
@@ -2698,7 +2699,7 @@ object Server {
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
         defaultSlug: String,
-        theme: Theme
+        theme: Option[Theme]
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList
