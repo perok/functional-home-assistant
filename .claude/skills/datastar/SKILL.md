@@ -29,7 +29,7 @@ from the release tag's `bundles/`, `LICENSE.md` from its root), leaving our own
 
 1. Diff `library/src` between the two tags (`engine/`, `plugins/`). The release notes miss
    changes: v1.0.5's two breaks were one understated line and one absent.
-2. Run `DatastarMorphContractSuite`, `OracleSuite` and the smoke suites. A contract failure
+2. Run `DatastarMorphContractSuite`, `*Oracle*` and the smoke suites. A contract failure
    means something we rely on moved; `KNOWN-ISSUES.md` says which failures are good news.
 3. `git grep` the old version number and re-check each claim that names it.
 
