@@ -46,9 +46,8 @@ private[runtime] final case class Navigated(
 
   /** The target's variable shell, whose arrival is the landing (`fhLanded`: the
     * scroll and the tab's `conn`). An element of the landing's own event
-    * ([[Patches.landing]]), not a frame after it: Datastar does not wait for an
-    * event's view transition, so a later frame runs on the page being left, and
-    * the scroll was cut to that page's height.
+    * ([[Patches.landing]]), not a frame after it: it is also what releases the
+    * frames the page holds behind the landing (`behind` in `shell.ts`).
     */
   def landedShell(renderer: Renderer): String =
     Server.varShell(

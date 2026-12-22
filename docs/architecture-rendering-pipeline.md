@@ -559,7 +559,8 @@ POST /sse/navigate {conn, path, query, back}   (a navigate intent's click,
     one dashboard's node state into the other's node of the same id; every
     root is `core/page.pkl`'s `root`); the signals (committed, `_path`, the
     ask cleared, `_nav`, initial values). Datastar does not wait for the
-    transition, so a frame after the landing can apply to the old page
+    transition and would apply a frame behind the landing to the old page, so
+    `shell.ts` holds those until `fhLanded` (`behind`, a workaround)
   the new session opens at a page load's initial values and the query Back
     carried (`Navigation.openingRequest`; the navigation's pure parts are `Navigation.scala`), never resumed: the page's cursor is the old
     renderer's
