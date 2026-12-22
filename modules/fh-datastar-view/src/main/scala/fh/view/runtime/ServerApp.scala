@@ -806,9 +806,9 @@ object ServerApp extends IOApp {
           for {
             changes <- site.applySite(
               decoded.dashboards,
-              decoded.default,
-              decoded.defaults
+              decoded.default
             )
+            _ <- site.settle(decoded.defaults, minifier)
             _ <- report(changes, log)
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
             reloaded = changes.collect {

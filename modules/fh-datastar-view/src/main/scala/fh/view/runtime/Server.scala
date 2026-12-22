@@ -1897,7 +1897,7 @@ class Server(
             }
             ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
-              this.site.defaults.set(Some(site.defaults)) *>
+              this.site.settle(site.defaults, minifier) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
               )
@@ -2556,17 +2556,31 @@ object Server {
 
     def setPreferred(slug: Option[String]): IO[Unit] = preferred.set(slug)
 
+    /** Take the site's settings: a dashboard no reload rebuilds, a pushed one,
+      * follows them too, or tightening the site's access would leave it open.
+      */
+    def settle(site: Site.Defaults, minifier: Minifier): IO[Unit] =
+      defaults.set(Some(site)) *> serving.flatMap { live =>
+        live.toList.sortBy(_._1).traverse_ { (slug, v) =>
+          DashboardBuild
+            .rejoin(v, site, minifier, live.values)
+            .flatMap(now =>
+              IO.unlessA(now eq v)(
+                installPushed(slug, RendererState.Ready(Renderer(now)))
+              )
+            )
+        }
+      }
+
     /** Install what is new or changed, leave the unchanged alone, drop the
       * `FromSite` slugs the site no longer names.
       */
     def applySite(
         dashboards: List[(String, Either[String, Dashboard.Validated])],
-        prefer: Option[String],
-        siteDefaults: Site.Defaults
+        prefer: Option[String]
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
-        _ <- defaults.set(Some(siteDefaults))
         current <- entries.get
         plan = planSite(current, dashboards)
         installs <- plan.installs.traverse { case (slug, result, change) =>
