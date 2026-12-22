@@ -64,20 +64,32 @@ object DashboardBuild {
       )
 
   /** One dashboard, decoded, compiled in `siteTheme` where it sets none, and
-    * minified. `sources` only locates bad transforms in their source. `serving`
-    * is what [[compiler]] takes.
+    * minified. With neither it is refused: `siteTheme` is `None` until the
+    * instance's site has evaluated. `sources` only locates bad transforms in
+    * their source. `serving` is what [[compiler]] takes.
     */
   def decode(
       json: Json,
-      siteTheme: Theme,
+      siteTheme: Option[Theme],
       sources: Set[os.Path] = Set.empty,
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
       serving: Iterable[Dashboard.Validated] = Nil
   ): IO[Dashboard.Validated] =
-    parse(json, slug).flatMap(d =>
-      compiler(List(d), siteTheme, sources, minifier, serving).flatMap(_(d))
-    )
+    for {
+      d <- parse(json, slug)
+      theme <- d.theme
+        .orElse(siteTheme)
+        .toRight(
+          FHError.badCondition(
+            "the dashboard sets no theme, and the site's is not known until " +
+              s"${Site.EntryFile} evaluates"
+          )
+        )
+        .liftTo[IO]
+      compile <- compiler(List(d), theme, sources, minifier, serving)
+      v <- compile(d)
+    } yield v
 
   /** The dashboard its author wrote. The slug is applied here, before
     * validation, so a `Validated` is not proven against a slug it no longer
@@ -122,17 +134,17 @@ object DashboardBuild {
         (ds.flatMap(ownPieces) ++ unseen.flatMap(themePieces)).map(_._2).toSet
       )
       .map { small =>
-        val themes = served ++ unseen.map(t =>
-          t -> new CompiledTheme(
-            t,
-            small.css(t.styles),
-            t.inlineScripts.map(small.script)
-          )
-        )
+        val themes = served.view.mapValues(Right(_)).toMap ++
+          unseen.map(t => t -> CompiledTheme.of(t, small.css, small.script))
         val locate = SourceEval.literalLocator(sources)
         d =>
           val worn = d.wearing(siteTheme)
-          IO(d.compiledIn(themes(worn), locate))
+          IO(
+            themes(worn).fold(
+              errs => Left(d.validate(locate) ++ errs),
+              d.compiledIn(_, locate)
+            )
+          )
             .map(
               _.leftMap(errs =>
                 s"dashboard failed validation (${errs.size} error(s)):\n" +

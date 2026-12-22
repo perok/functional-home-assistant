@@ -6,7 +6,7 @@ import fh.view.runtime.{Cel, CompiledTheme, EntityState, Evaluator}
 
 import scala.collection.immutable.ListMap
 
-/** The compiled model: what `Dashboard.validated` walks the wire into, every
+/** The compiled model: what `Dashboard.compiledIn` walks the wire into, every
   * expression beside its run, and all the runtime reads. A class here stands in
   * for a wire class that holds an expression or a node; the rest are shared.
   */

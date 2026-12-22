@@ -64,8 +64,8 @@ class VarSourceSuite extends munit.FunSuite {
 
   test("a value slot shows the declared value, then the viewer's") {
     val d = dash(panel(plain(window)))
-    assertEquals(d.validate(Theme()), Nil)
-    val r = Renderer.create(d)
+    assertEquals(d.validate(), Nil)
+    val r = TestRenderer(d)
     assert(body(r, Map.empty).contains("<span>24h</span>"), body(r, Map.empty))
     val seven = body(r, Map(key -> "7d"))
     assert(seven.contains("<span>7d</span>"), seven)
@@ -78,13 +78,13 @@ class VarSourceSuite extends munit.FunSuite {
         Map("on" -> TemplateSlot(isWindow("7d"), `type` = SlotType.Bool))
       )
     )
-    val r = Renderer.create(dash(panel(flag)))
+    val r = TestRenderer(dash(panel(flag)))
     assert(body(r, Map.empty).contains("<i>off</i>"), body(r, Map.empty))
     assert(body(r, Map(key -> "7d")).contains("<i>ON</i>"))
   }
 
   test("a write reaches the slot reading it, and takes any value") {
-    val r = Renderer.create(dash(panel(plain(window))))
+    val r = TestRenderer(dash(panel(plain(window))))
     val reader = LayoutNode.childId(
       NodeId.derived("panel"),
       LayoutNode.Step(LayoutNode.DefaultRegion, 0),
@@ -112,8 +112,8 @@ class VarSourceSuite extends munit.FunSuite {
       "patch, live off the variable's own signals"
   ) {
     val d = dash(panel(lit))
-    assertEquals(d.validate(Theme()), Nil)
-    val r = Renderer.create(d)
+    assertEquals(d.validate(), Nil)
+    val r = TestRenderer(d)
     val id = LayoutNode.childId(
       NodeId.derived("panel"),
       LayoutNode.Step(LayoutNode.DefaultRegion, 0),
@@ -148,8 +148,8 @@ class VarSourceSuite extends munit.FunSuite {
       cell = litCell
     )
     val d = dash(panel(held))
-    assertEquals(d.validate(Theme()), Nil)
-    val r = Renderer.create(d)
+    assertEquals(d.validate(), Nil)
+    val r = TestRenderer(d)
     assert(classAttr.findFirstIn(body(r, Map.empty)).isEmpty)
     assert(classAttr.findFirstIn(body(r, Map(key -> "7d"))).isDefined)
     assert(body(r, Map.empty).contains(bind), body(r, Map.empty))
@@ -160,7 +160,7 @@ class VarSourceSuite extends munit.FunSuite {
   }
 
   private def refused(d: Dashboard, fragment: String): Unit =
-    val errs = d.validate(Theme())
+    val errs = d.validate()
     assert(errs.exists(_.contains(fragment)), clue = errs)
 
   test("a read with no declarer is a build error") {

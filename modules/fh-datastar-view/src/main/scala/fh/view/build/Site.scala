@@ -102,20 +102,20 @@ object Site {
         )
     }
 
-  /** A site's theme comes from the library's typed `Theme`, so one that does
-    * not decode is the library's fault, and no dashboard can be served in it.
+  /** The library's `site.pkl` always sets a theme, a typed one, so a missing or
+    * undecodable one is not the author's, and no dashboard can be served.
     */
   private def themeOf(site: Json): IO[Theme] =
     site.asObject
       .flatMap(_(ThemeKey))
       .filterNot(_.isNull)
-      .fold(IO.pure(Theme()))(
-        _.as[Theme]
-          .leftMap(err =>
-            FHError.badCondition(s"the site's theme is not a valid Theme: $err")
-          )
-          .liftTo[IO]
+      .toRight(FHError.badCondition("the site sets no theme"))
+      .flatMap(
+        _.as[Theme].leftMap(err =>
+          FHError.badCondition(s"the site's theme is not a valid Theme: $err")
+        )
       )
+      .liftTo[IO]
 
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the
     * message is the instructions.

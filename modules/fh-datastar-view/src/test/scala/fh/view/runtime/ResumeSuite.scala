@@ -186,7 +186,7 @@ class ResumeSuite extends ServerHarness {
         )
       )
     )
-    val renderer = Renderer.create(dash)
+    val renderer = TestRenderer(dash)
     (for {
       store <- StateStore.inMemory(off)
       ref <- SignallingRef[IO].of(Server.RendererState.Ready(renderer))
@@ -194,7 +194,7 @@ class ResumeSuite extends ServerHarness {
         Map("dashboard" -> ref),
         Map.empty,
         "dashboard",
-        Theme()
+        None
       )
       sessions <- Sessions.create
       fake <- FakeHomeAssistant.create(Nil)
@@ -355,7 +355,7 @@ class ResumeSuite extends ServerHarness {
         pressed <- ts.viewer()
         slug <- ts.server.liveSlug(ts.slug)
         _ <- slug.install(
-          Server.RendererState.Ready(Renderer.create(liveLeafDash))
+          Server.RendererState.Ready(TestRenderer(liveLeafDash))
         )
         pullSent <- pulled.step(FixtureEntity("sensor.a", "hot")).map(text)
         back = ts.postResult(
@@ -367,7 +367,7 @@ class ResumeSuite extends ServerHarness {
         stale <- back
         pressSent <- pressed.session.takeSent.map(text)
         again <- back
-        _ <- slug.install(Server.RendererState.Ready(Renderer.create(reheaded)))
+        _ <- slug.install(Server.RendererState.Ready(TestRenderer(reheaded)))
         reloadSent <- pulled.pull.map(text)
         // Told once: the page is reloading, so nothing more is sent.
         after <- pulled.step(FixtureEntity("sensor.a", "cold")).map(text)
@@ -423,7 +423,7 @@ class ResumeSuite extends ServerHarness {
         slug <- ts.server.liveSlug(ts.slug)
         _ <- slug.install(
           Server.RendererState.Ready(
-            Renderer.create(twoTabs("em"))
+            TestRenderer(twoTabs("em"))
           )
         )
         _ <- client.arrived
@@ -445,7 +445,7 @@ class ResumeSuite extends ServerHarness {
   private def swapTo(ts: TestServer, d: Dashboard) =
     ts.server
       .liveSlug(ts.slug)
-      .flatMap(_.install(Server.RendererState.Ready(Renderer.create(d))))
+      .flatMap(_.install(Server.RendererState.Ready(TestRenderer(d))))
 
   test("an edit removing the open tab moves its viewer to the declared one") {
     live(twoTabsDash, abStates) { ts =>
@@ -488,25 +488,23 @@ class ResumeSuite extends ServerHarness {
   }
 
   test("reloadHash tracks what a patch cannot undo, and only that") {
-    val base = Renderer.create(liveLeafDash)
+    val base = TestRenderer(liveLeafDash)
     // Stable across restarts, so an add-on restart does not refresh every
     // browser.
-    assertEquals(Renderer.create(liveLeafDash).reloadHash, base.reloadHash)
+    assertEquals(TestRenderer(liveLeafDash).reloadHash, base.reloadHash)
     // The repaint re-sends a changed body in full, so no reload.
     val editedCard = liveLeafDash.copy(
       cards = liveLeafDash.cards
         .updated("card", TestCard("<b>{{state}}</b>"))
     )
-    assertEquals(Renderer.create(editedCard).reloadHash, base.reloadHash)
+    assertEquals(TestRenderer(editedCard).reloadHash, base.reloadHash)
     // A module script that ran cannot be taken back.
     assertNotEquals(
-      Renderer
-        .create(
-          liveLeafDash.copy(theme =
-            Some(Theme(scripts = List("https://example.test/theme.js")))
-          )
+      TestRenderer(
+        liveLeafDash.copy(theme =
+          Some(Theme(scripts = List("https://example.test/theme.js")))
         )
-        .reloadHash,
+      ).reloadHash,
       base.reloadHash
     )
     // A link and the theme-color `fhHead` replaces, an inline script the set
@@ -518,7 +516,7 @@ class ResumeSuite extends ServerHarness {
       Theme(inlineScripts = List("void 0;")),
       Theme(offlineBanners = "<p>Lost</p>")
     ).foreach { t =>
-      val r = Renderer.create(liveLeafDash.copy(theme = Some(t)))
+      val r = TestRenderer(liveLeafDash.copy(theme = Some(t)))
       assertEquals(r.reloadHash, base.reloadHash, clue = t)
       assertNotEquals(r.patchHash, base.patchHash, clue = t)
     }
@@ -529,14 +527,14 @@ class ResumeSuite extends ServerHarness {
   )
 
   test("a card's script is patched, never a reason to reload") {
-    val base = Renderer.create(liveLeafDash)
+    val base = TestRenderer(liveLeafDash)
     List(scripted("void 0;"), scripted("void 1;")).foreach { d =>
-      assertEquals(Renderer.create(d).reloadHash, base.reloadHash)
-      assertNotEquals(Renderer.create(d).patchHash, base.patchHash)
+      assertEquals(TestRenderer(d).reloadHash, base.reloadHash)
+      assertNotEquals(TestRenderer(d).patchHash, base.patchHash)
     }
     assertNotEquals(
-      Renderer.create(scripted("void 0;")).patchHash,
-      Renderer.create(scripted("void 1;")).patchHash
+      TestRenderer(scripted("void 0;")).patchHash,
+      TestRenderer(scripted("void 1;")).patchHash
     )
   }
 
@@ -579,8 +577,8 @@ class ResumeSuite extends ServerHarness {
   }
 
   test("patchHash tracks the patchable head, and reloadHash ignores it") {
-    val base = Renderer.create(liveLeafDash)
-    assertEquals(Renderer.create(liveLeafDash).patchHash, base.patchHash)
+    val base = TestRenderer(liveLeafDash)
+    assertEquals(TestRenderer(liveLeafDash).patchHash, base.patchHash)
     // Inline CSS and the title are patched, so they move patchHash, not
     // reloadHash.
     val restyled =
@@ -592,8 +590,8 @@ class ResumeSuite extends ServerHarness {
         Some(Theme(tokens = Map("primary-color" -> "#0af")))
       )
     List(restyled, renamed, retoned).foreach { d =>
-      assertNotEquals(Renderer.create(d).patchHash, base.patchHash)
-      assertEquals(Renderer.create(d).reloadHash, base.reloadHash)
+      assertNotEquals(TestRenderer(d).patchHash, base.patchHash)
+      assertEquals(TestRenderer(d).reloadHash, base.reloadHash)
     }
   }
 

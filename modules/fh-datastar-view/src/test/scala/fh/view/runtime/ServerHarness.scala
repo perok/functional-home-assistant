@@ -24,8 +24,7 @@ import fh.view.model.{
   Op,
   Value,
   ValueExpr,
-  TemplateSlot,
-  Theme
+  TemplateSlot
 }
 import fh.view.testkit.{FakeHomeAssistant, FixtureEntity, PklFixture}
 import fh.view.testkit.DashboardBuilders.st
@@ -189,7 +188,7 @@ trait ServerHarness extends DumpOnTimeout {
       .unsafeRunSync()
   }
 
-  def tabsRenderer: Renderer = Renderer.create(tabsDash)
+  def tabsRenderer: Renderer = TestRenderer(tabsDash)
 
   /** The shipped tab bar at the root "c", tab `A` over sensor.a and `B` over
     * sensor.b.
@@ -566,7 +565,7 @@ trait ServerHarness extends DumpOnTimeout {
         Map("dashboard" -> ref),
         Map.empty,
         "dashboard",
-        Theme()
+        None
       )
       _ <- Server
         .withSite(

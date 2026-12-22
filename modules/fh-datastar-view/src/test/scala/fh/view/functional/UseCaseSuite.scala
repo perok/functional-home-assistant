@@ -15,7 +15,7 @@ import fh.view.build.{
   SourceEval,
   SystemPkl
 }
-import fh.view.model.{Access, Dashboard, Theme}
+import fh.view.model.{Access, Dashboard}
 import fh.view.runtime.TestServer
 
 import fh.view.testkit.{
@@ -561,7 +561,7 @@ class UseCaseSuite extends DumpOnTimeout {
           // server log, so the rejection comes back on the wire.
           bogus <- push(
             "bogus",
-            """{"cards":{},"root":{"kind":"Component","card":"nosuchcard",
+            """{"theme":{},"cards":{},"root":{"kind":"Component","card":"nosuchcard",
               |"children":[],"wireSlots":{}}}""".stripMargin
           )
           bogusBody <- bogus.body.through(fs2.text.utf8.decode).compile.string
@@ -610,7 +610,7 @@ class UseCaseSuite extends DumpOnTimeout {
     val dashboard = built.value
       .as[Dashboard]
       .fold(err => fail(s"decode failed: $err"), identity)
-    assertEquals(dashboard.validate(Theme()), Nil)
+    assertEquals(dashboard.validate(), Nil)
     assertEquals(
       dashboard.cards.get("badge").map(_.template),
       // The root the library writes for a card that names no tag, which is the

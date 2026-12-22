@@ -47,7 +47,7 @@ class ViewerDecisionsSuite extends ServerHarness {
       .map(_.flatMap(_.data).mkString("\n"))
 
   test("the chain is a viewer pick, decided by neither state nor a lookup") {
-    val r = Renderer.create(dash)
+    val r = TestRenderer(dash)
     assertEquals(r.picks.viewerPicks, Set(pick))
     assertEquals(r.picks.statePicks, Set.empty[NodeId])
     assertEquals(r.picks.varPicks, Set.empty[NodeId])
@@ -143,7 +143,7 @@ class ViewerDecisionsSuite extends ServerHarness {
   }
 
   test("a choice drops what reads it from its session's decisions alone") {
-    val r = Renderer.create(dash)
+    val r = TestRenderer(dash)
     val states =
       withKitchen("off").map(e => e.entityId -> e.toEntityState).toMap
     val shared = r.shared(StoreState(states, 1L, SourceLog.empty))

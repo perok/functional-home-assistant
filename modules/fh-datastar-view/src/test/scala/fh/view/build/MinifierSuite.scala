@@ -3,7 +3,7 @@ package fh.view.build
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Ref, Resource}
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.Dashboard
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
 import fh.view.testkit.{InlinePieces, PklFixture}
@@ -41,11 +41,12 @@ class MinifierSuite extends DumpOnTimeout {
       new AssertionError("an engine was started")
     )
 
-  private def compiled(json: Json) = DashboardBuild.decode(json, Theme())
+  private def compiled(json: Json) =
+    DashboardBuild.decode(json, Some(PklFixture.defaultSiteTheme))
 
   private def minified(m: Minifier, json: Json) =
     DashboardBuild
-      .decode(json, Theme(), minifier = m)
+      .decode(json, Some(PklFixture.defaultSiteTheme), minifier = m)
       .attempt
       .map(_.left.map(_.getMessage))
 
@@ -113,6 +114,7 @@ class MinifierSuite extends DumpOnTimeout {
     "a site serves minified CSS, and a broken script fails only its dashboard"
   ) {
     val site = Json.obj(
+      "theme" -> Json.obj(),
       "dashboards" -> Json.obj("good" -> wire, "bad" -> brokenWire)
     )
     isolated(os.temp.dir())

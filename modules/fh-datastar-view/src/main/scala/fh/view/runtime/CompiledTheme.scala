@@ -13,7 +13,7 @@ import fh.view.model.{CardScript, ChromeColors, Theme, ThemeClasses}
   * @param inlineScripts
   *   `authored`'s, minified
   */
-final class CompiledTheme(
+final class CompiledTheme private (
     val authored: Theme,
     val styles: String,
     val inlineScripts: List[String]
@@ -75,9 +75,25 @@ final class CompiledTheme(
 
 object CompiledTheme {
 
-  /** Served as written. */
-  def apply(theme: Theme): CompiledTheme =
-    new CompiledTheme(theme, theme.styles, theme.inlineScripts)
+  /** `theme` with its CSS and JS through `css` and `script`, or what its own
+    * rules refuse.
+    */
+  def of(
+      theme: Theme,
+      css: String => String,
+      script: String => String
+  ): Either[List[String], CompiledTheme] =
+    theme.classes.errors match {
+      case Nil =>
+        Right(
+          new CompiledTheme(
+            theme,
+            css(theme.styles),
+            theme.inlineScripts.map(script)
+          )
+        )
+      case errs => Left(errs)
+    }
 
   /** Always the element, even empty: a later head patch needs a target. */
   def styleTag(id: String, parts: String*): String =

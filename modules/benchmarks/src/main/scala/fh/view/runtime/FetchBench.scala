@@ -69,7 +69,7 @@ class FetchBench {
   @Setup(Level.Trial)
   def setup(): Unit = {
     st = Shared.of(RenderBench.states(RenderBench.Leaves))
-    renderer = Renderer.create(dashboard)
+    renderer = TestRenderer(dashboard)
     val tabEnv = renderer.vars.env(Map.empty)
     tabOpen = (st.viewing(tabEnv), tabEnv)
     resolver = (for {

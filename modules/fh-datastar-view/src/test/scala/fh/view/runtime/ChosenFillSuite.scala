@@ -14,8 +14,7 @@ import fh.view.model.{
   TemplateSlot,
   Value,
   ValueExpr,
-  ValueType,
-  Theme
+  ValueType
 }
 import fh.view.runtime.RendererTestOps.*
 import fh.view.testkit.{Conds, Slots, TestCard}
@@ -90,7 +89,7 @@ class ChosenFillSuite extends munit.FunSuite {
     )
 
   test("a chain over state shows the case of the first condition that holds") {
-    val r = Renderer.create(dash(stateHost))
+    val r = TestRenderer(dash(stateHost))
     assertEquals(shown(r, lights("off", "off", "off")), List("none"))
     assertEquals(shown(r, lights("off", "on", "off")), List("B"))
     assertEquals(shown(r, lights("on", "on", "on")), List("A"))
@@ -106,7 +105,7 @@ class ChosenFillSuite extends munit.FunSuite {
       d.picks.values.map(_.cases).toList,
       List(List("c_branch_0", "c_branch_1", "c_branch_2", "c_branch_3"))
     )
-    assertEquals(d.validate(Theme()), Nil)
+    assertEquals(d.validate(), Nil)
   }
 
   private val mode = ValueExpr(Value.Var("mode"))
@@ -122,7 +121,7 @@ class ChosenFillSuite extends munit.FunSuite {
   )
 
   test("a match over a variable shows each viewer its own case") {
-    val r = Renderer.create(dash(matchHost))
+    val r = TestRenderer(dash(matchHost))
     def viewing(choice: Option[String]) =
       val env = r.vars.env(
         choice.map(c => VarKey(NodeId.derived("c"), "mode") -> c).toMap
@@ -137,7 +136,7 @@ class ChosenFillSuite extends munit.FunSuite {
   }
 
   test("the otherwise takes the value no case names") {
-    val r = Renderer.create(dash(matchHost))
+    val r = TestRenderer(dash(matchHost))
     assertEquals(
       r.refusals(Map(VarKey(NodeId.derived("c"), "mode") -> "away")),
       Nil
@@ -148,7 +147,7 @@ class ChosenFillSuite extends munit.FunSuite {
     assert(body.contains("<span>off</span>"), clue = body)
   }
 
-  private def errors(n: LayoutNode) = dash(n).validate(Theme())
+  private def errors(n: LayoutNode) = dash(n).validate()
 
   test("validate refuses a key of the wrong type") {
     val bad = host(

@@ -21,8 +21,7 @@ import fh.view.model.{
   TemplateSlot,
   Value,
   ValueExpr,
-  ValueType,
-  Theme
+  ValueType
 }
 
 /** A slot's type names its hole, and what reaches it must fit the type. */
@@ -37,7 +36,7 @@ class SlotTypeSuite extends munit.FunSuite {
         card = "c",
         slots = Slots.values(Map("x" -> slot))
       )
-    ).validate(Theme())
+    ).validate()
 
   private def literalFor(t: SlotType) =
     ValueExpr(Value.Literal(t match
@@ -198,8 +197,7 @@ class SlotTypeSuite extends munit.FunSuite {
     )
     val read =
       SlotRead(FetchRequest.History("sensor.t", Windows.day), Step.Json)
-    val html = Renderer
-      .create(d)
+    val html = TestRenderer(d)
       .renderBodyTraced(
         Shared.of(Map.empty),
         Viewing(FetchSnapshot.of(Map(read -> Staged(1L, """{"points":[]}"""))))

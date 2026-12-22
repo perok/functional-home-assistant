@@ -1,6 +1,7 @@
 package fh.view.smoke
 
-import fh.view.model.{LayoutNode, Theme}
+import fh.view.runtime.validated
+import fh.view.model.LayoutNode
 import fh.view.testkit.{HouseFixture, SmokeDashboard}
 
 /** The smoke fixtures without a browser. Every suite evaluating
@@ -46,8 +47,7 @@ class SmokeFixtureSuite extends munit.FunSuite {
   test("the layout-fill fixture builds, its bars in its frame") {
     List(2, 60).foreach { rows =>
       val d = SmokeDashboard.layoutFill(rows)
-      d.validated(Theme())
-        .left
+      d.validated.left
         .foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
       val frame = walk(d.card).find(_.card == "frame")
       assertEquals(
@@ -68,6 +68,6 @@ class SmokeFixtureSuite extends munit.FunSuite {
   }
 
   test("the brightest-first fixture builds and validates") {
-    val _ = fh.view.runtime.Renderer.create(SmokeDashboard.brightestFirst)
+    val _ = fh.view.runtime.TestRenderer(SmokeDashboard.brightestFirst)
   }
 }

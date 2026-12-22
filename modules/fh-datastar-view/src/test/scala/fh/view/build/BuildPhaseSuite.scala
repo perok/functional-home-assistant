@@ -26,8 +26,7 @@ import fh.view.model.{
   Step,
   Value,
   ValueExpr,
-  TemplateSlot,
-  Theme
+  TemplateSlot
 }
 import fh.view.testkit.DashboardBuilders.classes
 import io.circe.{parser, Json}
@@ -93,7 +92,7 @@ class BuildPhaseSuite extends munit.FunSuite {
       ),
       card = LayoutNode.Component(card = "card")
     )
-    val errs = d.validate(Theme())
+    val errs = d.validate()
     assert(errs.exists(_.contains("label")), clue = errs)
     assert(!errs.exists(_.contains("missing slots: id")), clue = errs)
   }
@@ -113,7 +112,7 @@ class BuildPhaseSuite extends munit.FunSuite {
         "card",
         slots = Slots.values(slots) ++ Slots.nodes(filled)
       )
-    ).validate(Theme())
+    ).validate()
 
   private val text = TemplateSlot(ValueExpr.literal("x"))
 
@@ -300,7 +299,7 @@ class BuildPhaseSuite extends munit.FunSuite {
         cell = Some(classes("fh-cols-3", """bad"><script"""))
       )
     )
-    val errs = d.validate(Theme())
+    val errs = d.validate()
     assert(errs.exists(_.contains("cell class")), clue = errs)
     assert(!errs.exists(_.contains("'fh-cols-3'")), clue = errs)
   }
@@ -319,7 +318,7 @@ class BuildPhaseSuite extends munit.FunSuite {
     val errs = Dashboard(
       cards = Sets.withCard(Map("card" -> TestCard("<i></i>"))),
       card = Sets.node(cell = Some(cell))
-    ).validate(Theme())
+    ).validate()
     assertEquals(errs, Nil)
   }
 
@@ -339,7 +338,7 @@ class BuildPhaseSuite extends munit.FunSuite {
         List("light.a"),
         Map("light.a" -> Sets.Member(List(Sets.Clause(None, tile))))
       )
-    ).validate(Theme())
+    ).validate()
     assert(beside.exists(_.contains("not its card's whole template")), beside)
 
     val inner = Sets.node(List("light.b"))
@@ -349,7 +348,7 @@ class BuildPhaseSuite extends munit.FunSuite {
         List("light.a"),
         Map("light.a" -> Sets.Member(List(Sets.Clause(None, inner))))
       )
-    ).validate(Theme())
+    ).validate()
     assert(nested.exists(_.contains("is itself a set")), nested)
 
     val on = ValueExpr(
@@ -375,7 +374,7 @@ class BuildPhaseSuite extends munit.FunSuite {
           )
         )
       )
-    ).validate(Theme())
+    ).validate()
     assert(otherwise.exists(_.contains("has an otherwise")), otherwise)
   }
 
@@ -388,7 +387,7 @@ class BuildPhaseSuite extends munit.FunSuite {
         "card",
         cell = Some(Cell(styles = ListMap(property -> ValueExpr.literal("1"))))
       )
-    ).validate(Theme())
+    ).validate()
     assertEquals(errsFor("--x"), Nil)
     assert(
       errsFor("color").exists(_.contains("cellStyle 'color' is not a custom")),
@@ -417,12 +416,12 @@ class BuildPhaseSuite extends munit.FunSuite {
          |}
          |""".stripMargin
     )
-    assertEquals(dash(otherwise = true).validate(Theme()), Nil)
+    assertEquals(dash(otherwise = true).validate(), Nil)
     assert(
       dash(otherwise = false)
-        .validate(Theme())
+        .validate()
         .exists(_.contains("declared '24h', which no case takes")),
-      clue = dash(otherwise = false).validate(Theme())
+      clue = dash(otherwise = false).validate()
     )
   }
 
@@ -436,8 +435,8 @@ class BuildPhaseSuite extends munit.FunSuite {
     // house is on". Rejected anywhere in the tree.
     for (c <- List(on, Conds.not(on), Conds.and(List(on))))
       assert(
-        dash(c).validate(Theme()).exists(_.contains("unnamed entity")),
-        clue = dash(c).validate(Theme())
+        dash(c).validate().exists(_.contains("unnamed entity")),
+        clue = dash(c).validate()
       )
 
     // A candidate's guards are bound by their candidate; the empty conjunction
@@ -471,7 +470,7 @@ class BuildPhaseSuite extends munit.FunSuite {
         Conds.and(List(celStep, named))
       )
     )
-      assertEquals(dash(c).validate(Theme()), Nil, clue = c)
+      assertEquals(dash(c).validate(), Nil, clue = c)
   }
 
   test("validate refuses a set of areas whose guard reads the area itself") {
@@ -492,8 +491,8 @@ class BuildPhaseSuite extends munit.FunSuite {
       Value.Entity(of),
       List(Step.Compare(Op.Eq, Value.Literal(Lit.Text("on"))))
     )
-    assertEquals(rooms(on(Some("light.disco"))).validate(Theme()), Nil)
-    val itself = rooms(on(None)).validate(Theme())
+    assertEquals(rooms(on(Some("light.disco"))).validate(), Nil)
+    val itself = rooms(on(None)).validate()
     assert(itself.exists(_.contains("reads its member")), clue = itself)
   }
 
@@ -515,18 +514,18 @@ class BuildPhaseSuite extends munit.FunSuite {
     val set = clause(text)
     assert(
       set
-        .validate(Theme())
+        .validate()
         .exists(_.contains("a clause of 'light.a' does not decide")),
-      clue = set.validate(Theme())
+      clue = set.validate()
     )
     val celClause =
       ValueExpr(Value.Entity(Some("light.a")), List(Step.Cel("value == 'on'")))
-    assertEquals(clause(celClause).validate(Theme()), Nil)
+    assertEquals(clause(celClause).validate(), Nil)
     assert(
       clause(viaCel)
-        .validate(Theme())
+        .validate()
         .exists(_.contains("a clause of 'light.a' does not decide")),
-      clue = clause(viaCel).validate(Theme())
+      clue = clause(viaCel).validate()
     )
     // An If's case is `true`, which a text `by` never reads.
     val choice = Dashboard(
@@ -534,8 +533,8 @@ class BuildPhaseSuite extends munit.FunSuite {
       card = choosing(Slots.iff(viaCel, LayoutNode.Component("ok")))
     )
     assert(
-      choice.validate(Theme()).exists(_.contains("is chosen by a text")),
-      clue = choice.validate(Theme())
+      choice.validate().exists(_.contains("is chosen by a text")),
+      clue = choice.validate()
     )
   }
 
@@ -553,12 +552,12 @@ class BuildPhaseSuite extends munit.FunSuite {
     )
     assert(
       dash(keep = false)
-        .validate(Theme())
+        .validate()
         .exists(_.contains("fills region 'branch'")),
-      clue = dash(keep = false).validate(Theme())
+      clue = dash(keep = false).validate()
     )
     // Non-vacuous.
-    assertEquals(dash(keep = true).validate(Theme()), Nil)
+    assertEquals(dash(keep = true).validate(), Nil)
   }
 
   /** A placeholder decodes, validates and renders verbatim; the first symptom
@@ -584,8 +583,8 @@ class BuildPhaseSuite extends munit.FunSuite {
       )
     )
     assert(
-      d.validate(Theme()).exists(_.contains("invalid transform")),
-      clue = d.validate(Theme())
+      d.validate().exists(_.contains("invalid transform")),
+      clue = d.validate()
     )
   }
 
@@ -595,8 +594,8 @@ class BuildPhaseSuite extends munit.FunSuite {
       card = LayoutNode.Component("nope")
     )
     assert(
-      d.validate(Theme()).exists(_.contains("unknown card")),
-      clue = d.validate(Theme())
+      d.validate().exists(_.contains("unknown card")),
+      clue = d.validate()
     )
   }
 

@@ -423,7 +423,7 @@ class SetSuite extends ServerHarness {
         )
       )
     )
-    val r = Renderer.create(dash)
+    val r = TestRenderer(dash)
     val states = List("light.a", "light.b").map(id => id -> on(id)).toMap
     val html = r.renderBody(states)
 

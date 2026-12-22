@@ -5,7 +5,7 @@ import fh.view.testkit.DumpOnTimeout
 import fh.view.testkit.{FakePage, TestCard}
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.{CardDef, Dashboard, LayoutNode, Theme}
+import fh.view.model.{CardDef, Dashboard, LayoutNode}
 import fh.view.testkit.FixtureEntity
 import io.circe.Json
 
@@ -90,15 +90,15 @@ class VarStartSuite extends DumpOnTimeout {
     "a variable declared twice on one node, or an initial transform that does not compile, fails the build"
   ) {
     val ok = Dashboard.InitialTransform("light.lamp", "'colour'")
-    assertEquals(startOn(control(ok)).validate(Theme()), Nil)
+    assertEquals(startOn(control(ok)).validate(), Nil)
     assert(
       startOn(control(ok), Dashboard.Declaration("control", Some("colour")))
-        .validate(Theme())
+        .validate()
         .exists(_.contains("declares the variable 'control' more than once"))
     )
     assert(
       startOn(control(ok.copy(transform = "attr[")))
-        .validate(Theme())
+        .validate()
         .exists(
           _.contains("the initial transform for 'control' does not compile")
         )

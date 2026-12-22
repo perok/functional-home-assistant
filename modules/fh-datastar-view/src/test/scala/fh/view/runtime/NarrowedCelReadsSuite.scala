@@ -145,7 +145,7 @@ class NarrowedCelReadsSuite extends munit.FunSuite {
   }
 
   private def rendererOf(read: ValueExpr): Renderer =
-    Renderer.create(
+    TestRenderer(
       Dashboard(
         Map(
           "leaf" -> TestCard("<b>{{state}}</b>"),

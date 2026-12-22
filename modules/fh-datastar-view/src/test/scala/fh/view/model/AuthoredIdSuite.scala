@@ -8,7 +8,7 @@ class AuthoredIdSuite extends munit.FunSuite {
   private def idErrors(card: String): List[String] =
     PklFixture
       .snippet(s"card = $card")
-      .validate(Theme())
+      .validate()
       .filter(_.contains("node id"))
 
   test("an authored id used twice is refused") {

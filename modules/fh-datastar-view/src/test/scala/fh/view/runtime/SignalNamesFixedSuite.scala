@@ -60,7 +60,7 @@ class SignalNamesFixedSuite extends munit.FunSuite {
     )
   )
 
-  private val renderer = Renderer.create(dash)
+  private val renderer = TestRenderer(dash)
 
   /** States chosen to move everything a name could conceivably be derived from
     * — the state itself, an attribute, presence, and the entity vanishing.

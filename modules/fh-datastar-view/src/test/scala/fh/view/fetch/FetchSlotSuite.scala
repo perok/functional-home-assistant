@@ -1,5 +1,6 @@
 package fh.view.fetch
 
+import fh.view.runtime.TestRenderer
 import fh.view.testkit.DumpOnTimeout
 
 import fh.view.testkit.Slots
@@ -28,12 +29,11 @@ import fh.view.model.{
   Step,
   Value,
   ValueExpr,
-  TemplateSlot,
-  Theme
+  TemplateSlot
 }
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import fh.view.history.{ChartStyle, History, SeriesSource, Window, Windows}
-import fh.view.runtime.{EntityState, Evaluator, Renderer, choosing, viewedOf}
+import fh.view.runtime.{EntityState, Evaluator, choosing, viewedOf}
 import io.github.iltotore.iron.*
 import fh.view.FHError
 import fh.view.testkit.{FixtureEntity, PklFixture}
@@ -341,7 +341,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         |""".stripMargin,
       FixtureEntity("light.a", "on")
     )
-    val r = Renderer.create(
+    val r = TestRenderer(
       Dashboard(
         cards = library.cards + ("chart" -> TestCard(
           """<div>{{{chart}}}</div>"""
@@ -405,7 +405,7 @@ class FetchSlotSuite extends DumpOnTimeout {
             )
           )
         )
-      ).validate(Theme())
+      ).validate()
 
     assert(
       errsFor("{{chart}}").exists(
@@ -433,7 +433,7 @@ class FetchSlotSuite extends DumpOnTimeout {
         ),
         `type` = SlotType.TextRaw
       )
-    ).validate(Theme())
+    ).validate()
     assert(errs.exists(_.contains("shorter than the span")), clue = errs)
   }
 }

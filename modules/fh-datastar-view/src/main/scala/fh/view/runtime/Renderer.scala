@@ -40,8 +40,7 @@ import fh.view.model.{
   CallField,
   CallId,
   ThemeClasses,
-  VarValue,
-  Theme
+  VarValue
 }
 import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
@@ -2269,17 +2268,6 @@ object Renderer {
       extends Templates.FhScope {
     def fhGet(name: String): AnyRef = values.getOrElse(name, null)
   }
-
-  /** For tests and benchmarks: a dashboard the build would refuse throws, and
-    * one with no theme wears an empty one.
-    */
-  def create(dashboard: Dashboard, caches: Boolean = true): Renderer =
-    dashboard.validated(Theme()) match
-      case Right(v)   => Renderer(v, caches)
-      case Left(errs) =>
-        throw IllegalArgumentException(
-          errs.mkString("invalid dashboard:\n", "\n", "")
-        )
 
   /** [[Renderer.reloadHash]]. Not the `<base href>`, which is per request. Over
     * the model, not the JSON text: `toString` is deterministic, since the maps

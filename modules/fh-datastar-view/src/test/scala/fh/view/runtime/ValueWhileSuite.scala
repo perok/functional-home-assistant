@@ -87,8 +87,8 @@ class ValueWhileSuite extends munit.FunSuite {
 
   test("while it does not hold, no fetch is read and the slot is empty") {
     val d = dashboard(node(peak(Some(above0(None)))))
-    assertEquals(d.validate(Theme()), Nil)
-    val r = Renderer.create(d)
+    assertEquals(d.validate(), Nil)
+    val r = TestRenderer(d)
     assertEquals(
       r.fetchesForPage(Shared.of(states("0")), Map.empty),
       Nil
@@ -162,7 +162,7 @@ class ValueWhileSuite extends munit.FunSuite {
         )
       )
     )
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     def asked(a: String, b: String) =
       r.fetchesForPage(
         Shared.of(
@@ -188,8 +188,8 @@ class ValueWhileSuite extends munit.FunSuite {
         List(Step.Cel("double(value.state) > 0.0"))
       )
     val d = dashboard(node(peak(Some(cel))))
-    assertEquals(d.validate(Theme()), Nil)
-    val r = Renderer.create(d)
+    assertEquals(d.validate(), Nil)
+    val r = TestRenderer(d)
     assertEquals(
       r.fetchesForPage(Shared.of(states("0")), Map.empty),
       Nil
@@ -204,7 +204,7 @@ class ValueWhileSuite extends munit.FunSuite {
     // Through the gate: the entity dirties it, and its key, logged when it
     // moves, reaches the slot. The dashboard's only gate is 0.
     val d = dashboard(node(peak(Some(above0(Some("binary_sensor.door"))))))
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     assert(r.componentsFor("binary_sensor.door").isEmpty)
     assert(r.reads(List(SourceKey.Entity("binary_sensor.door"))))
     assert(r.sourceIndex.readersOrNull(SourceKey.Gate(0)) != null)
@@ -215,7 +215,7 @@ class ValueWhileSuite extends munit.FunSuite {
       node(peak(None)),
       node(peak(Some(above0(None))))
     )
-    val r = Renderer.create(d)
+    val r = TestRenderer(d)
     val plain = r.signalsFor(idOf(d, 0), Shared.of(states("0")), answered)
     val gated = r.signalsFor(idOf(d, 1), Shared.of(states("0")), answered)
     assert(plain.keySet.intersect(gated.keySet).isEmpty, clue = (plain, gated))
@@ -231,8 +231,8 @@ class ValueWhileSuite extends munit.FunSuite {
       )
     )
     val d = dashboard(node(peak(Some(readsFetch))))
-    assertEquals(d.validate(Theme()), Nil)
-    val r = Renderer.create(d)
+    assertEquals(d.validate(), Nil)
+    val r = TestRenderer(d)
     def of(decided: String) =
       r.decide(reads =>
         cats.effect.IO.pure(
@@ -262,7 +262,7 @@ class ValueWhileSuite extends munit.FunSuite {
 
   test("the build refuses one that is not a bool, or is once") {
     def errs(of: TemplateSlot) =
-      dashboard(node(of)).validate(Theme()).mkString("\n")
+      dashboard(node(of)).validate().mkString("\n")
     assert(
       errs(
         peak(
@@ -297,12 +297,12 @@ class ValueWhileSuite extends munit.FunSuite {
     )
     val one = ValueExpr(Value.Literal(Lit.Whole(1)))
     assertEquals(
-      dashboard(node(peak(gate(Map("n" -> one))))).validate(Theme()),
+      dashboard(node(peak(gate(Map("n" -> one))))).validate(),
       Nil
     )
     assert(
       dashboard(node(peak(gate(Map("n" -> one, "unread" -> one)))))
-        .validate(Theme())
+        .validate()
         .mkString("\n")
         .contains(
           "'of.valueWhile' has an input 'unread' its expression does not read"

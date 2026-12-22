@@ -43,7 +43,7 @@ class DecisionNumbersPropertySuite extends HedgehogSuite {
       choices: List[String]
   )(decisions: Renderer => List[Decision]): Fixture = {
     val r =
-      Renderer.create(PklFixture.buildDashboard(e.slug, e.source, e.dump))
+      TestRenderer(PklFixture.buildDashboard(e.slug, e.source, e.dump))
     val base = e.entities.map(x => x.entityId -> x.toEntityState).toMap
     Fixture(
       r,

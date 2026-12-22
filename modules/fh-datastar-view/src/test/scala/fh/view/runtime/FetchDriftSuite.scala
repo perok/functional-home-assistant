@@ -18,8 +18,7 @@ import fh.view.model.{
   Step,
   Value,
   ValueExpr,
-  TemplateSlot,
-  Theme
+  TemplateSlot
 }
 import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklFixture}
@@ -42,7 +41,7 @@ class FetchDriftSuite extends munit.FunSuite {
 
   private def built(d: Dashboard): Renderer =
     Renderer(
-      d.validated(Theme()).fold(e => fail(e.mkString("; ")), identity)
+      d.validated.fold(e => fail(e.mkString("; ")), identity)
     )
 
   private def fixture(name: String): Case = {
