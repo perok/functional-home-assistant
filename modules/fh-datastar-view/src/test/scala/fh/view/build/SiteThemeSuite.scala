@@ -66,6 +66,28 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     }
   }
 
+  test("a reload that changes one dashboard keeps the site's compiled theme") {
+    def site(title: String) = evalSite(
+      s"""dashboards {
+         |  ["edited"] { card = c.title("$title") }
+         |  ["same"] { $oneCard }
+         |  ["own"] { theme = new th.Theme { styles = ".x{}" }; $oneCard }
+         |}""".stripMargin
+    ).value
+    def built(d: Site.Decoded) = d.dashboards.map { (slug, r) =>
+      slug -> r.fold(e => fail(s"$slug: $e"), identity)
+    }.toMap
+    for {
+      before <- Site.decode(site("a")).map(built)
+      after <- Site.decode(site("b"), live = before).map(built)
+    } yield {
+      assert(after("same").ready eq before("same").ready)
+      assert(!(after("edited").ready eq before("edited").ready))
+      assert(after("edited").ready.theme eq before("same").ready.theme)
+      assert(!(after("own").ready.theme eq after("same").ready.theme))
+    }
+  }
+
   test("a dashboard pushed alone wears the theme of the site it joins") {
     val sitePrimary = PklFixture.defaultSiteTheme.tokens.get("primary-color")
     val alone = PklFixture

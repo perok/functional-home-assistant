@@ -1865,13 +1865,14 @@ class Server(
               if json.asObject.exists(_.contains(Site.DashboardsKey)) =>
             pushSite(json)
           case Right(json) =>
-            site.theme.get
-              .flatMap(theme =>
+            (site.theme.get, site.serving)
+              .flatMapN((theme, serving) =>
                 DashboardBuild.decode(
                   json,
                   theme,
                   slug = Some(slug),
-                  minifier = minifier
+                  minifier = minifier,
+                  serving = serving.values
                 )
               )
               .flatMap(v => push(v).as(v))

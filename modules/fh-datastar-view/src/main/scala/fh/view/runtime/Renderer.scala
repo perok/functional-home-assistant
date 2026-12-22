@@ -14,7 +14,6 @@ import fh.view.model.{
   CardScript,
   Cell,
   Choice,
-  ChromeColors,
   Dashboard,
   DomId,
   EntityRead,
@@ -1026,24 +1025,15 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   /** Wider than [[references]] — see [[Dashboard.watchedEntities]]. */
   def watchedEntities: Set[String] = dashboard.watchedEntities
 
-  def stylesheets: List[String] = dashboard.theme.stylesheets
-
-  /** In an element of their own, so a head patch replaces them;
-    * `display:contents` lays them out as if unwrapped.
-    */
-  val bannersTag: String = themeClasses.rewriteTemplate(
-    s"""<div id="${Renderer.BannersId}" style="display:contents">${dashboard.theme.offlineBanners}</div>"""
-  )
-
-  def deferredStylesheets: List[String] = dashboard.theme.deferredStylesheets
-
-  val themeColorTags: String = Renderer.themeColorTags(dashboard)
-
-  val themeColors: List[(String, String)] = Renderer.themeColors(dashboard)
-
-  val chromeColors: Option[ChromeColors] = ChromeColors.from(dashboard.theme)
-
-  def scripts: List[String] = dashboard.theme.scripts
+  export dashboard.theme.{
+    stylesheets,
+    deferredStylesheets,
+    scripts,
+    bannersTag,
+    chromeColors,
+    themeColors,
+    themeColorTags
+  }
 
   def inlineScripts: List[String] =
     Option.when(Renderer.pageScripts(dashboard).nonEmpty)(scriptSet).toList
@@ -1063,30 +1053,12 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     * navigation between dashboards wearing one theme sends only the css that
     * differs ([[Server.head]]).
     */
-  val styleTags: List[String] = {
-    val theme = dashboard.theme
-    def vars(tokens: Map[String, String]): String =
-      tokens.toList
-        .sortBy(_._1)
-        .map { case (name, value) => s"--$name:$value;" }
-        .mkString
-    // Always the elements, even empty: a later head patch needs a target.
-    def tag(id: String, parts: String*) =
-      parts.filter(_.nonEmpty).mkString(s"""<style id="$id">""", "", "</style>")
-
-    List(
-      tag(
-        Renderer.TokensStyleId,
-        if (theme.tokens.isEmpty) ""
-        else s":root{color-scheme:light dark;${vars(theme.tokens)}}",
-        if (theme.tokensDark.isEmpty) ""
-        else
-          s"@media (prefers-color-scheme:dark){:root{${vars(theme.tokensDark)}}}"
-      ),
-      tag(Renderer.CssStyleId, dashboard.css, dashboard.cardCss),
-      tag(Renderer.ThemeStyleId, theme.styles)
-    )
-  }
+  val styleTags: List[String] = List(
+    dashboard.theme.tokensTag,
+    CompiledTheme
+      .styleTag(Renderer.CssStyleId, dashboard.css, dashboard.cardCss),
+    dashboard.theme.stylesTag
+  )
 
   val themeStyleTag: String = styleTags.mkString
 
@@ -2316,30 +2288,11 @@ object Renderer {
   private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(dashboard.theme.scripts.toString)
 
-  /** Follows the device's scheme outside the installed app; Chrome ignores it
-    * inside one ([[PwaAssets]]).
-    */
-  private[runtime] def themeColors(
-      dashboard: Ready.Dashboard
-  ): List[(String, String)] =
-    ChromeColors.from(dashboard.theme).toList.flatMap { c =>
-      List("light" -> c.light, "dark" -> c.dark)
-        .map((scheme, color) => s"(prefers-color-scheme: $scheme)" -> color)
-    }
-
-  /** Marked `data-fh-head`: `fhHead` replaces them. */
-  private[runtime] def themeColorTags(dashboard: Ready.Dashboard): String =
-    themeColors(dashboard)
-      .map((media, color) =>
-        s"""<meta name="theme-color" media="$media" content="$color" data-fh-head>"""
-      )
-      .mkString("\n  ")
-
   private[runtime] def patchFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(
       (
-        dashboard.theme.tokens,
-        dashboard.theme.tokensDark,
+        dashboard.theme.authored.tokens,
+        dashboard.theme.authored.tokensDark,
         dashboard.theme.styles,
         // The same `<style>` element; leaving these out lets a stale sheet
         // hash equal.
@@ -2349,20 +2302,18 @@ object Renderer {
         pageScripts(dashboard),
         dashboard.theme.stylesheets,
         dashboard.theme.deferredStylesheets,
-        themeColors(dashboard),
-        dashboard.theme.offlineBanners
+        dashboard.theme.themeColors,
+        dashboard.theme.authored.offlineBanners
       ).toString
     )
 
   /** The cards' scripts, then the theme's inline ones, which ran after them
-    * when they were plain `<script>`s. `theme:` is no card name.
+    * when they were plain `<script>`s.
     */
   private[runtime] def pageScripts(
       dashboard: Ready.Dashboard
   ): List[CardScript] =
-    dashboard.cardScripts ++ dashboard.theme.inlineScripts.zipWithIndex.map(
-      (body, i) => CardScript(s"theme:$i", body)
-    )
+    dashboard.cardScripts ++ dashboard.theme.setups
 
   private[runtime] def scriptSet(scripts: List[CardScript]): String =
     scripts

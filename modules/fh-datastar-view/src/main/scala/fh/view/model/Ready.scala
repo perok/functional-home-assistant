@@ -2,7 +2,7 @@ package fh.view.model
 
 import cats.syntax.all.*
 import fh.view.fetch.FetchKey
-import fh.view.runtime.{Cel, EntityState, Evaluator}
+import fh.view.runtime.{Cel, CompiledTheme, EntityState, Evaluator}
 
 import scala.collection.immutable.ListMap
 
@@ -274,7 +274,10 @@ object Ready:
         gates.getOrElseUpdate(Fetching.Gate.keyOf(w), gates.size)
       )
 
-    def dashboard(d: fh.view.model.Dashboard, worn: Theme): Built[Dashboard] =
+    def dashboard(
+        d: fh.view.model.Dashboard,
+        theme: CompiledTheme
+    ): Built[Dashboard] =
       val i = d.index
       (
         node(i, i.root),
@@ -292,7 +295,7 @@ object Ready:
           i,
           d.cards,
           card,
-          worn,
+          theme,
           picksIn(card).toMap,
           d.slug,
           d.title,
@@ -542,7 +545,7 @@ object Ready:
       index: TreeIndex,
       cards: Map[String, CardDef],
       card: Node,
-      theme: Theme,
+      theme: CompiledTheme,
       picks: Map[NodeId, Pick],
       slug: String,
       title: Option[String],

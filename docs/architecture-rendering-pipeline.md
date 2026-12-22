@@ -344,11 +344,12 @@ evaluate the ONE entrypoint        // site.pkl -> slug -> dashboard (ADR 0021);
                                    // decoded PER SLUG, and neither a broken
                                    // dashboard nor a broken entrypoint crashes
                                    // the boot — both register
+  minify every inline CSS/JS piece  // build/Minifier, the themes' and the slugs' in
+                                   // one batch; content-addressed on disk, so only
+                                   // an unseen piece starts an engine, closed
+                                   // after it (#153)
+  compile each distinct theme once // CompiledTheme, held by every slug wearing it
   compile each slug in the theme it wears  // its own, else the site's (ADR 0021)
-  minify every inline CSS/JS piece  // build/Minifier, over the compiled slugs in one
-                                   // batch, so a site theme is minified once;
-                                   // content-addressed on disk, so only an unseen
-                                   // piece starts an engine, closed after it (#153)
   per slug: one RendererState in a SignallingRef
       Ready(renderer) when it built, Failed(message) when it did not
       // hot-swapped on edit; a failed dashboard is watched, serves an

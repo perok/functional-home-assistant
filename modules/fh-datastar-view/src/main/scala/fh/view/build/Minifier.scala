@@ -5,7 +5,7 @@ import cats.effect.{IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
-import fh.view.model.Dashboard.Validated
+import fh.view.model.CardDef
 import org.graalvm.polyglot.{Engine, Source}
 import org.typelevel.log4cats.Logger
 
@@ -13,27 +13,19 @@ import java.nio.charset.StandardCharsets.UTF_8
 import scala.collection.immutable.ListMap
 import scala.util.Using
 
-/** A dashboard's inline CSS and JS, minified before it is served (#153).
-  * Authors write them readable, comments and all; the page carries none of
-  * that.
+/** The site's inline CSS and JS, minified before it is served (#153). Authors
+  * write them readable, comments and all; the page carries none of that.
   */
 trait Minifier {
 
-  /** Each dashboard with its CSS and JS minified, every distinct piece across
-    * them in one batch: a site's theme is one piece however many dashboards
-    * wear it. A piece that does not parse fails only the dashboards holding it,
-    * each naming where it sits.
-    */
-  def validated(vs: List[Validated]): IO[List[Either[String, Validated]]]
+  /** Every piece in one batch. */
+  def minify(pieces: Set[Minifier.Piece]): IO[Minifier.Minified]
 }
 
 object Minifier {
 
   /** Leaves everything as written. */
-  val none: Minifier = new Minifier {
-    def validated(vs: List[Validated]): IO[List[Either[String, Validated]]] =
-      IO.pure(vs.map(Right(_)))
-  }
+  val none: Minifier = _ => IO.pure(Minified(Map.empty))
 
   /** csso and terser in a GraalJS isolate. An isolate costs hundreds of MB on a
     * Pi (ADR 0032), so one is started only for pieces `store` has not seen, and
@@ -70,25 +62,49 @@ object Minifier {
 
   case class Piece(lang: Lang, source: String) derives CanEqual
 
-  /** Where a dashboard's inline CSS and JS sit, each with the place an error
-    * names. Read off the compiled dashboard, so a theme it wears from the site
-    * is its own.
-    */
-  def piecesOf(v: Validated): List[(String, Piece)] = {
-    val r = v.ready
-    def css(where: String, s: String) =
-      Option.when(s.nonEmpty)(where -> Piece(Lang.Css, s)).toList
-    css("the dashboard's css", r.css) ++
-      r.cards.toList.sortBy(_._1).flatMap { (name, c) =>
-        css(s"card '$name' css", c.css) ++
+  /** A batch's results. A piece it does not hold is served as written. */
+  final class Minified(done: Map[Piece, Either[String, String]]) {
+    def css(s: String): String = of(Piece(Lang.Css, s))
+    def script(s: String): String = of(Piece(Lang.Setup, s))
+    private def of(p: Piece): String =
+      done.get(p).flatMap(_.toOption).getOrElse(p.source)
+
+    /** What of `pieces` did not parse, each naming where it sits. */
+    def failed(pieces: List[(String, Piece)]): Option[String] = {
+      val bad = pieces.flatMap { (where, p) =>
+        done.get(p).flatMap(_.left.toOption).map(e => s"$where: $e")
+      }
+      Option.when(bad.nonEmpty)(
+        s"${bad.size} inline CSS/JS piece(s) could not be minified:\n" +
+          bad.mkString("\n")
+      )
+    }
+  }
+
+  /** A dashboard's own pieces, each with the place an error names. */
+  def piecesOf(
+      css: String,
+      cards: Map[String, CardDef]
+  ): List[(String, Piece)] =
+    cssPiece("the dashboard's css", css) ++
+      cards.toList.sortBy(_._1).flatMap { (name, c) =>
+        cssPiece(s"card '$name' css", c.css) ++
           c.script.map(s"card '$name' script" -> Piece(Lang.Setup, _))
-      } ++
-      css("theme styles", r.theme.styles) ++
-      r.theme.inlineScripts.zipWithIndex.collect {
+      }
+
+  /** A theme's pieces, as [[piecesOf]]. */
+  def themePieces(
+      styles: String,
+      inlineScripts: List[String]
+  ): List[(String, Piece)] =
+    cssPiece("theme styles", styles) ++
+      inlineScripts.zipWithIndex.collect {
         case (js, i) if js.nonEmpty =>
           s"theme inlineScripts[$i]" -> Piece(Lang.Setup, js)
       }
-  }
+
+  private def cssPiece(where: String, s: String): List[(String, Piece)] =
+    Option.when(s.nonEmpty)(where -> Piece(Lang.Css, s)).toList
 
   private final class Isolated(
       store: os.Path,
@@ -99,23 +115,8 @@ object Minifier {
       log: Logger[IO]
   ) extends Minifier {
 
-    def validated(vs: List[Validated]): IO[List[Either[String, Validated]]] =
-      val pieces = vs.map(piecesOf)
-      results(pieces.flatten.map(_._2).toSet).map { done =>
-        def as(lang: Lang)(s: String) =
-          done.get(Piece(lang, s)).flatMap(_.toOption).getOrElse(s)
-        vs.zip(pieces).map { (v, ps) =>
-          val bad = ps.flatMap { (where, p) =>
-            done(p).left.toOption.map(e => s"$where: $e")
-          }
-          Either.cond(
-            bad.isEmpty,
-            v.inline(as(Lang.Css), as(Lang.Setup)),
-            s"${bad.size} inline CSS/JS piece(s) could not be minified:\n" +
-              bad.mkString("\n")
-          )
-        }
-      }
+    def minify(pieces: Set[Piece]): IO[Minified] =
+      results(pieces).map(Minified(_))
 
     private def results(
         pieces: Set[Piece]

@@ -40,8 +40,8 @@ object Site {
 
   /** Only the site shape raises; a failed dashboard is a `Left`, since the
     * others still serve. `sources` only locates invalid transforms. What `live`
-    * already serves unchanged is given back as it is; the rest is compiled,
-    * then minified together.
+    * already serves unchanged is given back as it is; the rest is compiled
+    * together ([[DashboardBuild.compiler]]).
     */
   def decode(
       json: Json,
@@ -63,38 +63,37 @@ object Site {
 
         for {
           siteTheme <- themeOf(json)
-          built <- ds.toList.sortBy(_._1).traverse { (slug, value) =>
+          parsed <- ds.toList.sortBy(_._1).traverse { (slug, value) =>
             DashboardBuild
               .parse(value, Some(slug))
-              .flatMap(d =>
-                DashboardBuild
-                  .reused(d, siteTheme, live.get(slug))
-                  .fold(
-                    DashboardBuild
-                      .compile(d, siteTheme, sources)
-                      .map(_ -> true)
-                  )(v => IO.pure(v -> false))
+              .map(d =>
+                DashboardBuild.reused(d, siteTheme, live.get(slug)).toRight(d)
               )
               .attempt
+              .map(slug -> _)
+          }
+          compile <- DashboardBuild.compiler(
+            parsed.collect { case (_, Right(Left(d))) => d },
+            siteTheme,
+            sources,
+            minifier,
+            live.values
+          )
+          built <- parsed.traverse { (slug, r) =>
+            r.liftTo[IO]
+              .flatMap(_.fold(compile, IO.pure))
+              .attempt
               .timed
-              .flatMap { (took, r) =>
+              .flatMap { (took, v) =>
                 log
-                  .info(s"dashboard '$slug' decoded in ${took.toMillis} ms")
-                  .as(slug -> r.leftMap(messageOf))
+                  .info(s"dashboard '$slug' compiled in ${took.toMillis} ms")
+                  .as(
+                    slug -> v.bimap(messageOf, _.withAccess(siteAccess))
+                  )
               }
           }
-          fresh = built.collect { case (slug, Right((v, true))) => slug -> v }
-          minified <- minifier
-            .validated(fresh.map(_._2))
-            .map(fresh.map(_._1).zip(_).toMap)
         } yield Decoded(
-          built.map((slug, r) =>
-            slug -> r
-              .flatMap((v, isFresh) =>
-                if (isFresh) minified(slug) else Right(v)
-              )
-              .map(_.withAccess(siteAccess))
-          ),
+          built,
           json.asObject
             .flatMap(_(DefaultKey))
             .flatMap(_.asString)
