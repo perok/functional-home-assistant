@@ -106,6 +106,12 @@ facts {
     globbedSite.dashboards["site-attic"].title == "Attic"
   }
 
+  ["a theme's class rules keep the classes the runtime selects on"] {
+    (new themeMod.Theme { classes { ["fh-cell"] = "fh-cell s12"; ["fh-group"] = "g fh-group" } }).classes.length == 2
+    module.catch(() -> (new themeMod.Theme { classes { ["fh-cell"] = "s12" } }).classes).contains("keepsFhCellAndFhGroup")
+    module.catch(() -> (new themeMod.Theme { classes { ["fh-group"] = "" } }).classes).contains("keepsFhCellAndFhGroup")
+    module.catch(() -> (new themeMod.Theme { classes { ["chip"] = "x" } }).classes).contains("startsWith")
+  }
   ["every dashboard carries the entry scaffold, and no theme it did not set"] {
     !inlineSite.dashboards["home"].cards.isEmpty
     inlineSite.dashboards["home"].theme == null

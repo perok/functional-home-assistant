@@ -52,26 +52,8 @@ final case class ThemeClasses(contents: Map[String, List[String]])
           )
       )
 
-  /** A rule that would leave the runtime without a class it selects on. */
-  def errors: List[String] =
-    contents.toList.sortBy(_._1).flatMap { case (cls, content) =>
-      Option
-        .when(!cls.startsWith("fh-"))(
-          s"theme.classes: '$cls' is not an fh- class; a rule applies only to those"
-        )
-        .toList ++
-        Option
-          .when(ThemeClasses.RuntimeOwned(cls) && !content.contains(cls))(
-            s"theme.classes: '$cls' must stay in its own content, the runtime selects on it"
-          )
-          .toList
-    }
-
 object ThemeClasses:
   val empty: ThemeClasses = ThemeClasses(Map.empty)
-
-  /** Selected on by the shell script and the base stylesheet's layout. */
-  val RuntimeOwned: Set[String] = Set("fh-cell", "fh-group")
 
   // `(?<![\w:-])` keeps `data-class="…"` and `data-class:x="…"` out.
   private val ClassAttr: Regex = """(?<![\w:-])class="([^"]*)"""".r

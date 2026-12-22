@@ -1064,7 +1064,7 @@ case class Theme(
   *   - `failedLabel`: a template with a `{{text}}` hole, the line shown where a
   *     read could not be answered. Empty shows nothing.
   *   - `title`: `None` falls back to the slug.
-  *   - `access`: `None` until `Site.decode` folds in the site default.
+  *   - `access`: `None` until the build folds in the site default.
   */
 case class Dashboard(
     cards: Map[String, CardDef],
@@ -1179,7 +1179,8 @@ case class Dashboard(
   def validate(
       locateTransform: String => Option[String] = _ => None
   ): List[String] =
-    Validate.errors(this, locateTransform, cardsIn(None), failedLabelIn(None))
+    Validate(this, locateTransform, cardsIn(None), failedLabelIn(None)).left
+      .getOrElse(Nil)
 
   /** The theme this dashboard is served in: its own, else the site's. */
   def wearing(siteTheme: Theme): Theme = theme.getOrElse(siteTheme)
@@ -1313,27 +1314,19 @@ case class Dashboard(
       theme: CompiledTheme,
       locateTransform: String => Option[String]
   ): Either[List[String], Dashboard.Validated] =
-    val compiled = cardsIn(Some(theme.classes))
-    val label = failedLabelIn(Some(theme.classes))
-    Validate.errors(this, locateTransform, compiled, label) match
-      case Nil =>
-        Ready
-          .Compile(Evaluator.Scope(slug))
-          .dashboard(this, theme)
-          .left
-          .map(m => List(m.message))
-          .map(ready =>
-            Dashboard.Validated(
-              this,
-              ready,
-              Templates(
-                compiled.collect { case (n, Right(c)) => n -> c },
-                label
-                  .fold(_ => Templates.compile("failedLabel", ""), _.mustache)
-              )
-            )
-          )
-      case errs => Left(errs)
+    val worn = Some(theme.classes)
+    for
+      templates <- Validate(
+        this,
+        locateTransform,
+        cardsIn(worn),
+        failedLabelIn(worn)
+      )
+      ready <- Ready
+        .Compile(Evaluator.Scope(slug))
+        .dashboard(this, theme)
+        .leftMap(m => List(m.message))
+    yield Dashboard.Validated(this, ready, templates)
 
 object Dashboard:
 
@@ -1443,7 +1436,7 @@ object Dashboard:
       // What the runtime walks; `dashboard` is the source it came from.
       ready: Ready.Dashboard,
       templates: Templates,
-      // Resolved once by `Site.decode` ([[withAccess]]). The default is the
+      // Resolved once by the build ([[withAccess]]). The default is the
       // restrictive one, so forgetting to resolve demands a login.
       access: Access = Access.default
   ):

@@ -1865,11 +1865,11 @@ class Server(
               if json.asObject.exists(_.contains(Site.DashboardsKey)) =>
             pushSite(json)
           case Right(json) =>
-            (site.theme.get, site.serving)
-              .flatMapN((theme, serving) =>
+            (site.defaults.get, site.serving)
+              .flatMapN((defaults, serving) =>
                 DashboardBuild.decode(
                   json,
-                  theme,
+                  defaults,
                   slug = Some(slug),
                   minifier = minifier,
                   serving = serving.values
@@ -1885,8 +1885,8 @@ class Server(
     )
 
   private def pushSite(json: Json): IO[Response[IO]] =
-    Site
-      .decode(json, minifier = minifier)
+    site.serving
+      .flatMap(live => Site.decode(json, minifier = minifier, live = live))
       .flatMap { site =>
         site.dashboards.collect { case (slug, Left(err)) =>
           s"'$slug': $err"
@@ -1897,7 +1897,7 @@ class Server(
             }
             ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
-              this.site.theme.set(Some(site.theme)) *>
+              this.site.defaults.set(Some(site.defaults)) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
               )
@@ -2471,9 +2471,9 @@ object Server {
       entries: SignallingRef[IO, Map[String, Entry]],
       // May name a slug that no longer exists.
       preferred: Ref[IO, Option[String]],
-      // The site's theme, for a dashboard pushed alone to wear; `None` until
-      // an entrypoint has evaluated.
-      val theme: Ref[IO, Option[Theme]],
+      // For a dashboard pushed alone; `None` until an entrypoint has
+      // evaluated.
+      val defaults: Ref[IO, Option[Site.Defaults]],
       // The slug the boot registered its `Failed` state under, so a workspace
       // that never evaluated shows the error at `/`, not a 404.
       fallback: String
@@ -2562,11 +2562,11 @@ object Server {
     def applySite(
         dashboards: List[(String, Either[String, Dashboard.Validated])],
         prefer: Option[String],
-        siteTheme: Theme
+        siteDefaults: Site.Defaults
     ): IO[List[Change]] =
       for {
         _ <- setPreferred(prefer)
-        _ <- theme.set(Some(siteTheme))
+        _ <- defaults.set(Some(siteDefaults))
         current <- entries.get
         plan = planSite(current, dashboards)
         installs <- plan.installs.traverse { case (slug, result, change) =>
@@ -2699,7 +2699,7 @@ object Server {
         renderers: Map[String, SignallingRef[IO, RendererState]],
         content: Map[String, Either[String, Content]],
         defaultSlug: String,
-        theme: Option[Theme]
+        defaults: Option[Site.Defaults]
     ): IO[LiveSite] =
       for {
         seeded <- renderers.toList
@@ -2718,8 +2718,8 @@ object Server {
           .map(_.toMap)
         entries <- SignallingRef[IO].of(seeded)
         preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
-        siteTheme <- Ref[IO].of(theme)
-      } yield new LiveSite(entries, preferred, siteTheme, defaultSlug)
+        siteDefaults <- Ref[IO].of(defaults)
+      } yield new LiveSite(entries, preferred, siteDefaults, defaultSlug)
   }
 
   /** Membership only, never build status: a preferred dashboard that failed

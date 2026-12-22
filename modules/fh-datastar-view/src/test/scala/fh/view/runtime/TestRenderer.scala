@@ -20,6 +20,7 @@ object TestRenderer {
   */
 extension (dashboard: Dashboard)
   def validated: Either[List[String], Dashboard.Validated] =
-    CompiledTheme
-      .of(dashboard.theme.getOrElse(Theme()), identity, identity)
-      .flatMap(dashboard.compiledIn(_, _ => None))
+    dashboard.compiledIn(
+      CompiledTheme(dashboard.theme.getOrElse(Theme()), identity, identity),
+      _ => None
+    )

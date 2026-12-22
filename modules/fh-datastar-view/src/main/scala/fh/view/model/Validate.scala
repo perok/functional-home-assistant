@@ -1,5 +1,6 @@
 package fh.view.model
 
+import cats.syntax.all.*
 import fh.view.runtime.{Cel, Steps, Templates}
 
 /** What `Dashboard.validate` checks: every rule across fields or nodes, as
@@ -11,12 +12,13 @@ private[model] object Validate:
   // Built once per node: every slot check reads it.
   private type Labelled = List[(SlotKey, String, BoundSlot)]
 
-  def errors(
+  /** The templates it checked, or what is wrong. */
+  def apply(
       d: Dashboard,
       locateTransform: String => Option[String],
       compiled: Map[String, Either[String, Templates.Card]],
       label: Either[String, Templates.Card]
-  ): List[String] =
+  ): Either[List[String], Templates] =
     import d.*
     val cardReads: Map[String, Either[String, Templates.Reads]] =
       compiled.view.mapValues(_.map(_.reads)).toMap
@@ -1275,7 +1277,7 @@ private[model] object Validate:
         s"cards $names carry the same script: a script belongs to one card, " +
           "so reuse that card instead"
       )
-    authoredIdErrors ++
+    val errors = authoredIdErrors ++
       sharedScripts ++
       callErrors ++
       decisionFetchErrors ++
@@ -1286,6 +1288,11 @@ private[model] object Validate:
       failedLabelErrors ++
       unboundConditions ++
       walk(index.root, Map.empty)
+    if errors.nonEmpty then Left(errors)
+    else
+      (compiled.toList.traverse((n, c) => c.map(n -> _)), label)
+        .mapN((cs, l) => Templates(cs.toMap, l.mustache))
+        .leftMap(List(_))
 
   /** A clause's condition: a bool that bypasses nothing. */
   private def conditionError(e: ValueExpr): Option[String] =

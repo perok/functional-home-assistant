@@ -5,8 +5,8 @@ import io.circe.derivation.ConfiguredDecoder
 
 /** Which HA users a dashboard admits (issue #89); HA stays the only source of
   * identity and roles. Decodes the shared `kind` discriminator, matching
-  * `lib/core/access.pkl`. `Site.decode` folds the site default in, so it
-  * arrives resolved.
+  * `lib/core/access.pkl`. The build folds the site default in, so it arrives
+  * resolved.
   */
 enum Access derives ConfiguredDecoder, CanEqual:
 

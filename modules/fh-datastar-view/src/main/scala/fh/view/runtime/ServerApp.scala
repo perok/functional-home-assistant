@@ -36,7 +36,7 @@ import fh.view.auth.{
 }
 import api.homeassistant.ws.domain.HaUser
 import fh.view.history.ChartRenderer
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.Dashboard
 import io.circe.Json
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
@@ -374,7 +374,7 @@ object ServerApp extends IOApp {
           rendererRefs,
           prepared.content,
           defaultSlugFrom(prepared.default, prepared.states.keys.toList),
-          prepared.theme
+          prepared.defaults
         )
         .toResource
       // Not part of the feed: the registry does not exist when it is
@@ -527,9 +527,8 @@ object ServerApp extends IOApp {
       dashboards: Map[String, Either[String, Dashboard.Validated]],
       default: Option[String],
       imports: Set[os.Path],
-      // The site's, for a dashboard pushed alone to wear; `None` until the
-      // entrypoint evaluates.
-      theme: Option[Theme]
+      // `None` when the entrypoint did not evaluate.
+      defaults: Option[Site.Defaults]
   ) {
 
     lazy val states: Map[String, Server.RendererState] =
@@ -583,7 +582,7 @@ object ServerApp extends IOApp {
                   site.dashboards.toMap,
                   site.default,
                   imports,
-                  Some(site.theme)
+                  Some(site.defaults)
                 )
               )
             case Left(err) =>
@@ -808,7 +807,7 @@ object ServerApp extends IOApp {
             changes <- site.applySite(
               decoded.dashboards,
               decoded.default,
-              decoded.theme
+              decoded.defaults
             )
             _ <- report(changes, log)
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))

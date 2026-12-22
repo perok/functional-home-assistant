@@ -7,10 +7,10 @@ import fh.view.model.Access
 import fh.view.testkit.PklWorkspace
 
 /** Where a dashboard's access rule comes from (issue #89): the dashboard's own,
-  * else the site's, folded only in `Site.decode` (ADR 0021 kept precedence out
-  * of Pkl). A fold dropping the site default serves an admin-only site to
-  * anyone with a login. Through the real entrypoint, so `site.pkl` and
-  * `entry.pkl` are pinned to emit the field.
+  * else the site's, folded only by the build (ADR 0021 kept precedence out of
+  * Pkl). A fold dropping the site default serves an admin-only site to anyone
+  * with a login. Through the real entrypoint, so `site.pkl` and `entry.pkl` are
+  * pinned to emit the field.
   */
 class SiteAccessSuite extends DumpOnTimeout {
 

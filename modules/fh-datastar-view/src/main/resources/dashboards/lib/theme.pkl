@@ -157,5 +157,10 @@ open class Theme {
   offlineBanners: String = defaultOfflineBanners
   /// `fh-` class -> the space-separated classes in its place. See "Your own
   /// class names in card markup" above.
-  classes: Mapping<String(startsWith("fh-")), String(matches(Regex(#"[\w -]*"#)))> = new {}
+  classes: Mapping<String(startsWith("fh-")), String(matches(Regex(#"[\w -]*"#)))>(keepsFhCellAndFhGroup) = new {}
 }
+
+/// The page's script and the base layout select on these two.
+local const keepsFhCellAndFhGroup = (rules: Mapping<String, String>) ->
+  List("fh-cell", "fh-group")
+    .every((cls) -> rules.getOrNull(cls)?.split(" ")?.contains(cls) ?? true)
