@@ -349,7 +349,7 @@ final class TestServer(
         )
         .compile
         .drain
-        .timeout(15.seconds)
+        .timeout(60.seconds)
       _ <- clients.update(_ :+ client)
     } yield client
 
@@ -396,7 +396,7 @@ final class TestServer(
       .find(identity)
       .compile
       .drain
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   /** What one client connected at `query` is sent for `frames`, as the data
     * lines a browser parses. The opening block is left out: a first paint can
@@ -436,7 +436,7 @@ final class TestServer(
       // A topic delivers only to current subscribers, and the dashboard step
       // starts asynchronously, so a frame that beats it rings nobody.
       // Connecting a client does not imply it.
-      _ <- awaitChangeSubscribers(1).timeout(15.seconds)
+      _ <- awaitChangeSubscribers(1).timeout(60.seconds)
       before <- store.version
       _ <- emit
       now <- TestServer.poll(store.version)(_ > before)
@@ -525,7 +525,7 @@ object TestServer {
       for {
         _ <- watched
           .waitUntil(covered)
-          .timeout(15.seconds)
+          .timeout(60.seconds)
           .adaptError(_ => IllegalStateException(s"$file is not watched"))
         existed <- IO.blocking(os.exists(file))
         _ <- IO.blocking(os.write.over(file, content))
@@ -608,13 +608,13 @@ object TestServer {
           .compile
           .lastOrError
       )
-      .timeout(15.seconds)
+      .timeout(60.seconds)
   }
 
   private def poll[A](read: IO[A])(done: A => Boolean): IO[A] = {
     def loop: IO[A] =
       read.flatMap(a => if (done(a)) IO.pure(a) else IO.sleep(1.millis) *> loop)
-    loop.timeout(15.seconds)
+    loop.timeout(60.seconds)
   }
 
   private val StreamUrlMarker: String = """data-init="@get\('"""

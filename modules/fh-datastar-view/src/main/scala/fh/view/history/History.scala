@@ -108,7 +108,8 @@ final class History private (
             val (due, rest) = m.partition((_, r) => !r.isAfter(t))
             (rest, due.keys.toList)
           }
-          .flatMap(changed)
+          // A tick that lost the race to another has nothing left to name.
+          .flatMap(due => IO.whenA(due.nonEmpty)(changed(due)))
           .uncancelable
     }
 

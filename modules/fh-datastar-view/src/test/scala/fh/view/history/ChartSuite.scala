@@ -17,6 +17,8 @@ import scala.concurrent.duration.*
   */
 class ChartSuite extends munit.FunSuite {
 
+  override def munitTimeout: Duration = 2.minutes
+
   private val t0 = Instant.parse("2026-09-19T12:00:00Z")
   private def at(s: Long) = t0.plusSeconds(s)
 

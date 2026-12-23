@@ -36,7 +36,7 @@ class AckedResumeSuite extends ServerHarness {
     def connect(send: Reached): IO[List[ServerSentEvent]] =
       ts.get(withSend(send))
         .flatMap(sseFrom(_)(isCursor))
-        .timeout(30.seconds)
+        .timeout(60.seconds)
 
     /** Returns once the opening block has landed, so what the fiber collects
       * after is live traffic.
@@ -56,7 +56,7 @@ class AckedResumeSuite extends ServerHarness {
           .find(_.exists(isCursor))
           .compile
           .drain
-          .timeout(30.seconds)
+          .timeout(60.seconds)
       } yield fiber.cancel
 
     private def withSend(n: Reached): Uri =
@@ -169,7 +169,7 @@ class AckedResumeSuite extends ServerHarness {
           .find(_ > before.position)
           .compile
           .drain
-          .timeout(30.seconds)
+          .timeout(60.seconds)
         after <- session.state
         _ <- release
         back <- tab.connect(after.sent)

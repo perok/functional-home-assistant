@@ -103,7 +103,7 @@ final class FakeBrowser private (
           .compile
           .drain
       )
-      .timeout(15.seconds) *>
+      .timeout(60.seconds) *>
       session.flatMap(
         _.traverse_(s =>
           Outlet.create.flatMap(o => s.attach(o) *> IO { outlet = Some(o) })

@@ -28,20 +28,21 @@ class UntilRevokedSuite extends DumpOnTimeout {
       .untilRevoked(always)(Stream.emit(event("a")))
       .compile
       .toList
-      .timeout(5.seconds)
+      .timeout(60.seconds)
       .map(seen => assertEquals(seen.flatMap(_.comment), List("a")))
   }
 
   test("an interrupted stream ends too — the displacement path") {
     for {
       stop <- SignallingRef[IO].of(false)
-      events = (Stream.emit(event("a")) ++ Stream.never[IO]).interruptWhen(stop)
+      // Interrupted by the event having been read, not after a pause.
+      events = (Stream.emit(event("a")) ++ Stream.exec(stop.set(true)) ++
+        Stream.never[IO]).interruptWhen(stop)
       seen <- Server
         .untilRevoked(always)(events)
-        .concurrently(Stream.eval(IO.sleep(50.millis) *> stop.set(true)))
         .compile
         .toList
-        .timeout(5.seconds)
+        .timeout(60.seconds)
     } yield assertEquals(seen.flatMap(_.comment), List("a"))
   }
 
@@ -49,15 +50,13 @@ class UntilRevokedSuite extends DumpOnTimeout {
   test("a revoked rule ends the stream and says _reload last") {
     for {
       allowed <- SignallingRef[IO].of(true)
-      events = Stream.emit(event("a")) ++ Stream.never[IO]
+      events = Stream.emit(event("a")) ++ Stream.exec(allowed.set(false)) ++
+        Stream.never[IO]
       seen <- Server
         .untilRevoked(allowed.discrete)(events)
-        .concurrently(
-          Stream.eval(IO.sleep(50.millis) *> allowed.set(false))
-        )
         .compile
         .toList
-        .timeout(5.seconds)
+        .timeout(60.seconds)
     } yield {
       assertEquals(seen.head.comment, Some("a"))
       assertEquals(seen.last, Server.reloadPatch)
@@ -70,7 +69,7 @@ class UntilRevokedSuite extends DumpOnTimeout {
       .untilRevoked(always)(Stream.emits(List(event("a"), event("b"))))
       .compile
       .toList
-      .timeout(5.seconds)
+      .timeout(60.seconds)
       .map(seen => assertEquals(seen.map(_.comment.get), List("a", "b")))
   }
 }

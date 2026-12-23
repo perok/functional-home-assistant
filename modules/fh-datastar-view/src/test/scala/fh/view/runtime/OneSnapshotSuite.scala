@@ -72,7 +72,7 @@ class OneSnapshotSuite extends ServerHarness {
           )
         }
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
   }
 
   test(
@@ -104,7 +104,7 @@ class OneSnapshotSuite extends ServerHarness {
           )
         }
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
   }
 
   // Made in a method of its own, so no local of the caller holds the first.

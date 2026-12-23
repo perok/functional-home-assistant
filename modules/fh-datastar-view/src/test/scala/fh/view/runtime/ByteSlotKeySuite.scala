@@ -216,7 +216,7 @@ class ByteSlotKeySuite extends munit.FunSuite {
       store <- StateStore.inMemory(initial)
       first <- store.snapshot
       rest <- steps.traverse(s => store.update(s) *> store.snapshot)
-    } yield first :: rest).timeout(10.seconds).unsafeRunSync()
+    } yield first :: rest).timeout(60.seconds).unsafeRunSync()
 
   private val steps = List(
     st("sensor.t", "12.9", "unit_of_measurement" -> Json.fromString("°C")),

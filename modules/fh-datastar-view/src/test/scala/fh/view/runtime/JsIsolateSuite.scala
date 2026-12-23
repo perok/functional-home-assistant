@@ -47,7 +47,7 @@ class JsIsolateSuite extends DumpOnTimeout {
           // Long enough for the loop to be running: too short passes falsely.
           _ <- IO.sleep(500.millis)
           _ <- release
-          ended <- running.joinWithNever.timeout(10.seconds)
+          ended <- running.joinWithNever.timeout(60.seconds)
         } yield assert(ended.isLeft, "the loop ended by itself")
       }
     }

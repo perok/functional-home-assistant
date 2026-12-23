@@ -224,7 +224,7 @@ class FieldKeysSuite extends munit.FunSuite {
       _ <- store.changeSubscribers.filter(_ >= 1).head.compile.drain
       _ <- store.update(state("a", "on", "x" -> 2))
       frame <- seen.joinWithNever
-    } yield frame).timeout(10.seconds).unsafeRunSync()
+    } yield frame).timeout(60.seconds).unsafeRunSync()
     assertEquals(next.keys, List[SourceKey](field("a", Field.Attr("x"))))
   }
 

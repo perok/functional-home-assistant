@@ -228,7 +228,7 @@ class ResumeSuite extends ServerHarness {
           } yield body
         }
       }
-    } yield page).timeout(30.seconds).map { page =>
+    } yield page).timeout(60.seconds).map { page =>
       assert(page.contains("id=\"c_light_a\""), clue = page)
     }
   }

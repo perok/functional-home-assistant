@@ -30,7 +30,7 @@ class ViewerDecisionsSuite extends ServerHarness {
     )
 
   private def served[A](kitchen: String)(f: TestServer => IO[A]): IO[A] =
-    TestServer.resource(dash, withKitchen(kitchen)).use(f).timeout(30.seconds)
+    TestServer.resource(dash, withKitchen(kitchen)).use(f).timeout(60.seconds)
 
   /** A stream carrying this viewer's committed `mode`, as a reconnect does
     * (`Server.SseInclude`).

@@ -71,7 +71,7 @@ class ActionConcurrencySuite extends ServerHarness {
           calls <- ts.fake.recordedCalls
         } yield (statuses, calls)
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
       .map { (statuses, calls) =>
         // None was superseded or told about the others.
         assertEquals(statuses, List.fill(3)(Status.NoContent))

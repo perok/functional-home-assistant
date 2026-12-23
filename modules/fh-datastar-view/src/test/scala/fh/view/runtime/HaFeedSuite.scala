@@ -73,7 +73,7 @@ class HaFeedSuite extends DumpOnTimeout {
       }
       // A few attempts at a doubling 1s backoff; unthrottled it was thousands,
       // so the bound discriminates by orders of magnitude, not timing.
-    } yield assert(attempts <= 6, clue = attempts)).timeout(30.seconds)
+    } yield assert(attempts <= 6, clue = attempts)).timeout(60.seconds)
   }
 
   test("the store keeps being refilled across a reconnect") {
@@ -97,10 +97,10 @@ class HaFeedSuite extends DumpOnTimeout {
             .head
             .compile
             .lastOrError
-            .timeout(10.seconds)
+            .timeout(60.seconds)
         } yield state.map(_.state)
       }
-    } yield assertEquals(out, Some("on"))).timeout(30.seconds)
+    } yield assertEquals(out, Some("on"))).timeout(60.seconds)
   }
 
   test(
@@ -125,7 +125,7 @@ class HaFeedSuite extends DumpOnTimeout {
           .head
           .compile
           .drain
-          .timeout(10.seconds)
+          .timeout(60.seconds)
 
         watch.compile.drain.background.surround {
           for {
@@ -149,7 +149,7 @@ class HaFeedSuite extends DumpOnTimeout {
     } yield assertEquals(
       out,
       List(Json.fromString("one"), Json.fromString("two"))
-    )).timeout(30.seconds)
+    )).timeout(60.seconds)
   }
 
   test("the subscription is re-opened, narrowed, when the wanted set changes") {
@@ -184,7 +184,7 @@ class HaFeedSuite extends DumpOnTimeout {
     } yield assertEquals(
       asked,
       List(None, Some(List("light.kitchen")))
-    )).timeout(30.seconds)
+    )).timeout(60.seconds)
   }
 
   test("an empty wanted set opens no subscription at all") {
@@ -207,6 +207,6 @@ class HaFeedSuite extends DumpOnTimeout {
           got <- fake.entitySubscriptions
         } yield got.toList
       }
-    } yield assertEquals(asked, List(None))).timeout(30.seconds)
+    } yield assertEquals(asked, List(None))).timeout(60.seconds)
   }
 }

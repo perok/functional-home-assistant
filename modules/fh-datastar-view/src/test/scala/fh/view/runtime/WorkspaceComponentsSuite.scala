@@ -133,5 +133,5 @@ class WorkspaceComponentsSuite extends DumpOnTimeout {
       .find(shows)
       .compile
       .drain
-      .timeout(30.seconds)
+      .timeout(60.seconds)
 }

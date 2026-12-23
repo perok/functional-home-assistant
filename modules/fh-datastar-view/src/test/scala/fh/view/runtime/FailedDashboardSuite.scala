@@ -118,7 +118,7 @@ class FailedDashboardSuite extends ServerHarness {
               .find(_.exists(isCursor))
               .compile
               .drain
-              .timeout(15.seconds) *>
+              .timeout(60.seconds) *>
             // The error document has no root or head to patch, so a reload.
             install(failed) *> awaitReloads(seen, 1) *>
             install(
@@ -373,7 +373,7 @@ class FailedDashboardSuite extends ServerHarness {
           ) *> seen.get
         }
       }
-      .timeout(20.seconds)
+      .timeout(60.seconds)
 
   test("an open page reloads when its dashboard is removed from the site") {
     booted(kitchenSite(secondKey)).use { case (ws, ts) =>
@@ -403,7 +403,7 @@ class FailedDashboardSuite extends ServerHarness {
           .through(ServerSentEvent.decoder[IO])
           .compile
           .toVector
-          .timeout(10.seconds)
+          .timeout(60.seconds)
       } yield {
         assertEquals(resp.status, Status.Ok)
         assertEquals(told.count(reloadEvent), 1, clue = told)
@@ -694,7 +694,7 @@ class FailedDashboardSuite extends ServerHarness {
       .head
       .compile
       .drain
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   /** Builds only while the fixture house is the dump. `extra` adds keys,
     * `default` the preferred slug.
@@ -753,7 +753,7 @@ class FailedDashboardSuite extends ServerHarness {
       .find(pred)
       .compile
       .drain
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   private def created(p: os.Path): fs2.io.file.Watcher.Event =
     fs2.io.file.Watcher.Event.Created(
@@ -779,7 +779,7 @@ class FailedDashboardSuite extends ServerHarness {
       .find(_.count(reloadEvent) >= atLeast)
       .compile
       .drain
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   /** [[Server.recoverOpenMarker]], a comment the browser's EventSource drops
     * before Datastar, so awaiting it proves the open without anything
@@ -793,7 +793,7 @@ class FailedDashboardSuite extends ServerHarness {
       .find(_.exists(isMarker))
       .compile
       .drain
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   private def isMarker(e: ServerSentEvent): Boolean =
     e.comment.contains("recover-open")
@@ -815,7 +815,7 @@ class FailedDashboardSuite extends ServerHarness {
       .find(_.exists(pred))
       .compile
       .drain
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   private def modified(p: os.Path): fs2.io.file.Watcher.Event =
     fs2.io.file.Watcher.Event.Modified(

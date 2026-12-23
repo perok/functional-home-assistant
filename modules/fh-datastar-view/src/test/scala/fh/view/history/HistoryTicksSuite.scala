@@ -11,6 +11,7 @@ import fh.view.model.NodeId
 import io.github.iltotore.iron.*
 
 import java.time.Instant
+import java.util.Base64
 import scala.concurrent.duration.*
 
 /** A request starts its key's ticks; a tick logs the key and forgets its
@@ -45,22 +46,26 @@ class HistoryTicksSuite extends DumpOnTimeout {
     * it logged. `reask` is what the readers a tick dirtied ask again.
     */
   private def ticking(
-      reask: (History, List[FetchKey]) => IO[Unit] = (_, _) => IO.unit
+      reask: (History, List[FetchKey]) => IO[Unit] = (_, _) => IO.unit,
+      seed: Option[String] = None
   )(body: History => IO[Unit]): IO[List[(Long, Set[FetchKey])]] =
-    TestControl.executeEmbed(for {
-      h <- History.create(NoRows)
-      log <- Ref[IO].of(List.empty[(Long, Set[FetchKey])])
-      ticks <- h
-        .ticks(keys =>
-          IO.realTime.flatMap(t =>
-            log.update(_ :+ (t.toSeconds -> keys.toSet))
-          ) *> reask(h, keys)
-        )
-        .start
-      _ <- body(h)
-      _ <- ticks.cancel
-      logged <- log.get
-    } yield logged)
+    TestControl.executeEmbed(
+      for {
+        h <- History.create(NoRows)
+        log <- Ref[IO].of(List.empty[(Long, Set[FetchKey])])
+        ticks <- h
+          .ticks(keys =>
+            IO.realTime.flatMap(t =>
+              log.update(_ :+ (t.toSeconds -> keys.toSet))
+            ) *> reask(h, keys)
+          )
+          .start
+        _ <- body(h)
+        _ <- ticks.cancel
+        logged <- log.get
+      } yield logged,
+      seed = seed
+    )
 
   test("nothing is ticked before a request") {
     ticking()(_ => IO.sleep(1.hour)).map(assertEquals(_, Nil))
@@ -78,9 +83,15 @@ class HistoryTicksSuite extends DumpOnTimeout {
   }
 
   test("keys due at one instant are logged together") {
-    ticking()(h =>
-      ask(h, key("a"), hour) *> ask(h, key("b"), hour) *> IO.sleep(2.minutes)
-    ).map(assertEquals(_, List(60L -> Set(key("a"), key("b")))))
+    // Over many schedules: one in seventy also ticked with nothing due.
+    (1 to 500).toList.traverse_ { n =>
+      val seed = Base64.getEncoder.encodeToString(n.toString.getBytes)
+      ticking(seed = Some(seed))(h =>
+        ask(h, key("a"), hour) *> ask(h, key("b"), hour) *> IO.sleep(2.minutes)
+      ).map(
+        assertEquals(_, List(60L -> Set(key("a"), key("b"))), clue = s"seed $n")
+      )
+    }
   }
 
   test("a switch ticks the new window, and the old one once more at most") {
