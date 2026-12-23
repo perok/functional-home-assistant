@@ -257,10 +257,64 @@ variables rather than an option per setting.
 
 ## Direct port (optional)
 
-The dashboard is also available on host port 8080 if you map it in the
-add-on's network configuration. **The direct port is unauthenticated** and the
-server drives Home Assistant with its own token — leave it disabled unless
-your LAN is trusted.
+The dashboards are also available on host port 8080 if you map it in the
+add-on's network configuration. You log in there with your Home Assistant
+account, and the editor and the `/system` admin pages need an admin.
+
+Two things are open to anyone who can reach the port:
+
+- **A dashboard with `access = c.access.public`**, its buttons included. That
+  is what `public` is for, such as a wall tablet.
+- **The files under `/system/pkl/`**, which the `fh` script and editors on
+  other machines read. They name your entities, devices, areas and Home
+  Assistant users, and say who is an admin, but hold no states, passwords or
+  tokens.
+
+The port speaks plain HTTP, so a login can be read by others on the network.
+Map it only on a network you trust, and do not open it to the internet.
+
+## Behind your own nginx (optional)
+
+Skip this if you only open the add-on through Home Assistant. If your own nginx
+forwards to the direct port, have it compress the dashboards: a 363 KB page
+goes over the network as about 42 KB. nginx compresses pages as soon as
+`gzip` is on, but the live updates only when you name their type.
+
+**Nginx Proxy Manager** already has `gzip on`. Open the proxy host, turn on
+**Websockets Support** (the editor uses it), and put this under **Advanced**:
+
+```nginx
+gzip_types text/event-stream text/css text/javascript application/javascript;
+```
+
+**Plain nginx**, inside your `server { … }`:
+
+```nginx
+location / {
+    proxy_pass http://192.168.1.50:8080;   # Home Assistant's address, the direct port
+
+    # Compress pages and live updates.
+    gzip on;
+    gzip_types text/event-stream text/css text/javascript application/javascript;
+
+    # Logging in sends you back to the address these name.
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # The editor's connection.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+}
+```
+
+Do not add `proxy_ignore_headers X-Accel-Buffering`. The add-on sends that
+header to make nginx pass each update on at once; with it ignored, compressed
+updates arrive seconds late.
+
+To check it, open a dashboard with the browser's developer tools on the Network
+tab. Both the page and the request named `patch` should have the response
+header `content-encoding: gzip`.
 
 ## Third-party components
 

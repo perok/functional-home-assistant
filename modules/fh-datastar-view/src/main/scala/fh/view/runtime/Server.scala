@@ -2198,12 +2198,9 @@ class Server(
         }
         .onFinalize(fetch.cancel)
       resp <- Ok(body)
-      // A buffering nginx in front (Nginx Proxy Manager here) otherwise gzips
-      // the whole page before its first byte, so the head no longer arrives
-      // first.
     } yield resp
       .withContentType(`Content-Type`(MediaType.text.html))
-      .putHeaders(Header.Raw(CIString("X-Accel-Buffering"), "no"))
+      .putHeaders(Server.Unbuffered)
   }
 
   /** A self-contained page for a slug whose build failed: no theme, session or
@@ -3049,6 +3046,13 @@ object Server {
       case e: java.util.concurrent.CompletionException =>
         throw Option(e.getCause).getOrElse(e)
     }
+
+  /** On every page and stream. An nginx in front that gzips (`DOCS.md`, "Behind
+    * your own nginx") otherwise holds a page's head until the whole page is in,
+    * and a stream's events until its buffer fills: 2.5 s for five small ones.
+    */
+  private[runtime] val Unbuffered: Header.Raw =
+    Header.Raw(CIString("X-Accel-Buffering"), "no")
 
   /** `X-Ingress-Path` as the page's `<base href>`. Attacker-suppliable on the
     * direct port and written into HTML, so anything but a strict safe path is
