@@ -60,6 +60,10 @@ class HistoryChart extends nodeMod.Node {
   /// Whether a drag across the chart zooms to what it covers.
   hidden canZoom: Boolean = false
 
+  /// Whether the server's drawing is all there is: with no readings,
+  /// `<fh-chart>` keeps its content and loads nothing.
+  hidden isStatic: Boolean = false
+
   slots {
     chart.of(new slotMod.Reading {
       fetch = historyProv.of(entity, window)
@@ -69,13 +73,17 @@ class HistoryChart extends nodeMod.Node {
         }
       }
     })
-    readings.of(new slotMod.Reading {
-      fetch = historyProv.of(entity, window)
-      steps {
-        new simpleMod.JsonStage {}
-        new simpleMod.JsonTextStep {}
-      }
-    })
+    when (isStatic) {
+      readings.of("")
+    } else {
+      readings.of(new slotMod.Reading {
+        fetch = historyProv.of(entity, window)
+        steps {
+          new simpleMod.JsonStage {}
+          new simpleMod.JsonTextStep {}
+        }
+      })
+    }
     unit.of(entity.unit_of_measurement ?? "")
     line.of(chartLine ?? "")
     fill.of(chartFill ?? "")
@@ -102,6 +110,11 @@ class HistoryChart extends nodeMod.Node {
   /// Zooming shows more detail only where there is more: over every reading
   /// (`p.history.raw`), not over averages.
   function zoomable(): this = (this) { canZoom = true }
+
+  /// Keep the server's drawing: no value under the pointer and no zooming, but
+  /// the readings are not sent and the chart library is not loaded for it. It
+  /// still redraws as time moves on.
+  function static(): this = (this) { isStatic = true }
 
   /// Read the window from the nearest [[chooser]] above this chart.
   function fromChooser(): this =

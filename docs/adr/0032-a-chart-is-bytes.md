@@ -43,7 +43,7 @@ needs one belongs in the browser.
 - **The SVG stays until the library has loaded**, and for good without JavaScript, when it cannot be
   fetched, or when there are no readings; a failed fetch's label is content too. The chart takes the
   SVG's proportions, so taking over moves nothing.
-- **Both are always sent.** 300 readings and their SVG are under 2 KB each compressed, so knowing
+- **Both are sent, whatever the browser has.** 300 readings and their SVG are under 2 KB each compressed, so knowing
   which pages have taken over is not worth its state.
 - **Only a page with a chart loads the library** (180 KB gzipped, a file of its own named by its
   content), and only one that can zoom loads zooming (17 KB more). The element is in the page's own
@@ -55,6 +55,8 @@ needs one belongs in the browser.
   of them over what is zoomed to.
 - **Zooming is asked for** (`.zoomable()`): over averages it shows nothing new. It is kept while the
   window moves on with time, and dropped when another window is chosen.
+- **An author can keep the SVG** (`.static()`): the readings are left out of the page, which is the
+  "no readings" case above, so the element needs no second rule and the library is not loaded.
 - **An author sets what both drawings can do**: size, line, fill and unit. ApexCharts' own options
   are not passed through, or the first HTML would differ from what replaces it.
 
