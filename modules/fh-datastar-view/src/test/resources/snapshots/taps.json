@@ -50,7 +50,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head fh-head\"><div class=\"fh-head-title\">{{{head}}}</div><div class=\"fh-head-end\"><button class=\"fh-popup-close\" aria-label=\"Close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && history.back()\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()\"><i class=\"mdi mdi-close\"></i></button></div></div>{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head fh-head\"><div class=\"fh-head-title\">{{{head}}}</div><div class=\"fh-head-end\"><button class=\"fh-popup-close\" aria-label=\"Close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\"><i class=\"mdi mdi-close\"></i></button></div></div>{{{children}}}</dialog></div>"
     },
     "sectionTitle" : {
       "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\">{{label}}</span></h2>"
@@ -1559,7 +1559,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && history.back()",
+                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {
@@ -1635,7 +1635,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && history.back()",
+                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {
@@ -1711,7 +1711,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && history.back()",
+                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {
@@ -2148,7 +2148,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && history.back()",
+                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {
@@ -2432,7 +2432,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && history.back()",
+                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {

@@ -84,6 +84,21 @@ class HapticsSmokeSuite extends SmokeSuite {
     }.map(assertEquals(_, "[50]"))
   }
 
+  test("a popup's close vibrates") {
+    withPageOn(served) { (page, _) =>
+      IO.blocking {
+        val popup = page.locator("dialog.fh-popup")
+        page.getByText("Open info").click()
+        assertThat(popup).containsText("Info popup")
+        page.waitForURL("**v.popups=info**")
+        recordVibrate(page)
+        page.locator(".fh-popup-close").click()
+        assertThat(popup).hasCount(0)
+        vibrated(page)
+      }
+    }.map(assertEquals(_, "[50]"))
+  }
+
   test(
     "a slider's drag vibrates as it starts; a finger down or a scroll does not"
   ) {

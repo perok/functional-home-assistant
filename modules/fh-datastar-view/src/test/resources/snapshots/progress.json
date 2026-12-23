@@ -63,7 +63,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && history.back()\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head fh-head\"><div class=\"fh-head-title\">{{{head}}}</div><div class=\"fh-head-end\"><button class=\"fh-popup-close\" aria-label=\"Close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && history.back()\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && history.back()\"><i class=\"mdi mdi-close\"></i></button></div></div>{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head fh-head\"><div class=\"fh-head-title\">{{{head}}}</div><div class=\"fh-head-end\"><button class=\"fh-popup-close\" aria-label=\"Close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\"><i class=\"mdi mdi-close\"></i></button></div></div>{{{children}}}</dialog></div>"
     },
     "progressBar" : {
       "template" : "<div class=\"fh-cell fh-bar{{{cellClasses}}}\"{{{cell}}} role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" data-show=\"{{{value.jsValue}}} !== '' && !isNaN({{{value.jsValue}}}){{#of.has}} && {{{of.jsValue}}} !== '' && !isNaN({{{of.jsValue}}}){{/of.has}}\" data-computed=\"{'_{{id}}__fill': () => Math.min(100, Math.max(0, {{#down.has}}100 - {{/down.has}}{{#of.has}}100 * {{{value.jsValue}}}{{#scale.has}} * {{scale}}{{/scale.has}} / {{{of.jsValue}}}{{/of.has}}{{^of.has}}+{{{value.jsValue}}}{{/of.has}})) || 0}\" data-attr:aria-valuenow=\"Math.round($_{{id}}__fill)\"><div class=\"fh-bar-fill\" data-style:width=\"$_{{id}}__fill + '%'\"></div></div>"
@@ -792,7 +792,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && history.back()",
+                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {
