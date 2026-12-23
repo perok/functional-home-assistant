@@ -4,6 +4,7 @@ import fh.view.smoke.BrowserSuite.asJsBoolean
 
 import cats.effect.IO
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
+import fh.view.runtime.{Server, TestServer}
 import fh.view.testkit.{
   FakeConfig,
   HouseFixture,
@@ -379,6 +380,48 @@ class ControlSmokeSuite extends SmokeSuite {
         // the button guarded.
         _ <- eventually(busy)(b => !b)
       } yield ()
+    }
+  }
+
+  test("a failure told late names its press and stays until it is tapped") {
+    withPageOn(
+      TestServer.served(
+        scene.dashboard,
+        scene.entities,
+        FakeConfig(callDelay = 2.seconds, failCalls = true),
+        Server.SessionWindows.default.copy(answer = 300.millis)
+      )
+    ) { (page, ts) =>
+      val toggle = toggleControl(page)
+      val toast = page.locator(".fh-toast")
+      def error: IO[Boolean] =
+        IO.blocking(
+          toggle
+            .evaluate("el => el.classList.contains('fh-error')")
+            .asJsBoolean
+        )
+      for {
+        _ <- ts.awaitLive()
+        _ <- IO.blocking(toggle.click())
+        _ <- IO.blocking(
+          assertThat(toast).hasText("Home Assistant is still working on it")
+        )
+        early <- error
+        _ <- IO.blocking(
+          assertThat(toast).hasText(
+            java.util.regex.Pattern.compile(
+              "^The action you started at \\d{2}:\\d{2}.* failed: " +
+                "call_service rejected by the fake$"
+            )
+          )
+        )
+        late <- eventually(error)(identity)
+        // Longer than an ordinary toast lasts.
+        _ <- IO.sleep(4500.millis)
+        _ <- IO.blocking(assertThat(toast).isVisible())
+        _ <- IO.blocking(toast.click())
+        _ <- IO.blocking(assertThat(toast).hasCount(0))
+      } yield assertEquals((early, late), (false, true))
     }
   }
 

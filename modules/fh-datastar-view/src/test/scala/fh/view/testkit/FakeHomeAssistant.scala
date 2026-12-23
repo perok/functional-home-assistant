@@ -29,9 +29,9 @@ case class ServiceCall(
 
 /** `callDelay` holds the response open, the window a busy-guard test clicks
   * inside; `failCalls` makes every `call_service` raise, which the server
-  * answers as a refusal (the toast test's trigger). Both default off.
-  * `recorder` answers history per entity in place of the synthetic line, for a
-  * test about what was asked for or how a failure lands.
+  * answers as a refusal (the toast test's trigger), after `callDelay`. Both
+  * default off. `recorder` answers history per entity in place of the synthetic
+  * line, for a test about what was asked for or how a failure lands.
   */
 final case class FakeConfig(
     callDelay: FiniteDuration = Duration.Zero,
@@ -290,12 +290,10 @@ final class FakeHomeAssistant private (
   def resetCalls: IO[Unit] = calls.set(Vector.empty)
 
   private def delayedOrFailedResponse: IO[Unit] =
-    if (config.failCalls)
-      IO.raiseError(
+    IO.whenA(config.callDelay > Duration.Zero)(IO.sleep(config.callDelay)) *>
+      IO.raiseWhen(config.failCalls)(
         new RuntimeException("call_service rejected by the fake")
       )
-    else if (config.callDelay > Duration.Zero) IO.sleep(config.callDelay)
-    else IO.unit
 
   private def na: IO[Nothing] =
     IO.raiseError(

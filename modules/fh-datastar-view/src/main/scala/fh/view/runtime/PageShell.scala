@@ -342,7 +342,7 @@ private[runtime] object PageShell {
     val varClear = "\n  " + PageShell.varShell(committed.keys)
     // `bannersTag` arrives with the theme's class rules applied.
     val connBanner =
-      s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.ToastSignal}: '', ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
+      s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
           .escapeJsString(restore.conn)}', ${PageWire.PathSignal}: '${PageShell
           .escapeHtml(
             PageShell.escapeJsString(path)
@@ -352,7 +352,7 @@ private[runtime] object PageShell {
           )}$varSeed}"
          |     data-effect="$$${PageWire.ReloadSignal} && fhReload($$${PageWire.ReloadSignal})"$fromHistory
          |     data-on-signal-patch-filter="{include:/^${PageWire.ToastSignal}$$/}"
-         |     data-on-signal-patch="$$${PageWire.ToastSignal} && (fhToast($$${PageWire.ToastSignal}), $$${PageWire.ToastSignal} = '')"
+         |     data-on-signal-patch="$$${PageWire.ToastSignal} && (fhToast($$${PageWire.ToastSignal}, $$${PageWire.ToastAtSignal}), $$${PageWire.ToastAtSignal} = 0, $$${PageWire.ToastSignal} = '')"
          |     data-on:$sseEvent="$$${PageWire.SseSignal} = $sseLatched">
          |  <div $hidden ${PageShell.PendingSweep}></div>
          |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>$varClear

@@ -418,6 +418,9 @@ It gives you everything a working control needs:
 - the control dims while it waits
 - if the action is refused, the control gets a red outline and a message
 - the outline clears the next time you press it
+- if Home Assistant takes longer than 10 seconds, the control is usable again
+  and a message says it is still working; should the action fail after that, a
+  message says so and stays until it is tapped
 
 If the tap is not a guarded one, only the click is left and your card renders
 as if none of this existed.

@@ -418,7 +418,7 @@ final class PageStream private[runtime] (
   */
 final class Sessions(
     ref: SignallingRef[IO, Map[String, Session]],
-    pageStreams: Ref[IO, Map[String, PageStream]]
+    pageStreams: SignallingRef[IO, Map[String, PageStream]]
 ) {
 
   def bindStream(conn: String, pageStream: PageStream): IO[Unit] =
@@ -432,6 +432,10 @@ final class Sessions(
 
   def streamOf(conn: String): IO[Option[PageStream]] =
     pageStreams.get.map(_.get(conn))
+
+  /** [[streamOf]], waiting for the page to reconnect. */
+  def awaitStream(conn: String): IO[PageStream] =
+    pageStreams.discrete.map(_.get(conn)).unNone.head.compile.lastOrError
 
   /** Test seam: `Held` sessions only, since a document registers before its
     * stream connects and a lingering one has nobody to send to. The
@@ -488,6 +492,6 @@ object Sessions {
   def create: IO[Sessions] =
     (
       SignallingRef[IO].of(Map.empty[String, Session]),
-      Ref[IO].of(Map.empty[String, PageStream])
+      SignallingRef[IO].of(Map.empty[String, PageStream])
     ).mapN(new Sessions(_, _))
 }
