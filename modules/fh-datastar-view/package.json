@@ -15,9 +15,7 @@
     "@codemirror/lint": "^6",
     "@codemirror/lsp-client": "^6",
     "@codemirror/state": "^6",
-    "@codemirror/view": "^6",
-    "csso": "5.0.5",
-    "terser": "5.51.4"
+    "@codemirror/view": "^6"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

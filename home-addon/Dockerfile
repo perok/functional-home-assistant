@@ -4,15 +4,10 @@
 #   docker buildx build -f home-addon/Dockerfile -t ghcr.io/perok/fh-dashboard:dev .
 # The app and pkl-lsp jars are arch-independent JVM bytecode; the multi-arch
 # temurin builder + hassio base yield linux/amd64 + linux/arm64 without
-# cross-compiling Scala. jlink is the only stage that runs emulated per-arch;
-# the one architecture-specific artifact, the GraalJS isolate jar, is selected
-# by TARGETARCH and merely copied.
+# cross-compiling Scala. jlink is the only stage that runs emulated per-arch.
 #
-# GLIBC, not musl, and that is a requirement rather than a preference: the
-# GraalJS polyglot isolate library staged below links libc.so.6 with versioned
-# GLIBC_2.x symbols and names musl nowhere. Both stages have to agree — a glibc
-# JRE on a musl base does not load — so the builder and the runtime base are
-# one decision, not two.
+# Both stages are GLIBC and have to agree: a glibc JRE on a musl base does not
+# load.
 #
 # The JDK floor is 23: pkl-lsp is class file 67 and its subprocess runs on this
 # same runtime, so anything lower gives /edit no completion at all, via an
@@ -58,7 +53,7 @@ RUN $JAVA_HOME/bin/jlink \
 
 # hassio base: s6-overlay init (config.yaml sets init: false), bashio + jq
 # already included (run.sh only needs jq, and the s6 container_environment
-# re-import). The DEBIAN variant, for the glibc reason above; it is the same
+# re-import). The DEBIAN variant, to match the builder's glibc; it is the same
 # single multi-arch manifest as the alpine one, so buildx still builds both
 # platforms from this one Dockerfile.
 FROM ghcr.io/hassio-addons/debian-base:9.6.0
@@ -66,28 +61,6 @@ FROM ghcr.io/hassio-addons/debian-base:9.6.0
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 COPY --from=jre-build /javaruntime $JAVA_HOME
-
-# GraalJS: one jar, staged per architecture by sbt under buildx's own
-# spelling, so there is no version, coordinate or architecture mapping here.
-# It is what REGISTERS that a JS isolate exists — an engine without it reports
-# "No native isolate library is available" — and it carries the 159 MB library
-# as an internal resource.
-#
-# Nothing unpacks it here. Truffle extracts its own resources on first use,
-# which is how the thing is meant to work; `run.sh` only chooses WHERE, and
-# picks /data so the unpack survives add-on updates. Doing it at build time
-# instead costs a per-architecture stage that has to run the isolate under
-# emulation, and 161 MB of image, to save a few seconds once per GraalVM bump.
-#
-# The library needs libz.so.1 alongside glibc; the base image has both.
-ARG TARGETARCH
-COPY target/addon/js-isolate-$TARGETARCH.jar /opt/fh/js-isolate.jar
-
-# How this image launches a JVM against the app, read by `run.sh`. The JVM
-# SILENTLY IGNORES a classpath entry that does not exist, so a wrong path here
-# shows up only as the `no GraalJS isolate` warning, and CSS/JS served unminified.
-ENV FH_APP_CLASSPATH=/opt/fh-dashboard.jar:/opt/fh/js-isolate.jar
-ENV FH_GRAAL_CACHE=/data/graal-cache
 
 # The sbt-assembly fat jar (sbt fh-datastar-view/assembly).
 COPY target/addon/fh-dashboard.jar /opt/fh-dashboard.jar

@@ -138,7 +138,7 @@ object DashboardBuild {
   /** Compiles any of `ds`. Each theme they wear is compiled once, first, and
     * the dashboards wearing it share that one; a theme something in `serving`
     * wears already is shared with it. One minifier batch for all of it, since a
-    * batch may start an engine (ADR 0032).
+    * batch may have to load the minifier.
     */
   def compiler(
       ds: List[Dashboard],

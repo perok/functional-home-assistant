@@ -2,11 +2,11 @@
 
 The add-on shipped GraalJS for two jobs: drawing a chart with ECharts, and minifying inline CSS and
 JS with csso and terser. Neither needs it. Charts are a plain SVG drawn in Scala, with ApexCharts to
-take over in browsers that can run it; minifying becomes a small WebAssembly module that runs as
-ordinary Java classes. The engine then leaves the add-on: a 73 MB jar per architecture, its 159 MB
-unpacked library, and the glibc requirement that comes with it.
+take over in browsers that can run it; minifying is a small WebAssembly module that runs as
+ordinary Java classes. The engine has left the add-on, and with it a 73 MB jar per architecture and
+its 159 MB unpacked library.
 
-**State:** step 1 is built (ADR 0032). Steps 2 and 3 are not.
+**State:** steps 1 (ADR 0032) and 2 (`modules/minify-wasm`) are built. Step 3 is not.
 
 ## What was measured
 
@@ -31,28 +31,6 @@ drawing in plain JVM code took 28 ms, then 0.6 ms.
 (heavier than today); GraalWasm (a native library per architecture for no gain); Endive compiling at
 run time (~7.8 s, ~630 MB).
 
-## Step 2. The minifier is a wasm module compiled to classes
-
-- **Rust module** (`oxc` for JS, `lightningcss` for CSS): `alloc`, `css`, `js`; text in, text or an
-  error out. Target `wasm32-wasip1`: `wasm32-unknown-unknown` pulls in browser bindings.
-- **Endive** turns it into Java classes at build time. **Method splitting must be on**: without it
-  two lightningcss functions, `Property::parse` and the nested-rule `parse_block`, were left to the
-  interpreter, and every stylesheet goes through them. The build fails if any function is left over.
-- `Minifier` keeps its interface, its content-addressed store and its error naming the card. The
-  store's key becomes the module's hash.
-- The GraalJS isolate leaves `build.sbt`, the `Dockerfile`, `run.sh` and CI. The test-only
-  `FakePage` keeps in-heap GraalJS as a test dependency. Pkl keeps its own Truffle.
-
-**Check before the switch.** Behaviour, not size: lightningcss may merge or rewrite rules, and
-ADR 0020's layers rely on order (csso runs with restructuring off for this). The visual suite runs on
-the new output, as do the shipped scripts' browser tests, including a body with a bare `return`.
-
-**Measure.** `scripts/memory` before and after, and on the Pi once released.
-
-**Open: where the wasm is built.** Recommended: the Rust source and the built `.wasm` (~5 MB) both
-committed, with CI rebuilding it and failing on a difference, so `sbt compile` needs no Rust. That
-needs a reproducible build, not yet checked. Otherwise CI builds and publishes it.
-
 ## Step 3. ApexCharts in the browser
 
 - The first HTML holds step 1's SVG. A custom element around it loads ApexCharts, only on a page with
@@ -73,11 +51,5 @@ line-only build (the full file is 289 KB gzipped, the core 175 KB).
   send both.
 - Which options an author gets, and whether the server's simple chart ignores the rest.
 
-**Blocked on a licence for this repo.** ApexCharts may be bundled by a free open-source project only
-if the whole project has an OSI-approved licence, and this one has none. Its licence file, or a link,
-ships with it, and the README says users in organisations at $2M or more a year need their own.
-
-## Order
-
-Steps 1 and 2 stand alone and either can go first; the engine leaves the add-on with whichever lands
-last. Step 3 needs step 1. Each is its own PR.
+**Licence.** ApexCharts may be bundled by a free open-source project whose whole licence is
+OSI-approved, which this one's is (Apache-2.0). Its licence file, or a link, ships with it, and the README says users in organisations at $2M or more a year need their own.

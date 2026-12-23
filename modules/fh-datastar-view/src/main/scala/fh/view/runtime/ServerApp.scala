@@ -178,7 +178,7 @@ object ServerApp extends IOApp {
         .toResource
       pklLspJar <- resolvePklLspJar(config.pklLspJar, log).toResource
       minifier <- Minifier
-        .isolated(
+        .stored(
           config.cacheDir / "fh-minified",
           loggerFactory.getLoggerFromName("fh.view.build.Minifier")
         )

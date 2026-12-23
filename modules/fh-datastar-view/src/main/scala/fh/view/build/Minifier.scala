@@ -1,17 +1,14 @@
 package fh.view.build
 
 import cats.effect.std.Mutex
-import cats.effect.{IO, Ref, Resource}
+import cats.effect.{IO, Ref}
 import cats.syntax.all.*
-import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
 import fh.view.model.CardDef
-import org.graalvm.polyglot.{Engine, Source}
 import org.typelevel.log4cats.Logger
 
 import java.nio.charset.StandardCharsets.UTF_8
 import scala.collection.immutable.ListMap
-import scala.util.Using
 
 /** The site's inline CSS and JS, minified before it is served (#153). Authors
   * write them readable, comments and all; the page carries none of that.
@@ -27,31 +24,27 @@ object Minifier {
   /** Leaves everything as written. */
   val none: Minifier = _ => IO.pure(Minified(Map.empty))
 
-  /** csso and terser in a GraalJS isolate. An isolate costs hundreds of MB on a
-    * Pi (ADR 0032), so one is started only for pieces `store` has not seen, and
-    * closed when that batch is done. `store` is content-addressed and keyed on
-    * the two libraries' bytes: an unchanged boot starts nothing, and a library
-    * bump starts over. Pruned to [[KeptFiles]].
+  /** The Rust minifier in `modules/minify-wasm`. Its classes load and warm up
+    * only for pieces `store` has not seen, and its memory goes with the batch.
+    * `store` is content-addressed and keyed on the module too: an unchanged
+    * boot runs nothing, and a new minifier starts over. Pruned to
+    * [[KeptFiles]].
     */
-  def isolated(
+  def stored(
       store: os.Path,
       log: Logger[IO] = Logging.console.getLoggerFromName(LoggerName)
-  ): IO[Minifier] =
-    onEngine(
-      store,
-      JsIsolate.engineOrInHeap(e =>
-        log.warn(s"no GraalJS isolate, minifying in-heap: ${e.getMessage}")
-      ),
-      log
-    )
+  ): IO[Minifier] = withTool(store, IO.blocking(WasmTool()), log)
 
-  private[build] def onEngine(
+  /** Minifies one piece, or says why it does not parse. */
+  private[build] type Tool = Piece => Either[String, String]
+
+  private[build] def withTool(
       store: os.Path,
-      engine: Resource[IO, Engine],
+      start: IO[Tool],
       log: Logger[IO]
   ): IO[Minifier] =
     (Mutex[IO], Ref.of[IO, ListMap[Piece, String]](ListMap.empty)).mapN {
-      (lock, failures) => Isolated(store, engine, lock, failures, log)
+      (lock, failures) => Stored(store, start, lock, failures, log)
     }
 
   enum Lang(val ext: String) derives CanEqual:
@@ -106,9 +99,9 @@ object Minifier {
   private def cssPiece(where: String, s: String): List[(String, Piece)] =
     Option.when(s.nonEmpty)(where -> Piece(Lang.Css, s)).toList
 
-  private final class Isolated(
+  private final class Stored(
       store: os.Path,
-      engine: Resource[IO, Engine],
+      start: IO[Tool],
       lock: Mutex[IO],
       // Kept in memory only: a failure reruns once the author has fixed it.
       failures: Ref[IO, ListMap[Piece, String]],
@@ -140,29 +133,8 @@ object Minifier {
     private def run(
         missing: List[Piece]
     ): IO[Map[Piece, Either[String, String]]] =
-      engine
-        .flatMap(JsIsolate.context)
-        .use { ctx =>
-          IO.blocking {
-            ctx.eval(terser)
-            ctx.eval(csso)
-            ctx.eval(entry)
-            val fn = ctx.getBindings("js").getMember("fhMinify")
-            missing.map { p =>
-              val out = io.circe.parser
-                .parse(fn.execute(p.lang.ext, p.source).asString())
-                .toOption
-                .flatMap(_.asObject)
-              p -> out
-                .flatMap(_("code").flatMap(_.asString))
-                .toRight(
-                  out
-                    .flatMap(_("error").flatMap(_.asString))
-                    .getOrElse("the minifier returned nothing")
-                )
-            }.toMap
-          }
-        }
+      start
+        .flatMap(tool => IO.blocking(missing.map(p => p -> tool(p)).toMap))
         .timed
         .flatMap { (took, done) =>
           val bad = done.collect { case (p, Left(e)) => p -> e }
@@ -174,22 +146,20 @@ object Minifier {
             log
               .info(
                 s"minified ${done.size} inline CSS/JS piece(s) in " +
-                  s"${took.toMillis} ms, engine start included (${bad.size} failed)"
+                  s"${took.toMillis} ms, start included (${bad.size} failed)"
               )
               .as(done)
         }
-        // No engine is no reason to refuse a dashboard: served as written, and
-        // not stored, so the next start tries again.
+        // A broken minifier is no reason to refuse a dashboard: served as
+        // written, and not stored, so the next start tries again.
         .handleErrorWith(e =>
           log
-            .warn(e)(
-              "no JavaScript engine to minify with; serving CSS/JS as written"
-            )
+            .warn(e)("the minifier failed; serving CSS/JS as written")
             .as(missing.map(p => p -> Right(p.source)).toMap)
         )
 
     private def fileOf(p: Piece): os.Path =
-      store / s"${LibPackage.sha256((libsHash + p.lang.ext + "\n" + p.source).getBytes(UTF_8))}.${p.lang.ext}"
+      store / s"${LibPackage.sha256((WasmTool.version + "\n" + p.lang.ext + "\n" + p.source).getBytes(UTF_8))}.${p.lang.ext}"
 
     // A hit is touched, so pruning drops what no dashboard has asked for longest.
     private def stored(p: Piece): Option[String] = {
@@ -212,47 +182,4 @@ object Minifier {
   private val KeptFailures = 64
   private val LoggerName = "fh.view.build.Minifier"
 
-  // csso's `restructure` merges rules across the sheet, which reorders the
-  // cascade the three CSS layers rely on (ADR 0020). Every script is a setup
-  // body (`Lang.Setup`), hence the bare returns.
-  private val entry: Source = js(
-    "fh-minify.js",
-    """globalThis.fhMinify = function (lang, source) {
-      |  try {
-      |    var code = lang === 'css'
-      |      ? csso.minify(source, { restructure: false }).css
-      |      : Terser.minify_sync(source, {
-      |          toplevel: false,
-      |          parse: { bare_returns: true },
-      |          format: { comments: false }
-      |        }).code;
-      |    return JSON.stringify({ code: code });
-      |  } catch (e) {
-      |    var at = e.line ? ' (line ' + e.line + ', col ' + e.col + ')' : '';
-      |    return JSON.stringify({ error: String(e.message || e) + at });
-      |  }
-      |};
-      |""".stripMargin
-  )
-
-  private lazy val terserBytes = classpath("/minify/terser.min.js")
-  private lazy val cssoBytes = classpath("/minify/csso.js")
-  private lazy val terser: Source =
-    js("terser.min.js", String(terserBytes, UTF_8))
-  private lazy val csso: Source = js("csso.js", String(cssoBytes, UTF_8))
-  private lazy val libsHash: String =
-    LibPackage.sha256(terserBytes ++ cssoBytes) + "\n"
-
-  private def classpath(path: String): Array[Byte] =
-    Using.resource(
-      Option(getClass.getResourceAsStream(path)).getOrElse(
-        throw new IllegalStateException(
-          s"$path is not on the classpath — the build stages it from node_modules"
-        )
-      )
-    )(_.readAllBytes())
-
-  // Named so a guest stack trace shows a file rather than `<eval>`.
-  private def js(name: String, code: String): Source =
-    Source.newBuilder("js", code, name).buildLiteral()
 }

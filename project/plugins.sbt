@@ -28,3 +28,7 @@ addSbtPlugin("com.timushev.sbt" % "sbt-updates" % "0.7.0")
 // seven measurements in one JVM inherited each other's JIT state, and the
 // per-bucket numbers moved 2x between runs of the same file.
 addSbtPlugin("pl.project13.scala" % "sbt-jmh" % "0.4.8")
+
+// Compiles `modules/minify-wasm` to JVM classes (project/WasmPlugin.scala). Its
+// runtime is a dependency of `fh-datastar-view`, at the same version.
+libraryDependencies += "run.endive" % "build-time-compiler" % "1.3.1"

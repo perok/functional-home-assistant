@@ -2,13 +2,11 @@ package fh.view.build
 
 import fh.view.testkit.DumpOnTimeout
 
-import cats.effect.{IO, Ref, Resource}
+import cats.effect.{IO, Ref}
 import fh.view.model.{Access, Dashboard}
-import fh.view.runtime.JsIsolate
 import fh.view.telemetry.Logging
 import fh.view.testkit.{InlinePieces, PklFixture}
 import io.circe.Json
-import org.graalvm.polyglot.Engine
 
 class MinifierSuite extends DumpOnTimeout {
 
@@ -33,13 +31,11 @@ class MinifierSuite extends DumpOnTimeout {
     )
     .value
 
-  private def isolated(store: os.Path) =
-    Minifier.onEngine(store, JsIsolate.engineOrInHeap(_ => IO.unit), log)
+  private def stored(store: os.Path) =
+    Minifier.stored(store, log)
 
-  private val noEngine: Resource[IO, Engine] =
-    Resource.raiseError[IO, Engine, Throwable](
-      new AssertionError("an engine was started")
-    )
+  private val noTool: IO[Minifier.Tool] =
+    IO.raiseError(new AssertionError("the minifier was started"))
 
   private lazy val siteDefaults =
     Some(Site.Defaults(PklFixture.defaultSiteTheme, Access.default))
@@ -72,7 +68,7 @@ class MinifierSuite extends DumpOnTimeout {
   test("every inline CSS and JS piece is minified") {
     for {
       in <- compiled(wire)
-      out <- isolated(os.temp.dir()).flatMap(minifiedOk(_, wire))
+      out <- stored(os.temp.dir()).flatMap(minifiedOk(_, wire))
     } yield {
       val before = InlinePieces.of(in)
       val after = InlinePieces.of(out).map(_._2).toSet
@@ -96,18 +92,18 @@ class MinifierSuite extends DumpOnTimeout {
     }
   }
 
-  test("content the store has seen starts no engine") {
+  test("content the store has seen starts nothing") {
     val store = os.temp.dir()
     for {
-      first <- isolated(store).flatMap(minifiedOk(_, wire))
+      first <- stored(store).flatMap(minifiedOk(_, wire))
       again <- Minifier
-        .onEngine(store, noEngine, log)
+        .withTool(store, noTool, log)
         .flatMap(minifiedOk(_, wire))
     } yield assertEquals(sources(again), sources(first))
   }
 
   test("a script that does not parse fails the dashboard, naming the card") {
-    isolated(os.temp.dir()).flatMap(minified(_, brokenWire)).map {
+    stored(os.temp.dir()).flatMap(minified(_, brokenWire)).map {
       case Left(e) => assert(e.contains("card 'slider' script"), e)
       case other   => fail(s"expected a failure, got $other")
     }
@@ -120,7 +116,7 @@ class MinifierSuite extends DumpOnTimeout {
       "theme" -> Json.obj(),
       "dashboards" -> Json.obj("good" -> wire, "bad" -> brokenWire)
     )
-    isolated(os.temp.dir())
+    stored(os.temp.dir())
       .flatMap(m => Site.decode(site, minifier = m))
       .map { decoded =>
         val bySlug = decoded.dashboards.toMap
@@ -149,13 +145,11 @@ class MinifierSuite extends DumpOnTimeout {
       "dashboards" -> Json.obj("a" -> wire, "b" -> wire)
     )
     for {
-      engines <- Ref.of[IO, Int](0)
-      counted = Resource
-        .eval(engines.update(_ + 1))
-        .flatMap(_ => JsIsolate.engineOrInHeap(_ => IO.unit))
-      m <- Minifier.onEngine(os.temp.dir(), counted, log)
+      starts <- Ref.of[IO, Int](0)
+      counted = starts.update(_ + 1) *> IO.blocking(WasmTool())
+      m <- Minifier.withTool(os.temp.dir(), counted, log)
       decoded <- Site.decode(site, minifier = m)
-      started <- engines.get
+      started <- starts.get
     } yield {
       assertEquals(started, 1)
       val ds = decoded.dashboards.map(_._2.fold(e => fail(e), _.ready))

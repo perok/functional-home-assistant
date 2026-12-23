@@ -286,7 +286,7 @@ evaluate the ONE entrypoint, site.pkl       // slug -> dashboard (ADR 0021), dec
                                             // broken dashboard registers as Failed, never
                                             // stops the boot
   minify every inline CSS/JS piece          // content-addressed on disk; only an unseen piece
-                                            // starts an engine (ADR 0032)
+                                            // runs the minifier (modules/minify-wasm)
   compile each distinct theme once, and each slug in the theme it wears
 create the Sessions registry and the LiveSite holding every slug
 start one step per slug (dashboardSteps)    // it runs whether or not a browser connects

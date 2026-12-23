@@ -2,7 +2,6 @@ package fh.view.testkit
 
 import cats.effect.{IO, Resource}
 import fh.view.runtime.render.SseFrame
-import fh.view.runtime.JsIsolate
 import io.circe.{Json, JsonObject}
 import org.graalvm.polyglot.{Context, Engine, HostAccess, Source, Value}
 import org.jsoup.Jsoup
@@ -233,17 +232,12 @@ object FakePage {
 
   /** One engine and the parsed page script, for every page a suite loads. A
     * context per page keeps no state between pages; against a shared engine it
-    * costs tens of milliseconds. [[engine]] is public so a suite can take a
-    * second context on it — a chart renderer for the fixtures these pages draw
-    * — rather than spawning another isolate.
+    * costs tens of milliseconds.
     */
-  final class Loader private[FakePage] (val engine: Engine, source: Source) {
+  final class Loader private[FakePage] (engine: Engine, source: Source) {
 
     /** The page `html`, as served at `url` (absolute), settled. */
     def load(html: String, url: String): FakePage = {
-      // Same policy as JsIsolate.context: an isolate's default has no method
-      // scoping, so its engine warns per context that host methods may pin
-      // cross-heap cycles.
       val context = Context
         .newBuilder("js")
         .engine(engine)
@@ -263,43 +257,28 @@ object FakePage {
     }
   }
 
-  /** One engine for the test JVM, shared and never closed, as production keeps
-    * one: closing an isolate's engine waits for its compiler threads, which on
-    * CI outlasted a suite's 30 s and failed its `afterAll(js)`. An isolate
-    * where there is one; in-heap elsewhere (macOS, this repo's dev box), much
-    * slower.
-    */
+  /** One engine for the test JVM, shared and never closed. */
   val runtime: Resource[IO, Loader] = Resource.eval(IO.blocking(shared))
 
-  private lazy val shared: Loader =
-    import cats.effect.unsafe.implicits.global
-    JsIsolate
-      .engineOrInHeap(e =>
-        IO.println(
-          s"FakePage: no GraalJS isolate, running in-heap: ${e.getMessage}"
+  private lazy val shared: Loader = {
+    val text = Option(getClass.getResourceAsStream("/fh/oracle-page.js"))
+      .map(in =>
+        try new String(in.readAllBytes, "UTF-8")
+        finally in.close()
+      )
+      .getOrElse(
+        throw IllegalStateException(
+          "fh/oracle-page.js is not on the test classpath (frontendTestBundle)"
         )
       )
-      .evalMap(engine =>
-        IO.blocking {
-          val text = Option(getClass.getResourceAsStream("/fh/oracle-page.js"))
-            .map(in =>
-              try new String(in.readAllBytes, "UTF-8")
-              finally in.close()
-            )
-            .getOrElse(
-              throw IllegalStateException(
-                "fh/oracle-page.js is not on the test classpath (frontendTestBundle)"
-              )
-            )
-          Loader(
-            engine,
-            Source.newBuilder("js", text, "oracle-page.js").cached(true).build()
-          )
-        }
-      )
-      .allocated
-      .map(_._1)
-      .unsafeRunSync()
+    Loader(
+      Engine
+        .newBuilder("js")
+        .option("engine.WarnInterpreterOnly", "false")
+        .build(),
+      Source.newBuilder("js", text, "oracle-page.js").cached(true).build()
+    )
+  }
 
   private val MaxSteps = 100000
 

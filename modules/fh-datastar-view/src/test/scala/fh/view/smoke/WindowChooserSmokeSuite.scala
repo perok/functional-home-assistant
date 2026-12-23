@@ -12,7 +12,7 @@ import java.util.regex.Pattern
 import scala.concurrent.duration.*
 
 /** `c.history.chooser` over a chart, as the Pkl library writes it, against the
-  * real history provider and chart isolate. Only the recorder is the fake's.
+  * real history provider and drawing. Only the recorder is the fake's.
   */
 class WindowChooserSmokeSuite extends SmokeSuite {
 
