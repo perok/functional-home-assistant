@@ -511,6 +511,19 @@ class FailedDashboardSuite extends ServerHarness {
     }
   }
 
+  // A site setting resolved into `Validated` and left out of `Content` would
+  // change on disk and never reach a served dashboard.
+  test("a reload compares all that a dashboard was resolved with") {
+    val served = TestRenderer(liveLeafDash).validated
+    val content = LiveSite.Content.of(served)
+    // `ready` and `templates` are compiled from the rest and the theme, which
+    // `Content` names `worn`.
+    assertEquals(
+      content.productElementNames.toSet - "worn",
+      served.productElementNames.toSet -- Set("ready", "templates")
+    )
+  }
+
   test("a reload validates only the dashboards it changed") {
     // A slug that decodes equal to what it serves is handed back as served,
     // so `planSite` drops it without its validate having run.
