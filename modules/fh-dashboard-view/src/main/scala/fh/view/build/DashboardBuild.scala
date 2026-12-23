@@ -12,6 +12,11 @@ import org.typelevel.log4cats.{Logger, LoggerFactory}
 
 /** Pkl sources to a validated [[Dashboard]], for both [[BuildApp]] and the
   * in-memory runtime.
+  *
+  * Decoding and compiling are `IO.blocking` though they only compute: on a cold
+  * JVM and one slow core each is seconds in one piece, and a compute thread
+  * held that long keeps the timers it owns waiting (docs/experiments.md, "The
+  * starvation warning at boot").
   */
 object DashboardBuild {
 
@@ -119,12 +124,12 @@ object DashboardBuild {
     * has.
     */
   def parse(json: Json, slug: Option[String] = None): IO[Dashboard] =
-    json
-      .as[Dashboard]
-      .leftMap(err =>
-        FHError.badCondition(s"dashboard is not a valid Dashboard: $err")
+    IO.blocking(json.as[Dashboard])
+      .flatMap(
+        _.leftMap(err =>
+          FHError.badCondition(s"dashboard is not a valid Dashboard: $err")
+        ).liftTo[IO]
       )
-      .liftTo[IO]
       .map(d => slug.fold(d)(s => d.copy(slug = s)))
 
   /** `live`, when it was built from `d` in the theme `d` wears now. */
@@ -163,7 +168,7 @@ object DashboardBuild {
         val locate = SourceEval.literalLocator(sources)
         d =>
           val worn = d.wearing(siteTheme)
-          IO(d.compiledIn(themes(worn), locate))
+          IO.blocking(d.compiledIn(themes(worn), locate))
             .map(
               _.leftMap(errs =>
                 s"dashboard failed validation (${errs.size} error(s)):\n" +

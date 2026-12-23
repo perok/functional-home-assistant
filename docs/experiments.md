@@ -850,3 +850,41 @@ can share is a pick over state changing its case (#224).
 one flip a minute that is 0.001% of a core, while `resumeSignalsFanout` spent 424 µs per TICK.
 
 **Verdict.** Not built. **Worth asking again if** a profile of a real deployment puts a fill on it.
+
+## The starvation warning at boot
+
+**Question (2026-12-23).** On a Pi, cats-effect logs "Your CPU is probably starving" a few seconds
+after `site.pkl evaluated`. What runs on a compute thread that should not?
+
+**How measured.** The add-on jar booted against a real house on one core, with GC logged and the
+starvation checker tightened to 200 ms / 50 ms.
+
+**The numbers.** Pkl and file work is already on the blocking pool. The warning just before
+`dashboard … compiled in` lands at the end of a stop-the-world `Pause Full (Metadata GC
+Threshold)` in all three boots that warned there (164, 177 and 208 ms); a fourth had a 167 ms pause
+and no warning. A pause stops every thread, so no pool avoids it. One or two earlier warnings per
+boot, while the server starts, match no pause and are unexplained.
+
+| boot (two runs each) | full GCs | late timers | RSS, settled |
+|---|---|---|---|
+| as shipped | 4, 4 | 2, 1 | 560, 640 MiB |
+| `-XX:MetaspaceSize=192M` | 1, 1 | 2, 3 | 813, 763 MiB |
+
+**Verdict: no flag.** Raising the threshold removes three of the four full collections and no
+warnings, and costs about 190 MiB, because those collections are also what keeps the heap small.
+
+Decoding and compiling do hold a compute thread: 2.3 s and 3.6 s cold on one core. Alone in a probe
+(40 one-second timers beside 1 s steps of CPU, one core) that made timers 84-125 ms late, and at
+most 8 ms late under `IO.blocking`, so they run there. On the real boot it changed no warning.
+
+**Reopen if** the warning shows up while the server is serving, not booting.
+
+## jsoniter-scala for decoding the evaluated site
+
+**Question (2026-12-23).** Is circe the cost when the evaluated site is decoded?
+
+**The numbers.** A real 733 KB site on one core: parse 173 ms and decode 710 ms the first time, 17
+and 125 ms the second, 2.3 and 11.6 ms after 60 rounds.
+
+**Verdict: no.** 98 % of the first decode is the cold JVM, which another library would pay too, and
+it happens beside an evaluation of several seconds. The per-frame paths are a separate entry above.

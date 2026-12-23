@@ -93,7 +93,13 @@ object RegistryDump {
       api.configAreaRegistryList,
       api.configFloorRegistryList,
       api.configAuthList
-    ).mapN(build(_, _, _, _, _, _, carried)).map(transform)
+    ).flatMapN((states, registry, devices, areas, floors, accounts) =>
+      IO.blocking(
+        transform(
+          build(states, registry, devices, areas, floors, accounts, carried)
+        )
+      )
+    )
 
   /** The first frame of `subscribe_entities`. Unfiltered, unlike the runtime
     * feed: an author writes the next dashboard against entities nothing reads
