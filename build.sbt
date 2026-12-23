@@ -1,4 +1,3 @@
-import FHCodegenPlugin.autoImport.*
 import smithy4s.codegen.Smithy4sCodegenPlugin
 
 val http4sVersion = "0.23.37"
@@ -132,12 +131,9 @@ ThisBuild / scalafixDependencies += "org.typelevel" %% "typelevel-scalafix" % "0
 val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
-    "org.typelevel" %% "cats-effect" % "3.7.1",
-    "io.scalaland" %% "chimney" % "2.1.2",
-    "com.lihaoyi" %% "pprint" % "0.9.6"
+    "org.typelevel" %% "cats-effect" % "3.7.1"
   )
 )
-addCommandAlias("doCodegen", "; fhTaskCodeGen ; home-codegen / scalafmt")
 // Datastar dashboard: build phase (regenerate dashboard.json) and runtime
 // server. There is nothing to name — a workspace has ONE entrypoint,
 // `site.pkl`, holding every dashboard it serves (ADR 0021).
@@ -211,7 +207,6 @@ def runWithFlag(flag: String, command: String, state: State): State = {
 lazy val `ha-api` = project // todo add api layer here as well
   .in(file("modules/ha-api"))
   .enablePlugins(Smithy4sCodegenPlugin)
-  .dependsOn(`fh-domain`)
   .settings(
     commonSettings,
     // smithy4s spells a union's discriminator `$ordinal`, mirroring the name the
@@ -219,8 +214,8 @@ lazy val `ha-api` = project // todo add api layer here as well
     // warning (E230) that `$` is reserved for exactly that internal use. 14 of
     // them, in `src_managed` only, and `-Werror` makes them a build failure.
     // Scoped to the generated tree rather than excluding `warnError` for the
-    // module (what `home-codegen` does): the hand-written WebSocket client lives
-    // here too and is the half of this project the gate is for.
+    // module: the hand-written WebSocket client lives here too and is the half
+    // of this project the gate is for.
     scalacOptions += "-Wconf:src=.*src_managed.*&id=E230:s",
     libraryDependencies ++= Seq(
       "com.disneystreaming.smithy4s" %% "smithy4s-core" % smithy4sVersion.value,
@@ -244,93 +239,6 @@ lazy val `ha-api` = project // todo add api layer here as well
       // every run of this module's suites. The app's binding is not visible
       // here, because a library must not impose one.
       "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
-    )
-  )
-
-lazy val `fh-domain` = project
-  .in(file("modules/fh-domain"))
-  .settings(
-    commonSettings,
-    libraryDependencies ++= Seq(
-      "org.typelevel" %% "shapeless3-deriving" % "3.6.0",
-      "io.circe" %% "circe-core" % "0.14.17",
-      "org.http4s" %% "http4s-core" % http4sVersion
-    )
-  )
-
-lazy val `fh-api` = project // TODO needed?
-  .in(file("modules/fh-api"))
-  .settings(commonSettings)
-
-// TODO? https://github.com/disneystreaming/smithy4s/blob/2522c02d3ffa901c2b6a9caa39035d31d9bfe2d0/build.sbt#L459-L462
-// Though, can this val be referenced as a plugin to other projects here?
-lazy val `fh-codegen-plugin` = project
-  .in(file("modules/fh-codegen-plugin"))
-  .dependsOn(`ha-api`, `fh-domain`)
-  .settings(
-    commonSettings,
-    // TOdo alias instead
-    // fhTaskCodeGen := (ThisBuild / scalafmt).dependsOn(fhTaskCodeGen),
-    libraryDependencies ++= Seq(
-      "org.scalameta" %% "scalafmt-core" % "3.11.5", // check latest version
-      // "org.scalameta" %% "scalameta" % "4.12.7", https://github.com/scalameta/scalameta/issues/4145
-      "org.http4s" %% "http4s-core" % http4sVersion,
-      "org.http4s" %% "http4s-jdk-http-client" % "0.10.0",
-      "io.circe" %% "circe-core" % "0.14.17",
-      "io.circe" %% "circe-parser" % "0.14.17"
-    )
-  )
-
-lazy val `fh-automation` = project // TODO needed?
-  .in(file("modules/fh-automation"))
-  .settings(commonSettings)
-
-lazy val `home-codegen` =
-  project // using ha-instance-codegen to generate instance code
-    .enablePlugins(FHCodegenPlugin)
-    .in(file("modules/home-codegen"))
-    .dependsOn(`fh-codegen-plugin`, `fh-domain`)
-    //   -> run scalafmt on src_managed folder
-    .settings(
-      commonSettings,
-      // The one project the warning gate does not apply to: every source here
-      // is written by `fhTaskCodeGen` and wiped by the next run, so a warning
-      // is a bug report against the GENERATOR and there is nothing in this
-      // directory to fix. It has one today — two HA devices whose names differ
-      // only in case mint objects that collide on a case-insensitive
-      // filesystem. CI never compiles this project (it needs a live HA), so
-      // this only keeps a local `SBT_TPOLECAT_CI=1` run honest.
-      tpolecatExcludeOptions += org.typelevel.scalacoptions.ScalacOptions.warnError,
-      // Scalafix skips it for a blunter reason: generated names carry `:`
-      // (`hci0-(DC:A6:32:2D:13:3A).scala`), and scalafix turns a relative path
-      // into a URI, so those files abort the whole run with
-      // `URISyntaxException: Illegal character in scheme name`.
-      Compile / scalafix / unmanagedSources := Nil,
-      Test / scalafix / unmanagedSources := Nil,
-      fhCodegenPluginProject := `fh-codegen-plugin`,
-      // Credentials come from `.env` (SERVER/SECRET), read at run time — see
-      // `FHApi.fromEnv`. These placeholders only satisfy the task's signature.
-      haSecret := "TODO",
-      haUrl := "TODO"
-    )
-
-lazy val home = project // using the others as if they are libs
-  .in(file("modules/home"))
-  .dependsOn(`ha-api`, `home-codegen`)
-  .settings(
-    commonSettings,
-    // assembly / assemblyMergeStrategy := {
-    //  case PathList("META-INF", xs @ _*) => MergeStrategy.discard
-    //  case x                             => MergeStrategy.first
-    // },
-    run / fork := true,
-    run / javaOptions ++= Seq(
-      "-Dcats.effect.tracing.mode=full"
-      // "-Dcats.effect.tracing.buffer.size=1024"
-    ),
-    libraryDependencies ++= Seq(
-      "org.http4s" %% "http4s-core" % http4sVersion,
-      "org.http4s" %% "http4s-jdk-http-client" % "0.10.0"
     )
   )
 
@@ -640,17 +548,11 @@ lazy val benchmarks = project
 
 lazy val root = project
   .in(file("."))
-  .dependsOn(`ha-api`, `fh-domain`)
+  .dependsOn(`ha-api`)
   .aggregate(
     `ha-api`,
-    `fh-domain`,
-    `fh-api`,
-    `fh-codegen-plugin`,
-    `fh-automation`,
-    `home-codegen`,
     `fh-datastar-view`,
-    benchmarks,
-    home
+    benchmarks
   )
   .settings(
     name := "Functional home assistant",

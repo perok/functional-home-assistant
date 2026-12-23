@@ -3,13 +3,12 @@ package api.homeassistant
 import api.homeassistant.ws.HAWSApiLowLevel
 import cats.syntax.all.*
 import api.homeassistant.ws.protocol.client.CommandPhase.*
-import api.homeassistant.ws.protocol.client.TriggerData
 import api.homeassistant.ws.domain.*
 import ha.runtime.definitions.*
 import api.homeassistant.ws.protocol.server.Event
 import cats.effect.{IO, Resource}
 import fs2.Stream
-import io.circe.{Decoder, Json}
+import io.circe.Json
 import perok.ha.{GetStatesData, ServiceDomain}
 
 import java.time.Instant
@@ -32,19 +31,6 @@ trait HomeAssistantApi[F[_]] {
   /** Admin-only; the machine connection is an admin. */
   def configAuthList: F[List[HaAccount]]
 
-  def manifestList(): F[List[Manifest]]
-
-  def configEntriesGet(
-      type_filter: List[String] = List.empty,
-      domain: Option[String] = None
-  ): F[List[ConfigEntry]]
-
-  def deviceAutomationTriggerList(deviceId: DeviceId): F[List[DeviceTrigger]]
-
-  def deviceAutomationActionList(deviceId: DeviceId): F[List[Json]]
-
-  def deviceAutomationActionCapabilities(action: Json): F[Json]
-
   def getConfigWS: F[Json]
 
   /** The connection token's owner: the machine on the shared feed, the user on
@@ -65,8 +51,6 @@ trait HomeAssistantApi[F[_]] {
     * `state_changed` case.
     */
   def rawEvents(eventType: String): Resource[F, Stream[F, Json]]
-
-  def trigger(data: TriggerData*): Resource[F, Stream[F, Json]]
 
   def callService(
       domain: String,
@@ -96,9 +80,6 @@ trait HomeAssistantApi[F[_]] {
       period: StatisticsPeriod,
       types: Set[StatisticType] = HomeAssistantApi.LineTypes
   ): F[Map[String, List[StatisticPoint]]]
-
-  // Assumes | to_json as the end
-  def templateFunc[Body: Decoder](template: String): F[Body]
 }
 
 object HomeAssistantApi {
@@ -144,33 +125,6 @@ object HomeAssistantApi {
       def configAuthList: IO[List[HaAccount]] =
         in.sendCommand(`config/auth/list`())
 
-      def manifestList(): IO[List[Manifest]] =
-        in.sendCommand(`manifest/list`())
-
-      def configEntriesGet(
-          type_filter: List[String] = List.empty,
-          domain: Option[String] = None
-      ): IO[List[ConfigEntry]] =
-        in.sendCommand(
-          `config_entries/get`(
-            // TODO type_filter and domain are not sent
-          )
-        ).nested
-          // Will crash on codegen if things are not there
-          .filter(ce => List("loaded", "setup_error").contains(ce.state))
-          .value
-
-      def deviceAutomationTriggerList(
-          deviceId: DeviceId
-      ): IO[List[DeviceTrigger]] =
-        in.sendCommand(`device_automation/trigger/list`(deviceId))
-
-      def deviceAutomationActionList(deviceId: DeviceId): IO[List[Json]] =
-        in.sendCommand(`device_automation/action/list`(deviceId))
-
-      def deviceAutomationActionCapabilities(action: Json): IO[Json] =
-        in.sendCommand(`device_automation/action/capabilities`(action))
-
       def entities(
           only: Option[Set[String]]
       ): Resource[IO, Stream[IO, EntitiesEvent]] =
@@ -186,9 +140,6 @@ object HomeAssistantApi {
       // TODO fix into Event..
       def rawEvents(eventType: String): Resource[IO, Stream[IO, Json]] =
         in.subscribeStream(subscribe_events(Some(eventType)))
-
-      def trigger(data: TriggerData*): Resource[IO, Stream[IO, Json]] =
-        in.subscribeStream(subscribe_trigger(data.toList))
 
       def callService(
           domain: String,
@@ -235,45 +186,5 @@ object HomeAssistantApi {
 
       def getServices: IO[List[ServiceDomain]] =
         in.sendCommand(`get_services`())
-
-      // A `| tojson` template renders to a JSON-encoded string, so `Body=Json`
-      // decodes to a `Json` string, not the structured value.
-      def templateFunc[Body: Decoder](template: String): IO[Body] =
-        in.subscribeStream(render_template(template))
-          .use(_.head.compile.lastOrError)
-          .flatMap(_.hcursor.downField("result").as[Body].liftTo[IO])
     }
-
-  extension (service: HomeAssistantApi[IO])
-
-    def areas: IO[List[String]] =
-      service
-        .templateFunc[List[String]]("{{ areas() | to_json() }}")
-
-    def floors: IO[List[String]] =
-      service
-        .templateFunc[List[String]]("{{ floors() | to_json() }}")
-
-    def floorArea(floor: String): IO[String] =
-      service
-        .templateFunc[String](s"{{ floor_areas('$floor') | to_json }}")
-
-    // devices with entities https://community.home-assistant.io/t/devices-via-rest-api/455634/3
-    def devices: IO[io.circe.Json] =
-      service.templateFunc[io.circe.Json]("""
-                                            |    {% set devices = states | map(attribute='entity_id') | map('device_id') | unique | reject('eq', None) | list %}
-                                            |
-                                            |    {%- set ns = namespace(devices = []) %}
-                                            |
-                                            |    {%- for device in devices %}
-                                            |      {%- set entities = device_entities(device) | list %}
-                                            |      {%- if entities %}
-                                            |        {%- set ns.devices = ns.devices +  [ { device: { "name": device_attr(device, "name"), "entities": [ entities ] } } ] %}
-                                            |      {%- endif %}
-                                            |    {%- endfor %}
-                                            |
-                                            |    {{ ns.devices | to_json() }}
-                                            |""".stripMargin)
-  // TODO Use this to add device categorization
-  // Map[DeviceId, { name: DeviceName, entities: List[EntityId] }]
 }

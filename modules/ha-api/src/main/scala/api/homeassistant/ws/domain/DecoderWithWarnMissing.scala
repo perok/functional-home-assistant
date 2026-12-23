@@ -1,4 +1,4 @@
-package fh.domain.utils
+package api.homeassistant.ws.domain
 
 import io.circe.Decoder
 import io.circe.derivation.{Configuration, ConfiguredDecoder}

@@ -1,33 +1,10 @@
 package api.homeassistant.ws.domain
 
-import fh.codegen.utils.{StaticCode, ToCode}
-import fh.domain.utils.DecoderWithWarnMissing
 import ha.runtime.definitions.*
-import io.circe.{Codec, Decoder, Encoder, Json}
+import io.circe.{Decoder, Encoder, Json}
 // TODO make these into package api.homeassistant.ws private?
 
 // TODO neotypes? https://github.com/kitlangton/neotype/blob/main/modules/neotype-circe/shared/src/main/scala/neotype/interop/circe/Main.scala
-
-case class Manifest(
-    domain: ManifestDomain,
-    name: String,
-    integration_type: Option[String]
-) extends IsManifest derives Encoder, Decoder, StaticCode
-
-case class ConfigEntry(
-    entry_id: EntryId,
-    domain: ManifestDomain,
-    title: String,
-    source: String,
-    state: String, // loaded not_loaded
-    supported_options: Option[String],
-    disabled_by: Option[String]
-) extends IsConfigEntry derives Encoder, Decoder, StaticCode
-
-given ToCode[Json] = in =>
-  s"io.circe.Json.obj(${
-      if in != Json.obj() then s"/*${in.spaces4}*/" else ""
-    })" // TODO
 
 case class Entity(
     area_id: Option[String],
@@ -56,7 +33,7 @@ case class Entity(
     platform: String,
     translation_key: Option[String],
     unique_id: String
-) extends IsEntity derives StaticCode {
+) {
   def bestName: String = name
     .orElse(original_name)
     .getOrElse(ReadableEntityId.toString(entity_id))
@@ -102,7 +79,7 @@ case class Device(
     // `via_device_id`, which is "reached through", not "part of".
     parent_device_id: Option[DeviceId],
     via_device_id: Option[String]
-) extends IsDevice derives StaticCode
+)
 
 object Device {
   given Decoder[Device] = DecoderWithWarnMissing.derived
@@ -178,26 +155,4 @@ case class HaAccount(
 
 object HaAccount {
   val AdminGroup: String = "system-admin"
-}
-
-case class DeviceTrigger(
-    platform: "device",
-    `type`: String,
-    device_id: Option[DeviceId],
-    entity_id: Option[EntityId],
-    domain: String,
-    subtype: Option[String],
-    metadata: Json
-) extends IsDeviceTrigger derives Encoder, StaticCode
-
-object DeviceTrigger {
-  import io.scalaland.chimney.dsl._
-
-  given Decoder[DeviceTrigger] = DecoderWithWarnMissing.derived
-  given Conversion[IsDeviceTrigger, DeviceTrigger] = trigger =>
-    trigger
-      .into[DeviceTrigger]
-      .enableMethodAccessors
-      .transform
-
 }
