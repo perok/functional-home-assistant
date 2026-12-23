@@ -54,19 +54,4 @@ class ThemeClassesSuite extends munit.FunSuite {
       "fh-cell s12 s4 fh-hug"
     )
   }
-
-  test("the runtime's own classes must stay in their own content") {
-    assertEquals(
-      rules("fh-cell" -> "fh-cell s12", "fh-group" -> "g fh-group").errors,
-      Nil
-    )
-    val errs = rules("fh-cell" -> "s12", "fh-group" -> "").errors
-    assertEquals(errs.size, 2, errs)
-    assert(errs.forall(_.contains("must stay in its own content")), errs)
-  }
-
-  test("a rule names an fh- class") {
-    val errs = rules("chip" -> "x").errors
-    assert(errs.exists(_.contains("'chip' is not an fh- class")), errs)
-  }
 }

@@ -51,7 +51,7 @@ class adds to it (`fh-tabs` → `fh-tabs tabs`); one that leaves it out replaces
 span, a live class) and every class a slot's value carries — the cell classes are not in templates,
 so a Pkl-side rewrite would cover half the markup. Leaving a class out drops the base CSS's rules
 with it, so the classes the shell and layout select on must stay in their own content, which
-`validate` enforces. A theme with no rules gets plain `fh-` classes and the base's fallbacks — which
+`theme.pkl` enforces. A theme with no rules gets plain `fh-` classes and the base's fallbacks — which
 is what makes "the core kit renders under any theme" true.
 
 ## Consequences

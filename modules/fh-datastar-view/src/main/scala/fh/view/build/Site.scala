@@ -26,14 +26,16 @@ object Site {
 
   private val ThemeKey = "theme"
 
-  /** Slug-sorted, so logs and the default-slug fallback are stable. `theme` is
-    * the site's, worn by every dashboard that sets none, one pushed alone
-    * included (ADR 0021).
+  /** What a dashboard that sets none of its own takes from the site, one pushed
+    * alone included (ADR 0021).
     */
+  case class Defaults(theme: Theme, access: Access)
+
+  /** Slug-sorted, so logs and the default-slug fallback are stable. */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
       default: Option[String],
-      theme: Theme
+      defaults: Defaults
   ) {
     def slugs: List[String] = dashboards.map(_._1)
   }
@@ -98,7 +100,7 @@ object Site {
             .flatMap(_(DefaultKey))
             .flatMap(_.asString)
             .filter(_.nonEmpty),
-          siteTheme
+          Defaults(siteTheme, siteAccess)
         )
     }
 

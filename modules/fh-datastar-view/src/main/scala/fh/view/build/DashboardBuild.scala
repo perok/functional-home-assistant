@@ -4,7 +4,7 @@ import api.homeassistant.HomeAssistantApi
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.{Access, Dashboard, Theme}
 import fh.view.runtime.CompiledTheme
 import io.circe.Json
 import fh.view.telemetry.Logging
@@ -63,14 +63,15 @@ object DashboardBuild {
           .liftTo[IO]
       )
 
-  /** One dashboard, decoded, compiled in `siteTheme` where it sets none, and
-    * minified. With neither it is refused: `siteTheme` is `None` until the
-    * instance's site has evaluated. `sources` only locates bad transforms in
-    * their source. `serving` is what [[compiler]] takes.
+  /** One dashboard, decoded, compiled and minified, with `site`'s theme and
+    * access where it sets none. `site` is `None` until the instance's site has
+    * evaluated: a dashboard with no theme is refused, and one with no access
+    * takes the restrictive [[Access.default]]. `sources` only locates bad
+    * transforms in their source. `serving` is what [[compiler]] takes.
     */
   def decode(
       json: Json,
-      siteTheme: Option[Theme],
+      site: Option[Site.Defaults],
       sources: Set[os.Path] = Set.empty,
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
@@ -79,7 +80,7 @@ object DashboardBuild {
     for {
       d <- parse(json, slug)
       theme <- d.theme
-        .orElse(siteTheme)
+        .orElse(site.map(_.theme))
         .toRight(
           FHError.badCondition(
             "the dashboard sets no theme, and the site's is not known until " +
@@ -89,7 +90,7 @@ object DashboardBuild {
         .liftTo[IO]
       compile <- compiler(List(d), theme, sources, minifier, serving)
       v <- compile(d)
-    } yield v
+    } yield v.withAccess(site.fold(Access.default)(_.access))
 
   /** The dashboard its author wrote. The slug is applied here, before
     * validation, so a `Validated` is not proven against a slug it no longer
@@ -134,17 +135,13 @@ object DashboardBuild {
         (ds.flatMap(ownPieces) ++ unseen.flatMap(themePieces)).map(_._2).toSet
       )
       .map { small =>
-        val themes = served.view.mapValues(Right(_)).toMap ++
-          unseen.map(t => t -> CompiledTheme.of(t, small.css, small.script))
+        val themes =
+          served ++ unseen
+            .map(t => t -> CompiledTheme(t, small.css, small.script))
         val locate = SourceEval.literalLocator(sources)
         d =>
           val worn = d.wearing(siteTheme)
-          IO(
-            themes(worn).fold(
-              errs => Left(d.validate(locate) ++ errs),
-              d.compiledIn(_, locate)
-            )
-          )
+          IO(d.compiledIn(themes(worn), locate))
             .map(
               _.leftMap(errs =>
                 s"dashboard failed validation (${errs.size} error(s)):\n" +

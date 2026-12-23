@@ -1,6 +1,5 @@
 package fh.view.functional
 
-import fh.view.runtime.validated
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -189,15 +188,11 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
     }
   }
 
-  test("replacing a class the runtime selects on fails validation") {
-    val dashboard = PklFixture.buildDashboard(
-      "theme-classes",
-      entry("""["fh-cell"] = "s12"""")
+  test("replacing a class the runtime selects on fails the evaluation") {
+    val e = intercept[RuntimeException](
+      PklFixture
+        .buildDashboard("theme-classes", entry("""["fh-cell"] = "s12""""))
     )
-    val errs = dashboard.validated.left.getOrElse(Nil)
-    assert(
-      errs.exists(_.contains("'fh-cell' must stay in its own content")),
-      errs
-    )
+    assert(e.getMessage.contains("keepsFhCellAndFhGroup"), e.getMessage)
   }
 }
