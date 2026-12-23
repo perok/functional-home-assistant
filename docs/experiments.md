@@ -827,3 +827,26 @@ the head. At house sizes (tens of candidates) the re-read is about a microsecond
 than the head (a `take(n)`), or terms get expensive (a CEL guard over a fetch). For `first()`, the
 shape to try is a sorted tree keyed by (order key, place), O(log n) per change, not the set's
 list.
+
+## The converted attribute map, carried across a tick
+
+`EntityState.javaAttributes`, the attributes as CEL reads them, is rebuilt at every state change,
+also when no attribute moved. Carry it over?
+
+**Numbers.** 3.4% of a signals tick's allocation (`RenderBench.resumeSignals`, async-profiler). The
+same profile named items worth three and six times as much.
+
+**Verdict.** Not built. It needs an `Attributes` type owning the JSON map and its derived view, a
+hand-written `equals` on the core state type, and about 45 call sites changed.
+
+**Worth asking again if** a profile puts it well above that.
+
+## A flip's fill through the render cache
+
+A host's fill renders once per session (`renderHost` takes no cache). The only fill several sessions
+can share is a pick over state changing its case (#224).
+
+**Numbers.** `RenderBench.resumeFlip`: about 730 µs of CPU per flip at ten clients, 93.9 µs at one. At
+one flip a minute that is 0.001% of a core, while `resumeSignalsFanout` spent 424 µs per TICK.
+
+**Verdict.** Not built. **Worth asking again if** a profile of a real deployment puts a fill on it.
