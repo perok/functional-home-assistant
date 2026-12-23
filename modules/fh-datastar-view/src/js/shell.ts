@@ -524,7 +524,8 @@ const haptic = (dragged = false) => {
 /** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
 window.fhDragged = () => haptic(true)
 
-/** A press that makes no Datastar action: a popup's close (`base/popup.pkl`). */
+/** A press that makes no Datastar action, a popup's close: the tap places it
+ * (`felt`, `core/tap.pkl`). */
 window.fhPressed = () => haptic()
 
 /** Every Datastar action (a tap, a choice, a slider's commit); not the

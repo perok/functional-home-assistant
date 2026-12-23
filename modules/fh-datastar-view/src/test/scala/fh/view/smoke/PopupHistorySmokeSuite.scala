@@ -192,7 +192,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         )
         _ <- showing(page, "First popup")
         _ <- tabShows(page, "b")
-        _ <- IO.blocking(page.locator(".fh-popup-close").click())
+        _ <- IO.blocking(dialog(page).getByLabel("Close").click())
         _ <- closed(page)
         _ <- tabShows(page, "a")
         _ <- eventually(href(page))(_ == start)
@@ -212,7 +212,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         _ <- click(page, "Close")
         _ <- showing(page, "First popup")
         _ <- open(page, "second")
-        _ <- IO.blocking(page.locator(".fh-popup-close").click())
+        _ <- IO.blocking(dialog(page).getByLabel("Close").click())
         _ <- showing(page, "First popup")
         _ <- IO.blocking(page.keyboard().press("Escape"))
         _ <- closed(page)
@@ -230,7 +230,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         sep = if (start.contains("?")) "&" else "?"
         _ <- IO.blocking(page.navigate(s"$start${sep}v.popups=first"))
         _ <- showing(page, "First popup")
-        _ <- IO.blocking(page.locator(".fh-popup-close").click())
+        _ <- IO.blocking(dialog(page).getByLabel("Close").click())
         _ <- closed(page)
         after <- eventually(href(page))(!_.matches(popupParam))
         _ <- IO.blocking(

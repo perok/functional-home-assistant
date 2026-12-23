@@ -604,7 +604,7 @@ stream, ADR 0005) leaves a click visibly answerless, so the card layer adds
 client-only feedback around the `@post` — see `docs/adr/0019-an-action-in-flight.md`:
 
 - **Busy, per node — one splice the card places, not four.** A card declares
-  `busy = true` on the tap and splices `tapMod.guardClick` into its click
+  `busy = true` on the tap and splices `tapMod.pressAttrs`, which puts `guardClick` into its click
   expression and `tapMod.guard` beside it. Both carry their own `{{#busy}}`
   section, so the card places them unconditionally and an unguarded tap emits
   nothing. What lands is `data-indicator="_<id>__busy"`
@@ -1814,7 +1814,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup by version, its undo before the next or when it leaves the set; the theme's as `theme:<n>`, after the cards'); `runtime/Renderer.scala` · `scriptSet`, in the head and in every `patchHash` patch (`Server.headPatches`, `Datastar.script`) |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags` (the theme's background token, one `<meta>` per scheme, folded into `reloadFingerprint` because a style patch cannot rewrite a meta); `resources/pwa/manifest.webmanifest` for a cold launch |
-| a press vibrating the phone | `src/js/shell.ts` · `haptic`, best effort and in nothing the server sends: on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`, under a user activation; `fhPressed` for a popup's close, a `history.back()`; `fhDragged` for a slider's drag starting (`base/slider.pkl`'s script), which has none yet (HA's `haptic` event on its frame inside HA, else `navigator.vibrate`) |
+| a press vibrating the phone | `src/js/shell.ts` · `haptic`, best effort and in nothing the server sends: on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`, under a user activation; `fhPressed` for a tap the browser runs alone (`tapMod.Click`, a popup's close), which the tap itself places; `fhDragged` for a slider's drag starting (`base/slider.pkl`'s script), which has none yet (HA's `haptic` event on its frame inside HA, else `navigator.vibrate`) |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so an aborted stream cannot paint an outage on the page being left |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets` (the icon font); `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair. In `reloadFingerprint` like any other `<link>`, and prefetched by `AssetCache` like any other theme URL |
 | the actual rendering | `runtime/Renderer.scala` · `renderHost` |

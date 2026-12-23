@@ -108,11 +108,16 @@ class Call extends Press {
   decl = serviceOf(this)
 }
 
-/// A tap that is its own click expression. `onclick` is what a card whose root
-/// cannot be an `<a>` places for a navigate.
+/// A tap that is its own click: `onclick`, one JS expression. It vibrates the
+/// phone wherever it is placed ([[felt]]).
 open class Click extends TapAction {
-  onclick: slotMod.Reading|String
+  onclick: String
 }
+
+/// `js`, one expression, vibrating the phone first. For what the browser does
+/// alone: the page's script feels every press that posts or navigates
+/// (`shell.ts`).
+const function felt(js: String): String = "(fhPressed(), \(js))"
 
 /// A choice of a node variable (`varMod.Variable.choose`), declared at the
 /// nearest node above that declares it. It answers once its readers have
@@ -147,11 +152,10 @@ const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead>): Strin
 
 // What a card writes for a guarded tap:
 //
-//   data-on:click="\(tapMod.guardClick)\(tapMod.onclick.raw)"
-//   \(tapMod.guard)\(tapMod.busyVisual.ifSet(glyph.ifTrue(" " + tapMod.busyShapeClass)))
+//   \(tapMod.pressAttrs)\(tapMod.busyVisual.ifSet(glyph.ifTrue(" " + tapMod.busyShapeClass)))
 //
-// [[guard]] and [[guardClick]] carry their own [[busy]] sections, so a card
-// places them unconditionally. Their signal names must match what the server
+// [[pressAttrs]] carries its own [[busy]] sections, so a card places it
+// unconditionally. Their signal names must match what the server
 // patches on a refusal (ADR 0024), which a third-party card should not need to
 // know. The spinner is the card's to place: only its template knows which
 // element hosts the glyph.
@@ -310,12 +314,20 @@ const busyClassChange: String =
 /// For the slider's head badge, which spins for the whole commit.
 const busyShapeClassChange: String = busySpinner("_{{id}}__busy_change")
 
-/// What every card with a tap places: `data-on:click="\(guardClick)\(click)"`.
-/// The arm is picked by whether [[tapSlots]] placed [[tapCall]]. A lock
+/// What a press runs. The arm is picked by whether [[tapSlots]] placed [[tapCall]]. A lock
 /// tile's bytes stay constant across lock/unlock: the service it saw rides
 /// `seen`, a signal (ADR 0017).
 const click: String =
   refusalGuard + tapCall.ifSetElse(post(tapCall, List()), onclick.raw)
+
+/// The click alone, for a card that places the rest of [[pressAttrs]] itself:
+/// its pressed element is not the one that looks pressed, or cannot be
+/// `disabled`.
+const clickAttr: String = #"data-on:click="\#(guardClick)\#(click)""#
+
+/// Everything a pressable element carries: the click, the refusal and the
+/// in-flight look.
+const pressAttrs: String = clickAttr + refusedAttr + guard
 
 /// Every state in which this tap must refuse the press: the call's own
 /// [[Call.disabledWhile]], plus `unavailable`, which HA rejects in every
@@ -373,7 +385,7 @@ const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
       when (t is Press) {
         (tapCall) { declares = (t as Press).decl; carries = t.carries }
       } else {
-        onclick.of((t as Click).onclick)
+        onclick.of(if (t is Navigate) t.onclick else felt((t as Click).onclick))
       }
       when (!states.isEmpty) {
         (tapDisabled) {
@@ -401,14 +413,6 @@ const function guardSlots(t: TapAction): Listing<slotMod.Slot> =
     busy.setIf(t.busy)
     busyVisual.setIf(t.busy && t.busyVisual)
   }
-
-/// A click expression built by CEL, which is the only way to read
-/// `dashboard_slug`. It reads no entity, so the renderer holds it as a
-/// constant, which also resolves on an unavailable entity, the one you most
-/// want to click.
-const function clickSlot(transformExpr: String): slotMod.Reading = new {
-  source = new slotMod.CelRead { src = transformExpr }
-}
 
 /// `call("scene/turn_on", dump.entities.scene_kveld)`. An area or floor target
 /// reaches entities the dashboard never names, so the server allows only the

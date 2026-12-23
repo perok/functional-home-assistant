@@ -190,7 +190,9 @@ class UiSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(assertThat(popup).hasCount(0))
         _ <- IO.blocking(kitchenCard.click())
         _ <- IO.blocking(assertThat(popup).containsText("Kitchen Detail"))
-        _ <- IO.blocking(page.locator(".fh-popup-close").click())
+        _ <- IO.blocking(
+          page.locator("dialog.fh-popup").getByLabel("Close").click()
+        )
         _ <- IO.blocking(assertThat(popup).hasCount(0))
       } yield ()
     }

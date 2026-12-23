@@ -391,15 +391,15 @@ slots {
 ```
 
 ```pkl
-<button data-on:click="\(tapMod.guardClick)\(tapMod.click)"\(tapMod.refusedAttr)\(tapMod.guard)>
+<button \(tapMod.pressAttrs)>
   \(label)
 </button>
 ```
 
 That is the whole thing, a `c.view.popup(…)` tap included: the popup comes
 along with the tap. You do not write any signal names, and you do not need
-a `tapMod.busy.ifSet(…)` section around anything — the pieces bring their own, so you
-place them whether or not this particular card guards its tap.
+a `tapMod.busy.ifSet(…)` section around it — it brings its own, so you
+place it whether or not this particular card guards its tap.
 
 **Do not build the click yourself.** The slots carry more than the click: the
 call the tap declares, which the server runs itself at every press, and what the
@@ -407,20 +407,20 @@ card shows of it. A lock's tile shows the lock's state, so its press says which
 service it showed, and the server refuses it if the lock has moved since. A card
 that leaves the slots out has a button the server refuses.
 
-`refusedAttr` disables the control while the tap would be refused (its entity is
-unavailable, say). It is for a `<button>` or other form control; on an element
-that cannot be disabled, use `\(tapMod.refusedNow("fh-disabled"))` in its
-`class` instead, as the tile does.
+`pressAttrs` also disables the control while the tap would be refused (its
+entity is unavailable, say), which is for a `<button>` or other form control. On
+an element that cannot be disabled, write `\(tapMod.clickAttr)\(tapMod.guard)`
+and put `\(tapMod.refusedNow("fh-disabled"))` in its `class`, as the tile does.
 
-Between them they give you everything a working control needs:
+It gives you everything a working control needs:
 
 - a second click is ignored while the first is still in flight
 - the control dims while it waits
 - if the action is refused, the control gets a red outline and a message
 - the outline clears the next time you press it
 
-If the tap is not a guarded one, both pieces come out empty and your card
-renders exactly as if none of this existed.
+If the tap is not a guarded one, only the click is left and your card renders
+as if none of this existed.
 
 **One exception.** If your card has an icon and you want it to spin during a
 slow action, you place that yourself, in the icon's `class` (`glyph` being your

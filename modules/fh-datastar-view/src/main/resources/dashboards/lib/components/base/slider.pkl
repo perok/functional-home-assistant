@@ -625,6 +625,8 @@ const local sliderCss: String = """
   /* The buttons are the row's only controls, so they take the pointer back. */
   .fh-slider-actions{display:flex;align-items:center;gap:.25rem;pointer-events:auto}
   .fh-slider-actions:empty{display:none}
+  /* A touch screen's larger pills leave the row as high as its badge does. */
+  .fh-slider-actions>*{margin-block:calc((2.25rem - max(2.25rem,var(--fh-pill-size)))/2)}
   /* By position, not by a class of their own; an active button keeps its look. */
   .fh-slider-actions>button.fh-cell:not(.fh-active){background:var(--fh-surface-alt);color:var(--fh-text)}
   /* The master's track spans the whole card, members included, so a drag lands

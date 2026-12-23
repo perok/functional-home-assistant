@@ -44,9 +44,6 @@ const local roundOrPress: String = roundSlot.ifSetElse("fh-circle", pressClass)
 const local anchorAttrs: String =
   #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorClick
 
-const local pressAttrs: String =
-  #"data-on:click="\#(tapMod.guardClick)\#(tapMod.click)"\#(tapMod.refusedAttr)\#(tapMod.guard)"#
-
 // A navigating button is an `<a href>`, so the browser gives it middle-click and
 // a click that works before Datastar loads. `fh-button` is for a theme that
 // styles a class where it styles `<button>`, so both forms look the same.
@@ -66,7 +63,7 @@ const local buttonLinkDef: nodeMod.CardDef = new {
 const local buttonDef: nodeMod.CardDef = new {
   tag = "button"
   classes = roundOrPress
-  attrs = pressAttrs + tapMod.busyVisual.ifSet(glyphSlot.ifSet(roundSlot.ifSet(" " + tapMod.busyShapeClass)))
+  attrs = tapMod.pressAttrs + tapMod.busyVisual.ifSet(glyphSlot.ifSet(roundSlot.ifSet(" " + tapMod.busyShapeClass)))
   template = glyphSlot.ifSet(roundSlot.ifSetElse(glyphTag,
       #"<span class="fh-badge fh-icon-shape""# + tapMod.busyVisual.ifSet(" " + tapMod.busyShapeClass) + ">" + glyphTag + "</span>"))
     + buttonText
@@ -80,6 +77,10 @@ const local pillName: String =
 const local pillGlyph: String =
   glyphSlot.ifTrue(#"<i class="mdi \#(glyphSlot)"></i>"#) + labelSlot.ifTrue(textMod.hole(labelSlot))
 
+// `:is` outweighs a theme's own size for a round button.
+const local circleSize: String =
+  ".fh-cell:is(a,button).fh-circle{inline-size:var(--fh-pill-size);block-size:var(--fh-pill-size)}"
+
 const local pillCircle: String = roundSlot.ifSet("fh-circle")
 
 // BeerCSS's `.chip` under the default theme, already border-box. A round one is
@@ -87,12 +88,15 @@ const local pillCircle: String = roundSlot.ifSet("fh-circle")
 // glyph keeps the spinner's colour (`aria-busy`, which any theme's spinner
 // carries). It wears the button's surface, so a run of pills and a button read
 // as one family. A pill is as wide as what it shows, which a column's
-// `--fh-cell-width` would otherwise stretch; a round one is sized by the theme.
+// `--fh-cell-width` would otherwise stretch. Its height is `--fh-pill-size`, larger
+// on a touch screen, and so is an icon button's.
 const local pillCss: String = """
   .fh-cell.fh-chip{background:var(--fh-surface);color:var(--fh-text);
   border-color:transparent;border-radius:999px;box-shadow:var(--fh-raise)}
+  .fh-cell.fh-chip{block-size:var(--fh-pill-size);min-inline-size:var(--fh-pill-size)}
   .fh-cell.fh-chip:not(.fh-circle){inline-size:fit-content}
-  .fh-card .fh-cell.fh-chip{background:var(--fh-surface-alt);box-shadow:none}
+  \(circleSize)
+  :is(.fh-card,.fh-popup) .fh-cell.fh-chip{background:var(--fh-surface-alt);box-shadow:none}
   .fh-cell.fh-chip:not([aria-busy=true])>i.mdi{color:var(--fh-accent)}
   .fh-cell.fh-active.fh-chip{background:var(--fh-accent);color:var(--fh-on-accent)}
   .fh-cell.fh-active.fh-chip:not([aria-busy=true])>i.mdi{color:inherit}
@@ -109,7 +113,7 @@ const local pillLinkDef: nodeMod.CardDef = new {
 const local pillDef: nodeMod.CardDef = new {
   tag = "button"
   classes = "fh-chip \(pillCircle)"
-  attrs = pressAttrs + pillName + tapMod.busyVisual.ifSet(glyphSlot.ifTrue(" " + tapMod.busyShapeClass))
+  attrs = tapMod.pressAttrs + pillName + tapMod.busyVisual.ifSet(glyphSlot.ifTrue(" " + tapMod.busyShapeClass))
   template = pillGlyph
   css = pillCss
 }
@@ -143,6 +147,7 @@ const local pressCss: String = """
   .fh-press .fh-sub{color:var(--fh-text-dim)}
   .fh-cell.fh-active:is(.fh-button,button){background:var(--fh-accent);color:var(--fh-on-accent)}
   .fh-cell.fh-active.fh-press .fh-sub{color:inherit;opacity:.8}
+  \(circleSize)
   .fh-cell:is(.fh-button,button).fh-circle{background:var(--fh-surface-alt);color:var(--fh-accent)}
   .fh-cell.fh-active:is(.fh-button,button).fh-circle{background:var(--fh-accent);color:var(--fh-on-accent)}
   .fh-cell:is(.fh-button,button).fh-press.fh-vertical{flex-direction:column;align-items:center;justify-content:center;

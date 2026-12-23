@@ -30,7 +30,7 @@
 /// button's `.fh-button`, `.fh-chip`, a tile's `.fh-tile` row, the toggle's
 /// `.fh-switch` (a `<label>` round a checkbox and a `<span>`), the shared glyph
 /// `.fh-badge` and the `.fh-lines` text column, `.fh-reading`, `.fh-sub`,
-/// `.fh-popup`/`.fh-popup-close`, a tab bar's `.fh-tabs` with the open tab's
+/// `.fh-popup`, a tab bar's `.fh-tabs` with the open tab's
 /// `.fh-chosen`, `.fh-entity-info`/`.fh-entity-info-id`/`.fh-entity-info-attrs`,
 /// and the slider's `.fh-slider-card`/`.fh-slider-head`/`.fh-slider-icon`/
 /// `.fh-slider-actions`/`.fh-slider-body`/`.fh-slider-members`/`.fh-slider-group`,

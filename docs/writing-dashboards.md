@@ -64,6 +64,9 @@ brings the new one without touching your files.
   Home Assistant app it is the app's own haptic, on iPhone too, and each
   person's "Vibrate" setting in their HA profile decides. In a browser only
   Android vibrates.
+- **Pills and round icon buttons are larger on a touch screen**, 44 pixels
+  against 32 under a mouse, so a finger hits them. The card they sit in keeps
+  its height. A theme sets both sizes through `--fh-pill-size`.
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,
