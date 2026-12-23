@@ -7,6 +7,7 @@ import fh.view.model.{Access, Dashboard}
 import fh.view.telemetry.Logging
 import fh.view.testkit.{InlinePieces, PklFixture}
 import io.circe.Json
+import org.typelevel.log4cats.testing.StructuredTestingLogger
 
 class MinifierSuite extends DumpOnTimeout {
 
@@ -100,6 +101,19 @@ class MinifierSuite extends DumpOnTimeout {
         .withTool(store, noTool, log)
         .flatMap(minifiedOk(_, wire))
     } yield assertEquals(sources(again), sources(first))
+  }
+
+  test("a batch with nothing new to minify still says so") {
+    val store = os.temp.dir()
+    val said = StructuredTestingLogger.impl[IO]()
+    for {
+      _ <- stored(store).flatMap(minifiedOk(_, wire))
+      _ <- Minifier.withTool(store, noTool, said).flatMap(minifiedOk(_, wire))
+      lines <- said.logged
+    } yield assert(
+      lines.exists(_.message.contains("already minified (0 failed)")),
+      clue = lines
+    )
   }
 
   test("a script that does not parse fails the dashboard, naming the card") {

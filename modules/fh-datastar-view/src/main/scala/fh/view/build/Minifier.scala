@@ -125,10 +125,20 @@ object Minifier {
           }.toMap)
           missing = pieces.filterNot(known.contains).toList
           ran <-
-            if (missing.isEmpty) IO.pure(Map.empty)
+            if (missing.isEmpty) alreadyDone(known).as(Map.empty)
             else run(missing)
         } yield known ++ ran
       }
+
+    // Said, so that a boot with nothing to do does not read as no minifier.
+    private def alreadyDone(known: Map[Piece, Either[String, String]]) = {
+      val bad = known.values.count(_.isLeft)
+      log
+        .info(
+          s"${known.size - bad} inline CSS/JS piece(s) already minified ($bad failed)"
+        )
+        .whenA(known.nonEmpty)
+    }
 
     private def run(
         missing: List[Piece]

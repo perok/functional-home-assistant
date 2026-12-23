@@ -416,6 +416,11 @@ Each is a *variable*:
   detail over `raw` readings, but only enlarges averages. `.line("red")` and
   `.fill("…")` set this chart's colours in place of the theme's, and
   `.size(720, 200)` its proportions.
+
+  `.static()` keeps a chart a plain picture: it still follows time and a
+  chooser, but there is no value to point at and nothing to zoom. A page with
+  only such charts loads no chart library, which suits small charts and slow
+  wall tablets.
 - **A light group** works the same way: `c.entitySlider(group)` has its own
   switch, and rows that are `.fromChooser()` follow it instead of having one
   each.

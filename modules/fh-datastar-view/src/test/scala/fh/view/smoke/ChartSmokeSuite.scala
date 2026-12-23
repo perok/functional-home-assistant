@@ -146,6 +146,30 @@ class ChartSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a static chart is the server's drawing, still following its chooser") {
+    val body =
+      "    (c.history.chooser) { children { chart.static().fromChooser() } }"
+    withPageOn(served(body)) { (page, _) =>
+      val svg = js(
+        page,
+        "() => document.querySelector('fh-chart > svg').outerHTML"
+      )
+      for {
+        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isVisible())
+        readings <- js(
+          page,
+          "() => document.querySelector('fh-chart').getAttribute('readings')"
+        )
+        _ = assertEquals(readings, "")
+        day <- svg
+        _ <- press(page, "7d")
+        _ <- eventually(svg)(_ != day)
+        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isVisible())
+        files <- requested(page)
+      } yield assert(!files.exists(_.startsWith("apex-")), clue = files)
+    }
+  }
+
   test("without the library the server's drawing stays") {
     withPageOn(served("    chart")) { (page, _) =>
       for {
