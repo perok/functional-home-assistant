@@ -257,10 +257,21 @@ variables rather than an option per setting.
 
 ## Direct port (optional)
 
-The dashboard is also available on host port 8080 if you map it in the
-add-on's network configuration. **The direct port is unauthenticated** and the
-server drives Home Assistant with its own token — leave it disabled unless
-your LAN is trusted.
+The dashboards are also available on host port 8080 if you map it in the
+add-on's network configuration. You log in there with your Home Assistant
+account, and the editor and the `/system` admin pages need an admin.
+
+Two things are open to anyone who can reach the port:
+
+- **A dashboard with `access = c.access.public`**, its buttons included. That
+  is what `public` is for, such as a wall tablet.
+- **The files under `/system/pkl/`**, which the `fh` script and editors on
+  other machines read. They name your entities, devices, areas and Home
+  Assistant users, and say who is an admin, but hold no states, passwords or
+  tokens.
+
+The port speaks plain HTTP, so a login can be read by others on the network.
+Map it only on a network you trust, and do not open it to the internet.
 
 ## Behind your own nginx (optional)
 
