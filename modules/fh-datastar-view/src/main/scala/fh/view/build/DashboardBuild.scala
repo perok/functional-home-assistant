@@ -92,6 +92,28 @@ object DashboardBuild {
       v <- compile(d)
     } yield v.withAccess(site.fold(Access.default)(_.access))
 
+  /** `v` under the site's settings as they are now; itself when nothing moved.
+    * In a theme that does not compile it keeps the one it wears, since the
+    * access must follow regardless.
+    */
+  def rejoin(
+      v: Dashboard.Validated,
+      site: Site.Defaults,
+      minifier: Minifier,
+      serving: Iterable[Dashboard.Validated]
+  ): IO[Dashboard.Validated] = {
+    val d = v.dashboard
+    val dressed = reused(d, site.theme, Some(v)).fold(
+      compiler(List(d), site.theme, Set.empty, minifier, serving)
+        .flatMap(_(d))
+        .handleError(_ => v)
+    )(IO.pure)
+    dressed.map { w =>
+      val now = w.withAccess(site.access)
+      if ((w eq v) && now.access == v.access) v else now
+    }
+  }
+
   /** The dashboard its author wrote. The slug is applied here, before
     * validation, so a `Validated` is not proven against a slug it no longer
     * has.

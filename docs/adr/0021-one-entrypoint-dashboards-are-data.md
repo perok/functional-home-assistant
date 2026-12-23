@@ -69,7 +69,8 @@ compiling gives it to every dashboard without one. Each distinct theme is compil
 dashboard rebuilt by a reload or pushed alone included (`DashboardBuild.compiler`). A theme that
 does not minify fails the dashboards wearing it; a dashboard's own validation needs no theme, which
 only swaps class names. `access` has the same precedence, and the instance keeps both
-(`Site.Defaults`), so a dashboard pushed alone takes them from the site it joins. No theme is
+(`Site.Defaults`), so a dashboard pushed alone takes them from the site it joins and follows them
+when they change (`LiveSite.settle`). No theme is
 ever made up: a site without one is refused, and so is a dashboard that sets none pushed before
 `site.pkl` has evaluated once. `css` stays per dashboard: it is the
 library's, and the same bytes for each.
