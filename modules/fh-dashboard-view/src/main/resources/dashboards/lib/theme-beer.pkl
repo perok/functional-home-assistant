@@ -127,6 +127,10 @@ class BeerTheme extends themeMod.Theme {
       --fh-scrim:var(--overlay);
     }
 
+    /* BeerCSS stops the page scrolling under an open dialog on a touch screen,
+       and a page that cannot scroll cannot be pulled down to refresh. */
+    body:has(dialog.fh-popup[open]){overflow:hidden auto}
+
     /* BeerCSS styles a bare `<i>` as Material Symbols, so the MDI family is
        restated. */
     .fh-badge>i.mdi{font-family:"Material Design Icons"}
