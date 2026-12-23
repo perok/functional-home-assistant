@@ -55,8 +55,6 @@ class RegistryDumpSuite extends munit.FunSuite {
     Device(
       area_id = areaId,
       configuration_url = None,
-      config_entries = Nil,
-      config_entries_subentries = None,
       config_entry_id = None,
       config_subentry_id = None,
       connections = Nil,
@@ -74,8 +72,6 @@ class RegistryDumpSuite extends munit.FunSuite {
       modified_at = Json.Null,
       name_by_user = None,
       name = s"device $id",
-      primary_config_entry = None,
-      serial_numer = None,
       sw_version = None,
       parent_device_id = None,
       via_device_id = None
