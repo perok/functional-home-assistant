@@ -197,6 +197,33 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("the fade of a navigation is short: the page takes no taps under it") {
+    onHome { (page, _) =>
+      for {
+        _ <- IO.blocking(page.evaluate("""() => {
+            const start = document.startViewTransition
+            document.startViewTransition = function (update) {
+              const t = start.call(document, update)
+              t.ready.then(() => (window.__fades = document.getAnimations()
+                .filter((a) => a.effect.pseudoElement?.startsWith("::view-transition"))
+                .map((a) => a.effect.getTiming().duration)))
+              return t
+            }
+          }"""))
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        fades <- eventually(
+          IO.blocking(
+            page.evaluate("() => JSON.stringify(window.__fades ?? [])").toString
+          )
+        )(_ != "[]")
+      } yield assert(
+        fades.stripPrefix("[").stripSuffix("]").split(",").forall(_ == "120"),
+        fades
+      )
+    }
+  }
+
   test("Back from a short dashboard to a tall one restores its scroll") {
     // Restored while the short page was still in, the offset was cut to that
     // page's height: Datastar does not wait for the landing's view transition

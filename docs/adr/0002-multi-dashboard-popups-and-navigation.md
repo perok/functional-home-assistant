@@ -70,7 +70,8 @@ transition (`Patches.landing`). So the screen never goes blank and never shows t
 the old page, and the old page stays live until that event arrives. The transition starts then,
 not at the click, and Datastar does not wait for it: a later frame can apply while the old page is
 still in. So whatever needs the new page is in that event too, `fhLanded` (the scroll) included; the
-seeded signals follow it, which is fine because the new root carries its values inline. **Nothing in the old
+seeded signals follow it, which is fine because the new root carries its values inline. The fade is
+120 ms (`core/css.pkl`), not the browser's 250, because the page takes no taps until it ends. **Nothing in the old
 session is worth keeping**: the new one opens exactly as a page load of the target would, entity
 state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
 The slug never changes under a session; only the stream changes hands.

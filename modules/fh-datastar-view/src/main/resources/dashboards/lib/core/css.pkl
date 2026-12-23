@@ -233,8 +233,20 @@ const local gestureCss: String = """
   }
   """
 
+/// A navigation's cross-fade (ADR 0002). The browser's own is 250 ms, over half
+/// of the time from a press to a page that can be pressed again: the page under
+/// a view transition takes no taps until it ends.
+const local navigateCss: String = """
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){
+  animation-duration:.12s}
+  @media (prefers-reduced-motion:reduce){
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){
+  animation:none}
+  }
+  """
+
 /// What `entry.pkl` puts on the dashboard's `css`, in cascade order.
 /// `core/text.pkl` is here because every card places its label boxes.
 const baseCss: String =
-  List(paletteVars, layoutCss, busyCss, shellCss, sharedCss, gestureCss, textMod.css)
+  List(paletteVars, layoutCss, busyCss, shellCss, sharedCss, gestureCss, navigateCss, textMod.css)
     .join("\n")
