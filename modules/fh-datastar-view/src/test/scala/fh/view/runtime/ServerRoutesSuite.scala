@@ -356,6 +356,33 @@ class ServerRoutesSuite extends ServerHarness {
       .timeout(30.seconds)
   }
 
+  test("every stream asks for no buffering") {
+    TestServer
+      .resource(titleDash("home", None), Nil)
+      .use { s =>
+        List(
+          s"/sse/dashboard/${s.slug}/patch",
+          s"/sse/dashboard/${s.slug}/recover",
+          // Refused, and told to reload.
+          "/sse/dashboard/gone/patch?conn=c"
+        ).traverse_(uri =>
+          s.get(Uri.unsafeFromString(uri)).map { r =>
+            assertEquals(
+              r.contentType.map(_.mediaType),
+              Some(MediaType.`text/event-stream`),
+              clue = uri
+            )
+            assertEquals(
+              r.headers.get(CIString("X-Accel-Buffering")).map(_.head.value),
+              Some("no"),
+              clue = uri
+            )
+          }
+        )
+      }
+      .timeout(30.seconds)
+  }
+
   test("the page head links the manifest and registers the service worker") {
     pageHtml(titleDash("home", None)).map { html =>
       assert(

@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import fh.view.model.{SignalBind, SignalId, SlotValue, ThemeClasses}
 import io.circe.Json
-import org.http4s.{EntityEncoder, MediaType}
+import org.http4s.{Entity, EntityEncoder, MediaType}
 import org.http4s.headers.`Content-Type`
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -19,8 +19,8 @@ enum PatchMode(val wire: String):
 
 /** One SSE event, encoded to bytes at construction. That shares only the
   * constant frames (keep-alive, recover marker, reload); live frames are still
-  * encoded per session, since each is built by [[Patches.resume]]. Byte- and
-  * header-identical to http4s's own encoder (`FoldingSinkPropertySuite`). A
+  * encoded per session, since each is built by [[Patches.resume]].
+  * Byte-identical to http4s's own encoder (`FoldingSinkPropertySuite`). A
   * chunk, not an array: a repaint's frame is the pieces its walk was encoded in
   * ([[Datastar.patchWritten]]), which joining would copy the page again. Equal
   * by content.
@@ -57,12 +57,10 @@ private[view] object SseFrame:
     SseFrame(fs2.Chunk.array(s": $text\n\n".getBytes(UTF_8)))
 
   given frameStreamEncoder[F[_]]: EntityEncoder[F, fs2.Stream[F, SseFrame]] =
-    EntityEncoder
-      .entityBodyEncoder[F]
-      .contramap[fs2.Stream[F, SseFrame]](
-        _.flatMap(f => fs2.Stream.chunk(f.bytes))
-      )
-      .withContentType(`Content-Type`(MediaType.`text/event-stream`))
+    EntityEncoder.encodeBy(
+      `Content-Type`(MediaType.`text/event-stream`),
+      Server.Unbuffered
+    )(frames => Entity(frames.flatMap(f => fs2.Stream.chunk(f.bytes))))
 
 /** Datastar SSE framing, for the vendored bundle. */
 object Datastar {
