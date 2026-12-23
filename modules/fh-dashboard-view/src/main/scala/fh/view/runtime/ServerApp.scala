@@ -55,7 +55,7 @@ import org.http4s.otel4s.middleware.trace.client.{
   ClientSpanDataProvider,
   UriRedactor
 }
-import org.http4s.{HttpApp, Query, Status}
+import org.http4s.{Header, HttpApp, Query, Status}
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.otel4s.middleware.trace.redact.{PathRedactor, QueryRedactor}
 import org.http4s.otel4s.middleware.trace.server.{
@@ -268,6 +268,15 @@ object ServerApp extends IOApp {
       oauth: HaOAuth,
       connectAs: String => Resource[IO, HomeAssistantApi[IO]],
       callAs: ServiceCalls.CallAs
+  )
+
+  /** On every answer. No referrer leaves this server because a login callback's
+    * URL carries its code. Framing is not restricted: HA's sidebar and a
+    * webpage card both show a dashboard in a frame.
+    */
+  private val SecurityHeaders: List[Header.ToRaw] = List(
+    "X-Content-Type-Options" -> "nosniff",
+    "Referrer-Policy" -> "same-origin"
   )
 
   private[runtime] final case class Assembled(
@@ -495,20 +504,22 @@ object ServerApp extends IOApp {
         // Metrics sits inside the error boundary (it takes routes), so
         // `errorResponseHandler` maps a raised `FHError` to the status the
         // client actually got, not a 500.
-        traceServer.wrapHttpApp(
-          FHError.handle(
-            ServerMetrics[IO](
-              metricsServer,
-              errorResponseHandler = {
-                case e: FHError =>
-                  Status.fromInt(e.status).toOption
-                case _ => Some(Status.InternalServerError)
-              }
-            )(
-              authRoutes.routes <+> server.routes <+> editor.routes(wsb)
-            ).orNotFound
+        traceServer
+          .wrapHttpApp(
+            FHError.handle(
+              ServerMetrics[IO](
+                metricsServer,
+                errorResponseHandler = {
+                  case e: FHError =>
+                    Status.fromInt(e.status).toOption
+                  case _ => Some(Status.InternalServerError)
+                }
+              )(
+                authRoutes.routes <+> server.routes <+> editor.routes(wsb)
+              ).orNotFound
+            )
           )
-        )
+          .map(_.putHeaders(SecurityHeaders*))
     } yield Assembled(
       app,
       feed,
