@@ -103,7 +103,7 @@ val commonSettings = Seq(
 // `site.pkl`, holding every dashboard it serves (ADR 0021).
 addCommandAlias(
   "dashboardBuild",
-  "fh-datastar-view/runMain fh.view.build.BuildApp"
+  "fh-dashboard-view/runMain fh.view.build.BuildApp"
 )
 addCommandAlias(
   // `sbt 'dashboardServe <dir>'` — the directory is REQUIRED (the alias
@@ -120,7 +120,7 @@ addCommandAlias(
   "dashboardServe",
   // stagePklLsp first: `run / envVars` points PKL_LSP_JAR at what it writes,
   // and a dev run never assembles, which is the other thing that stages it.
-  "; fh-datastar-view/stagePklLsp ; fh-datastar-view/runMain fh.view.runtime.ServerApp"
+  "; fh-dashboard-view/stagePklLsp ; fh-dashboard-view/runMain fh.view.runtime.ServerApp"
 )
 // Rebaseline snapshots after an INTENTIONAL change.
 //
@@ -139,7 +139,7 @@ addCommandAlias(
 // export: sbt 2.0's server keeps its start-time env forever.)
 lazy val snapshotUpdateCommands = Seq(
   Command.command("dashboardSnapshotsUpdate") { state =>
-    runWithFlag("FH_UPDATE_SNAPSHOTS", "fh-datastar-view/testFull", state)
+    runWithFlag("FH_UPDATE_SNAPSHOTS", "fh-dashboard-view/testFull", state)
   },
   // The goldens against a git revision, ids numbered by first appearance: for
   // a change meant to move only ids.
@@ -148,7 +148,7 @@ lazy val snapshotUpdateCommands = Seq(
     sys.props.put(flag, args.headOption.getOrElse("HEAD"))
     try
       Command.process(
-        "fh-datastar-view/testOnly *RenderGoldenSuite",
+        "fh-dashboard-view/testOnly *RenderGoldenSuite",
         state
       )
     finally sys.props.remove(flag)
@@ -156,7 +156,7 @@ lazy val snapshotUpdateCommands = Seq(
   Command.command("dashboardVisualSnapshotsUpdate") { state =>
     runWithFlag(
       "FH_UPDATE_VISUAL_SNAPSHOTS",
-      "fh-datastar-view/testOnly fh.view.smoke.*",
+      "fh-dashboard-view/testOnly fh.view.smoke.*",
       state
     )
   }
@@ -191,7 +191,7 @@ lazy val `ha-api` = project // todo add api layer here as well
       "io.circe" %% "circe-parser" % "0.14.17",
       "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-jdk-http-client" % "0.10.0",
-      // Logging. No backend here — this is a library; `fh-datastar-view`
+      // Logging. No backend here — this is a library; `fh-dashboard-view`
       // brings the one binding the whole app logs through.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion
     ),
@@ -206,8 +206,8 @@ lazy val `ha-api` = project // todo add api layer here as well
     )
   )
 
-lazy val `fh-datastar-view` = project
-  .in(file("modules/fh-datastar-view"))
+lazy val `fh-dashboard-view` = project
+  .in(file("modules/fh-dashboard-view"))
   .dependsOn(`ha-api`)
   // The frontend (src/js -> vite -> managed resources). `frontendBundle` is a
   // resource generator, so a plain compile/test/assembly builds it; node+npm
@@ -384,7 +384,7 @@ lazy val `fh-datastar-view` = project
   )
 
 // JMH benchmarks, in their own project so neither the benchmark nor jmh-core
-// can reach the add-on jar `fh-datastar-view/assembly` builds.
+// can reach the add-on jar `fh-dashboard-view/assembly` builds.
 //
 // Benchmarks go in `src/main/scala` because that is JmhPlugin's documented
 // layout — it instruments the Compile classes. (The README's `src/test`
@@ -404,14 +404,14 @@ lazy val benchmarks = project
   // convenience forms of the render entry points live now that no production
   // caller reaches them, and the page benchmarks are the other caller. One copy
   // of that shim, not a second one here.
-  .dependsOn(`fh-datastar-view` % "compile->compile;compile->test")
+  .dependsOn(`fh-dashboard-view` % "compile->compile;compile->test")
   .enablePlugins(JmhPlugin)
   .settings(
     commonSettings,
     publish / skip := true,
     libraryDependencies ++= Seq(
       // CEL for the `engine-cel` comparison (RenderBench.cel / .celComplex).
-      // Dev-tooling only: the shipped runtime is `fh-datastar-view`.
+      // Dev-tooling only: the shipped runtime is `fh-dashboard-view`.
       // Bundles the extension libraries (strings/lists/math/
       // bindings/comprehensions) in the same jar.
       "dev.cel" % "cel" % "0.15.0"
@@ -423,7 +423,7 @@ lazy val root = project
   .dependsOn(`ha-api`)
   .aggregate(
     `ha-api`,
-    `fh-datastar-view`,
+    `fh-dashboard-view`,
     benchmarks
   )
   .settings(

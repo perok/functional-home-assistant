@@ -11,7 +11,7 @@ updates:
       interval: "weekly"
       
   - package-ecosystem: npm
-    directory: /modules/fh-datastar-view
+    directory: /modules/fh-dashboard-view
     schedule:
       interval: "weekly"
     cooldown:

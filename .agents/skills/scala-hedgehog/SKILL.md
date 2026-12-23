@@ -97,7 +97,7 @@ property("a leaf's recorded values are the live path's") {
 
 ## The reference in this repo
 
-`modules/fh-datastar-view/src/test/scala/fh/view/runtime/ByteValuesPropertySuite.scala`
+`modules/fh-dashboard-view/src/test/scala/fh/view/runtime/ByteValuesPropertySuite.scala`
 — the walk's recorded values against the live path's, and equal values meaning
 equal bytes, over an interesting-character pool, with named seeds.
 `ByteValuesShapePropertySuite` beside it generates the node SHAPES too, pairs

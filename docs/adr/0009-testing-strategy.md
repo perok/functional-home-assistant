@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-14
-- **Scope:** the `fh-datastar-view` test tree
+- **Scope:** the `fh-dashboard-view` test tree
 
 ## Context
 
@@ -82,7 +82,7 @@ Do not trust a single green `testFull`.
 
 ## Consequences
 
-- **No test touches live HA**; `sbt 'fh-datastar-view/testFull'` is hermetic (browser install
+- **No test touches live HA**; `sbt 'fh-dashboard-view/testFull'` is hermetic (browser install
   aside).
 - **Behaviour reads top to bottom**: a scene, a trigger, an observable outcome.
 - **One fixture, no drift**, and the wire-format snapshots remain the authoring contract's guard.

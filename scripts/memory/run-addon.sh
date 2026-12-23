@@ -28,7 +28,7 @@ MAX_HEAP=${FH_MEM_MAX_HEAP:-512M}
 MIN_HEAP=${FH_MEM_MIN_HEAP:-64M}
 for f in "$JAR" "$LSP"; do
   [ -f "$f" ] || {
-    echo "missing $f — run 'sbt fh-datastar-view/assembly' first" >&2
+    echo "missing $f — run 'sbt fh-dashboard-view/assembly' first" >&2
     exit 1
   }
 done

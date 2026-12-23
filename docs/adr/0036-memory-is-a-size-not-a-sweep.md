@@ -2,7 +2,7 @@
 
 - **Status:** Accepted.
 - **Date:** 2026-11-28
-- **Scope:** `modules/fh-datastar-view`, `home-addon`
+- **Scope:** `modules/fh-dashboard-view`, `home-addon`
 - **Evidence:** `docs/experiments.md` (the classloader/collector entry and the worker entry)
   and `scripts/memory/` (the harness that produced every number here).
 

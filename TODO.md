@@ -32,7 +32,7 @@
       POSITION for a bad expression. That is the live part of this item.
 - [x] ~~condital component to filter them out, if component.~~
       ``c.iff(p).then(…).`else`(…)``, which renders only the taken branch.
-- [x] ~~(cd modules/fh-datastar-view/editor-src; npm install), do this from sbt~~
+- [x] ~~(cd modules/fh-dashboard-view/editor-src; npm install), do this from sbt~~
       `project/NpmPlugin.scala`: `frontendInstall` (`npm ci`) and `frontendBundle` (vite), wired
       as a resource generator so a plain `compile` builds it.
 - [x] ~~reload page on not component changes but layout~~
@@ -43,7 +43,7 @@
       Decided against, deliberately. `AddonBootstrap.scala:227` records why: appdirs reads
       `XDG_DATA_HOME`, which leaked. The relocation knob is `FH_ASSETS_DIR`.
 - [ ] tests should not have one named functional. the suites should be appropropritatley places and be functional tests
-      `modules/fh-datastar-view/src/test/scala/fh/view/functional/` is still there.
+      `modules/fh-dashboard-view/src/test/scala/fh/view/functional/` is still there.
 - [ ] TestServer must be rewritten to use ServerApp instead of duplicating stuff. And ServerApp must support this
       Half done: `ServerAppSuite` drives the real `prepareRenderers` -> `liveServer` path, but
       `TestServer` survives and is still used by `FunctionalSuite`, `UseCaseSuite`,

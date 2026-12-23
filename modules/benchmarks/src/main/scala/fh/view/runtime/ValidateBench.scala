@@ -34,7 +34,7 @@ class ValidateBench {
   def setup(): Unit =
     wire = parse(
       os.read(
-        os.pwd / "modules" / "fh-datastar-view" / "src" / "test" /
+        os.pwd / "modules" / "fh-dashboard-view" / "src" / "test" /
           "resources" / "snapshots" / s"$fixture.json"
       )
     ).fold(throw _, identity)

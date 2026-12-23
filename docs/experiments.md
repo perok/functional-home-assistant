@@ -641,7 +641,7 @@ a frame: 0.01% of a core at 50 frames/s. The signals writer that handles the run
 shapes saves 11% of time and allocates 9% more; only a shape known at compile time (not what
 the nodes produce) gets 8x. Against that, `Json` is a value type in the model
 (`EntityState.attributes`, `Patch.Signals`, the CEL bindings, the dump and chart builders: 441
-lines in `fh-datastar-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
+lines in `fh-dashboard-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
 circe for everything else: two stacks and two error types. Its defaults need care on HA's
 traffic: `mapMaxInsertNumber` is 1,024 and the first `subscribe_entities` frame holds every
 entity, the discriminator must be the first key, and `BigDecimal` is capped at 34 digits.

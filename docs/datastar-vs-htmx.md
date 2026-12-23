@@ -1,4 +1,4 @@
-# Datastar vs htmx for `fh-datastar-view`
+# Datastar vs htmx for `fh-dashboard-view`
 
 > Evaluation only — no source changed. Scope: should this module swap its frontend runtime
 > **Datastar** (evaluated at `v1.0.2`; vendored now under `src/js/vendor/datastar/`) for **htmx 4**?

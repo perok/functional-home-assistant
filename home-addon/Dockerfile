@@ -1,6 +1,6 @@
 # FH Dashboard add-on image. Build context = repo root; everything it COPYs is
 # staged into target/addon/ by one command:
-#   sbt fh-datastar-view/assembly
+#   sbt fh-dashboard-view/assembly
 #   docker buildx build -f home-addon/Dockerfile -t ghcr.io/perok/fh-dashboard:dev .
 # The app and pkl-lsp jars are arch-independent JVM bytecode; the multi-arch
 # temurin builder + hassio base yield linux/amd64 + linux/arm64 without
@@ -62,7 +62,7 @@ ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 COPY --from=jre-build /javaruntime $JAVA_HOME
 
-# The sbt-assembly fat jar (sbt fh-datastar-view/assembly).
+# The sbt-assembly fat jar (sbt fh-dashboard-view/assembly).
 COPY target/addon/fh-dashboard.jar /opt/fh-dashboard.jar
 
 # The pkl-lsp CLI jar backing /edit's language server. A separate file run as a

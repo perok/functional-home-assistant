@@ -18,7 +18,7 @@
 set -euo pipefail
 
 repo_root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
-baselines="$repo_root/modules/fh-datastar-view/src/test/resources/visual-snapshots"
+baselines="$repo_root/modules/fh-dashboard-view/src/test/resources/visual-snapshots"
 artifact=visual-snapshot-failures
 
 run_id=""

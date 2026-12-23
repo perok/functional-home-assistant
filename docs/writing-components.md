@@ -685,7 +685,7 @@ badly wherever the name is used.
 ## Checking your work
 
 ```bash
-sbt 'fh-datastar-view/testOnly *PklLibraryTestSuite'   # fast, no browser
+sbt 'fh-dashboard-view/testOnly *PklLibraryTestSuite'   # fast, no browser
 sbt 'dashboardServe <your-workspace>'                  # then look at it
 ```
 
