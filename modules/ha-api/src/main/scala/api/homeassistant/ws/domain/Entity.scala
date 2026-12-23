@@ -6,6 +6,24 @@ import io.circe.{Decoder, Encoder, Json}
 
 // TODO neotypes? https://github.com/kitlangton/neotype/blob/main/modules/neotype-circe/shared/src/main/scala/neotype/interop/circe/Main.scala
 
+case class Manifest(
+    domain: ManifestDomain,
+    name: String,
+    integration_type: Option[String]
+) derives Encoder,
+      Decoder
+
+case class ConfigEntry(
+    entry_id: EntryId,
+    domain: ManifestDomain,
+    title: String,
+    source: String,
+    state: String, // loaded not_loaded
+    supported_options: Option[String],
+    disabled_by: Option[String]
+) derives Encoder,
+      Decoder
+
 case class Entity(
     area_id: Option[String],
     categories: Json,
@@ -155,4 +173,18 @@ case class HaAccount(
 
 object HaAccount {
   val AdminGroup: String = "system-admin"
+}
+
+case class DeviceTrigger(
+    platform: "device",
+    `type`: String,
+    device_id: Option[DeviceId],
+    entity_id: Option[EntityId],
+    domain: String,
+    subtype: Option[String],
+    metadata: Json
+) derives Encoder
+
+object DeviceTrigger {
+  given Decoder[DeviceTrigger] = DecoderWithWarnMissing.derived
 }

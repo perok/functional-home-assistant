@@ -7,9 +7,10 @@ import api.homeassistant.ws.domain.*
 import api.homeassistant.ws.protocol.client.CommandPhase.unsubscribe_events
 import server.{WSCommandPhaseServer, WSHAError}
 import api.homeassistant.ws.utils.defaults.given
-import ha.runtime.definitions.EntityId
+import ha.runtime.definitions.{DeviceId, EntityId}
 import io.circe.*
 import io.circe.derivation.ConfiguredEncoder
+import io.circe.syntax.*
 import cats.syntax.all.*
 import perok.ha.{GetStatesData, ServiceDomain, ServicesData}
 
@@ -166,6 +167,37 @@ object client {
           )
         ) derives ConfiguredEncoder
 
+    // https://developers.home-assistant.io/docs/api/websocket#render-a-template
+    // A subscription that re-pushes on every referenced change; a one-shot
+    // caller takes the first event. `report_errors` makes a template error an
+    // event instead of silence.
+    case class render_template(template: String, report_errors: Boolean = true)
+        extends CommandPhase
+        with CommandResponse.AsStream.AsEvent derives ConfiguredEncoder
+
+    case class `manifest/list`()
+        extends CommandPhase
+        with CommandResponse.AsResult[List[Manifest]] derives ConfiguredEncoder
+
+    case class `config_entries/get`()
+        extends CommandPhase
+        with CommandResponse.AsResult[List[ConfigEntry]]
+        derives ConfiguredEncoder
+
+    // https://developers.home-assistant.io/docs/device_automation_action/
+    case class `device_automation/action/list`(device_id: DeviceId)
+        extends CommandPhase
+        with CommandResponse.AsResult[List[Json]] derives ConfiguredEncoder
+
+    case class `device_automation/action/capabilities`(action: Json)
+        extends CommandPhase
+        with CommandResponse.AsResult[Json] derives ConfiguredEncoder
+
+    case class `device_automation/trigger/list`(device_id: DeviceId)
+        extends CommandPhase
+        with CommandResponse.AsResult[List[DeviceTrigger]]
+        derives ConfiguredEncoder
+
     // https://github.com/home-assistant/core/blob/dev/homeassistant/components/config/device_registry.py
     // https://github.com/home-assistant/core/blob/efcfd97d1b4a3485ae754c821a65a581491cf677/homeassistant/helpers/device_registry.py#L83-L105
     case class `config/device_registry/list`()
@@ -281,5 +313,47 @@ object client {
     case class unsubscribe_events(subscription: Int)
         extends CommandPhase
         with CommandResponse.AsResult[Unit] derives ConfiguredEncoder
+
+    // https://developers.home-assistant.io/docs/api/websocket/#subscribe-to-trigger
+    // The docs' prose says a firing is a message of type `trigger`; their
+    // example and HA's code say `event`.
+    case class subscribe_trigger(trigger: List[TriggerData])
+        extends CommandPhase
+        with CommandResponse.AsStream.AsEvent derives ConfiguredEncoder
+  }
+
+  given Encoder["sunset" | "sunrise"] =
+    Encoder.instance(Json.fromString)
+
+  /** What fires a trigger, in the syntax of
+    * [[https://www.home-assistant.io/docs/automation/trigger/ an automation's]].
+    * A case is named as HA's `platform`.
+    */
+  sealed trait TriggerData
+
+  object TriggerData {
+
+    /** HA refuses `from` beside `not_from`, and `to` beside `not_to`. */
+    case class state(
+        entity_id: String,
+        attribute: Option[String] = None,
+        from: Option[List[String]] = None,
+        not_from: Option[List[String]] = None,
+        to: Option[List[String]] = None,
+        not_to: Option[List[String]] = None
+    ) extends TriggerData
+
+    case class sun(event: "sunset" | "sunrise", offset: Option[String] = None)
+        extends TriggerData
+
+    case class device(deviceTrigger: DeviceTrigger) extends TriggerData
+    object device {
+      given Encoder[device] = Encoder.instance(_.deviceTrigger.asJson)
+    }
+
+    // An explicit null counts as configured in HA.
+    given Encoder[TriggerData] = ConfiguredEncoder
+      .derive[TriggerData](discriminator = Some("platform"))
+      .mapJson(_.dropNullValues)
   }
 }

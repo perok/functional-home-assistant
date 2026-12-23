@@ -3,12 +3,13 @@ package api.homeassistant
 import api.homeassistant.ws.HAWSApiLowLevel
 import cats.syntax.all.*
 import api.homeassistant.ws.protocol.client.CommandPhase.*
+import api.homeassistant.ws.protocol.client.TriggerData
 import api.homeassistant.ws.domain.*
 import ha.runtime.definitions.*
 import api.homeassistant.ws.protocol.server.Event
 import cats.effect.{IO, Resource}
 import fs2.Stream
-import io.circe.Json
+import io.circe.{Decoder, Json}
 import perok.ha.{GetStatesData, ServiceDomain}
 
 import java.time.Instant
@@ -31,6 +32,16 @@ trait HomeAssistantApi[F[_]] {
   /** Admin-only; the machine connection is an admin. */
   def configAuthList: F[List[HaAccount]]
 
+  def manifestList(): F[List[Manifest]]
+
+  def configEntriesGet(): F[List[ConfigEntry]]
+
+  def deviceAutomationTriggerList(deviceId: DeviceId): F[List[DeviceTrigger]]
+
+  def deviceAutomationActionList(deviceId: DeviceId): F[List[Json]]
+
+  def deviceAutomationActionCapabilities(action: Json): F[Json]
+
   def getConfigWS: F[Json]
 
   /** The connection token's owner: the machine on the shared feed, the user on
@@ -51,6 +62,10 @@ trait HomeAssistantApi[F[_]] {
     * `state_changed` case.
     */
   def rawEvents(eventType: String): Resource[F, Stream[F, Json]]
+
+  /** Each firing of any of `data`: its `variables` and `context`. Admin-only.
+    */
+  def trigger(data: TriggerData*): Resource[F, Stream[F, Json]]
 
   def callService(
       domain: String,
@@ -80,6 +95,11 @@ trait HomeAssistantApi[F[_]] {
       period: StatisticsPeriod,
       types: Set[StatisticType] = HomeAssistantApi.LineTypes
   ): F[Map[String, List[StatisticPoint]]]
+
+  /** `template` rendered once. HA turns a result that reads as a list, a number
+    * or an object into one.
+    */
+  def templateFunc[Body: Decoder](template: String): F[Body]
 }
 
 object HomeAssistantApi {
@@ -125,6 +145,23 @@ object HomeAssistantApi {
       def configAuthList: IO[List[HaAccount]] =
         in.sendCommand(`config/auth/list`())
 
+      def manifestList(): IO[List[Manifest]] =
+        in.sendCommand(`manifest/list`())
+
+      def configEntriesGet(): IO[List[ConfigEntry]] =
+        in.sendCommand(`config_entries/get`())
+
+      def deviceAutomationTriggerList(
+          deviceId: DeviceId
+      ): IO[List[DeviceTrigger]] =
+        in.sendCommand(`device_automation/trigger/list`(deviceId))
+
+      def deviceAutomationActionList(deviceId: DeviceId): IO[List[Json]] =
+        in.sendCommand(`device_automation/action/list`(deviceId))
+
+      def deviceAutomationActionCapabilities(action: Json): IO[Json] =
+        in.sendCommand(`device_automation/action/capabilities`(action))
+
       def entities(
           only: Option[Set[String]]
       ): Resource[IO, Stream[IO, EntitiesEvent]] =
@@ -140,6 +177,9 @@ object HomeAssistantApi {
       // TODO fix into Event..
       def rawEvents(eventType: String): Resource[IO, Stream[IO, Json]] =
         in.subscribeStream(subscribe_events(Some(eventType)))
+
+      def trigger(data: TriggerData*): Resource[IO, Stream[IO, Json]] =
+        in.subscribeStream(subscribe_trigger(data.toList))
 
       def callService(
           domain: String,
@@ -186,5 +226,10 @@ object HomeAssistantApi {
 
       def getServices: IO[List[ServiceDomain]] =
         in.sendCommand(`get_services`())
+
+      def templateFunc[Body: Decoder](template: String): IO[Body] =
+        in.subscribeStream(render_template(template))
+          .use(_.head.compile.lastOrError)
+          .flatMap(_.hcursor.downField("result").as[Body].liftTo[IO])
     }
 }
