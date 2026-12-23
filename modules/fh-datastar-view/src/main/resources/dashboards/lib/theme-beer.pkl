@@ -123,7 +123,7 @@ class BeerTheme extends themeMod.Theme {
       --fh-border:var(--outline-variant);
       --fh-error:var(--error);
       --fh-on-error:var(--on-error);
-      --fh-chart-fill:color-mix(in srgb,var(--primary) 14%,transparent);
+      --fh-chart-fill:color-mix(in srgb,var(--primary) 10%,transparent);
       --fh-scrim:var(--overlay);
     }
 

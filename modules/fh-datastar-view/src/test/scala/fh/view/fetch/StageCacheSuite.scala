@@ -51,7 +51,7 @@ class StageCacheSuite extends DumpOnTimeout {
   ): IO[FetchResolver] =
     History
       .create(unused)
-      .flatMap(FetchResolver.create(_, IO.pure(draw), failureTtl))
+      .flatMap(FetchResolver.create(_, draw, failureTtl))
 
   private def fixture(
       draw: (Series, ChartStyle) => IO[String] = (_, s) =>
@@ -159,7 +159,7 @@ class StageCacheSuite extends DumpOnTimeout {
       resolver(
         (_, _) =>
           attempts.updateAndGet(_ + 1).flatMap {
-            case 1 => IO.raiseError(RuntimeException("no engine"))
+            case 1 => IO.raiseError(RuntimeException("no drawing"))
             case _ => IO.pure("<svg/>")
           },
         failureTtl = scala.concurrent.duration.Duration.Zero

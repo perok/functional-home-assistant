@@ -95,7 +95,7 @@ class VarWriteBench {
       )
       r <- FetchResolver.create(
         history,
-        IO.pure((_, _) => IO.pure(FetchBench.Svg))
+        (_, _) => IO.pure(FetchBench.Svg)
       )
     } yield r).unsafeRunSync()
     cache = RenderCache.create.unsafeRunSync()

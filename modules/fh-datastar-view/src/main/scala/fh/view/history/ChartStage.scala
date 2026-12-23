@@ -5,8 +5,8 @@ import cats.syntax.all.*
 import fh.view.FHError
 import io.circe.Json
 
-/** How a series becomes bytes — a function rather than [[ChartRenderer]], so a
-  * cache test needs no JavaScript engine.
+/** How a series becomes bytes: a parameter, so a cache test counts drawings and
+  * fails one.
   */
 type ChartDraw = (Series, ChartStyle) => IO[String]
 
@@ -17,7 +17,9 @@ type ChartDraw = (Series, ChartStyle) => IO[String]
   */
 object ChartStage {
 
-  def draw(renderer: IO[ChartDraw], style: ChartStyle, data: Json): IO[String] =
+  val svg: ChartDraw = (series, style) => IO(ChartSvg.draw(series, style))
+
+  def draw(chart: ChartDraw, style: ChartStyle, data: Json): IO[String] =
     data
       .as[Series]
       .leftMap(e =>
@@ -26,8 +28,6 @@ object ChartStage {
         )
       )
       .liftTo[IO]
-      .map(s =>
-        s.copy(points = Downsample.lttb(s.points, Downsample.DefaultTarget))
-      )
-      .flatMap(s => renderer.flatMap(_(s, style)))
+      .map(s => Series(Downsample.lttb(s.points, Downsample.DefaultTarget)))
+      .flatMap(chart(_, style))
 }

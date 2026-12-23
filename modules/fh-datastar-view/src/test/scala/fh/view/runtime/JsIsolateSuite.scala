@@ -17,7 +17,7 @@ import scala.util.Using
 class JsIsolateSuite extends DumpOnTimeout {
 
   test("the isolate library is the polyglot jars' version") {
-    // GraalVM publishes no isolate for macOS, where the chart falls back.
+    // GraalVM publishes no isolate for macOS, where the minifier falls back.
     assume(sys.props("os.name") == "Linux", "no isolate off Linux")
     val jars = Option(
       getClass.getResourceAsStream(

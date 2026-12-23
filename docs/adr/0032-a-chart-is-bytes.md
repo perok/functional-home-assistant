@@ -1,49 +1,68 @@
-# ADR 0032 — A chart is bytes, and the JavaScript that makes them runs here
+# ADR 0032 — A chart is bytes, drawn by the server in plain Scala
 
-Apache ECharts runs in a GraalJS context inside our own JVM and emits an SVG string into the card.
-No chart JavaScript reaches the browser.
-
-## Context
-
-A chart is the first card whose value is markup rather than an escaped scalar, and the first that
-needs a drawing engine. Three answers were possible; the chosen one takes the good half of each: we
-do not write a chart library, and the browser gets bytes.
-
-## Why not a chart library in the browser
-
-**The morph is the obstacle.** A canvas chart keeps its state in a JS object tied to an element, and
-a morph that replaces that element severs it **silently** — a dead chart. `data-ignore-morph` is not
-the fix: it refuses every element inside the marked subtree as a patch target, forever, so it also
-kills every live update beneath. A custom element with a shadow root does work (below), at the cost
-of a ~350 KB asset on every phone, a lifecycle to get wrong, a failure class nowhere else in this
-codebase, and ADR 0024's "the DOM should be usable without JS".
-
-## Why not hand-rolled SVG
-
-It obliges us to write value and time scaling, nice-number ticks across 1 h → 30 d, step-after
-paths (HA state is a step function), gaps as breaks, downsampling and a responsive `viewBox` — a
-small chart library with a permanent maintenance surface. And **text cannot be measured without a
-text engine**, so axis margins would be guessed; ECharts offers an escape hatch for that.
+A pure function turns a series into an SVG string that goes into the card. No chart JavaScript
+reaches the browser, and none runs here.
 
 ## Decision
 
-ECharts has a zero-dependency server-side mode that needs no DOM, only a JavaScript engine, and
-**we already ship one** (GraalJS). Measured, the compiled engine makes a warm render ~30 ms and flat
-from 2,000 to 5,000 points, because downsampling caps what is drawn (~19 KB of SVG).
+`ChartSvg.draw` draws one kind of chart: a step line over time. Its rules:
 
-Risks checked before relying on it: **Pkl and JS coexist in one JVM**; Truffle is backwards
-compatible in the direction we need — pkl-core runs on a NEWER `truffle-api` than it was built
-against, never an older one, so GraalJS and pkl-core move together; zrender needs `setTimeout` to
-exist, and with animation off a no-op suffices.
+- **Steps, not slopes.** A state holds until it changes; a slope claims values nobody measured.
+- **The value axis fits the data** and never starts at zero for its own sake: indoors, 21.4–21.6 °C
+  would be a flat line at the top. A flat series sits in the middle of its axis.
+- **A value that is not finite breaks the line.**
+- **Times are labelled on the wall clock of the process's zone**, the one CEL's `time_zone` names,
+  so a day a clock change makes 23 or 25 hours long keeps round labels. Midnight shows its date.
+- **Every colour is a CSS custom property** (`--fh-chart-line`, … falling back to base tokens). The
+  bytes are shared by every viewer and survive a light/dark switch, so a literal colour is wrong on
+  the other palette; a test fails on one.
+- **The unit and the colours are escaped here**, because the SVG enters the page unescaped.
 
-### Which JavaScript: Oracle's polyglot isolate
+A drawing of 300 points, the most the stage lets through, takes about 0.2 ms and 7 KB, so nothing is
+pooled, serialised or started lazily.
 
-Under the add-on's own flags, the **isolate** is both faster and **smaller** than interpreting in
-the JVM heap: the guest heap and ECharts' AST live in the isolate's native heap (2× faster, ~170 MB
-less). **Oracle's over the community isolate** is memory too: it stays flat as a series grows where
-the community build grows several-fold. **A GraalVM JDK base image is rejected**, not deferred: 5×
-the RSS for the same speed, and its one argument, Pkl, does not hold (Pkl's interpreter does not
-compile on any JDK). The community isolate stays a drop-in if the licence is ever unwanted.
+## Why not a chart library on the server
+
+ECharts did this in a GraalJS isolate: hundreds of MB and about a second to the first chart, for one
+line. What a library buys is what this chart does not have: other series kinds, legends, layout.
+**Text cannot be measured without a text engine**, so the left gutter counts characters at a digit's
+width and time labels keep a fixed distance; a page font much wider than the usual ones would crowd
+them. That is the price, and it is why a second chart kind should not be added here: a chart that
+needs one belongs in the browser.
+
+## What this gives up
+
+Interaction: hover, tooltips and a draggable axis.
+
+## Consequences
+
+- **A chart is an ordinary leaf card**: it patches, caches, resumes and survives a morph, and works
+  with JS off.
+- **The drawing is a transform stage**, whose job is ADR 0031's; this ADR owns how it is made.
+- **Open: a chart does not truly resize.** It is drawn at a fixed size and scaled by the browser,
+  labels included, because the server draws before any layout exists and the first HTML must be
+  complete.
+
+## A chart library in the browser
+
+**The morph is the obstacle.** A canvas chart keeps its state in a JS object tied to an element, and
+a morph that replaces that element severs it **silently**: a dead chart. `data-ignore-morph` is not
+the fix: it refuses every element inside the marked subtree as a patch target, forever, so it also
+kills every live update beneath.
+
+**A shadow root is the fix**: the pinned Datastar morph walks light-DOM children only, so a custom
+element holding its chart in a shadow root presents one tag with attributes, and attribute changes
+are the update path. The data rides an attribute or a `_`-prefixed signal (never on a request). It
+costs the library on every phone, disposal on disconnect, theme colours passed in, and a smoke test
+around a live chart. The server's drawing stays as what a browser without JS shows (ADR 0024).
+
+## The JavaScript engine that is left
+
+The minifier (csso and terser) still runs JavaScript, in Oracle's GraalJS **polyglot isolate**. It
+starts an engine only for pieces it has not seen and closes it after, because an isolate costs
+hundreds of MB on a Pi. The isolate is faster and smaller than interpreting in the JVM heap;
+Oracle's build uses several times less native memory than the community one, which stays a drop-in
+if the licence is ever unwanted. A GraalVM JDK base image is rejected: 5× the RSS for the same speed.
 
 Facts about running it that look wrong and are not:
 
@@ -53,42 +72,7 @@ Facts about running it that look wrong and are not:
   ineffective; it needs GraalJS 25.3 or later.
 - **A native library and jars of different versions run silently** with the wrong GraalJS; a suite
   compares the two and fails.
-- **The image carries no in-heap JavaScript**, so a broken isolate shows every chart's error rather
-  than falling back.
-
-### The runtime shape
-
-**One context for the process, serialised.** Evaluating ECharts costs ~300 ms per context, so a pool
-would pay it per member, while one context absorbs the traffic: a page with eight cold charts is a
-quarter-second of drawing, and every viewer after the first in a bucket pays nothing. It is built
-**lazily**, so an instance with no chart pays neither ECharts nor the isolate's heap. The minifier,
-GraalJS's other user, does not share it: it starts an engine only for unseen pieces and closes it.
-
-### What this gives up, and what it does not
-
-Interaction: hover, tooltips and a draggable axis. Not theme: inline SVG inherits the page's custom
-properties, so every colour in a chart is one (`--fh-chart-line`, … falling back to base tokens) — the
-bytes are shared by every viewer and survive a light/dark switch, so a literal colour is wrong on
-the other palette, and a suite fails on one.
-
-## Consequences
-
-- **A chart is an ordinary leaf card**: it patches, caches, resumes and survives a morph, and works
-  with JS off.
-- **The drawing is a transform stage**, whose job is ADR 0031's; this ADR owns how it is made.
-- **Open: a chart does not truly resize.** It is drawn at a fixed size and scaled by the browser,
-  labels included, because the server draws before any layout exists and the first HTML must be
-  complete. Candidates: several widths with a container query, the width reported as a bucketed
-  variable, a stretching plot with HTML labels, or browser drawing with this as the no-JS fallback.
-- **Open: the first chart's cost on a Pi**, and whether ECharts' own text estimate suffices. The
-  isolate's heap is native, invisible to JVM gauges; the process's RSS split in `/system/diagnostics`
-  sees it (ADR 0036).
-
-## The client-side option, if interaction is ever wanted
-
-**A shadow root is the fix, and it is free**: the pinned Datastar morph walks light-DOM children
-only, so a custom element holding its chart in a shadow root presents one tag with attributes, and
-attribute changes are the update path. The data would ride an attribute or a `_`-prefixed signal
-(never on a request). It costs a ~350 KB build and an entry, `dispose` on disconnect, theme colours
-passed in (a shadow root does not inherit page CSS), and a smoke test around a live chart. If only
-hover is wanted, ECharts' small client can hydrate the server-rendered output instead.
+- **pkl-core and GraalJS move together**: pkl-core runs on a newer `truffle-api` than it was built
+  against, never an older one.
+- **The image carries no in-heap JavaScript**, so with a broken isolate inline CSS and JS are served
+  as written.

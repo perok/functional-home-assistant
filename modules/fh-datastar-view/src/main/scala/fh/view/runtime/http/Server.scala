@@ -25,7 +25,7 @@ import fh.view.runtime.session.{
 import fh.view.telemetry.{Logging, Meters}
 import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
-import fh.view.history.{ChartRenderer, History, SeriesSource}
+import fh.view.history.{History, SeriesSource}
 import fh.view.fetch.FetchResolver
 import fh.view.model.{CallId, ChromeColors, SignalId, Step}
 import fs2.Stream
@@ -822,11 +822,10 @@ object Server {
       loggerFactory: LoggerFactory[IO],
       meters: Meters,
       windows: SessionWindows,
-      chart: Resource[IO, IO[ChartRenderer]],
       minifier: Minifier,
       historyClock: IO[java.time.Instant]
   ): Resource[IO, Server] =
-    historyFetches(feed.api, chart, loggerFactory, historyClock)
+    historyFetches(feed.api, loggerFactory, historyClock)
       .flatMap(fetches =>
         withSite(
           actions(feed.api),
@@ -849,13 +848,11 @@ object Server {
 
   private def historyFetches(
       api: HomeAssistantApi[IO],
-      charts: Resource[IO, IO[ChartRenderer]],
       loggerFactory: LoggerFactory[IO],
       clock: IO[java.time.Instant]
-  ): Resource[IO, FetchResolver] =
+  ): Resource[IO, FetchResolver] = {
+    val log = loggerFactory.getLoggerFromName("fh.view.history")
     for {
-      chart <- charts
-      log = loggerFactory.getLoggerFromName("fh.view.history")
       history <- History
         .create(
           SeriesSource.fromApi(api),
@@ -870,7 +867,6 @@ object Server {
       resolver <- FetchResolver
         .create(
           history,
-          chart.map(_.render),
           onFailure = (k, e) =>
             log.warn(e)(
               s"${Step.key(k.stage)} of ${k.question._2} failed; " +
@@ -879,6 +875,7 @@ object Server {
         )
         .toResource
     } yield resolver
+  }
 
   /** On every page and stream. An nginx in front that gzips (`DOCS.md`, "Behind
     * your own nginx") otherwise holds a page's head until the whole page is in,

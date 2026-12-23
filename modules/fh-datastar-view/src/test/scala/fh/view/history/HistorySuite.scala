@@ -174,7 +174,7 @@ class HistorySuite extends DumpOnTimeout {
     )
     val counted: ChartDraw = (s, _) => IO.pure(s.points.length.toString)
     ChartStage
-      .draw(IO.pure(counted), ChartStyle(), every.asJson)
+      .draw(counted, ChartStyle(), every.asJson)
       .map(drawn => assertEquals(drawn, Downsample.DefaultTarget.toString))
   }
 
