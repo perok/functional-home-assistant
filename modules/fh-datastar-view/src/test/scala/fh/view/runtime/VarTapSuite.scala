@@ -392,7 +392,7 @@ class VarTapSuite extends ServerHarness {
         // A refused write is not a half-write.
         assertEquals(chose, Some(Map.empty))
         // Nothing committed: the refusal's own signal frame
-        // (`Server.actionSignals`) ends the pending value,
+        // (`PageActions.actionSignals`) ends the pending value,
         // which falls back to a committed value that never moved.
         assertEquals(queued, Nil)
       }
@@ -494,7 +494,7 @@ class VarTapSuite extends ServerHarness {
       } yield {
         val (status, body) = result
         assertEquals(status, Status.Ok)
-        assert(body.contains(Server.NotConnectedMessage), clue = body)
+        assert(body.contains(PageActions.NotConnectedMessage), clue = body)
         assert(body.contains("\"_var_panel__window__pending\":\"\""), body)
         assertEquals(minted, None)
       }
@@ -583,7 +583,7 @@ class VarTapSuite extends ServerHarness {
   private def forgottenReconnect(ts: TestServer, window: String) =
     ts.connect(
       "?datastar=" + java.net.URLEncoder.encode(
-        s"""{"${Server.ConnSignal}":"forgotten","_var_panel__window":"$window"}""",
+        s"""{"${PageWire.ConnSignal}":"forgotten","_var_panel__window":"$window"}""",
         "UTF-8"
       )
     )
@@ -626,7 +626,7 @@ class VarTapSuite extends ServerHarness {
         for {
           client <- ts.connect(
             "?datastar=" + java.net.URLEncoder.encode(
-              s"""{"${Server.ConnSignal}":"forgotten","_var_panel__window":"7d","_var_panel__w":"4h"}""",
+              s"""{"${PageWire.ConnSignal}":"forgotten","_var_panel__window":"7d","_var_panel__w":"4h"}""",
               "UTF-8"
             )
           )
@@ -653,7 +653,7 @@ class VarTapSuite extends ServerHarness {
           .get(
             doc.stream.withQueryParam(
               "datastar",
-              s"""{"${Server.ConnSignal}":"${doc.conn}","_var_panel__window":"24h"}"""
+              s"""{"${PageWire.ConnSignal}":"${doc.conn}","_var_panel__window":"24h"}"""
             )
           )
           .flatMap(sseFrom(_)(isCursor))
@@ -747,11 +747,11 @@ class VarTapSuite extends ServerHarness {
     val renderer = Renderer(
       dash.validated.fold(e => sys.error(e.mkString("; ")), identity)
     )
-    val declared = Server
+    val declared = PageWire
       .openingSignals(renderer, Map.empty, Reached(0L, 0L), haDown = false)
       .data
       .getOrElse("")
-    val chosen = Server
+    val chosen = PageWire
       .openingSignals(
         renderer,
         Map(VarKey(NodeId.derived("panel"), "window") -> "7d"),

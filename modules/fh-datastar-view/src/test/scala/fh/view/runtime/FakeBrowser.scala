@@ -96,8 +96,8 @@ final class FakeBrowser private (
           )
           .takeThrough(e =>
             !e.data.exists(d =>
-              d.contains(Server.ReloadHashSignal) ||
-                d.contains(Server.ReloadSignal)
+              d.contains(PageWire.ReloadHashSignal) ||
+                d.contains(PageWire.ReloadSignal)
             )
           )
           .compile
@@ -141,7 +141,7 @@ final class FakeBrowser private (
           cutAt = None
           missed = fs
             .drop(applied)
-            .exists(_.data.exists(_.contains(s"\"${Server.CursorSignal}\"")))
+            .exists(_.data.exists(_.contains(s"\"${PageWire.CursorSignal}\"")))
           fs.take(applied).foreach(current(_))
         } *> drop
       case _ => IO(fs.foreach(current(_)))
@@ -190,7 +190,7 @@ final class FakeBrowser private (
               r.path,
               body = r.body,
               headers = Headers(
-                r.back.toList.map(Header.Raw(Server.BackHeader, _))
+                r.back.toList.map(Header.Raw(PageWire.BackHeader, _))
               )
             ).flatMap((status, mediaType, body) =>
               IO(current.answer(r.id, status.code, mediaType, body))

@@ -980,7 +980,7 @@ class RendererSuite extends munit.FunSuite {
 
   test("a card's CSS is part of the patch hash") {
     // The style tag is re-sent only when the patchHash moved
-    // (`Server.headPatches`), so card CSS the hash missed would leave a stale
+    // (`PageShell.headPatches`), so card CSS the hash missed would leave a stale
     // stylesheet.
     val base = Dashboard(
       Map("a" -> TestCard("<i></i>")),
@@ -1018,7 +1018,7 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     def sent(r: Renderer, leaving: Option[Renderer]) = {
-      val h = Server.head(r, "to", identity, leaving)
+      val h = PageShell.head(r, "to", identity, leaving)
       def text(f: Option[SseFrame]) =
         f.fold("")(f => new String(f.bytes.toArray, "UTF-8"))
       text(h.sheets) + h.elements + text(h.scripts)

@@ -138,7 +138,7 @@ const local busyCss: String = """
   }
   """
 
-/// What the shell emits: the connection banners (`Server.page`) and the failed
+/// What the shell emits: the connection banners (`PageShell.page`) and the failed
 /// action toast (`src/js/shell.ts`). The SSE banner is an error, the HA one a
 /// warning.
 const local shellCss: String = """

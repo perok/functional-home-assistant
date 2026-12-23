@@ -1,10 +1,10 @@
 // The page shell's own JavaScript: the helpers the server-rendered document
 // needs before Datastar (a deferred module) has run. INLINED into the page head
-// by `Server.page` — not linked — because `fhConn` is called from the middle of
+// by `PageShell.page` — not linked — because `fhConn` is called from the middle of
 // the body, so it cannot afford a deferred module or a second round trip.
 //
 // These names, the `prev` query parameter, and the sessionStorage
-// keys are protocol shared with the backend; `Server.PrevConnParam` and
+// keys are protocol shared with the backend; `PageWire.PrevConnParam` and
 // `ServerRoutesSuite` pin the ones that matter from the other side.
 //
 // IMPORTS NOTHING, and must not: the bundle is emitted as an `es` chunk and is
@@ -192,7 +192,7 @@ window.fhPath = () =>
 
 /**
  * A navigate intent's click (`core/tap.pkl`): repaint this page as `path` over
- * the stream it has, when the server said it can (`nav`, `Server.NavSignal`);
+ * the stream it has, when the server said it can (`nav`, `PageWire.NavSignal`);
  * else, or when the server says no, load it. A click the browser should handle
  * itself (a modifier, a middle button) is left to it, so a new tab still opens.
  * `back` is Back or Forward to another dashboard: the URL already moved, so
@@ -597,7 +597,7 @@ document.addEventListener("datastar-fetch", (e: Event) => {
  * again — leaving nothing on screen to say the tap could not be answered.
  *
  * `detail` carries the fetch `type` and nothing else; classifying it is the
- * banner's job (`Server.page`), not this bridge's.
+ * banner's job (`PageShell.page`), not this bridge's.
  */
 document.addEventListener("datastar-fetch", (e: Event) => {
   const detail = (e as CustomEvent<{ type: string; el: Element | null }>).detail

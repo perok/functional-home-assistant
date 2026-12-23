@@ -72,9 +72,9 @@ class ServerRoutesSuite extends ServerHarness {
   )
 
   private def posted(d: CallDecl, json: String) =
-    Server
+    PageActions
       .callBody(s"""{"posted":$json}""")
-      .flatMap(b => Server.postedValues(d, b.posted))
+      .flatMap(b => PageActions.postedValues(d, b.posted))
 
   test("a posted value is decoded as its source declares") {
     assertEquals(
@@ -102,39 +102,41 @@ class ServerRoutesSuite extends ServerHarness {
 
   test("a body that is not an object of objects is refused") {
     List("brightness=1", "[1]", """{"posted":[1]}""", """{"seen":"x"}""")
-      .foreach(body => assert(Server.callBody(body).isLeft, clue = body))
+      .foreach(body => assert(PageActions.callBody(body).isLeft, clue = body))
     assertEquals(
-      Server.callBody(""),
-      Right(Server.CallBody(None, JsonObject.empty, JsonObject.empty))
+      PageActions.callBody(""),
+      Right(PageActions.CallBody(None, JsonObject.empty, JsonObject.empty))
     )
   }
 
   test("seen must name exactly the fields the node sees, as they are now") {
     def seen(json: String) =
-      Server.callBody(s"""{"seen":$json}""").toOption.get.seen
+      PageActions.callBody(s"""{"seen":$json}""").toOption.get.seen
     val now = List(
       CallField.Service -> ("lock/unlock": SlotValue),
       CallField.Data("on") -> (true: SlotValue)
     )
     assertEquals(
-      Server.seenRefusal(
+      PageActions.seenRefusal(
         now,
         seen("""{"service":"lock/unlock","data":{"on":true}}""")
       ),
       None
     )
     assertEquals(
-      Server.seenRefusal(
+      PageActions.seenRefusal(
         now,
         seen("""{"service":"lock/lock","data":{"on":true}}""")
       ),
       Some("""service: "lock/lock" shown, "lock/unlock" now""")
     )
     assert(
-      Server.seenRefusal(now, seen("""{"service":"lock/unlock"}""")).isDefined
+      PageActions
+        .seenRefusal(now, seen("""{"service":"lock/unlock"}"""))
+        .isDefined
     )
     assert(
-      Server
+      PageActions
         .seenRefusal(
           now,
           seen("""{"service":"lock/unlock","data":{"on":true,"x":1}}""")
@@ -142,14 +144,16 @@ class ServerRoutesSuite extends ServerHarness {
         .isDefined
     )
     assert(
-      Server.seenRefusal(Nil, seen("""{"service":"lock/unlock"}""")).isDefined
+      PageActions
+        .seenRefusal(Nil, seen("""{"service":"lock/unlock"}"""))
+        .isDefined
     )
-    assertEquals(Server.seenRefusal(Nil, JsonObject.empty), None)
+    assertEquals(PageActions.seenRefusal(Nil, JsonObject.empty), None)
   }
 
   test("escapeHtml neutralizes HTML metacharacters") {
     assertEquals(
-      Server.escapeHtml("""A & B <x> "q" 'z'"""),
+      PageShell.escapeHtml("""A & B <x> "q" 'z'"""),
       "A &amp; B &lt;x&gt; &quot;q&quot; &#39;z&#39;"
     )
   }
@@ -488,7 +492,7 @@ class ServerRoutesSuite extends ServerHarness {
     // swallow the failure before it painted.
     pageHtml(libraryDash).map { html =>
       val handler = html.linesIterator
-        .find(_.contains(s"data-on:${Server.StreamEvent}"))
+        .find(_.contains(s"data-on:${PageWire.StreamEvent}"))
         .getOrElse(fail(s"no stream handler in the shell: $html"))
       assert(handler.contains("$_sse >= 2 ? 2 :"), clue = handler)
       assert(handler.contains("'retries-failed' ? 2"), clue = handler)
@@ -514,14 +518,16 @@ class ServerRoutesSuite extends ServerHarness {
     // only its window's last event, so the page must bind the filtered event.
     pageHtml(titleDash("home", None)).map { html =>
       val handler = html.linesIterator
-        .find(_.contains(s"data-on:${Server.StreamEvent}"))
+        .find(_.contains(s"data-on:${PageWire.StreamEvent}"))
         .getOrElse(fail(s"no stream handler in the shell: $html"))
       assert(handler.contains("debounce"), clue = handler)
       assert(!html.contains("data-on:datastar-fetch__debounce"), clue = html)
       // The shell is inlined into this page, so both halves are checked.
       // Matched loosely, since the bundle is minified.
       val emitters =
-        html.sliding(Server.StreamEvent.length).count(_ == Server.StreamEvent)
+        html
+          .sliding(PageWire.StreamEvent.length)
+          .count(_ == PageWire.StreamEvent)
       assert(emitters >= 2, clue = s"only $emitters mention(s) of the event")
       assert(
         html.contains("document.body"),
@@ -552,7 +558,7 @@ class ServerRoutesSuite extends ServerHarness {
         html.contains("console.error('fh: the page shell did not run"),
         html
       )
-      val call = s"<script>${Server.scrollCall("home")}</script>"
+      val call = s"<script>${PageShell.scrollCall("home")}</script>"
       assert(html.contains(call), html)
       val after = html.drop(html.indexOf(call) + call.length)
       assertEquals(
@@ -574,18 +580,18 @@ class ServerRoutesSuite extends ServerHarness {
       // The version this document was rendered at, so the first connect resumes
       // instead of inner-patching a body the document already has.
       List(
-        Server.ReloadHashSignal,
-        Server.PatchHashSignal,
-        Server.SendSignal
+        PageWire.ReloadHashSignal,
+        PageWire.PatchHashSignal,
+        PageWire.SendSignal
       ).foreach(f =>
         assert(
-          restored.contains(s"${Server.cursorParam(f)}="),
+          restored.contains(s"${PageWire.cursorParam(f)}="),
           clue = (f, restored)
         )
       )
       assert(
         plain.contains(
-          s"patch?${Server.cursorParam(Server.ReloadHashSignal)}="
+          s"patch?${PageWire.cursorParam(PageWire.ReloadHashSignal)}="
         ),
         plain
       )
@@ -602,8 +608,8 @@ class ServerRoutesSuite extends ServerHarness {
       // reconnects arrived with no cursor, `conn` or tab, and `CursorSuite`
       // could not see it.
       assert(
-        plain.contains(s"filterSignals:{include:'${Server.SseInclude}'"),
-        clue = (Server.SseInclude, plain)
+        plain.contains(s"filterSignals:{include:'${PageWire.SseInclude}'"),
+        clue = (PageWire.SseInclude, plain)
       )
     }
   }
@@ -611,14 +617,16 @@ class ServerRoutesSuite extends ServerHarness {
   test("page <title> uses the dashboard's authored title when present") {
     pageHtml(titleDash("home", Some("My Home"))).map { html =>
       assert(
-        html.contains(s"""<title id="${Server.TitleId}">My Home</title>""")
+        html.contains(s"""<title id="${PageShell.TitleId}">My Home</title>""")
       )
     }
   }
 
   test("page <title> falls back to the slug when no title is authored") {
     pageHtml(titleDash("energy", None)).map { html =>
-      assert(html.contains(s"""<title id="${Server.TitleId}">energy</title>"""))
+      assert(
+        html.contains(s"""<title id="${PageShell.TitleId}">energy</title>""")
+      )
     }
   }
 
@@ -626,7 +634,7 @@ class ServerRoutesSuite extends ServerHarness {
     pageHtml(titleDash("x", Some("A & <B>"))).map { html =>
       assert(
         html.contains(
-          s"""<title id="${Server.TitleId}">A &amp; &lt;B&gt;</title>"""
+          s"""<title id="${PageShell.TitleId}">A &amp; &lt;B&gt;</title>"""
         )
       )
     }
@@ -662,12 +670,12 @@ class ServerRoutesSuite extends ServerHarness {
 
   test("page serves both connection indicators (SSE transport + HA feed)") {
     pageHtml(libraryDash).map { html =>
-      assert(html.contains(Server.HaDownSignal), html)
+      assert(html.contains(PageWire.HaDownSignal), html)
       // Transport-down is derived client-side from the shell's own
-      // [[Server.StreamEvent]], not `datastar-fetch`, which fires for every
+      // [[PageWire.StreamEvent]], not `datastar-fetch`, which fires for every
       // fetch. Both are dispatched on `document` without bubbling, so
       // `__window` would never fire.
-      assert(html.contains(s"data-on:${Server.StreamEvent}__document"), html)
+      assert(html.contains(s"data-on:${PageWire.StreamEvent}__document"), html)
       assert(html.contains("retries-failed"), html)
       assert(!html.contains("data-on-interval"), html)
       // Otherwise it paints before Datastar loads and flashes on every page

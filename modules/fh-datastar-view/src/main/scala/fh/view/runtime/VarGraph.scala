@@ -12,7 +12,7 @@ final case class VarKey(declarer: NodeId, name: String) derives CanEqual:
   /** The selection group, which also names the pending ask (ADR 0025). */
   def group: String = s"var_${declarer}__$name"
 
-  /** `_`-prefixed, so only the SSE GET carries it ([[Server.SseInclude]]). */
+  /** `_`-prefixed, so only the SSE GET carries it ([[PageWire.SseInclude]]). */
   def committedSignal: SignalId = SignalId.derived(s"_$group")
 
   def pendingSignal: SignalId = SignalId.derived(s"${committedSignal}__pending")
@@ -48,7 +48,7 @@ final case class VarKey(declarer: NodeId, name: String) derives CanEqual:
     val unchanged =
       if (d.initialTransform.isDefined) s"$$$initialValueSignal"
       else
-        s"'${Server.escapeHtml(Server.escapeJsString(d.default.getOrElse("")))}'"
+        s"'${PageShell.escapeHtml(PageShell.escapeJsString(d.default.getOrElse("")))}'"
     val history = if (d.inHistory) "__history" else ""
     s"""data-fh-url:$name$history="['$urlParam', $$$committedSignal, $unchanged]""""
   }

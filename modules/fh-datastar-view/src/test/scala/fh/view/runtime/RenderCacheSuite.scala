@@ -131,10 +131,10 @@ class RenderCacheSuite extends munit.FunSuite {
     */
   test("a swap empties the cache, and no entry holds its renderer") {
     val live =
-      Server.LiveSlug.of(Server.RendererState.Ready(r)).unsafeRunSync()
+      LiveSlug.of(RendererState.Ready(r)).unsafeRunSync()
     val _ = live.cache(ix, r, v1)("<i>1</i>")
     val _ = live.cache(Ix(1), r, v1)("<i>gone</i>")
-    live.install(Server.RendererState.Ready(aRenderer)).unsafeRunSync()
+    live.install(RendererState.Ready(aRenderer)).unsafeRunSync()
     assertEquals(live.cache.size.unsafeRunSync(), 0)
 
     val entry = RenderCache.Entry(r.generation, v1, "<i>1</i>")

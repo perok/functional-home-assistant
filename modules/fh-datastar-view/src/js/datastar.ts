@@ -5,7 +5,7 @@
 // here also means there is exactly one Datastar instance on the page, and that
 // `build.target` in vite.config.ts lowers its syntax along with ours.
 //
-// Loaded as `<script type="module">` by `Server.pageInto`. Registering an
+// Loaded as `<script type="module">` by `PageShell.pageInto`. Registering an
 // attribute here, at module evaluation, puts it in Datastar's first scan of
 // the document: the bundle queues every registration and applies them in one
 // pass after a `setTimeout`.
@@ -109,7 +109,7 @@ function writeAll() {
  * lost. The Back lands if the page then shows what the entry names, and is
  * cancelled if not, as when a press overtook it. A failed post cancels it.
  *
- * Elsewhere Back moves the URL first and `Server.backCall` posts after it; a
+ * Elsewhere Back moves the URL first and `PageShell.backCall` posts after it; a
  * press that overtakes that Back while the stream is down leaves the URL
  * behind the page (#806). If that ever matters there, the fix is a mirror that
  * compares the URL with the committed values on every opening.
@@ -133,7 +133,7 @@ if (window.fhHolds)
     )
       return
     const dest = new URL(e.destination.url)
-    // Another dashboard's entry: `Server.backCall` navigates there once it moved.
+    // Another dashboard's entry: `PageShell.backCall` navigates there once it moved.
     if (dest.pathname !== location.pathname) return
     const ask = `${Date.now().toString(36)}.${++asks}`
     e.signal.addEventListener("abort", () => {
@@ -210,7 +210,7 @@ window.fhUrlReset = (url, push) => {
   syncQuery()
 }
 
-/** `_query` (`Server.QuerySignal`) is the URL's query, carried on the stream so a
+/** `_query` (`PageWire.QuerySignal`) is the URL's query, carried on the stream so a
  * session the server forgot takes its URL variables from the URL. A committed
  * signal cannot stand in: after a Back no browser could hold, the URL leads it
  * until the server's commit lands, and a commit lost with a dropped stream

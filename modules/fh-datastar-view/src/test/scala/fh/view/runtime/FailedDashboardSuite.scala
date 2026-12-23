@@ -21,14 +21,14 @@ class FailedDashboardSuite extends ServerHarness {
 
   private val boom = "boom: sensor.a exploded"
 
-  private val failed = Server.RendererState.Failed(boom)
+  private val failed = RendererState.Failed(boom)
 
   /** `use` gets the slug's own renderer ref, the one a reload writes, so it can
     * break and repair the slug and watch the wire. `start`, when given, is
     * written before `use` runs.
     */
-  private def withLiveServer(start: Option[Server.RendererState])(
-      use: (TestServer, Server.RendererState => IO[Unit]) => IO[Unit]
+  private def withLiveServer(start: Option[RendererState])(
+      use: (TestServer, RendererState => IO[Unit]) => IO[Unit]
   ): IO[Unit] =
     live(liveLeafDash, Map("sensor.a" -> es("sensor.a", "a0"))) { ts =>
       for {
@@ -122,7 +122,7 @@ class FailedDashboardSuite extends ServerHarness {
             // The error document has no root or head to patch, so a reload.
             install(failed) *> awaitReloads(seen, 1) *>
             install(
-              Server.RendererState.Ready(TestRenderer(liveLeafDash))
+              RendererState.Ready(TestRenderer(liveLeafDash))
             ) *>
             awaitReloads(seen, 2)
         }
@@ -146,11 +146,11 @@ class FailedDashboardSuite extends ServerHarness {
       } yield {
         // Recovery is Datastar's `@get` on the recover stream, with the reload
         // a `data-effect` on `_reload`: no hand-rolled EventSource.
-        assert(body.contains(Server.DatastarScript), clue = body)
+        assert(body.contains(PageShell.DatastarScript), clue = body)
         assert(body.contains("sse/dashboard/dashboard/recover"), clue = body)
         assert(body.contains("data-effect"), clue = body)
         assert(
-          body.contains(s"{${Server.ReloadSignal}: false}"),
+          body.contains(s"{${PageWire.ReloadSignal}: false}"),
           clue = body
         )
         assert(body.contains("window.location.reload()"), clue = body)
@@ -164,14 +164,14 @@ class FailedDashboardSuite extends ServerHarness {
     "a recover stream is not reloaded on open under a failed slug, " +
       "but reloads when the slug recovers"
   ) {
-    recoveryReload(Server.RendererState.Ready(TestRenderer(liveLeafDash)))
+    recoveryReload(RendererState.Ready(TestRenderer(liveLeafDash)))
   }
 
   test(
     "a recover stream reloads when a still-failed slug's error message changes"
   ) {
     recoveryReload(
-      Server.RendererState.Failed("boom: the edit is STILL broken")
+      RendererState.Failed("boom: the edit is STILL broken")
     )
   }
 
@@ -180,7 +180,7 @@ class FailedDashboardSuite extends ServerHarness {
     * reload. The flips are recovery, and a re-broken edit whose new message the
     * page must show.
     */
-  private def recoveryReload(flip: Server.RendererState): IO[Unit] =
+  private def recoveryReload(flip: RendererState): IO[Unit] =
     withLiveServer(Some(failed)) { (ts, install) =>
       for {
         seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
@@ -294,7 +294,7 @@ class FailedDashboardSuite extends ServerHarness {
     // on the error until reloaded by hand.
     booted(Broken).use { case (ws, ts) =>
       for {
-        _ <- awaitSlugs(ts.site)(_ == List(Server.DefaultSlug))
+        _ <- awaitSlugs(ts.site)(_ == List(LiveSite.DefaultSlug))
         seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
         resp <- ts.gatedApp.run(
           Request[IO](Method.GET, uri"/sse/dashboard/dashboard/recover")
@@ -318,9 +318,9 @@ class FailedDashboardSuite extends ServerHarness {
   test("the source watcher repairs a broken dashboard and breaks it again") {
     booted(Broken).use { case (ws, ts) =>
       ts.edit(ws / Site.EntryFile, kitchenSite()) *>
-        awaitState(ts, "dash")(_.isInstanceOf[Server.RendererState.Ready]) *>
+        awaitState(ts, "dash")(_.isInstanceOf[RendererState.Ready]) *>
         ts.edit(ws / Site.EntryFile, Broken) *>
-        awaitState(ts, "dash")(_.isInstanceOf[Server.RendererState.Failed])
+        awaitState(ts, "dash")(_.isInstanceOf[RendererState.Failed])
     }
   }
 
@@ -445,12 +445,12 @@ class FailedDashboardSuite extends ServerHarness {
       for {
         _ <- IO.blocking(os.write.over(ws / Site.EntryFile, kitchenSite()))
         ref <- SignallingRef[IO].of(
-          Server.RendererState.Failed("seeded broken")
+          RendererState.Failed("seeded broken")
         )
-        site <- Server.LiveSite.of(
+        site <- LiveSite.of(
           Map("dash" -> ref),
           Map(
-            "dash" -> (Left("seeded broken"): Either[String, Server.Content])
+            "dash" -> (Left("seeded broken"): Either[String, LiveSite.Content])
           ),
           "dash",
           None
@@ -474,7 +474,7 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- reload
         afterEdit <- ref.get
       } yield {
-        assert(built.isInstanceOf[Server.RendererState.Ready], clue = built)
+        assert(built.isInstanceOf[RendererState.Ready], clue = built)
         assert(again eq built, clue = "an unchanged reload replaced the state")
         assert(afterAdd eq built, clue = "adding a sibling repainted this one")
         assertEquals(names, List("dash", "second"))
@@ -489,10 +489,10 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- IO.blocking(
           os.write.over(ws / Site.EntryFile, kitchenSite(access = "admin"))
         )
-        ref <- SignallingRef[IO].of(Server.RendererState.Failed("seeded"))
-        site <- Server.LiveSite.of(
+        ref <- SignallingRef[IO].of(RendererState.Failed("seeded"))
+        site <- LiveSite.of(
           Map("dash" -> ref),
-          Map("dash" -> (Left("seeded"): Either[String, Server.Content])),
+          Map("dash" -> (Left("seeded"): Either[String, LiveSite.Content])),
           "dash",
           None
         )
@@ -552,13 +552,13 @@ class FailedDashboardSuite extends ServerHarness {
           os.write.over(ws / Site.EntryFile, kitchenSite(secondKey, "second"))
         )
         ref <- SignallingRef[IO].of(
-          Server.RendererState.Failed("seeded broken")
+          RendererState.Failed("seeded broken")
         )
         // Seeded as broken, so the first reload is a real change.
-        site <- Server.LiveSite.of(
+        site <- LiveSite.of(
           Map("dash" -> ref),
           Map(
-            "dash" -> (Left("seeded broken"): Either[String, Server.Content])
+            "dash" -> (Left("seeded broken"): Either[String, LiveSite.Content])
           ),
           "dash",
           None
@@ -582,12 +582,12 @@ class FailedDashboardSuite extends ServerHarness {
     staged(Broken).use { ws =>
       for {
         ref <- SignallingRef[IO].of(
-          Server.RendererState.Failed("seeded broken")
+          RendererState.Failed("seeded broken")
         )
-        site <- Server.LiveSite.of(
+        site <- LiveSite.of(
           Map("dash" -> ref),
           Map(
-            "dash" -> (Left("seeded broken"): Either[String, Server.Content])
+            "dash" -> (Left("seeded broken"): Either[String, LiveSite.Content])
           ),
           "dash",
           None
@@ -595,7 +595,7 @@ class FailedDashboardSuite extends ServerHarness {
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- site.installPushed(
           "preview",
-          Server.RendererState.Ready(TestRenderer(liveLeafDash))
+          RendererState.Ready(TestRenderer(liveLeafDash))
         )
         // The first also drops "second", so the removal path ran.
         _ <- IO.blocking(
@@ -611,7 +611,7 @@ class FailedDashboardSuite extends ServerHarness {
         assertEquals(withSecond, List("dash", "preview", "second"))
         assertEquals(after, List("dash", "preview"))
         assert(
-          preview.isInstanceOf[Server.RendererState.Ready],
+          preview.isInstanceOf[RendererState.Ready],
           clue = preview
         )
       }
@@ -625,18 +625,23 @@ class FailedDashboardSuite extends ServerHarness {
     def validated(d: Dashboard) =
       Right(d.validated.fold(e => fail(e.mkString("\n")), identity))
     val renamed = dash.copy(title = Some("Renamed"))
-    val content = Server.Content.of(TestRenderer(dash).validated)
+    val content = LiveSite.Content.of(TestRenderer(dash).validated)
     for {
-      live <- Server.LiveSlug.of(Server.RendererState.Failed("x"))
+      live <- LiveSlug.of(RendererState.Failed("x"))
       current = Map(
-        "same" -> Server.Entry(live, Server.Origin.FromSite(Right(content))),
-        "edited" -> Server.Entry(live, Server.Origin.FromSite(Right(content))),
-        "broken" -> Server.Entry(live, Server.Origin.FromSite(Right(content))),
-        "fixed" -> Server.Entry(live, Server.Origin.FromSite(Left("was bad"))),
-        "dropped" -> Server.Entry(live, Server.Origin.FromSite(Right(content))),
-        "pushed" -> Server.Entry(live, Server.Origin.Pushed)
+        "same" -> LiveSite
+          .Entry(live, LiveSite.Origin.FromSite(Right(content))),
+        "edited" -> LiveSite
+          .Entry(live, LiveSite.Origin.FromSite(Right(content))),
+        "broken" -> LiveSite
+          .Entry(live, LiveSite.Origin.FromSite(Right(content))),
+        "fixed" -> LiveSite
+          .Entry(live, LiveSite.Origin.FromSite(Left("was bad"))),
+        "dropped" -> LiveSite
+          .Entry(live, LiveSite.Origin.FromSite(Right(content))),
+        "pushed" -> LiveSite.Entry(live, LiveSite.Origin.Pushed)
       )
-      plan = Server.planSite(
+      plan = LiveSite.planSite(
         current,
         List(
           "same" -> validated(dash),
@@ -654,10 +659,10 @@ class FailedDashboardSuite extends ServerHarness {
       assertEquals(
         plan.installs.map(_._3),
         List(
-          Server.Change.Added("added", None),
-          Server.Change.Broke("broken", "it broke"),
-          Server.Change.Rebuilt("edited"),
-          Server.Change.Recovered("fixed")
+          LiveSite.Change.Added("added", None),
+          LiveSite.Change.Broke("broken", "it broke"),
+          LiveSite.Change.Rebuilt("edited"),
+          LiveSite.Change.Recovered("fixed")
         )
       )
       assertEquals(plan.removals, Set("dropped"))
@@ -745,7 +750,7 @@ class FailedDashboardSuite extends ServerHarness {
       |card = c.title("attic")
       |""".stripMargin
 
-  private def awaitSlugs(site: Server.LiveSite)(
+  private def awaitSlugs(site: LiveSite)(
       pred: List[String] => Boolean
   ): IO[Unit] =
     fs2.Stream
@@ -804,7 +809,7 @@ class FailedDashboardSuite extends ServerHarness {
     seen.get.map(events => assert(!events.exists(reloadEvent), clue = events))
 
   private def awaitState(ts: TestServer, slug: String)(
-      pred: Server.RendererState => Boolean
+      pred: RendererState => Boolean
   ): IO[Unit] =
     fs2.Stream
       .repeatEval(
@@ -824,7 +829,7 @@ class FailedDashboardSuite extends ServerHarness {
     )
 
   private def reloadEvent(e: ServerSentEvent): Boolean =
-    e.signals.exists(_.contains(s""""${Server.ReloadSignal}":true"""))
+    e.signals.exists(_.contains(s""""${PageWire.ReloadSignal}":true"""))
 
   private def htmlEscape(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

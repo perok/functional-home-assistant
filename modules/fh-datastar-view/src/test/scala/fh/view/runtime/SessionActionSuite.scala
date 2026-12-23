@@ -17,7 +17,8 @@ class SessionActionSuite extends ServerHarness {
     "sensor.b" -> es("sensor.b", "cold")
   )
 
-  private def as(conn: String): String = s"""{"${Server.ConnSignal}":"$conn"}"""
+  private def as(conn: String): String =
+    s"""{"${PageWire.ConnSignal}":"$conn"}"""
 
   private val tab = VarKey(NodeId.derived("c"), "tab")
 
@@ -31,7 +32,7 @@ class SessionActionSuite extends ServerHarness {
       (
         "Back",
         (ts, conn) => ts.postResult(s"sse/history/${ts.slug}", body = as(conn)),
-        Server.BackReloadedNotice
+        PageActions.BackReloadedNotice
       )
     )
 
@@ -39,9 +40,9 @@ class SessionActionSuite extends ServerHarness {
     def answered(body: String, refusal: String): Unit =
       if (reloadNotice.isEmpty) {
         assert(body.contains(refusal), clue = body)
-        assert(!body.contains(Server.ReloadSignal), clue = body)
+        assert(!body.contains(PageWire.ReloadSignal), clue = body)
       } else {
-        assert(body.contains(Server.ReloadSignal), clue = body)
+        assert(body.contains(PageWire.ReloadSignal), clue = body)
         assert(body.contains(reloadNotice), clue = body)
       }
 
@@ -68,7 +69,7 @@ class SessionActionSuite extends ServerHarness {
           val (status, body) = result
           if (reloadNotice.isEmpty) {
             assertEquals(status, Status.Ok)
-            answered(body, Server.NotConnectedMessage)
+            answered(body, PageActions.NotConnectedMessage)
           } else assertEquals(status, Status.NoContent, clue = body)
           assertEquals(revived, None)
         }
@@ -93,7 +94,7 @@ class SessionActionSuite extends ServerHarness {
         } yield {
           val (status, body) = result
           assertEquals(status, Status.Ok)
-          answered(body, Server.WrongSlugMessage)
+          answered(body, PageActions.WrongSlugMessage)
           assert(untouched)
         }
       }

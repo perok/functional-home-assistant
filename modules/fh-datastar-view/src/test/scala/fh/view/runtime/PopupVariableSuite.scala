@@ -41,7 +41,7 @@ class PopupVariableSuite extends DumpOnTimeout {
   private def back(ts: TestServer, conn: String, query: String = "") =
     ts.postResult(
       s"sse/history$query",
-      body = s"""{"${Server.ConnSignal}":"$conn"}"""
+      body = s"""{"${PageWire.ConnSignal}":"$conn"}"""
     )
 
   test(
@@ -105,7 +105,7 @@ class PopupVariableSuite extends DumpOnTimeout {
           .flatMap(_ =>
             ts.postResult(
               "sse/history?v.popups=nope",
-              body = s"""{"${Server.ConnSignal}":"${v.document.conn}"}"""
+              body = s"""{"${PageWire.ConnSignal}":"${v.document.conn}"}"""
             )
           )
         after <- v.session.state.map(_.vars.get(popups))

@@ -15,11 +15,11 @@ class OpeningSuite extends munit.FunSuite {
     sent = at(6, 2),
     painter = Painter.By(serving, at(3, 1))
   )
-  private val cursor = Server.Cursor("h", "s", at(6, 2))
+  private val cursor = PageWire.Cursor("h", "s", at(6, 2))
 
   private case class Row(
       serving: Option[Renderer.Stamp] = Some(serving),
-      cursor: Option[Server.Cursor] = Some(cursor),
+      cursor: Option[PageWire.Cursor] = Some(cursor),
       session: SessionState = session,
       marked: Option[Long] = None,
       head: Long = 7

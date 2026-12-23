@@ -18,27 +18,27 @@ class CursorSuite extends munit.FunSuite {
     get("?datastar=" + java.net.URLEncoder.encode(json, "UTF-8"))
 
   private def store(fields: String): String =
-    s"""{"${Server.CursorSignal}":{$fields}}"""
+    s"""{"${PageWire.CursorSignal}":{$fields}}"""
 
   private val whole = store(
-    s""""${Server.ReloadHashSignal}":"h","${Server.PatchHashSignal}":"s",""" +
-      s""""${Server.SendSignal}":2,"${Server.OwnSignal}":5"""
+    s""""${PageWire.ReloadHashSignal}":"h","${PageWire.PatchHashSignal}":"s",""" +
+      s""""${PageWire.SendSignal}":2,"${PageWire.OwnSignal}":5"""
   )
 
   private val params =
-    s"?${Server.cursorParam(Server.ReloadHashSignal)}=hq" +
-      s"&${Server.cursorParam(Server.PatchHashSignal)}=sq" +
-      s"&${Server.cursorParam(Server.SendSignal)}=1" +
-      s"&${Server.cursorParam(Server.OwnSignal)}=3"
+    s"?${PageWire.cursorParam(PageWire.ReloadHashSignal)}=hq" +
+      s"&${PageWire.cursorParam(PageWire.PatchHashSignal)}=sq" +
+      s"&${PageWire.cursorParam(PageWire.SendSignal)}=1" +
+      s"&${PageWire.cursorParam(PageWire.OwnSignal)}=3"
 
   test("a complete signal cursor is read, and beats the document's params") {
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode(whole, "UTF-8"))
     assertEquals(
-      Server.cursorOf(req),
-      Some(Server.Cursor("h", "s", Reached(2L, 5L)))
+      PageWire.cursorOf(req),
+      Some(PageWire.Cursor("h", "s", Reached(2L, 5L)))
     )
-    assertEquals(Server.cursorAnomaly(req), None)
+    assertEquals(PageWire.cursorAnomaly(req), None)
   }
 
   test(
@@ -46,11 +46,11 @@ class CursorSuite extends munit.FunSuite {
   ) {
     val req = get(params)
     assertEquals(
-      Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", Reached(1L, 3L)))
+      PageWire.cursorOf(req),
+      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
     )
     // A fresh document has no store yet; that is what the params are for.
-    assertEquals(Server.cursorAnomaly(req), None)
+    assertEquals(PageWire.cursorAnomaly(req), None)
   }
 
   test(
@@ -60,18 +60,18 @@ class CursorSuite extends munit.FunSuite {
     // resume fell back to params frozen at render and re-derived the page on
     // every reconnect: correct output, at a cost nothing revealed.
     val partial = store(
-      s""""${Server.ReloadHashSignal}":"h","${Server.PatchHashSignal}":"s""""
+      s""""${PageWire.ReloadHashSignal}":"h","${PageWire.PatchHashSignal}":"s""""
     )
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode(partial, "UTF-8"))
     assert(
-      Server.cursorAnomaly(req).isDefined,
-      clue = Server.cursorAnomaly(req)
+      PageWire.cursorAnomaly(req).isDefined,
+      clue = PageWire.cursorAnomaly(req)
     )
     // Falling back is the safe direction; the warning is what makes it visible.
     assertEquals(
-      Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", Reached(1L, 3L)))
+      PageWire.cursorOf(req),
+      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
     )
   }
 
@@ -81,40 +81,40 @@ class CursorSuite extends munit.FunSuite {
     // "the param is here" as a reconnect made every page load an anomaly.
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode("{}", "UTF-8"))
-    assertEquals(Server.cursorAnomaly(req), None)
+    assertEquals(PageWire.cursorAnomaly(req), None)
     assertEquals(
-      Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", Reached(1L, 3L)))
+      PageWire.cursorOf(req),
+      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
     )
   }
 
   /** What every page load sends: the shell seeds `conn` and the page's `popups`
-    * variable, both in [[Server.SseInclude]], so the store is never `{}`. Read
-    * as a cursor, each load warned (D1's finding).
+    * variable, both in [[PageWire.SseInclude]], so the store is never `{}`.
+    * Read as a cursor, each load warned (D1's finding).
     */
   test(
     "a first connect's store carries conn and the popups variable, and no cursor"
   ) {
     val firstStore =
-      s"""{"${Server.ConnSignal}":"c1",""" +
+      s"""{"${PageWire.ConnSignal}":"c1",""" +
         s""""$popupsSignal":""}"""
     val req =
       get(
         params + "&datastar=" + java.net.URLEncoder.encode(firstStore, "UTF-8")
       )
-    assertEquals(Server.cursorAnomaly(req), None)
-    assertEquals(Server.connOf(req), Some("c1"))
+    assertEquals(PageWire.cursorAnomaly(req), None)
+    assertEquals(PageWire.connOf(req), Some("c1"))
     assertEquals(
-      Server.cursorOf(req),
-      Some(Server.Cursor("hq", "sq", Reached(1L, 3L)))
+      PageWire.cursorOf(req),
+      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
     )
     // A reconnect carries the cursor the opening frame set, beside the same two.
     val again = signals(
       firstStore.dropRight(1) + "," + whole.drop(1)
     )
     assertEquals(
-      Server.cursorOf(again),
-      Some(Server.Cursor("h", "s", Reached(2L, 5L)))
+      PageWire.cursorOf(again),
+      Some(PageWire.Cursor("h", "s", Reached(2L, 5L)))
     )
   }
 
@@ -124,30 +124,30 @@ class CursorSuite extends munit.FunSuite {
   test("the SSE include actually names everything a reconnect must carry") {
     // The include and the default exclude are ANDed, so this regex is all a
     // reconnect tells the server, and a wrong one degrades resume silently.
-    val include = Server.SseInclude.r
+    val include = PageWire.SseInclude.r
     List(
-      Server.cursorParam(Server.ReloadHashSignal),
-      Server.cursorParam(Server.PatchHashSignal),
-      Server.cursorParam(Server.SendSignal),
-      Server.cursorParam(Server.OwnSignal),
-      Server.ConnSignal,
-      Server.QuerySignal,
+      PageWire.cursorParam(PageWire.ReloadHashSignal),
+      PageWire.cursorParam(PageWire.PatchHashSignal),
+      PageWire.cursorParam(PageWire.SendSignal),
+      PageWire.cursorParam(PageWire.OwnSignal),
+      PageWire.ConnSignal,
+      PageWire.QuerySignal,
       popupsSignal
     ).foreach(n =>
-      assert(include.findFirstIn(n).isDefined, clue = (n, Server.SseInclude))
+      assert(include.findFirstIn(n).isDefined, clue = (n, PageWire.SseInclude))
     )
     // Per-connection client state stays local.
-    List("_val_c_3", Server.ReloadSignal, "_sse").foreach(n =>
-      assert(include.findFirstIn(n).isEmpty, clue = (n, Server.SseInclude))
+    List("_val_c_3", PageWire.ReloadSignal, "_sse").foreach(n =>
+      assert(include.findFirstIn(n).isEmpty, clue = (n, PageWire.SseInclude))
     )
     // A tab's selection rides as its variable's committed signal instead.
-    assert(include.findFirstIn("ui_c_0").isEmpty, clue = Server.SseInclude)
+    assert(include.findFirstIn("ui_c_0").isEmpty, clue = PageWire.SseInclude)
   }
 
   test("a reconnect carries a committed node variable, not its pending ask") {
     // A declarer id can hold `__` itself (a case's), so the shapes are the
     // server's own spelling rather than hand-written ones.
-    val include = Server.SseInclude.r
+    val include = PageWire.SseInclude.r
     val declarer: fh.view.model.NodeId =
       fh.view.model.NodeId.derived("s_detail__c_0")
     val committed = VarKey(declarer, "window").committedSignal

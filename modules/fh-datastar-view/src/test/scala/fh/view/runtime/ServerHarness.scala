@@ -204,7 +204,7 @@ trait ServerHarness extends DumpOnTimeout {
   )
 
   /** A stream carrying this viewer's committed tabs, as a reconnect does
-    * (`Server.SseInclude`): with no document, nothing else names them.
+    * (`PageWire.SseInclude`): with no document, nothing else names them.
     */
   def onTabs(tabs: (String, Int)*): String =
     "?datastar=" + java.net.URLEncoder.encode(
@@ -406,16 +406,16 @@ trait ServerHarness extends DumpOnTimeout {
       .toList
 
   def isCursor(e: ServerSentEvent): Boolean =
-    e.signals.exists(_.contains(Server.SendSignal))
+    e.signals.exists(_.contains(PageWire.SendSignal))
 
   /** Not part of the opening block; see [[LiveWorld.connect]] for why it is
     * still waited for.
     */
   def isLiveness(e: ServerSentEvent): Boolean =
-    e.signals.exists(_.contains(Server.HaDownSignal))
+    e.signals.exists(_.contains(PageWire.HaDownSignal))
 
   def isCursor(e: SseFrame): Boolean =
-    e.signals.exists(_.contains(Server.SendSignal))
+    e.signals.exists(_.contains(PageWire.SendSignal))
 
   /** Signals are left out: `haDown` rides its own merged stream, so its
     * position among the others is a scheduling detail.
@@ -441,7 +441,7 @@ trait ServerHarness extends DumpOnTimeout {
   ) {
 
     /** `query` carries what a document would hand back, such as `?ui.<id>=<n>`
-      * (see [[Server.Restore]]).
+      * (see [[PageWire.Restore]]).
       */
     def connect(query: String = ""): IO[TestServer.LiveClient] =
       for {
@@ -557,11 +557,11 @@ trait ServerHarness extends DumpOnTimeout {
   )(use: LiveWorld => IO[Unit]): IO[Unit] =
     (for {
       store <- StateStore.inMemory(initial)
-      ref <- SignallingRef[IO].of(Server.RendererState.Ready(renderer))
+      ref <- SignallingRef[IO].of(RendererState.Ready(renderer))
       sessions <- Sessions.create
       fake <- FakeHomeAssistant.create(Nil)
       clients <- Ref[IO].of(List.empty[TestServer.LiveClient])
-      site <- Server.LiveSite.of(
+      site <- LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
         "dashboard",

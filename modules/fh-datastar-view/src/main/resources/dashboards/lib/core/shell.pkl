@@ -2,12 +2,12 @@
 /// Datastar expressions to place in an attribute:
 /// `data-show="\(shell.streamLost)"`.
 ///
-/// The shell (`Server.pageInto`) declares and sets the signals these read; a
+/// The shell (`PageShell.pageInto`) declares and sets the signals these read; a
 /// reader uses the expressions, so what the values mean is written only here.
 module core.shell
 
-/// The shell's signal names, held equal to the server's (`Server.SseSignal`,
-/// `Server.HaDownSignal`) by a test. Read the expressions below instead.
+/// The shell's signal names, held equal to the server's (`PageWire.SseSignal`,
+/// `PageWire.HaDownSignal`) by a test. Read the expressions below instead.
 const sseSignal: String = "_sse"
 const haDownSignal: String = "_haDown"
 

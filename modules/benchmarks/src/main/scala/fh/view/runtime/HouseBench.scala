@@ -64,7 +64,7 @@ class HouseBench {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
-      Server.PageChunkBytes
+      Pages.PageChunkBytes
     )
     val painted = renderer.renderPageInto(
       Sink.streaming(w),

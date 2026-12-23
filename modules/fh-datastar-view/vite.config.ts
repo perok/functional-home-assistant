@@ -56,7 +56,7 @@ function assertSelfContained(): Plugin {
 // to the hand-written index.html/app.css/overlay.css that stay in
 // src/main/resources.
 //
-//   shell    inlined into every dashboard page by `Server.page`. Must work as a
+//   shell    inlined into every dashboard page by `PageShell.page`. Must work as a
 //            CLASSIC script: it defines helpers that a mid-body <script> and
 //            Datastar's first effect both call, so a deferred module is too
 //            late.

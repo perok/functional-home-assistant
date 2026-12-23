@@ -54,7 +54,7 @@ final class TestServer(
     val slug: String,
     val auth: TestAuth,
     val sessions: Sessions,
-    val site: Server.LiveSite,
+    val site: LiveSite,
     app: HttpApp[IO],
     healthy: Signal[IO, Boolean],
     haUp: SignallingRef[IO, Boolean],
@@ -234,7 +234,7 @@ final class TestServer(
       value: Option[String]
   ): IO[(Status, String)] =
     choice(key, value).flatMap(
-      postResult(_, body = s"""{"${Server.ConnSignal}":"$conn"}""")
+      postResult(_, body = s"""{"${PageWire.ConnSignal}":"$conn"}""")
     )
 
   /** An action that works answers 204 and nothing else; the effect is the
@@ -302,7 +302,7 @@ final class TestServer(
         TestServer.Document(
           html,
           stream,
-          stream.query.params(Server.ConnSignal)
+          stream.query.params(PageWire.ConnSignal)
         )
       sessions.get(doc.conn).flatMap(_.traverse_(Taps.attach)).as(doc)
     }
@@ -317,7 +317,7 @@ final class TestServer(
 
   /** A live connection collecting its events for [[TestServer.LiveClient]],
     * returned once its opening block is in. `query` carries what a document
-    * would hand back, such as `?ui.<id>=<n>` (see [[Server.Restore]]).
+    * would hand back, such as `?ui.<id>=<n>` (see [[PageWire.Restore]]).
     */
   def connect(query: String = ""): IO[TestServer.LiveClient] =
     for {
@@ -344,8 +344,8 @@ final class TestServer(
       _ <- fs2.Stream
         .repeatEval(seen.get <* IO.sleep(10.millis))
         .find(es =>
-          es.exists(carries(Server.SendSignal)) &&
-            es.exists(carries(Server.HaDownSignal))
+          es.exists(carries(PageWire.SendSignal)) &&
+            es.exists(carries(PageWire.HaDownSignal))
         )
         .compile
         .drain
@@ -468,7 +468,7 @@ final class TestServer(
         .flatMap(IO.fromOption(_)(IllegalStateException("no document session")))
       live <- server.liveSlug(slug)
       cursor <- IO.fromOption(
-        Server.cursorOf(Request[IO](Method.GET, doc.stream))
+        PageWire.cursorOf(Request[IO](Method.GET, doc.stream))
       )(IllegalStateException(s"no cursor on ${doc.stream}"))
     } yield new TestServer.Viewer(this, doc, session, live, cursor)
 
@@ -477,7 +477,7 @@ final class TestServer(
     * [[TestServer.reconnect]].
     */
   def reconnect(
-      cursor: Option[Server.Cursor],
+      cursor: Option[PageWire.Cursor],
       conn: Option[String] = None
   ): IO[String] =
     TestServer.reconnect(gatedApp, slug, cursor, conn)
@@ -490,7 +490,7 @@ object TestServer {
     */
   def unbatched(data: String): String = {
     val send =
-      s""""${Server.CursorSignal}":\\{"${Server.SendSignal}":\\d+,"${Server.OwnSignal}":\\d+\\}"""
+      s""""${PageWire.CursorSignal}":\\{"${PageWire.SendSignal}":\\d+,"${PageWire.OwnSignal}":\\d+\\}"""
     data.replaceFirst(s",$send|$send,", "")
   }
 
@@ -550,8 +550,8 @@ object TestServer {
       ts: TestServer,
       val document: Document,
       val session: Session,
-      live: Server.LiveSlug,
-      documentCursor: Server.Cursor
+      live: LiveSlug,
+      documentCursor: PageWire.Cursor
   ) {
 
     /** Encoded as the stream sends it; `Nil` when owed nothing. */
@@ -561,7 +561,7 @@ object TestServer {
       ts.record(entities*) *> pull
 
     /** What this client would echo on a reconnect. */
-    def cursor: IO[Server.Cursor] =
+    def cursor: IO[PageWire.Cursor] =
       session.state.map(s => documentCursor.copy(send = s.sent))
 
     /** The send the document rendered into itself. */
@@ -581,16 +581,16 @@ object TestServer {
   def reconnect(
       app: HttpApp[IO],
       slug: String,
-      cursor: Option[Server.Cursor],
+      cursor: Option[PageWire.Cursor],
       conn: Option[String] = None
   ): IO[String] = {
     val signals = cursor.toList.map(c =>
-      s""""${Server.CursorSignal}":{""" +
-        s""""${Server.ReloadHashSignal}":"${c.reloadHash}",""" +
-        s""""${Server.PatchHashSignal}":"${c.patchHash}",""" +
-        s""""${Server.SendSignal}":${c.send.store},""" +
-        s""""${Server.OwnSignal}":${c.send.own}}"""
-    ) ++ conn.map(c => s""""${Server.ConnSignal}":"$c"""")
+      s""""${PageWire.CursorSignal}":{""" +
+        s""""${PageWire.ReloadHashSignal}":"${c.reloadHash}",""" +
+        s""""${PageWire.PatchHashSignal}":"${c.patchHash}",""" +
+        s""""${PageWire.SendSignal}":${c.send.store},""" +
+        s""""${PageWire.OwnSignal}":${c.send.own}}"""
+    ) ++ conn.map(c => s""""${PageWire.ConnSignal}":"$c"""")
     val stream = Uri.unsafeFromString(s"/sse/dashboard/$slug/patch")
     val uri =
       if (signals.isEmpty) stream
@@ -602,8 +602,8 @@ object TestServer {
           .through(fs2.text.utf8.decode)
           .scan("")(_ + _)
           .takeThrough(seen =>
-            !seen.contains(Server.ReloadHashSignal) &&
-              !seen.contains(Server.ReloadSignal)
+            !seen.contains(PageWire.ReloadHashSignal) &&
+              !seen.contains(PageWire.ReloadSignal)
           )
           .compile
           .lastOrError

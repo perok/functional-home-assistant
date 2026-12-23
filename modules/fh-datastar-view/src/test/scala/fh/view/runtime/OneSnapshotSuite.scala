@@ -6,9 +6,9 @@ import java.lang.ref.WeakReference
 import scala.concurrent.duration.*
 
 /** One snapshot a pull: a session reads the snapshot its slug's step published
-  * ([[Server.LiveSlug.published]]), never a newer store state, and a snapshot
-  * holds nothing of the one before it, so an old one is collectable once
-  * nothing reads it.
+  * ([[LiveSlug.published]]), never a newer store state, and a snapshot holds
+  * nothing of the one before it, so an old one is collectable once nothing
+  * reads it.
   */
 class OneSnapshotSuite extends ServerHarness {
 

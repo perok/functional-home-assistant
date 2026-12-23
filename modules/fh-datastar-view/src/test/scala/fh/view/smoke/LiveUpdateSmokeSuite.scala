@@ -6,8 +6,8 @@ import fh.view.testkit.{FixtureDashboard, HouseFixture, Scene}
 
 /** That a pushed patch is applied by Datastar to the live page, not just sent.
   * Also the only test catching a change between a browser connecting and the
-  * recorder writing it (see `Server.openingPatches`); it failed on that every
-  * time and was twice mistaken for flakiness.
+  * recorder writing it (see `SessionSteps.openingPatches`); it failed on that
+  * every time and was twice mistaken for flakiness.
   */
 class LiveUpdateSmokeSuite extends SmokeSuite {
 

@@ -13,9 +13,9 @@ import scala.concurrent.duration.*
   * resume from it computes "nothing owed". That shipped: a backgrounded tab
   * never caught up.
   *
-  * The number rides last in its send ([[Server.pull]]), so an echo of it means
-  * everything before it applied, and what changed after it is owed again. A
-  * pull owing nothing sends none, so the echo trails the position by design
+  * The number rides last in its send ([[SessionSteps.pull]]), so an echo of it
+  * means everything before it applied, and what changed after it is owed again.
+  * A pull owing nothing sends none, so the echo trails the position by design
   * (the third test).
   */
 class AckedResumeSuite extends ServerHarness {
@@ -24,7 +24,7 @@ class AckedResumeSuite extends ServerHarness {
 
     /** The send the page rendered into itself. */
     val documentSend: Reached =
-      Server
+      PageWire
         .cursorOf(Request[IO](Method.GET, document.stream))
         .map(_.send)
         .getOrElse(fail(s"no cursor on ${document.stream}"))
@@ -61,8 +61,8 @@ class AckedResumeSuite extends ServerHarness {
 
     private def withSend(n: Reached): Uri =
       document.stream
-        .withQueryParam(Server.cursorParam(Server.SendSignal), n.store)
-        .withQueryParam(Server.cursorParam(Server.OwnSignal), n.own)
+        .withQueryParam(PageWire.cursorParam(PageWire.SendSignal), n.store)
+        .withQueryParam(PageWire.cursorParam(PageWire.OwnSignal), n.own)
   }
 
   /** The document establishes the session, including its first send: the page
@@ -92,7 +92,7 @@ class AckedResumeSuite extends ServerHarness {
         .headOption
         .map(_.takeWhile(_.isDigit).toLong)
         .getOrElse(fail(s"no $name number in the opening block"))
-    Reached(field(Server.SendSignal), field(Server.OwnSignal))
+    Reached(field(PageWire.SendSignal), field(PageWire.OwnSignal))
   }
 
   private def repainted(events: List[ServerSentEvent]): Boolean =

@@ -83,7 +83,7 @@ class SessionSwapSuite extends DumpOnTimeout {
         assertEquals(chose._1, Status.NoContent, chose)
         assertEquals(before.reloadHash, after.reloadHash)
         val sent = frames.flatMap(_.data).mkString("\n")
-        assert(!sent.contains(Server.ReloadSignal), sent)
+        assert(!sent.contains(PageWire.ReloadSignal), sent)
         assert(sent.contains("tab A") && !sent.contains("tab B"), sent)
         // The page's committed signal follows the fallback.
         assert(sent.contains(key.committedSignal), sent)

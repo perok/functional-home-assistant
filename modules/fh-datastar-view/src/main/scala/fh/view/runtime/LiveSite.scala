@@ -1,0 +1,415 @@
+package fh.view.runtime
+
+import cats.data.NonEmptyList
+import cats.effect.IO
+import cats.effect.kernel.Ref
+import cats.syntax.all.*
+import fh.view.build.{DashboardBuild, Minifier, Site}
+import fh.view.FHError
+import fh.view.model.{Access, Theme, Dashboard, Permission}
+import fs2.Stream
+import fs2.concurrent.{Signal, SignallingRef}
+import io.circe.Json
+
+import LiveSite.*
+
+/** A `Failed` dashboard stays registered and watched, is served as an error
+  * page, and recovers on the next good reload.
+  */
+private[runtime] enum RendererState:
+  case Ready(renderer: Renderer)
+  case Failed(message: String)
+
+  def rendererOf: Option[Renderer] = this match
+    case Ready(r)  => Some(r)
+    case Failed(_) => None
+
+/** One slug's renderer, its render cache and its doorbell. The doorbell counts
+  * rings: a frame changing a key the renderer reads, or a swap. A session wakes
+  * on a ring and reads the step's snapshot, so rings landing while it renders
+  * collapse into one pull, and a frame the dashboard reads none of, which is
+  * most of a house's traffic, wakes nobody.
+  */
+private[runtime] case class LiveSlug(
+    renderer: SignallingRef[IO, RendererState],
+    // The same cache across swaps, emptied by each ([[install]]).
+    cache: RenderCache,
+    doorbell: SignallingRef[IO, Long],
+    // The number the serving renderer's marker was logged at
+    // ([[SourceKey.Dashboard]]), beside that renderer: a page echoing an
+    // older one was painted by another.
+    marked: Ref[IO, Option[(Renderer.Stamp, Long)]],
+    // The step's newest snapshot, set before it rings ([[Snapshots.stepFor]]).
+    published: SignallingRef[IO, Option[Shared]]
+) {
+
+  /** Empties the cache after the swap, not before, or a pull that read the old
+    * renderer just ahead of the set refills it. One already rendering can still
+    * install afterwards; its entry holds its bytes, not the renderer
+    * ([[Renderer.generation]]). Then rings, so an idle session steps and meets
+    * the swap ([[SessionSteps.swapAnswer]]).
+    */
+  def install(state: RendererState): IO[Unit] =
+    renderer.set(state) *> cache.clear *> doorbell.update(_ + 1)
+}
+
+private[runtime] object LiveSlug {
+  def of(state: RendererState): IO[LiveSlug] =
+    SignallingRef[IO].of(state).flatMap(create)
+
+  def create(renderer: SignallingRef[IO, RendererState]): IO[LiveSlug] =
+    (
+      RenderCache.create,
+      SignallingRef[IO].of(0L),
+      Ref[IO].of(Option.empty[(Renderer.Stamp, Long)]),
+      SignallingRef[IO].of(Option.empty[Shared])
+    ).mapN(LiveSlug(renderer, _, _, _, _))
+}
+
+/** The live counterpart of the entrypoint's `dashboards` map (ADR 0021).
+  * [[changes]] starts and stops the dashboard steps, so installing a slug is
+  * starting its step. An evaluated site is diffed here ([[applySite]]), against
+  * the content kept beside each slug, not by the caller.
+  */
+private[runtime] class LiveSite(
+    entries: SignallingRef[IO, Map[String, Entry]],
+    // May name a slug that no longer exists.
+    preferred: Ref[IO, Option[String]],
+    // For a dashboard pushed alone; `None` until an entrypoint has
+    // evaluated.
+    val defaults: Ref[IO, Option[Site.Defaults]],
+    // The slug the boot registered its `Failed` state under, so a workspace
+    // that never evaluated shows the error at `/`, not a 404.
+    fallback: String
+) {
+
+  def liveFor(slug: String): IO[Option[LiveSlug]] =
+    entries.get.map(_.get(slug).map(_.live))
+
+  /** What anyone may do on one dashboard (issue #89). `None` means `/`, so `/`
+    * is gated by whatever it serves. Uncached, so a reload's access change
+    * applies on the next request.
+    */
+  def permissionFor(slug: Option[String]): IO[Permission] =
+    slug
+      .fold(defaultSlug)(IO.pure)
+      .flatMap(liveFor)
+      .flatMap {
+        case None       => IO.pure(Permission.none)
+        case Some(live) =>
+          live.renderer.get.map {
+            case RendererState.Ready(r) =>
+              Permission(r.access, r.callOf)
+            // Its page carries build diagnostics.
+            case RendererState.Failed(_) => Permission.none
+          }
+      }
+
+  def rendererFor(slug: String): IO[Option[Renderer]] =
+    liveFor(slug).flatMap(
+      _.traverse(_.renderer.get).map(_.flatMap(_.rendererOf))
+    )
+
+  /** [[PageWire.NavSignal]] for a page painted by `r`. */
+  def navOf(r: Renderer): IO[Json] =
+    navigable(r.reloadHash)
+      .map(paths => Json.fromValues(paths.map(Json.fromString)))
+
+  def names: IO[List[String]] = entries.get.map(_.keys.toList.sorted)
+
+  /** What each slug serves now, so a reload validates only what changed. */
+  def serving: IO[Map[String, Dashboard.Validated]] =
+    entries.get.flatMap(
+      _.toList
+        .traverse((slug, e) =>
+          e.live.renderer.get.map(_.rendererOf.map(slug -> _.validated))
+        )
+        .map(_.flatten.toMap)
+    )
+
+  def live: IO[Map[String, LiveSlug]] =
+    entries.get.map(_.view.mapValues(_.live).toMap)
+
+  def changes: Stream[IO, Map[String, LiveSlug]] =
+    entries.discrete.map(_.view.mapValues(_.live).toMap)
+
+  /** The entity set the upstream subscription is narrowed to ([[HaFeed]]). Live
+    * at both levels: the slug set, and each slug's renderer. Empty means
+    * nothing is owed, not "unfiltered" (that is `None` one layer up).
+    */
+  def watchedEntities: Stream[IO, Set[String]] =
+    changes.switchMap { slugs =>
+      NonEmptyList.fromList(slugs.values.toList) match {
+        case None       => Stream.emit(Set.empty[String])
+        case Some(live) =>
+          live
+            .traverse(l =>
+              l.renderer.map(
+                _.rendererOf.fold(Set.empty[String])(_.watchedEntities)
+              )
+            )
+            .discrete
+            .map(_.reduceLeft(_ ++ _))
+      }
+    }.changes
+
+  /** A slug the entrypoint owns keeps its origin, so the next reload restores
+    * it; a new one is [[Origin.Pushed]], out of [[applySite]]'s reach.
+    */
+  def installPushed(slug: String, state: RendererState): IO[Unit] =
+    LiveSlug.of(state).flatMap { fresh =>
+      entries
+        .modify { es =>
+          es.get(slug) match {
+            case Some(existing) => (es, Some(existing.live))
+            case None => (es + (slug -> Entry(fresh, Origin.Pushed)), None)
+          }
+        }
+        .flatMap(_.traverse_(_.install(state)))
+    }
+
+  def setPreferred(slug: Option[String]): IO[Unit] = preferred.set(slug)
+
+  /** Take the site's settings: a dashboard no reload rebuilds, a pushed one,
+    * follows them too, or tightening the site's access would leave it open.
+    */
+  def settle(site: Site.Defaults, minifier: Minifier): IO[Unit] =
+    defaults.set(Some(site)) *> serving.flatMap { live =>
+      live.toList.sortBy(_._1).traverse_ { (slug, v) =>
+        DashboardBuild
+          .rejoin(v, site, minifier, live.values)
+          .flatMap(now =>
+            IO.unlessA(now eq v)(
+              installPushed(slug, RendererState.Ready(Renderer(now)))
+            )
+          )
+      }
+    }
+
+  /** Install what is new or changed, leave the unchanged alone, drop the
+    * `FromSite` slugs the site no longer names.
+    */
+  def applySite(
+      dashboards: List[(String, Either[String, Dashboard.Validated])],
+      prefer: Option[String]
+  ): IO[List[Change]] =
+    for {
+      _ <- setPreferred(prefer)
+      current <- entries.get
+      plan = planSite(current, dashboards)
+      installs <- plan.installs.traverse { case (slug, result, change) =>
+        val state = stateOf(result)
+        val entry = Entry(_, Origin.FromSite(result.map(Content.of)))
+        current.get(slug) match {
+          case Some(existing) =>
+            IO.pure((slug, entry(existing.live), state, change))
+          case None =>
+            LiveSlug.of(state).map(live => (slug, entry(live), state, change))
+        }
+      }
+      _ <- entries.update { es =>
+        installs.foldLeft(es -- plan.removals) { case (acc, (slug, e, _, _)) =>
+          // A slug a concurrent push added keeps its live slug, rather than
+          // having a fresh one swapped in under open connections.
+          acc + (slug -> acc.get(slug).fold(e)(o => e.copy(live = o.live)))
+        }
+      }
+      _ <- installs.traverse_ { case (_, entry, state, _) =>
+        entry.live.install(state)
+      }
+    } yield installs.map(_._4) ++ plan.removals.toList.sorted.map(
+      Change.Removed(_)
+    )
+
+  /** A site that will not evaluate: every `FromSite` slug shows `message`.
+    * Membership is untouched, since the file no longer says what it is.
+    */
+  def failSite(message: String): IO[List[Change]] =
+    entries.get.flatMap { current =>
+      val broken = current.toList.sortBy(_._1).collect {
+        case (slug, Entry(live, Origin.FromSite(was)))
+            if was != Left(message) =>
+          (
+            slug,
+            live,
+            was.fold(
+              _ => Change.Rebuilt(slug),
+              _ => Change.Broke(slug, message)
+            )
+          )
+      }
+      entries.update(es =>
+        broken.foldLeft(es) { case (acc, (slug, _, _)) =>
+          acc.updatedWith(slug)(
+            _.map(_.copy(origin = Origin.FromSite(Left(message))))
+          )
+        }
+      ) *>
+        broken
+          .traverse_ { case (_, live, _) =>
+            live.install(RendererState.Failed(message))
+          }
+          .as(broken.map(_._3))
+    }
+
+  def defaultSlug: IO[String] =
+    (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
+
+  /** The dashboards whose head's unpatchable part is `head`, by path:
+    * `d/<slug>`, and `` for the default.
+    */
+  def navigable(head: String): IO[List[String]] =
+    (entries.get, defaultSlug).flatMapN { (es, home) =>
+      es.toList
+        .flatTraverse((slug, e) =>
+          e.live.renderer.get.map(
+            _.rendererOf
+              .filter(_.reloadHash == head)
+              .toList
+              .flatMap(_ => s"d/$slug" :: (if (slug == home) List("") else Nil))
+          )
+        )
+        .map(_.sorted)
+    }
+}
+
+private[runtime] object LiveSite {
+
+  /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
+    * whose content is unchanged is not re-installed: a write rotates the log
+    * and repaints every browser. The content is the model, not the renderer —
+    * two evaluations of an unedited file give equal models, different
+    * renderers.
+    */
+  enum Origin {
+    case FromSite(content: Either[String, Content])
+    case Pushed
+  }
+
+  /** What a reload compares: the model AND its resolved theme and rule, since
+    * the site's are outside the model and can change on their own.
+    */
+  case class Content(
+      dashboard: Dashboard,
+      worn: Theme,
+      access: Access
+  )
+
+  object Content {
+    def of(validated: Dashboard.Validated): Content =
+      Content(validated.dashboard, validated.worn, validated.access)
+  }
+
+  case class Entry(live: LiveSlug, origin: Origin)
+
+  /** `Rebuilt` logs nothing: the reload's summary line covers it. */
+  enum Change {
+    case Added(slug: String, error: Option[String])
+    case Broke(slug: String, error: String)
+    case Recovered(slug: String)
+    case Rebuilt(slug: String)
+    case Removed(slug: String)
+
+    def describe: (String, Option[String]) = this match {
+      case Added(slug, None)      => (slug, Some(s"Dashboard '$slug' added"))
+      case Added(slug, Some(err)) =>
+        (slug, Some(s"Dashboard '$slug' added, but broken: $err"))
+      case Broke(slug, err) =>
+        (slug, Some(s"Dashboard '$slug' is now broken: $err"))
+      case Recovered(slug) => (slug, Some(s"Dashboard '$slug' recovered"))
+      case Rebuilt(slug)   => (slug, None)
+      case Removed(slug)   =>
+        (slug, Some(s"Dashboard '$slug' removed (no longer in the site)"))
+    }
+  }
+
+  case class SitePlan(
+      installs: List[(String, Either[String, Dashboard.Validated], Change)],
+      removals: Set[String]
+  )
+
+  def planSite(
+      current: Map[String, Entry],
+      dashboards: List[(String, Either[String, Dashboard.Validated])]
+  ): SitePlan = {
+    val installs = dashboards.sortBy(_._1).flatMap { case (slug, result) =>
+      val content = result.map(Content.of)
+      current.get(slug) match {
+        case Some(Entry(_, Origin.FromSite(was))) if was == content => None
+        case Some(Entry(_, Origin.FromSite(was)))                   =>
+          Some(
+            (
+              slug,
+              result,
+              (was, content) match {
+                case (Left(_), Right(_))  => Change.Recovered(slug)
+                case (_, Left(message))   => Change.Broke(slug, message)
+                case (Right(_), Right(_)) => Change.Rebuilt(slug)
+              }
+            )
+          )
+        case Some(Entry(_, Origin.Pushed)) =>
+          Some((slug, result, Change.Rebuilt(slug)))
+        case None =>
+          Some((slug, result, Change.Added(slug, content.left.toOption)))
+      }
+    }
+    val named = dashboards.map(_._1).toSet
+    val removals = current.collect {
+      case (slug, Entry(_, Origin.FromSite(_))) if !named.contains(slug) => slug
+    }.toSet
+    SitePlan(installs, removals)
+  }
+
+  def stateOf(
+      result: Either[String, Dashboard.Validated]
+  ): RendererState = result match {
+    case Right(validated) =>
+      RendererState.Ready(Renderer(validated))
+    case Left(message) => RendererState.Failed(message)
+  }
+
+  /** Membership only, never build status: a preferred dashboard that failed
+    * shows its error page rather than bouncing `/` elsewhere.
+    */
+  def defaultSlugFor(
+      preferred: Option[String],
+      slugs: List[String]
+  ): Option[String] =
+    preferred
+      .filter(slugs.contains)
+      .orElse(Option.when(slugs.contains(DefaultSlug))(DefaultSlug))
+      .orElse(slugs.sorted.headOption)
+
+  /** Also the slug a boot with nothing to serve registers its failure under. */
+  val DefaultSlug: String = "dashboard"
+
+  def notServed(slug: String): FHError =
+    FHError.notFound(s"no dashboard '$slug' is being served")
+
+  def of(
+      renderers: Map[String, SignallingRef[IO, RendererState]],
+      content: Map[String, Either[String, Content]],
+      defaultSlug: String,
+      defaults: Option[Site.Defaults]
+  ): IO[LiveSite] =
+    for {
+      seeded <- renderers.toList
+        .traverse { case (slug, r) =>
+          LiveSlug
+            .create(r)
+            .map(live =>
+              slug -> Entry(
+                live,
+                // No seeded content: treated as pushed, so a reload installs
+                // over it rather than reclaiming it blind.
+                content.get(slug).fold(Origin.Pushed)(Origin.FromSite(_))
+              )
+            )
+        }
+        .map(_.toMap)
+      entries <- SignallingRef[IO].of(seeded)
+      preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
+      siteDefaults <- Ref[IO].of(defaults)
+    } yield new LiveSite(entries, preferred, siteDefaults, defaultSlug)
+}

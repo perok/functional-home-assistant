@@ -1115,7 +1115,7 @@ class SignalSlotSuite extends ServerHarness {
     // `encode` merges adjacent signal patches, and the cursor rides as a patch,
     // so a value tick is one event.
     val values = frame(sig("sensor.a") -> "21.5")
-    val cursor = Server.cursorPatch(Reached(4L, 1L))
+    val cursor = PageWire.cursorPatch(Reached(4L, 1L))
     assertEquals(
       Patches.encode(List(Addressed(values), Addressed(cursor))).map(_.data),
       List(

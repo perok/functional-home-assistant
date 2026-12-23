@@ -33,7 +33,7 @@ class ViewerDecisionsSuite extends ServerHarness {
     TestServer.resource(dash, withKitchen(kitchen)).use(f).timeout(60.seconds)
 
   /** A stream carrying this viewer's committed `mode`, as a reconnect does
-    * (`Server.SseInclude`).
+    * (`PageWire.SseInclude`).
     */
   private def onMode(value: String): String =
     "?datastar=" + java.net.URLEncoder.encode(

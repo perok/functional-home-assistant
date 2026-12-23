@@ -10,6 +10,8 @@ import fs2.concurrent.SignallingRef
 import org.http4s.Request
 import org.typelevel.log4cats.Logger
 
+import scala.concurrent.duration.FiniteDuration
+
 /** `Fresh -> Held(1) -> Lingering(1) -> Held(2) -> ... -> Reaped`, one value so
   * "reaped but held" is unrepresentable. Every transition is guarded by the
   * tenure it replaces, so the reaper cannot race a stream.
@@ -105,7 +107,7 @@ final case class SessionState(
 
 /** What a session's DOM was painted under. A step under any other installed
   * renderer answers as a swap does, a repaint or a reload, and never diffs: an
-  * `Ix` is one renderer's ([[Server.swapAnswer]]).
+  * `Ix` is one renderer's ([[SessionSteps.swapAnswer]]).
   */
 enum Painter {
 
@@ -451,6 +453,28 @@ final class Sessions(
   /** By identity: a later document may have reused `conn`. */
   def deregisterIf(conn: String, session: Session): IO[Unit] =
     ref.update(_.filterNot { case (k, v) => k == conn && (v eq session) })
+
+  /** Drop `conn`'s session after `after`, unless its tenure moved off
+    * `expected` — for a document that never opened a stream ([[Tenure.Fresh]])
+    * and a stream that ended ([[Tenure.Lingering]]). [[Session.relinquish]] and
+    * [[Session.adopt]] decide on one ref, so a reconnect during the sleep makes
+    * this fail rather than race.
+    */
+  def reapAfter(
+      supervisor: Supervisor[IO],
+      conn: String,
+      session: Session,
+      expected: Tenure,
+      after: FiniteDuration
+  ): IO[Unit] =
+    supervisor
+      .supervise(
+        IO.sleep(after) *>
+          session
+            .relinquish(expected)
+            .flatMap(IO.whenA(_)(deregisterIf(conn, session)))
+      )
+      .void
 
   def get(conn: String): IO[Option[Session]] = ref.get.map(_.get(conn))
 

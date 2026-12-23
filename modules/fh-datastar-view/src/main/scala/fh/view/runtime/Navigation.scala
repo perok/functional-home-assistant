@@ -15,13 +15,14 @@ private[runtime] final case class Navigation(
     push: Boolean = true
 ) {
 
-  /** What [[Server.carriedVars]] reads: only the query the target opens at. */
+  /** What [[PageWire.carriedVars]] reads: only the query the target opens at.
+    */
   def openingRequest: Request[IO] =
     Request[IO]().withUri(
       Uri().withQueryParam(
         "datastar",
         Json
-          .obj(Server.QuerySignal.toString -> Json.fromString(query))
+          .obj(PageWire.QuerySignal.toString -> Json.fromString(query))
           .noSpaces
       )
     )
@@ -35,7 +36,7 @@ private[runtime] final case class Navigation(
 
 /** A navigation's opening: the dashboard whose head the page has (none when
   * unsure: the whole head is sent), the new `conn`, and where the new page can
-  * navigate to in turn ([[Server.NavSignal]]).
+  * navigate to in turn ([[PageWire.NavSignal]]).
   */
 private[runtime] final case class Navigated(
     leaving: Option[Renderer],
@@ -50,7 +51,7 @@ private[runtime] final case class Navigated(
     * frames the page holds behind the landing (`behind` in `shell.ts`).
     */
   def landedShell(renderer: Renderer): String =
-    Server.varShell(
+    PageShell.varShell(
       renderer.vars.defaults.keys,
       init = Some(
         s"fhLanded(${Json.fromString(to.slug).noSpaces}, " +
@@ -63,10 +64,10 @@ private[runtime] final case class Navigated(
   def landingSignals(renderer: Renderer, s: SessionState): SseFrame =
     Datastar.patchSignals(
       Map(
-        Server.PathSignal -> Json.fromString(to.path),
-        Server.PathAskSignal -> Json.fromString(""),
-        Server.NavSignal -> nav
-      ) ++ Server
+        PageWire.PathSignal -> Json.fromString(to.path),
+        PageWire.PathAskSignal -> Json.fromString(""),
+        PageWire.NavSignal -> nav
+      ) ++ PageShell
         .initialSeeds(renderer, s.initialValues)
         .map((k, v) => k.initialValueSignal -> Json.fromString(v))
     )
