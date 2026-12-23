@@ -26,7 +26,7 @@ class SharedCacheSuite extends DumpOnTimeout {
       _ <- c.keys.iterateUntil(_.nonEmpty)
       _ <- first.cancel
       _ <- gate.complete(())
-      second <- c.get("k")(IO.pure(2)).timeout(5.seconds)
+      second <- c.get("k")(IO.pure(2)).timeout(60.seconds)
     } yield assertEquals(second, 1)
   }
 

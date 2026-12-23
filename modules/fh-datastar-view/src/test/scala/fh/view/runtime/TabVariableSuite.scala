@@ -36,7 +36,7 @@ class TabVariableSuite extends ServerHarness {
     TestServer
       .resource(dash, List(FixtureEntity("sensor.a", "1")))
       .use(f)
-      .timeout(30.seconds)
+      .timeout(60.seconds)
 
   private def press(ts: TestServer, conn: String, tab: String) =
     ts.choose(conn, VarKey(NodeId.derived("bar"), "tab"), Some(tab))

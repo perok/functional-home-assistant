@@ -8,14 +8,10 @@ import fh.view.model.NodeId
 import fh.view.testkit.HouseFixture
 import org.http4s.Status
 
-import scala.concurrent.duration.*
-
 /** `.inHistory()`: a variable whose choices are history entries, and Back or
   * Forward, which post the URL they moved to for the server to read again.
   */
 class VarHistorySuite extends DumpOnTimeout {
-
-  override def munitIOTimeout: Duration = 90.seconds
 
   private val entry =
     """amends "@fh-dashboard/entry.pkl"

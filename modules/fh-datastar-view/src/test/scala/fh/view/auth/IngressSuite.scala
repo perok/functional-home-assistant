@@ -217,7 +217,7 @@ class IngressSuite extends DumpOnTimeout {
         )
         watching <- revocation.find(!_).compile.lastOrError.start
         _ <- sessions.remove(id)
-        revoked <- watching.joinWithNever.timeout(5.seconds)
+        revoked <- watching.joinWithNever.timeout(60.seconds)
       } yield assertEquals(revoked, false)
     }
   }

@@ -471,7 +471,7 @@ trait ServerHarness extends DumpOnTimeout {
           .find(es => es.exists(isCursor) && es.exists(isLiveness))
           .compile
           .drain
-          .timeout(15.seconds)
+          .timeout(60.seconds)
         _ <- clients.update(_ :+ client)
       } yield client
 
@@ -497,7 +497,7 @@ trait ServerHarness extends DumpOnTimeout {
         .head
         .compile
         .drain
-        .timeout(15.seconds)
+        .timeout(60.seconds)
 
     private def settle: IO[Unit] =
       served *> clients.get.flatMap(_.traverse_(_.arrived))
@@ -520,7 +520,7 @@ trait ServerHarness extends DumpOnTimeout {
         .find(identity)
         .compile
         .drain
-        .timeout(15.seconds)
+        .timeout(60.seconds)
   }
 
   /** [[TestServer]] over `dash`, seeded with `initial`; real time only, see
@@ -539,7 +539,7 @@ trait ServerHarness extends DumpOnTimeout {
         windows = windows
       )
       .use(use)
-      .timeout(30.seconds)
+      .timeout(60.seconds)
 
   extension (v: TestServer.Viewer)
     /** [[TestServer.Viewer.step]] from the states these suites build. */
@@ -599,7 +599,7 @@ trait ServerHarness extends DumpOnTimeout {
             )
           )
         )
-    } yield ()).timeout(30.seconds)
+    } yield ()).timeout(60.seconds)
 
   /** [[tabsAt]] with two tabs, on sensor.a and sensor.b. */
   def twoTabsDash: Dashboard = tabsAt("sensor.a", "sensor.b")

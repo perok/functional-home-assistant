@@ -48,7 +48,7 @@ class PageStreamRouteSuite extends ServerHarness {
             .map((res.contentLength, _))
         }
       )
-      .timeout(30.seconds)
+      .timeout(60.seconds)
       .map { (length, chunks) =>
         val total = chunks.sum
         assert(

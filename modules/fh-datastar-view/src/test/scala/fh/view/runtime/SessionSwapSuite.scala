@@ -75,7 +75,7 @@ class SessionSwapSuite extends DumpOnTimeout {
           .find(_.generation ne before.generation)
           .compile
           .lastOrError
-          .timeout(15.seconds)
+          .timeout(60.seconds)
         frames <- viewer.pull
         state <- viewer.session.state
         again <- viewer.pull

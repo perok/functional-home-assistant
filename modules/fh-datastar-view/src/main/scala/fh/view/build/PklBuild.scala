@@ -18,6 +18,7 @@ import org.pkl.core.{
 import java.io.{FileOutputStream, PrintWriter, StringWriter}
 import java.net.URI
 
+import scala.concurrent.blocking
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import scala.util.control.NonFatal
@@ -34,9 +35,12 @@ object PklBuild {
     * and specialize as they warm, so two concurrent evaluations can catch a
     * node mid-rewrite: an NPE deep in `pkl.semver` (#226, pkl-core 0.32.1).
     * Coverage is by call site: anything building an evaluator or loading a
-    * `PklProject` must come through here.
+    * `PklProject` must come through here. `blocking`, for a caller on a compute
+    * thread: enough of them waiting would stop this process from serving the
+    * package the holder may be fetching from it.
     */
-  def serialized[A](thunk: => A): A = Truffle.synchronized(thunk)
+  def serialized[A](thunk: => A): A =
+    blocking(Truffle.synchronized(thunk))
 
   /** Pkl errors carry their own carets and pass through verbatim.
     *

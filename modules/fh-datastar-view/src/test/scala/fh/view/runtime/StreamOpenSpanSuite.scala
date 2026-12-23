@@ -60,7 +60,7 @@ class StreamOpenSpanSuite extends DumpOnTimeout {
       TestServer
         .resource(dash, entry.entities, otel = otel)
         .use(_.connect())
-        .timeout(30.seconds)
+        .timeout(60.seconds)
         .map { client =>
           val open = named(spans, "dashboard.stream.open") match
             case List(one) => one

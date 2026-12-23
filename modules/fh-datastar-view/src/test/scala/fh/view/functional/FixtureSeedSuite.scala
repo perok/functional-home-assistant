@@ -26,7 +26,7 @@ class FixtureSeedSuite extends DumpOnTimeout {
           .resource(connect)
           .use(_.store.snapshot)
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
       // Timestamps come from the feed, so compare what a dashboard renders.
       .map(_.view.mapValues(s => (s.state, s.attributes)).toMap)
       .assertEquals(

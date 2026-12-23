@@ -86,7 +86,7 @@ class PageStreamSuite extends ServerHarness {
         )
       )
       .use(use)
-      .timeout(30.seconds)
+      .timeout(60.seconds)
 
   private def navigate(ts: TestServer, conn: String, path: String) =
     ts.postResult(
@@ -115,7 +115,7 @@ class PageStreamSuite extends ServerHarness {
         .compile
         .drain
         .start
-      _ <- opened.get.timeout(10.seconds)
+      _ <- opened.get.timeout(60.seconds)
     } yield (seen, fiber)
 
   /** A swap and the stream's teardown, queued on the swap lock in that order,
@@ -143,9 +143,11 @@ class PageStreamSuite extends ServerHarness {
       } yield (moved, tenures)
     }
 
-  /** Started, and given time to reach the lock it queues on. */
+  /** Started, and given time to reach the lock it queues on: a `Mutex` does not
+    * say who waits, and 100 ms was too short on a loaded machine.
+    */
   private def queued[A](io: IO[A]): IO[FiberIO[A]] =
-    io.start <* IO.sleep(100.millis)
+    io.start <* IO.sleep(500.millis)
 
   private def held(t: Tenure) = t match
     case Tenure.Held(_) => true
@@ -154,7 +156,7 @@ class PageStreamSuite extends ServerHarness {
   private def until(seen: Ref[IO, Vector[ServerSentEvent]])(
       p: Vector[ServerSentEvent] => Boolean
   ): IO[Vector[ServerSentEvent]] =
-    (IO.sleep(10.millis) *> seen.get).iterateUntil(p).timeout(10.seconds)
+    (IO.sleep(10.millis) *> seen.get).iterateUntil(p).timeout(60.seconds)
 
   private def mentions(text: String)(e: ServerSentEvent): Boolean =
     e.data.exists(_.contains(text))

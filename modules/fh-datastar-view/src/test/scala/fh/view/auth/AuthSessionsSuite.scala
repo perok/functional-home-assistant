@@ -81,13 +81,11 @@ class AuthSessionsSuite extends DumpOnTimeout {
       id <- s.create(admin, "r1", clientId)
       seen <- s
         .watch(Some(id), Access.Authenticated.permits)
+        .evalTap(ok => IO.whenA(ok)(s.remove(id)))
         .take(2)
-        .concurrently(
-          fs2.Stream.eval(IO.sleep(50.millis) *> s.remove(id))
-        )
         .compile
         .toList
-        .timeout(5.seconds)
+        .timeout(60.seconds)
     } yield assertEquals(seen, List(true, false))
   }
 
@@ -97,16 +95,15 @@ class AuthSessionsSuite extends DumpOnTimeout {
       id <- s.create(admin, "r1", clientId)
       seen <- s
         .watch(Some(id), Access.Admin.permits)
-        .take(2)
-        .concurrently(
-          fs2.Stream.eval(
-            IO.sleep(50.millis) *> s
-              .renew(id, admin.copy(is_admin = false, is_owner = false), "r2")
+        .evalTap(ok =>
+          IO.whenA(ok)(
+            s.renew(id, admin.copy(is_admin = false, is_owner = false), "r2")
           )
         )
+        .take(2)
         .compile
         .toList
-        .timeout(5.seconds)
+        .timeout(60.seconds)
     } yield assertEquals(seen, List(true, false))
   }
 

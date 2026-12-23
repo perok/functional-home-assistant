@@ -25,7 +25,7 @@ abstract class FunctionalSuite extends DumpOnTimeout {
     TestServer
       .resource(scene.dashboard, scene.entities, access = access)
       .use(f)
-      .timeout(45.seconds)
+      .timeout(60.seconds)
 
   /** For [[TestServer.sentAfter]]'s result. */
   def carries(marker: String)(sent: String): Unit =

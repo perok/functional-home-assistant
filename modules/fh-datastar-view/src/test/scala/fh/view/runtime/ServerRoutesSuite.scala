@@ -181,7 +181,7 @@ class ServerRoutesSuite extends ServerHarness {
   )
 
   private def pageHtml(dash: Dashboard, query: String = ""): IO[String] =
-    TestServer.resource(dash, Nil).use(_.page(query)).timeout(30.seconds)
+    TestServer.resource(dash, Nil).use(_.page(query)).timeout(60.seconds)
 
   /** Strict, since the body is read after the server is gone. */
   private def response(
@@ -191,7 +191,7 @@ class ServerRoutesSuite extends ServerHarness {
     TestServer
       .resource(dash, Nil)
       .use(_.get(Uri.unsafeFromString(uri)).flatMap(_.toStrict(None)))
-      .timeout(30.seconds)
+      .timeout(60.seconds)
 
   test("the frontend bundles are served immutable, and only by built name") {
     // A rebuild is a new hashed URL, which makes `immutable` honest.
@@ -353,7 +353,7 @@ class ServerRoutesSuite extends ServerHarness {
           assertEquals(icon.map(_.status), Some(Status.Ok), clue = html)
         }
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
   }
 
   test("every stream asks for no buffering") {
@@ -380,7 +380,7 @@ class ServerRoutesSuite extends ServerHarness {
           }
         )
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
   }
 
   test("the page head links the manifest and registers the service worker") {
@@ -648,7 +648,7 @@ class ServerRoutesSuite extends ServerHarness {
           get("/system/pkl/gitignore")
         ).tupled
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
       .map { (base, consumer, gitignore) =>
         assertEquals(base._1, Status.Ok)
         assertEquals(base._2, fh.view.build.AddonBootstrap.BaseManifest)

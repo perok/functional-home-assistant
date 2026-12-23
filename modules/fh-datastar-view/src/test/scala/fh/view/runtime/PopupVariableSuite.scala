@@ -7,15 +7,11 @@ import fh.view.model.Dashboard
 import fh.view.testkit.HouseFixture
 import org.http4s.Status
 
-import scala.concurrent.duration.*
-
 /** A popup is the page's `popups` variable choosing a case of its match
   * (`components/popup.pkl`): opened by a choice, closed by Back, restored by a
   * link, and patched as any pick is.
   */
 class PopupVariableSuite extends DumpOnTimeout {
-
-  override def munitIOTimeout: Duration = 90.seconds
 
   private val kitchen = HouseFixture.kitchenLight
 

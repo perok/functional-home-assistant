@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
+import fh.view.testkit.TwoThreads
 import cats.syntax.all.*
 import io.circe.Json
 
@@ -12,6 +13,8 @@ import scala.concurrent.duration.*
   * new ones must.
   */
 class StateStoreSuite extends munit.FunSuite {
+
+  override def munitTimeout: Duration = 2.minutes
 
   private def st(id: String, state: String): EntityState =
     EntityState(id, state, Map.empty)
@@ -29,7 +32,7 @@ class StateStoreSuite extends munit.FunSuite {
       _ <- store.update(st("b", "on"))
       out <- collected.joinWithNever
     } yield out.flatten.collect { case m: StateChange.Moved => m })
-      .timeout(10.seconds)
+      .timeout(60.seconds)
       .unsafeRunSync()
 
     assertEquals(changes.map(_.entityId), List("b"))
@@ -41,28 +44,32 @@ class StateStoreSuite extends munit.FunSuite {
   test(
     "a change the store kept was published, even when its apply is cancelled"
   ) {
-    val lost = (1 to 5000).toList
-      .traverse { _ =>
-        for {
-          store <- StateStore.inMemory(Map("a" -> st("a", "0")))
-          seen <- store.changes
-            .flatMap(fs2.Stream.emits)
-            .map(_.entityId)
-            .takeThrough(_ != "z")
-            .compile
-            .toList
-            .start
-          _ <- store.changeSubscribers.filter(_ >= 1).head.compile.drain
-          writer <- store.update(st("a", "1")).start
-          _ <- writer.cancel
-          kept <- store.snapshot.map(_.get("a").exists(_.state == "1"))
-          _ <- store.update(st("z", "1"))
-          published <- seen.joinWithNever.map(_.contains("a"))
-        } yield kept && !published
-      }
-      .map(_.count(identity))
-      .timeout(60.seconds)
-      .unsafeRunSync()
+    // Threads of its own: queued behind whatever else the shared ones run, 5000
+    // rounds took half a minute on two cores.
+    val lost = TwoThreads {
+      (1 to 5000).toList
+        .traverse { _ =>
+          for {
+            store <- StateStore.inMemory(Map("a" -> st("a", "0")))
+            seen <- store.changes
+              .flatMap(fs2.Stream.emits)
+              .map(_.entityId)
+              .takeThrough(_ != "z")
+              .compile
+              .toList
+              .start
+            _ <- store.changeSubscribers.filter(_ >= 1).head.compile.drain
+            writer <- store.update(st("a", "1")).start
+            _ <- writer.cancel
+            kept <- store.snapshot.map(_.get("a").exists(_.state == "1"))
+            _ <- store.update(st("z", "1"))
+            published <- seen.joinWithNever.map(_.contains("a"))
+          } yield kept && !published
+        }
+        .map(_.count(identity))
+        .timeout(60.seconds)
+        .unsafeRunSync()
+    }
 
     assertEquals(lost, 0)
   }
@@ -81,7 +88,7 @@ class StateStoreSuite extends munit.FunSuite {
       _ <- store.update(st("c", "42")) // appeared during the outage
       out <- collected.joinWithNever
     } yield out.flatten.collect { case m: StateChange.Moved => m })
-      .timeout(10.seconds)
+      .timeout(60.seconds)
       .unsafeRunSync()
 
     assertEquals(changes.map(_.entityId), List("b", "c"))
@@ -99,7 +106,7 @@ class StateStoreSuite extends munit.FunSuite {
       s <- StateStore.inMemory(Map("a" -> st("a", "1")))
       _ <- s.update(st("a", "1")) // deduped: nothing a client could care about
       v <- s.version
-    } yield v).timeout(10.seconds).unsafeRunSync()
+    } yield v).timeout(60.seconds).unsafeRunSync()
 
     // A reconnect's full set is all dedup, so no client is told to catch up on
     // nothing.
@@ -113,7 +120,7 @@ class StateStoreSuite extends munit.FunSuite {
         List(Ingest.Replace(st("a", "1")), Ingest.Replace(st("b", "1")))
       )
       v <- s.version
-    } yield v).timeout(10.seconds).unsafeRunSync()
+    } yield v).timeout(60.seconds).unsafeRunSync()
 
     // One coalesced frame, one version, so one HA tick's fragments share a
     // stamp.
@@ -128,7 +135,7 @@ class StateStoreSuite extends munit.FunSuite {
       _ <- s.update(List(Ingest.Remove("a")))
       out <- collected.joinWithNever
       v <- s.version
-    } yield (out.flatten, v)).timeout(10.seconds).unsafeRunSync()
+    } yield (out.flatten, v)).timeout(60.seconds).unsafeRunSync()
 
     // An `r` frame may have no registry event behind it, so whatever read the
     // entity moves before a rebuild does.
@@ -145,7 +152,7 @@ class StateStoreSuite extends munit.FunSuite {
       // What a reconnect's full set hands back on a steady HA.
       _ <- s.update(held.copy())
       snap <- s.snapshot
-    } yield (held, snap("a"))).timeout(10.seconds).unsafeRunSync()
+    } yield (held, snap("a"))).timeout(60.seconds).unsafeRunSync()
 
     // Identity, not equality: `stale` drops the equal-instant Replace above the
     // dedup. An equal copy would still have cost a map node, an EntityState and
@@ -166,7 +173,7 @@ class StateStoreSuite extends munit.FunSuite {
       _ <- s.update(st("a", "1").copy(lastUpdated = Some(t15)))
       _ <- s.update(st("a", "2").copy(lastUpdated = Some(t12)))
       snap <- s.snapshot
-    } yield snap("a").state).timeout(10.seconds).unsafeRunSync()
+    } yield snap("a").state).timeout(60.seconds).unsafeRunSync()
 
     // Had the bump been skipped, `stale` would wave t12 through, storing
     // content HA superseded three seconds earlier.

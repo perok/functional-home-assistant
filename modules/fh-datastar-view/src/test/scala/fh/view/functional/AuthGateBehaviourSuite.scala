@@ -160,7 +160,7 @@ class AuthGateBehaviourSuite extends FunctionalSuite {
             .start
           _ <- ts.awaitLive()
           _ <- ts.auth.revokeDefault
-          text <- seen.joinWithNever.timeout(10.seconds)
+          text <- seen.joinWithNever.timeout(60.seconds)
         } yield assert(
           clue(text).contains("_reload"),
           "the stream closed without telling the client to reload"

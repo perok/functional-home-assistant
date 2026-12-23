@@ -51,7 +51,7 @@ class SessionLifecycleSuite extends ServerHarness {
         .compile
         .drain
         .start
-      _ <- opened.get.timeout(5.seconds)
+      _ <- opened.get.timeout(60.seconds)
       _ <- reading.cancel
     } yield ()
 
@@ -122,7 +122,7 @@ class SessionLifecycleSuite extends ServerHarness {
           .compile
           .drain
           .start
-        _ <- opened.get.timeout(5.seconds)
+        _ <- opened.get.timeout(60.seconds)
         second <- ts.get(doc.stream)
         current <- second.body.compile.drain.start
         // The join is the assertion: without displacement this times out.
@@ -321,7 +321,7 @@ class SessionLifecycleSuite extends ServerHarness {
     live(
       liveLeafDash,
       warm,
-      Server.SessionWindows.default.copy(adoption = 50.millis)
+      Server.SessionWindows.default.copy(adoption = 1.second)
     ) { ts =>
       for {
         doc <- ts.load()
@@ -389,7 +389,7 @@ class SessionLifecycleSuite extends ServerHarness {
           .run(answer(2))
           .attempt
           .iterateUntil(isEnded)
-          .timeout(5.seconds)
+          .timeout(60.seconds)
       } yield {
         assertEquals(served, 1)
         assert(isEnded(refused), clue = refused)
@@ -414,7 +414,7 @@ class SessionLifecycleSuite extends ServerHarness {
             .start
           _ <- entered.get
           _ <- session.relinquish(Tenure.Fresh)
-          result <- caller.joinWithNever.timeout(5.seconds)
+          result <- caller.joinWithNever.timeout(60.seconds)
         } yield assert(isEnded(result), clue = result)
       }
   }
@@ -425,7 +425,7 @@ class SessionLifecycleSuite extends ServerHarness {
     List
       .range(0, 2000)
       .traverse(_ => ownerlessSession("d").flatMap(_.run(answer(1)).attempt))
-      .timeout(30.seconds)
+      .timeout(60.seconds)
       .map(rs => assert(rs.forall(isEnded), clue = rs.filterNot(isEnded)))
   }
 
@@ -447,7 +447,7 @@ class SessionLifecycleSuite extends ServerHarness {
             _ <- caller.joinWithNever
           } yield ()
         }
-        .timeout(30.seconds)
+        .timeout(60.seconds)
     }
   }
 

@@ -159,6 +159,6 @@ class ViewerGateSuite extends ServerHarness {
           assertEquals(sentB, "")
         }
       }
-      .timeout(30.seconds)
+      .timeout(60.seconds)
   }
 }

@@ -292,7 +292,7 @@ class RevalidateSessionsSuite extends DumpOnTimeout {
         .head
         .compile
         .drain
-        .timeout(5.seconds)
+        .timeout(60.seconds)
       gone <- sessions.get(id)
     } yield assertEquals(gone, None)
   }

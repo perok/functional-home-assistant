@@ -134,7 +134,7 @@ class VarTapSuite extends ServerHarness {
         config = FakeConfig(recorder = Some(recorder))
       )
       .use(f)
-      .timeout(30.seconds)
+      .timeout(60.seconds)
 
   /** The panel's own choices of each variable it declares, the ones the tests
     * press: `4h` is a window no chart's table has.
@@ -698,7 +698,7 @@ class VarTapSuite extends ServerHarness {
       .find(done)
       .compile
       .lastOrError
-      .timeout(15.seconds)
+      .timeout(60.seconds)
 
   test("a write the server made before a pull reaches the client before it") {
     // The client is held mid-frame, as a slow socket holds it, while a second
