@@ -81,7 +81,8 @@ private[runtime] final case class PlacedCall(
 )
 
 /** A signal slot's views. `bind` is in both forms: a morph that dropped it
-  * would leave the element inert; only the value is withheld.
+  * would leave the element inert; only the value is withheld. It starts with
+  * the space that parts it from the attribute before it.
   */
 private[runtime] final case class Signalled(
     bind: String,
@@ -97,7 +98,7 @@ private[runtime] object Signalled {
       themeClasses: ThemeClasses
   ): Signalled =
     Signalled(
-      Datastar.binding(signal, kind, themeClasses),
+      " " + Datastar.binding(signal, kind, themeClasses),
       Some(signal),
       // The value as a JS expression whatever the tier, so one template serves
       // a static tap and a state-dependent one (issue #133).
@@ -117,7 +118,7 @@ private[runtime] object Signalled {
   ): Signalled = {
     val read =
       s"String(($$${key.pendingSignal} || $$${key.committedSignal})) === '$at'"
-    Signalled(Datastar.painting(read, kind, themeClasses), None, read)
+    Signalled(" " + Datastar.painting(read, kind, themeClasses), None, read)
   }
 }
 
@@ -267,7 +268,7 @@ private[runtime] final class CellPaint(themeClasses: ThemeClasses) {
       if (e.constant.isEmpty) {
         val s: Signalled | Null = r.plan.signalled.getOrElse(e.key, null)
         if (s != null) {
-          val _ = buf.append(' ').append(s.bind)
+          val _ = buf.append(s.bind)
         }
       }
     cell match
