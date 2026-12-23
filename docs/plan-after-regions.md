@@ -7,7 +7,7 @@ work. Each step is a commit (or a few) that is green on its own.
 
 **State:** planned 2026-11-26; A built (with its leaning dashboard and the Back reload); B built;
 C built. Reviewed 2026-11-27: D dropped, E a test instead of a type, F's Why narrowed, G parked,
-H an ordinary node pending a browser check. E and F built 2026-12-23. Next: H.
+H moved to #861. E and F built 2026-12-23. Nothing left to build.
 
 ## Working this plan
 
@@ -157,48 +157,11 @@ The designed rule, for when it reopens (full text in this plan at a9011a89): a n
 not see is in scope for a case when every tap choosing it sees the name from the same declaration;
 the build repeats until nothing changes; taps that disagree are an error naming both declarations.
 
-## H. Alerts: popups that state shows
+## H. Moved: popups that state shows
 
-**Why.** A popup opens only through a tap or a link; "show the camera while the doorbell rings"
-has no form. Decided: the state controls it and nothing else, so an alert has no close and no
-per-viewer dismissal.
-
-**Shape.** An alert is an ordinary node in the tree, not an entry field:
-`c.view.alert(id, cond, body)` is `nodeMod.iff(cond).then(...)` over the popup card with no ✕, no
-Escape and no backdrop close (`base/popup.pkl`), the id its DOM id as a popup's is.
-
-- Placed at the top of the entry's `card`, it covers every tab; placed inside one, only that one.
-- `popupMod.cases` already walks the tree, so a popup an alert's button opens exists with no
-  change, and `entry.pkl` and `core/page.pkl` stay as they are. A dashboard with no alerts sends
-  today's wire.
-- The page's `popups` element comes after the body at the same `z-index`, so a popup opened from an
-  alert shows above it; an alert arriving while a popup is open shows beneath it until it closes.
-- No history entry, so Back is unaffected. An alert has its host's scope, as any node.
-
-**First, a check in the browser** (`sbt dashboardServe`): the backdrop is `position:fixed`, so an
-ancestor that is a containing block (a `transform`, `filter` or `container-type`) would trap it in
-a cell. Nothing in the library's CSS sets one on a cell today (`container-type` is on the text
-boxes only), but a theme could. If the check fails, the entry-field shape comes back: an entry's
-`alerts`, held by the page card's `popups` slot before the popups group, walked by `popupMod.cases`
-(this plan at a9011a89).
-
-**Where.** `components/view.pkl`, `components/base/popup.pkl`; a `FixtureEntries` dashboard
-(snapshot and golden), added to the oracle's fixtures so a state change shows and hides it.
-
-**Test.** A Pkl fact (an alert's markup has no close); the fixture's alert shown, then hidden by a
-state change; the oracle over it.
-
-**Docs.** `writing-dashboards.md` (Alerts: where to place one), ADR 0002, `docs/terminology.md`
-(Alert). The guide says an alert covers the page for as long as its condition holds, so a sensor
-stuck `on` blocks the tablet, and shows the way out through HA: a helper in the condition
-(`doorbell on && ack off`), a button in the alert turning `ack` on, an automation resetting it on
-the next ring. That is a dismissal shared by every viewer; a per-viewer one is out of scope.
-
-**Open.** The name `c.view.alert`.
+Needs more design rounds: #861.
 
 ## Not in this plan
 
-- Dismissing an alert per viewer: it needs a general per-viewer value, designed on its own
-  (decided 2026-11-26).
 - Passing a value into a popup when it opens.
 - #732–#735.
