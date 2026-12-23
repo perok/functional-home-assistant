@@ -64,7 +64,17 @@ class Server(
   private val steps =
     SessionSteps(stateStore, site, snapshots, assets, healthy, logger)
   private val taps =
-    PageActions(actions, gate, site, sessions, snapshots, steps, logger)
+    PageActions(
+      actions,
+      gate,
+      site,
+      sessions,
+      snapshots,
+      steps,
+      supervisor,
+      windows,
+      logger
+    )
   private val pages = Pages(
     site,
     sessions,
@@ -940,18 +950,35 @@ object Server {
     */
   val SendGap: FiniteDuration = Duration.Zero
 
+  /** How long a press waits for HA. HA bounds no call: a script answers when it
+    * has run to its end, so past this the control is released and the call goes
+    * on ([[PageActions]]).
+    */
+  val AnswerWindow: FiniteDuration = 10.seconds
+
+  /** How long a call is listened to for a failure to tell its page. */
+  val ListenWindow: FiniteDuration = 5.minutes
+
   /** A parameter so a suite can watch a reap without waiting out the real
     * windows.
     */
   final case class SessionWindows(
       adoption: FiniteDuration,
       linger: FiniteDuration,
-      gap: FiniteDuration
+      gap: FiniteDuration,
+      answer: FiniteDuration,
+      listen: FiniteDuration
   )
 
   object SessionWindows {
     val default: SessionWindows =
-      SessionWindows(AdoptionWindow, LingerWindow, SendGap)
+      SessionWindows(
+        AdoptionWindow,
+        LingerWindow,
+        SendGap,
+        AnswerWindow,
+        ListenWindow
+      )
   }
 
   /** A session's doorbell pulls: one per ring, waiting for the client to take

@@ -2,7 +2,8 @@ package fh.view.runtime
 
 import api.homeassistant.ServiceTarget
 import cats.data.EitherT
-import cats.effect.IO
+import cats.effect.{Deferred, IO, Ref, Unique}
+import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
@@ -23,6 +24,8 @@ import org.http4s.circe.*
 import org.http4s.dsl.io.*
 import org.typelevel.log4cats.Logger
 
+import scala.concurrent.duration.FiniteDuration
+
 import PageWire.*
 
 /** What a page posts: a tap, which is a service call or this viewer's choice of
@@ -36,8 +39,17 @@ private[runtime] final class PageActions(
     sessions: Sessions,
     snapshots: Snapshots,
     steps: SessionSteps,
+    supervisor: Supervisor[IO],
+    windows: Server.SessionWindows,
     logger: Logger[IO]
 ) {
+
+  // Each control's newest running call, by its page's `conn` and its node: an
+  // older one failing is not that control's outcome.
+  private val running =
+    Ref.unsafe[IO, Map[(Option[String], Option[String]), Unique.Token]](
+      Map.empty
+    )
 
   /** Refused unless this dashboard declares the call and the pressed node
     * places it; then the server runs its own evaluation of it now, the posted
@@ -65,7 +77,8 @@ private[runtime] final class PageActions(
                 _ <- EitherT.fromEither[IO](
                   PageActions.seenRefusal(p.seen, body.seen).toLeft(())
                 )
-              yield p).foldF(actionRefused(req, _), send(req, _))
+              yield p)
+                .foldF(actionRefused(req, _), send(req, slug, body.conn, _))
             case Some(Ready.SetVarCall(d)) => choose(req, slug, id, d, body)
       }
     )
@@ -160,19 +173,30 @@ private[runtime] final class PageActions(
       })
       .map(_._1)
 
-  private def send(req: Request[IO], p: Renderer.Pressed): IO[Response[IO]] =
+  private def send(
+      req: Request[IO],
+      slug: String,
+      conn: Option[String],
+      p: Renderer.Pressed
+  ): IO[Response[IO]] =
     p.service.split('/') match {
       case Array(domain, service) =>
         ServiceTarget.of(p.target, p.exclude) match {
           case Some(target) =>
             callService(
-              domain,
-              service,
-              target,
-              Json.fromFields(
-                p.data.toList.map((k, v) => k -> PageActions.json(v))
+              p.service,
+              services.call(
+                req,
+                domain,
+                service,
+                target,
+                Json.fromFields(
+                  p.data.toList.map((k, v) => k -> PageActions.json(v))
+                )
               ),
-              req
+              req,
+              slug,
+              conn
             )
           // Nothing to act on is already the state asked for.
           case None => NoContent()
@@ -298,23 +322,108 @@ private[runtime] final class PageActions(
   private def connOf(body: Json): Option[String] =
     body.hcursor.get[String](PageWire.ConnSignal).toOption
 
+  /** The press is answered within [[Server.SessionWindows]]' `answer`; a call
+    * still running then goes on, and its failure is told to the page
+    * ([[toldLate]]). A late success says nothing: the state it changed does.
+    */
   private def callService(
-      domain: String,
-      service: String,
-      target: ServiceTarget,
-      serviceData: Json,
-      req: Request[IO]
+      name: String,
+      call: IO[Unit],
+      req: Request[IO],
+      slug: String,
+      conn: Option[String]
   ): IO[Response[IO]] =
-    services
-      .call(req, domain, service, target, serviceData)
-      .attempt
-      .flatMap {
-        case Right(_)  => NoContent()
-        case Left(err) =>
-          // Not retried: a toggle run twice is back where it started, and a
-          // failure here cannot say whether HA ran it.
-          actionRefused(req, Option(err.getMessage).getOrElse(err.toString))
+    for {
+      at <- IO.realTime
+      page <- conn.flatTraverse(sessions.streamOf)
+      renderer <- site.rendererFor(slug)
+      token <- IO.unique
+      node = PageActions.idParam(req, NodeParam)
+      control = conn -> node
+      // `None` once the press has been answered without it: whichever comes
+      // first decides who reports the outcome.
+      reply <- Deferred[IO, Option[Either[Throwable, Unit]]]
+      stopWaiting = reply.complete(None).void
+      _ <- running.update(_.updated(control, token))
+      _ <- supervisor.supervise(
+        call.attempt
+          .map(_.some)
+          .timeoutTo(windows.listen, IO.none)
+          .flatMap(done =>
+            for {
+              newest <- running.modify(all =>
+                if (all.get(control).contains(token)) (all - control, true)
+                else (all, false)
+              )
+              inTime <- reply.complete(done)
+              _ <- done match {
+                case _ if inTime    => IO.unit
+                case Some(Right(_)) => IO.unit
+                case None           =>
+                  logger.warn(
+                    s"$name on '$slug' has not answered in ${windows.listen}; no longer listening"
+                  )
+                case Some(Left(e)) =>
+                  val message = PageActions.messageOf(e)
+                  logger.warn(s"$name on '$slug' failed late: $message") *>
+                    conn.traverse_(
+                      toldLate(
+                        _,
+                        page,
+                        at,
+                        message,
+                        // The control as it was pressed: the newest press of
+                        // it, on the same build of the dashboard.
+                        node.filter(_ => newest),
+                        site.rendererFor(slug).map(_.exists(renderer.contains))
+                      )
+                    )
+              }
+            } yield ()
+          )
+      )
+      answered <- reply.get
+        .timeoutTo(windows.answer, stopWaiting *> reply.get)
+        .onCancel(stopWaiting)
+      response <- answered match {
+        case Some(Right(_)) => NoContent()
+        // Not retried: a toggle run twice is back where it started, and a
+        // failure here cannot say whether HA ran it.
+        case Some(Left(e)) => actionRefused(req, PageActions.messageOf(e))
+        case None          => Ok(PageActions.stillWorking)
       }
+    } yield response
+
+  /** Tell the page that pressed under `conn`, wherever it has navigated since
+    * and once it has reconnected. Straight to the outlet: no number covers it,
+    * as with `haDown`.
+    */
+  private def toldLate(
+      conn: String,
+      page: Option[PageStream],
+      at: FiniteDuration,
+      message: String,
+      node: Option[String],
+      sameBuild: IO[Boolean]
+  ): IO[Unit] =
+    for {
+      now <- page.fold(IO.pure(conn))(_.serving.get.map(_.conn))
+      stream <- sessions
+        .awaitStream(now)
+        .map(_.some)
+        .timeoutTo(windows.linger, IO.none)
+      same <- sameBuild
+      _ <- stream.traverse_(
+        _.outlet.put(
+          Vector(
+            Datastar.patchSignals(
+              PageActions
+                .lateSignals(node.filter(_ => same && now == conn), message, at)
+            )
+          )
+        )
+      )
+    } yield ()
 
   /** Every refused action answers 200 with signals, never 4xx: the pinned
     * bundle drops a non-200 body unread (ADR 0024). The signals set the pressed
@@ -351,6 +460,32 @@ private[runtime] object PageActions {
   val DashboardChangedMessage: String =
     "The dashboard changed — press again"
 
+  val StillWorkingMessage: String =
+    "Home Assistant is still working on it"
+
+  private def messageOf(e: Throwable): String =
+    Option(e.getMessage).getOrElse(e.toString)
+
+  /** What answers a press HA has not: no error on the control, since nothing
+    * has failed.
+    */
+  private def stillWorking: Json =
+    Json.obj(ToastSignal -> Json.fromString(StillWorkingMessage))
+
+  def lateSignals(
+      node: Option[String],
+      message: String,
+      at: FiniteDuration
+  ): Map[SignalId, Json] = {
+    val text = Json.fromString(message)
+    (node.map(errorSignal(_) -> text).toList ++ List(
+      ToastSignal -> text,
+      ToastAtSignal -> Json.fromLong(at.toMillis)
+    )).map((k, v) => SignalId.derived(k) -> v).toMap
+  }
+
+  private def errorSignal(node: String): String = s"_${node}__error"
+
   /** An untrusted id that becomes a signal name. Real ids are `[A-Za-z0-9_]`,
     * so the check is exact.
     */
@@ -366,14 +501,14 @@ private[runtime] object PageActions {
   ): Json = {
     val text = Json.fromString(message)
     Json.fromFields(
-      idParam(req, NodeParam).map(id => s"_${id}__error" -> text).toList ++
+      idParam(req, NodeParam).map(errorSignal(_) -> text).toList ++
         pending.map(_ -> Json.fromString("")) ++
         List(ToastSignal -> text)
     )
   }
 
-  /** `tapMod.post`'s body: the page's `conn`, which only a choice reads, and
-    * what the press posts and saw.
+  /** `tapMod.post`'s body: the page's `conn`, whom a choice and a late failure
+    * are for, and what the press posts and saw.
     */
   final case class CallBody(
       conn: Option[String],

@@ -611,7 +611,7 @@ object TestServer {
       .timeout(60.seconds)
   }
 
-  private def poll[A](read: IO[A])(done: A => Boolean): IO[A] = {
+  private[runtime] def poll[A](read: IO[A])(done: A => Boolean): IO[A] = {
     def loop: IO[A] =
       read.flatMap(a => if (done(a)) IO.pure(a) else IO.sleep(1.millis) *> loop)
     loop.timeout(60.seconds)
@@ -807,7 +807,8 @@ object TestServer {
   def served(
       dashboard: Dashboard,
       entities: List[FixtureEntity],
-      config: FakeConfig = FakeConfig()
+      config: FakeConfig = FakeConfig(),
+      windows: Server.SessionWindows = Server.SessionWindows.default
   ): Resource[IO, (TestServer, Uri)] =
     for {
       validated <- IO
@@ -826,7 +827,8 @@ object TestServer {
         fake,
         dir,
         startingWith(List(validated.withAccess(Access.Public))),
-        client
+        client,
+        windows
       )
       bound <- bind(fake, dashboard.slug, booted)
     } yield bound

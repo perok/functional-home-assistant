@@ -390,6 +390,8 @@ POST /sse/call/<slug>/<callId>?node=<id>   {conn, posted, seen}
 answer: 204, and the new state arrives over the stream
         or 200 with signals, when it is refused: the control's error, the ask cleared, a toast
         (ADR 0024; the bundle reads a body only on exactly 200)
+        or, after 10 s, 200 with a toast saying HA is still working; if the call then fails within
+        5 min, the page is told over its stream, outside the session's numbering (ADR 0019)
 ```
 
 An ask also ends on a response the page cannot read (`PageShell.PendingSweep`, one rule in the shell)

@@ -39,7 +39,8 @@ The request WAS served; the OPERATION failed, which is a fact about the page, so
 state — Datastar's own argument ("[I'm a teapot](https://data-star.dev/essays/im_a_teapot)"), and
 the pinned bundle leaves no alternative: it parses a body only on 200, so a 4xx could never carry
 HA's message. The refusal paints the pressed control's error, clears a choice's pending ask (the
-server's own lookup of the declaration), and toasts HA's words. A status remains for what is not an
+server's own lookup of the declaration), and toasts HA's words. A failure after the press was
+answered takes the stream instead (ADR 0019). A status remains for what is not an
 answer — an auth redirect, a gone route, a proxy — which the client's own error handlers cover.
 
 A value no reader takes is LOUD on a tap and SILENT on a restore, deliberately: a stale bookmark

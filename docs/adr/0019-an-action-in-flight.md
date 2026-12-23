@@ -56,8 +56,17 @@ the thing pressed. The server is its main writer, naming the node from the tap's
 - **The busy look is the theme's**: the core kit emits `fh-busy-spin`, a theme swaps in its own
   classes (ADR 0020), and a theme with no rule keeps a plain ring. The reduced-motion story is
   whatever that look allows.
-- **A hung call has no floor**: a dead network never settles the fetch, so a control can sit inert
-  until reload.
+- **A press is answered within 10 s, whatever HA does** (`Server.AnswerWindow`). HA bounds no
+  service call, and a script answers only when it has run to its end, so past that the control is
+  released and a toast says HA is still working on it. That is not an error: nothing has failed.
+- **A slow call is listened to for 5 minutes** (`Server.ListenWindow`), never cancelled. A late
+  success says nothing; a late failure reaches the page that pressed over its stream, also after it
+  has reconnected or navigated by repaint. Its toast names the time of the press and stays until
+  tapped, since its reader has moved on. The control is marked only if this was its last press, on
+  the dashboard and build it was made on. A page closed or reloaded by then leaves only the
+  server's log.
+- **A network dead between browser and server still has no floor**: the fetch never settles, so a
+  control can sit inert until reload.
 - **Verifying the outcome is out of scope**: HA's answer says the service ran, not that the entity
   reached the state the user meant.
 

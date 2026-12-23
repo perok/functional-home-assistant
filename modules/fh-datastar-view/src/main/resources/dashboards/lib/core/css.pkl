@@ -153,7 +153,7 @@ const local shellCss: String = """
   .fh-leaving .fh-offline{display:none!important}
   .fh-toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);
   z-index:1100;background:var(--fh-error);color:var(--fh-on-error);padding:.75rem 1rem;
-  border-radius:999px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+  border-radius:1.5rem;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.3);cursor:pointer}
   """
 
 /// The roles every card shares: `fh-reading`, a card's own live value;

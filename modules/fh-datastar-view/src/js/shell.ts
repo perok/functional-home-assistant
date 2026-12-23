@@ -14,7 +14,7 @@
 
 declare global {
   interface Window {
-    fhToast: (text: string) => void
+    fhToast: (text: string, at?: number) => void
     fhConn: (id: string) => void
     fhScroll: (slug: string) => void
     fhRegisterSw: (url: string) => void
@@ -443,7 +443,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
  *
  * The LOOK is theme-owned (`.fh-toast` in each theme's `styles`); this owns
  * presence only. A later toast replaces an earlier one instead of stacking,
- * and each dismisses itself after ~4s.
+ * and each dismisses itself after ~4s, or when tapped.
  *
  * Exposed as `window.fhToast` because the SERVER is the caller now: a refused
  * action answers 200 patching `_toast`, and the `<body>`'s signal-patch handler
@@ -452,23 +452,48 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
  * body Datastar never parses.
  */
 function showToast(text: string): void {
+  paintToast(text)
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(dropToast, 4000)
+}
+
+/** The late failures not yet tapped away, oldest first: shown one at a time,
+ * and again once a passing toast is over. */
+const keptToasts: string[] = []
+
+function dropToast(): void {
+  clearTimeout(toastTimer)
+  toastTimer = undefined
+  paintToast(keptToasts[0])
+}
+
+function paintToast(text: string | undefined): void {
   let el = document.querySelector<HTMLElement>(".fh-toast")
+  if (text === undefined) {
+    el?.remove()
+    return
+  }
   if (!el) {
     el = document.createElement("div")
     el.className = "fh-toast"
     el.setAttribute("role", "status")
+    el.addEventListener("click", () => {
+      if (!toastTimer) keptToasts.shift()
+      dropToast()
+    })
     document.body.appendChild(el)
   }
   el.textContent = text
-  if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => {
-    const toast = document.querySelector<HTMLElement>(".fh-toast")
-    if (toast && toast.parentNode) toast.parentNode.removeChild(toast)
-    toastTimer = undefined
-  }, 4000)
 }
 
-window.fhToast = showToast
+/** `at`, when set, is the press a failure told late belongs to
+ * (`PageWire.ToastAtSignal`). */
+window.fhToast = (text, at) => {
+  if (!at) return showToast(text)
+  const time = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  keptToasts.push(`The action you started at ${time} failed: ${text}`)
+  dropToast()
+}
 
 const noticeKey = "fh.notice"
 

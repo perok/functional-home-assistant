@@ -118,6 +118,12 @@ private[runtime] object PageWire {
 
   val ToastSignal: String = "_toast"
 
+  /** When the press `_toast` reports was made, in epoch milliseconds: set for a
+    * failure told late, whose reader has moved on, so the page names the time
+    * (in its own zone) and keeps the message until it is tapped.
+    */
+  val ToastAtSignal: String = "_toastAt"
+
   /** `_`-prefixed so the default filter keeps the cursor out of every request
     * but the SSE GET, which includes it back ([[SseInclude]]). Nested because
     * Datastar merges nested objects, so a live batch can patch only `send`.

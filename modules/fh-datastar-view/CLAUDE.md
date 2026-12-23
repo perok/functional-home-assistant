@@ -240,7 +240,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   answers every refusal — HA rejecting a call, a call this dashboard does not declare, a
   `conn` on another slug — patching `_<node>__error` on the control that was pressed,
   clearing a refused choice's pending ask (the server's own lookup of its declaration), and
-  setting `_toast` to HA's own message. The node rides in the action's query string (`?node=`),
+  setting `_toast` to HA's own message. A call still running after 10 s is answered without an
+  error, and its later failure comes over the stream with `_toastAt` (ADR 0019). The node rides in the action's query string (`?node=`),
   written into the URL when the page is rendered; `data-fh-node` is how `shell.ts` finds the
   pressed control. The bundle parses
   a response body only on exactly 200, so a 4xx could never carry any of it; the client-side
