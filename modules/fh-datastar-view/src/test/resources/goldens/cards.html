@@ -229,9 +229,9 @@
   data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case confirm_open_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="confirm_open_lock_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"><h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_head_0"><span class="fh-text-run">Open the door?</span></h2></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"><h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_head_0"><span class="fh-text-run">Open the door?</span></h2></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="confirm_open_lock_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="confirm_open_lock_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="confirm_open_lock_front_door_0_0"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked', t#16: false, t#17: 'lock/unlock'}}}}"
@@ -259,12 +259,12 @@
   data-class:fh-disabled="$_confirm_open_lock_front_door_0_1__busy || $_e.lock.front_door.t#18"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_1__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_1__error"><span class="fh-text"><span class="fh-text-run">Open the door</span></span></button><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button></div></dialog></div>
 <!-- ==== as fixtured · case moreinfo_binary_sensor_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_binary_sensor_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_binary_sensor_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_binary_sensor_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_binary_sensor_front_door_0_0"
   data-signals="{_e: {binary_sensor: {front_door: {t#2: false, t#7: 'off'}}}}"
@@ -283,12 +283,12 @@
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.binary_sensor.front_door.t#7">off</span></span></span></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== as fixtured · case moreinfo_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_lock_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_lock_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_lock_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_lock_front_door_0_0"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked'}}}}"
@@ -339,12 +339,12 @@
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_features_1__busy_slow"
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_1__busy_slow"><i class="mdi mdi-door-open" ></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">changed_by: keypad&#10;friendly_name: Front Door Lock&#10;supported_features: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== as fixtured · case moreinfo_sensor_outside_temp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_outside_temp"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_outside_temp_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_outside_temp_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_outside_temp_0_0"
   data-signals="{_e: {sensor: {outside_temp: {t#1: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_outside_temp_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/cards/call_1?node=moreinfo_sensor_outside_temp_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -414,7 +414,7 @@
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy_slow">30d</a></div>
 <div class="fh-cell fh-card fh-chart" id="moreinfo_sensor_outside_temp_0_1_0"><svg/></div></div>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_sensor_outside_temp_0_2">  <code class="fh-entity-info-id">sensor.outside_temp</code>  <pre class="fh-entity-info-attrs">device_class: temperature&#10;friendly_name: Outside Temperature&#10;unit_of_measurement: °C</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_sensor_outside_temp_0_3"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== as fixtured · patch c_10 ==== -->
 <button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
   data-on:click="$_c_10__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_10', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -526,14 +526,20 @@
   data-class:fh-error="$_confirm_open_lock_front_door_0_1__error"><span class="fh-text"><span class="fh-text-run">Open the door</span></span></button>
 <!-- ==== as fixtured · patch confirm_open_lock_front_door_0_2 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button>
+<!-- ==== as fixtured · patch confirm_open_lock_front_door_close_0 ==== -->
+<button class="fh-cell fh-chip fh-circle fh-hug" id="confirm_open_lock_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button>
 <!-- ==== as fixtured · patch confirm_open_lock_front_door_head_0 ==== -->
 <h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_head_0"><span class="fh-text-run">Open the door?</span></h2>
 <!-- ==== as fixtured · patch moreinfo_binary_sensor_front_door_0_1 ==== -->
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div>
 <!-- ==== as fixtured · patch moreinfo_binary_sensor_front_door_0_2 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+<!-- ==== as fixtured · patch moreinfo_binary_sensor_front_door_close_0 ==== -->
+<button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_binary_sensor_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button>
 <!-- ==== as fixtured · patch moreinfo_lock_front_door_0_0_features_0_0 ==== -->
 <button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_features_0_0"
   data-on:click="$_moreinfo_lock_front_door_0_0_features_0_0__busy ? '' : $_e.lock.front_door.t#19 ? '' : @post('sse/call/cards/call_12?node=moreinfo_lock_front_door_0_0_features_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -583,7 +589,10 @@
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">changed_by: keypad&#10;friendly_name: Front Door Lock&#10;supported_features: 1</pre></div>
 <!-- ==== as fixtured · patch moreinfo_lock_front_door_0_2 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+<!-- ==== as fixtured · patch moreinfo_lock_front_door_close_0 ==== -->
+<button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_lock_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button>
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_1_0 ==== -->
 <div class="fh-cell fh-card fh-chart" id="moreinfo_sensor_outside_temp_0_1_0"><svg/></div>
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_1_bar_0_0 ==== -->
@@ -646,7 +655,10 @@
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_sensor_outside_temp_0_2">  <code class="fh-entity-info-id">sensor.outside_temp</code>  <pre class="fh-entity-info-attrs">device_class: temperature&#10;friendly_name: Outside Temperature&#10;unit_of_measurement: °C</pre></div>
 <!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_0_3 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="moreinfo_sensor_outside_temp_0_3"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+<!-- ==== as fixtured · patch moreinfo_sensor_outside_temp_close_0 ==== -->
+<button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_outside_temp_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button>
 <!-- ==== flipped · body ==== -->
 <div class="" id="root"
   data-fh-url:popups__history="['v.popups', $_var_root__popups, '']"><div class="fh-frame" id="frame"><header class="fh-frame-top"></header><main class="fh-main">
@@ -879,9 +891,9 @@
 <!-- ==== flipped · case confirm_open_lock_front_door: as fixtured ==== -->
 <!-- ==== flipped · case moreinfo_binary_sensor_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_binary_sensor_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_binary_sensor_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_binary_sensor_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="moreinfo_binary_sensor_front_door_0_0"
   data-signals="{_e: {binary_sensor: {front_door: {t#2: true, t#7: 'on'}}}}"
@@ -900,7 +912,7 @@
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.binary_sensor.front_door.t#7">on</span></span></span></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== flipped · case moreinfo_lock_front_door: as fixtured ==== -->
 <!-- ==== flipped · case moreinfo_sensor_outside_temp: as fixtured ==== -->
 <!-- ==== flipped · patch c_10: as fixtured ==== -->
@@ -910,14 +922,17 @@
 <!-- ==== flipped · patch c_9: as fixtured ==== -->
 <!-- ==== flipped · patch confirm_open_lock_front_door_0_1: as fixtured ==== -->
 <!-- ==== flipped · patch confirm_open_lock_front_door_0_2: as fixtured ==== -->
+<!-- ==== flipped · patch confirm_open_lock_front_door_close_0: as fixtured ==== -->
 <!-- ==== flipped · patch confirm_open_lock_front_door_head_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_binary_sensor_front_door_0_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_binary_sensor_front_door_0_2: as fixtured ==== -->
+<!-- ==== flipped · patch moreinfo_binary_sensor_front_door_close_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_0_features_0_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_0_features_0_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_0_features_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_lock_front_door_0_2: as fixtured ==== -->
+<!-- ==== flipped · patch moreinfo_lock_front_door_close_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_sensor_outside_temp_0_1_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_sensor_outside_temp_0_1_bar_0_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_sensor_outside_temp_0_1_bar_0_1: as fixtured ==== -->
@@ -925,6 +940,7 @@
 <!-- ==== flipped · patch moreinfo_sensor_outside_temp_0_1_bar_0_3: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_sensor_outside_temp_0_2: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_sensor_outside_temp_0_3: as fixtured ==== -->
+<!-- ==== flipped · patch moreinfo_sensor_outside_temp_close_0: as fixtured ==== -->
 <!-- ==== unavailable · body ==== -->
 <div class="" id="root"
   data-fh-url:popups__history="['v.popups', $_var_root__popups, '']"><div class="fh-frame" id="frame"><header class="fh-frame-top"></header><main class="fh-main">
@@ -1151,9 +1167,9 @@
   data-attr:aria-busy="$_c_12__busy_slow"><i class="mdi mdi-lightbulb" ></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span><span class="fh-sub fh-text"><span class="fh-text-run" >on</span></span></span></button></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
 <!-- ==== unavailable · case confirm_open_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="confirm_open_lock_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"><h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_head_0"><span class="fh-text-run">Open the door?</span></h2></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"><h2 class="fh-cell fh-section fh-text" id="confirm_open_lock_front_door_head_0"><span class="fh-text-run">Open the door?</span></h2></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="confirm_open_lock_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="confirm_open_lock_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="confirm_open_lock_front_door_0_0"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'unavailable', t#16: true, t#17: 'lock/lock'}}}}"
@@ -1180,12 +1196,12 @@
   data-class:fh-disabled="$_confirm_open_lock_front_door_0_1__busy || $_e.lock.front_door.t#18"
   data-class:fh-loading="$_confirm_open_lock_front_door_0_1__busy"
   data-class:fh-error="$_confirm_open_lock_front_door_0_1__error"><span class="fh-text"><span class="fh-text-run">Open the door</span></span></button><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Cancel</span></span></button></div></dialog></div>
 <!-- ==== unavailable · case moreinfo_binary_sensor_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_binary_sensor_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_binary_sensor_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_binary_sensor_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_binary_sensor_front_door_0_0"
   data-signals="{_e: {binary_sensor: {front_door: {t#2: false, t#7: 'unavailable'}}}}"
@@ -1204,12 +1220,12 @@
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.binary_sensor.front_door.t#7">unavailable</span></span></span></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== unavailable · case moreinfo_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_lock_front_door"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_lock_front_door_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_lock_front_door_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_lock_front_door_0_0"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'unavailable'}}}}"
@@ -1259,12 +1275,12 @@
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_features_1__busy_slow"
   data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_features_1__busy_slow"><i class="mdi mdi-door-open" ></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">friendly_name: Front Door Lock&#10;supported_features: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== unavailable · case moreinfo_sensor_outside_temp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_outside_temp"
-  data-fh-popup-marker data-on:click="evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-popup-close" aria-label="Close"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><i class="mdi mdi-close"></i></button></div></div>
+  data-fh-popup-marker data-on:click="evt.target === el && (fhPressed(), history.back())"
+  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_outside_temp_close_0"
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_outside_temp_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_outside_temp_0_0"
   data-signals="{_e: {sensor: {outside_temp: {t#1: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_outside_temp_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/cards/call_1?node=moreinfo_sensor_outside_temp_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1334,7 +1350,7 @@
   data-class:fh-busy-after="$_moreinfo_sensor_outside_temp_0_1_bar_0_3__busy_slow">30d</a></div>
 <div class="fh-cell fh-card fh-chart" id="moreinfo_sensor_outside_temp_0_1_0"><svg/></div></div>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_sensor_outside_temp_0_2">  <code class="fh-entity-info-id">sensor.outside_temp</code>  <pre class="fh-entity-info-attrs">device_class: temperature&#10;friendly_name: Outside Temperature&#10;unit_of_measurement: °C</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_sensor_outside_temp_0_3"
-  data-on:click="el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== unavailable · patch c_10: as fixtured ==== -->
 <!-- ==== unavailable · patch c_12: as fixtured ==== -->
 <!-- ==== unavailable · patch c_7: as fixtured ==== -->
@@ -1342,15 +1358,18 @@
 <!-- ==== unavailable · patch c_9: as fixtured ==== -->
 <!-- ==== unavailable · patch confirm_open_lock_front_door_0_1: as fixtured ==== -->
 <!-- ==== unavailable · patch confirm_open_lock_front_door_0_2: as fixtured ==== -->
+<!-- ==== unavailable · patch confirm_open_lock_front_door_close_0: as fixtured ==== -->
 <!-- ==== unavailable · patch confirm_open_lock_front_door_head_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_binary_sensor_front_door_0_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_binary_sensor_front_door_0_2: as fixtured ==== -->
+<!-- ==== unavailable · patch moreinfo_binary_sensor_front_door_close_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_0_features_0_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_0_features_0_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_0_features_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_1 ==== -->
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">friendly_name: Front Door Lock&#10;supported_features: 1</pre></div>
 <!-- ==== unavailable · patch moreinfo_lock_front_door_0_2: as fixtured ==== -->
+<!-- ==== unavailable · patch moreinfo_lock_front_door_close_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_outside_temp_0_1_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_outside_temp_0_1_bar_0_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_outside_temp_0_1_bar_0_1: as fixtured ==== -->
@@ -1358,3 +1377,4 @@
 <!-- ==== unavailable · patch moreinfo_sensor_outside_temp_0_1_bar_0_3: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_outside_temp_0_2: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_outside_temp_0_3: as fixtured ==== -->
+<!-- ==== unavailable · patch moreinfo_sensor_outside_temp_close_0: as fixtured ==== -->

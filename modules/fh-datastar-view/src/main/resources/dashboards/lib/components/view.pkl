@@ -43,4 +43,4 @@ function colourWheel(colour: hass.Colour): core.SetVar =
   }
 
 /// Close the open popup.
-function closePopup(): core.Click = (popupMod.closePopup()) { icon = "mdi:close"; label = "Close" }
+function closePopup(): core.Click = popupMod.closePopup()

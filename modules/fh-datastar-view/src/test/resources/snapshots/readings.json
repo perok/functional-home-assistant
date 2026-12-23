@@ -52,9 +52,10 @@
     "popup" : {
       "regions" : [
         "children",
+        "close",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head fh-head\"><div class=\"fh-head-title\">{{{head}}}</div><div class=\"fh-head-end\"><button class=\"fh-popup-close\" aria-label=\"Close\" data-on:click=\"el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())\"><i class=\"mdi mdi-close\"></i></button></div></div>{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\"><div class=\"fh-popup-head fh-head\"><div class=\"fh-head-title\">{{{head}}}</div><div class=\"fh-head-end\">{{{close}}}</div></div>{{{children}}}</dialog></div>"
     },
     "selectButtons" : {
       "regions" : [
@@ -1184,7 +1185,7 @@
                                                     },
                                                     "onclick" : {
                                                       "kind" : "Value",
-                                                      "source" : "el.closest('[data-fh-popup-marker]') && (fhPressed(), history.back())",
+                                                      "source" : "(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())",
                                                       "type" : "textRaw"
                                                     },
                                                     "size" : {
@@ -1202,6 +1203,54 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "kind" : "Nodes"
+                                  },
+                                  "kind" : "Nodes"
+                                },
+                                "close" : {
+                                  "fill" : {
+                                    "choice" : [
+                                      {
+                                        "card" : "pill",
+                                        "cell" : {
+                                          "layout" : [
+                                            "fh-hug"
+                                          ]
+                                        },
+                                        "kind" : "Component",
+                                        "vars" : [
+                                        ],
+                                        "wireSlots" : {
+                                          "glyph" : {
+                                            "kind" : "Value",
+                                            "source" : "mdi-close",
+                                            "steps" : [
+                                              {
+                                                "kind" : "ThemeClasses"
+                                              }
+                                            ]
+                                          },
+                                          "label" : {
+                                            "kind" : "Value",
+                                            "source" : ""
+                                          },
+                                          "name" : {
+                                            "kind" : "Value",
+                                            "source" : "Close"
+                                          },
+                                          "onclick" : {
+                                            "kind" : "Value",
+                                            "source" : "(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())",
+                                            "type" : "textRaw"
+                                          },
+                                          "round" : {
+                                            "kind" : "Value",
+                                            "source" : true,
+                                            "type" : "bool"
                                           }
                                         }
                                       }

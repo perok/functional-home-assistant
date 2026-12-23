@@ -33,6 +33,11 @@ const local paletteVars: String = """
   --fh-warning:var(--warning-color);
   --fh-default-color:rgb(255, 167, 87);
   --fh-scrim:rgb(0 0 0 / .32);
+  --fh-pill-size:2rem;
+  }
+  /* 44px, the least a finger should have to hit. */
+  @media (pointer:coarse){
+  :root{--fh-pill-size:2.75rem}
   }
   """
 

@@ -42,7 +42,7 @@ const function idFor(kind: String, e: hass.Entity): varMod.Value =
   "\(kind)_\(e.entity_id.replaceAll(".", "_"))"
 
 /// Close the open popup, as its ✕ does.
-const function closePopup(): tapMod.Click = new { onclick = popupBase.closeExpr }
+const function closePopup(): tapMod.Click = popupBase.close
 
 /// What fills the page's `popups`: a case per popup a tap under `root` opens,
 /// looking inside each popup for the ones it opens in turn. Since Pkl is lazy, a

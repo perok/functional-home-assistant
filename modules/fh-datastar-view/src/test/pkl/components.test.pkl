@@ -348,11 +348,16 @@ facts {
       title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
     }).carries.first
     withButtons.regions["head"].toList().map((n) -> n.card) == List("sectionHead")
+    // The library's own pill, round and named for a screen reader.
+    local close = titled.regions["close"].toList()
+    close.map((n) -> n.card) == List("pill")
+    close.first.slotsByName["round"].value == true
+    close.first.slotsByName["name"].value == "Close"
     // In the header's flow, so it can never sit over the body's first row.
     local tpl = titled.cardDef.template
-    tpl.indexOf("fh-popup-close") < tpl.indexOf("{{{children}}}")
-    tpl.indexOf("fh-head-title") < tpl.indexOf("fh-popup-close")
-    tpl.indexOf("fh-popup-head") < tpl.indexOf("fh-popup-close")
+    tpl.indexOf("{{{close}}}") < tpl.indexOf("{{{children}}}")
+    tpl.indexOf("fh-head-title") < tpl.indexOf("{{{close}}}")
+    tpl.indexOf("fh-popup-head") < tpl.indexOf("{{{close}}}")
     !titled.cardDef.css.contains("position:absolute")
   }
 
@@ -829,24 +834,28 @@ facts {
     // the target test any tap inside the popup would close it.
     local popup = c.cards["popup"]
     popup.classes == "fh-popup-backdrop"
-    popup.attrs.endsWith(#"data-on:click="evt.target === el && \#(popupBaseMod.closeExpr)""#)
+    popup.attrs.contains(#"data-on:click="evt.target === el && (fhPressed(), history.back())""#)
     popup.template.startsWith("<dialog open class=\"fh-popup\">")
   }
 
   ["a close acts only inside an element the popup's root marks"] {
     // `el.closest('[attr]')`: the attribute it looks for is one the root carries,
     // since a close outside every popup must not go back off the page.
-    local selector = Regex(#"el\.closest\('\[([\w-]+)\]'\)"#).findMatchesIn(popupBaseMod.closeExpr)
+    local selector = Regex(#"el\.closest\('\[([\w-]+)\]'\)"#).findMatchesIn(popupBaseMod.close.onclick)
     selector.length == 1
     c.cards["popup"].attrs.split(" ").contains(selector.first.groups[1]!!.value)
   }
 
-  ["the popup's ✕ is a touch target, and a member row has an edge"] {
+  ["a tap the browser runs alone vibrates; a navigate does it itself"] {
+    local onclick = (t: tapMod.TapAction) -> c.button("b", t).slotsByName["onclick"].value
+    onclick.apply(new tapMod.Click { onclick = "print()" }) == "(fhPressed(), print())"
+    onclick.apply(c.view.closePopup()) == "(fhPressed(), \(popupBaseMod.close.onclick))"
+    local tile = new tileMod.Tile { tapAction = tapMod.navigate("home") }
+    !(tile.slotsByName["onclick"].value as String).contains("fhPressed")
+  }
+
+  ["a member row has an edge"] {
     local cards = c.cards
-    // 2.75rem = 44px, the platform touch-target minimum; it was a bare glyph
-    // with .25rem of padding, in the corner of the screen.
-    cards["popup"].css.contains(".fh-popup-close{display:inline-flex")
-    cards["popup"].css.contains("inline-size:2.75rem;block-size:2.75rem")
     // The hairline that makes an OFF member row visible on a dark palette,
     // through the contract rather than as a literal.
     cards["slider"].css.contains("box-shadow:inset 0 0 0 .0625rem var(--fh-border)")

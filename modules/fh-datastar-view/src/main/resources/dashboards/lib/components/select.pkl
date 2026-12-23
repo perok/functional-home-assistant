@@ -179,7 +179,7 @@ const local menuCss: String = """
   .fh-select-menu{position:relative;display:inline-block}
   .fh-select-menu[open]{position:relative;z-index:20}
   .fh-select-summary{display:inline-flex;align-items:center;gap:.25rem;list-style:none;cursor:pointer;
-  min-block-size:2.5rem;padding-inline:1rem;border-radius:1.25rem;background:var(--fh-surface-alt);color:var(--fh-text)}
+  min-block-size:max(2.5rem,var(--fh-pill-size));padding-inline:1rem;border-radius:999px;background:var(--fh-surface-alt);color:var(--fh-text)}
   .fh-select-summary::-webkit-details-marker{display:none}
   .fh-select-list{position:absolute;inset-block-start:calc(100% + .25rem);inset-inline-start:0;z-index:10;
   display:flex;flex-direction:column;min-inline-size:100%;padding-block:.25rem;border-radius:.75rem;

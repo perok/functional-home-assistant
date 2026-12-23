@@ -92,7 +92,22 @@ class HapticsSmokeSuite extends SmokeSuite {
         assertThat(popup).containsText("Info popup")
         page.waitForURL("**v.popups=info**")
         recordVibrate(page)
-        page.locator(".fh-popup-close").click()
+        popup.getByLabel("Close").click()
+        assertThat(popup).hasCount(0)
+        vibrated(page)
+      }
+    }.map(assertEquals(_, "[50]"))
+  }
+
+  test("Escape closes a popup and vibrates") {
+    withPageOn(served) { (page, _) =>
+      IO.blocking {
+        val popup = page.locator("dialog.fh-popup")
+        page.getByText("Open info").click()
+        assertThat(popup).containsText("Info popup")
+        page.waitForURL("**v.popups=info**")
+        recordVibrate(page)
+        page.keyboard().press("Escape")
         assertThat(popup).hasCount(0)
         vibrated(page)
       }
