@@ -6,7 +6,7 @@ Behaviour we work around or depend on avoiding. Check each on an upgrade.
 
 Since v1.0.5 a connection that worked no longer resets the count (the fix for
 [#1234](https://github.com/starfederation/datastar/issues/1234)), so the default
-`retryMaxCount` of 10 ends any long-lived stream at its 11th drop. `Server.SseRetry` sets its
+`retryMaxCount` of 10 ends any long-lived stream at its 11th drop. `PageWire.SseRetry` sets its
 own; `DatastarMorphContractSuite`'s "a stream's retries are counted over its life" pins it.
 
 ## A binding whose first run throws is dead

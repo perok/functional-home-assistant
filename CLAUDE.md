@@ -318,8 +318,8 @@ as standing review criteria, not a one-time cleanup that's now "done".
   `Left`/`None` the caller re-inspects — when there is genuinely no local recovery: a malformed
   request, a resource that doesn't exist, a misconfigured/un-bootstrapped workspace. Routes that
   are exercised directly in tests (without the app-level `FHError.handle` wrapping them) recover
-  locally with the same `case e: FHError => IO.pure(FHError.response(e))` shape (see
-  `Server.pushResponse`, `Server.guardSystemPkl`) so behavior is identical either way. When you
+  locally through `FHError.answered` (see `AdminRoutes`, `SystemPklRoutes`) so behavior is
+  identical either way. When you
   find an `Either[String, A]` / `Option[A]` return whose "empty" case is really "this can't be
   served, ever" rather than a value the caller branches on, that's a refactor candidate — see
   `fh.view.build.SystemPkl` (module/packageArtifact/packagesIndex) for the shape.

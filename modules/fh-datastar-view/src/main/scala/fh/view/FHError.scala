@@ -37,6 +37,18 @@ object FHError {
       log.error(s"${e.status}: ${e.message}")
     ).as(response(e))
 
+  /** For a group a test drives without [[handle]], and whose caller, a
+    * developer's tool, has no server log: any failure's message is the answer.
+    */
+  def answered(io: IO[Response[IO]]): IO[Response[IO]] =
+    io.handleErrorWith {
+      case e: FHError => logged(e)
+      case err        =>
+        IO.pure(
+          Response[IO](Status.InternalServerError).withEntity(err.getMessage)
+        )
+    }
+
   /** Anything else is re-raised, so an unnamed bug stays a 500. */
   def handle(app: HttpApp[IO]): HttpApp[IO] =
     HttpApp[IO] { req =>

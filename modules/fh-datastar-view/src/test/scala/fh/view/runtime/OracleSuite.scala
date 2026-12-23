@@ -355,7 +355,7 @@ class OracleSuite extends OracleHarness {
             _.rendererOf.get.vars.defaults.keys.find(_.name == "tab").get
           )
           _ <- v.choose(tab, Some("1")) *> v.deliver
-          _ <- live.install(Server.RendererState.Ready(TestRenderer(b)))
+          _ <- live.install(RendererState.Ready(TestRenderer(b)))
           _ <- v.deliver
           r <- v.check
         } yield r
@@ -410,7 +410,7 @@ class OracleSuite extends OracleHarness {
           .liveSlug(ts.slug)
           .flatMap(
             _.install(
-              Server.RendererState.Ready(TestRenderer(build(leaning)))
+              RendererState.Ready(TestRenderer(build(leaning)))
             )
           ) *> v.deliver
     )
@@ -531,7 +531,7 @@ class OracleSuite extends OracleHarness {
           for {
             _ <- FakeBrowser.forgetAll(ts, viewers.toList)
             live <- ts.server.liveSlug(ts.slug)
-            _ <- live.install(Server.RendererState.Ready(renderer))
+            _ <- live.install(RendererState.Ready(renderer))
             _ <- v.connect *> v.deliver
             p <- painter(ts, v)
             page <- v.check

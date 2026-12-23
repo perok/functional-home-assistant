@@ -40,7 +40,7 @@ class ResumeSuite extends ServerHarness {
 
   test("cursorOf reads the resume cursor off the datastar signal param") {
     assertEquals(
-      Server.cursorOf(Request[IO](Method.GET, uri"/sse/dashboard/d/patch")),
+      PageWire.cursorOf(Request[IO](Method.GET, uri"/sse/dashboard/d/patch")),
       None
     )
   }
@@ -55,13 +55,13 @@ class ResumeSuite extends ServerHarness {
         val raw = batch.map(_.render)
         assertEquals(raw.size, 2, clue = raw)
         assert(
-          raw.last.contains(s""""${Server.SendSignal}":${at.send.store}"""),
+          raw.last.contains(s""""${PageWire.SendSignal}":${at.send.store}"""),
           raw
         )
         // The hashes are constant for a renderer's life, and every signal is
         // serialised into every request, so a batch does not repeat them.
-        assert(!raw.last.contains(Server.ReloadHashSignal), clue = raw)
-        assert(!raw.last.contains(Server.PatchHashSignal), clue = raw)
+        assert(!raw.last.contains(PageWire.ReloadHashSignal), clue = raw)
+        assert(!raw.last.contains(PageWire.PatchHashSignal), clue = raw)
       }
     }
   }
@@ -189,8 +189,8 @@ class ResumeSuite extends ServerHarness {
     val renderer = TestRenderer(dash)
     (for {
       store <- StateStore.inMemory(off)
-      ref <- SignallingRef[IO].of(Server.RendererState.Ready(renderer))
-      site <- Server.LiveSite.of(
+      ref <- SignallingRef[IO].of(RendererState.Ready(renderer))
+      site <- LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
         "dashboard",
@@ -295,7 +295,10 @@ class ResumeSuite extends ServerHarness {
           ts.reconnect(Some(c.copy(reloadHash = "0000deadbeef")))
         )
       } yield {
-        assert(opening.contains(s""""${Server.ReloadSignal}":true"""), opening)
+        assert(
+          opening.contains(s""""${PageWire.ReloadSignal}":true"""),
+          opening
+        )
         assert(!opening.contains(BodyRepaint), clue = opening)
         assert(!opening.contains(">hot<"), clue = opening)
       }
@@ -355,19 +358,19 @@ class ResumeSuite extends ServerHarness {
         pressed <- ts.viewer()
         slug <- ts.server.liveSlug(ts.slug)
         _ <- slug.install(
-          Server.RendererState.Ready(TestRenderer(liveLeafDash))
+          RendererState.Ready(TestRenderer(liveLeafDash))
         )
         pullSent <- pulled.step(FixtureEntity("sensor.a", "hot")).map(text)
         back = ts.postResult(
           "sse/history",
-          body = s"""{"${Server.ConnSignal}":"${pressed.document.conn}"}"""
+          body = s"""{"${PageWire.ConnSignal}":"${pressed.document.conn}"}"""
         )
         // Back on the old page: repainted, not run, and the page reloads at its
         // URL (ADR 0024).
         stale <- back
         pressSent <- pressed.session.takeSent.map(text)
         again <- back
-        _ <- slug.install(Server.RendererState.Ready(TestRenderer(reheaded)))
+        _ <- slug.install(RendererState.Ready(TestRenderer(reheaded)))
         reloadSent <- pulled.pull.map(text)
         // Told once: the page is reloading, so nothing more is sent.
         after <- pulled.step(FixtureEntity("sensor.a", "cold")).map(text)
@@ -375,9 +378,9 @@ class ResumeSuite extends ServerHarness {
         assert(pullSent.contains(BodyRepaint), clue = pullSent)
         assert(pullSent.contains(">hot<"), clue = pullSent)
         assert(pressSent.contains(BodyRepaint), clue = pressSent)
-        assert(stale._2.contains(Server.BackReloadedNotice), clue = stale)
+        assert(stale._2.contains(PageActions.BackReloadedNotice), clue = stale)
         assertEquals(again._1, Status.NoContent, clue = again)
-        assert(reloadSent.contains(Server.ReloadSignal), clue = reloadSent)
+        assert(reloadSent.contains(PageWire.ReloadSignal), clue = reloadSent)
         assert(!reloadSent.contains(BodyRepaint), clue = reloadSent)
         assertEquals(after, "")
       }
@@ -413,7 +416,7 @@ class ResumeSuite extends ServerHarness {
         conn <- client.drain.map(
           _.flatMap(_.data)
             .flatMap(s =>
-              s""""${Server.ConnSignal}":"([^"]+)"""".r.findFirstMatchIn(s)
+              s""""${PageWire.ConnSignal}":"([^"]+)"""".r.findFirstMatchIn(s)
             )
             .map(_.group(1))
             .head
@@ -422,7 +425,7 @@ class ResumeSuite extends ServerHarness {
         _ <- client.arrived *> client.drain
         slug <- ts.server.liveSlug(ts.slug)
         _ <- slug.install(
-          Server.RendererState.Ready(
+          RendererState.Ready(
             TestRenderer(twoTabs("em"))
           )
         )
@@ -445,7 +448,7 @@ class ResumeSuite extends ServerHarness {
   private def swapTo(ts: TestServer, d: Dashboard) =
     ts.server
       .liveSlug(ts.slug)
-      .flatMap(_.install(Server.RendererState.Ready(TestRenderer(d))))
+      .flatMap(_.install(RendererState.Ready(TestRenderer(d))))
 
   test("an edit removing the open tab moves its viewer to the declared one") {
     live(twoTabsDash, abStates) { ts =>
@@ -548,7 +551,7 @@ class ResumeSuite extends ServerHarness {
         _ <- client.arrived
         sent <- client.drain.map(_.flatMap(_.data).mkString("\n"))
       } yield {
-        assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
+        assert(!sent.contains(s""""${PageWire.ReloadSignal}":true"""), sent)
         assert(sent.contains("fhScripts([[\"card\","), sent)
         assert(sent.contains("void 1;") && !sent.contains("void 0;"), sent)
       }
@@ -568,7 +571,7 @@ class ResumeSuite extends ServerHarness {
         _ <- client.arrived
         sent <- client.drain.map(_.flatMap(_.data).mkString("\n"))
       } yield {
-        assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
+        assert(!sent.contains(s""""${PageWire.ReloadSignal}":true"""), sent)
         // A sheet the cache did not fetch at boot is served from its URL, as
         // a page load would link it.
         assert(sent.contains("""fhHead(["https://example.test/b.css"]"""), sent)
@@ -611,9 +614,15 @@ class ResumeSuite extends ServerHarness {
           opening.contains(s"""<style id="${Renderer.ThemeStyleId}">"""),
           opening
         )
-        assert(opening.contains(s"""<title id="${Server.TitleId}">"""), opening)
+        assert(
+          opening.contains(s"""<title id="${PageShell.TitleId}">"""),
+          opening
+        )
         assert(opening.contains("fhScripts([])"), opening)
-        assert(!opening.contains(s""""${Server.ReloadSignal}":true"""), opening)
+        assert(
+          !opening.contains(s""""${PageWire.ReloadSignal}":true"""),
+          opening
+        )
         assert(!opening.contains(BodyRepaint), clue = opening)
         assert(opening.contains(">hot<"), clue = opening)
       }

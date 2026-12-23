@@ -214,7 +214,7 @@ class ReconnectSuite extends DumpOnTimeout {
         live <- ts.server.liveSlug(ts.slug)
         now <- live.renderer.get.map(_.rendererOf.get)
         _ <- live.install(
-          Server.RendererState.Ready(Renderer(now.validated))
+          RendererState.Ready(Renderer(now.validated))
         )
         _ <- lostInFlight(a)
         _ <- a.connect

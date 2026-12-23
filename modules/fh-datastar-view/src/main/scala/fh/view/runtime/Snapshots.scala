@@ -1,0 +1,241 @@
+package fh.view.runtime
+
+import cats.effect.IO
+import cats.syntax.all.*
+import fh.view.fetch.{
+  FetchIdentity,
+  FetchKey,
+  FetchRequest,
+  FetchResolver,
+  FetchSnapshot,
+  Staged
+}
+import fh.view.model.{SlotRead, Step}
+import fs2.Stream
+import org.typelevel.log4cats.Logger
+
+/** What each dashboard has decided, and the versions a render reads: one step
+  * per slug publishes them ([[stepFor]]), a send reads the newest
+  * ([[snapshot]]), and what a decision or a render needs fetched is answered
+  * here.
+  */
+private[runtime] final class Snapshots(
+    stateStore: StateStore,
+    site: LiveSite,
+    sessions: Sessions,
+    fetches: Option[FetchResolver],
+    logger: Logger[IO]
+) {
+
+  /** What `renderer` reads now: the snapshot its slug's step published last
+    * ([[stepFor]]), never a newer store state, so a session's numbers only move
+    * on. Before that step has published one (a start, a swap) it waits for it;
+    * a renderer swapped out first reads the store's newest, as its step's first
+    * would have been, which the swap repaints anyway.
+    */
+  def snapshot(live: LiveSlug, renderer: Renderer): IO[Shared] =
+    live.published.get.flatMap {
+      case Some(at) if renderer.owns(at) => IO.pure(at)
+      case _                             =>
+        IO.race(
+          live.published.discrete
+            .collectFirst { case Some(at) if renderer.owns(at) => at }
+            .compile
+            .lastOrError,
+          live.renderer.discrete
+            .find(!_.rendererOf.exists(_ eq renderer))
+            .compile
+            .drain
+        ).flatMap {
+          case Left(at) => IO.pure(at)
+          case Right(_) => stateStore.current.map(renderer.shared)
+        }
+    }
+
+  def snapshotOf(slug: String, renderer: Renderer): IO[Shared] =
+    site.liveFor(slug).flatMap {
+      case Some(live) => snapshot(live, renderer)
+      case None       => stateStore.current.map(renderer.shared)
+    }
+
+  /** `snap` with what `walk` reaches decided: its result, and the version the
+    * rest of the send reads, which raises on a fetch-reading decision the walk
+    * did not reach.
+    */
+  def decided[A](renderer: Renderer, snap: Shared)(
+      walk: Shared => A
+  ): IO[(A, Shared)] = decidedAt(renderer, snap)(walk)
+
+  /** [[decided]] for one session's step: what reads a variable is `viewer`'s.
+    */
+  def decidedFor[A](
+      renderer: Renderer,
+      snap: Shared,
+      viewer: Viewer
+  )(walk: Shared => A): IO[(A, Shared)] =
+    decidedAt(renderer, snap.viewing(viewer))(walk)
+
+  private def decidedAt[A](renderer: Renderer, snap: Shared)(
+      walk: Shared => A
+  ): IO[(A, Shared)] =
+    renderer.decide(decisionAnswers) { run =>
+      val at = snap.asking(run)
+      walk(at) -> at
+    }
+
+  // A decision reads no viewer's variable (refused at build). The step gets
+  // what a page asked first, so the next reads it from the snapshot.
+  def decisionAnswers(reads: Set[SlotRead]): IO[FetchSnapshot] =
+    answer(reads.toList, Map.empty).flatTap(got =>
+      servedRenderers.flatMap { rs =>
+        val deciding =
+          reads.filter(r => rs.exists((_, _, d) => d.decidesBy(r.key)))
+        hold(deciding, got)(stateStore.asked)
+      }
+    )
+
+  // Asks again once they are held, as a rule a cache hit: a bucket that rolled
+  // while the answer was on its way had its tick then, and an answer held with
+  // no tick to come is never replaced, since nobody asks for what is held.
+  private def hold(reads: Set[SlotRead], got: FetchSnapshot)(
+      put: Map[FetchRequest, HeldAnswer] => IO[Unit]
+  ): IO[Unit] =
+    put(Snapshots.heldAnswers(reads, got)) *>
+      IO.whenA(reads.nonEmpty)(answer(reads.toList, Map.empty).void)
+
+  private def servedRenderers: IO[List[(String, LiveSlug, Renderer)]] =
+    site.live
+      .flatMap(
+        _.toList.traverse((slug, live) =>
+          live.renderer.get.map(_.rendererOf.map((slug, live, _)))
+        )
+      )
+      .map(_.flatten)
+
+  /** `keys` are about to move: each some decision reads is answered first, so
+    * the step has the value with the change, but only while an open page shows
+    * a reader of it. The answer of one nobody shows is dropped (ADR 0031).
+    */
+  def rolled(keys: List[FetchKey]): IO[Unit] =
+    servedRenderers.flatMap { served =>
+      val (deciding, plain) =
+        keys.partition(k => served.exists((_, _, r) => r.decidesBy(k)))
+      def shown(k: FetchKey): IO[Boolean] =
+        served.existsM((slug, live, r) =>
+          if (!r.decidesBy(k)) IO.pure(false)
+          else
+            snapshot(live, r).flatMap(at =>
+              sessions
+                .forSlug(slug)
+                .flatMap(
+                  _.existsM(
+                    _.state.map(r.showsReader(SourceKey.Fetch(k), _, at))
+                  )
+                )
+            )
+        )
+      IO.whenA(plain.nonEmpty)(stateStore.rolled(plain, Map.empty)) *>
+        IO.whenA(deciding.nonEmpty)(
+          deciding
+            .filterA(shown)
+            .flatMap { wanted =>
+              val reads = wanted.collect { case FetchKey.Closed(q) =>
+                SlotRead(q, Step.Json)
+              }
+              answer(reads, Map.empty)
+                .flatMap(hold(reads.toSet, _)(stateStore.rolled(deciding, _)))
+            }
+            // Dropped, whoever shows one asks again.
+            .handleErrorWith(e =>
+              logger.error(e)("a rolled fetch could not be refreshed") *>
+                stateStore.rolled(deciding, Map.empty)
+            )
+        )
+    }
+
+  /** One dashboard's step over the store's frames ([[Renderer.step]]): it owns
+    * the dashboard's decisions, publishes each frame's snapshot, and rings the
+    * doorbell when the frame changed a key this dashboard reads. It decides
+    * nothing for a session: each reads the snapshot's log itself, at its own
+    * pull ([[Patches.resume]], ADR 0012).
+    */
+  def stepFor(
+      slug: String,
+      live: LiveSlug
+  ): Stream[IO, Nothing] =
+    live.renderer.discrete
+      .switchMap {
+        case RendererState.Failed(_) =>
+          Stream.eval(stateStore.unwatch(slug)).drain
+        case RendererState.Ready(renderer) =>
+          // Watched before the frames are subscribed, so a frame this step sees
+          // is one the store logged for these reads.
+          // Marked after the swap: a page the old renderer painted carries an
+          // older number, and one this renderer painted first only repaints.
+          Stream.eval(
+            stateStore
+              .changed(List(SourceKey.Dashboard(slug)))
+              .flatMap(m => live.marked.set(Some(renderer.generation -> m))) *>
+              stateStore
+                .watch(slug, renderer.watched)
+                .flatMap(owed => IO.whenA(owed)(live.doorbell.update(_ + 1)))
+          ) >>
+            // Restarts per renderer: a `Shared` is one renderer's decisions.
+            // Published before the ring, so a pull it wakes reads it.
+            stateStore.frames
+              .evalMapAccumulate(Option.empty[Shared]) {
+                case (None, seed) =>
+                  IO(renderer.shared(seed.state)).flatMap(first =>
+                    live.published.set(Some(first)).as(Some(first) -> false)
+                  )
+                case (Some(prev), frame) =>
+                  IO(renderer.step(prev, frame)).flatMap(stepped =>
+                    live.published
+                      .set(Some(stepped.next))
+                      .as(Some(stepped.next) -> stepped.read)
+                  )
+              }
+              .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
+      }
+      .drain
+      .onFinalize(stateStore.unwatch(slug))
+
+  /** With no resolver wired only a render that reads a fetch raises, so a
+    * dashboard without charts still works.
+    */
+  def answer(
+      wanted: List[SlotRead],
+      env: VarEnv
+  ): IO[FetchSnapshot] =
+    (fetches, wanted) match {
+      case (Some(resolver), qs) if qs.nonEmpty =>
+        FetchSnapshot
+          .resolve(
+            resolver,
+            qs,
+            env,
+            FetchIdentity.Instance
+          )
+      // Keep the env: `FetchSnapshot.empty` would resolve declared values.
+      case _ => IO.pure(FetchSnapshot.of(Map.empty, env))
+    }
+}
+
+private[runtime] object Snapshots {
+
+  /** The answers among `got` to `reads`, as the step holds them; a failed one
+    * is the page's alone.
+    */
+  private def heldAnswers(
+      reads: Set[SlotRead],
+      got: FetchSnapshot
+  ): Map[FetchRequest, HeldAnswer] =
+    reads.iterator
+      .filter(got.has)
+      .map(r => r.fetch -> got.staged(r))
+      .collect {
+        case (q, s) if s.version != Staged.FailedVersion =>
+          q -> HeldAnswer(s.value)
+      }
+      .toMap
+}

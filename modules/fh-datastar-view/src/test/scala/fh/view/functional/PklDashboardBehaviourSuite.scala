@@ -456,8 +456,8 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
   private val tabsHost = "c_1_branch_0_0_1"
 
   /** A connect carrying this viewer's committed tab, as a reconnect does
-    * (`Server.SseInclude`): a stream opened with no page has no session to hold
-    * the choice.
+    * (`PageWire.SseInclude`): a stream opened with no page has no session to
+    * hold the choice.
     */
   private def onTab(host: String, i: Int): String =
     "?datastar=" + java.net.URLEncoder.encode(
@@ -922,7 +922,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
 
   test("a window chooser reaches the browser addressing its own node") {
     // The bar is composed in Pkl from `{{id}}` tokens, and `{{id}}` is minted
-    // by the renderer, the id `Server.setVar` resolves a declarer by. Only an
+    // by the renderer, the id `SessionSteps.setVar` resolves a declarer by. Only an
     // end-to-end page checks that they agree.
     val windowEntry =
       s"""amends "@fh-dashboard/entry.pkl"

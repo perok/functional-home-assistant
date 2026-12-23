@@ -212,7 +212,7 @@ class DatastarMorphContractSuite extends BrowserSuite {
     }
   }
 
-  /** Why the page's stream sets `retryMaxCount` (`Server.SseRetry`): a
+  /** Why the page's stream sets `retryMaxCount` (`PageWire.SseRetry`): a
     * connection that worked does not renew the budget.
     */
   test("a stream's retries are counted over its life, not since it worked") {
@@ -277,9 +277,10 @@ class DatastarMorphContractSuite extends BrowserSuite {
        |<div id="done">no</div>
        |</body></html>""".stripMargin
 
-  /** The module production serves ([[fh.view.runtime.Server.DatastarScript]]):
-    * the vendored bundle as our build lowers it. Our own attributes in it act
-    * only on `data-fh-*`, which these pages never write.
+  /** The module production serves
+    * ([[fh.view.runtime.PageShell.DatastarScript]]): the vendored bundle as our
+    * build lowers it. Our own attributes in it act only on `data-fh-*`, which
+    * these pages never write.
     */
   private val bundle: IO[String] =
     IO.blocking(FrontendAssets.content("datastar"))

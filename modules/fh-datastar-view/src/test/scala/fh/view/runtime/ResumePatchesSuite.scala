@@ -102,7 +102,7 @@ class ResumePatchesSuite extends munit.FunSuite {
         loggedFrame(Nil, StoreState(now, prev.version + 1, prev.log), keys)
       )
     }
-    // As the session's pull reads them ([[Server.changed]]).
+    // As the session's pull reads them ([[SessionSteps.changed]]).
     val keys = (at.log.since(2L) ++ at.derived.since(2L)).toList
     // A fresh cache per call, so no test depends on what another rendered.
     RenderCache.create

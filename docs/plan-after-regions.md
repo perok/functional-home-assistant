@@ -78,7 +78,7 @@ evidence cannot be paired with another start. Tests and benches mint it the same
 
 ## C. The opening as a value
 
-**Why.** `Server.openingPatches` decides reload, resume or repaint with six conditions written
+**Why.** `SessionSteps.openingPatches` decides reload, resume or repaint with six conditions written
 inline and explained by a comment. Nothing tests the decision without the server harness, and a
 repaint does not say why it happened.
 
@@ -118,7 +118,7 @@ not a type.
 
 ## E. A reload compares what a dashboard was resolved with
 
-**Why.** `planSite` compares `Server.Content(dashboard, access)`, a hand-picked pair. A second site
+**Why.** `planSite` compares `LiveSite.Content(dashboard, access)`, a hand-picked pair. A second site
 setting folded into each dashboard at decode, as `Site.decode` folds the access rule, would be
 missed: the bug af075d3e fixed, again.
 

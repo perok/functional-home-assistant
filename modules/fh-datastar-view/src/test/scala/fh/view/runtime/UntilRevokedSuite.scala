@@ -59,7 +59,7 @@ class UntilRevokedSuite extends DumpOnTimeout {
         .timeout(60.seconds)
     } yield {
       assertEquals(seen.head.comment, Some("a"))
-      assertEquals(seen.last, Server.reloadPatch)
+      assertEquals(seen.last, PageWire.reloadPatch)
       assertEquals(seen.size, 2)
     }
   }

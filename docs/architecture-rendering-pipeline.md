@@ -147,7 +147,7 @@ flowchart TB
     direction TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>narrowest that is still correct"]
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
-    PULL["Server.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>at THIS session's values"]
+    PULL["SessionSteps.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>at THIS session's values"]
     SIGS["Patches.signalFrame<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the send's NUMBER merges into it when no<br/>element patch separates them"]
     MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with haDown and keepAlive"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM<br/>…and re-evaluates the bound elements"]
@@ -157,7 +157,7 @@ flowchart TB
     direction TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
     RES["FetchResolver · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
-    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Server.rolled)"]
+    HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Snapshots.rolled)"]
     CHART["ChartRenderer<br/>ECharts SSR in a GraalJS isolate<br/>one context behind a Mutex (ADR 0032)"]
   end
 
@@ -384,7 +384,7 @@ session opens as a page load would, never resumed. The stream's teardown takes t
 click          guarded: a second press while the first is in flight does nothing (ADR 0019)
 POST /sse/call/<slug>/<callId>?node=<id>   {conn, posted, seen}
   the id is looked up among the calls the dashboard declares (ADR 0023)
-    a SetVar  -> this viewer's choice (`Server.choose`), committed last (ADR 0025, 0033)
+    a SetVar  -> this viewer's choice (`PageActions.choose`), committed last (ADR 0025, 0033)
     a Service -> checked against the call on the node as it stands NOW; `posted` decoded by its
                  declared type; `seen` compared with the server's own values; then HA is called
 answer: 204, and the new state arrives over the stream
@@ -392,7 +392,7 @@ answer: 204, and the new state arrives over the stream
         (ADR 0024; the bundle reads a body only on exactly 200)
 ```
 
-An ask also ends on a response the page cannot read (`Server.PendingSweep`, one rule in the shell)
+An ask also ends on a response the page cannot read (`PageShell.PendingSweep`, one rule in the shell)
 and on a connect, whose opening restates every committed choice. `shell.ts` re-dispatches the
 persistent stream's fetch events as `fh-stream`, so an action's fetch cannot move the connection
 banner, nor the stream's an action's toast. Back and Forward are `POST /sse/history` with the page's
@@ -413,14 +413,14 @@ every slug's step wakes (Renderer.step)
     each that differs logged in the snapshot's derived log at the frame's number
   publish it, then ring the doorbell if something reads a changed key
 
-each session wakes and PULLS (Server.pull, one owner step)
+each session wakes and PULLS (SessionSteps.pull, one owner step)
   keys = what the store's, the derived and its own log name after its position
   its own dirtied decisions, where shown, worked out the same way
   what the keys reach on ITS screen (Renderer.owedBy) -> patches (Patches.resume)
   position = the snapshot's version, always; bytes, ending with that number, only if there are any
 ```
 
-**A node variable's change is the same path, started by the session** (`Server.commitVars`): the
+**A node variable's change is the same path, started by the session** (`SessionSteps.commitVars`): the
 variable is logged in the session's own log, the pull runs at once, taking any waiting HA changes
 with it, and the commit signals go last. No other session wakes.
 
@@ -669,7 +669,7 @@ the walk        reads them, with the viewer's values beside them in the same sna
   fetched for another.
 - **A moved answer is its key's change** (`SourceKey.Fetch`), and takes the path every source takes.
   A request starts the ticks: history remembers when the bucket it asked under rolls, and one fiber
-  hands the keys due to `Server.rolled`. A key no decision reads is logged at once; one a decision
+  hands the keys due to `Snapshots.rolled`. A key no decision reads is logged at once; one a decision
   reads is fetched first, if an open page shows a reader of it, and logged with its answer.
 - **The version is the caching policy, and the provider's.** A bucket works as one because the past
   is immutable. The answer cache is history's own; a drawing is a function of an answer, so it is
@@ -713,12 +713,12 @@ writes ARE the response body, so the browser has the `<head>` before the body is
 copy of the page exists on this machine.
 
 ```
-Server.renderPage    fs2.io.readOutputStream(8 kB) -> the response body
+Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
   IO.blocking          BufferedWriter(8 kB) over OutputStreamWriter -> Sink.Streaming
-    Server.pageInto      head + banners         // the page's fetches were started before the
+    PageShell.pageInto    head + banners         // the page's fetches were started before the
                                                 // response and are awaited after this flush
       Renderer.renderPageInto  the page card, an open popup walked in as its case
-    Server.pageInto      scripts, the initial values, fhScroll
+    PageShell.pageInto    scripts, the initial values, fhScroll
 ```
 
 - **`Sink` IS the writer the whole document goes through**: a region is a writer hole, and so are the
@@ -745,56 +745,57 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 
 | Box | Code |
 |---|---|
-| a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromDashboard`/`FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/Server.scala` |
-| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/EditorRoutes.scala` (all admin) |
+| a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromDashboard`/`FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/Server.scala`, and once for all of `runtime/AdminRoutes.scala` |
+| one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/EditorRoutes.scala` and `runtime/AdminRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
-| what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/Server.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
+| what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/Cel.scala` · the `dashboard_slug` binding; `runtime/Renderer.scala` · `structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |
 | the login flow | `auth/HaOAuth.scala` · `authorizeUri`, `exchange`, `refresh`, `revoke`; `auth/AuthRoutes.scala` |
 | HA disowning a session | `runtime/ServerApp.scala` · `revalidateOnce` (one sweep) and `revalidateSessions` (immediate, then every 5 min); `auth/AuthSessions.scala` · `stale`, `renew`, `remove` |
-| which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/Server.scala` · `LiveSite.permissionFor` |
+| which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/LiveSite.scala` · `LiveSite.permissionFor` |
 | feed → store | `runtime/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
 | the source logs, each numbered by its owner | `runtime/SourceLog.scala` · `written`, `since`; the store's in `runtime/StateStore.scala` · `StoreState.log`, a session's in `runtime/Sessions.scala` · `SessionState.log`, `own`, `ownEvent`; the pair a cursor carries, `Reached` |
 | the source index | `runtime/SourceIndex.scala` · `SourceKey`, `Field`, `Readers`, `SourceIndex`; built in `runtime/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
-| what the store logs | `runtime/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/Server.scala` · `stepFor` |
-| per-slug step | `runtime/Server.scala` · `stepFor`, `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `derive` |
-| per-slug live state | `runtime/Server.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
-| which slugs exist, where each came from, and which is `/` | `runtime/Server.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
-| the doorbell | `runtime/Server.scala` · `LiveSlug.doorbell` |
-| a session's pull | `runtime/Server.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `encode`; `runtime/MemberGraph.scala` · `steps` |
+| what the store logs | `runtime/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/Snapshots.scala` · `stepFor` |
+| per-slug step | `runtime/Snapshots.scala` · `stepFor`; `runtime/Server.scala` · `dashboardSteps`; `runtime/Renderer.scala` · `step`, `reads`; `runtime/MemberGraph.scala` · `derive` |
+| per-slug live state | `runtime/LiveSite.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
+| which slugs exist, where each came from, and which is `/` | `runtime/LiveSite.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
+| the doorbell | `runtime/LiveSite.scala` · `LiveSlug.doorbell` |
+| a session's pull | `runtime/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `encode`; `runtime/MemberGraph.scala` · `steps` |
 | how far a client has come | `runtime/Sessions.scala` · `SessionState.position` / `sent` |
 | what a reconnect lost | `runtime/Opening.scala` · `of`; `runtime/Patches.scala` · `resume`'s `lost` |
 | the two render forms | `runtime/Renderer.scala` · `SlotForm`, `resolvePlanned` (once per paint), `patchOf` (a leaf's patch form from its `ByteValues`), `cellInto`/`cellClassesInto`; `runtime/Templates.scala` · `run` |
 | a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
 | the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
+| what the page and the server tell each other | `runtime/PageWire.scala` (signal names, the cursor, what a request carries) |
 | SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
 | the wire bytes | `runtime/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/Patches.scala` · `encode` (merge adjacent, then render) |
-| opening paint | `runtime/Server.scala` · `openingPatches` |
-| sessions + session actions | `runtime/Sessions.scala`; `runtime/Server.scala` · `withSession`, `inSession`, `fromHistory`; `Server.commitVars` (a variable's change, into the session's own log and then a pull) |
-| a document establishes a session | `runtime/Server.scala` · `pageResponse`, `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
-| a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`; `runtime/Server.scala` · `reapAfter`, `retire`, `AdoptionWindow`, `LingerWindow` |
-| a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/Server.scala` · `PrevConnParam`, `prevConnOf`, `retire` |
-| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/Server.scala` · `headCall`, in every `patchHash` patch |
-| a navigation's head, only what changed | `runtime/Server.scala` · `head` over `Navigated.leaving`; its elements ride in the landing (`runtime/Patches.scala` · `landing`); `runtime/Renderer.scala` · `styleTags` |
-| a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo); `runtime/Renderer.scala` · `scriptSet`; `runtime/Server.scala` · `headPatches` |
-| scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/Server.scala` · `ShellScript` |
+| opening paint | `runtime/SessionSteps.scala` · `openingPatches` |
+| sessions + session actions | `runtime/Sessions.scala`; `runtime/PageActions.scala` · `withSession`, `inSession`; `runtime/SessionSteps.scala` · `fromHistory`, `commitVars` (a variable's change, into the session's own log and then a pull) |
+| a document establishes a session | `runtime/Pages.scala` · `pageResponse`; `runtime/Server.scala` · `adoptOrMint`; `runtime/Sessions.scala` · `Session.adopt` |
+| a session's lifetime | `runtime/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`, `Sessions.reapAfter`; `runtime/Server.scala` · `retire`, `AdoptionWindow`, `LingerWindow` |
+| a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/PageWire.scala` · `prevConnOf`; `runtime/Server.scala` · `retire` |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/PageShell.scala` · `headCall`, in every `patchHash` patch |
+| a navigation's head, only what changed | `runtime/PageShell.scala` · `head` over `Navigated.leaving`; its elements ride in the landing (`runtime/Patches.scala` · `landing`); `runtime/Renderer.scala` · `styleTags` |
+| a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo); `runtime/Renderer.scala` · `scriptSet`; `runtime/PageShell.scala` · `headPatches` |
+| scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/PageShell.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/Renderer.scala` · `themeColorTags`; `resources/pwa/manifest.webmanifest` for a cold launch |
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so the page being left cannot show an outage |
-| a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets`; `runtime/Server.scala` · `page`'s `rel=preload` + `<noscript>` pair |
+| a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets`; `runtime/PageShell.scala` · `pageInto`'s `rel=preload` + `<noscript>` pair |
 | the actual rendering | `runtime/Renderer.scala` · `renderHost` |
-| the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/Server.scala` · `renderPage`, `pageInto` |
-| what a page open COST | `telemetry/Telemetry.scala` (no-op unless an OTLP endpoint is configured), `telemetry/Logging.scala`, `telemetry/Meters.scala`; `runtime/Server.scala` · the `dashboard.page` / `.store` / `.walk` spans. The walk outlives the handler, so its span starts inside the body and is re-parented: one wrapped round `renderPage` would miss the render |
+| the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/Pages.scala` · `renderPage`; `runtime/PageShell.scala` · `pageInto` |
+| what a page open COST | `telemetry/Telemetry.scala` (no-op unless an OTLP endpoint is configured), `telemetry/Logging.scala`, `telemetry/Meters.scala`; `runtime/Pages.scala` · the `dashboard.page.walk` span, `runtime/Server.scala` · `dashboard.stream.open`. The walk outlives the handler, so its span starts inside the body and is re-parented: one wrapped round `renderPage` would miss the render |
 | what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |
 | what a count, a `present()` or a `first()` reads | `runtime/AggregateGraph.scala` · `derive`; `runtime/Evaluator.scala` · `Aggregate`, `Lookup.aggregate`; a session's, `runtime/Shared.scala` · `aggregate` |
 | the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/SetChanges.scala` |
-| what a snapshot decides, once | `runtime/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/Server.scala` · `snapshot` |
+| what a snapshot decides, once | `runtime/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
 | which branch is showing, and to whom | `runtime/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
-| node variables: who sees which, and what a write reaches | `runtime/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`), `VarKey` (every wire spelling); `runtime/Server.scala` · `setVar`, `adoptCarriedVars`; `runtime/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
+| node variables: who sees which, and what a write reaches | `runtime/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`), `VarKey` (every wire spelling); `runtime/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/Steps.scala` (each simple step); the language is ADR 0035 |
 | the render cache | `runtime/RenderCache.scala`; entered from `Patches.cached` (morphs, placements) |
 | what a cache entry is keyed by | the node's `Ix` (one per clause of a member) -> the renderer's generation + its `ByteValues`. A swap empties the cache (`LiveSlug.install`), and an entry holds the generation, so a straggler keeps no replaced renderer alive |

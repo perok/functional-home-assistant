@@ -63,7 +63,7 @@ class VarHistorySuite extends DumpOnTimeout {
   private def back(ts: TestServer, conn: String, query: String) =
     ts.postResult(
       s"sse/history$query",
-      body = s"""{"${Server.ConnSignal}":"$conn"}"""
+      body = s"""{"${PageWire.ConnSignal}":"$conn"}"""
     )
 
   test("only a variable in history pushes, and Back posts the URL") {

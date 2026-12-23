@@ -52,7 +52,7 @@ class PageStreamRouteSuite extends ServerHarness {
       .map { (length, chunks) =>
         val total = chunks.sum
         assert(
-          total > 4 * Server.PageChunkBytes,
+          total > 4 * Pages.PageChunkBytes,
           s"fixture too small to prove anything: $total bytes"
         )
         // A `Content-Length` means the whole body was known before it was sent,
@@ -64,8 +64,8 @@ class PageStreamRouteSuite extends ServerHarness {
             "something downstream of the walk is buffering the page"
         )
         assert(
-          chunks.forall(_ <= Server.PageChunkBytes),
-          s"chunk of ${chunks.max} B exceeds ${Server.PageChunkBytes}"
+          chunks.forall(_ <= Pages.PageChunkBytes),
+          s"chunk of ${chunks.max} B exceeds ${Pages.PageChunkBytes}"
         )
       }
   }

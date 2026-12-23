@@ -1247,7 +1247,7 @@ private[model] object Validate:
     // version, and one a viewer's variable chooses would be asked per viewer.
     // Lifting it: resolve the decision's fetches at the viewer's values (the
     // memo's key already carries them) and answer them with the viewer's env
-    // (`Server.decisionAnswers`); reopen when a card needs a decision over a
+    // (`Snapshots.decisionAnswers`); reopen when a card needs a decision over a
     // chosen window.
     val decisionFetchErrors: List[String] =
       decisionFetches.flatMap((where, f) =>

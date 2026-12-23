@@ -48,7 +48,7 @@ private[runtime] object Opening {
     */
   def of(
       serving: Option[Renderer.Stamp],
-      cursor: Option[Server.Cursor],
+      cursor: Option[PageWire.Cursor],
       s: SessionState,
       marked: Option[Long],
       head: Long

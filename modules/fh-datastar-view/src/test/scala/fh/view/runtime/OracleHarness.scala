@@ -220,7 +220,7 @@ abstract class OracleHarness extends HedgehogSuite {
                     .liveSlug(ts.slug)
                     .flatMap(
                       _.install(
-                        Server.RendererState.Ready(
+                        RendererState.Ready(
                           TestRenderer(next)
                         )
                       )

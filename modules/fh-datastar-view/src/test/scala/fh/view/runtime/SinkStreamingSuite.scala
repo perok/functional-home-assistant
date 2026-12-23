@@ -62,10 +62,10 @@ class SinkStreamingSuite extends munit.FunSuite {
 
   private def streamed(): (Recorder, Int) = {
     val rec = new Recorder
-    // The two writers `Server.renderPage` puts in front of the response.
+    // The two writers `Pages.renderPage` puts in front of the response.
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(rec, UTF_8),
-      Server.PageChunkBytes
+      Pages.PageChunkBytes
     )
     val own = renderer.renderPageInto(
       Sink.streaming(w),
@@ -81,7 +81,7 @@ class SinkStreamingSuite extends munit.FunSuite {
 
     assert(own > 0, "the walk painted nothing")
     assert(
-      rec.text.length > 4 * Server.PageChunkBytes,
+      rec.text.length > 4 * Pages.PageChunkBytes,
       s"fixture too small to prove anything: ${rec.text.length} bytes"
     )
     assert(
@@ -92,8 +92,8 @@ class SinkStreamingSuite extends munit.FunSuite {
     // No hand-off exceeds a chunk, so the live writer chain is bounded by the
     // chunk size, not the document.
     assert(
-      rec.writes.forall(_ <= Server.PageChunkBytes),
-      s"largest write ${rec.writes.max} exceeds ${Server.PageChunkBytes}"
+      rec.writes.forall(_ <= Pages.PageChunkBytes),
+      s"largest write ${rec.writes.max} exceeds ${Pages.PageChunkBytes}"
     )
   }
 

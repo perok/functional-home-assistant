@@ -70,7 +70,7 @@ class ServerAppSuite extends DumpOnTimeout {
     )
     assertEquals(ServerApp.defaultSlugFrom(None, List("b", "a")), "a")
     // A site that never evaluated: the name its failure is registered under.
-    assertEquals(ServerApp.defaultSlugFrom(None, Nil), Server.DefaultSlug)
+    assertEquals(ServerApp.defaultSlugFrom(None, Nil), LiveSite.DefaultSlug)
   }
 
   test("a broken entrypoint registers one failed dashboard") {
@@ -78,7 +78,7 @@ class ServerAppSuite extends DumpOnTimeout {
       IO {
         assertEquals(prepared.built, Nil)
         // Nothing evaluated, so one failure under the name the root looks for.
-        assertEquals(prepared.failed.map(_._1), List(Server.DefaultSlug))
+        assertEquals(prepared.failed.map(_._1), List(LiveSite.DefaultSlug))
         assert(prepared.failed.forall(_._2.nonEmpty))
       }
     }
@@ -89,7 +89,7 @@ class ServerAppSuite extends DumpOnTimeout {
       val failedMsg = prepared.failed.head._2
       for {
         root <- get(app, "/")
-        broken <- get(app, s"/d/${Server.DefaultSlug}")
+        broken <- get(app, s"/d/${LiveSite.DefaultSlug}")
         unknown <- get(app, "/d/unknown")
         base <- get(app, "/system/pkl/base.pkl")
         edit <- get(app, "/edit")

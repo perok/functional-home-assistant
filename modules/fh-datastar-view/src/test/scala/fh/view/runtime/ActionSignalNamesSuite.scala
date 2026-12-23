@@ -10,10 +10,10 @@ import scala.concurrent.duration.*
 
 /** '''The names the server writes are the names the page reads.''' A refusal's
   * signal names are declared twice, `"_{{id}}__error"` in `core/tap.pkl` and
-  * `s"_${id}__error"` in [[Server.actionSignals]], and disagreement is silent:
-  * the server patches a signal nobody binds and the control never lights up. So
-  * the ids come out of a real page's markup and the server builds its frame
-  * from them.
+  * `s"_${id}__error"` in [[PageActions.actionSignals]], and disagreement is
+  * silent: the server patches a signal nobody binds and the control never
+  * lights up. So the ids come out of a real page's markup and the server builds
+  * its frame from them.
   */
 class ActionSignalNamesSuite extends DumpOnTimeout {
 
@@ -77,15 +77,20 @@ class ActionSignalNamesSuite extends DumpOnTimeout {
             val req = Request[IO](
               Method.POST,
               Uri.unsafeFromString(
-                s"/sse/call/x/0123456789abcdef?${Server.NodeParam}=$nodeId"
+                s"/sse/call/x/0123456789abcdef?${PageWire.NodeParam}=$nodeId"
               )
             )
             val names =
-              Server.actionSignals(req, "refused", None).asObject.get.keys.toSet
+              PageActions
+                .actionSignals(req, "refused", None)
+                .asObject
+                .get
+                .keys
+                .toSet
 
             // `$<name>`: an expression reading it is what must match, and a
             // substring of a longer signal would pass a bare check.
-            val bound = names - Server.ToastSignal
+            val bound = names - PageWire.ToastSignal
             assertEquals(bound, Set(s"_${nodeId}__error"))
             bound.foreach(n =>
               assert(html.contains(s"$$$n"), s"the page never reads $$$n")
@@ -102,8 +107,11 @@ class ActionSignalNamesSuite extends DumpOnTimeout {
           .map { (names, html) =>
             // The toast's reader is the page's handler calling a shell global,
             // and a page has shipped calling a function no build emitted.
-            assert(names.contains(Server.ToastSignal), clue = names)
-            assert(html.contains(s"$$${Server.ToastSignal} = ''"), clue = html)
+            assert(names.contains(PageWire.ToastSignal), clue = names)
+            assert(
+              html.contains(s"$$${PageWire.ToastSignal} = ''"),
+              clue = html
+            )
             assert(
               html.contains("window.fhToast="),
               clue = "the shell must define fhToast"

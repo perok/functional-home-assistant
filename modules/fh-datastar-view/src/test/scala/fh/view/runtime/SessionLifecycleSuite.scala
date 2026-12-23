@@ -74,7 +74,7 @@ class SessionLifecycleSuite extends ServerHarness {
         assertEquals(opening.map(_.name), List(Signals), clue = opening)
         assert(isCursor(opening.head), clue = opening.head)
         assert(
-          !opening.head.signals.exists(_.contains(Server.ConnSignal)),
+          !opening.head.signals.exists(_.contains(PageWire.ConnSignal)),
           clue = opening.head
         )
       }
@@ -145,11 +145,11 @@ class SessionLifecycleSuite extends ServerHarness {
     (pageWith(false), pageWith(true)).flatMapN { (down, up) =>
       IO {
         assert(
-          down.contains(s"${Server.HaDownSignal}: true"),
+          down.contains(s"${PageWire.HaDownSignal}: true"),
           clue = down.linesIterator.find(_.contains("data-signals"))
         )
         assert(
-          up.contains(s"${Server.HaDownSignal}: false"),
+          up.contains(s"${PageWire.HaDownSignal}: false"),
           clue = up.linesIterator.find(_.contains("data-signals"))
         )
       }
@@ -188,20 +188,20 @@ class SessionLifecycleSuite extends ServerHarness {
       }
 
     def health(events: List[ServerSentEvent]) =
-      events.filter(_.data.exists(_.contains(Server.HaDownSignal)))
+      events.filter(_.data.exists(_.contains(PageWire.HaDownSignal)))
     (eventsOn(true), eventsOn(false)).flatMapN { (up, down) =>
       IO {
         assertEquals(health(up).size, 1, clue = up)
         assert(health(up).forall(isCursor), clue = up)
         assert(
           health(up).head.data
-            .exists(_.contains(s""""${Server.HaDownSignal}":false""")),
+            .exists(_.contains(s""""${PageWire.HaDownSignal}":false""")),
           clue = up
         )
         assertEquals(health(down).size, 1, clue = down)
         assert(
           health(down).head.data
-            .exists(_.contains(s""""${Server.HaDownSignal}":true""")),
+            .exists(_.contains(s""""${PageWire.HaDownSignal}":true""")),
           clue = down
         )
       }
@@ -221,11 +221,11 @@ class SessionLifecycleSuite extends ServerHarness {
         // As a signal, so an action POST can echo it without waiting for the
         // stream.
         assert(
-          doc.html.contains(s"${Server.ConnSignal}: '${doc.conn}'"),
+          doc.html.contains(s"${PageWire.ConnSignal}: '${doc.conn}'"),
           clue = doc.conn
         )
         assert(
-          bare.exists(_.signals.exists(_.contains(Server.ConnSignal))),
+          bare.exists(_.signals.exists(_.contains(PageWire.ConnSignal))),
           clue = bare
         )
       }
@@ -242,7 +242,7 @@ class SessionLifecycleSuite extends ServerHarness {
         // Tenure.Fresh, what an abandoned load leaves.
         first <- ts.load().map(_.conn)
         before <- ts.sessions.get(first)
-        resp <- ts.get(patchWith(ts, s"${Server.PrevConnParam}=$first"))
+        resp <- ts.get(patchWith(ts, s"${PageWire.PrevConnParam}=$first"))
         current <- resp.body.compile.drain.start
         // Read immediately: retirement runs while the handler builds `resp`.
         // Polling would let `AdoptionWindow` reap it anyway, passing with
@@ -265,7 +265,7 @@ class SessionLifecycleSuite extends ServerHarness {
         _ <- ts.sessions.liveStreams.filter(_ >= 1).head.compile.drain
         other <- ts.load()
         resp <- ts.get(
-          other.stream.withQueryParam(Server.PrevConnParam, held.conn)
+          other.stream.withQueryParam(PageWire.PrevConnParam, held.conn)
         )
         second <- resp.body.compile.drain.start
         _ <- IO.sleep(100.millis)

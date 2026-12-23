@@ -99,7 +99,7 @@ class FetchBench {
       .unsafeRunSync()
   }
 
-  // Server.answer's shape: an empty set asks nothing.
+  // Snapshots.answer's shape: an empty set asks nothing.
   private def answer(reads: List[SlotRead]): IO[FetchSnapshot] =
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty))
     else

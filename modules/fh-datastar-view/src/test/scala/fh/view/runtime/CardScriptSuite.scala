@@ -75,7 +75,7 @@ class CardScriptSuite extends DumpOnTimeout {
     val ctx = Context.newBuilder("js").build()
     try {
       ctx.eval("js", stubs)
-      ctx.eval("js", Server.ShellScript)
+      ctx.eval("js", PageShell.ShellScript)
       ctx.eval("js", "shellLoaded()")
       f(ctx)
     } finally ctx.close()

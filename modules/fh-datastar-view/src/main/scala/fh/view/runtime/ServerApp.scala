@@ -272,7 +272,7 @@ object ServerApp extends IOApp {
   private[runtime] final case class Assembled(
       app: WebSocketBuilder2[IO] => HttpApp[IO],
       feed: HaFeed,
-      site: Server.LiveSite,
+      site: LiveSite,
       server: Server,
       sessions: Sessions,
       authSessions: AuthSessions,
@@ -369,7 +369,7 @@ object ServerApp extends IOApp {
         .of(watchedSet(workspace, prepared.imports))
         .toResource
 
-      site <- Server.LiveSite
+      site <- LiveSite
         .of(
           rendererRefs,
           prepared.content,
@@ -531,24 +531,24 @@ object ServerApp extends IOApp {
       defaults: Option[Site.Defaults]
   ) {
 
-    lazy val states: Map[String, Server.RendererState] =
-      dashboards.map { case (slug, result) => slug -> Server.stateOf(result) }
+    lazy val states: Map[String, RendererState] =
+      dashboards.map { case (slug, result) => slug -> LiveSite.stateOf(result) }
 
-    /** What [[reloadSite]] compares ([[Server.Origin]]). */
-    def content: Map[String, Either[String, Server.Content]] =
-      dashboards.view.mapValues(_.map(Server.Content.of)).toMap
+    /** What [[reloadSite]] compares ([[LiveSite.Origin]]). */
+    def content: Map[String, Either[String, LiveSite.Content]] =
+      dashboards.view.mapValues(_.map(LiveSite.Content.of)).toMap
 
     def built: List[(String, Renderer)] = states.toList.collect {
-      case (slug, Server.RendererState.Ready(r)) => slug -> r
+      case (slug, RendererState.Ready(r)) => slug -> r
     }
     def failed: List[(String, String)] = states.toList.collect {
-      case (slug, Server.RendererState.Failed(m)) => slug -> m
+      case (slug, RendererState.Failed(m)) => slug -> m
     }
   }
 
   /** Seed the dump and evaluate `site.pkl`; shared with `TestServer`. Nothing
     * is fatal: an entrypoint that will not evaluate registers one failed
-    * dashboard under [[Server.DefaultSlug]], so `/` still shows the error.
+    * dashboard under [[LiveSite.DefaultSlug]], so `/` still shows the error.
     */
   private[runtime] def prepareRenderers(
       feed: HaFeed,
@@ -588,7 +588,7 @@ object ServerApp extends IOApp {
             case Left(err) =>
               IO.pure(
                 Prepared(
-                  Map(Server.DefaultSlug -> Left(Site.messageOf(err))),
+                  Map(LiveSite.DefaultSlug -> Left(Site.messageOf(err))),
                   None,
                   Set(dashboardsDir / Site.EntryFile),
                   None
@@ -677,7 +677,7 @@ object ServerApp extends IOApp {
       preferred: Option[String],
       all: List[String]
   ): String =
-    Server.defaultSlugFor(preferred, all).getOrElse(Server.DefaultSlug)
+    LiveSite.defaultSlugFor(preferred, all).getOrElse(LiveSite.DefaultSlug)
 
   /** `file:` imports only: the lib and the dump are immutable packages (ADR
     * 0010), and a dump change goes through `DumpRefresh`.
@@ -778,7 +778,7 @@ object ServerApp extends IOApp {
     * is only the boot value.
     */
   private[runtime] def narrowFeed(
-      site: Server.LiveSite,
+      site: LiveSite,
       wanted: SignallingRef[IO, Option[Set[String]]]
   ): IO[Unit] =
     site.watchedEntities
@@ -788,11 +788,11 @@ object ServerApp extends IOApp {
 
   /** Re-evaluate the entrypoint and bring the live site in line; behind both
     * the source watcher and a dump swap ([[refreshOnce]]). What changed is
-    * decided by [[Server.LiveSite.applySite]] against each slug's origin.
+    * decided by [[LiveSite.applySite]] against each slug's origin.
     */
   private[runtime] def reloadSite(
       dashboardsDir: os.Path,
-      site: Server.LiveSite,
+      site: LiveSite,
       importsRef: SignallingRef[IO, Set[Path]],
       log: SelfAwareStructuredLogger[IO] = consoleLog,
       minifier: Minifier = Minifier.none
@@ -812,8 +812,8 @@ object ServerApp extends IOApp {
             _ <- report(changes, log)
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
             reloaded = changes.collect {
-              case c @ (_: Server.Change.Added | _: Server.Change.Broke |
-                  _: Server.Change.Recovered | _: Server.Change.Rebuilt) =>
+              case c @ (_: LiveSite.Change.Added | _: LiveSite.Change.Broke |
+                  _: LiveSite.Change.Recovered | _: LiveSite.Change.Rebuilt) =>
                 c.describe._1
             }
             _ <- IO.whenA(changes.nonEmpty)(
@@ -823,7 +823,7 @@ object ServerApp extends IOApp {
       }
 
   private def report(
-      changes: List[Server.Change],
+      changes: List[LiveSite.Change],
       log: SelfAwareStructuredLogger[IO]
   ): IO[Unit] =
     changes.traverse_(_.describe._2.traverse_(log.info(_)))

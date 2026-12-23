@@ -91,7 +91,7 @@ class PageStreamSuite extends ServerHarness {
   private def navigate(ts: TestServer, conn: String, path: String) =
     ts.postResult(
       "sse/navigate",
-      body = s"""{"${Server.ConnSignal}":"$conn","path":"$path"}"""
+      body = s"""{"${PageWire.ConnSignal}":"$conn","path":"$path"}"""
     ).map(_._1)
 
   /** Every event the stream at `doc` sends, collected until the test ends;
@@ -231,7 +231,7 @@ class PageStreamSuite extends ServerHarness {
         next <- ts.server.swap(doc.conn, to("second")).map(_.get)
         // A retry repeats the stream's URL; only its `conn` moved.
         retried <- ts.get(
-          doc.stream.withQueryParam(Server.ConnSignal: String, next)
+          doc.stream.withQueryParam(PageWire.ConnSignal: String, next)
         )
         opening <- sseFrom(retried)(isCursor)
         session <- ts.sessions.get(next)
@@ -284,18 +284,18 @@ class PageStreamSuite extends ServerHarness {
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/second")
         events <- until(seen)(
-          _.exists(mentions(s""""${Server.PathSignal}":"d/second""""))
+          _.exists(mentions(s""""${PageWire.PathSignal}":"d/second""""))
         )
       } yield {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
           "fhLeave(\"d/second\", true)",
-          s"""<title id="${Server.TitleId}">""",
-          s"""id="${Server.VarShellId}"""",
-          Server.escapeHtml("fhLanded(\"second\","),
+          s"""<title id="${PageShell.TitleId}">""",
+          s"""id="${PageShell.VarShellId}"""",
+          PageShell.escapeHtml("fhLanded(\"second\","),
           "b-one",
-          s""""${Server.PathSignal}":"d/second""""
+          s""""${PageWire.PathSignal}":"d/second""""
         ).map(sent.indexOf(_))
         assert(order.forall(_ >= 0), clue = (order, sent))
         assertEquals(order, order.sorted, clue = sent)
@@ -303,7 +303,7 @@ class PageStreamSuite extends ServerHarness {
         // One theme, one set of scripts: the head the page has is kept.
         for (kept <- List("fhHead(", "fhScripts(", "<style"))
           assert(!sent.contains(kept), clue = (kept, sent))
-        assert(!sent.contains(s""""${Server.ReloadSignal}":true"""), sent)
+        assert(!sent.contains(s""""${PageWire.ReloadSignal}":true"""), sent)
         // The title, the root and `fhLanded` land together, under one view
         // transition: Datastar runs a later event without waiting for it.
         val landing = events.flatMap(_.data).filter(_.contains("b-one"))
@@ -312,7 +312,7 @@ class PageStreamSuite extends ServerHarness {
           part <- List(
             "mode replace",
             "useViewTransition true",
-            s"""<title id="${Server.TitleId}">""",
+            s"""<title id="${PageShell.TitleId}">""",
             "fhLanded("
           )
         )
@@ -332,7 +332,10 @@ class PageStreamSuite extends ServerHarness {
         events <- until(seen)(_.exists(mentions("fhLanded(")))
       } yield {
         // The page knows it can repaint there.
-        assert(doc.html.contains(Server.escapeHtml("\"d/restyled\"")), doc.html)
+        assert(
+          doc.html.contains(PageShell.escapeHtml("\"d/restyled\"")),
+          doc.html
+        )
         assert(!doc.html.contains("d/themed"), doc.html)
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
@@ -397,7 +400,7 @@ class PageStreamSuite extends ServerHarness {
   ) {
     server { ts =>
       val signals =
-        s"""{"${Server.ConnSignal}":"forgotten","${Server.PathSignal}":"d/second"}"""
+        s"""{"${PageWire.ConnSignal}":"forgotten","${PageWire.PathSignal}":"d/second"}"""
       for {
         resp <- ts.get(
           uri"/sse/dashboard/first/patch"

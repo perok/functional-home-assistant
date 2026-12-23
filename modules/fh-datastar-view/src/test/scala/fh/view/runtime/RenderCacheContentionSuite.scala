@@ -153,9 +153,9 @@ class RenderCacheContentionSuite extends ServerHarness {
     * into [[ServerApp.assemble]], and a renderer factory on its `Prepared`
     * would be a production seam for this suite alone. What that skips is the
     * feed, narrowing and the auth routes, none of which renders. Not lower
-    * either: driving `Server.pull` per viewer passes too, but only because the
-    * recorder, the doorbell loop and the route's selection render nothing —
-    * which is part of what this measures.
+    * either: driving `SessionSteps.pull` per viewer passes too, but only
+    * because the recorder, the doorbell loop and the route's selection render
+    * nothing — which is part of what this measures.
     */
   private def rendersPerFrame(
       dash: Dashboard,

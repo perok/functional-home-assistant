@@ -604,8 +604,8 @@ class RenderBench {
       sys.error(s"popupClose empties nothing: $closes")
   }
 
-  /** What `Server.commitVars` does with a write of the page's `popups`: the
-    * host its pick fills patched.
+  /** What `SessionSteps.commitVars` does with a write of the page's `popups`:
+    * the host its pick fills patched.
     */
   private def popupWrite(value: Option[String]): List[Addressed] = {
     val env = popups.vars.env(value.fold(Map.empty)(v => Map(PopupsKey -> v)))
@@ -677,8 +677,8 @@ class RenderBench {
   }
 
   /** One state change of a light in panel `a` ([[ViewerPanelLeaves]] of them,
-    * in turn), through the dashboard step, then each session's `Server.changed`
-    * against its own screen.
+    * in turn), through the dashboard step, then each session's
+    * `SessionSteps.changed` against its own screen.
     */
   private def viewerOp(): List[List[Addressed]] = {
     viewerRot += 1
@@ -1197,7 +1197,7 @@ class RenderBench {
   /** '''The BUFFERED serve — the path that no longer ships.'''
     *
     * Kept as the comparison point for [[pageWalkStream]], which is what
-    * `Server.renderPage` actually does now. `renderPageTraced` builds the page
+    * `Pages.renderPage` actually does now. `renderPageTraced` builds the page
     * as one `String`; serving it that way then encodes that String to UTF-8 for
     * the response body, which is a full copy of the document.
     *
@@ -1234,7 +1234,7 @@ class RenderBench {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
-      Server.PageChunkBytes
+      Pages.PageChunkBytes
     )
     val painted = signalled.renderPageInto(
       Sink.streaming(w),
@@ -1274,7 +1274,7 @@ class RenderBench {
   }
 
   /** '''The SHIPPED serve end to end''' — [[pageWalkStream]] plus the fs2 pipe
-    * `Server.renderPage` actually hands to ember.
+    * `Pages.renderPage` actually hands to ember.
     *
     * Kept as the one row that maps onto issue #237's numbers, which are whole
     * page opens. It is NOT the row to read when comparing sinks: the pipe it
@@ -1289,11 +1289,11 @@ class RenderBench {
   @Benchmark
   def pageStreamBuffered(bh: Blackhole): Unit = {
     val n = fs2.io
-      .readOutputStream[cats.effect.IO](Server.PageChunkBytes) { os =>
+      .readOutputStream[cats.effect.IO](Pages.PageChunkBytes) { os =>
         cats.effect.IO.blocking {
           val w = new java.io.BufferedWriter(
             new java.io.OutputStreamWriter(os, UTF_8),
-            Server.PageChunkBytes
+            Pages.PageChunkBytes
           )
           val painted = signalled.renderPageInto(
             Sink.streaming(w),
@@ -1506,13 +1506,13 @@ class RenderBench {
     encodeFlip(bh, pullFlip(1))
   }
 
-  /** As `Server.pull` sends a non-empty pull: the cursor last. */
+  /** As `SessionSteps.pull` sends a non-empty pull: the cursor last. */
   private def encodeFlip(bh: Blackhole, pulls: List[List[Addressed]]): Unit =
     pulls.foreach(patches =>
       Patches
         .encode(
           patches :+ Addressed(
-            Server.cursorPatch(Reached(flipRot.toLong, flipRot.toLong))
+            PageWire.cursorPatch(Reached(flipRot.toLong, flipRot.toLong))
           )
         )
         .foreach(f => bh.consume(f.bytes))

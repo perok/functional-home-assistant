@@ -281,7 +281,7 @@ object Datastar {
     private def room(n: Int): Unit =
       if (len + n > buf.length) {
         seal()
-        buf = new Array[Byte](Server.PageChunkBytes)
+        buf = new Array[Byte](Pages.PageChunkBytes)
         start = 0
         len = 0
       }

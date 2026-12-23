@@ -1040,7 +1040,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * order is the cascade (ADR 0020). Outside the root because they are most of
     * a repaint's bytes (7.7 of 9.6 KB on a small demo). Three elements, so a
     * navigation between dashboards wearing one theme sends only the css that
-    * differs ([[Server.head]]).
+    * differs ([[PageShell.head]]).
     */
   val styleTags: List[String] = List(
     dashboard.theme.tokensTag,
@@ -1501,7 +1501,7 @@ class Renderer(val validated: Dashboard.Validated) {
         if (props.nonEmpty)
           val _ = buf
             .append(""" style="""")
-            .append(Server.escapeHtml(props.mkString(";")))
+            .append(PageShell.escapeHtml(props.mkString(";")))
             .append('"')
       case _ => ()
     buf
