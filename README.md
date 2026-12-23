@@ -119,3 +119,7 @@ in entrypoint.sh
 https://stackoverflow.com/a/66319316 notify-tools trigger xml api https://stackoverflow.com/a/20298885
 run supervisord
   runs a shell script that runs `java -jar ${find latest jar file}`
+
+## Licence
+
+[Apache License 2.0](LICENSE). Bundled third-party components keep their own licences.
