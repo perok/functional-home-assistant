@@ -219,6 +219,48 @@ class DatastarMorphContractSuite extends BrowserSuite {
     }
   }
 
+  /** Why the page's stream sets `retryMaxCount` (`Server.SseRetry`): a
+    * connection that worked does not renew the budget.
+    */
+  test("a stream's retries are counted over its life, not since it worked") {
+    def requests(maxCount: Int)(done: Int => Boolean): IO[Int] =
+      IO.ref(0).flatMap { count =>
+        val drops = HttpRoutes.of[IO] { case GET -> Root / "drops" =>
+          count.update(_ + 1) *> Ok(Stream.emit(": up\n\n").covary[IO])
+            .map(
+              _.withContentType(`Content-Type`(MediaType.`text/event-stream`))
+            )
+        }
+        val opts =
+          s"{retry:'always',retryMaxCount:$maxCount,retryInterval:1}"
+        val page =
+          s"""<div data-init="@get('/drops',$opts)"></div>
+             |<div id="gone" data-signals="{lost: 0}" data-text="$$lost"
+             |  data-on:datastar-fetch__document="evt.detail.type === 'retries-failed' && ($$lost = 1)"></div>""".stripMargin
+        servedWith(page, Nil, drops).use { case (p, uri) =>
+          for {
+            _ <- IO.blocking(p.navigate(uri.renderString))
+            _ <- eventually((count.get, text(p, "#gone")).tupled)((n, lost) =>
+              done(n) || lost == "1"
+            )
+            n <- count.get
+          } yield n
+        }
+      }
+
+    for {
+      few <- requests(2)(_ > 3)
+      many <- requests(1000)(_ > 5)
+    } yield {
+      assertEquals(
+        few,
+        3,
+        "the first connection and two retries, all of them ok"
+      )
+      assert(many > 5, s"CONTROL: a larger budget goes on, $many")
+    }
+  }
+
   private def text(page: Page, selector: String): IO[String] =
     IO.blocking(
       Option(page.querySelector(selector)).fold("<gone>")(_.innerText)
@@ -733,7 +775,7 @@ class DatastarMorphContractSuite extends BrowserSuite {
           )
           // On one element, signals apply before the reader.
           assertEquals(own, "1", "same-element seed beats its own reader")
-          println(s"SPIKE|parent-seeds-child-reads = '$kid'")
+          assertEquals(kid, "1", "a parent's seed beats its child's reader")
         }
       } yield ()
     }
@@ -828,9 +870,11 @@ class DatastarMorphContractSuite extends BrowserSuite {
     }
   }
 
-  test("the same two patches in the other order paint a blank first") {
+  test("the same two patches in the other order leave a blank for good") {
     fillOrder(List(fill, frame)).map { case (shown, seen, painted) =>
-      assertEquals(shown, "42", "the frame must still correct it")
+      // Its first read threw, and the bundle drops such a binding
+      // (`KNOWN-ISSUES.md`).
+      assertEquals(shown, "", "the late frame corrects it again")
       assert(
         painted.headOption.contains(""),
         s"expected a blank paint before the value; painted=$painted seen=$seen"

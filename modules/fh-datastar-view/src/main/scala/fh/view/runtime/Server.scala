@@ -3572,9 +3572,14 @@ object Server {
   /** `always`: the pinned bundle's default retries a dropped connection but not
     * a completed 200, and this stream should never end. A deleted slug's
     * non-200 then runs the retries out and shows the banner.
+    *
+    * The bundle counts retries over the page's whole life, successful
+    * reconnects between them included, so its default of 10 would strand a wall
+    * tablet at its 11th drop. At the longest wait (30 s) this many last three
+    * days.
     */
   val SseRetry: String =
-    s"{retry:'always',filterSignals:{include:'$SseInclude',exclude:'(?!)'}}"
+    s"{retry:'always',retryMaxCount:10000,filterSignals:{include:'$SseInclude',exclude:'(?!)'}}"
 
   /** `OutputStreamWriter`'s encoder flushes every 8 kB anyway. */
   private[runtime] val PageChunkBytes = 8192

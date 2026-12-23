@@ -56,6 +56,8 @@ const logged = (level) => (...args) => {
 }
 g.console.warn = logged("warn")
 g.console.error = logged("error")
+// Datastar reports what an attribute throws here, and goes on.
+g.reportError = (e) => problems.push("reported: " + (e && e.message))
 
 class TextDecoderP {
   decode(u8) {
@@ -383,6 +385,8 @@ Object.assign(g, {
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   CSS: { escape: (s) => String(s).replace(/([^\w-])/g, "\\$1") },
 })
+// linkedom has no `validity`; `data-bind` reads it.
+Object.defineProperty(g.HTMLInputElement.prototype, "validity", { configurable: true, get: () => ({ badInput: false }) })
 g.MathMLElement ??= class {}
 g.HTMLSelectElement ??= class {}
 g.HTMLTextAreaElement ??= class {}

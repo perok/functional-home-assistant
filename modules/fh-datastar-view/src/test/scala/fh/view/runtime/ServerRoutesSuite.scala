@@ -565,6 +565,9 @@ class ServerRoutesSuite extends ServerHarness {
       // The default retry mode treats a stream the server ended as finished,
       // and ending it is how the server closes a stalled connection.
       assert(plain.contains("retry:'always'"), plain)
+      // The default of 10 is for the page's whole life
+      // (`DatastarMorphContractSuite`).
+      assert(plain.contains("retryMaxCount:10000"), plain)
       // The cursor is `_`-prefixed so the default filter drops it; this include
       // puts it on the one request that reads it. The value is checked:
       // `SseRetry` interpolates `SseInclude`, and an object `val` reading one

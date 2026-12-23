@@ -285,7 +285,7 @@ window.fhLanded = (slug, conn) => {
 }
 
 /**
- * WORKAROUND for Datastar (v1.0.4; still so on `main`, 2026-12-22): the patches
+ * WORKAROUND for Datastar (v1.0.5): the patches
  * that arrive behind a landing, held until it is in. Datastar does not wait for
  * the view transition it starts, so it applies them to the page being left, and
  * the landing then replaces that page with its older values.
@@ -537,7 +537,7 @@ document.addEventListener("datastar-fetch", (e: Event) => {
  * The action-failure half of this page's Datastar fetch events. Datastar
  * dispatches a `datastar-fetch` CustomEvent on `document` for every fetch its
  * attributes make, `detail = {type, el, argsRaw}` (verified against the
- * vendored v1.0.4 bundle: `(e,t,n) => p.dispatchEvent(new CustomEvent(K,
+ * vendored bundle: `(e,t,n) => p.dispatchEvent(new CustomEvent(K,
  * {detail:{type:e, el:t, argsRaw:n}}))`).
  *
  * This is the REMAINDER, not the main path: a refused action answers 200
