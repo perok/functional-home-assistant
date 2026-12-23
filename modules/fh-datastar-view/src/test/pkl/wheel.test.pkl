@@ -68,9 +68,9 @@ facts {
     local s = c.entitySlider(lamp)
       .buttons(List(c.tap.toggle(lamp), c.its.mainControl, c.view.colourWheel(lamp.colour!!)))
     local bs = s.regions["head"][0].children.toList()[0].regions["children"].toList()
-    bs[0].slotsByName["glyph"].value == "mdi-power"
+    bs[0].slotsByName["glyph"].value == "mdi mdi-power"
     bs[1] is selectMod.VarSelectCycle
-    bs[2].slotsByName["glyph"].value == "mdi-palette-swatch"
+    bs[2].slotsByName["glyph"].value == "mdi mdi-palette-swatch"
     // The heads carry none: they are the pill's.
     s.controls.every((m) -> m.head.regions["actions"].isEmpty)
     // Without a switch there is one main control: the buttons are the plain head's.
@@ -104,9 +104,9 @@ facts {
     local function glyphsOn(l: hass.LightEntity) =
       c.entitySlider(l).buttons(List(c.its.toggle, c.its.mainControl, c.its.colourWheel)).shownButtons
         .filterNonNull().map((b) -> if (b is selectMod.Select) "switch" else c.pill(b as tapMod.TapAction).slotsByName["glyph"].value)
-    glyphsOn(lamp) == List("mdi-power", "switch", "mdi-palette-swatch")
-    glyphsOn(warm) == List("mdi-power", "switch")
-    glyphsOn(plug) == List("mdi-power")
+    glyphsOn(lamp) == List("mdi mdi-power", "switch", "mdi mdi-palette-swatch")
+    glyphsOn(warm) == List("mdi mdi-power", "switch")
+    glyphsOn(plug) == List("mdi mdi-power")
     // The toggle is the slider's own entity's.
     (c.entitySlider(warm).buttons(List(c.its.toggle)).shownButtons[0] as tapMod.Call).target == warm
     // A null is no button either, for a building block that names its target.

@@ -353,7 +353,7 @@ facts {
     local withButtons = ((c.view.popup("floors", c.title("x"))) {
       title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
     }).carries.first
-    ends.apply(withButtons).map((n) -> n.card) == List("pill", "pill")
+    ends.apply(withButtons).map((n) -> n.card) == List("button", "button")
     // The library's own pill, last, round and named for a screen reader.
     local close = ends.apply(withButtons).last
     close.slotsByName["round"].value == true
@@ -788,7 +788,7 @@ facts {
     cards["sectionTitle"].tag == "h2"
     cards["sectionTitle"].classes == "fh-section fh-text"
     cards["sectionTitle"].template.contains(#"<span class="fh-text-run">{{label}}</span>"#)
-    cards["pill"].template.contains(#"<span class="fh-text"><span class="fh-text-run">{{label}}</span></span>"#)
+    cards["button"].template.contains(#"<span class="fh-text"><span class="fh-text-run">{{label}}</span></span>"#)
     cards["tile"].template.contains(#"<span class="fh-sub fh-text">"#)
     // A slider's text is `sliderText`'s, not `sliderHead`'s: the head holds
     // regions now (#151), and a card that holds regions is never patched — so
@@ -1059,7 +1059,7 @@ facts {
   ["a pill wears its tap's look: round alone, named for a screen reader"] {
     // The tap's icon and no text: round, and the label is its accessible name.
     local power = c.pill(c.tap.toggle(kitchen))
-    power.slotsByName["glyph"].value == "mdi-power"
+    power.slotsByName["glyph"].value == "mdi mdi-power"
     power.slotsByName["label"].value == ""
     power.slotsByName["round"].value == true
     power.slotsByName["name"].value == "Toggle"
@@ -1070,7 +1070,7 @@ facts {
     local evening: hass.SceneEntity = new { entity_id = "scene.kveld"; friendly_name = "Kveld" }
     c.pill(c.tap.activate(evening)).slotsByName["label"].value == "Kveld"
     local both = c.pill(c.tap.toggle(kitchen)).label("Kjøkken")
-    both.slotsByName["label"].value == "Kjøkken" && both.slotsByName["glyph"].value == "mdi-power"
+    both.slotsByName["label"].value == "Kjøkken" && both.slotsByName["glyph"].value == "mdi mdi-power"
     !both.slotsByName.containsKey("round") && !both.slotsByName.containsKey("name")
     // An emoji is text, and short text is round too.
     c.pill(c.view.navigate("under")).label("🔥").slotsByName["round"].value == true
@@ -1103,7 +1103,7 @@ facts {
 
     // A pill takes the glyph too; with a label beside it, it is not round.
     local chip = (c.pill(c.view.navigate("under")).label("Up")).icon("mdi:arrow-up")
-    chip.slotsByName["glyph"].value == "mdi-arrow-up"
+    chip.slotsByName["glyph"].value == "mdi mdi-arrow-up"
     !chip.slotsByName.containsKey("round")
 
     // `active` is OFF by default — most buttons do something rather than
@@ -1225,7 +1225,7 @@ facts {
       let (s = n.slotsByName["current"]) let (cur = s.value as slotMod.Reading)
         (cur.source as slotMod.CelRead).src == "dashboard_slug == 'home'" && cur.steps.isEmpty
           && s.type == "bool" && s.signal == null)
-    List("buttonLink", "pillLink").every((k) ->
+    List("buttonLink").every((k) ->
       let (d = c.cards[k])
         d.tag == "a" && d.classes.endsWith(" " + tapMod.currentClass)
           && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr))
@@ -1255,7 +1255,7 @@ facts {
     local head = (c.title("Kjøkken")) { start = List(c.label("x")); end = List(c.tap.toggle(kitchen)) }
     head.card == "sectionHead"
     head.regions["start"].toList().map((n) -> n.card) == List("label")
-    head.regions["end"].toList().map((n) -> n.card) == List("pill")
+    head.regions["end"].toList().map((n) -> n.card) == List("button")
     head.slotsByName["label"].value == "Kjøkken"
     local tpl = head.cardDef.template
     tpl.indexOf("{{{start}}}") < tpl.indexOf("<h2")
@@ -1374,15 +1374,15 @@ facts {
     local acts = row.regions["head"][0].regions["actions"]
     acts.length == 2
     // In the order given.
-    acts[0].slotsByName["glyph"].value == "mdi-power"
-    acts[1].slotsByName["glyph"].value == "mdi-information"
+    acts[0].slotsByName["glyph"].value == "mdi mdi-power"
+    acts[1].slotsByName["glyph"].value == "mdi mdi-information"
     // They are ordinary pills, not a card of this module's own. What the
     // slider adds is only WHERE they sit.
-    acts.toList().every((a) -> a.card == "pill")
+    acts.toList().every((a) -> a is c.Pill)
     acts.toList().every((a) -> a.slotsByName["round"].value == true)
     // Each declares the guard, and the template names the node's own id — the
     // renderer fills `{{id}}` per node, which is what makes the two distinct.
-    c.cards["pill"].attrs.contains(#"data-indicator="_{{id}}__busy""#)
+    c.cards["button"].attrs.contains(#"data-indicator="_{{id}}__busy""#)
     // A toggle's pill is lit by its entity; a view tap's binds no class signal.
     liveOn.apply(acts[0], "fh-active")
     !liveOn.apply(acts[1], "fh-active")
