@@ -111,8 +111,6 @@ private[runtime] final class GroupMembers(
     val seen: Map[String, Seen]
 ) {
 
-  lazy val entities: List[String] = members.toList.map(_.entity)
-
   def keyAt(i: Int): Array[Any] | Null =
     if (orderKeys == null) null else orderKeys.nn(i)
 
@@ -338,7 +336,7 @@ private[runtime] final class MemberGraph(
     private val cases: Map[String, (Ready.MemberChoice, Vector[Member])] =
       src.s.members.map { case (e, m) =>
         e -> (m -> m.nodes.zipWithIndex.map { (node, i) =>
-          member(this, e, node, i)
+          Member(gid, e, MemberId.of(node.id), node, i)
         })
       }
 
@@ -492,17 +490,6 @@ private[runtime] final class MemberGraph(
   def memberIdOf(setId: SetId, entityId: String): MemberId =
     sources(setId).idOf(entityId)
 
-  // Runs while the graph is built, so it reads the source, not the maps.
-  private def member(
-      s: Source,
-      entityId: String,
-      node: Ready.Component,
-      clause: Int
-  ): Member = {
-    val key = entityId
-    Member(s.gid, key, MemberId.of(node.id), node, clause)
-  }
-
   /** Every set, nested ones ("a tile per room") included with the member they
     * hang off. Enumerable up front because candidates are static, which makes
     * an inner set an ordinary container whose members patch themselves.
@@ -610,17 +597,6 @@ private[runtime] final class MemberGraph(
       s.clauseMembers(e).flatMap(_.nodes.get(id))
     }
 
-  /** The sets each read moves: a candidate, a name a guard reads, a name an
-    * order term reads.
-    */
-  private lazy val dirtiesSets: Map[EntityRead, List[Int]] =
-    sourcesWithOwner
-      .flatMap(s => (s.src.movedReads.keys ++ s.src.orderFields).map(_ -> s))
-      .groupMap(_._1)(_._2)
-      .view
-      .mapValues(_.distinct.map(_.number))
-      .toMap
-
   /** Where a set's host card sits: in the tree, or in the member it hangs off.
     */
   def hostPlace(id: NodeId): Option[Place] =
@@ -690,15 +666,20 @@ private[runtime] final class MemberGraph(
     slots ++ hosts
   }
 
-  private def fetchKeys(s: Source): List[SourceKey] =
-    s.src.reads.toList.map(r => SourceKey.Fetch(r.key)).distinct
-
   /** What each key makes stale: the sets it moves, and the ordered sets whose
     * order as a whole it moves, folded over every candidate.
     */
   private[runtime] def staleByKey(
       keyAt: (NodeId, String) => Option[VarKey]
   ): List[(SourceKey, Shared.Dirty)] = {
+    // A candidate, or a name a guard or an order term reads.
+    val moves: Map[EntityRead, List[Int]] =
+      sourcesWithOwner
+        .flatMap(s => s.src.movedReads.keys.map(_ -> s.number))
+        .groupMap(_._1)(_._2)
+        .view
+        .mapValues(_.distinct)
+        .toMap
     val reorders: Map[EntityRead, List[Int]] =
       sourcesWithOwner
         .flatMap(s => s.src.orderFields.map(_ -> s.number))
@@ -706,7 +687,10 @@ private[runtime] final class MemberGraph(
     // A fetch a set reads can move any of its members, so never folded.
     val byFetch = sourcesWithOwner.flatMap { s =>
       val n = Shared.Numbers.of(List(s.number))
-      fetchKeys(s).map(_ -> Shared.Dirty(sets = n, wholeSets = n))
+      s.src.reads.toList
+        .map(r => SourceKey.Fetch(r.key))
+        .distinct
+        .map(_ -> Shared.Dirty(sets = n, wholeSets = n))
     }
     // A variable every candidate's guard reads, so never folded either.
     val byVariable = sourcesWithOwner.flatMap { s =>
@@ -716,9 +700,7 @@ private[runtime] final class MemberGraph(
         .distinct
         .map(k => SourceKey.Var(k) -> Shared.Dirty(sets = n, wholeSets = n))
     }
-    KeyIndex.reads(dirtiesSets)(g =>
-      Shared.Dirty(sets = Shared.Numbers.of(g))
-    ) ++
+    KeyIndex.reads(moves)(g => Shared.Dirty(sets = Shared.Numbers.of(g))) ++
       KeyIndex.reads(reorders)(g =>
         Shared.Dirty(
           sets = Shared.Numbers.of(g),
@@ -974,8 +956,6 @@ private[runtime] final class MemberGraph(
     a
   }
 
-  def memberCount: Int = memberSlot.size
-
   /** Every member id the candidates allow, present or not: the id space is
     * static (ADR 0003).
     */
@@ -994,9 +974,6 @@ private[runtime] final class MemberGraph(
 
   def membersOf(gid: SetId, shared: Shared): Vector[Member] =
     groupOf(gid, shared).members
-
-  def memberEntities(gid: SetId, shared: Shared): List[String] =
-    groupOf(gid, shared).entities
 
   private def groupOf(gid: SetId, shared: Shared): GroupMembers =
     sources.get(gid) match

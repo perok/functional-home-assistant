@@ -10,9 +10,7 @@ import fh.view.history.Series
 import io.circe.Json
 import fh.view.model.{
   Access,
-  CardDef,
   CardScript,
-  Cell,
   Choice,
   Dashboard,
   DomId,
@@ -21,7 +19,6 @@ import fh.view.model.{
   Fetching,
   IdKind,
   Ix,
-  LayoutNode,
   NodeId,
   Reads,
   Ready,
@@ -80,19 +77,6 @@ private[runtime] case class HostContent(
   */
 private[runtime] final class Own(val ix: Ix, val values: ByteValues)
 
-/** A signal slot's two renderings (ADR 0017). `Document` has the value inline
-  * plus its `data-signals` seed, so a first paint or fill needs no frame.
-  * `Patch` has neither, so a node's byte-slot values do not move when only a
-  * signal slot does and one signal frame carries the value — the point of the
-  * feature. Without a signal slot both forms are the same `String`, which
-  * [[Renderer.Traced]] relies on.
-  */
-private[runtime] enum SlotForm derives CanEqual {
-  case Document, Patch
-
-  def isPatch: Boolean = this == SlotForm.Patch
-}
-
 /** Per render, never cached on the renderer ([[VarGraph.env]]). A variable
   * holding no value is absent from its node's map.
   */
@@ -110,51 +94,23 @@ class Renderer(val validated: Dashboard.Validated) {
   val access: Access = validated.access
 
   val themeClasses: ThemeClasses = dashboard.theme.classes
-  // A cell's classes are fixed, so each is swapped once per renderer rather
-  // than per paint: `expand` allocates for every class the theme leaves alone.
-  private val cellClassTexts =
-    new java.util.concurrent.ConcurrentHashMap[String, String]()
-  private val expandCell: java.util.function.Function[String, String] =
-    cls => themeClasses.expand(cls).map(" " + _).mkString
+  private val cells = new CellPaint(themeClasses)
 
   /** The tree's static nodes, under their ids, a choice's every case included;
     * a set's members are its own. Each is in its container
     * ([[TreeIndex.container]]).
     */
-  private class Index(root: Ready.Node) {
-
-    private val walked: List[(NodeId, Ready.Node, Option[NodeId], Ix)] = {
-      def walk(
-          node: Ready.Node,
-          parent: Option[NodeId]
-      ): List[(NodeId, Ready.Node, Option[NodeId], Ix)] =
-        (node.id, node, parent, dashboard.index.container(node.ix)) ::
-          (node match {
-            case c: Ready.Component =>
-              c.content match
-                case Ready.Content.Live(_, _: Ready.LiveFill.Set) => Nil
-                case _ => c.allChildren.flatMap(walk(_, Some(c.id)))
-          })
-      walk(root, None)
-    }
-
-    val indexed: Map[NodeId, Ready.Node] =
-      walked.map((id, n, _, _) => id -> n).toMap
-
-    /** In id order. */
-    val inContainer: Map[Ix, List[NodeId]] =
-      walked
-        .groupMap(_._4)(_._1)
-        .view
-        .mapValues(_.sorted)
-        .toMap
-
-    /** Each card, with the container it sits in. */
-    val cards: List[(NodeId, Ready.Component, Ix)] =
-      walked.collect { case (id, c: Ready.Component, _, in) => (id, c, in) }
+  private val walked: List[(NodeId, Ready.Node, Ix)] = {
+    def walk(node: Ready.Node): List[(NodeId, Ready.Node, Ix)] =
+      (node.id, node, dashboard.index.container(node.ix)) ::
+        (node match {
+          case c: Ready.Component =>
+            c.content match
+              case Ready.Content.Live(_, _: Ready.LiveFill.Set) => Nil
+              case _ => c.allChildren.flatMap(walk)
+        })
+    walk(dashboard.card)
   }
-
-  private val mainIndex = new Index(dashboard.card)
 
   /** The head's part no patch undoes — the theme's module `scripts`, which have
     * run — so a mismatch reloads the page (ADR 0011); the rest is
@@ -475,16 +431,14 @@ class Renderer(val validated: Dashboard.Validated) {
           .map(p => SourceKey.Var(key) -> Readers.one(p, Out.Nodes(gid)))
       )
 
-  private val indexes: List[Index] = List(mainIndex)
-
   private val allIndexed: Map[NodeId, Ready.Node] =
-    indexes.flatMap(_.indexed).toMap
+    walked.map((id, n, _) => id -> n).toMap
 
   /** Each container's static nodes, in id order: the root's or a case's own,
     * not those of the containers inside it.
     */
   private val containerNodes: Map[Ix, List[NodeId]] =
-    indexes.flatMap(_.inContainer).toMap
+    walked.groupMap(_._3)(_._1).view.mapValues(_.sorted).toMap
 
   private def treeReaders(
       slotReads: (
@@ -493,12 +447,10 @@ class Renderer(val validated: Dashboard.Validated) {
           FetchTemplate => fh.view.fetch.FetchKey
       ) => List[(SourceKey, Out)]
   ): List[(SourceKey, Readers)] =
-    indexes
-      .flatMap(_.cards)
-      .flatMap((id, c, container) =>
-        slotReads(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
-          .map((k, out) => k -> Readers.one(Place.Tree(container, id), out))
-      )
+    walked.flatMap { case (id, c: Ready.Component, container) =>
+      slotReads(c, vars.keyAt(id, _), dashboard.fetchKey(id, _))
+        .map((k, out) => k -> Readers.one(Place.Tree(container, id), out))
+    }
 
   /** Lazy: the member graph and the pick graph are built below. */
   private[runtime] lazy val vars: VarGraph =
@@ -908,26 +860,6 @@ class Renderer(val validated: Dashboard.Validated) {
       )
     }
 
-  /** Test seam: the press of the choice of `value` for `key` (`None` clears
-    * it), as the first node placing it over `shared` posts it, a set member's
-    * current clause included.
-    */
-  private[runtime] def choicePress(
-      slug: String,
-      key: VarKey,
-      value: Option[VarValue],
-      shared: Shared
-  ): Option[String] = {
-    val id = CallDecl.SetVar(key.name, value).id
-    vars.nodes
-      .sortBy(n => n: String)
-      .find(n =>
-        vars.keyAt(n, key.name).contains(key) &&
-          componentAt(n, shared).exists(_.calls.values.exists(_.id == id))
-      )
-      .map(n => s"sse/call/$slug/$id?node=$n")
-  }
-
   /** Every read a node can make, whatever its `valueWhile`s decide, over no
     * state.
     */
@@ -1103,9 +1035,13 @@ class Renderer(val validated: Dashboard.Validated) {
       viewing: Viewing,
       form: SlotForm = SlotForm.Patch
   ): Option[String] =
-    nodeAt(id, shared)
-      .filter(ownRenderingOf)
-      .flatMap(render(_, shared, viewing, form))
+    nodeAt(id, shared).collect {
+      case c: Ready.Component if ownRenderingOf(c) && form.isPatch =>
+        val plan = planOf(c.id, c, shared)
+        patchOf(plan, valuesOf(plan, shared, viewing.fragments))
+      case c: Ready.Component if ownRenderingOf(c) =>
+        traced(c, shared, viewing).html
+    }
 
   /** Whether a member is its own patch target in every clause: a leaf card. A
     * member that can hold nodes is patched through them, and placed whole.
@@ -1124,14 +1060,7 @@ class Renderer(val validated: Dashboard.Validated) {
   ): Option[Traced] =
     members
       .memberAt(id, shared)
-      .map(memberTraced(_, shared, viewing))
-
-  private def memberTraced(
-      m: Member,
-      shared: Shared,
-      viewing: Viewing
-  ): Traced =
-    traced(m.node, shared, viewing)
+      .map(m => traced(m.node, shared, viewing))
 
   /** What a container's own static nodes ask, and its sets' present members: a
     * nested container's are asked as it is shown.
@@ -1140,7 +1069,7 @@ class Renderer(val validated: Dashboard.Validated) {
       container: Ix,
       shared: Shared
   ): List[(NodeId, Fetching)] =
-    val ids = containerNodes.getOrElse(container, Nil)
+    val ids = containerNodeIds(container)
     ids.flatMap(id =>
       allIndexed.get(id).toList.flatMap { case c: Ready.Component =>
         c.fetching.map(id -> _)
@@ -1179,9 +1108,6 @@ class Renderer(val validated: Dashboard.Validated) {
   def containerNodeIds(container: Ix): List[NodeId] =
     containerNodes.getOrElse(container, Nil)
 
-  def caseNodeIds(spelled: String): Set[NodeId] =
-    picks.containersSpelled(spelled).flatMap(containerNodeIds).toSet
-
   /** A fill of either container: a set's members, in DOM order, or a state
     * group's branch.
     */
@@ -1192,13 +1118,13 @@ class Renderer(val validated: Dashboard.Validated) {
   ): HostContent =
     members.setContainer(container) match {
       case Some(setId) =>
-        val traced = members
+        val shown = members
           .membersOf(setId, shared)
           .toList
-          .map(memberTraced(_, shared, viewing))
+          .map(m => traced(m.node, shared, viewing))
         HostContent(
-          traced.map(_.html).mkString,
-          traced.flatMap(_.seeds)
+          shown.map(_.html).mkString,
+          shown.flatMap(_.seeds)
         )
       case None =>
         pickedCase(container, shared)
@@ -1227,12 +1153,6 @@ class Renderer(val validated: Dashboard.Validated) {
       .get(gid)
       .flatMap(_.choice.cases.lift(i))
       .map(node => node.id -> traced(node, shared, viewing))
-
-  /** One derivation for both id sources (the static tree and set members), so a
-    * var added to [[Dashboard.structuralVars]] reaches both.
-    */
-  private def structuralVars(id: NodeId): Map[String, String] =
-    Dashboard.structuralVars(id, dashboard.slug)
 
   /** Whether a node may be a patch target: decided by its card alone.
     * Structure's element contains its regions, and a set's members are its
@@ -1268,18 +1188,11 @@ class Renderer(val validated: Dashboard.Validated) {
     * values (ADR 0017).
     *
     * Values, not their text: a section reads `false` and `"false"` differently.
+    * With the node's place, the render cache's key.
     *
     * `None`: the node has no rendering of its own. A pick's host raises
     * instead: it is structure, and a quiet `None` would leave it unpatched.
     */
-  private[runtime] def byteSlotValues(
-      id: NodeId,
-      shared: Shared,
-      fragments: FetchSnapshot
-  ): Option[ByteValues] =
-    ownValues(id, shared, fragments).map(_.values)
-
-  /** [[byteSlotValues]] with the node's place, the render cache's key. */
   private[runtime] def ownValues(
       id: NodeId,
       shared: Shared,
@@ -1309,22 +1222,18 @@ class Renderer(val validated: Dashboard.Validated) {
       fragments: FetchSnapshot
   ): ByteValues = {
     val in = lookupAt(fragments, plan.id, shared)
-    byteValues(plan)(s =>
-      resolveSlotValue(s.entity, s.live, shared, fragments, plan.id, in)
-    )
-  }
-
-  private def byteValues(plan: NodePlan)(
-      valueOf: ByteSlot => SlotValue
-  ): ByteValues = {
     val b = Map.newBuilder[SlotKey, SlotValue]
-    plan.byteSlots.foreach(s => b += ((s.key, valueOf(s))))
+    plan.byteSlots.foreach { s =>
+      val value =
+        resolveSlotValue(s.entity, s.live, shared, fragments, plan.id, in)
+      b += ((s.key, value))
+    }
     ByteValues(b.result())
   }
 
-  /** A node's patch form, painted from the values [[byteSlotValues]] answered
-    * at this `shared`: the live path resolves nothing twice, and the bytes are
-    * a function of their cache key by construction. `None` as
+  /** A node's patch form, painted from the values [[ownValues]] answered at
+    * this `shared`: the live path resolves nothing twice, and the bytes are a
+    * function of their cache key by construction. `None` as
     * [[renderIndependently]].
     */
   private[runtime] def renderPatch(
@@ -1352,24 +1261,12 @@ class Renderer(val validated: Dashboard.Validated) {
         NodeContext(
           Resolved(plan, values.slots, Map.empty),
           SlotForm.Patch,
-          buf
+          buf,
+          cells
         )
       )
       buf.result
     }
-
-  private def render(
-      node: Ready.Node,
-      shared: Shared,
-      viewing: Viewing,
-      form: SlotForm
-  ): Option[String] = node match {
-    case c: Ready.Component if form.isPatch =>
-      val plan = planOf(c.id, c, shared)
-      Some(patchOf(plan, valuesOf(plan, shared, viewing.fragments)))
-    case _ =>
-      Some(traced(node, shared, viewing).html)
-  }
 
   /** A subtree's document bytes, and the signals they seed. */
   private[runtime] case class Traced(
@@ -1464,9 +1361,11 @@ class Renderer(val validated: Dashboard.Validated) {
                   .membersOf(SetId.of(id, s), shared)
                   .foreach(m => child(m.node))
               }
-          if holes.isEmpty then
-            Templates.run(tpl, buf, NodeContext(resolved, form, buf))
-          else Templates.run(tpl, buf, NodeContext(resolved, form, buf, holes))
+          Templates.run(
+            tpl,
+            buf,
+            NodeContext(resolved, form, buf, cells, holes)
+          )
         }
 
         bodyInto(out, SlotForm.Document)
@@ -1475,64 +1374,6 @@ class Renderer(val validated: Dashboard.Validated) {
         trace.seed(resolved.signals)
     }
 
-  /** The root's `{{{cell}}}` hole, after its `class`: the styles inline (a live
-    * one in the document form only, its binding repaints it after a morph; a
-    * constant in both, since nothing else would), then the id, the one
-    * `data-signals` seed for the whole node (ADR 0017; document form only,
-    * since a second `data-signals` on an element is silently dropped), the cell
-    * bindings and the URL mirror.
-    */
-  private def cellInto(
-      buf: Sink,
-      resolved: Resolved,
-      form: SlotForm
-  ): Unit = {
-    val plan = resolved.plan
-    val c = plan.node
-    c.cell match
-      case Some(cell) if cell.styleSlots.nonEmpty =>
-        val props = cell.styleSlots.flatMap(e =>
-          e.constant
-            .orElse(
-              if (form.isPatch) None else resolved.paint.get(e.key)
-            )
-            .map(v => e.name + ":" + SlotValue.text(v))
-        )
-        if (props.nonEmpty)
-          val _ = buf
-            .append(""" style="""")
-            .append(PageShell.escapeHtml(props.mkString(";")))
-            .append('"')
-      case _ => ()
-    buf
-      .append(""" id="""")
-      .append(plan.id)
-      .append('"')
-    if (!form.isPatch)
-      Datastar.seedAttrInto(buf, plan.signalSeed, resolved.signals)
-    cellBindingsInto(buf, c.cell, resolved)
-    // On the declarer, so a param lives as long as what it chooses for, not
-    // as long as a control choosing it (ADR 0005).
-    c.vars.filter(_.inUrl).sortBy(_.name).foreach { d =>
-      val _ = buf
-        .append(' ')
-        .append(
-          VarKey(plan.id, d.name).urlMirrorAttr(d)
-        )
-    }
-  }
-
-  def renderMemberById(
-      setId: SetId,
-      entityId: String,
-      shared: Shared,
-      fragments: FetchSnapshot
-  ): Option[String] =
-    members
-      .membersOf(setId, shared)
-      .find(_.entity == entityId)
-      .map(memberTraced(_, shared, Viewing(fragments)).html)
-
   private def templateOf(cardName: String): Mustache =
     templates.components.getOrElse(
       cardName,
@@ -1540,231 +1381,6 @@ class Renderer(val validated: Dashboard.Validated) {
         s"unknown card '$cardName' — validate should have rejected this dashboard"
       )
     )
-
-  /** One paint's resolution as layers, not a merged map: the plan's constant
-    * layers are read through the plan, one reference rather than one per layer
-    * (each node allocates one of these per paint), and [[NodeContext.fhGet]]
-    * reads them in precedence order.
-    *
-    * @param plan
-    *   what the paint cannot change: the node's position (`structural`), its
-    *   literal and `once` slot values and their `jsValue`s, its signal slots'
-    *   views, every slot it sets (what `x.has` asks), and the slots the patch
-    *   form withholds
-    * @param paint
-    *   the live slot values — empty when the card has none
-    * @param signals
-    *   the seed values, captured as they resolve
-    */
-  private case class Resolved(
-      plan: NodePlan,
-      paint: Map[SlotKey, SlotValue],
-      signals: Map[SignalId, SlotValue]
-  ) {
-    def structural: Map[String, String] = plan.structural
-    def constants: Map[SlotKey, SlotValue] = plan.constants
-    def jsConstants: Map[SlotKey, String] = plan.jsConstants
-    def signalled: Map[SlotKey, Signalled] = plan.signalled
-    def slots: Map[SlotKey, Planned] = plan.slots
-    def signalSlots: Set[SlotKey] = plan.signalSlots
-  }
-
-  /** A signal slot's views. `bind` is in both forms: a morph that dropped it
-    * would leave the element inert; only the value is withheld.
-    */
-  private final case class Signalled(
-      bind: String,
-      signal: Option[SignalId],
-      jsValue: String
-  )
-
-  private def signalledOf(signal: SignalId, kind: SignalBind): Signalled =
-    Signalled(
-      Datastar.binding(signal, kind, themeClasses),
-      Some(signal),
-      // The value as a JS expression whatever the tier, so one template serves
-      // a static tap and a state-dependent one (issue #133).
-      s"$$$signal"
-    )
-
-  /** `v.valueIs(at)` on the variable's own signals: the ask while one is out,
-    * else the commit, as every selection display reads (ADR 0025). Compared as
-    * strings, since `'' == 0` and `Number('')` is 0, and a token needs no
-    * escaping.
-    */
-  private def chosenSignalled(
-      key: VarKey,
-      at: String,
-      kind: SignalBind
-  ): Signalled = {
-    val read =
-      s"String(($$${key.pendingSignal} || $$${key.committedSignal})) === '$at'"
-    Signalled(Datastar.painting(read, kind, themeClasses), None, read)
-  }
-
-  /** The root's `{{{cellClasses}}}` hole, and a set's: each with its leading
-    * space; `validate` checks they are plain class tokens. A live class only
-    * where `paint` is given (the document form) and holds it truthy; its
-    * binding is [[cellBindingsInto]].
-    */
-  private def cellClassesInto(
-      buf: Sink,
-      cell: Option[Ready.Cell],
-      paint: Map[SlotKey, SlotValue] | Null
-  ): Unit = cell match
-    case Some(c) =>
-      c.classSlots.foreach { e =>
-        val on = e.constant.exists(SlotValue.truthy) || (paint != null && {
-          val v: SlotValue | Null = paint.getOrElse(e.key, null)
-          v != null && SlotValue.truthy(v)
-        })
-        if (on) {
-          val _ = buf.append(cellClassTexts.computeIfAbsent(e.name, expandCell))
-        }
-      }
-    case None => ()
-
-  /** In both forms, and AFTER the root's own `data-signals`: the bundle applies
-    * an element's attributes in order, so a binding ahead of the seed reads a
-    * signal that does not exist yet (`Cannot read properties of undefined`, the
-    * first `LiveCellClassSmokeSuite` run).
-    */
-  private def cellBindingsInto(
-      buf: Sink,
-      cell: Option[Ready.Cell],
-      r: Resolved
-  ): Unit = {
-    def bind(e: Cell.Entry): Unit =
-      if (e.constant.isEmpty) {
-        val s: Signalled | Null = r.signalled.getOrElse(e.key, null)
-        if (s != null) {
-          val _ = buf.append(' ').append(s.bind)
-        }
-      }
-    cell match
-      case Some(c) =>
-        c.classSlots.foreach(bind)
-        c.styleSlots.foreach(bind)
-      case None => ()
-  }
-
-  /** The template context, read in place. Not a `java.util.Map`: mustache.java
-    * resolves those through `entrySet`, so a get-only map answers every name
-    * empty (that cost a probe suite to find). Also where the patch form
-    * withholds signal values, instead of a new map per signal slot per node. An
-    * unknown name answers `null`, which `defaultValue("")` renders empty.
-    */
-  private case class NodeContext(
-      resolved: Resolved,
-      form: SlotForm,
-      // What the root's holes and the regions write into.
-      out: Sink,
-      // Each region the walk fills, written at its `{{{name}}}`.
-      override val writerHoles: Map[String, java.io.Writer => Unit] = Map.empty
-  ) extends Templates.FhScope {
-
-    override def writeHole(name: String, writer: java.io.Writer): Boolean =
-      if (name == CardDef.CellClassesHole) {
-        cellClassesInto(
-          out,
-          resolved.plan.node.cell,
-          if (form.isPatch) null else resolved.paint
-        )
-        true
-      } else if (name == CardDef.CellHole) {
-        cellInto(out, resolved, form)
-        true
-      } else super.writeHole(name, writer)
-
-    def fhGet(name: String): AnyRef =
-      if (form.isPatch && resolved.signalSlots.contains(name)) ""
-      else {
-        // Flat, not nested `getOrElse`s: those defaults were capturing
-        // lambdas, 5.7% of a page open (`RenderBench.page`); a constant
-        // `null` default is not. No `Option` either, for the same reason.
-        //
-        // `AnyRef` because `paint` can hold a boxed `Boolean`, which must
-        // reach mustache as one: the string "false" is a truthy section.
-        var v: AnyRef | Null = null
-        val p: SlotValue | Null = resolved.paint.getOrElse(name, null)
-        if (p != null) v = SlotValue.scoped(p)
-        if (v == null) {
-          val c: SlotValue | Null = resolved.constants.getOrElse(name, null)
-          if (c != null) v = SlotValue.scoped(c)
-        }
-        if (v == null) v = resolved.structural.getOrElse(name, null)
-        v
-      }
-
-    override def fhView(slot: String, view: Templates.View): AnyRef =
-      view match
-        case Templates.View.Has =>
-          java.lang.Boolean.valueOf(
-            resolved.slots.contains(slot) || resolved.plan.calls.contains(slot)
-          )
-        case Templates.View.CallId =>
-          resolved.plan.calls.get(slot).map(_.id).orNull
-        case Templates.View.Seen =>
-          resolved.plan.calls.get(slot).map(_.seen).orNull
-        case Templates.View.Pending =>
-          resolved.plan.calls.get(slot).map(_.pending).orNull
-        case Templates.View.Bind =>
-          val s: Signalled | Null = resolved.signalled.getOrElse(slot, null)
-          if (s == null) null else s.bind
-        case Templates.View.Signal =>
-          val s: Signalled | Null = resolved.signalled.getOrElse(slot, null)
-          if (s == null) null else s.signal.orNull
-        case Templates.View.JsValue =>
-          val s: Signalled | Null = resolved.signalled.getOrElse(slot, null)
-          if (s != null) s.jsValue
-          else {
-            val c: String | Null = resolved.jsConstants.getOrElse(slot, null)
-            if (c != null) c
-            else resolved.paint.get(slot).map(Datastar.jsValue).orNull
-          }
-  }
-
-  /** What a paint cannot change about one node, derived once per renderer so a
-    * paint resolves only live slot values and signal values.
-    */
-  private case class NodePlan(
-      node: Ready.Component,
-      tpl: Mustache,
-      structural: Map[String, String],
-      constants: Map[SlotKey, SlotValue],
-      jsConstants: Map[SlotKey, String],
-      dynamic: List[(SlotKey, Option[String], Planned.Live)],
-      // The live slots the patch form carries: [[byteValues]]'s.
-      byteSlots: List[ByteSlot],
-      // Every slot: what `x.has` asks.
-      slots: Map[SlotKey, Planned],
-      signalled: Map[SlotKey, Signalled],
-      signalNameBySlot: Map[SlotKey, SignalId],
-      // The address variables are looked up by, never their values: a plan is
-      // shared across sessions.
-      id: NodeId,
-      signalSeed: Datastar.SignalSeed,
-      ownRendering: Boolean,
-      nodeCount: Int,
-      calls: Map[String, Renderer.PlacedCall]
-  ) {
-    // Not `keySet`: that view filters through a builder, per cell, per paint.
-    val signalSlots: Set[SlotKey] = signalNameBySlot.keysIterator.toSet
-  }
-
-  private final case class ByteSlot(
-      key: SlotKey,
-      entity: Option[String],
-      live: Planned.Live
-  )
-
-  /** A slot as its node's plan holds it: a value that never moves, folded once
-    * with its JS spelling, or a live one, its source and steps composed into
-    * one function so a paint walks no step list and looks nothing up.
-    */
-  private enum Planned:
-    case Constant(value: SlotValue, js: String)
-    case Live(source: Ready.Slot, at: NodeId)
 
   private def live(source: Ready.Slot, at: NodeId): Planned.Live =
     Planned.Live(source, at)
@@ -1860,7 +1476,7 @@ class Renderer(val validated: Dashboard.Validated) {
       for {
         kind <- Renderer.signalBind(src)
         (name, at) <- src.chosenSignal
-      } yield slot -> chosenSignalled(
+      } yield slot -> Signalled.chosen(
         vars
           .keyAt(id, name)
           .getOrElse(
@@ -1869,16 +1485,17 @@ class Renderer(val validated: Dashboard.Validated) {
             )
           ),
         at,
-        kind
+        kind,
+        themeClasses
       )
     }
     val signalled = named.map { case (slot, kind, signal) =>
-      slot -> signalledOf(signal, kind)
+      slot -> Signalled.of(signal, kind, themeClasses)
     }.toMap ++ chosen
     NodePlan(
       node = c,
       tpl = templateOf(c.card),
-      structural = structuralVars(id),
+      structural = Dashboard.structuralVars(id, dashboard.slug),
       constants = slots.collect { case (k, Planned.Constant(v, _)) => k -> v },
       jsConstants =
         slots.collect { case (k, Planned.Constant(_, js)) => k -> js },
@@ -1901,7 +1518,7 @@ class Renderer(val validated: Dashboard.Validated) {
       // Once, not per paint: it walks the subtree.
       nodeCount = nodeCount(c),
       calls = c.calls.map((name, p) =>
-        name -> Renderer.PlacedCall(
+        name -> PlacedCall(
           p.id,
           seenOf(p, signalled),
           pendingOf(p, id)
@@ -1968,19 +1585,6 @@ class Renderer(val validated: Dashboard.Validated) {
     )
   }
 
-  /** The signal values one node carries (ADR 0017), never its children's:
-    * descending would name a child's signal under its parent and leave the
-    * child's binding on a signal nothing writes.
-    */
-  def signalsFor(
-      id: NodeId,
-      shared: Shared,
-      fragments: FetchSnapshot
-  ): Map[SignalId, SlotValue] =
-    nodeAt(id, shared)
-      .map(signalsOf(id, _, shared, fragments))
-      .getOrElse(Map.empty)
-
   /** The signal `slot` of `node` is sent as, from its plan (built once): a
     * member's is its candidate's. `null` for a slot with none.
     */
@@ -1994,7 +1598,10 @@ class Renderer(val validated: Dashboard.Validated) {
       planOf(id, c, shared).signalNameBySlot.getOrElse(slot, null)
   }
 
-  /** [[signalsFor]] for a node [[nodeAt]] already found. */
+  /** The signal values one node carries (ADR 0017), never its children's:
+    * descending would name a child's signal under its parent and leave the
+    * child's binding on a signal nothing writes.
+    */
   private[runtime] def signalsOf(
       id: NodeId,
       node: Ready.Node,
@@ -2227,11 +1834,6 @@ object Renderer {
       seen: List[(CallField, SlotValue)]
   )
 
-  /** A call as a node's plan fills `tapMod.post`: its id, and its `seen` object
-    * and pending ask as JS.
-    */
-  final case class PlacedCall(id: String, seen: String, pending: String)
-
   /** A number slot's value: a number, or text that is one. */
   def number(v: Any): Option[Double] = v match
     case n: Long   => Some(n.toDouble)
@@ -2388,15 +1990,6 @@ object Renderer {
     src.signal.filter(_ => src.constant.isEmpty && src.reads == Reads.Live)
 
   def isSignalSlot(src: Ready.Slot): Boolean = signalBind(src).isDefined
-
-  private[runtime] def perRegion[A](children: Map[String, List[LayoutNode]])(
-      f: (LayoutNode, LayoutNode.Step) => A
-  ): Map[String, List[A]] =
-    children.map { case (region, nodes) =>
-      region -> nodes.zipWithIndex.map { case (n, i) =>
-        f(n, LayoutNode.Step(region, i))
-      }
-    }
 
   /** A shipped leaf is 1-2 kB with its root and seed; 512 made every leaf grow
     * twice.

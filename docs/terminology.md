@@ -539,7 +539,7 @@ instead, and the host is filled.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
 is rendered from, so, beside the node's `Ix`, the render cache's
-key (`Renderer.byteSlotValues`, ADR 0012).
+key (`Renderer.ownValues`, ADR 0012).
 
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.

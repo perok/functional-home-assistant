@@ -75,8 +75,8 @@ private[runtime] case class Addressed(
   */
 private[runtime] object Patches {
 
-  /** Loud, rather than caching `""` forever if `byteSlotValues` and
-    * `renderPatch` ever disagree on which nodes have a rendering.
+  /** Loud, rather than caching `""` forever if `ownValues` and `renderPatch`
+    * ever disagree on which nodes have a rendering.
     */
   private def mustRender(html: Option[String], id: NodeId): String =
     html.getOrElse(

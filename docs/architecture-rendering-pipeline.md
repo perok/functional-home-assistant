@@ -488,7 +488,7 @@ flowchart LR
   CARD -->|no| STRUCT["STRUCTURE<br/>its element contains what it holds"]
 
   LEAF --> L1["a patch target · elementId = the node's .fh-cell"]
-  LEAF --> L3["cacheable · byteSlotValues is Some"]
+  LEAF --> L3["cacheable · ownValues is Some"]
 
   STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
   STRUCT --> S2["never cached"]
@@ -749,7 +749,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/EditorRoutes.scala` and `runtime/AdminRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
-| the slug inside an action URL | `runtime/Cel.scala` · the `dashboard_slug` binding; `runtime/Renderer.scala` · `structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
+| the slug inside an action URL | `runtime/Cel.scala` · the `dashboard_slug` binding; `runtime/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |
 | the login flow | `auth/HaOAuth.scala` · `authorizeUri`, `exchange`, `refresh`, `revoke`; `auth/AuthRoutes.scala` |
@@ -767,8 +767,8 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | a session's pull | `runtime/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/Patches.scala` · `resume`, `encode`; `runtime/MemberGraph.scala` · `steps` |
 | how far a client has come | `runtime/Sessions.scala` · `SessionState.position` / `sent` |
 | what a reconnect lost | `runtime/Opening.scala` · `of`; `runtime/Patches.scala` · `resume`'s `lost` |
-| the two render forms | `runtime/Renderer.scala` · `SlotForm`, `resolvePlanned` (once per paint), `patchOf` (a leaf's patch form from its `ByteValues`), `cellInto`/`cellClassesInto`; `runtime/Templates.scala` · `run` |
-| a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsFor` |
+| the two render forms | `runtime/Renderer.scala` · `resolvePlanned` (once per paint), `patchOf` (a leaf's patch form from its `ByteValues`); `runtime/NodePaint.scala` · `SlotForm`, `NodePlan`, `NodeContext`, `CellPaint` (the card root's holes); `runtime/Templates.scala` · `run` |
+| a signal's name, and a node's inputs | `runtime/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsOf` |
 | the signals frame | `runtime/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
 | what the page and the server tell each other | `runtime/PageWire.scala` (signal names, the cursor, what a request carries) |
 | SSE stream | `runtime/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
@@ -789,7 +789,7 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 | the actual rendering | `runtime/Renderer.scala` · `renderHost` |
 | the document render | `runtime/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/Pages.scala` · `renderPage`; `runtime/PageShell.scala` · `pageInto` |
 | what a page open COST | `telemetry/Telemetry.scala` (no-op unless an OTLP endpoint is configured), `telemetry/Logging.scala`, `telemetry/Meters.scala`; `runtime/Pages.scala` · the `dashboard.page.walk` span, `runtime/Server.scala` · `dashboard.stream.open`. The walk outlives the handler, so its span starts inside the body and is re-parented: one wrapped round `renderPage` would miss the render |
-| what keys a render | `runtime/Renderer.scala` · `byteSlotValues`, `pickedCase` |
+| what keys a render | `runtime/Renderer.scala` · `ownValues`, `pickedCase` |
 | what a count, a `present()` or a `first()` reads | `runtime/AggregateGraph.scala` · `derive`; `runtime/Evaluator.scala` · `Aggregate`, `Lookup.aggregate`; a session's, `runtime/Shared.scala` · `aggregate` |
 | the member graph | `runtime/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/SetChanges.scala` |
 | what a snapshot decides, once | `runtime/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/Snapshots.scala` · `snapshot` |

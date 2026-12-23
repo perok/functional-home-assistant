@@ -2665,7 +2665,7 @@ object RenderBench {
   def popupsDash(leaves: Int): Dashboard = {
     val page = TestPage.around(Dashboard(cards, tree(leaves, 4)))
     val host = LayoutNode.Component(
-      "page_popups",
+      "col",
       Map(
         LayoutNode.DefaultRegion -> Slot.Nodes(
           Fill.Nodes(

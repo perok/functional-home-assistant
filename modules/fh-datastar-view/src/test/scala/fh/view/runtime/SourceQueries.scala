@@ -1,6 +1,15 @@
 package fh.view.runtime
 
-import fh.view.model.{Ix, NodeId, SetId}
+import fh.view.fetch.FetchSnapshot
+import fh.view.model.{
+  CallDecl,
+  Ix,
+  NodeId,
+  SetId,
+  SignalId,
+  SlotValue,
+  VarValue
+}
 
 import scala.collection.immutable.BitSet
 import scala.jdk.CollectionConverters.*
@@ -80,4 +89,64 @@ extension (r: Renderer)
   ): Set[NodeId] = {
     val o = r.owedBy(keys, open, shared)
     o.cards.keySet.asScala.toSet ++ o.hosts.map(r.picks.hostOf)
+  }
+
+extension (g: MemberGraph)
+  /** Who set `gid` shows, in order. */
+  def memberEntities(gid: SetId, shared: Shared): List[String] =
+    g.membersOf(gid, shared).map(_.entity).toList
+
+extension (r: Renderer)
+
+  def caseNodeIds(spelled: String): Set[NodeId] =
+    r.picks.containersSpelled(spelled).flatMap(r.containerNodeIds).toSet
+
+  def renderMemberById(
+      setId: SetId,
+      entityId: String,
+      shared: Shared,
+      fragments: FetchSnapshot
+  ): Option[String] =
+    r.members
+      .membersOf(setId, shared)
+      .find(_.entity == entityId)
+      .flatMap(m => r.renderMemberTraced(m.id, shared, Viewing(fragments)))
+      .map(_.html)
+
+  /** What keys a node's render, its place aside. */
+  def byteSlotValues(
+      id: NodeId,
+      shared: Shared,
+      fragments: FetchSnapshot
+  ): Option[ByteValues] =
+    r.ownValues(id, shared, fragments).map(_.values)
+
+  /** The signals of whatever `id` names now, none where it names nothing. */
+  def signalsFor(
+      id: NodeId,
+      shared: Shared,
+      fragments: FetchSnapshot
+  ): Map[SignalId, SlotValue] =
+    r.nodeAt(id, shared)
+      .map(r.signalsOf(id, _, shared, fragments))
+      .getOrElse(Map.empty)
+
+  /** The press of the choice of `value` for `key` (`None` clears it), as the
+    * first node placing it over `shared` posts it, a set member's current
+    * clause included.
+    */
+  def choicePress(
+      slug: String,
+      key: VarKey,
+      value: Option[VarValue],
+      shared: Shared
+  ): Option[String] = {
+    val id = CallDecl.SetVar(key.name, value).id
+    r.vars.nodes
+      .sortBy(n => n: String)
+      .find(n =>
+        r.vars.keyAt(n, key.name).contains(key) &&
+          r.componentAt(n, shared).exists(_.calls.values.exists(_.id == id))
+      )
+      .map(n => s"sse/call/$slug/$id?node=$n")
   }
