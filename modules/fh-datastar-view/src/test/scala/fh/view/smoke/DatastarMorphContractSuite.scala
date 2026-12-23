@@ -1,12 +1,13 @@
 package fh.view.smoke
 
+import fh.view.runtime.http.FrontendAssets
+import fh.view.runtime.render.{Datastar, PatchMode, SseFrame}
 import fh.view.smoke.BrowserSuite.{asJsInt, asJsStrings}
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import com.comcast.ip4s.{host, port}
 import com.microsoft.playwright.Page
-import fh.view.runtime.{Datastar, FrontendAssets, PatchMode, SseFrame}
 import fs2.Stream
 import org.http4s.*
 import org.http4s.dsl.io.*
@@ -278,9 +279,9 @@ class DatastarMorphContractSuite extends BrowserSuite {
        |</body></html>""".stripMargin
 
   /** The module production serves
-    * ([[fh.view.runtime.PageShell.DatastarScript]]): the vendored bundle as our
-    * build lowers it. Our own attributes in it act only on `data-fh-*`, which
-    * these pages never write.
+    * ([[fh.view.runtime.http.PageShell.DatastarScript]]): the vendored bundle
+    * as our build lowers it. Our own attributes in it act only on `data-fh-*`,
+    * which these pages never write.
     */
   private val bundle: IO[String] =
     IO.blocking(FrontendAssets.content("datastar"))

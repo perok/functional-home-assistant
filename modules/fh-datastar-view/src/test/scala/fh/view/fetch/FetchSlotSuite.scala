@@ -1,5 +1,7 @@
 package fh.view.fetch
 
+import fh.view.runtime.decide.Evaluator
+import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.TestRenderer
 import fh.view.testkit.DumpOnTimeout
 
@@ -33,7 +35,7 @@ import fh.view.model.{
 }
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import fh.view.history.{ChartStyle, History, SeriesSource, Window, Windows}
-import fh.view.runtime.{EntityState, Evaluator, choosing, viewedOf}
+import fh.view.runtime.{choosing, viewedOf}
 import io.github.iltotore.iron.*
 import fh.view.FHError
 import fh.view.testkit.{FixtureEntity, PklFixture}

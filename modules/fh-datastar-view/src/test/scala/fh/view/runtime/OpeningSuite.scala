@@ -1,5 +1,15 @@
 package fh.view.runtime
 
+import fh.view.runtime.http.PageWire
+import fh.view.runtime.render.Renderer
+import fh.view.runtime.session.{
+  Opening,
+  Painter,
+  Reached,
+  RepaintReason,
+  SessionState
+}
+
 class OpeningSuite extends munit.FunSuite {
 
   private val serving = Renderer.Stamp("h", "s")

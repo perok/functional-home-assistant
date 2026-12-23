@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.render.{CompiledTheme, Renderer}
 import fh.view.model.{Dashboard, Theme}
 
 /** A renderer over a dashboard built in Scala. One the build would refuse

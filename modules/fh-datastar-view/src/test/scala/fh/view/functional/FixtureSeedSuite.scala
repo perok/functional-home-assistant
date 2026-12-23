@@ -1,9 +1,9 @@
 package fh.view.functional
 
+import fh.view.runtime.homeassistant.HaFeed
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
-import fh.view.runtime.HaFeed
 import fh.view.testkit.{FakeHomeAssistant, HouseFixture}
 
 import scala.concurrent.duration.*

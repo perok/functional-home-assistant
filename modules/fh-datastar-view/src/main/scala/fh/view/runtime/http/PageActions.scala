@@ -1,0 +1,628 @@
+package fh.view.runtime.http
+
+import api.homeassistant.ServiceTarget
+import cats.data.EitherT
+import cats.effect.{Deferred, IO, Ref, Unique}
+import cats.effect.std.Supervisor
+import cats.syntax.all.*
+import fh.view.runtime.decide.{Shared, Steps}
+import fh.view.runtime.homeassistant.ServiceCalls
+import fh.view.runtime.render.{Datastar, Renderer}
+import fh.view.runtime.session.{
+  LiveSite,
+  PageStream,
+  RendererState,
+  Session,
+  SessionState,
+  SessionSteps,
+  Sessions,
+  Snapshots
+}
+import fh.view.FHError
+import fh.view.auth.{AuthGate, Requirement}
+import fh.view.model.{
+  Ready,
+  CallDecl,
+  CallField,
+  CallId,
+  NodeId,
+  SignalId,
+  SlotValue,
+  Value,
+  ValueType
+}
+import io.circe.{Decoder, Json, JsonObject}
+import org.http4s.*
+import org.http4s.circe.*
+import org.http4s.dsl.io.*
+import org.typelevel.log4cats.Logger
+
+import scala.concurrent.duration.FiniteDuration
+
+import PageWire.*
+
+/** What a page posts: a tap, which is a service call or this viewer's choice of
+  * a variable, and Back or Forward. A refusal is an answer the page can show
+  * ([[actionRefused]]).
+  */
+private[runtime] final class PageActions(
+    services: ServiceCalls,
+    gate: AuthGate,
+    site: LiveSite,
+    sessions: Sessions,
+    snapshots: Snapshots,
+    steps: SessionSteps,
+    supervisor: Supervisor[IO],
+    windows: Server.SessionWindows,
+    logger: Logger[IO]
+) {
+
+  // Each control's newest running call, by its page's `conn` and its node: an
+  // older one failing is not that control's outcome.
+  private val running =
+    Ref.unsafe[IO, Map[(Option[String], Option[String]), Unique.Token]](
+      Map.empty
+    )
+
+  /** Refused unless this dashboard declares the call and the pressed node
+    * places it; then the server runs its own evaluation of it now, the posted
+    * values being the one client input (ADR 0023). A missing or failed
+    * dashboard permits nothing.
+    */
+  def tapCall(
+      req: Request[IO],
+      slug: String,
+      id: CallId,
+      body: PageActions.CallBody
+  ): IO[Response[IO]] =
+    gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
+      (site.permissionFor(Some(slug)), gate.of(req)).flatMapN {
+        (permission, user) =>
+          permission.callOf(user, id) match
+            case None =>
+              actionRefused(req, s"no tap on this dashboard makes the call $id")
+            case Some(call: Ready.ServiceCall) =>
+              (for
+                posted <- EitherT.fromEither[IO](
+                  PageActions.postedValues(call.decl, body.posted)
+                )
+                p <- EitherT(pressed(req, slug, id, call, posted))
+                _ <- EitherT.fromEither[IO](
+                  PageActions.seenRefusal(p.seen, body.seen).toLeft(())
+                )
+              yield p)
+                .foldF(actionRefused(req, _), send(req, slug, body.conn, _))
+            case Some(Ready.SetVarCall(d)) => choose(req, slug, id, d, body)
+      }
+    )
+
+  /** This viewer's choice of a node variable, declared at the nearest node
+    * above the pressed one that declares it (issue #209). A refusal clears the
+    * pending ask the press wrote (ADR 0025).
+    */
+  private def choose(
+      req: Request[IO],
+      slug: String,
+      id: CallId,
+      d: CallDecl.SetVar,
+      body: PageActions.CallBody
+  ): IO[Response[IO]] =
+    (for
+      (renderer, node) <- EitherT(pressAt(req, slug))
+        .leftMap(_ -> Option.empty[String])
+      key <- EitherT.fromOption[IO](
+        renderer.vars.keyAt(node, d.variable),
+        s"no node at or above $node declares the variable '${d.variable}'" ->
+          Option.empty[String]
+      )
+      pending = Option(key.pendingSignal)
+      _ <- EitherT(placedAt(slug, renderer, node, id)((_, _, _) => Right(())))
+        .leftMap(_ -> pending)
+      conn <- EitherT.fromOption[IO](body.conn, "missing conn" -> pending)
+    yield (renderer, key, conn)).foldF(
+      (why, pending) => actionRefused(req, why, pending),
+      (renderer, key, conn) =>
+        inSession(
+          slug,
+          IO.pure(renderer),
+          conn,
+          actionRefused(
+            req,
+            PageActions.NotConnectedMessage,
+            Some(key.pendingSignal)
+          ),
+          actionRefused(req, _, Some(key.pendingSignal)),
+          actionRefused(req, _, Some(key.pendingSignal))
+        )((session, renderer) => steps.setVar(session, renderer, key, d.value))
+    )
+
+  private def pressed(
+      req: Request[IO],
+      slug: String,
+      id: CallId,
+      call: Ready.ServiceCall,
+      posted: Map[String, Any]
+  ): IO[Either[String, Renderer.Pressed]] =
+    EitherT(pressAt(req, slug)).flatMapF { (renderer, node) =>
+      placedAt(slug, renderer, node, id)((c, placed, at) =>
+        renderer.press(call, placed.seen, c, at, posted)
+      )
+    }.value
+
+  /** The pressed node, the client's claim, and the dashboard's renderer. */
+  private def pressAt(
+      req: Request[IO],
+      slug: String
+  ): IO[Either[String, (Renderer, NodeId)]] =
+    req.uri.query.params.get(PageWire.NodeParam).map(NodeId.derived) match
+      case None       => IO.pure(Left("the press names no node"))
+      case Some(node) =>
+        site.rendererFor(slug).flatMap {
+          case None =>
+            IO.raiseError(FHError.unavailable(s"dashboard '$slug' is not live"))
+          case Some(renderer) => IO.pure(Right(renderer -> node))
+        }
+
+  /** `f` over the call `id` as `node` places it now: a set member is its
+    * current clause, so a page drawn from another one is refused here when that
+    * clause's call differs, and by `seen` when both declare the same call.
+    */
+  private def placedAt[A](
+      slug: String,
+      renderer: Renderer,
+      node: NodeId,
+      id: CallId
+  )(
+      f: (Ready.Component, Ready.Placed, Shared) => Either[String, A]
+  ): IO[Either[String, A]] =
+    snapshots
+      .snapshotOf(slug, renderer)
+      .flatMap(snapshots.decided(renderer, _) { at =>
+        renderer
+          .componentAt(node, at)
+          .flatMap(c => c.calls.values.find(_.id == id).map(c -> _))
+          .toRight(s"the node $node does not place the call $id")
+          .flatMap((c, placed) => f(c, placed, at))
+      })
+      .map(_._1)
+
+  private def send(
+      req: Request[IO],
+      slug: String,
+      conn: Option[String],
+      p: Renderer.Pressed
+  ): IO[Response[IO]] =
+    p.service.split('/') match {
+      case Array(domain, service) =>
+        ServiceTarget.of(p.target, p.exclude) match {
+          case Some(target) =>
+            callService(
+              p.service,
+              services.call(
+                req,
+                domain,
+                service,
+                target,
+                Json.fromFields(
+                  p.data.toList.map((k, v) => k -> PageActions.json(v))
+                )
+              ),
+              req,
+              slug,
+              conn
+            )
+          // Nothing to act on is already the state asked for.
+          case None => NoContent()
+        }
+      case _ =>
+        actionRefused(req, s"the service '${p.service}' is not domain/service")
+    }
+
+  /** Back or Forward under `conn`, as one step of its session; success is
+    * NoContent. With no session it is NoContent too: the stream is down, and
+    * the session its reconnect makes takes the URL's variables
+    * ([[PageWire.carriedVars]]), so the repaint shows what Back moved to.
+    * Refused otherwise (no `conn`, another dashboard's, a page a dashboard edit
+    * replaced: [[SessionSteps.swapAnswer]]), the page reloads at its URL with a
+    * notice (ADR 0024): the browser has already moved the URL, and the
+    * session's choices disagree with it, so a popup Back closed would stay
+    * open.
+    */
+  def withSession(
+      req: Request[IO],
+      path: Option[String] = None
+  )(
+      f: (Session, Renderer) => SessionState => IO[Session.Step[Unit]]
+  ): IO[Response[IO]] = {
+    def lost(slug: String)(why: String) =
+      logger.info(s"Back reloaded a page on '$slug': $why") *>
+        Ok(
+          Json.obj(
+            PageWire.ReloadSignal -> Json.fromString(
+              PageActions.BackReloadedNotice
+            )
+          )
+        )
+    req.bodyText.compile.string
+      .map(io.circe.parser.parse(_).toOption.flatMap(connOf))
+      .flatMap {
+        case None       => lost(path.getOrElse("a page"))("missing conn")
+        case Some(conn) =>
+          // The session's dashboard; with none, the one the URL names, else
+          // the default, so a stranger is still asked to log in first.
+          sessions.get(conn).flatMap {
+            case Some(session) =>
+              historyIn(req, session.slug, conn, lost(session.slug))(f)
+            case None =>
+              gate.handleRequirement(req, Requirement.FromDashboard(path))(
+                NoContent()
+              )
+          }
+      }
+  }
+
+  private def historyIn(
+      req: Request[IO],
+      slug: String,
+      conn: String,
+      lost: String => IO[Response[IO]]
+  )(
+      f: (Session, Renderer) => SessionState => IO[Session.Step[Unit]]
+  ): IO[Response[IO]] =
+    gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
+      inSession(
+        slug,
+        site.rendererFor(slug).flatMap(_.liftTo[IO](LiveSite.notServed(slug))),
+        conn,
+        gone = NoContent(),
+        lost,
+        lost
+      )(f)
+    )
+
+  /** `f` as one step of `conn`'s session, once the request is admitted. No
+    * session for `conn` is `gone`; one on another slug is `lost`; any other
+    * refusal is `refuse`, each with its message.
+    */
+  private def inSession(
+      slug: String,
+      served: IO[Renderer],
+      conn: String,
+      gone: IO[Response[IO]],
+      lost: String => IO[Response[IO]],
+      refuse: String => IO[Response[IO]]
+  )(
+      f: (Session, Renderer) => SessionState => IO[Session.Step[Unit]]
+  ): IO[Response[IO]] =
+    served
+      .flatMap { renderer =>
+        // Only the stream makes a session: a press carries too little of the
+        // page to rebuild one (ADR 0024).
+        sessions.get(conn).flatMap {
+          case None                                  => gone
+          case Some(session) if session.slug != slug =>
+            lost(PageActions.WrongSlugMessage)
+          case Some(session) =>
+            session
+              .run(was =>
+                steps.checked(renderer, was).flatMap { s =>
+                  // Pressed on the page the old renderer painted, which may
+                  // have meant something else by it: repainted, not run.
+                  steps.swapAnswer(
+                    session,
+                    RendererState.Ready(renderer),
+                    s
+                  ) match
+                    case Some(swap) =>
+                      swap.map(st => Session.Step(st.next, st.frames, false))
+                    case None =>
+                      f(session, renderer)(s)
+                        .map(st => Session.Step(st.next, st.frames, true))
+                }
+              )
+              .flatMap(ran =>
+                if ran then NoContent()
+                else refuse(PageActions.DashboardChangedMessage)
+              )
+        }
+      }
+      // A 4xx becomes a refusal; a 5xx is our bug and stays with
+      // [[FHError.handle]] rather than showing the user an internal message.
+      .recoverWith {
+        case e: FHError if e.status < 500 => refuse(e.message)
+      }
+
+  private def connOf(body: Json): Option[String] =
+    body.hcursor.get[String](PageWire.ConnSignal).toOption
+
+  /** The press is answered within [[Server.SessionWindows]]' `answer`; a call
+    * still running then goes on, and its failure is told to the page
+    * ([[toldLate]]). A late success says nothing: the state it changed does.
+    */
+  private def callService(
+      name: String,
+      call: IO[Unit],
+      req: Request[IO],
+      slug: String,
+      conn: Option[String]
+  ): IO[Response[IO]] =
+    for {
+      at <- IO.realTime
+      page <- conn.flatTraverse(sessions.streamOf)
+      renderer <- site.rendererFor(slug)
+      token <- IO.unique
+      node = PageActions.idParam(req, NodeParam)
+      control = conn -> node
+      // `None` once the press has been answered without it: whichever comes
+      // first decides who reports the outcome.
+      reply <- Deferred[IO, Option[Either[Throwable, Unit]]]
+      stopWaiting = reply.complete(None).void
+      _ <- running.update(_.updated(control, token))
+      _ <- supervisor.supervise(
+        call.attempt
+          .map(_.some)
+          .timeoutTo(windows.listen, IO.none)
+          .flatMap(done =>
+            for {
+              newest <- running.modify(all =>
+                if (all.get(control).contains(token)) (all - control, true)
+                else (all, false)
+              )
+              inTime <- reply.complete(done)
+              _ <- done match {
+                case _ if inTime    => IO.unit
+                case Some(Right(_)) => IO.unit
+                case None           =>
+                  logger.warn(
+                    s"$name on '$slug' has not answered in ${windows.listen}; no longer listening"
+                  )
+                case Some(Left(e)) =>
+                  val message = PageActions.messageOf(e)
+                  logger.warn(s"$name on '$slug' failed late: $message") *>
+                    conn.traverse_(
+                      toldLate(
+                        _,
+                        page,
+                        at,
+                        message,
+                        // The control as it was pressed: the newest press of
+                        // it, on the same build of the dashboard.
+                        node.filter(_ => newest),
+                        site.rendererFor(slug).map(_.exists(renderer.contains))
+                      )
+                    )
+              }
+            } yield ()
+          )
+      )
+      answered <- reply.get
+        .timeoutTo(windows.answer, stopWaiting *> reply.get)
+        .onCancel(stopWaiting)
+      response <- answered match {
+        case Some(Right(_)) => NoContent()
+        // Not retried: a toggle run twice is back where it started, and a
+        // failure here cannot say whether HA ran it.
+        case Some(Left(e)) => actionRefused(req, PageActions.messageOf(e))
+        case None          => Ok(PageActions.stillWorking)
+      }
+    } yield response
+
+  /** Tell the page that pressed under `conn`, wherever it has navigated since
+    * and once it has reconnected. Straight to the outlet: no number covers it,
+    * as with `haDown`.
+    */
+  private def toldLate(
+      conn: String,
+      page: Option[PageStream],
+      at: FiniteDuration,
+      message: String,
+      node: Option[String],
+      sameBuild: IO[Boolean]
+  ): IO[Unit] =
+    for {
+      now <- page.fold(IO.pure(conn))(_.serving.get.map(_.conn))
+      stream <- sessions
+        .awaitStream(now)
+        .map(_.some)
+        .timeoutTo(windows.linger, IO.none)
+      same <- sameBuild
+      _ <- stream.traverse_(
+        _.outlet.put(
+          Vector(
+            Datastar.patchSignals(
+              PageActions
+                .lateSignals(node.filter(_ => same && now == conn), message, at)
+            )
+          )
+        )
+      )
+    } yield ()
+
+  /** Every refused action answers 200 with signals, never 4xx: the pinned
+    * bundle drops a non-200 body unread (ADR 0024). The signals set the pressed
+    * control's `_<node>__error`, clear the `pending` ask a choice wrote (ADR
+    * 0025) and raise `_toast`. The node is the client's claim from the query
+    * string; nothing is authorized off it.
+    */
+  def actionRefused(
+      req: Request[IO],
+      message: String,
+      pending: Option[String] = None
+  ): IO[Response[IO]] =
+    Ok(PageActions.actionSignals(req, message, pending))
+}
+
+private[runtime] object PageActions {
+
+  val WrongSlugMessage: String =
+    "connection belongs to another dashboard"
+
+  /** A press under a `conn` this process does not hold: the page's stream is
+    * down or not yet back, and only the stream rebuilds the session.
+    */
+  val NotConnectedMessage: String =
+    "Not connected — press again once the page has reconnected"
+
+  /** What the page reloaded by a refused Back toasts once it is back. */
+  val BackReloadedNotice: String =
+    "The page was reloaded to follow Back"
+
+  /** A press on a page a dashboard edit has since replaced
+    * ([[SessionSteps.swapAnswer]]).
+    */
+  val DashboardChangedMessage: String =
+    "The dashboard changed — press again"
+
+  val StillWorkingMessage: String =
+    "Home Assistant is still working on it"
+
+  private def messageOf(e: Throwable): String =
+    Option(e.getMessage).getOrElse(e.toString)
+
+  /** What answers a press HA has not: no error on the control, since nothing
+    * has failed.
+    */
+  private def stillWorking: Json =
+    Json.obj(ToastSignal -> Json.fromString(StillWorkingMessage))
+
+  def lateSignals(
+      node: Option[String],
+      message: String,
+      at: FiniteDuration
+  ): Map[SignalId, Json] = {
+    val text = Json.fromString(message)
+    (node.map(errorSignal(_) -> text).toList ++ List(
+      ToastSignal -> text,
+      ToastAtSignal -> Json.fromLong(at.toMillis)
+    )).map((k, v) => SignalId.derived(k) -> v).toMap
+  }
+
+  private def errorSignal(node: String): String = s"_${node}__error"
+
+  /** An untrusted id that becomes a signal name. Real ids are `[A-Za-z0-9_]`,
+    * so the check is exact.
+    */
+  private val IdClaim = "[A-Za-z0-9_]{1,128}".r
+
+  private def idParam(req: Request[IO], name: String): Option[String] =
+    req.uri.query.params.get(name).filter(IdClaim.matches)
+
+  def actionSignals(
+      req: Request[IO],
+      message: String,
+      pending: Option[String]
+  ): Json = {
+    val text = Json.fromString(message)
+    Json.fromFields(
+      idParam(req, NodeParam).map(errorSignal(_) -> text).toList ++
+        pending.map(_ -> Json.fromString("")) ++
+        List(ToastSignal -> text)
+    )
+  }
+
+  /** `tapMod.post`'s body: the page's `conn`, whom a choice and a late failure
+    * are for, and what the press posts and saw.
+    */
+  final case class CallBody(
+      conn: Option[String],
+      posted: JsonObject,
+      seen: JsonObject
+  )
+
+  def callBody(body: String): Either[String, CallBody] =
+    if (body.isBlank)
+      Right(CallBody(None, JsonObject.empty, JsonObject.empty))
+    else
+      io.circe.parser
+        .parse(body)
+        .toOption
+        .flatMap(_.asObject)
+        .toRight("the call's body is not a JSON object")
+        .flatMap { o =>
+          def part(k: String) = o(k).fold(Right(JsonObject.empty))(
+            _.asObject.toRight(s"the call's $k is not an object")
+          )
+          val c = Json.fromJsonObject(o).hcursor
+          (part("posted"), part("seen")).mapN(
+            CallBody(
+              c.get[String](ConnSignal).toOption.filter(_.nonEmpty),
+              _,
+              _
+            )
+          )
+        }
+
+  /** Each posted value decoded as the source reading it declares, exactly the
+    * keys the call reads: the one client input that reaches HA.
+    */
+  def postedValues(
+      decl: CallDecl,
+      posted: JsonObject
+  ): Either[String, Map[String, Any]] = {
+    val declared = decl.all
+      .flatMap(_.all)
+      .map(_.source)
+      .collect { case Value.Posted(k, t) => k -> t }
+      .toMap
+    def as(t: ValueType, j: Json): Option[Any] = t match
+      case ValueType.Int      => j.asNumber.flatMap(_.toLong)
+      case ValueType.Real     => j.asNumber.map(_.toDouble)
+      case ValueType.Bool     => j.asBoolean
+      case ValueType.List(of) =>
+        j.asArray.flatMap(_.toList.traverse(as(of, _)))
+      case _ => j.asString
+    posted.keys.find(!declared.contains(_)) match
+      case Some(k) =>
+        Left(s"the press posted '$k', which the call does not read")
+      case None =>
+        declared.toList
+          .sortBy(_._1)
+          .traverse { (k, t) =>
+            posted(k)
+              .toRight(s"the press posted no '$k'")
+              .flatMap(j =>
+                as(t, j)
+                  .toRight(s"the posted '$k' is not ${t.name}: ${j.noSpaces}")
+              )
+              .map(k -> _)
+          }
+          .map(_.toMap)
+  }
+
+  /** Why the press is refused, if the page showed a field other than it is now:
+    * the fields it posts must be exactly the ones the node sees.
+    */
+  def seenRefusal(
+      now: List[(CallField, SlotValue)],
+      seen: JsonObject
+  ): Option[String] = {
+    val shown: Map[String, Json] =
+      seen.toList.flatMap {
+        case ("data", d) =>
+          d.asObject.toList
+            .flatMap(_.toList)
+            .map((k, v) => CallField.Data(k).name -> v)
+        case (k, v) => List(k -> v)
+      }.toMap
+    val expected = now.map((f, v) => f.name -> v).toMap
+    shown.keys.toList.sorted.find(!expected.contains(_)) match
+      case Some(k) => Some(s"$k: not something this control shows")
+      case None    =>
+        now.collectFirst {
+          case (f, _) if !shown.contains(f.name) =>
+            s"${f.name}: not shown"
+          case (f, v) if shown(f.name) != SlotValue.json(v) =>
+            s"${f.name}: ${shown(f.name).noSpaces} shown, ${SlotValue.json(v).noSpaces} now"
+        }
+  }
+
+  /** A field's value as HA takes it. */
+  def json(v: Any): Json = v match
+    case s: String       => Json.fromString(s)
+    case b: Boolean      => Json.fromBoolean(b)
+    case n: Long         => Json.fromLong(n)
+    case n: Int          => Json.fromInt(n)
+    case d: Double       => Json.fromDoubleOrString(d)
+    case xs: Iterable[?] => Json.fromValues(xs.map(json))
+    case other           => Json.fromString(Steps.text(other))
+}

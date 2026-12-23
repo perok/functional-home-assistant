@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.homeassistant.EntityState
 import fh.view.model.Dashboard
 import fh.view.testkit.{FixtureEntity, PklFixture}
 import io.circe.Json

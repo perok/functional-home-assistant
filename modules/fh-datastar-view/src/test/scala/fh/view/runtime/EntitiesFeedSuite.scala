@@ -1,5 +1,11 @@
 package fh.view.runtime
 
+import fh.view.runtime.homeassistant.{
+  EntityState,
+  Ingest,
+  StateChange,
+  StateStore
+}
 import fh.view.testkit.DumpOnTimeout
 
 import api.homeassistant.ws.domain.EntitiesEvent

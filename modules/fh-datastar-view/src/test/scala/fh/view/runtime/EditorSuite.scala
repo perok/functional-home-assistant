@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.http.{EditorRoutes, FrontendAssets}
 import fh.view.testkit.TestAuth
 
 import cats.effect.IO

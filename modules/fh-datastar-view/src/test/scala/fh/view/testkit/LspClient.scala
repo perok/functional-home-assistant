@@ -1,9 +1,9 @@
 package fh.view.testkit
 
+import fh.view.runtime.http.LspBridge
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.effect.std.Queue
 import cats.syntax.all.*
-import fh.view.runtime.LspBridge
 import fs2.Stream
 import io.circe.Json
 import io.circe.parser.parse

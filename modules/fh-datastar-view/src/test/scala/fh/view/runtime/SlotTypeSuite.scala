@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.render.Datastar
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard

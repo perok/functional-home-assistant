@@ -1,8 +1,10 @@
 package fh.view.model
 
 import cats.syntax.all.*
+import fh.view.runtime.decide.{Cel, Evaluator}
+import fh.view.runtime.homeassistant.EntityState
+import fh.view.runtime.render.CompiledTheme
 import fh.view.fetch.FetchKey
-import fh.view.runtime.{Cel, CompiledTheme, EntityState, Evaluator}
 
 import scala.collection.immutable.ListMap
 

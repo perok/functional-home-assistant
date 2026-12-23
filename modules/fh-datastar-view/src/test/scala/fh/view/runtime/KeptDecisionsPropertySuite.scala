@@ -1,5 +1,13 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, Viewing}
+import fh.view.runtime.homeassistant.{
+  EntityState,
+  Frame,
+  StateChange,
+  StoreState
+}
+import fh.view.runtime.render.{Renderer, SlotForm}
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.model.Dashboard

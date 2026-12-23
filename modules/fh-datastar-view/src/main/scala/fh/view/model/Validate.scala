@@ -1,7 +1,8 @@
 package fh.view.model
 
+import fh.view.runtime.decide.{Cel, Steps}
+import fh.view.runtime.render.Templates
 import cats.syntax.all.*
-import fh.view.runtime.{Cel, Steps, Templates}
 
 /** What `Dashboard.validate` checks: every rule across fields or nodes, as
   * human-readable errors. A rule about one value is its type's, at decode.

@@ -1,5 +1,9 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.SourceLog
+import fh.view.runtime.homeassistant.{EntityState, StateStore, StoreState}
+import fh.view.runtime.render.{Patches, RenderCache, Renderer}
+import fh.view.runtime.session.Reached
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

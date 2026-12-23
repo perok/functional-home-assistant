@@ -1,5 +1,8 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.homeassistant.{EntityState, StateStore}
+import fh.view.runtime.render.{Patch, Patches, RenderCache, Renderer}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

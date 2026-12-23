@@ -1,10 +1,11 @@
 package fh.view.functional
 
+import fh.view.runtime.decide.VarKey
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
 import fh.view.model.Dashboard
-import fh.view.runtime.{TestServer, VarKey}
+import fh.view.runtime.TestServer
 import fh.view.testkit.{HouseFixture, PklFixture}
 import io.circe.Json
 

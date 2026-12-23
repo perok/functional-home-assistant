@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.homeassistant.EntityState
 import fh.view.testkit.Slots
 
 import fh.view.testkit.DashboardBuilders

@@ -644,7 +644,8 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         _ <- asked
         y <- ts.choose(
           doc.conn,
-          fh.view.runtime.VarKey(fh.view.model.NodeId.derived(outerBar), "tab"),
+          fh.view.runtime.decide
+            .VarKey(fh.view.model.NodeId.derived(outerBar), "tab"),
           Some("1")
         )
         yAsked <- asked
@@ -705,7 +706,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           def choose(conn: String, declarer: String, name: String, v: String) =
             ts.choose(
               conn,
-              fh.view.runtime.VarKey(
+              fh.view.runtime.decide.VarKey(
                 fh.view.model.NodeId.derived(declarer),
                 name
               ),

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-29
-- **Scope:** the transform engine (`runtime/Cel.scala`), the library's CEL strings
+- **Scope:** the transform engine (`runtime/decide/Cel.scala`), the library's CEL strings
 - **Owns:** the choice of transform ENGINE and its value semantics. ADR 0001 owns the slot model,
   ADR 0028 which slots skip the engine, ADR 0035 the value language around it.
 

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.http.Pages
 import fh.view.testkit.TestCard
 import fh.view.model.{CardDef, Dashboard, Theme}
 import fh.view.testkit.DashboardBuilders.{col, component, lit}

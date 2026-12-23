@@ -4,6 +4,9 @@ import org.jsoup.Jsoup
 
 import scala.jdk.CollectionConverters.*
 
+import fh.view.runtime.decide.Viewing
+import fh.view.runtime.homeassistant.EntityState
+import fh.view.runtime.render.Renderer
 import fh.view.model.{Dashboard, Ix, NodeId}
 import fh.view.testkit.{FixtureEntries, PklFixture}
 

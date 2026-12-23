@@ -3,9 +3,9 @@ package fh.view.build
 import api.homeassistant.HomeAssistantApi
 import cats.effect.IO
 import cats.syntax.all.*
+import fh.view.runtime.render.CompiledTheme
 import fh.view.FHError
 import fh.view.model.{Access, Dashboard, Theme}
-import fh.view.runtime.CompiledTheme
 import io.circe.Json
 import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}

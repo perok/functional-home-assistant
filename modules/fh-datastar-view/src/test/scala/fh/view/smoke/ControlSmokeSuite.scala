@@ -1,10 +1,11 @@
 package fh.view.smoke
 
+import fh.view.runtime.http.Server
 import fh.view.smoke.BrowserSuite.asJsBoolean
 
 import cats.effect.IO
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
-import fh.view.runtime.{Server, TestServer}
+import fh.view.runtime.TestServer
 import fh.view.testkit.{
   FakeConfig,
   HouseFixture,

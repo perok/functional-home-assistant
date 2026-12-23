@@ -1,5 +1,8 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.render.Renderer
+import fh.view.runtime.session.SessionState
 import fh.view.testkit.{Conds, Sets}
 
 import fh.view.testkit.Slots

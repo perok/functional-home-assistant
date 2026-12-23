@@ -1,7 +1,8 @@
 package fh.view.testkit
 
 import cats.effect.{IO, Resource}
-import fh.view.runtime.{JsIsolate, SseFrame}
+import fh.view.runtime.render.SseFrame
+import fh.view.runtime.JsIsolate
 import io.circe.{Json, JsonObject}
 import org.graalvm.polyglot.{Context, Engine, HostAccess, Source, Value}
 import org.jsoup.Jsoup

@@ -1,5 +1,6 @@
 package fh.view.testkit
 
+import fh.view.runtime.homeassistant.EntityState
 import fh.view.model.{
   CallDecl,
   CardDef,
@@ -18,7 +19,6 @@ import fh.view.model.{
 
 import scala.collection.immutable.ListMap
 import io.github.iltotore.iron.refineUnsafe
-import fh.view.runtime.EntityState
 import io.circe.Json
 
 /** Shared constructors for the runtime suites. Card templates and whole
