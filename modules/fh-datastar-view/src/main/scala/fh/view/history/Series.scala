@@ -1,9 +1,14 @@
 package fh.view.history
 
-import api.homeassistant.ws.domain.{HistoryPoint, StatisticPoint}
+import api.homeassistant.ws.domain.{
+  HistoryPoint,
+  StatisticPoint,
+  StatisticsPeriod
+}
 import io.circe.{Codec, Decoder, Encoder}
 
-import java.time.Instant
+import java.time.{Instant, ZoneId}
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters.*
 
 /** A numeric series: ascending in time, every point the provider answered; the
@@ -34,6 +39,41 @@ final case class Series(points: Vector[Series.Point]) derives Codec.AsObject {
         copy(points = points :+ Series.Point(at, last.value))
       case _ => this
     }
+
+  /** One point per period up to `asOf`, at its end like a statistics bucket's:
+    * the average over time, each reading counting for as long as it held. The
+    * period `asOf` is in ends there.
+    */
+  def averagedBy(
+      period: StatisticsPeriod,
+      asOf: Instant,
+      zone: ZoneId = ZoneId.systemDefault
+  ): Series = {
+    @tailrec def go(
+        from: Instant,
+        held: Double,
+        rest: Vector[Series.Point],
+        done: Vector[Series.Point]
+    ): Vector[Series.Point] =
+      if (!from.isBefore(asOf)) done
+      else {
+        val next = Window.periodAt(period, from, zone)._2
+        val end = if (next.isAfter(asOf)) asOf else next
+        val (inside, after) = rest.span(_.at.isBefore(end))
+        val steps = Series.Point(from, held) +: inside
+        val ends = inside.map(_.at) :+ end
+        val weighted =
+          steps.lazyZip(ends).map((p, to) => p.value * seconds(p.at, to))
+        val mean = weighted.sum / seconds(from, end)
+        go(end, steps.last.value, after, done :+ Series.Point(end, mean))
+      }
+    points.headOption.fold(this)(first =>
+      Series(go(first.at, first.value, points.tail, Vector.empty))
+    )
+  }
+
+  private def seconds(from: Instant, to: Instant): Double =
+    java.time.Duration.between(from, to).toNanos / 1e9
 }
 
 object Series {

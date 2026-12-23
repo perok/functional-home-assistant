@@ -285,7 +285,8 @@ value a number. `p.history.raw(…)` is every recorded reading, and HA deletes
 those after `purge_keep_days` (10 by default).
 `p.history.statistics(30.d, "hour")` is HA's hourly averages instead, kept for
 good, one point per hour; add `.orRaw()` to read the recorded readings of a
-sensor that has no statistics, or `past` is empty.
+sensor that has no statistics, or `past` is empty. Where such a sensor has more
+readings than there are hours, you get their hourly averages.
 
 It is fetched when the slot is read — when its entity changes, or when the
 card is drawn — and kept a while (a 720th of the span for readings, at least

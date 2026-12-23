@@ -42,7 +42,7 @@
       "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
     "historyChart" : {
-      "template" : "<div class=\"fh-cell fh-card fh-chart{{{cellClasses}}}\"{{{cell}}}>{{{chart}}}</div>"
+      "template" : "<div class=\"fh-cell fh-card fh-chart{{{cellClasses}}}\"{{{cell}}}><fh-chart readings=\"{{readings}}\" unit=\"{{unit}}\" line=\"{{line}}\" fill=\"{{fill}}\" zoom=\"{{zoom}}\">{{{chart}}}</fh-chart></div>"
     },
     "page" : {
       "layoutCell" : false,
@@ -1954,6 +1954,87 @@
                                                                   }
                                                                 ],
                                                                 "type" : "textRaw"
+                                                              },
+                                                              "fill" : {
+                                                                "kind" : "Value",
+                                                                "source" : ""
+                                                              },
+                                                              "line" : {
+                                                                "kind" : "Value",
+                                                                "source" : ""
+                                                              },
+                                                              "readings" : {
+                                                                "kind" : "Value",
+                                                                "source" : {
+                                                                  "fetch" : {
+                                                                    "entity" : "sensor.outside_temp",
+                                                                    "provider" : "history",
+                                                                    "window" : {
+                                                                      "by" : {
+                                                                        "source" : {
+                                                                          "kind" : "Var",
+                                                                          "name" : "window"
+                                                                        },
+                                                                        "steps" : [
+                                                                        ]
+                                                                      },
+                                                                      "cases" : [
+                                                                        {
+                                                                          "is" : "1h",
+                                                                          "value" : {
+                                                                            "kind" : "Raw",
+                                                                            "span" : 3600
+                                                                          }
+                                                                        },
+                                                                        {
+                                                                          "is" : "24h",
+                                                                          "value" : {
+                                                                            "fallback" : true,
+                                                                            "kind" : "Statistics",
+                                                                            "period" : "5minute",
+                                                                            "span" : 86400
+                                                                          }
+                                                                        },
+                                                                        {
+                                                                          "is" : "7d",
+                                                                          "value" : {
+                                                                            "fallback" : true,
+                                                                            "kind" : "Statistics",
+                                                                            "period" : "hour",
+                                                                            "span" : 604800
+                                                                          }
+                                                                        },
+                                                                        {
+                                                                          "is" : "30d",
+                                                                          "value" : {
+                                                                            "fallback" : true,
+                                                                            "kind" : "Statistics",
+                                                                            "period" : "hour",
+                                                                            "span" : 2592000
+                                                                          }
+                                                                        }
+                                                                      ],
+                                                                      "kind" : "Chosen"
+                                                                    }
+                                                                  },
+                                                                  "kind" : "Fetch"
+                                                                },
+                                                                "steps" : [
+                                                                  {
+                                                                    "kind" : "Json"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "JsonText"
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "unit" : {
+                                                                "kind" : "Value",
+                                                                "source" : "°C"
+                                                              },
+                                                              "zoom" : {
+                                                                "kind" : "Value",
+                                                                "source" : "false"
                                                               }
                                                             }
                                                           }

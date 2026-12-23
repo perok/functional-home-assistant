@@ -15,6 +15,9 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    // Plain assignments: lowered for older browsers, a defined field needs a
+    // helper, which Vite puts in a file of its own that every page then loads.
+    "useDefineForClassFields": false,
     "types": [
       "node"
     ]

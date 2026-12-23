@@ -17,6 +17,7 @@ import {
   startPeeking,
   stopPeeking,
 } from "./vendor/datastar/datastar.js"
+import "./chart"
 
 /**
  * `data-fh-url="['<param>', $signal, '<declared>']"` (or `data-fh-url:<name>`): mirror one piece of view

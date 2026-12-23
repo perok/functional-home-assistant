@@ -1,9 +1,10 @@
-# ADR 0032 — A chart is bytes, drawn by the server in plain Scala
+# ADR 0032 — A chart is bytes first, and the browser draws it again
 
-A pure function turns a series into an SVG string that goes into the card. No chart JavaScript
-reaches the browser, and the server runs no JavaScript at all.
+A pure function turns a series into an SVG string that goes into the card, so the first HTML is
+complete. Where the browser can run it, ApexCharts then draws the same readings over that SVG, for
+what a picture cannot do: a tooltip, and zooming. The server runs no JavaScript.
 
-## Decision
+## Decision 1 — the server's drawing
 
 `ChartSvg.draw` draws one kind of chart: a step line over time. Its rules:
 
@@ -30,28 +31,41 @@ width and time labels keep a fixed distance; a page font much wider than the usu
 them. That is the price, and it is why a second chart kind should not be added here: a chart that
 needs one belongs in the browser.
 
-## What this gives up
+## Decision 2 — the browser's chart is an element with a shadow root
 
-Interaction: hover, tooltips and a draggable axis.
+`<fh-chart>` (`src/js/chart.ts`) holds the SVG as its content and the readings as an attribute.
+
+- **A morph is why it needs a shadow root.** A chart keeps its state in a JS object tied to an
+  element, and a morph that replaces that element kills it silently. `data-ignore-morph` is not the
+  fix: it refuses every element inside as a patch target, for ever. The pinned Datastar morph walks
+  light-DOM children only, so it sees one tag with attributes, and an attribute changing is the
+  update.
+- **The SVG stays until the library has loaded**, and for good without JavaScript, when it cannot be
+  fetched, or when there are no readings; a failed fetch's label is content too. The chart takes the
+  SVG's proportions, so taking over moves nothing.
+- **Both are always sent.** 300 readings and their SVG are under 2 KB each compressed, so knowing
+  which pages have taken over is not worth its state.
+- **Only a page with a chart loads the library** (180 KB gzipped, a file of its own named by its
+  content), and only one that can zoom loads zooming (17 KB more). The element is in the page's own
+  module, so a chart arriving by a repaint or in a popup needs nothing more.
+- **HA reduces the readings, not we.** A statistics window answers one value a period: at most 719
+  points for the presets. HA's history command reduces nothing, so where a window falls back to raw
+  rows and there are more rows than periods, the provider averages them per period as HA would. A raw
+  window is every reading, as its author asked; the browser thins what it draws, and again from all
+  of them over what is zoomed to.
+- **Zooming is asked for** (`.zoomable()`): over averages it shows nothing new. It is kept while the
+  window moves on with time, and dropped when another window is chosen.
+- **An author sets what both drawings can do**: size, line, fill and unit. ApexCharts' own options
+  are not passed through, or the first HTML would differ from what replaces it.
 
 ## Consequences
 
-- **A chart is an ordinary leaf card**: it patches, caches, resumes and survives a morph, and works
-  with JS off.
+- **A chart is an ordinary leaf card**: it patches, caches, resumes and survives a morph.
 - **The drawing is a transform stage**, whose job is ADR 0031's; this ADR owns how it is made.
-- **Open: a chart does not truly resize.** It is drawn at a fixed size and scaled by the browser,
-  labels included, because the server draws before any layout exists and the first HTML must be
-  complete.
-
-## A chart library in the browser
-
-**The morph is the obstacle.** A canvas chart keeps its state in a JS object tied to an element, and
-a morph that replaces that element severs it **silently**: a dead chart. `data-ignore-morph` is not
-the fix: it refuses every element inside the marked subtree as a patch target, forever, so it also
-kills every live update beneath.
-
-**A shadow root is the fix**: the pinned Datastar morph walks light-DOM children only, so a custom
-element holding its chart in a shadow root presents one tag with attributes, and attribute changes
-are the update path. The data rides an attribute or a `_`-prefixed signal (never on a request). It
-costs the library on every phone, disposal on disconnect, theme colours passed in, and a smoke test
-around a live chart. The server's drawing stays as what a browser without JS shows (ADR 0024).
+- **The two may label an axis differently**: each picks its own ticks, and the browser's times are in
+  the viewer's zone where the server's are in its own.
+- **ApexCharts' licence is not open source.** It may ship inside a free project whose own licence is
+  OSI-approved, as this one's is; an organisation at $2M or more a year needs a licence of its own
+  (`home-addon/DOCS.md`). A paid component could not bundle it on these terms.
+- **Open: the server's drawing does not truly resize.** It is drawn at a fixed size and scaled by the
+  browser, labels included, because it is drawn before any layout exists.

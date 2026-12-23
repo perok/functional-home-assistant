@@ -1,12 +1,14 @@
-/// History cards, as `c.history`: a chart of one sensor's recorded past drawn on
-/// the server, and a window chooser over charts. What a chart reads is the
+/// History cards, as `c.history`: a chart of one sensor's recorded past, and a
+/// window chooser over charts. What a chart reads is the
 /// `history` provider's (`providers/history.pkl`, as `p.history`).
 ///
-/// The chart arrives as SVG in the card's bytes, so it morphs, caches and
-/// resumes like any other leaf.
+/// The chart arrives as SVG in the card's bytes, beside the readings it was
+/// drawn from; `<fh-chart>` (`src/js/chart.ts`) draws them again with ApexCharts
+/// once the browser has it, for a tooltip and zooming (ADR 0032).
 module components.history
 
 import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../core/variable.pkl" as varMod
 import "../providers.pkl" as providersMod
@@ -16,6 +18,11 @@ import "select.pkl" as selectMod
 import "../hass.pkl"
 
 const local chart: slotMod.Slot = slotMod.textRaw("chart")
+const local readings: slotMod.Slot = slotMod.slot("readings")
+const local unit: slotMod.Slot = slotMod.slot("unit")
+const local line: slotMod.Slot = slotMod.slot("line")
+const local fill: slotMod.Slot = slotMod.slot("fill")
+const local zoom: slotMod.Slot = slotMod.slot("zoom")
 
 /// One entity's readings over one window. The SVG goes in a RAW hole
 /// (`chart.raw`); the backend rejects an escaped one at build time.
@@ -23,11 +30,14 @@ class HistoryChart extends nodeMod.Node {
   card = "historyChart"
   cardDef = new nodeMod.CardDef {
     classes = "fh-card fh-chart"
-    template = chart.raw
+    template = """
+      <fh-chart readings="\(readings)" unit="\(unit)" line="\(line)" fill="\(fill)" zoom="\(zoom)">\(chart.raw)</fh-chart>
+      """
     // The SVG carries its own `viewBox`: drawn once per cache bucket, scaled
     // by the browser to the cell.
     css = """
       .fh-chart{padding:.25rem}
+      .fh-chart fh-chart{display:block}
       .fh-chart svg{display:block;inline-size:100%;block-size:auto;font-size:12px}
       """
   }
@@ -43,11 +53,33 @@ class HistoryChart extends nodeMod.Node {
   hidden chartWidth: Int(isPositive)? = null
   hidden chartHeight: Int(isPositive)? = null
 
+  /// CSS colours; null for the theme's.
+  hidden chartLine: String? = null
+  hidden chartFill: String? = null
+
+  /// Whether a drag across the chart zooms to what it covers.
+  hidden canZoom: Boolean = false
+
   slots {
     chart.of(new slotMod.Reading {
       fetch = historyProv.of(entity, window)
-      steps { chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement) }
+      steps {
+        (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
+          style { line = chartLine; fill = chartFill }
+        }
+      }
     })
+    readings.of(new slotMod.Reading {
+      fetch = historyProv.of(entity, window)
+      steps {
+        new simpleMod.JsonStage {}
+        new simpleMod.JsonTextStep {}
+      }
+    })
+    unit.of(entity.unit_of_measurement ?? "")
+    line.of(chartLine ?? "")
+    fill.of(chartFill ?? "")
+    zoom.of(if (canZoom) "true" else "false")
   }
 
   /// A window from the providers, imported or handed in:
@@ -59,6 +91,17 @@ class HistoryChart extends nodeMod.Node {
   /// narrower so labels read larger on a small cell.
   function size(w: Int(isPositive), h: Int(isPositive)): this =
     (this) { chartWidth = w; chartHeight = h }
+
+  /// This chart's own line colour, any CSS colour, in place of the theme's.
+  function line(colour: String): this = (this) { chartLine = colour }
+
+  /// The colour under the line, in place of the theme's.
+  function fill(colour: String): this = (this) { chartFill = colour }
+
+  /// Let a viewer drag across the chart to zoom in, with a button to go back.
+  /// Zooming shows more detail only where there is more: over every reading
+  /// (`p.history.raw`), not over averages.
+  function zoomable(): this = (this) { canZoom = true }
 
   /// Read the window from the nearest [[chooser]] above this chart.
   function fromChooser(): this =

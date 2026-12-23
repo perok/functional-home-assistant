@@ -13,7 +13,7 @@ import fh.view.fetch.FetchIdentity
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
 
-import java.time.Instant
+import java.time.{Instant, ZoneId, ZoneOffset}
 import scala.concurrent.duration.*
 
 class HistorySuite extends DumpOnTimeout {
@@ -132,6 +132,69 @@ class HistorySuite extends DumpOnTimeout {
       assert(fellBack.points.nonEmpty, clue = fellBack)
       assertEquals(asked, Vector(ago(7.days)))
     }
+  }
+
+  test("a busy sensor without statistics falls back to one average a period") {
+    // A day of readings a minute, asked for at five minutes: as many points as
+    // statistics would answer, each the average of its five.
+    val day = Window.Statistics(86400L, StatisticsPeriod.FiveMinute, true)
+    def rows(start: Instant) = (0L until 24 * 60)
+      .map(m => HistoryPoint((m % 5).toString, start.plusSeconds(m * 60)))
+      .toList
+    for {
+      src <- source((_, s) => IO.pure(rows(s)))
+      h <- History.create(src)
+      s <- h.ask(day)
+      quiet <- source((_, s) => IO.pure(rows(s).take(200)))
+      kept <- History.create(quiet).flatMap(_.ask(day))
+    } yield {
+      assertEquals(s.points.length, 24 * 12)
+      assertEquals(s.points.map(_.value).distinct, Vector(2.0))
+      assertEquals(s.points.map(_.at).lastOption, Some(now))
+      // Fewer rows than periods are the readings themselves.
+      assertEquals(
+        kept.points.take(200).map(_.at),
+        rows(ago(1.day)).take(200).map(_.at).toVector
+      )
+    }
+  }
+
+  test("an average weighs a reading by how long it held, across periods") {
+    val at =
+      (m: Long) => Instant.parse("2026-09-19T10:00:00Z").plusSeconds(m * 60)
+    val s = Series(
+      Vector(at(0) -> 10.0, at(45) -> 20.0, at(130) -> 0.0)
+        .map(Series.Point(_, _))
+    )
+    assertEquals(
+      s.averagedBy(StatisticsPeriod.Hour, at(140), ZoneOffset.UTC).points,
+      // 45 minutes of 10 and 15 of 20; a silent hour holds; the open one ends now.
+      Vector(at(60) -> 12.5, at(120) -> 20.0, at(140) -> 10.0)
+        .map(Series.Point(_, _))
+    )
+  }
+
+  test("a day is a local day, also when the clocks change") {
+    val oslo = ZoneId.of("Europe/Oslo")
+    def day(at: String) =
+      Window.periodAt(StatisticsPeriod.Day, Instant.parse(at), oslo)
+    assertEquals(
+      day("2026-10-25T12:00:00Z"),
+      (
+        Instant.parse("2026-10-24T22:00:00Z"),
+        Instant.parse("2026-10-25T23:00:00Z")
+      )
+    )
+    assertEquals(
+      Window
+        .periodAt(
+          StatisticsPeriod.Week,
+          Instant.parse("2026-10-25T12:00:00Z"),
+          oslo
+        )
+        ._1,
+      Instant.parse("2026-10-18T22:00:00Z")
+    )
   }
 
   test("a month past the recorder's purge still draws, from its buckets") {

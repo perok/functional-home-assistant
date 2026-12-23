@@ -95,7 +95,7 @@
 ///      returning the function that undoes it. `scripts` reload the page when
 ///      they change; everything else is swapped in place.
 ///   4. `styles`: the palette, the `--fh-*` re-pointing, your framework's
-///      classes. A chart is drawn on the server, so it takes the theme only
+///      classes. A chart takes the theme only
 ///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`
 ///      (else none), `--fh-chart-grid` (else `--fh-border`) and
 ///      `--fh-chart-label` (else `--fh-text-dim`).
