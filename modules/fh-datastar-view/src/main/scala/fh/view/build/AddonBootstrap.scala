@@ -213,6 +213,9 @@ object AddonBootstrap {
        |///                     nor an `instanceUrl`, there is no rewrite at all
        |///                     and packages resolve from the cache alone.
        |///
+       |/// The instance serves them to an admin only, so requests to it carry the
+       |/// token `fh login` saved in the gitignored sibling `user_secret.json`.
+       |///
        |/// So the SAME directory works from the add-on, your laptop and a dev
        |/// container at once: each supplies its own two values, and none of them
        |/// writes the others' into a file the rest have to live with.
@@ -220,6 +223,7 @@ object AddonBootstrap {
        |import "pkl:json"
        |
        |local class Machine { cacheDir: String? = null; instanceUrl: String? = null }
+       |local class Secret { token: String? = null }
        |local class Pins { dashboardUri: String; homeUri: String; homeSha256: String }
        |
        |// `read?` is null for an absent file, and `??` short-circuits, so with
@@ -228,6 +232,10 @@ object AddonBootstrap {
        |local machine: Machine? =
        |  if (machineText == null) null
        |  else (new json.Parser {}).parse(machineText).toTyped(Machine)
+       |local secretText = read?("user_secret.json")
+       |local token: String? =
+       |  if (secretText == null) null
+       |  else (new json.Parser {}).parse(secretText).toTyped(Secret).token
        |local pins: Pins = (new json.Parser {})
        |  .parse(read("pins.json"))
        |  .toTyped(Pins)
@@ -242,6 +250,15 @@ object AddonBootstrap {
        |    rewrites {
        |      when (instanceUrl != null) {
        |        ["https://fh.invalid/"] = instanceUrl!! + "/system/pkl/packages/"
+       |      }
+       |    }
+       |    // Matched against the REWRITTEN url, so the token goes to the
+       |    // instance and nowhere else.
+       |    headers {
+       |      when (instanceUrl != null && token != null) {
+       |        [instanceUrl!! + "/system/pkl/**"] {
+       |          ["Authorization"] = "Bearer " + token!!
+       |        }
        |      }
        |    }
        |  }
