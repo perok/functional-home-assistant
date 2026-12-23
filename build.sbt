@@ -252,7 +252,7 @@ lazy val `fh-datastar-view` = project
   .settings(
     commonSettings,
     run / fork := true,
-    // ECharts, terser and csso, shipped as classpath resources for the SERVER
+    // terser and csso, shipped as classpath resources for the SERVER
     // to evaluate — not bundled for a browser, which is why they do not go
     // through vite.
     //
@@ -264,7 +264,6 @@ lazy val `fh-datastar-view` = project
       val modules = (Compile / frontendDirectory).value / "node_modules"
       val out = (Compile / resourceManaged).value
       val staged = Seq(
-        modules / "echarts" / "dist" / "echarts.min.js" -> out / "chart" / "echarts.min.js",
         modules / "terser" / "dist" / "bundle.min.js" -> out / "minify" / "terser.min.js",
         modules / "csso" / "dist" / "csso.js" -> out / "minify" / "csso.js"
       )
@@ -460,8 +459,7 @@ lazy val `fh-datastar-view` = project
       // The isolate libraries, staged into the image per architecture.
       "org.graalvm.js" % "js-isolate-linux-amd64" % graalVmVersion % JsIsolate,
       "org.graalvm.js" % "js-isolate-linux-aarch64" % graalVmVersion % JsIsolate,
-      // In-heap GraalJS, the fallback where no isolate exists (macOS). Sound
-      // because the SVG is byte-identical between the two modes.
+      // In-heap GraalJS, the fallback where no isolate exists (macOS).
       "org.graalvm.polyglot" % "js" % graalVmVersion,
       // The language server behind /edit, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).

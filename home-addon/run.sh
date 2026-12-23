@@ -161,7 +161,7 @@ fi
 # Both come from the image (see the Dockerfile) so this file and the CI check
 # cannot spell the classpath differently. Checked rather than defaulted: a
 # JVM ignores a classpath entry that is not there, so an empty value here
-# would start the add-on and fail at the first chart instead of now.
+# would start the add-on and serve CSS/JS unminified, with only a warning.
 if [ -z "${FH_APP_CLASSPATH:-}" ] || [ -z "${FH_GRAAL_CACHE:-}" ]; then
   echo "FATAL: FH_APP_CLASSPATH/FH_GRAAL_CACHE unset — not the add-on image?" >&2
   exit 1

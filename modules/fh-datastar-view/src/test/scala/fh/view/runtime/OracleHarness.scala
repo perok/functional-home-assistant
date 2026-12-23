@@ -5,7 +5,6 @@ import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.RendererState
-import fh.view.history.ChartRenderer
 import fh.view.model.{CallDecl, CallId, Dashboard}
 import fh.view.testkit.{FakePage, FixtureEntity, FixtureEntries, PklFixture}
 import hedgehog.*
@@ -22,17 +21,7 @@ abstract class OracleHarness extends HedgehogSuite {
 
   override val munitTimeout: Duration = 5.minutes
 
-  // The charts draw on the oracle pages' engine: one isolate where two
-  // would be, and ECharts loads once for every charts run rather than once
-  // per server.
-  protected val (suiteJs, releaseJs) =
-    (for {
-      loader <- FakePage.runtime
-      renderer <- ChartRenderer.fromEngine(loader.engine)
-    } yield (loader, renderer)).allocated.unsafeRunSync()
-
-  protected val (js, chartRenderer) = suiteJs
-  protected val charts: IO[ChartRenderer] = IO.pure(chartRenderer)
+  protected val (js, releaseJs) = FakePage.runtime.allocated.unsafeRunSync()
 
   override def afterAll(): Unit = releaseJs.unsafeRunSync()
 
@@ -50,7 +39,6 @@ abstract class OracleHarness extends HedgehogSuite {
       .resource(
         d,
         entry.entities,
-        chart = Resource.pure(charts),
         historyClock = stopped
       )
       .flatMap(ts =>

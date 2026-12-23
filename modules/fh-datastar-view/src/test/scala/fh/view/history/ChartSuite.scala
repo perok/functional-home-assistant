@@ -1,26 +1,13 @@
 package fh.view.history
 
-import cats.effect.IO
-import cats.effect.unsafe.implicits.global
-import cats.syntax.all.*
-import io.circe.Json
-import io.github.iltotore.iron.autoRefine
+import io.github.iltotore.iron.*
 
-import java.time.Instant
-import scala.concurrent.duration.*
+import java.time.{Instant, ZoneId, ZoneOffset}
+import scala.jdk.CollectionConverters.*
 
-/** The chart, both halves. The JavaScript runs on the polyglot isolate where
-  * GraalVM publishes one (linux/amd64, linux/arm64, as the add-on does) and
-  * interpreted elsewhere (macOS). The SVG is byte-identical between the two
-  * (ADR 0032), so either proves the other, and the engine serving users is the
-  * one under test.
-  */
+/** The server's chart, read back as the page's parser reads it. */
 class ChartSuite extends munit.FunSuite {
-
-  override def munitTimeout: Duration = 2.minutes
-
-  private val t0 = Instant.parse("2026-09-19T12:00:00Z")
-  private def at(s: Long) = t0.plusSeconds(s)
+  import DrawnChart.*
 
   private def series(values: Double*): Series =
     Series(
@@ -29,185 +16,136 @@ class ChartSuite extends munit.FunSuite {
       }.toVector
     )
 
-  private def option(s: Series, style: ChartStyle = ChartStyle()) =
-    ChartOption(s, style).hcursor
-
-  test("animation is off, and that is not cosmetic") {
-    // SSR renders one frame; with animation it is the start of every
-    // transition, so the chart comes out empty or half-drawn.
-    assertEquals(option(series(1, 2)).get[Boolean]("animation"), Right(false))
-  }
-
-  test("the x axis is time, and points carry their own timestamps") {
-    // A category axis spaces points evenly, which is wrong for recorder rows:
-    // they are written when a value moves, so the gaps mean something.
-    val c = option(series(1, 2, 3))
-    assertEquals(c.downField("xAxis").get[String]("type"), Right("time"))
-    assertEquals(
-      c.downField("series")
-        .downArray
-        .get[List[List[Json]]]("data")
-        .map(_.map(_.head.asNumber.flatMap(_.toLong))),
-      Right(
-        List(
-          Some(at(0).toEpochMilli),
-          Some(at(60).toEpochMilli),
-          Some(at(120).toEpochMilli)
-        )
+  private def over(seconds: Long, from: Instant = t0): Series =
+    Series(
+      Vector(
+        Series.Point(from, 1.0),
+        Series.Point(from.plusSeconds(seconds), 2.0)
       )
     )
+
+  private def draw(
+      s: Series,
+      style: ChartStyle = ChartStyle(),
+      zone: ZoneId = ZoneOffset.UTC
+  ) = ChartSvg.draw(s, style, zone)
+
+  private def timeLabels(svg: String) = texts(svg, "middle").map(_.content)
+
+  test("a state holds until it changes: across, then up or down") {
+    line(draw(series(1, 3, 2))) match
+      case List(List(a, b, c, d, e)) =>
+        assertEquals(b, (c._1, a._2))
+        assertEquals(d, (e._1, c._2))
+        // Up is a smaller y.
+        assert(c._2 < e._2 && e._2 < a._2, clue = (a, c, e))
+      case other => fail(s"not one line of five corners: $other")
   }
 
-  test("the y axis scales rather than anchoring at zero") {
-    // Against a zero-anchored axis an indoor temperature is a flat line at the
-    // top: true, and useless.
+  test("points sit at their own times, not evenly") {
+    // Recorder rows are written when a value moves, so the gaps mean something.
+    val s = Series(
+      Vector(at(0) -> 1.0, at(60) -> 2.0, at(600) -> 1.0)
+        .map(Series.Point(_, _))
+    )
+    val xs = line(draw(s)).flatten.map(_._1).distinct
+    assertEqualsDouble((xs(1) - xs(0)) * 10, xs(2) - xs(0), 1.0)
+  }
+
+  test("the value axis scales rather than anchoring at zero") {
+    // Against zero an indoor temperature is a flat line at the top.
+    val labels =
+      texts(draw(series(21.4, 21.6)), "end").map(_.content.toDouble)
+    assert(labels.min > 21, clue = labels)
+  }
+
+  test("value labels are round, and big ones have separators") {
     assertEquals(
-      option(series(21.4, 21.6)).downField("yAxis").get[Boolean]("scale"),
-      Right(true)
-    )
-  }
-
-  test("a unit is drawn and widens the gutter that has to hold it") {
-    val without = option(series(1)).downField("grid").get[Int]("left")
-    val with_ = option(series(1), ChartStyle(unit = Some("°C")))
-    assertEquals(with_.downField("yAxis").get[String]("name"), Right("°C"))
-    assert(
-      with_
-        .downField("grid")
-        .get[Int]("left")
-        .exists(l => without.exists(_ < l))
-    )
-  }
-
-  test("a non-finite value becomes null rather than invalid JSON") {
-    val data = ChartOption(
-      Series(Vector(Series.Point(at(0), Double.NaN))),
-      ChartStyle()
-    ).hcursor.downField("series").downArray.get[List[List[Json]]]("data")
-    assertEquals(data.map(_.head.last), Right(Json.Null))
-  }
-
-  test("an empty series is still a valid option object") {
-    // A sensor with nothing recorded is normal.
-    assertEquals(
-      option(Series.empty)
-        .downField("series")
-        .downArray
-        .get[List[Json]]("data"),
-      Right(Nil)
-    )
-  }
-
-  /** `ChartRenderer.resource`, the production entry point, engine choice
-    * included. Built once: evaluating ECharts is ~0.3 s on the isolate and ~1 s
-    * interpreted.
-    */
-  private def withRenderer[A](f: ChartRenderer => IO[A]): A =
-    ChartRenderer
-      .resource()
-      .use(f)
-      .timeout(120.seconds)
-      .unsafeRunSync()
-
-  test("a series renders to an SVG carrying a path") {
-    val svg = withRenderer(_.render(series(1, 5, 2, 8, 3), ChartStyle()))
-    assert(svg.startsWith("<svg"), clue = svg.take(200))
-    assert(svg.contains("</svg>"), clue = svg.takeRight(200))
-    // A refused option object still produces axes, so `<svg` alone would pass
-    // for a chart with no data.
-    assert(svg.contains("<path"), clue = svg.take(400))
-    assert(svg.contains("""width="400""""), clue = svg.take(200))
-  }
-
-  test("a CSS variable reaches the SVG verbatim, so the theme colours it") {
-    // Inline SVG inherits the page's custom properties, so
-    // `stroke="var(--fh-accent)"` follows the active theme, but only if zrender
-    // passes the colour through. A library normalising to `#rrggbb` would pin
-    // every chart to one palette.
-    val svg = withRenderer(
-      _.render(series(1, 5, 2), ChartStyle(line = "var(--fh-accent)"))
-    )
-    assert(svg.contains("var(--fh-accent)"), clue = svg.take(1200))
-  }
-
-  test("no colour in the drawing is a literal, so a theme reaches all of it") {
-    // The bytes are shared by every viewer and cached across a light/dark
-    // switch, so a baked colour (ECharts' default grey labels and grid) is
-    // wrong on the other palette. The one `#000` is the clip path's mask, never
-    // painted.
-    val svg = withRenderer(
-      _.render(series(1, 5, 2), ChartStyle(unit = Some("°C")))
+      texts(draw(series(0, 3000)), "end").map(_.content),
+      List("0", "1,000", "2,000", "3,000")
     )
     assertEquals(
-      """(fill|stroke)="#(?!000")""".r.findFirstIn(svg),
-      None,
-      clue = svg.take(1200)
+      texts(draw(series(0.1, 0.4)), "end").map(_.content),
+      List("0.1", "0.2", "0.3", "0.4")
     )
   }
 
-  test("the SVG is self-contained — no script, no external reference") {
-    // Morphed in as ordinary bytes, so nothing may load or execute. The two
-    // `http://www.w3.org/…` strings are XML namespaces, not fetches.
-    val svg = withRenderer(_.render(series(1, 2, 3), ChartStyle()))
-    assert(!svg.contains("<script"), clue = svg)
-    assert(!svg.contains("<image"), clue = svg)
-    // `url(#zr0-c0)` is ECharts' own clip path, a same-document fragment.
+  test("a unit is drawn") {
+    val svg = draw(series(1, 2), ChartStyle(unit = Some("°C")))
+    assert(texts(svg, "end").exists(_.content == "°C"), clue = svg)
+  }
+
+  test("a value that is not finite breaks the line") {
+    val runs = line(draw(series(1, 2, Double.NaN, 3, 4)))
+    assertEquals(runs.length, 2, clue = runs)
+    assert(runs(0).last._1 < runs(1).head._1, clue = runs)
+  }
+
+  test("nothing to draw is an empty chart, not an error") {
+    List(Series.empty, series(Double.NaN), series(5)).foreach { s =>
+      val svg = draw(s)
+      assert(svg.startsWith("<svg") && svg.endsWith("</svg>"), clue = svg)
+      assert(!svg.contains("NaN"), clue = svg)
+    }
+  }
+
+  test("each window labels round times, a midnight as its date") {
     assertEquals(
-      "url\\((?!#)".r.findFirstIn(svg),
-      None,
-      clue = svg.take(400)
+      timeLabels(draw(over(3600))),
+      List("12:00", "12:10", "12:20", "12:30", "12:40", "12:50")
     )
     assertEquals(
-      "https?://(?!www\\.w3\\.org)".r.findFirstIn(svg),
-      None,
-      clue = svg.take(400)
+      timeLabels(draw(over(86400))),
+      List("12:00", "16:00", "20:00", "20 Sep", "04:00", "08:00")
+    )
+    assertEquals(
+      timeLabels(draw(over(7 * 86400L))),
+      List("20 Sep", "21 Sep", "22 Sep", "23 Sep", "24 Sep", "25 Sep", "26 Sep")
+    )
+    assertEquals(timeLabels(draw(over(30 * 86400L))).length, 6)
+  }
+
+  test("labels keep to the wall clock across a clock change") {
+    // Oslo, 25 October 2026: 03:00 becomes 02:00, so the day has 25 hours.
+    val oslo = ZoneId.of("Europe/Oslo")
+    val midnight = Instant.parse("2026-10-24T22:00:00Z")
+    assertEquals(
+      timeLabels(draw(over(86400, midnight), zone = oslo)),
+      List("25 Oct", "04:00", "08:00", "12:00", "16:00", "20:00")
     )
   }
 
-  test("an empty series renders rather than throwing") {
-    val svg = withRenderer(_.render(Series.empty, ChartStyle()))
-    assert(svg.startsWith("<svg"), clue = svg.take(200))
+  test("no colour is a literal, so a theme reaches all of it") {
+    // The bytes are shared by every viewer across a light/dark switch.
+    val svg = parsed(draw(series(1, 5, 2), ChartStyle(unit = Some("°C"))))
+    val colours = List("fill", "stroke").flatMap(a =>
+      svg.select(s"[$a]").eachAttr(a).asScala
+    )
+    assert(colours.exists(_.contains("--fh-chart-line")), clue = colours)
+    assertEquals(
+      colours.filterNot(c => c == "none" || c.startsWith("var(--fh-")),
+      Nil
+    )
+  }
+
+  test("what the dashboard or Home Assistant wrote is escaped") {
+    val nasty = """"><script>x</script>&"""
+    val svg = draw(
+      series(1, 2),
+      ChartStyle(line = nasty, fill = Some(nasty), unit = Some(nasty))
+    )
+    val doc = parsed(svg)
+    assert(doc.select("script").isEmpty, clue = svg)
+    assertEquals(doc.select("path[stroke-width=2]").attr("stroke"), nasty)
+    assertEquals(texts(svg, "end").head.content, nasty)
   }
 
   test("size is honoured, because the card decides it") {
-    val svg = withRenderer(
-      _.render(series(1, 2), ChartStyle(width = 320, height = 90))
-    )
-    assert(svg.contains("""width="320""""), clue = svg.take(200))
-    assert(svg.contains("""height="90""""), clue = svg.take(200))
+    val root = parsed(
+      draw(series(1, 2), ChartStyle(width = 320, height = 90))
+    ).selectFirst("svg")
+    assertEquals(root.attr("width"), "320")
+    assertEquals(root.attr("viewBox"), "0 0 320 90")
   }
 
-  test("a drawing that outlives its timeout stops, and the next one draws") {
-    // `IO.blocking` ignores cancellation, so without an interrupt a timeout
-    // would wait out the drawing, holding the lock every other chart queues
-    // behind.
-    val big = series((1 to 100000).map(i => (i % 97).toDouble)*)
-    val (full, cut, next) = withRenderer { r =>
-      for {
-        full <- r.render(big, ChartStyle()).timed.map(_._1)
-        cut <- r.render(big, ChartStyle()).timeout(full / 10).attempt.timed
-        next <- r.render(series(1, 2, 3), ChartStyle())
-      } yield (full, cut, next)
-    }
-    assert(cut._2.isLeft, clue = cut._2)
-    assert(cut._1 < full / 2, clue = s"the timeout waited out the draw: $cut")
-    assert(next.startsWith("<svg"), clue = next.take(200))
-  }
-
-  test(
-    "renders are serialised, so concurrent charts do not corrupt each other"
-  ) {
-    // One context per process: Graal contexts are not safe for concurrent use,
-    // and the mutex keeps that from being a race under load.
-    val svgs = withRenderer { r =>
-      List(3, 10, 40, 100)
-        .parTraverse(n =>
-          r.render(series((1 to n).map(_.toDouble)*), ChartStyle())
-        )
-    }
-    assertEquals(svgs.length, 4)
-    svgs.foreach(s =>
-      assert(s.startsWith("<svg") && s.contains("</svg>"), clue = s.take(120))
-    )
-  }
 }

@@ -115,7 +115,7 @@ the browser ask on an interval** (a server decision moved into the page, contrad
   and no drawing stage: each provider's question is typed in its own module, the chart stage beside
   the cards that draw with it.
 - **Decoding and validating are pure and separate from resolving**: a bad fetch or chart size fails
-  wherever a dashboard is built, with no store, HA or JavaScript engine.
+  wherever a dashboard is built, with no store or HA.
 - **Identity is the first component of every cache key**, before any per-user provider exists:
   recorder data is permission-scoped, so a key without it is a permission leak. Reads use the
   add-on's identity today; the person's token, as taps use (ADR 0023), would cost a connection per

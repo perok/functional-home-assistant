@@ -42,8 +42,7 @@ object Series {
 
   object Point {
 
-    /** `[epochMillis, value]`: the `[x, y]` pair chart libraries take, ECharts
-      * included.
+    /** `[epochMillis, value]`: the `[x, y]` pair chart libraries take.
       */
     given Codec[Point] = Codec.from(
       Decoder[(Long, Double)].map((at, v) =>

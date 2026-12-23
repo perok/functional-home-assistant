@@ -22,7 +22,6 @@ import fh.view.runtime.session.{
 }
 import fh.view.auth.{AuthSessions, HaOAuth}
 import fh.view.build.{Minifier, PklDump, Site}
-import fh.view.history.ChartRenderer
 import fh.view.model.{Access, CallDecl, Dashboard, VarValue}
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.testkit.{
@@ -666,7 +665,6 @@ object TestServer {
       access: Access = Access.default,
       windows: Server.SessionWindows = Server.SessionWindows.default,
       config: FakeConfig = FakeConfig(),
-      chart: Resource[IO, IO[ChartRenderer]] = perServer,
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
       otel: Telemetry.Otel = Telemetry.Otel.noop,
       // More dashboards on the same site, under their own slugs.
@@ -692,7 +690,6 @@ object TestServer {
         dir,
         startingWith(validated),
         windows = windows,
-        chart = chart,
         historyClock = historyClock,
         otel = otel
       )
@@ -854,14 +851,6 @@ object TestServer {
   // One per test JVM, so only the first served page pays for an engine.
   private lazy val minifiedStore: os.Path = os.temp.dir(prefix = "fh-minified")
 
-  /** Production's: drawn up by the server's first chart. A suite booting many
-    * servers passes its own [[ChartRenderer.lazily]] instead, so ECharts loads
-    * once (~270 ms each otherwise); not per JVM, since tests run in the sbt
-    * server, which would keep an engine per run.
-    */
-  private def perServer: Resource[IO, IO[ChartRenderer]] =
-    ChartRenderer.lazily(Logging.console)
-
   private def assemble(
       fake: FakeHomeAssistant,
       workspace: os.Path,
@@ -869,7 +858,6 @@ object TestServer {
       assetsClient: Client[IO] = NoCdn,
       windows: Server.SessionWindows = Server.SessionWindows.default,
       minifier: Minifier = Minifier.none,
-      chart: Resource[IO, IO[ChartRenderer]] = perServer,
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
       otel: Telemetry.Otel = Telemetry.Otel.noop
   ): Resource[IO, Booted] =
@@ -893,7 +881,6 @@ object TestServer {
           meters = Meters.noop,
           sourceWatcher = Resource.pure(watcher),
           sessionWindows = windows,
-          chart = chart,
           minifier = minifier,
           historyClock = historyClock
         )

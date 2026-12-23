@@ -8,8 +8,8 @@ import org.graalvm.polyglot.{Context, Engine, HostAccess}
   * measured: ADR 0032; how the image carries it: `home-addon/`.
   *
   * Counter-intuitively the cheap option — the guest heap lives in the isolate's
-  * native heap instead of ours, measuring 152 MB RSS against 322 MB for the
-  * same workload interpreted in-heap, at half the render time.
+  * native heap instead of ours, at about half the memory and time of the same
+  * workload interpreted in-heap.
   *
   * Nothing is configured here: the `js-isolate-linux-<arch>` jar on the
   * classpath registers the isolate, and `polyglot.engine.userResourceCache`
@@ -28,8 +28,8 @@ object JsIsolate {
 
   /** The interpreter where there is no isolate — macOS, and any sbt run, whose
     * classpath carries in-heap JavaScript. The image's does not
-    * (`forbiddenJarEntries`), so there this fails too and every chart shows its
-    * error; the warning is what names the staged library as the cause.
+    * (`forbiddenJarEntries`), so there this fails too and CSS/JS is served as
+    * written; the warning is what names the staged library as the cause.
     */
   def engineOrInHeap(onFallback: Throwable => IO[Unit]): Resource[IO, Engine] =
     engine.handleErrorWith((e: Throwable) =>
@@ -46,7 +46,7 @@ object JsIsolate {
     })
 
   /** Closed with `close(true)`: a plain close throws while a script still runs
-    * on another thread (a chart's draw at shutdown), and the release fails.
+    * on another thread (a minifying batch at shutdown), and the release fails.
     */
   def context(engine: Engine): Resource[IO, Context] =
     Resource.make(IO.blocking {

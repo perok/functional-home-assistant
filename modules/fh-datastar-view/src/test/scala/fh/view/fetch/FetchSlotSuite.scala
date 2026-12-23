@@ -191,8 +191,8 @@ class FetchSlotSuite extends DumpOnTimeout {
     ) = IO.pure(Nil)
   }
 
-  /** Counting fetch and draw, with no JavaScript engine or HA, which is what
-    * makes the two-level dedupe testable.
+  /** Counting fetch and draw, with no HA, which is what makes the two-level
+    * dedupe testable.
     */
   private def resolver(
       fetches: Ref[IO, Int],
@@ -206,12 +206,11 @@ class FetchSlotSuite extends DumpOnTimeout {
       )
       r <- FetchResolver.create(
         history,
-        IO.pure((_, style) =>
+        (_, style) =>
           draws.update(_ + 1) *>
             (if (failWidth.contains(style.width))
-               IO.raiseError(RuntimeException("no engine"))
+               IO.raiseError(RuntimeException("no drawing"))
              else IO.pure(s"<svg>${style.width}</svg>"))
-        )
       )
     } yield r
 
@@ -257,7 +256,7 @@ class FetchSlotSuite extends DumpOnTimeout {
       )
       r <- FetchResolver.create(
         history,
-        IO.pure((s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>"))
+        (s, _) => IO.pure(s"<svg>${s.points.head.value}</svg>")
       )
       f <- FetchSnapshot.resolve(
         r,

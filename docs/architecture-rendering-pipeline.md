@@ -158,7 +158,7 @@ flowchart TB
     QS["FetchSnapshot.resolve<br/>every fetch a render reads, resolved BEFORE the walk<br/>at THIS viewer's node-variable values<br/>each read carrying its fetch's key (§6)"]
     RES["FetchResolver · stage cache<br/>(question, stage, version) → SVG or JSON<br/>one drawing per version, for every viewer"]
     HIST["History · series cache<br/>(identity, entity, window, bucket)<br/>one fetch per bucket, single-flight,<br/>a failure remembered 30 s<br/>ticks: names a key when a bucket asked<br/>under it rolls (Snapshots.rolled)"]
-    CHART["ChartRenderer<br/>ECharts SSR in a GraalJS isolate<br/>one context behind a Mutex (ADR 0032)"]
+    CHART["ChartSvg.draw<br/>a pure function, series to SVG (ADR 0032)"]
   end
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
@@ -214,7 +214,7 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 
 | Scope | One per | What lives there |
 |---|---|---|
-| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber, the one `ChartRenderer` |
+| Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
 | Per slug | dashboard | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
 | Per session | browser tab | the `Session` and its `SessionState`: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
 
@@ -806,13 +806,6 @@ Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
 
 Live list: delete an entry when it is answered, and say where the answer landed. What was measured
 and declined is in [`experiments.md`](experiments.md).
-
-- **Chart drawing is serialised on one GraalJS context.** `ChartRenderer` holds one context behind a
-  `Mutex`, so a cold page's distinct charts draw one after another at ~30 ms each. The lever is a
-  pool of N contexts on the shared `Engine`: a bounded `Queue[IO, Context]` borrowed per drawing
-  (`Resource.make(take)(offer)`), which keeps the interrupt-on-cancel as it is, where worker fibers
-  would need a caller's cancellation carried to them by hand. N is what needs measuring on a Pi 4:
-  each context pays ~300 ms to evaluate ECharts, and its own heap.
 
 - **The document walk and the repaint bypass the `RenderCache`**
   ([#130](https://github.com/perok/functional-home-assistant/issues/130), deferred). A live tick asks

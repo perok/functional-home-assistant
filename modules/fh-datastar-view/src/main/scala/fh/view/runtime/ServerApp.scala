@@ -39,7 +39,6 @@ import fh.view.auth.{
   SessionStore
 }
 import api.homeassistant.ws.domain.HaUser
-import fh.view.history.ChartRenderer
 import fh.view.model.Dashboard
 import io.circe.Json
 import fs2.Stream
@@ -207,7 +206,6 @@ object ServerApp extends IOApp {
           meters = meters,
           sourceWatcher = SourceWatcher.default,
           sessionWindows = Server.SessionWindows.default,
-          chart = ChartRenderer.lazily(loggerFactory),
           minifier = minifier
         )
       )
@@ -252,10 +250,7 @@ object ServerApp extends IOApp {
       sourceWatcher: Resource[IO, SourceWatcher],
       // Not an edge: time, which a test shortens to watch a reap.
       sessionWindows: Server.SessionWindows,
-      // Not an edge: a JavaScript engine, which a test JVM booting hundreds of
-      // servers shares rather than starting one per server.
-      chart: Resource[IO, IO[ChartRenderer]],
-      // Not an edge either: off where a test does not ask for it.
+      // Not an edge: off where a test does not ask for it.
       minifier: Minifier = Minifier.none,
       // The wall clock a chart's window ends at; a test that compares two
       // renders of one chart stops it, or a bucket boundary between them moves
@@ -448,7 +443,6 @@ object ServerApp extends IOApp {
         loggerFactory = loggerFactory,
         meters = meters,
         windows = edges.sessionWindows,
-        chart = edges.chart,
         minifier = edges.minifier,
         historyClock = edges.historyClock
       )

@@ -1,12 +1,12 @@
 # Plan: charts and minifying without a JavaScript engine
 
-The add-on ships GraalJS for two jobs: drawing a chart with ECharts, and minifying inline CSS and
-JS with csso and terser. Neither needs it. Charts become a plain SVG drawn in Scala, with ApexCharts
-taking over in browsers that can run it; minifying becomes a small WebAssembly module that runs as
+The add-on shipped GraalJS for two jobs: drawing a chart with ECharts, and minifying inline CSS and
+JS with csso and terser. Neither needs it. Charts are a plain SVG drawn in Scala, with ApexCharts to
+take over in browsers that can run it; minifying becomes a small WebAssembly module that runs as
 ordinary Java classes. The engine then leaves the add-on: a 73 MB jar per architecture, its 159 MB
 unpacked library, and the glibc requirement that comes with it.
 
-**State:** planned 2026-12-23. Nothing built.
+**State:** step 1 is built (ADR 0032). Steps 2 and 3 are not.
 
 ## What was measured
 
@@ -25,31 +25,11 @@ Minifying nine real pieces (34 KB) from a cold start:
 Output: 25,198 bytes today, 24,721 with oxc + lightningcss (6,262 and 6,141 gzipped).
 
 A chart of 2,000 points: ECharts takes 0.9–1.7 s to the first one, then ~30 ms, at ~445 MB. A rough
-drawing in plain JVM code took 28 ms, then 0.6 ms. It was a sketch and has not been compared with
-ECharts by eye.
+drawing in plain JVM code took 28 ms, then 0.6 ms.
 
 **Rejected:** running our present tools in wasm (ten times slower, no memory saved); esbuild
 (heavier than today); GraalWasm (a native library per architecture for no gain); Endive compiling at
 run time (~7.8 s, ~630 MB).
-
-## Step 1. The server draws a step line itself
-
-We draw one kind of chart: a single step line over time. ADR 0032 rejected drawing our own because of
-axes, gaps and text widths; that holds for a chart library, not for one line that is also only the
-simple version once step 3 lands.
-
-- A pure function from `Series` and `ChartStyle` to an SVG string, in place of `ChartRenderer` and
-  `ChartOption`. No context, mutex or lazy resource.
-- It keeps what the tests hold today: a time axis, a break where a value is missing, a y axis that
-  does not start at zero, the unit, every colour a CSS variable, no script.
-- Time labels need a time zone. Check what ECharts uses today, and keep it or say why not.
-- `echarts` leaves `package.json` and `build.sbt`.
-
-**Test.** `ChartSuite`'s properties on the new drawing; a property test that every point is inside
-the plot and ticks are evenly spaced. The two drawings side by side, for the user to look at, before
-ECharts goes.
-
-**Docs.** ADR 0032 rewritten, the architecture doc's `CHART` box and its one-context open question.
 
 ## Step 2. The minifier is a wasm module compiled to classes
 

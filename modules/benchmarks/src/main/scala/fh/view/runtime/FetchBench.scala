@@ -99,7 +99,7 @@ class FetchBench {
         // Fixed, so a bucket never rolls mid-run and the warm stays warm.
         now = IO.pure(asOf)
       )
-      r <- FetchResolver.create(history, IO.pure((_, _) => IO.pure(Svg)))
+      r <- FetchResolver.create(history, (_, _) => IO.pure(Svg))
     } yield r).unsafeRunSync()
     cache = RenderCache.create.unsafeRunSync()
     // Warm: every read drawn once.
@@ -195,7 +195,7 @@ class FetchBench {
 
 object FetchBench {
 
-  // About the size of a real ECharts drawing.
+  // About the size of a real drawing of 300 points.
   val Svg: String = "<svg>" + ("<path d=\"M0 0L1 1\"/>" * 250) + "</svg>"
 
   val PlainId: NodeId = NodeId.derived("plain")

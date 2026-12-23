@@ -101,7 +101,7 @@ object FetchKey {
   */
 final class FetchResolver private (
     history: History,
-    chart: IO[ChartDraw],
+    chart: ChartDraw,
     staged: SharedCache[FetchResolver.StageKey, String]
 ) {
   import FetchResolver.StageKey
@@ -169,7 +169,7 @@ object FetchResolver {
     */
   def create(
       history: History,
-      chart: IO[ChartDraw],
+      chart: ChartDraw = ChartStage.svg,
       failureTtl: FiniteDuration = SharedCache.FailureTtl,
       onFailure: SharedCache.OnFailure[StageKey] = SharedCache.ignore
   ): IO[FetchResolver] =
