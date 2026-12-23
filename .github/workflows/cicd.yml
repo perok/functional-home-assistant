@@ -1,8 +1,7 @@
 # CI + CD in one pipeline.
 #
 # ci: every PR and main push — test + assemble the fat jar (scoped to
-#     fh-datastar-view: home/home-codegen need live-HA codegen and cannot
-#     compile in CI; tests run on fake dumps, no HA needed).
+#     fh-datastar-view; tests run on fake dumps, no HA needed).
 # cd: main only, after ci is green. Publishes ONLY when home-addon/config.yaml
 #     names a version that is not fully on GHCR yet: builds the add-on container
 #     (amd64 + aarch64) from the ci-built jar, pushes

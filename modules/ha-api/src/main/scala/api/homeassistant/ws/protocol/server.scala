@@ -78,7 +78,6 @@ object server {
     // Raw `event`-field JSON: payload shapes are type-specific, so the
     // subscriber decodes what it asked for.
     case event(event: Json)
-    case trigger(event: Json)
     case pong()
   }
 }

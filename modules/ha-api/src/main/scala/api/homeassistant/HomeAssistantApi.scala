@@ -34,10 +34,7 @@ trait HomeAssistantApi[F[_]] {
 
   def manifestList(): F[List[Manifest]]
 
-  def configEntriesGet(
-      type_filter: List[String] = List.empty,
-      domain: Option[String] = None
-  ): F[List[ConfigEntry]]
+  def configEntriesGet(): F[List[ConfigEntry]]
 
   def deviceAutomationTriggerList(deviceId: DeviceId): F[List[DeviceTrigger]]
 
@@ -66,6 +63,8 @@ trait HomeAssistantApi[F[_]] {
     */
   def rawEvents(eventType: String): Resource[F, Stream[F, Json]]
 
+  /** Each firing of any of `data`: its `variables` and `context`. Admin-only.
+    */
   def trigger(data: TriggerData*): Resource[F, Stream[F, Json]]
 
   def callService(
@@ -97,7 +96,9 @@ trait HomeAssistantApi[F[_]] {
       types: Set[StatisticType] = HomeAssistantApi.LineTypes
   ): F[Map[String, List[StatisticPoint]]]
 
-  // Assumes | to_json as the end
+  /** `template` rendered once. HA turns a result that reads as a list, a number
+    * or an object into one.
+    */
   def templateFunc[Body: Decoder](template: String): F[Body]
 }
 
@@ -147,18 +148,8 @@ object HomeAssistantApi {
       def manifestList(): IO[List[Manifest]] =
         in.sendCommand(`manifest/list`())
 
-      def configEntriesGet(
-          type_filter: List[String] = List.empty,
-          domain: Option[String] = None
-      ): IO[List[ConfigEntry]] =
-        in.sendCommand(
-          `config_entries/get`(
-            // TODO type_filter and domain are not sent
-          )
-        ).nested
-          // Will crash on codegen if things are not there
-          .filter(ce => List("loaded", "setup_error").contains(ce.state))
-          .value
+      def configEntriesGet(): IO[List[ConfigEntry]] =
+        in.sendCommand(`config_entries/get`())
 
       def deviceAutomationTriggerList(
           deviceId: DeviceId
@@ -236,44 +227,9 @@ object HomeAssistantApi {
       def getServices: IO[List[ServiceDomain]] =
         in.sendCommand(`get_services`())
 
-      // A `| tojson` template renders to a JSON-encoded string, so `Body=Json`
-      // decodes to a `Json` string, not the structured value.
       def templateFunc[Body: Decoder](template: String): IO[Body] =
         in.subscribeStream(render_template(template))
           .use(_.head.compile.lastOrError)
           .flatMap(_.hcursor.downField("result").as[Body].liftTo[IO])
     }
-
-  extension (service: HomeAssistantApi[IO])
-
-    def areas: IO[List[String]] =
-      service
-        .templateFunc[List[String]]("{{ areas() | to_json() }}")
-
-    def floors: IO[List[String]] =
-      service
-        .templateFunc[List[String]]("{{ floors() | to_json() }}")
-
-    def floorArea(floor: String): IO[String] =
-      service
-        .templateFunc[String](s"{{ floor_areas('$floor') | to_json }}")
-
-    // devices with entities https://community.home-assistant.io/t/devices-via-rest-api/455634/3
-    def devices: IO[io.circe.Json] =
-      service.templateFunc[io.circe.Json]("""
-                                            |    {% set devices = states | map(attribute='entity_id') | map('device_id') | unique | reject('eq', None) | list %}
-                                            |
-                                            |    {%- set ns = namespace(devices = []) %}
-                                            |
-                                            |    {%- for device in devices %}
-                                            |      {%- set entities = device_entities(device) | list %}
-                                            |      {%- if entities %}
-                                            |        {%- set ns.devices = ns.devices +  [ { device: { "name": device_attr(device, "name"), "entities": [ entities ] } } ] %}
-                                            |      {%- endif %}
-                                            |    {%- endfor %}
-                                            |
-                                            |    {{ ns.devices | to_json() }}
-                                            |""".stripMargin)
-  // TODO Use this to add device categorization
-  // Map[DeviceId, { name: DeviceName, entities: List[EntityId] }]
 }
