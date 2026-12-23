@@ -189,7 +189,14 @@ object Templates {
     * freed with the [[Templates]] holding it.
     */
   def compile(name: String, template: String): JavaMustache =
-    factory.compile(stringReader(template), name)
+    factory.compile(
+      stringReader(SpacedBind.replaceAllIn(template, "$1")),
+      name
+    )
+
+  // A binding brings its own leading space ([[Signalled.bind]]), so a slot with
+  // none leaves no `<i class="x" >`.
+  private val SpacedBind = """\s+(\{\{\{[^{}]+\.bind\}\}\})""".r
 
   /** What a template reads, off its code tree.
     *

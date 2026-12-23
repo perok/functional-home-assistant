@@ -42,7 +42,7 @@ const local glyphTag: String = #"<i class="\#(glyphSlot)" \#(glyphSlot.bind)></i
 const local nameAttrs: String =
   nameSlot.ifTrue(#" title="\#(nameSlot)" aria-label="\#(nameSlot)""#)
 
-const local round: String = roundSlot.ifSet("fh-circle")
+const local pill: String = "fh-chip" + roundSlot.ifSet(" fh-circle")
 
 const local press: String =
   "fh-press \(sizeClass) \(glyphSlot.ifSet("fh-badged"))\(verticalSlot.ifSet(" fh-vertical"))"
@@ -62,7 +62,7 @@ const local function face(spinner: String): String =
 // styles a class where it styles `<button>`, so both forms look the same.
 const local buttonLinkDef: nodeMod.CardDef = new {
   tag = "a"
-  classes = chipSlot.ifSetElse("fh-chip \(round)", "fh-button " + roundSlot.ifSetElse("fh-circle", press)) + " " + tapMod.currentClass
+  classes = chipSlot.ifSetElse(pill, "fh-button " + roundSlot.ifSetElse("fh-circle", press)) + " " + tapMod.currentClass
   attrs = #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorClick + nameAttrs
   template = face(tapMod.navSpinner)
   css = buttonCss
@@ -70,7 +70,7 @@ const local buttonLinkDef: nodeMod.CardDef = new {
 
 const local buttonDef: nodeMod.CardDef = new {
   tag = "button"
-  classes = chipSlot.ifSetElse("fh-chip \(round)", roundSlot.ifSetElse("fh-circle", press))
+  classes = chipSlot.ifSetElse(pill, roundSlot.ifSetElse("fh-circle", press))
   attrs = tapMod.pressAttrs + nameAttrs
     + tapMod.busyVisual.ifSet(glyphSlot.ifSet(ifBare(" " + tapMod.busyShapeClass, "")))
   template = face(tapMod.busyVisual.ifSet(" " + tapMod.busyShapeClass))
