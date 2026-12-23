@@ -746,7 +746,11 @@ allocation drifts about 2.6 % between runs.
 Paths are under `src/main/scala/fh/view/` of `modules/fh-dashboard-view`, or of `modules/fh-ha` for
 what knows no dashboard: `runtime/homeassistant/`, `fetch/`, `history/`, `telemetry/` (but
 `Diagnostics`), `model/{ValueExpr,Reading,CallDecl,IdKind,Ids,VarValue}`,
-`runtime/decide/{Cel,Evaluator,Steps,SourceKey,SourceLog,VarKey}` and `FHError`.
+`runtime/decide/{Cel,Evaluator,Steps,SourceKey,SourceLog,VarKey}` and `FHError`. `modules/fh-pkl`
+holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dump
+(`RegistryDump`, `PklDump`, `DumpPackage`, `DumpDiff`, `HassVocabulary`), the packages and pins
+(`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
+`SourceEval`, `SiteEvalCache`, `PklLspProject`).
 
 | Box | Code |
 |---|---|

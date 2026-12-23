@@ -20,6 +20,7 @@ import fh.view.build.{
   DumpRefresh,
   LibPackage,
   Minifier,
+  PklCache,
   PklDump,
   RegistryDump,
   Site,
@@ -101,7 +102,7 @@ object ServerApp extends IOApp {
         // A dev run shares pkl's own cache with the `pkl` CLI and pkl-lsp.
         cacheDir <- pathFromEnv(
           "FH_PKL_CACHE_DIR",
-          AddonBootstrap.defaultCacheDir
+          PklCache.default
         )
         assetsDir <- pathFromEnv("FH_ASSETS_DIR", "assets-cache")
         bindHost <- Env[IO]

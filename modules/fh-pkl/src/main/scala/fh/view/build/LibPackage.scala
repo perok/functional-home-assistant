@@ -42,7 +42,7 @@ object LibPackage {
         .flatMap(uri => PackageRef.parse(uri).map(_.version))
     )
 
-  /** From text, so a dir lib and [[BundledLib]] read it identically. */
+  /** From text, so a dir lib and `BundledLib` read it identically. */
   private def baseVersionFrom(manifest: String): String =
     """version\s*=\s*"([^"]+)"""".r
       .findFirstMatchIn(manifest)

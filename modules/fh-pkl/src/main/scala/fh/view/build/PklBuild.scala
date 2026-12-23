@@ -204,7 +204,7 @@ object PklBuild {
             if (path.isAbsolute) os.Path(path)
             else dashboardsDir / os.RelPath(path.toString)
           }
-          .getOrElse(os.Path(AddonBootstrap.defaultCacheDir))
+          .getOrElse(os.Path(PklCache.default))
       // No project, no package deps.
       case None => dashboardsDir / ".pkl-cache"
     }

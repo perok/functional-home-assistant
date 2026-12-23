@@ -264,11 +264,35 @@ lazy val `fh-ha` = project
     )
   )
 
+// Pkl evaluated against a typed dump of the home: the dump built from HA's
+// registries, packaged and pinned, and an entry evaluated to JSON. What the
+// JSON means, the library an entry amends and the workspace's scaffold are the
+// application's. Packages as in `fh-ha`.
+lazy val `fh-pkl` = project
+  .in(file("modules/fh-pkl"))
+  .dependsOn(`fh-ha` % "compile->compile;test->test")
+  .settings(
+    commonSettings,
+    libraryDependencies ++= Seq(
+      "io.circe" %% "circe-core" % "0.14.17",
+      "io.circe" %% "circe-parser" % "0.14.17",
+      // filesystem paths/IO for the build phase
+      "com.lihaoyi" %% "os-lib" % "0.11.10",
+      // pkl evaluation for the build phase (pure Java, needs JDK 17+)
+      "org.pkl-lang" % "pkl-core" % "0.33.2",
+      // already a runtime dep of pkl-core; explicit so PklDump can compile
+      // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
+      "org.pkl-lang" % "pkl-parser" % "0.33.1",
+      "org.scalameta" %% "munit" % "1.3.7" % Test,
+      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test
+    )
+  )
+
 lazy val `fh-dashboard-view` = project
   .in(file("modules/fh-dashboard-view"))
   // The test half for its test libraries, and `DumpOnTimeout` and the chart
   // fixtures.
-  .dependsOn(`fh-ha` % "compile->compile;test->test")
+  .dependsOn(`fh-pkl` % "compile->compile;test->test")
   // The frontend (src/js -> vite -> managed resources). `frontendBundle` is a
   // resource generator, so a plain compile/test/assembly builds it; node+npm
   // are therefore a build requirement for this module.
@@ -369,13 +393,6 @@ lazy val `fh-dashboard-view` = project
       "org.http4s" %% "http4s-circe" % http4sVersion,
       "io.circe" %% "circe-core" % "0.14.17",
       "io.circe" %% "circe-parser" % "0.14.17",
-      // filesystem paths/IO for the build phase
-      "com.lihaoyi" %% "os-lib" % "0.11.10",
-      // pkl evaluation for the build phase (pure Java, needs JDK 17+)
-      "org.pkl-lang" % "pkl-core" % "0.33.2",
-      // already a runtime dep of pkl-core; explicit so PklDump can compile
-      // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
-      "org.pkl-lang" % "pkl-parser" % "0.33.1",
       // mustache templating for runtime value injection (pure Java)
       "com.github.spullara.mustache.java" % "compiler" % "0.9.14",
       // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
@@ -448,6 +465,7 @@ lazy val root = project
   .aggregate(
     `ha-api`,
     `fh-ha`,
+    `fh-pkl`,
     `fh-dashboard-view`,
     benchmarks
   )
