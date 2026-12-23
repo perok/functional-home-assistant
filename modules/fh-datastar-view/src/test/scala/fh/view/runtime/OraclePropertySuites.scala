@@ -24,18 +24,6 @@ abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
       .forAll
       .map(run(both, e, _))
   }
-  // The same generator and size with the caches off: a cache is performance
-  // only (architecture §0a, 8), so the pages still equal a fresh render's. One
-  // `HEDGEHOG_SEED` replays both properties over the same steps.
-  property(
-    s"${e.slug}: with the caches off the same steps end at the same pages",
-    _.copy(testLimit = SuccessCount(20))
-  ) {
-    genStep(watched.size.max(1))
-      .list(Range.linear(1, 15))
-      .forAll
-      .map(steps => run(both, e, steps, caches = false))
-  }
 }
 
 /** A filtered, ordered and cut candidate set, and its leader as a condition. */

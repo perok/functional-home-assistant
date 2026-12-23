@@ -101,8 +101,7 @@ type VarEnv = Map[NodeId, Map[String, String]]
 /** Container kinds are templates splicing `children`, not cases here; a
   * choice's case, a popup among them, is a node of the tree holding it.
   */
-// `caches = false` exists for the caches-off oracle run (architecture §0a, 8).
-class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
+class Renderer(val validated: Dashboard.Validated) {
 
   private val dashboard = validated.ready
   private val templates = validated.templates
@@ -193,11 +192,9 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
   // Its table is read only once the graphs are built.
-  // Caches off, nothing outlives its version, so every version decides afresh.
   private val decided =
     Decided(
       staleIndex,
-      carry = caches,
       aggregateGraph = aggregates
     )
 
@@ -310,14 +307,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     // One write: the log takes a number's keys at once.
     next.here.logged(
       if (next.here.carried) derive(dirty, keys, prev, next)
-      else
-        // Caches off, every one afresh, still logged only when it moved.
-        derive(
-          stepsOwn,
-          keys,
-          if (frame.state.version > prev.version) prev else null,
-          next
-        )
+      else derive(stepsOwn, keys, null, next)
     )
     // A key the table dirtied was read; only an idle frame asks the pull's
     // index as well.
@@ -1104,8 +1094,8 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
 
   /** A node rendered from the state by the full walk, never from its byte-slot
     * values: the reference the key suites compare [[renderPatch]] and the
-    * caches against. Only tests and benches call it, like
-    * `Renderer(caches = false)`. `None` for an id that names nothing now.
+    * caches against. Only tests and benches call it. `None` for an id that
+    * names nothing now.
     */
   private[runtime] def renderIndependently(
       id: NodeId,
@@ -2016,7 +2006,7 @@ class Renderer(val validated: Dashboard.Validated, val caches: Boolean = true) {
     node match {
       // A fetch's answer is the viewer's; a variable cannot reach a signal
       // (validate refuses it).
-      case c: Ready.Component if c.fetching.isEmpty && caches =>
+      case c: Ready.Component if c.fetching.isEmpty =>
         shared.signals(id)(signalsOfSlots(id, c, shared, fragments))
       case node => signalsOfSlots(id, node, shared, fragments)
     }

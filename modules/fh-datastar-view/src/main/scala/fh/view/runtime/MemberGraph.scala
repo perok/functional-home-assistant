@@ -820,8 +820,7 @@ private[runtime] final class MemberGraph(
     * `next` ([[Decided.Dense.derive]]). A set is folded from the candidates
     * `keys` touched, so a frame ticking one member costs that member (277 µs a
     * frame on a 2 000-entity house, against a 3.4 ms rescan); one whose order
-    * as a whole a key moved, or on a snapshot carrying nothing, is folded over
-    * every candidate.
+    * as a whole a key moved is folded over every candidate.
     */
   private[runtime] def derive(
       dirty: Shared.Dirty,
@@ -842,7 +841,7 @@ private[runtime] final class MemberGraph(
           n,
           was.nn,
           keys,
-          !here.carried || dirty.wholeSets.contains(n),
+          dirty.wholeSets.contains(n),
           next.states,
           here,
           to

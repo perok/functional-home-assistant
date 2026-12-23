@@ -74,8 +74,8 @@ passes the suites.
 
 **Two layers, in this order.**
 - **Correctness:** what changed (each source's own "is different"), what reads it (the source
-  index, §3), the logs and the cursor, and what a session's page shows. It is right with every
-  cache off (`Renderer(caches = false)`, which the oracle runs).
+  index, §3), the logs and the cursor, and what a session's page shows. It must hold
+  whatever the caches keep or drop.
 - **Performance:** the caches. They decide how often something is worked out, never what a page
   ends up showing.
 
@@ -123,8 +123,7 @@ passes the suites.
    the fetch caches: keyed by what they read, a memo rather than single-flight unless measured
    otherwise (ADR 0012). A send is consistent because it reads ONE snapshot (the store's version
    and its answers), not because a memo decided once. A set's members, a pick's case and
-   a `valueWhile`'s value are their owner's state, not a cache: with caches off every snapshot works
-   out each afresh, still logging only what differs from the one before.
+   a `valueWhile`'s value are their owner's state, not a cache.
 9. **A session keeps its own sources and its cursor, and no record of what it sent**: its variables' values
    (mirrored by the URL's `v.` params) and its own log; `position`, the last store number it
    processed, `own`, its own counter, and `sent`, the last pair it put on the wire. A page back after its
@@ -295,9 +294,9 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   change nothing reads costs the step one key lookup (`RenderBench.publishUnreadAttr`). It
   is the dependency-driven invalidation of an incremental build, done eagerly by the one writer,
   so readers only look up. So the index must name every key a decision reads: one it misses is
-  kept stale, which `DecisionNumbersPropertySuite` checks on every test dashboard. With
-  `Renderer(caches = false)` every decision is kept for its own snapshot alone: the caches-off
-  oracle decides every snapshot afresh.
+  kept stale, which `DecisionNumbersPropertySuite` (picks and gates) and `KeptDecisionsPropertySuite`
+  (what is rendered) check on every test dashboard against deciding afresh. The oracle cannot see it:
+  its live and fresh pages read the same decisions.
   A set is folded from the candidates the frame touched (`MemberGraph.derive`, §4b).
 - **Work happens only where a dirty mark meets something shown**, "shown" asked by the reading
   session for its own screen. The step works out each dirty decision of the dashboard's, shown or not,
@@ -308,8 +307,7 @@ Three rules keep the layers apart, and building on them is how new work stays ch
   never a newer store state, and the pre-read, the walk, the render key and the paint agree
   because of that (§0a, 8): read at two versions, a decision could differ between the pre-read
   and the walk, which is a fetch the walk needs and was not asked (§6). That `Shared` decides each
-  thing once per snapshot is what makes it cheap, and the
-  caches-off oracle, deciding afresh, ends at the same pages. A new per-update decision joins
+  thing once per snapshot is what makes it cheap. A new per-update decision joins
   `Shared`, with its dirty edges; it does not get a record of its own.
 - **A decision that reads a fetch is the step's while the store holds its answers**
   (`StoreState.answers`), like any other. With one missing (nobody has asked yet, the recorder
@@ -1059,8 +1057,8 @@ its cut too, each with its order key (`GroupMembers.all`, `orderKeys`). A frame'
 are taken out and put back where a full sort would put them (`insertAt`), so the rest keep their
 order, and whatever moved is among the touched, crossed the cut, or is outside the longest run of
 those put back between the same two of the rest (`SetChanges.folded`). Where every candidate is
-touched (a key moving its order as a whole, an order term reading another entity, a fetch, a
-variable, or caches off) the same fold runs over every candidate, and once any moved, every member
+touched (a key moving its order as a whole, an order term reading another entity, a fetch or a
+variable) the same fold runs over every candidate, and once any moved, every member
 is taken out, so what stays is the whole set's longest run (`MemberGraph.Source.foldedWhole`). More
 than half of what it shows changing logs the set's key instead, a fill then costing less than the
 places.

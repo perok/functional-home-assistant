@@ -282,9 +282,9 @@ private[runtime] object Shared {
     val no: Gated = Gated(false)
   }
 
-  /** Shared with no one: a test's. Nothing it decides outlives its version. */
+  /** Shared with no one: a test's. */
   def of(states: Map[String, EntityState], version: Long = 0L): Shared =
-    Decided(carry = false).at(StoreState(states, version, SourceLog.empty))
+    Decided().at(StoreState(states, version, SourceLog.empty))
 
   /** One walk's answers so far, and what it found it needs. A walk is
     * synchronous, so one thread writes it. Once its walk needs nothing more,
@@ -478,33 +478,21 @@ final class SessionDecisions private[runtime] (
   private[runtime] def sets: Map[Int, GroupMembers] = keptSets.now
   private[runtime] def branches: Map[Int, Shared.Picked] = keptBranches.now
 
-  /** These at `logAt` and `storeAt`, less what `dirty` names, and, when the
-    * store moved and `by` carries nothing, less all of them.
-    */
+  /** These at `logAt` and `storeAt`, less what `dirty` names. */
   private[runtime] def dropping(
       dirty: Shared.Dirty,
       logAt: Long,
       storeAt: Long,
       by: Decided
   ): SessionDecisions = {
-    val moved = storeAt != this.storeAt
-    val expire = moved && !by.carries
     val at = Kept.Since(this.storeAt, this.logAt)
     def less[K, V <: AnyRef](kept: Kept[K, V], kind: Decided.Dense[V])(
         number: K => Int
     ): Kept[K, V] = {
       val gone = kind.dirtied(dirty)
-      if (expire) kept.dropping(at)(_ => true)
-      else if (gone.isEmpty) kept
+      if (gone.isEmpty) kept
       else kept.dropping(at)(k => gone.contains(number(k)))
     }
-    // A pull works the gates out where shown; the other kinds, as they are read.
-    val expired =
-      if (!expire) Shared.Dirty.none
-      else
-        Shared.Dirty(gates =
-          Shared.Numbers.of(keptGates.now.keysIterator.map(_._1))
-        )
     new SessionDecisions(
       stamp,
       logAt,
@@ -515,7 +503,7 @@ final class SessionDecisions private[runtime] (
       less(keptAggregates, by.aggregates)(_._1),
       // Kept until a pull works them out: a step that only reads (a press)
       // leaves them to the next.
-      this.dirty ++ dirty ++ expired
+      this.dirty ++ dirty
     )
   }
 }
@@ -636,14 +624,10 @@ private[runtime] final class Viewer(
   */
 private[runtime] final class Decided(
     stale: => KeyIndex[Shared.Dirty] = KeyIndex.empty[Shared.Dirty],
-    carry: Boolean = true,
     // What works out an aggregate, the step's or a session's.
     val aggregateGraph: AggregateGraph | Null = null
 ) {
   import Decided.*
-
-  /** Whether anything outlives the version it was made at. */
-  def carries: Boolean = carry
 
   /** Whether a key moves every candidate of decision `n`, those `whole` names
     * ([[Shared.Dirty.wholeSets]], [[Shared.Dirty.wholeAggregates]]).
@@ -688,8 +672,7 @@ private[runtime] final class Decided(
     Dense(3, _.aggregates, SourceKey.Aggregate(_), _.same(_))
 
   /** What `d` still holds at `at`, its session's own log being `own`: made
-    * under `stamp`, less what either log names since, and, carrying nothing,
-    * all of it once the store moved; else none.
+    * under `stamp`, less what either log names since; else none.
     */
   def held(
       d: SessionDecisions,
@@ -723,8 +706,6 @@ private[runtime] final class Decided(
     */
   def advance(prev: Shared, frame: Frame, dirty: Shared.Dirty): Shared =
     if (frame.state.version <= prev.version) at(frame.state)
-    else if (!carry)
-      new Version(this, frame.state, empty, null, prev.derived).shared
     else {
       val next = prev.here.handed()
       val at = new Version(this, frame.state, next, dirty, prev.derived)
