@@ -1,6 +1,7 @@
 package fh.view.runtime.render
 
 import com.github.mustachejava.Mustache
+import fh.view.runtime.decide.urlMirrorAttr
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.PageShell
 import fh.view.model.{

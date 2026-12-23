@@ -206,9 +206,69 @@ lazy val `ha-api` = project // todo add api layer here as well
     )
   )
 
+// What anything built on Home Assistant's live state needs, whatever it does
+// with it: the state store and its feed, the value language (`ValueExpr`, its
+// steps and CEL) with the one evaluator, fetches and history, service calls,
+// and telemetry. Nothing here knows a dashboard. The packages are those of
+// `fh-dashboard-view`, so `private[runtime]` still spans both.
+lazy val `fh-ha` = project
+  .in(file("modules/fh-ha"))
+  .dependsOn(`ha-api`)
+  .settings(
+    commonSettings,
+    libraryDependencies ++= Seq(
+      "org.http4s" %% "http4s-core" % http4sVersion,
+      "org.http4s" %% "http4s-client" % http4sVersion,
+      "io.circe" %% "circe-core" % "0.14.17",
+      "io.circe" %% "circe-parser" % "0.14.17",
+      "io.github.iltotore" %% "iron-circe" % "3.4.1",
+      // CEL for per-slot value transforms (compile-once/eval-many planner
+      // runtime; bundles the extension libraries — string/list/math/bindings/
+      // comprehensions — in the same jar).
+      "dev.cel" % "cel" % "0.15.0",
+      // cel-java's own API takes and returns Guava collections, which Cel.scala
+      // builds (`StructType.create`, `CelTypeProvider.types`). cel 0.15 asks
+      // for 33.7.2-jre; this pin wins.
+      "com.google.guava" % "guava" % "33.8.0-jre",
+      // LTTB for chart series. The major version is the class-file baseline:
+      // 21, because CI tests on JDK 21 (25.x fails there to load).
+      "com.ggalmazor" % "downsampling" % "25.2.0",
+      "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
+      "org.typelevel" %% "otel4s-oteljava" % otel4sVersion,
+      // In-memory span and log-record exporters. The only way to assert that a
+      // log record carries the span it was written inside — which is the whole
+      // claim `fh.view.telemetry.Logging` makes, and otel4s ships no logs testkit
+      // to check it with.
+      "io.opentelemetry" % "opentelemetry-sdk-testing" % otelJavaVersion % Test,
+      "org.scalameta" %% "munit" % "1.3.7" % Test,
+      // Lets tests return IO[Unit] directly (no unsafeRunSync / global runtime)
+      // and adds IO-aware assertions (assertIO, IO#assertEquals).
+      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
+      "org.typelevel" %% "log4cats-testing" % log4catsVersion % Test,
+      // Property-based testing: equal byte-slot values must mean equal patch
+      // bytes over GENERATED node shapes (ADR 0012), because a missed input
+      // fails silently and permanently.
+      "qa.hedgehog" %% "hedgehog-core" % hedgehodVersion % Test,
+      "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
+      "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
+      // TestControl.executeEmbed: simulated time for ServerHarness suites
+      // (issue #109 item 3) so IO.sleep-based polling in test bodies costs
+      // nothing in wall clock instead of needing to be sped up.
+      "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
+      // Reads a drawn chart back, and is the oracle's fake page in
+      // `fh-dashboard-view`: the page GET parsed and patched by id as the
+      // browser would, to compare with a fresh render.
+      "org.jsoup" % "jsoup" % "1.24.1" % Test,
+      // A binding for the suites alone: the application brings its own.
+      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
+    )
+  )
+
 lazy val `fh-dashboard-view` = project
   .in(file("modules/fh-dashboard-view"))
-  .dependsOn(`ha-api`)
+  // The test half for its test libraries, and `DumpOnTimeout` and the chart
+  // fixtures.
+  .dependsOn(`fh-ha` % "compile->compile;test->test")
   // The frontend (src/js -> vite -> managed resources). `frontendBundle` is a
   // resource generator, so a plain compile/test/assembly builds it; node+npm
   // are therefore a build requirement for this module.
@@ -309,7 +369,6 @@ lazy val `fh-dashboard-view` = project
       "org.http4s" %% "http4s-circe" % http4sVersion,
       "io.circe" %% "circe-core" % "0.14.17",
       "io.circe" %% "circe-parser" % "0.14.17",
-      "io.github.iltotore" %% "iron-circe" % "3.4.1",
       // filesystem paths/IO for the build phase
       "com.lihaoyi" %% "os-lib" % "0.11.10",
       // pkl evaluation for the build phase (pure Java, needs JDK 17+)
@@ -319,17 +378,6 @@ lazy val `fh-dashboard-view` = project
       "org.pkl-lang" % "pkl-parser" % "0.33.1",
       // mustache templating for runtime value injection (pure Java)
       "com.github.spullara.mustache.java" % "compiler" % "0.9.14",
-      // CEL for per-slot value transforms (compile-once/eval-many planner
-      // runtime; bundles the extension libraries — string/list/math/bindings/
-      // comprehensions — in the same jar).
-      "dev.cel" % "cel" % "0.15.0",
-      // cel-java's own API takes and returns Guava collections, which Cel.scala
-      // builds (`StructType.create`, `CelTypeProvider.types`). cel 0.15 asks
-      // for 33.7.2-jre; this pin wins.
-      "com.google.guava" % "guava" % "33.8.0-jre",
-      // LTTB for chart series. The major version is the class-file baseline:
-      // 21, because CI tests on JDK 21 (25.x fails there to load).
-      "com.ggalmazor" % "downsampling" % "25.2.0",
       // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
       "run.endive" % "runtime" % endiveVersion,
       "run.endive" % "wasi" % endiveVersion,
@@ -345,7 +393,6 @@ lazy val `fh-dashboard-view` = project
       // belongs to the application, not to a library.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
       "ch.qos.logback" % "logback-classic" % "1.6.8",
-      "org.typelevel" %% "otel4s-oteljava" % otel4sVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-server" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-client" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-metrics" % otelMiddlewareVersion,
@@ -354,29 +401,6 @@ lazy val `fh-dashboard-view` = project
       // Runtime-only on purpose: nothing compiles against it, autoconfigure
       // picks it at boot, and it stays unloaded unless an endpoint is set.
       "io.opentelemetry" % "opentelemetry-exporter-otlp" % otelJavaVersion % Runtime,
-      // In-memory span and log-record exporters. The only way to assert that a
-      // log record carries the span it was written inside — which is the whole
-      // claim `fh.view.runtime.Logging` makes, and otel4s ships no logs testkit
-      // to check it with.
-      "io.opentelemetry" % "opentelemetry-sdk-testing" % otelJavaVersion % Test,
-      "org.scalameta" %% "munit" % "1.3.7" % Test,
-      // Lets tests return IO[Unit] directly (no unsafeRunSync / global runtime)
-      // and adds IO-aware assertions (assertIO, IO#assertEquals).
-      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
-      "org.typelevel" %% "log4cats-testing" % log4catsVersion % Test,
-      // Property-based testing: equal byte-slot values must mean equal patch
-      // bytes over GENERATED node shapes (ADR 0012), because a missed input
-      // fails silently and permanently.
-      "qa.hedgehog" %% "hedgehog-core" % hedgehodVersion % Test,
-      "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
-      "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
-      // The model-based oracle's fake page: the page GET parsed and patched by
-      // id as the browser would, to compare with a fresh render.
-      "org.jsoup" % "jsoup" % "1.24.1" % Test,
-      // TestControl.executeEmbed: simulated time for ServerHarness suites
-      // (issue #109 item 3) so IO.sleep-based polling in test bodies costs
-      // nothing in wall clock instead of needing to be sped up.
-      "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
       // Browser smoke tests (docs/plan-playwright-smoke-tests.md): drives a
       // real Chromium in-JVM against the fixture-backed TestServer.
       "com.microsoft.playwright" % "playwright" % "1.65.2" % Test
@@ -423,6 +447,7 @@ lazy val root = project
   .dependsOn(`ha-api`)
   .aggregate(
     `ha-api`,
+    `fh-ha`,
     `fh-dashboard-view`,
     benchmarks
   )

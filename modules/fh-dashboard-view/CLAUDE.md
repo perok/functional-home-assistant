@@ -125,6 +125,10 @@ same commit; ADRs that change the pipeline update it too.
 
 #### Key files
 
+What knows no dashboard is in `modules/fh-ha`, in the same packages: the store and feed, the value
+language and its evaluator, fetches, history, service calls, telemetry. The architecture doc's §7
+lists it.
+
 | File | Role |
 |---|---|
 | `fh/view/model/Dashboard.scala` | Wire model `{cards, card}`, `LayoutNode`, a component's `slots` one map of `Slot`, a value or a nodes slot by `kind` (`Fill`: fixed nodes or a `Fill.Set`); `validate`'s rules are `model/Validate.scala`; what a slot or a condition reads is `model/ValueExpr.scala` (`ValueExpr`, `Value`, `Step`), run by the one evaluator `runtime/decide/Evaluator.scala`; `validated` walks the wire model into the compiled one the runtime reads, `model/Ready.scala`, every expression beside its run; the language's rules are ADR 0035 |
