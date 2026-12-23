@@ -604,7 +604,7 @@ stream, ADR 0005) leaves a click visibly answerless, so the card layer adds
 client-only feedback around the `@post` — see `docs/adr/0019-an-action-in-flight.md`:
 
 - **Busy, per node — one splice the card places, not four.** A card declares
-  `busy = true` on the tap and splices `tapMod.guardClick` into its click
+  `busy = true` on the tap and splices `tapMod.pressAttrs`, which puts `guardClick` into its click
   expression and `tapMod.guard` beside it. Both carry their own `{{#busy}}`
   section, so the card places them unconditionally and an unguarded tap emits
   nothing. What lands is `data-indicator="_<id>__busy"`

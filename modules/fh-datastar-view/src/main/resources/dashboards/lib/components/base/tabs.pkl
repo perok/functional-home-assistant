@@ -17,7 +17,7 @@ class TabButton extends nodeMod.Node {
     // An anchor, so a theme can style the bar's `> a`.
     tag = "a"
     layoutCell = false
-    attrs = #"data-on:click="\#(tapMod.guardClick)\#(tapMod.click)"\#(tapMod.guard)\#(tapMod.busyVisual.ifSet(" " + tapMod.busyTextClass))"#
+    attrs = tapMod.pressAttrs + tapMod.busyVisual.ifSet(" " + tapMod.busyTextClass)
     // Not a `core/text.pkl` box: the bar scrolls, so a tab is reached rather
     // than shortened.
     template = "\(labelSlot)"

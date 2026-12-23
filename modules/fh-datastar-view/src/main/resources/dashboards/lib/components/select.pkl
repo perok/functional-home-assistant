@@ -320,7 +320,7 @@ class EntityOption extends nodeMod.ActiveNode {
     tag = "a"
     layoutCell = false
     classes = "fh-select-opt"
-    attrs = #"title="\#(labelSlot)" data-on:click="\#(tapMod.guardClick)\#(tapMod.click)"\#(tapMod.refusedAttr)\#(tapMod.guard)"#
+    attrs = #"title="\#(labelSlot)" \#(tapMod.pressAttrs)"#
     template = glyphSlot.ifTrueElse(#"<i class="\#(glyphSlot)"></i>"#, "\(labelSlot)")
     css = """
       .fh-select .fh-select-opt.fh-active{font-weight:600}

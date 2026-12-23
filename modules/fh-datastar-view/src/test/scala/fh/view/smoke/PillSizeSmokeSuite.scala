@@ -51,6 +51,10 @@ class PillSizeSmokeSuite extends SmokeSuite {
         |}))].sort().join(' ')""".stripMargin
       )
       .toString
+    // Untitled, so nothing pushes the close to the header's end but its rule.
+    val (box, x) =
+      (popup.boundingBox(), popup.getByLabel("Close").boundingBox())
+    assert(x.x > box.x + box.width / 2, s"${x.x} in ${box.x}+${box.width}")
     popup.getByLabel("Close").click()
     assertThat(popup).hasCount(0)
     val cards = page

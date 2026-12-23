@@ -44,9 +44,6 @@ const local roundOrPress: String = roundSlot.ifSetElse("fh-circle", pressClass)
 const local anchorAttrs: String =
   #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorClick
 
-const local pressAttrs: String =
-  #"data-on:click="\#(tapMod.guardClick)\#(tapMod.click)"\#(tapMod.refusedAttr)\#(tapMod.guard)"#
-
 // A navigating button is an `<a href>`, so the browser gives it middle-click and
 // a click that works before Datastar loads. `fh-button` is for a theme that
 // styles a class where it styles `<button>`, so both forms look the same.
@@ -66,7 +63,7 @@ const local buttonLinkDef: nodeMod.CardDef = new {
 const local buttonDef: nodeMod.CardDef = new {
   tag = "button"
   classes = roundOrPress
-  attrs = pressAttrs + tapMod.busyVisual.ifSet(glyphSlot.ifSet(roundSlot.ifSet(" " + tapMod.busyShapeClass)))
+  attrs = tapMod.pressAttrs + tapMod.busyVisual.ifSet(glyphSlot.ifSet(roundSlot.ifSet(" " + tapMod.busyShapeClass)))
   template = glyphSlot.ifSet(roundSlot.ifSetElse(glyphTag,
       #"<span class="fh-badge fh-icon-shape""# + tapMod.busyVisual.ifSet(" " + tapMod.busyShapeClass) + ">" + glyphTag + "</span>"))
     + buttonText
@@ -116,7 +113,7 @@ const local pillLinkDef: nodeMod.CardDef = new {
 const local pillDef: nodeMod.CardDef = new {
   tag = "button"
   classes = "fh-chip \(pillCircle)"
-  attrs = pressAttrs + pillName + tapMod.busyVisual.ifSet(glyphSlot.ifTrue(" " + tapMod.busyShapeClass))
+  attrs = tapMod.pressAttrs + pillName + tapMod.busyVisual.ifSet(glyphSlot.ifTrue(" " + tapMod.busyShapeClass))
   template = pillGlyph
   css = pillCss
 }

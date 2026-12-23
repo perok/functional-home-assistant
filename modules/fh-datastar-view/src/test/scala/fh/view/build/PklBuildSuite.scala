@@ -1375,7 +1375,8 @@ class PklBuildSuite extends munit.FunSuite {
         "tile",
         "entityInfo",
         "button",
-        // The ✕ in its header.
+        // The header, ending on the ✕.
+        "sectionHead",
         "pill"
       )
     )

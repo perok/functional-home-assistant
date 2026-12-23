@@ -32,7 +32,7 @@ says "popup":
 - **`entry.pkl` collects every popup a tap can open** into one match over the variable, a case per
   id; equal content under one id is one case, different content a Pkl error.
 - **The dialog is a card**, and **a close is going back**: every choice is a history entry, so the
-  ✕ is an ordinary pill whose tap is `history.back()`, guarded by the popup itself so a close outside
+  ✕ is the last button of the popup's header, a section title: a pill whose tap is `history.back()`, guarded by the popup itself so a close outside
   every popup does nothing. Escape and a tap on the backdrop are the root's own.
 
 So a popup is decided as any pick over a variable is: a case no viewer shows costs nothing, opening

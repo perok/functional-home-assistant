@@ -14,10 +14,11 @@ const local startSlot: slotMod.NodesSlot = slotMod.nodes("start")
 const local endSlot: slotMod.NodesSlot = slotMod.nodes("end")
 
 // The heading between its button groups, laid out as every head is
-// (`fh-head`, `core/css.pkl`): the title the bare form's `h2` is.
+// (`fh-head`, `core/css.pkl`): the title the bare form's `h2` is, left out where
+// there is no text.
 const local headDef: nodeMod.CardDef = new {
   classes = "fh-head"
-  template = #"<div class="fh-head-start">\#(startSlot)</div><h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.run(labelSlot))</h2><div class="fh-head-end">\#(endSlot)</div>"#
+  template = #"<div class="fh-head-start">\#(startSlot)</div>\#(labelSlot.ifTrue(#"<h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.run(labelSlot))</h2>"#))<div class="fh-head-end">\#(endSlot)</div>"#
 }
 
 /// A button beside a title: a tap, shown as a pill in the tap's own look, or

@@ -6,7 +6,6 @@ module components.base.popup
 import "../../core/node.pkl" as nodeMod
 import "../../core/slot.pkl" as slotMod
 import "../../core/tap.pkl" as tapMod
-import "button.pkl" as buttonMod
 import "text.pkl" as textMod
 
 /// Closing a popup is going back: each open popup has a history entry of its
@@ -25,12 +24,11 @@ const local goBack: String = tapMod.felt("history.back()")
 const local marker = "data-fh-popup-marker"
 
 const local headSlot: slotMod.NodesSlot = slotMod.nodes("head")
-const local closeSlot: slotMod.NodesSlot = slotMod.nodes("close")
 
 /// A popup's header: a text, or a title with buttons of its own.
 typealias Title = String|textMod.SectionTitle
 
-/// The overlay `<dialog>`, its header a [[title]] and a close button, closed
+/// The overlay `<dialog>`, its header a section title ending on the close, closed
 /// also by Escape and a tap on the backdrop. Built by
 /// [[components.popup.popup]], which gives it the id the variable holds.
 class Popup extends nodeMod.Node {
@@ -40,25 +38,22 @@ class Popup extends nodeMod.Node {
     // only one on the backdrop itself closes.
     classes = "fh-popup-backdrop"
     attrs = #"\#(marker) data-on:click="evt.target === el && \#(goBack)" data-on:keydown__window="evt.key === 'Escape' && \#(goBack)""#
-    template = #"<dialog open class="fh-popup"><div class="fh-popup-head fh-head"><div class="fh-head-title">\#(headSlot)</div>"#
-      + #"<div class="fh-head-end">\#(closeSlot)</div></div>\#(slotMod.childrenSlot)</dialog>"#
-    // The frame is the theme's `<dialog>`. The close sits in the head's end (`fh-head`),
-    // never over the body: floated in the corner, it covered the first row. The
-    // dialog is not modal, so the backdrop is what stops a tap beside it
-    // reaching the page.
+    template = #"<dialog open class="fh-popup">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
+    // The frame is the theme's `<dialog>`. The close is in the header's flow, never
+    // over the body: floated in the corner, it covered the first row. The dialog is
+    // not modal, so the backdrop is what stops a tap beside it reaching the page.
     css = """
       .fh-popup-backdrop{position:fixed;inset:0;z-index:100;background:var(--fh-scrim)}
       dialog.fh-popup{max-inline-size:min(90vw,32rem);z-index:101}
-      .fh-popup-head{margin-block-end:.75rem}
+      .fh-popup>.fh-head{margin-block-end:.75rem}
       """
   }
   /// The header before the close, which stands alone at its end without one.
   hidden title: Title? = null
+  local heading: textMod.SectionTitle =
+    if (title is textMod.SectionTitle) title as textMod.SectionTitle
+    else textMod.title((title as String?) ?? "")
   slots {
-    headSlot.of(new Listing {
-      when (title is String) { textMod.title(title as String) }
-      when (title is textMod.SectionTitle) { title as textMod.SectionTitle }
-    })
-    closeSlot.of(new Listing { buttonMod.pill(close) })
+    headSlot.of(new Listing { (heading) { end = heading.end.add(close) } })
   }
 }

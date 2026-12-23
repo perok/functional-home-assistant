@@ -342,22 +342,25 @@ facts {
 
   ["a popup's close sits in its header, after a title when it has one"] {
     local titled = ((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }).carries.first
-    titled.regions["head"].toList().map((n) -> n.slotsByName["label"].value) == List("Etasjer")
-    c.view.popup("floors", c.title("x")).carries.first.regions["head"].isEmpty
+    local head = (p: nodeMod.Node) -> p.regions["head"].toList().single as nodeMod.Node
+    local ends = (p: nodeMod.Node) -> head.apply(p).regions["end"].toList().map((n) -> n as nodeMod.Node)
+    head.apply(titled).slotsByName["label"].value == "Etasjer"
+    // Untitled: the same header, whose template leaves out an empty heading.
+    local bare = c.view.popup("floors", c.title("x")).carries.first
+    head.apply(bare).slotsByName["label"].value == ""
+    head.apply(bare).cardDef.template.contains("{{#label}}<h2")
+    ends.apply(bare).length == 1
     local withButtons = ((c.view.popup("floors", c.title("x"))) {
       title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
     }).carries.first
-    withButtons.regions["head"].toList().map((n) -> n.card) == List("sectionHead")
-    // The library's own pill, round and named for a screen reader.
-    local close = titled.regions["close"].toList()
-    close.map((n) -> n.card) == List("pill")
-    close.first.slotsByName["round"].value == true
-    close.first.slotsByName["name"].value == "Close"
+    ends.apply(withButtons).map((n) -> n.card) == List("pill", "pill")
+    // The library's own pill, last, round and named for a screen reader.
+    local close = ends.apply(withButtons).last
+    close.slotsByName["round"].value == true
+    close.slotsByName["name"].value == "Close"
     // In the header's flow, so it can never sit over the body's first row.
     local tpl = titled.cardDef.template
-    tpl.indexOf("{{{close}}}") < tpl.indexOf("{{{children}}}")
-    tpl.indexOf("fh-head-title") < tpl.indexOf("{{{close}}}")
-    tpl.indexOf("fh-popup-head") < tpl.indexOf("{{{close}}}")
+    tpl.indexOf("{{{head}}}") < tpl.indexOf("{{{children}}}")
     !titled.cardDef.css.contains("position:absolute")
   }
 
