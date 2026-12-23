@@ -1184,8 +1184,6 @@ class PklBuildSuite extends munit.FunSuite {
       "entityInfo",
       "button",
       "buttonLink",
-      "pill",
-      "pillLink",
       "switch",
       "tab",
       "slider",
@@ -1377,7 +1375,7 @@ class PklBuildSuite extends munit.FunSuite {
         "button",
         // The header, ending on the ✕.
         "sectionHead",
-        "pill"
+        "button"
       )
     )
   }
@@ -2041,7 +2039,11 @@ class PklBuildSuite extends munit.FunSuite {
     val actions = actionsOf(group)
     // The shared pill: a glyph, no label and the `lit` tint are not about
     // sliders.
-    assertEquals(actions.map(_.card), List("pill"))
+    assertEquals(actions.map(_.card), List("button"))
+    assertEquals(
+      actions.head.valueSlots("chip").expr.constant,
+      Some(true)
+    )
     assertEquals(
       actions.head.calls("tap").asService.service.literal,
       Some("homeassistant/toggle")
@@ -2057,7 +2059,10 @@ class PklBuildSuite extends munit.FunSuite {
         .flatMap(_.literal),
       Some("light.lys")
     )
-    assertEquals(actions.head.valueSlots("glyph").literal, Some("mdi-power"))
+    assertEquals(
+      actions.head.valueSlots("glyph").literal,
+      Some("mdi mdi-power")
+    )
     assertEquals(actions.head.valueSlots("round").expr.constant, Some(true))
 
     // `allChildren` would include the head.
