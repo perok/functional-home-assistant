@@ -261,14 +261,15 @@ The dashboards are also available on host port 8080 if you map it in the
 add-on's network configuration. You log in there with your Home Assistant
 account, and the editor and the `/system` admin pages need an admin.
 
-Two things are open to anyone who can reach the port:
+Only a dashboard with `access = c.access.public` is open to anyone who can
+reach the port, its buttons included. That is what `public` is for, such as a
+wall tablet.
 
-- **A dashboard with `access = c.access.public`**, its buttons included. That
-  is what `public` is for, such as a wall tablet.
-- **The files under `/system/pkl/`**, which the `fh` script and editors on
-  other machines read. They name your entities, devices, areas and Home
-  Assistant users, and say who is an admin, but hold no states, passwords or
-  tokens.
+**Writing dashboards on another machine** needs an admin's token. Create a
+long-lived access token in Home Assistant (your profile, under Security), and
+in your workspace directory run `fh login`, then `fh init <address>`. If the
+workspace is from before this was needed, run `fh update`, `fh login` and
+`fh pull`.
 
 The port speaks plain HTTP, so a login can be read by others on the network.
 Map it only on a network you trust, and do not open it to the internet.

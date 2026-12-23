@@ -6,6 +6,7 @@ import cats.data.NonEmptyList
 import cats.effect.IO
 import com.comcast.ip4s.{host, port}
 import fh.view.build.{
+  AddonBootstrap,
   DumpPackage,
   LibPackage,
   Pins,
@@ -210,17 +211,22 @@ class UseCaseSuite extends DumpOnTimeout {
 
     val laptop = root / "laptop"
     os.makeDir.all(laptop)
+    // What `fh init` writes: the served scaffold, the pins and the token.
     os.write(
-      laptop / "PklProject",
-      s"""amends "pkl:Project"
-         |dependencies {
-         |  ["fh-dashboard"] { uri = "package://fh.invalid/fh-dashboard@$v" }
-         |  ["fh-home"] {
-         |    uri = "package://fh.invalid/fh-home@$homeV"
-         |    checksums { sha256 = "$homeSha" }
-         |  }
-         |}
-         |""".stripMargin
+      laptop / ".fh" / "base.pkl",
+      AddonBootstrap.BaseManifest,
+      createFolders = true
+    )
+    os.write(laptop / "PklProject", "amends \".fh/base.pkl\"\n")
+    os.write(
+      laptop / ".fh" / "pins.json",
+      s"""{"dashboardUri": "package://fh.invalid/fh-dashboard@$v",
+         | "homeUri": "package://fh.invalid/fh-home@$homeV",
+         | "homeSha256": "$homeSha"}""".stripMargin
+    )
+    os.write(
+      laptop / ".fh" / "user_secret.json",
+      s"""{"token": "$laptopToken"}"""
     )
     os.write(laptop / "mine.pkl", entryNeedingDump)
     val laptopCache = root / "laptop-cache"
@@ -236,7 +242,7 @@ class UseCaseSuite extends DumpOnTimeout {
           .default[IO]
           .withHost(host"127.0.0.1")
           .withPort(port"0")
-          .withHttpApp(ts.gatedApp)
+          .withHttpApp(bearing(laptopToken, ts.gatedApp))
           .withShutdownTimeout(0.seconds)
           .build
           .map(bound => (ts, bound.baseUri))
@@ -391,9 +397,23 @@ class UseCaseSuite extends DumpOnTimeout {
       }
   }
 
-  /** A laptop's pkl tooling minus the manifest's rewrite sugar: an HttpClient
-    * rewriting `https://fh.invalid/` to the instance, driving pkl's real
-    * resolver and evaluator.
+  private val laptopToken = "laptop-token"
+
+  /** Only what carries `token` gets through: pkl sends no cookie, so a request
+    * without its header fails the resolve.
+    */
+  private def bearing(token: String, app: HttpApp[IO]): HttpApp[IO] =
+    HttpApp[IO] { req =>
+      val sent = req.headers
+        .get[org.http4s.headers.Authorization]
+        .map(_.credentials)
+      if (sent.contains(Credentials.Token(AuthScheme.Bearer, token)))
+        app.run(req)
+      else IO.pure(Response[IO](Status.Unauthorized))
+    }
+
+  /** A laptop's pkl tooling: its settings all come from `base.pkl`, through
+    * pkl's real resolver and evaluator.
     */
   private def resolveAndEvalOverHttp(
       laptop: os.Path,
@@ -405,35 +425,19 @@ class UseCaseSuite extends DumpOnTimeout {
     import org.pkl.core.project.{Project, ProjectDependenciesResolver}
     import org.pkl.core.{EvaluatorBuilder, ModuleSource}
 
-    val http = HttpClient
-      .builder()
-      .addRewrite(
-        java.net.URI.create("https://fh.invalid/"),
-        java.net.URI.create(s"${base.renderString}/system/pkl/packages/")
-      )
-      .build()
-    // A real laptop gets this from the base.pkl `fh init` fetched; the port is
-    // only known now.
-    os.write.append(
-      laptop / "PklProject",
-      s"""|evaluatorSettings {
-          |  // Declaring the field REPLACES pkl's defaults, so they are relisted
-          |  // here (this manifest amends pkl:Project directly, not base.pkl).
-          |  allowedResources {
-          |    "prop:"
-          |    "env:"
-          |    "file:"
-          |    "modulepath:"
-          |    "package:"
-          |    "projectpackage:"
-          |    "https:"
-          |    "^${base.renderString.stripSuffix("/").replace(".", "[.]")}/"
-          |  }
-          |}
-          |""".stripMargin
+    os.write(
+      laptop / ".fh" / "machine.json",
+      s"""{"instanceUrl": "${base.renderString.stripSuffix("/")}",
+         | "cacheDir": "$laptopCache"}""".stripMargin
     )
     fh.view.build.PklBuild.serialized {
       val laptopProject = Project.loadFromPath((laptop / "PklProject").toNIO)
+      val settings = laptopProject.getEvaluatorSettings.http()
+      val http = HttpClient
+        .builder()
+        .setRewrites(settings.rewrites())
+        .setHeaders(settings.headers())
+        .build()
       val resolver = new ProjectDependenciesResolver(
         laptopProject,
         PackageResolver.getInstance(

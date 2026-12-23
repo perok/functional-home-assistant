@@ -97,6 +97,10 @@ resolved against HA's account list (cached five minutes), and an id it cannot pl
 resolved as a login is (cached, lookups bounded so junk tokens cannot turn requests into sockets).
 The credential lives in its own file, apart from the machine configuration.
 
+**The packages under `/system/pkl/` are admin-only too**: the dump names the whole house and its
+users. pkl fetches them itself, so the token reaches it as a request header the workspace's
+`.fh/base.pkl` declares (ADR 0010), matched against the instance's own URL so it goes nowhere else.
+
 **A refusal's shape follows who is asking.** Only a page load redirects a `401` to login (a `403`
 does not: the person is past login); everything a page opens was already admitted, so a later
 refusal means the session died and reads as an error.
@@ -151,7 +155,6 @@ the slug it is served as, so a `--slug` rename cannot leave a compiled tap posti
 - Under ingress nobody logs in twice; the login flow is for the direct port. Both end at the same
   user and role.
 - Dashboards require a login by default.
-- `/system/pkl/*` stays ungated (issue #166) until pkl-lsp is confirmed to send a header.
 - The session and credential files hold HA tokens inside a workspace users keep in git — gitignored
   and `0600`, and their location is issue #165.
 - A refused action says less over REST (a bare `400` where the WebSocket named the field).

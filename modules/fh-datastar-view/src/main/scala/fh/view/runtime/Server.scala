@@ -82,7 +82,7 @@ class Server(
     AdminRoutes(gate, site, snapshots, dumpRefresh, minifier)
 
   val routes: HttpRoutes[IO] =
-    pageRoutes <+> SystemPklRoutes(systemPkl).routes <+> admin.routes
+    pageRoutes <+> SystemPklRoutes(gate, systemPkl).routes <+> admin.routes
 
   private def pageRoutes: HttpRoutes[IO] = HttpRoutes.of[IO] {
     // Resolved per request: the entrypoint can rename or drop the default.

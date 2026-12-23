@@ -145,7 +145,7 @@ final class TestServer(
   /** `as` is the session id presented; `None` is an anonymous browser.
     * Defaulted to the harness admin.
     */
-  private def run(
+  def run(
       req: Request[IO],
       as: Option[String] = Some(auth.defaultSession)
   ): IO[Response[IO]] =

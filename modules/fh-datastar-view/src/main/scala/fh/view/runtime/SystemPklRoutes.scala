@@ -3,6 +3,7 @@ package fh.view.runtime
 import cats.effect.IO
 import fh.view.build.{AddonBootstrap, LibPackage, SystemPkl}
 import fh.view.FHError
+import fh.view.auth.{AuthGate, Requirement}
 import org.http4s.*
 import org.http4s.dsl.io.*
 import org.http4s.headers.{
@@ -15,12 +16,15 @@ import org.http4s.headers.{
 import java.nio.charset.StandardCharsets.UTF_8
 
 /** `/system/pkl` serves pkl-lsp, the editor and `fh` on a laptop; the server's
-  * own eval resolves offline from the seeded cache. UNGATED — a known hole
-  * (issue #166): it is not confirmed pkl-lsp can send a header.
+  * own eval resolves offline from the seeded cache. Admin only: the dump names
+  * the whole house and its users (ADR 0023).
   */
-private[runtime] final class SystemPklRoutes(systemPkl: SystemPkl) {
+private[runtime] final class SystemPklRoutes(
+    gate: AuthGate,
+    systemPkl: SystemPkl
+) {
 
-  val routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+  val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
     // Before `:name`, which would match it as `name = "packages"`.
     case GET -> Root / "system" / "pkl" / "packages" =>
       FHError.answered(

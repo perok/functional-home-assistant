@@ -19,7 +19,7 @@ import fh.view.model.{
   ValueExpr,
   ValueType
 }
-import fh.view.testkit.PklFixture
+import fh.view.testkit.{PklFixture, TestAuth}
 import io.circe.JsonObject
 import scala.collection.immutable.ListMap
 import org.http4s.*
@@ -666,6 +666,37 @@ class ServerRoutesSuite extends ServerHarness {
           fh.view.build.AddonBootstrap.GitignoreTemplate
         )
       }
+  }
+
+  test("/system/pkl is refused without an admin, whatever it is asked for") {
+    TestServer
+      .resource(titleDash("home", None), Nil)
+      .use { ts =>
+        ts.auth.sessionFor(TestAuth.guest).flatMap { guest =>
+          List(
+            "packages",
+            "packages/fh-home@1.0.0",
+            "dump.pkl",
+            "base.pkl",
+            "PklProject",
+            "gitignore"
+          ).traverse { path =>
+            val uri = Uri.unsafeFromString(s"/system/pkl/$path")
+            val req = Request[IO](Method.GET, uri)
+            (ts.run(req, None), ts.run(req, Some(guest)))
+              .mapN((anon, notAdmin) => (path, anon.status, notAdmin.status))
+          }
+        }
+      }
+      .map(
+        _.foreach((path, anon, notAdmin) =>
+          assertEquals(
+            (anon, notAdmin),
+            (Status.Unauthorized, Status.Forbidden),
+            clue = path
+          )
+        )
+      )
   }
 
   test("page serves both connection indicators (SSE transport + HA feed)") {
