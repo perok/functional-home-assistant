@@ -323,3 +323,9 @@ The add-on shrinks your dashboards' CSS and JavaScript with a small program
 compiled from [Lightning CSS](https://github.com/parcel-bundler/lightningcss)
 (Mozilla Public License 2.0; its source is at that link, used unmodified) and
 [Oxc](https://github.com/oxc-project/oxc) (MIT).
+
+Charts are drawn in the browser by [ApexCharts](https://apexcharts.com), under
+[its own licence](https://github.com/apexcharts/apexcharts.js/blob/main/LICENSE.md).
+It is free for individuals, non-profits and organisations with less than 2
+million US dollars a year; a larger organisation needs a licence from
+ApexCharts to use the add-on.

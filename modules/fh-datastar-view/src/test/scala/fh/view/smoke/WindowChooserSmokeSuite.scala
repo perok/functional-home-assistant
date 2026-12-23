@@ -44,8 +44,9 @@ class WindowChooserSmokeSuite extends SmokeSuite {
       new Page.LocatorOptions().setHasText(Pattern.compile(s"^$w$$"))
     )
 
+  /** The server's drawing, under whatever `<fh-chart>` shows over it. */
   private def chart(page: Page): IO[String] =
-    IO.blocking(page.locator(".fh-chart svg").innerHTML())
+    IO.blocking(page.locator(".fh-chart fh-chart > svg").innerHTML())
 
   /** On screen first: a bar that lays its buttons out wider than the page hides
     * all but `1h`, and a click on the rest only times out.
@@ -161,7 +162,7 @@ class WindowChooserSmokeSuite extends SmokeSuite {
             assertThat(button(page, "Now")).not().hasClass(spinning)
           )
           _ <- IO.blocking(
-            assertThat(page.locator(".fh-chart svg")).isVisible()
+            assertThat(page.locator(".fh-chart fh-chart")).isVisible()
           )
           _ <- IO.blocking(assertThat(history).not().hasClass(spinning))
           _ <- IO.blocking(assertThat(history).hasClass(active))

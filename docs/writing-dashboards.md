@@ -408,6 +408,14 @@ Each is a *variable*:
   `p.history.statistics(7.d, "hour")` is HA's hourly averages, much quicker to
   load over a day or more. Only a sensor with a state class has averages; add
   `.orRaw()` to draw its readings when it has none, or the chart stays empty.
+  Use averages for anything longer than a few hours: a busy sensor can record
+  tens of thousands of readings a day, and `raw` sends every one to the browser.
+
+  Point at a chart, or touch it, to read a value. `.zoomable()` also lets a
+  viewer drag across it to zoom in, with a button to go back; it shows more
+  detail over `raw` readings, but only enlarges averages. `.line("red")` and
+  `.fill("…")` set this chart's colours in place of the theme's, and
+  `.size(720, 200)` its proportions.
 - **A light group** works the same way: `c.entitySlider(group)` has its own
   switch, and rows that are `.fromChooser()` follow it instead of having one
   each.

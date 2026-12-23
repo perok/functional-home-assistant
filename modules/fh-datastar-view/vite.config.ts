@@ -66,7 +66,8 @@ function assertSelfContained(): Plugin {
 //   overlay  a classic <script src> injected into a dashboard under ?edit=1.
 //   datastar <script type="module"> on every dashboard page: the vendored
 //            Datastar bundle plus our own attributes, so the page has one
-//            Datastar instance and nothing hands it around.
+//            Datastar instance and nothing hands it around. Also `<fh-chart>`,
+//            which imports the chart library as a chunk of its own.
 //   sw       the service worker, served at the fixed root URL `sw.js` — see the
 //            `entryFileNames` override below. CLASSIC script, import-free.
 //
@@ -91,6 +92,9 @@ function assertSelfContained(): Plugin {
 // `assertSelfContained` plugin above, which fails the build rather than letting
 // it ship.
 export default defineConfig({
+  // A chunk is found from the module importing it, not from `/`: behind Home
+  // Assistant's ingress the add-on is not at the root.
+  base: "./",
   plugins: [assertSelfContained()],
   build: {
     // Below Vite's default (Safari/iOS 16.4) for wall tablets that cannot
@@ -104,6 +108,8 @@ export default defineConfig({
     // Hashed filenames + a manifest, so nothing has to hardcode an output
     // name and the bundles can be served immutable. `FrontendAssets` reads it.
     manifest: "web/manifest.json",
+    // The chart library is 590 kB, fetched only where a chart is.
+    chunkSizeWarningLimit: 700,
     // No preload polyfill: these are independent entries, not an app
     // shell, and one of them is inlined as a classic script.
     modulePreload: false,
@@ -126,7 +132,8 @@ export default defineConfig({
         // makes serving those `immutable` honest.
         entryFileNames: (chunk) =>
           chunk.name === "sw" ? "sw.js" : "web/[name]-[hash].js",
-        // A chunk appearing here at all means the invariant above broke.
+        // Only the chart library, which `chart.ts` imports when a page has a
+        // chart; `assertSelfContained` keeps the classic entries free of any.
         chunkFileNames: "web/[name]-[hash].js",
         assetFileNames: "web/[name]-[hash][extname]",
       },

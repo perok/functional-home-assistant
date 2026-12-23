@@ -24,8 +24,10 @@ final case class SeriesKey(
 }
 
 /** The `history` provider: one entity's readings over one window, fetched once
-  * per bucket and shared by everyone who asks, answered as DATA — every row of
-  * a raw read, every bucket of a statistics one. Thinning is the chart stage's.
+  * per bucket and shared by everyone who asks, answered as DATA: every row of a
+  * raw read, every bucket of a statistics one. HA does the reducing, by the
+  * period asked; only the raw rows a statistics window falls back to are
+  * averaged here, since its history command reduces nothing.
   */
 final class History private (
     source: SeriesSource,
@@ -151,7 +153,15 @@ final class History private (
         source
           .statistics(start, asOf, entityId, period)
           .map(Series.fromStatistics)
-          .flatMap(s => if (s.isEmpty && fallback) raw else IO.pure(s))
+          .flatMap(s =>
+            if (s.isEmpty && fallback)
+              raw.map(rows =>
+                if (rows.points.length > window.periods)
+                  rows.averagedBy(period, asOf)
+                else rows
+              )
+            else IO.pure(s)
+          )
     })
       .map(_.heldUntil(asOf))
   }

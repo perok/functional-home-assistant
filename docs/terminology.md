@@ -601,7 +601,7 @@ baselines behind their own gate.
 Separate from the log/cursor vocabulary above, which is also about "history" in the sense of what a
 session has already been sent. Nothing here interacts with the **log** or **position**.
 
-**Series** — a numeric line: every point a provider answered, in time order (the chart stage thins it to draw), carrying no
+**Series** — a numeric line: every point a provider answered, in time order (what draws it thins it), carrying no
 unit and no name (those belong to the entity's live state, and a copy here could disagree with the
 card beside it).
 

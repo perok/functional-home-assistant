@@ -6,7 +6,7 @@
 ///     inputs { ["past"] = p.history.of(left, p.history.raw(7.d)) }
 ///
 /// The answer is every reading of a raw window and every bucket of a statistics
-/// one; a chart thins what it draws. The author picks the window; the server
+/// one, so a window over days wants statistics; a chart thins what it draws. The author picks the window; the server
 /// picks nothing (ADR 0031).
 module providers.history
 
@@ -52,7 +52,8 @@ typealias Period = "5minute"|"hour"|"day"|"week"|"month"|"year"
 class Statistics extends Window {
   kind: "Statistics" = "Statistics"
   period: Period
-  /// Read raw rows instead when there are no statistics: only an entity with a
+  /// Read raw rows instead when there are no statistics, averaged per period
+  /// where there are more of them than periods: only an entity with a
   /// `state_class` has any, and without this such a chart draws nothing.
   fallback: Boolean = false
 
