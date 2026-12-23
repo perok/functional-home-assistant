@@ -7,6 +7,10 @@ import cats.syntax.all.*
 import scala.concurrent.duration.*
 import com.comcast.ip4s.{Host, Port, host, port}
 import fh.api.FHApi
+import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls}
+import fh.view.runtime.http.{AssetCache, EditorRoutes, Server}
+import fh.view.runtime.render.Renderer
+import fh.view.runtime.session.{LiveSite, RendererState, Sessions}
 import fh.view.FHError
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.build.{
@@ -329,7 +333,7 @@ object ServerApp extends IOApp {
         .of(Option.empty[Set[String]])
         .toResource
       feedTracer <- otel.tracerProvider
-        .get("fh.view.runtime.HaFeed")
+        .get("fh.view.runtime.homeassistant.HaFeed")
         .toResource
       // The one HA connection: everything uses `feed.api`, so no second,
       // unsupervised socket dies silently on a drop. Blocks until seeded.
@@ -422,7 +426,7 @@ object ServerApp extends IOApp {
         sessions.all.map(_.size.toLong)
       )
       serverTracer <- otel.tracerProvider
-        .get("fh.view.runtime.Server")
+        .get("fh.view.runtime.http.Server")
         .toResource
       server <- Server.fromFeed(
         feed,

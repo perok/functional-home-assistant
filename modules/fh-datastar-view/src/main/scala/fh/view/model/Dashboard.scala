@@ -1,10 +1,11 @@
 package fh.view.model
 
 import cats.syntax.all.*
+import fh.view.runtime.decide.{Cel, Evaluator}
+import fh.view.runtime.render.{CompiledTheme, Templates}
 import fh.view.FHError
 import fh.view.fetch.{FetchKey, FetchRequest}
 import fh.view.history.Window
-import fh.view.runtime.{Cel, CompiledTheme, Evaluator, Templates}
 import io.circe.{Decoder, DecodingFailure, HCursor}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
 
@@ -680,8 +681,8 @@ object SignalBind:
     ConfiguredDecoder.derived(using Strict.configuration)
 
 /** A card in the shared library. What it reads is its `template`'s names
-  * ([[fh.view.runtime.Templates.card]]), which `validate` holds every node of
-  * it to.
+  * ([[fh.view.runtime.render.Templates.card]]), which `validate` holds every
+  * node of it to.
   *
   *   - `template`: the card's root element and its content, the root written by
   *     the Pkl library (ADR 0008) with the two [[CardDef.RootHoles]] the

@@ -1,5 +1,15 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, VarKey}
+import fh.view.runtime.http.{
+  AssetCache,
+  FrontendAssets,
+  PageActions,
+  PageShell,
+  PageWire,
+  PwaAssets
+}
+import fh.view.runtime.render.{Datastar, PatchMode}
 import fh.view.testkit.TestCard
 import fh.view.runtime.RendererTestOps.*
 

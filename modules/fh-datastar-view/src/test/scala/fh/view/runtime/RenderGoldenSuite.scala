@@ -1,5 +1,8 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.homeassistant.EntityState
+import fh.view.runtime.render.{Renderer, SlotForm}
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.fetch.{FetchSnapshot, Staged}

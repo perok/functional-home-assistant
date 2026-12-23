@@ -2,6 +2,10 @@ package fh.view.runtime
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
+import fh.view.runtime.decide.VarKey
+import fh.view.runtime.http.PageWire
+import fh.view.runtime.render.SseFrame
+import fh.view.runtime.session.{Outlet, Session}
 import fh.view.testkit.FakePage
 import org.http4s.{Header, Headers, Method, Request, ServerSentEvent, Uri}
 

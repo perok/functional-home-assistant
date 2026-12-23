@@ -1,5 +1,37 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{
+  Cel,
+  Evaluator,
+  Field,
+  SessionDecisions,
+  Shared,
+  SourceKey,
+  SourceLog,
+  Steps,
+  VarKey,
+  Viewer,
+  Viewing
+}
+import fh.view.runtime.homeassistant.{
+  EntityState,
+  Ingest,
+  StateChange,
+  StateStore,
+  StoreState
+}
+import fh.view.runtime.http.{PageWire, Pages}
+import fh.view.runtime.render.{
+  Addressed,
+  Patch,
+  Patches,
+  RenderCache,
+  Renderer,
+  Sink,
+  Templates,
+  VarEnv
+}
+import fh.view.runtime.session.Reached
 import fh.view.testkit.TestCard
 import fh.view.fetch.FetchSnapshot
 import fh.view.runtime.RendererTestOps.*
@@ -719,7 +751,7 @@ class RenderBench {
       viewers
         .step(
           viewerShared,
-          fh.view.runtime.Frame(
+          fh.view.runtime.homeassistant.Frame(
             changes,
             StoreState(states, version, log),
             logged
@@ -947,10 +979,11 @@ class RenderBench {
     * uses it, but authors are not limited to the shipped shapes, so its cost is
     * what guarding against "someone writes something worse" has to swallow.
     */
-  /** The SHIPPED engine ([[fh.view.runtime.Cel]]) at the same count and shapes:
-    * each compiled once via `Cel.parse` and evaluated per entity through
-    * `Cel.run` — the engine-only baseline the fast tier is measured against.
-    * The gap against [[simple]] is what the catalog saves per evaluation.
+  /** The SHIPPED engine ([[fh.view.runtime.decide.Cel]]) at the same count and
+    * shapes: each compiled once via `Cel.parse` and evaluated per entity
+    * through `Cel.run` — the engine-only baseline the fast tier is measured
+    * against. The gap against [[simple]] is what the catalog saves per
+    * evaluation.
     */
   @Benchmark
   def cel(bh: Blackhole): Unit = {
@@ -1372,7 +1405,7 @@ class RenderBench {
     val next = setShared
       .step(
         sunShared,
-        fh.view.runtime.Frame(
+        fh.view.runtime.homeassistant.Frame(
           List(StateChange.Moved(SharedEntity, Some(was), sun)),
           StoreState(states, version, logFor(setShared, keys, version)),
           keys
@@ -2032,7 +2065,7 @@ class RenderBench {
     val log = logFor(renderer, frame.logged, pubRot.toLong)
     val stepped = renderer.step(
       prev,
-      fh.view.runtime.Frame(
+      fh.view.runtime.homeassistant.Frame(
         changes,
         StoreState(states, pubRot.toLong, log),
         frame.logged

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.homeassistant.HaFeed
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{Deferred, IO, Ref, Resource}

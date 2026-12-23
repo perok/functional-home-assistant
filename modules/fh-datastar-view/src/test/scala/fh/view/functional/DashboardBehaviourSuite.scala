@@ -1,7 +1,8 @@
 package fh.view.functional
 
+import fh.view.runtime.homeassistant.StateChange
 import fh.view.model.ValueType
-import fh.view.runtime.{StateChange, TestServer, changes}
+import fh.view.runtime.{TestServer, changes}
 import fh.view.testkit.{
   DashboardBuilders,
   FixtureDashboard,

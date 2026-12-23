@@ -1,5 +1,8 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, VarKey, Viewing}
+import fh.view.runtime.homeassistant.EntityState
+import fh.view.runtime.render.{ByteValues, Renderer}
 import fh.view.runtime.RendererTestOps.keyOf
 
 import fh.view.testkit.Sets

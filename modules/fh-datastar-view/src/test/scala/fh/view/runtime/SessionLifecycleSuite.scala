@@ -4,6 +4,8 @@ import cats.effect.{IO, Resource}
 import cats.effect.std.Supervisor
 import cats.effect.kernel.{Deferred, Ref}
 import cats.syntax.all.*
+import fh.view.runtime.http.{PageWire, Server}
+import fh.view.runtime.session.{Session, SessionState, Tenure}
 import fh.view.telemetry.Logging
 import fh.view.testkit.FixtureEntity
 import io.circe.Json

@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{SourceKey, SourceLog}
+
 class SourceLogSuite extends munit.FunSuite {
 
   private val a = SourceKey.Pick(0)

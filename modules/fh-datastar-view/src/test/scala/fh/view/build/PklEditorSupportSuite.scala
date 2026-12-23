@@ -10,11 +10,11 @@ import io.circe.{ACursor, Json}
 import scala.concurrent.duration.*
 
 /** What `/edit` offers through the library: each case asks pkl-lsp, through
-  * [[fh.view.runtime.LspBridge.session]] as the page's `@codemirror/lsp-client`
-  * connects, about one cursor position (`‸`) in a workspace the backend has
-  * prepared, and is either [[Status.Works]] or a recorded [[Status.Gap]]. A gap
-  * that starts working fails as well, so `docs/pkl-editor-support.md`, rendered
-  * from the cases, stays true both ways.
+  * [[fh.view.runtime.http.LspBridge.session]] as the page's
+  * `@codemirror/lsp-client` connects, about one cursor position (`‸`) in a
+  * workspace the backend has prepared, and is either [[Status.Works]] or a
+  * recorded [[Status.Gap]]. A gap that starts working fails as well, so
+  * `docs/pkl-editor-support.md`, rendered from the cases, stays true both ways.
   *
   * Each case's source also goes through the dashboard build, with `insert` at
   * the cursor, so no case asks about code the build refuses (a diagnostic case

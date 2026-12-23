@@ -1,5 +1,21 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{
+  SessionDecisions,
+  Shared,
+  SourceKey,
+  SourceLog,
+  Viewer,
+  Viewing
+}
+import fh.view.runtime.homeassistant.{
+  EntityState,
+  HeldAnswer,
+  StateChange,
+  StoreState
+}
+import fh.view.runtime.render.{Patches, RenderCache, Renderer}
+import fh.view.runtime.session.Reached
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots

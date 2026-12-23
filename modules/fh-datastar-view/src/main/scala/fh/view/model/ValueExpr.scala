@@ -1,8 +1,8 @@
 package fh.view.model
 
 import cats.syntax.all.*
+import fh.view.runtime.decide.{Cel, Field, Steps}
 import fh.view.history.ChartStyle
-import fh.view.runtime.{Cel, Field, Steps}
 import scala.collection.immutable.ListMap
 import io.circe.{ACursor, Decoder, DecodingFailure, JsonObject, KeyDecoder}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}

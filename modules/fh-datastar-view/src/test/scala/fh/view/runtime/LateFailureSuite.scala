@@ -1,6 +1,7 @@
 package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
+import fh.view.runtime.http.{PageActions, PageWire, Server}
 import fh.view.model.Dashboard
 import fh.view.testkit.{
   DashboardBuilders,

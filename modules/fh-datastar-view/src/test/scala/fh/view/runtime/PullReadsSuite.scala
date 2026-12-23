@@ -1,5 +1,9 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, SourceKey}
+import fh.view.runtime.homeassistant.EntityState
+import fh.view.runtime.render.{Patches, RenderCache, VarEnv}
+import fh.view.runtime.session.Reached
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.render.{Datastar, PatchMode, Sink, SseFrame}
 import fh.view.model.SignalId
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite

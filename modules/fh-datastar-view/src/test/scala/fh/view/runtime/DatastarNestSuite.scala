@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.render.Datastar
 import fh.view.model.SignalId
 
 import io.circe.Json

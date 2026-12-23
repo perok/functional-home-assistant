@@ -3,6 +3,8 @@ package fh.view.runtime
 import cats.effect.unsafe.implicits.global
 import cats.effect.IO
 import cats.syntax.all.*
+import fh.view.runtime.decide.VarKey
+import fh.view.runtime.session.{Painter, RendererState}
 import fh.view.model.NodeId
 import fh.view.testkit.{FixtureEntries, HouseFixture}
 import hedgehog.*

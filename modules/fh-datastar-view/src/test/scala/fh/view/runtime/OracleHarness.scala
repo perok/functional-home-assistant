@@ -3,6 +3,8 @@ package fh.view.runtime
 import cats.effect.unsafe.implicits.global
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
+import fh.view.runtime.render.Renderer
+import fh.view.runtime.session.RendererState
 import fh.view.history.ChartRenderer
 import fh.view.model.{CallDecl, CallId, Dashboard}
 import fh.view.testkit.{FakePage, FixtureEntity, FixtureEntries, PklFixture}

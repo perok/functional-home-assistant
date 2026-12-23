@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.Cel
+import fh.view.runtime.homeassistant.EntityState
 import io.circe.Json
 
 /** The standard macros the environment declares, over an entity as a slot reads

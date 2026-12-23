@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.render.Sink
+
 /** The per-thread scratch buffer a page open fingerprints each node's patch
   * form into. Its safety conditions are invisible at a call site.
   */

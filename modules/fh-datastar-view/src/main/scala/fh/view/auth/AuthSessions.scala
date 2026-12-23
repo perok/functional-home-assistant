@@ -38,9 +38,9 @@ final case class AuthSession(
       Decoder
 
 /** Keyed by cookie id: a person, not a tab, so separate from
-  * [[fh.view.runtime.Sessions]]. A `SignallingRef` because the map is the
-  * liveness signal a stream stops on ([[watch]]). Written through to [[store]]
-  * so a restart (every dashboard edit) keeps everyone logged in.
+  * [[fh.view.runtime.session.Sessions]]. A `SignallingRef` because the map is
+  * the liveness signal a stream stops on ([[watch]]). Written through to
+  * [[store]] so a restart (every dashboard edit) keeps everyone logged in.
   */
 final class AuthSessions private (
     ref: SignallingRef[IO, Map[String, AuthSession]],

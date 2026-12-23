@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.homeassistant.ServiceCalls
 import fh.view.testkit.DumpOnTimeout
 
 import api.homeassistant.ServiceTarget

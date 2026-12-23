@@ -1,6 +1,6 @@
 package fh.view.build
 
-import fh.view.runtime.Templates
+import fh.view.runtime.render.Templates
 import fh.view.testkit.PklWorkspace
 
 /** A shipped card may not put a slot's signal binding inside a Mustache section

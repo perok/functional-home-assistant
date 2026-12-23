@@ -1,5 +1,7 @@
 package fh.view.runtime
 
+import fh.view.runtime.render.SseFrame
+import fh.view.runtime.session.{Outlet, Session}
 import cats.effect.IO
 
 /** An outlet attached to a session in place of a stream, so a suite can read

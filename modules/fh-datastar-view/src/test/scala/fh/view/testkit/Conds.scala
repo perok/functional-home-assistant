@@ -1,6 +1,6 @@
 package fh.view.testkit
 
-import fh.view.runtime.Evaluator
+import fh.view.runtime.decide.Evaluator
 import fh.view.model.{
   LayoutNode,
   Lit,

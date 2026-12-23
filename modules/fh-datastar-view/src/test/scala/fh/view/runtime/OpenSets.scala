@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.PickGraph
 import scala.collection.immutable.BitSet
 
 /** An open set by the containers' DOM ids, for a test to state which cases a

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.session.LiveSite
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}

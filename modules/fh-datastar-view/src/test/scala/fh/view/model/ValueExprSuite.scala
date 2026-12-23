@@ -1,6 +1,6 @@
 package fh.view.model
 
-import fh.view.runtime.Steps
+import fh.view.runtime.decide.Steps
 import io.circe.parser.decode
 
 /** The condition kinds (plan Part B): a list and the steps that decide over it,

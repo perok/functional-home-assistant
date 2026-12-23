@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
 import fh.view.fetch.{FetchKey, FetchRequest}
 import fh.view.history.{ChartStyle, Window, Windows}
 import fh.view.model.*

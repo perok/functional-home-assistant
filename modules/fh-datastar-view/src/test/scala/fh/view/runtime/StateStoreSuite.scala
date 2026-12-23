@@ -2,6 +2,12 @@ package fh.view.runtime
 
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
+import fh.view.runtime.homeassistant.{
+  EntityState,
+  Ingest,
+  StateChange,
+  StateStore
+}
 import fh.view.testkit.TwoThreads
 import cats.syntax.all.*
 import io.circe.Json

@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{GroupMembers, Presence, Seen, SetChanges}
 import hedgehog.*
 import hedgehog.core.SuccessCount
 import hedgehog.munit.HedgehogSuite

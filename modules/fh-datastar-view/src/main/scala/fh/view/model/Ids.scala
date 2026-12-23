@@ -3,7 +3,7 @@ package fh.view.model
 /** The id kinds, kept apart by type (ADR 0022): a pull renders the ids of the
   * places the log holds, so a DOM id taken for a [[NodeId]] is a permanent,
   * silent hole. [[NodeId]] -> [[DomId]] is one-way
-  * ([[fh.view.runtime.Renderer.elementId]]).
+  * ([[fh.view.runtime.render.Renderer.elementId]]).
   *
   * `<: String`, since interpolation and prefix tests are harmless; what the
   * bound forbids is a bare `String` or a `DomId` where a `NodeId` is wanted.
@@ -19,8 +19,9 @@ object NodeId {
 }
 
 /** A node known to be a candidate set, at any depth. The only way to get one
-  * for an arbitrary id is [[fh.view.runtime.MemberGraph.setContainer]]: asking
-  * the static index instead missed nested sets and silently emitted no patches.
+  * for an arbitrary id is [[fh.view.runtime.decide.MemberGraph.setContainer]]:
+  * asking the static index instead missed nested sets and silently emitted no
+  * patches.
   *
   * Consumers are protected; the mint is a guardrail, not a proof — a `Fill.Set`
   * is an ordinary case class, and `TestIds.setId` fabricates one on purpose.
@@ -36,8 +37,8 @@ object SetId {
   ): SetId = id
 }
 
-/** A materialised member; minted only by [[fh.view.runtime.MemberGraph]], from
-  * a member's node.
+/** A materialised member; minted only by
+  * [[fh.view.runtime.decide.MemberGraph]], from a member's node.
   */
 opaque type MemberId <: NodeId = String
 
@@ -65,9 +66,9 @@ opaque type SignalId <: String = String
 object SignalId {
 
   /** The one constructor, called where a name is minted
-    * ([[fh.view.runtime.Renderer.signalName]] for a node's, `VarKey` for a
-    * variable's, `Server` for the cursor and the shell's); any other derivation
-    * is a binding nothing will patch.
+    * ([[fh.view.runtime.render.Renderer.signalName]] for a node's, `VarKey` for
+    * a variable's, `Server` for the cursor and the shell's); any other
+    * derivation is a binding nothing will patch.
     *
     * '''A dot nests''': the frame writer reads `a.b` as `{"a":{"b":..}}`, so a
     * minted name may hold a dot only as a separator it means. No segment of one

@@ -1,6 +1,7 @@
 package fh.view.model
 
-import fh.view.runtime.{Cel, EntityState}
+import fh.view.runtime.decide.Cel
+import fh.view.runtime.homeassistant.EntityState
 import fh.view.testkit.PklWorkspace
 import org.pkl.core.{EvaluatorBuilder, ModuleSource}
 

@@ -1,7 +1,7 @@
 package fh.view.testkit
 
+import fh.view.runtime.homeassistant.EntityState
 import api.homeassistant.ws.domain.EntitiesEvent
-import fh.view.runtime.EntityState
 import io.circe.Json
 
 /** A fixture entity, and the single source of every face HA presents: the
@@ -77,8 +77,8 @@ case class FixtureEntity(
 
 object FixtureEntity {
 
-  /** Strictly increasing, since [[fh.view.runtime.StateStore]]'s recency guard
-    * drops anything not newer.
+  /** Strictly increasing, since [[fh.view.runtime.homeassistant.StateStore]]'s
+    * recency guard drops anything not newer.
     */
   def epochAt(tick: Long): Double = tick.toDouble
 }

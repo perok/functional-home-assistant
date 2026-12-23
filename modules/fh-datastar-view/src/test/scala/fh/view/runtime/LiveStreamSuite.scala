@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Field, SourceKey, VarKey}
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
