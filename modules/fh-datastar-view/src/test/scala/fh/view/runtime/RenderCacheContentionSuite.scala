@@ -55,29 +55,11 @@ class RenderCacheContentionSuite extends ServerHarness {
       |""".stripMargin
   )
 
-  private def plainDash = Dashboard(
-    cards = Map(
-      "col" -> TestCard(
-        "<div>{{{children}}}</div>",
-        regions = Set("children")
-      ),
-      "card" -> TestCard("<span>{{state}}</span>")
-    ),
-    card = LayoutNode.Component(
-      "col",
-      slots = Slots.kids(
-        LayoutNode.Component(
-          "card",
-          slots = Slots.values(
-            Map(
-              "state" -> TemplateSlot(
-                ValueExpr(Value.Entity(Some("sensor.shared")))
-              )
-            )
-          )
-        )
-      )
-    )
+  private def plainDash = PklFixture.snippet(
+    """card = (c.column) {
+      |  children { t.state("sensor.shared") }
+      |}
+      |""".stripMargin
   )
 
   /** `c_0` reads the shared sensor AND the viewer's `window`, declared on the
