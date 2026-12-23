@@ -7,8 +7,7 @@ work. Each step is a commit (or a few) that is green on its own.
 
 **State:** planned 2026-11-26; A built (with its leaning dashboard and the Back reload); B built;
 C built. Reviewed 2026-11-27: D dropped, E a test instead of a type, F's Why narrowed, G parked,
-H an ordinary node pending a browser check. Next: E. Branch `after-regions`, stacked on
-`d6-benches` (#731).
+H an ordinary node pending a browser check. E and F built 2026-12-23. Next: H.
 
 ## Working this plan
 
@@ -139,9 +138,10 @@ fails it, naming the field.
 9258dac6 found, a pull priced under a defaulted `Swept`, cannot recur since B: every bench names
 its coverage. What is left is fixture drift.
 
-**Shape.** Setup checks that fail naming the premise: `FetchBench.pullPlain` sends one node and
-asks no read, `pullChart` asks its chart's read and no other, `reconnectTabOpen` asks the tab's
-four charts, `VarEnvBench.pullPlain` sends one node and asks nothing.
+**Shape.** Setup checks that fail naming the premise: `FetchBench.pullPlain` sends one card and
+asks no read, `pullChart` sends one card and asks its chart's read and no other, a page asks its
+eight reads, `VarEnvBench.pullPlain` sends one card and asks nothing. CI compiles the benches and
+does not run them, so a check speaks the next time someone measures.
 
 **Test.** Break each premise locally once and see the error.
 
