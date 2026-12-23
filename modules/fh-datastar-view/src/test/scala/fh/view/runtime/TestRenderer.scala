@@ -6,9 +6,9 @@ import fh.view.model.{Dashboard, Theme}
   * throws, so no fixture renders what production cannot reach.
   */
 object TestRenderer {
-  def apply(dashboard: Dashboard, caches: Boolean = true): Renderer =
+  def apply(dashboard: Dashboard): Renderer =
     dashboard.validated match
-      case Right(v)   => Renderer(v, caches)
+      case Right(v)   => Renderer(v)
       case Left(errs) =>
         throw IllegalArgumentException(
           errs.mkString("invalid dashboard:\n", "\n", "")

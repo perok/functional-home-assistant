@@ -42,8 +42,7 @@ abstract class OracleHarness extends HedgehogSuite {
   protected def served(
       d: Dashboard,
       entry: FixtureEntries.Entry,
-      n: Int,
-      caches: Boolean = true
+      n: Int
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
@@ -51,18 +50,6 @@ abstract class OracleHarness extends HedgehogSuite {
         entry.entities,
         chart = Resource.pure(charts),
         historyClock = stopped
-      )
-      .evalTap(ts =>
-        // Before any browser opens, so no session was painted by the other.
-        IO.unlessA(caches)(
-          ts.server
-            .liveSlug(ts.slug)
-            .flatMap(
-              _.install(
-                Server.RendererState.Ready(TestRenderer(d, caches = false))
-              )
-            )
-        )
       )
       .flatMap(ts =>
         Vector.fill(n)(FakeBrowser.open(ts, js)).sequence.map(ts -> _)
@@ -167,10 +154,9 @@ abstract class OracleHarness extends HedgehogSuite {
   protected def run(
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
-      steps: List[Step],
-      caches: Boolean = true
+      steps: List[Step]
   ): Result =
-    served(variants._1, entry, 2, caches)
+    served(variants._1, entry, 2)
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
         val renderer = ts.server
@@ -235,7 +221,7 @@ abstract class OracleHarness extends HedgehogSuite {
                     .flatMap(
                       _.install(
                         Server.RendererState.Ready(
-                          TestRenderer(next, caches)
+                          TestRenderer(next)
                         )
                       )
                     )

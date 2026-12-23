@@ -76,7 +76,7 @@ private[runtime] final class AggregateGraph(
               n,
               was.nn,
               keys,
-              !here.carried || dirty.wholeAggregates.contains(n),
+              dirty.wholeAggregates.contains(n),
               next.states,
               here
             )
