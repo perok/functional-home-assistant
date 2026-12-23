@@ -25,8 +25,10 @@ function spanOf(points: Point[]): number {
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 
 const style = `
-  :host{display:block;position:relative}
-  .plot{inline-size:100%;min-block-size:0}
+  :host{display:block}
+  .box{position:relative}
+  .plot{position:absolute;inset:0}
+  .box:not(.drawn)>:is(.plot,.unit),.box.drawn>slot{visibility:hidden}
   .plot>div{min-height:0!important}
   .unit{position:absolute;inset:0 auto auto 0;font-size:11px;color:var(--fh-chart-label,var(--fh-text-dim))}
   .apexcharts-tooltip.apexcharts-theme-light,
@@ -105,6 +107,7 @@ class FhChart extends HTMLElement {
     const plot = this.plot()
     this.chart = new Chart(plot, { ...this.options(zoom), series })
     await this.chart.render()
+    plot.closest(".box")?.classList.add("drawn")
   }
 
   private setZoomed(to: Range | null) {
@@ -125,19 +128,22 @@ class FhChart extends HTMLElement {
     this.shadowRoot?.replaceChildren(document.createElement("slot"))
   }
 
-  /** The drawing's own proportions, so taking over moves nothing below it. */
+  /** Over the server's drawing, which stays, hidden once the chart is drawn: it
+   * is what gives the card its size (in a popup its width too), so taking over
+   * moves nothing. */
   private plot(): HTMLElement {
-    const box = this.querySelector("svg")?.viewBox.baseVal
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" })
     const css = document.createElement("style")
     css.textContent = style
+    const box = document.createElement("div")
+    box.className = "box"
     const plot = document.createElement("div")
     plot.className = "plot"
-    plot.style.aspectRatio = box?.width ? `${box.width} / ${box.height}` : "5 / 2"
     const unit = document.createElement("span")
     unit.className = "unit"
     unit.textContent = this.getAttribute("unit")
-    root.replaceChildren(css, plot, unit)
+    box.append(document.createElement("slot"), plot, unit)
+    root.replaceChildren(css, box)
     // A height in percent is of the parent, which must be an element.
     return plot.appendChild(document.createElement("div"))
   }
@@ -190,9 +196,15 @@ class FhChart extends HTMLElement {
       // A state holds until it changes, so steps, as the server draws it.
       stroke: { width: 2, curve: "stepline" },
       dataLabels: { enabled: false },
-      grid: { borderColor: "var(--fh-chart-grid,var(--fh-border))" },
+      grid: {
+        borderColor: "var(--fh-chart-grid,var(--fh-border))",
+        // With the labels' `offsetX`, takes back the fixed room the library
+        // keeps left of the numbers, so they start at the card's edge under the
+        // unit, as in the server's drawing.
+        padding: { left: -5 },
+      },
       xaxis: { type: "datetime", labels: { datetimeUTC: false }, tooltip: { enabled: false } },
-      yaxis: { tickAmount: steps, labels: { formatter: (v) => (v == null ? "" : number.format(v)) } },
+      yaxis: { tickAmount: steps, labels: { offsetX: -16, formatter: (v) => (v == null ? "" : number.format(v)) } },
       tooltip: {
         x: { format: "dd MMM HH:mm" },
         y: { formatter: (v) => (v == null ? "" : number.format(v) + (unit ? ` ${unit}` : "")) },

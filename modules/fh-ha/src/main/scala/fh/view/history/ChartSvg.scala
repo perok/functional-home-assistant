@@ -32,7 +32,11 @@ object ChartSvg {
         .map((t, _) => s"M${px(box.left)} ${px(y(t))}H${px(box.right)}")
         .mkString}"/>"""
     out ++= s"""<g fill="$LabelColour" text-anchor="end">"""
-    style.unit.foreach(u => out ++= text(box.left, FontSize, escape(u)))
+    style.unit.foreach(u =>
+      out ++= s"""<text x="0" y="$FontSize" text-anchor="start">${escape(
+          u
+        )}</text>"""
+    )
     labels.foreach((t, l) =>
       out ++= text(box.left - LabelGap, y(t) + Baseline, l)
     )
@@ -79,12 +83,15 @@ object ChartSvg {
     def height: Double = bottom - top
   }
 
-  /** The picture less its gutters: the left holds the longest value label, the
-    * top the unit. One too small for them keeps a pixel to draw in.
+  /** The picture less its gutters: the left holds the longest value label and
+    * no more, the top the unit, which starts at the picture's edge and may run
+    * past the labels. A picture too small for them keeps a pixel to draw in.
     */
   private def plotBox(style: ChartStyle, longestLabel: Int): Box = {
-    val least = if (style.unit.isDefined) 44 else 36
-    val left = math.max(least, longestLabel * DigitWidth + LabelGap).toDouble
+    // Never less than half the first time label, which is centred on the edge.
+    val left = math
+      .max(HalfTimeLabel, longestLabel * DigitWidth + LabelGap)
+      .toDouble
     val top = if (style.unit.isDefined) 26.0 else 12.0
     Box(
       left,

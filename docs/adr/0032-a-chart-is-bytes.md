@@ -12,6 +12,8 @@ what a picture cannot do: a tooltip, and zooming. The server runs no JavaScript.
 - **The value axis fits the data** and never starts at zero for its own sake: indoors, 21.4–21.6 °C
   would be a flat line at the top. A flat series sits in the middle of its axis.
 - **A value that is not finite breaks the line.**
+- **The value labels start at the card's edge**, their gutter no wider than the longest, and the unit
+  sits above them, so neither pushes the plot in. The browser's drawing keeps to the same.
 - **Times are labelled on the wall clock of the process's zone**, the one CEL's `time_zone` names,
   so a day a clock change makes 23 or 25 hours long keeps round labels. Midnight shows its date.
 - **Every colour is a CSS custom property** (`--fh-chart-line`, … falling back to base tokens). The
@@ -41,8 +43,9 @@ needs one belongs in the browser.
   light-DOM children only, so it sees one tag with attributes, and an attribute changing is the
   update.
 - **The SVG stays until the library has loaded**, and for good without JavaScript, when it cannot be
-  fetched, or when there are no readings; a failed fetch's label is content too. The chart takes the
-  SVG's proportions, so taking over moves nothing.
+  fetched, or when there are no readings; a failed fetch's label is content too. It is hidden, not
+  removed, once the chart over it is drawn: it is what sizes the card, and in a popup the card is what
+  sizes the dialog, so a chart that took its place resized the popup in front of the reader.
 - **Both are sent, whatever the browser has.** 300 readings and their SVG are under 2 KB each compressed, so knowing
   which pages have taken over is not worth its state.
 - **Only a page with a chart loads the library** (180 KB gzipped, a file of its own named by its
