@@ -43,7 +43,7 @@ class CardScriptSuite extends DumpOnTimeout {
 
   private val minified: IO[List[CardScript]] =
     Minifier
-      .isolated(os.temp.dir())
+      .stored(os.temp.dir())
       .flatMap(m => DashboardBuild.decode(wire, None, minifier = m))
       .map(out => scriptsOf(InlinePieces.of(out)))
 
@@ -125,7 +125,7 @@ class CardScriptSuite extends DumpOnTimeout {
       .top
       .getOrElse(fail("no theme on the wire"))
     Minifier
-      .isolated(os.temp.dir())
+      .stored(os.temp.dir())
       .flatMap(m => DashboardBuild.decode(themed, None, minifier = m))
       .map { out =>
         val body = InlinePieces

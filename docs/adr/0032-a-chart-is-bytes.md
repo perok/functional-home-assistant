@@ -1,7 +1,7 @@
 # ADR 0032 — A chart is bytes, drawn by the server in plain Scala
 
 A pure function turns a series into an SVG string that goes into the card. No chart JavaScript
-reaches the browser, and none runs here.
+reaches the browser, and the server runs no JavaScript at all.
 
 ## Decision
 
@@ -55,24 +55,3 @@ element holding its chart in a shadow root presents one tag with attributes, and
 are the update path. The data rides an attribute or a `_`-prefixed signal (never on a request). It
 costs the library on every phone, disposal on disconnect, theme colours passed in, and a smoke test
 around a live chart. The server's drawing stays as what a browser without JS shows (ADR 0024).
-
-## The JavaScript engine that is left
-
-The minifier (csso and terser) still runs JavaScript, in Oracle's GraalJS **polyglot isolate**. It
-starts an engine only for pieces it has not seen and closes it after, because an isolate costs
-hundreds of MB on a Pi. The isolate is faster and smaller than interpreting in the JVM heap;
-Oracle's build uses several times less native memory than the community one, which stays a drop-in
-if the licence is ever unwanted. A GraalVM JDK base image is rejected: 5× the RSS for the same speed.
-
-Facts about running it that look wrong and are not:
-
-- **The host runs Truffle's fallback runtime, deliberately**: guest code compiles inside the
-  isolate, so the host's "supports compilation: false" is not a health check.
-- **`spawnIsolate` belongs on the engine builder, not the context builder**, where it is silently
-  ineffective; it needs GraalJS 25.3 or later.
-- **A native library and jars of different versions run silently** with the wrong GraalJS; a suite
-  compares the two and fails.
-- **pkl-core and GraalJS move together**: pkl-core runs on a newer `truffle-api` than it was built
-  against, never an older one.
-- **The image carries no in-heap JavaScript**, so with a broken isolate inline CSS and JS are served
-  as written.

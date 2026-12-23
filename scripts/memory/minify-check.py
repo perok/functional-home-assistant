@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Does the minifier's engine give its pages back when it closes?
+"""What does a minifier batch cost the running add-on?
 
-The chart engine is memoised for the life of the process; the minifier's is
-built per batch and closed. This boots the add-on twice from the same built
-workspace — once with the minify store warm (no batch), once with it cleared
-(the batch runs) — and samples the whole process tree every 250 ms, so a
-separate isolate process, if there were one, would show up as a child.
+Boots the add-on twice from the same built workspace — once with the minify
+store warm (no batch), once with it cleared (the batch runs) — and samples the
+whole process tree every 250 ms.
 
 No build integration: run it against a workspace a scenario has already
 built, so the site comes from the eval cache and the only variable is the
-engine:
+batch:
 
   FH_MEM_WORKSPACE=target/memory/<tag>/ws SERVER=… SECRET=… \\
     scripts/memory/minify-check.py

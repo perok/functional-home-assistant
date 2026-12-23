@@ -1,0 +1,26 @@
+# Is the committed minify.wasm what its source builds to? Its own workflow so
+# only a change under modules/minify-wasm waits for a Rust build.
+name: minify-wasm
+
+on:
+  pull_request:
+    paths: ["modules/minify-wasm/**", ".github/workflows/minify-wasm.yml"]
+  push:
+    branches: [main]
+    paths: ["modules/minify-wasm/**", ".github/workflows/minify-wasm.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # rustup is on the runner and installs what rust-toolchain.toml names.
+      - run: modules/minify-wasm/rust/build.sh
+      - name: The committed file is this build
+        run: |
+          sha256sum modules/minify-wasm/minify.wasm
+          git diff --exit-code --stat -- modules/minify-wasm/minify.wasm

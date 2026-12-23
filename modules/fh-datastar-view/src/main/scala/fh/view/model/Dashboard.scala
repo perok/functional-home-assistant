@@ -1448,8 +1448,8 @@ object Dashboard:
     def worn: Theme = ready.theme.authored
 
     /** Its own inline CSS and JS, each through `css` or `script`: what the
-      * minifier replaces (ADR 0032); its theme comes minified. `dashboard`
-      * stays as authored, so an unchanged build is still recognised.
+      * minifier replaces; its theme comes minified. `dashboard` stays as
+      * authored, so an unchanged build is still recognised.
       */
     def inline(css: String => String, script: String => String): Validated =
       val cards = ready.cards.view

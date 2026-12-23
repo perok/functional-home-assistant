@@ -11,57 +11,23 @@ val hedgehodVersion = "0.15.0"
 // separate repo and are still marked experimental.
 val otelJavaVersion = "1.68.0"
 val otelMiddlewareVersion = "0.19.0"
-// The ONLY place a GraalVM version is written, for the polyglot jars AND for
-// the isolate libraries the image stages — both resolved from this one string
-// below, so they cannot disagree. They must not: a mismatched library and jar
-// pair is not reported, it just runs as a different GraalJS than this names.
-val graalVmVersion = "25.4.4.1.1"
+// GraalJS, which only tests run: `pkl-core`'s own Truffle version, so they
+// evaluate Pkl on what production does.
+val graalVmVersion = "25.2.4"
+// Also in `project/plugins.sbt`: the classes and what runs them go together.
+val endiveVersion = "1.3.1"
 
-// Two artifacts the image needs and no classpath may see. `hide` is what keeps
-// them off compile, test and assembly while coursier still fetches and
-// checksums them, and dependabot still reads the version.
-//
-// One configuration each, because the reason differs:
-//   js-isolate  159 MB of `.so` per platform, against a fat jar that must be
-//               the same bytes in both images.
-//   pkl-lsp     an unrelocated JNA 5.14.0 inside a shaded CLI jar, which
-//               fails `assembly` as soon as any other dependency brings its
-//               own JNA; and its `exit` notification, which every LSP client
-//               sends on disconnect, calls exitProcess(0) — embedded, a
-//               closed editor tab would kill the dashboard.
-lazy val JsIsolate = config("js-isolate").hide
+// An artifact the image needs and no classpath may see. `hide` is what keeps it
+// off compile, test and assembly while coursier still fetches and checksums it,
+// and dependabot still reads the version: an unrelocated JNA 5.14.0 inside a
+// shaded CLI jar, which fails `assembly` as soon as any other dependency brings
+// its own JNA; and its `exit` notification, which every LSP client sends on
+// disconnect, calls exitProcess(0) — embedded, a closed editor tab would kill
+// the dashboard.
 lazy val PklLsp = config("pkl-lsp").hide
-
-lazy val stageIsolateJars = taskKey[Seq[File]](
-  "Stage both platforms' GraalJS isolate jars beside the add-on jar"
-)
 
 lazy val stagePklLsp = taskKey[File](
   "Stage the pkl-lsp CLI jar beside the add-on jar"
-)
-
-// The isolate for THIS machine, compile classpath only; the image stages both
-// architectures itself. `os.arch` is the JVM's, so Rosetta/qemu resolve what
-// they can actually load.
-lazy val hostIsolateArtifact: Option[String] =
-  Option
-    .when(sys.props.get("os.name").exists(_.toLowerCase.startsWith("linux")))(
-      sys.props.getOrElse("os.arch", "")
-    )
-    .flatMap {
-      case "amd64" | "x86_64"  => Some("js-isolate-linux-amd64")
-      case "aarch64" | "arm64" => Some("js-isolate-linux-aarch64")
-      case _                   => None
-    }
-
-// ZIP entry prefixes the fat jar must not contain, checked on the BUILT jar:
-// an isolate inside it passes CI on amd64 and dies on a Pi.
-lazy val forbiddenJarEntries: Map[String, String] = Map(
-  "com/oracle/truffle/isolate/" -> "a GraalJS ISOLATE (architecture-specific)",
-  "META-INF/resources/engine/js-isolate-" ->
-    "a GraalJS isolate native library (architecture-specific)",
-  "com/oracle/truffle/js/" -> "the in-heap GraalJS language",
-  "com/ibm/icu/" -> "ICU, which only the in-heap language needs"
 )
 
 // The hand-off point to the add-on image build, named once at BUILD level
@@ -69,22 +35,20 @@ lazy val forbiddenJarEntries: Map[String, String] = Map(
 // it (its paths are relative to the repo root, which is the build context),
 // and CI ships it between jobs as the `addon-jar` artifact. Anything that
 // stages a file for the image writes here — which is also why the path is not
-// a module's own `target`, and why it is a setting rather than three
+// a module's own `target`, and why it is a setting rather than
 // hand-stitched copies of the same string.
 lazy val addonStage =
   settingKey[File]("Where the add-on image build picks its inputs up")
 ThisBuild / addonStage := (ThisBuild / baseDirectory).value / "target" / "addon"
 
 /** Copy one resolved jar into the stage under a name that carries no version,
-  * so the Dockerfile holds no coordinate and no architecture mapping.
+  * so the Dockerfile holds no coordinate.
   *
   * The stamp records the SOURCE's file name, because after the rename nothing
   * about the target says which version is sitting there. Size and mtime cannot
   * substitute: `IO.copyFile` preserves mtime, and two versions of one jar can
-  * be the same size, so a skip would leave the wrong bytes under the right name
-  * — the silent library/jar drift of
-  * `docs/issue-report-3-graalvm-polyglot-isolate.md`, self-inflicted. Without a
-  * stamp at all it is 220 MB of copying per `assembly`.
+  * be the same size, so a skip would leave the wrong bytes under the right
+  * name.
   */
 def stageResolvedJar(source: File, target: File, log: sbt.util.Logger): File = {
   val stamp = file(target.getPath + ".source")
@@ -248,38 +212,22 @@ lazy val `fh-datastar-view` = project
   // The frontend (src/js -> vite -> managed resources). `frontendBundle` is a
   // resource generator, so a plain compile/test/assembly builds it; node+npm
   // are therefore a build requirement for this module.
-  .enablePlugins(NpmPlugin)
+  .enablePlugins(NpmPlugin, WasmPlugin)
   .settings(
     commonSettings,
     run / fork := true,
-    // terser and csso, shipped as classpath resources for the SERVER
-    // to evaluate — not bundled for a browser, which is why they do not go
-    // through vite.
-    //
-    // npm dependencies rather than vendored blobs, for the reason #62 landed
-    // for pkl-lsp: the version lives in the lockfile where dependabot reads it,
-    // and nothing built is committed. `frontendInstall` is what puts them in
-    // node_modules, so this depends on it rather than assuming it ran.
-    Compile / resourceGenerators += Def.task {
-      val modules = (Compile / frontendDirectory).value / "node_modules"
-      val out = (Compile / resourceManaged).value
-      val staged = Seq(
-        modules / "terser" / "dist" / "bundle.min.js" -> out / "minify" / "terser.min.js",
-        modules / "csso" / "dist" / "csso.js" -> out / "minify" / "csso.js"
+    // The CSS and JS minifier (ADR 0037): Rust, committed as wasm, on the
+    // classpath as JVM classes.
+    wasmModule := (ThisBuild / baseDirectory).value /
+      "modules" / "minify-wasm" / "minify.wasm",
+    wasmClassName := "fh.minify.Wasm",
+    Compile / unmanagedJars += {
+      val jar = wasmJar.value
+      Attributed.blank(
+        fileConverter.value
+          .toVirtualFile(jar.toPath): xsbti.HashedVirtualFileRef
       )
-      (Compile / frontendInstall).value
-      Def.uncached {
-        staged.map { case (source, target) =>
-          if (!source.exists) sys.error(s"not installed: $source")
-          if (
-            !target.exists || IO.getModifiedTimeOrZero(target) <
-              IO.getModifiedTimeOrZero(source)
-          )
-            IO.copyFile(source, target, preserveLastModified = true)
-          target
-        }
-      }
-    }.taskValue,
+    },
     // Where `PklEditorSupportSuite` finds pkl-lsp: tests run in the sbt
     // server's JVM, which no env var set for one command reaches.
     Test / resourceGenerators += Def.task {
@@ -309,52 +257,10 @@ lazy val `fh-datastar-view` = project
     assembly / assemblyOutputPath := Def.uncached(
       (ThisBuild / addonStage).value / "fh-dashboard.jar"
     ),
-    libraryDependencies ++=
-      hostIsolateArtifact.map("org.graalvm.js" % _ % graalVmVersion).toSeq,
-    ivyConfigurations ++= Seq(JsIsolate, PklLsp),
-    // Named by BUILDX's architecture spelling, not GraalVM's (`arm64`, not
-    // `aarch64`). That is the whole reason this renames at all: the Dockerfile
-    // can then say `js-isolate-$TARGETARCH.jar`.
-    //
+    ivyConfigurations += PklLsp,
     // `Def.uncached` for the reason `NpmPlugin` documents: sbt 2 caches task
     // results by default and a `File` is not a valid cached output, because
     // the graph cannot see whether the file is still where it was put.
-    stageIsolateJars := {
-      val out = (ThisBuild / addonStage).value
-      val resolved = update.value.select(configurationFilter(JsIsolate.name))
-      val log = streams.value.log
-      Def.uncached {
-        IO.createDirectory(out)
-        Seq("amd64" -> "amd64", "arm64" -> "aarch64").map {
-          (dockerArch, graalArch) =>
-            val source = resolved
-              .find(_.getName.startsWith(s"js-isolate-linux-$graalArch-"))
-              .getOrElse(
-                sys.error(s"no js-isolate-linux-$graalArch jar resolved")
-              )
-            stageResolvedJar(source, out / s"js-isolate-$dockerArch.jar", log)
-        }
-      }
-    },
-    // GraalJS is on the compile classpath for local runs and kept out of the
-    // fat jar. By jar NAME because sbt 2 no longer exposes a `ModuleID` here;
-    // the post-assembly check is what catches a name that stops matching.
-    assembly / assemblyExcludedJars := {
-      val drop = Set(
-        "js-language",
-        "js-isolate-linux-amd64",
-        "js-isolate-linux-aarch64",
-        "regex",
-        "icu4j",
-        "xz",
-        "truffle-runtime",
-        "truffle-compiler"
-      )
-      (assembly / fullClasspath).value.filter { entry =>
-        val name = entry.data.name.stripSuffix(".jar")
-        drop.exists(d => name.startsWith(s"$d-"))
-      }
-    },
     stagePklLsp := {
       val out = (ThisBuild / addonStage).value
       val resolved = update.value.select(configurationFilter(PklLsp.name))
@@ -369,34 +275,8 @@ lazy val `fh-datastar-view` = project
         stageResolvedJar(source, out / "pkl-lsp.jar", log)
       }
     },
-    // One `assembly` leaves a complete build context for the Dockerfile, and
-    // the built jar is read back against `forbiddenJarEntries`.
-    assembly := {
-      val built = assembly.dependsOn(stageIsolateJars, stagePklLsp).value
-      // sbt 2 returns a `HashedVirtualFileRef`; this is the path it wrote.
-      val jar = (assembly / assemblyOutputPath).value
-      val zip = new java.util.zip.ZipFile(jar)
-      val found =
-        try {
-          import scala.jdk.CollectionConverters.*
-          zip
-            .entries()
-            .asScala
-            .map(_.getName)
-            .flatMap(n =>
-              forbiddenJarEntries.find { case (p, _) => n.startsWith(p) }
-            )
-            .map { case (prefix, what) => s"$what ($prefix…)" }
-            .toSet
-        } finally zip.close()
-      if (found.nonEmpty)
-        sys.error(
-          s"${jar.getName} contains ${found.toList.sorted.mkString("; ")} — " +
-            "the add-on jar must run on both architectures and carry no " +
-            "JavaScript of its own; see assembly/assemblyExcludedJars"
-        )
-      built
-    },
+    // One `assembly` leaves a complete build context for the Dockerfile.
+    assembly := assembly.dependsOn(stagePklLsp).value,
     assembly / assemblyMergeStrategy := {
       // JPMS descriptors from multi-release deps (circe/cats/pkl-core) —
       // meaningless on a flat classpath. Do NOT blanket-discard META-INF:
@@ -407,6 +287,8 @@ lazy val `fh-datastar-view` = project
         MergeStrategy.discard
       // smithy4s ships duplicate smithy manifests; unused at runtime.
       case PathList("META-INF", "smithy", _*) => MergeStrategy.first
+      // Each Endive jar's list of what it bundles.
+      case "THIRD-PARTY.txt" => MergeStrategy.concat
       // OSGi bundle metadata (okhttp, jspecify, the otel exporters) — read by
       // an OSGi container, and there is none here.
       case path if path.endsWith("OSGI-INF/MANIFEST.MF") =>
@@ -448,19 +330,11 @@ lazy val `fh-datastar-view` = project
       // LTTB for chart series. The major version is the class-file baseline:
       // 21, because CI tests on JDK 21 (25.x fails there to load).
       "com.ggalmazor" % "downsampling" % "25.2.0",
-      // The polyglot API for the GraalJS isolate. pkl-core already brings
-      // polyglot and truffle-api (at 25.0.1, which these evict). The last two
-      // are what the isolate artifact would bring transitively; depending on
-      // it directly would put its 159 MB `.so` in the fat jar.
-      "org.graalvm.polyglot" % "polyglot" % graalVmVersion,
-      "org.graalvm.truffle" % "truffle-api" % graalVmVersion,
-      "org.graalvm.sdk" % "nativebridge" % graalVmVersion,
-      "org.graalvm.sdk" % "jniutils" % graalVmVersion,
-      // The isolate libraries, staged into the image per architecture.
-      "org.graalvm.js" % "js-isolate-linux-amd64" % graalVmVersion % JsIsolate,
-      "org.graalvm.js" % "js-isolate-linux-aarch64" % graalVmVersion % JsIsolate,
-      // In-heap GraalJS, the fallback where no isolate exists (macOS).
-      "org.graalvm.polyglot" % "js" % graalVmVersion,
+      // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
+      "run.endive" % "runtime" % endiveVersion,
+      "run.endive" % "wasi" % endiveVersion,
+      // The oracle's fake page and the card scripts' suite run JavaScript.
+      "org.graalvm.polyglot" % "js" % graalVmVersion % Test,
       // The language server behind /edit, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
       "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,

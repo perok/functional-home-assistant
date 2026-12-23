@@ -223,7 +223,7 @@ more.
 - **Truffle:** on OpenJDK 25, which the add-on runs (a jlinked Temurin 25), the optimizing Truffle
   runtime is available only through a polyglot isolate (GraalVM's runtime support table);
   in-heap it is the fallback interpreter. Its DSL is a Java annotation processor, so the nodes
-  would be Java. An isolate costs hundreds of MB on a Pi (ADR 0032).
+  would be Java. An isolate cost hundreds of MB on a Pi when the add-on shipped one.
 - **A class per reading:** fits a standard JVM and a hot path, and removes the one real cost
   closures leave: a closure class per step kind is shared by every reading, so HotSpot cannot
   inline across steps. Bounded by the 2–4% above, about half of it realistically, for a hidden

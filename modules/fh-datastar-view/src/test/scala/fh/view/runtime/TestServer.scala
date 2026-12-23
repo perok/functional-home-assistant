@@ -742,7 +742,7 @@ object TestServer {
       fake <- FakeHomeAssistant.create(entities, config).toResource
       client <- cdnClient
       // What a browser is shown is what production serves: minified.
-      minifier <- Minifier.isolated(minifiedStore).toResource
+      minifier <- Minifier.stored(minifiedStore).toResource
       booted <- assemble(
         fake,
         tmp,
@@ -848,7 +848,7 @@ object TestServer {
       watcher: FakeWatcher
   )
 
-  // One per test JVM, so only the first served page pays for an engine.
+  // One per test JVM, so only the first served page pays for minifying.
   private lazy val minifiedStore: os.Path = os.temp.dir(prefix = "fh-minified")
 
   private def assemble(

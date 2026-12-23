@@ -319,15 +319,7 @@ header `content-encoding: gzip`.
 
 ## Third-party components
 
-The image bundles the GraalVM JavaScript engine as a polyglot isolate library,
-published by Oracle under the
-[GraalVM Free Terms and Conditions](https://www.oracle.com/downloads/licenses/graal-free-license.html).
-You receive that component under those terms rather than this project's: they
-permit redistribution of the unmodified program, including bundled in a
-product, as long as no fee is charged for it.
-
-It shrinks the CSS and JavaScript your dashboards carry. The first time it
-runs, the engine unpacks about 160 MB of native resources into `/data/graal-cache` —
-once, and again only when an add-on update moves the GraalVM version. That
-directory is excluded from Home Assistant backups, and deleting it is safe:
-it is rebuilt on the next start.
+The add-on shrinks your dashboards' CSS and JavaScript with a small program
+compiled from [Lightning CSS](https://github.com/parcel-bundler/lightningcss)
+(Mozilla Public License 2.0; its source is at that link, used unmodified) and
+[Oxc](https://github.com/oxc-project/oxc) (MIT).
