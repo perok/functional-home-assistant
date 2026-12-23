@@ -95,8 +95,8 @@ picked.
 ```bash
 sbt compile                         # compile everything
 sbt test                            # INCREMENTAL in sbt 2.0 (only changed suites)
-sbt testFull                        # run ALL tests regardless of change (e.g. fh-dashboard-view/testFull)
-sbt 'fh-dashboard-view/testOnly * -- --exclude-tags=Slow'   # same coverage MINUS the Playwright
+sbt testFull                        # run ALL tests regardless of change (e.g. fh-server/testFull)
+sbt 'testOnly * -- --exclude-tags=Slow'   # same coverage MINUS the Playwright
                                     # `smoke` suites — the variant to use in an environment with
                                     # no browser driver, where they die in beforeAll with
                                     # "Failed to read message from driver, pipe closed". `testFull`
@@ -151,7 +151,7 @@ wired as a `resourceGenerators` entry — so an ordinary `compile`/`test`/`assem
 tasks no-op when a content fingerprint of their inputs still matches.
 
 Note: `run`/`runMain` are forked with the **working directory set to the repo root** — `show
-fh-dashboard-view/Compile/run/baseDirectory` says `/work`, not the module — so relative paths in
+fh-server/Compile/run/baseDirectory` says `/work`, not the module — so relative paths in
 `*App` mains, and a relative workspace argument to `dashboardServe`, resolve from where you
 started sbt.
 
@@ -163,6 +163,7 @@ started sbt.
 - **`fh-ha`** — What anything built on HA's live state needs, and nothing about a dashboard: the state store and its feed, the value language (`ValueExpr`, `Step`, CEL) and its one evaluator, fetches and history, service calls, telemetry, `FHError`. Its packages are `fh.view.*` like the dashboard's, so `private[runtime]` spans both.
 - **`fh-pkl`** — A home and a Pkl entry to JSON: the typed dump built from HA's registries, packaged and pinned, and the evaluation with its cache. The library an entry amends, the workspace's scaffold and what the JSON means are the application's.
 - **`fh-dashboard-view`** — A simpler HA web frontend (port of the TS prototype in `../ha-frontend`). Has its own `CLAUDE.md`. Its Pkl authoring library is split by AUDIENCE (ADR 0015): `lib/core/` is what a component author extends, `lib/components.pkl` + `lib/components/` is what a dashboard author writes against.
+- **`fh-server`** — The add-on: `ServerApp` boots the rest, with login through HA, the `/edit` editor and pkl-lsp, and `assembly` builds the jar the image runs. An application beside the dashboard is wired in here. The suites that drive a running server (`TestServer`), browser ones included, live here, on `fh-dashboard-view`'s testkit.
 - **`minify-wasm`** — The CSS and JS minifier: Rust, committed as `minify.wasm`, compiled to JVM classes by `project/WasmPlugin.scala`. Its `README.md` says how to rebuild it and why it is shaped that way.
 - **`benchmarks`** — JMH benches of the runtime, apart so neither they nor jmh reach the add-on jar.
 
@@ -229,16 +230,17 @@ merge. Three consequences worth knowing:
 **`sbt scalafixAll` fixes most of them for you** (`.scalafix.conf`):
 `RemoveUnused` deletes exactly the imports and locals the gate would fail on,
 and the Typelevel rules catch what no warning covers — a built-then-dropped
-`IO` above all. CI runs `scalafixAll --check` on `fh-ha`, `fh-pkl` and
-`fh-dashboard-view`.
+`IO` above all. CI runs `scalafixAll --check` on `fh-ha`, `fh-pkl`,
+`fh-dashboard-view` and `fh-server`.
 
 ## Before calling a change done
 
 Green tests are not the finish line. Make one pass over your own diff as if it were someone
 else's. Every check below has caught a real defect that a passing suite said nothing about:
 
-- **Run the suite for every KIND of file you touched.** `fh-ha` and `fh-pkl` have their own (`sbt fh-ha/testFull`);
-  a change there runs both. `sbt fh-dashboard-view/testFull` now
+- **Run the suite for every KIND of file you touched.** Each module has its own (`sbt fh-ha/testFull`),
+  and a change runs those of the modules above it too: `fh-ha`, `fh-pkl`, `fh-dashboard-view`,
+  `fh-server`, in that order. `sbt fh-dashboard-view/testFull`
   covers `.pkl` too — `PklLibraryTestSuite` runs the pure-Pkl `facts` through the pinned
   `pkl-core`, so a `.pkl` edit no longer opts you into a runner `sbt` does not invoke. The one
   still outside it is `scripts/fh.test.scala`. Where no browser driver is installed, run the
