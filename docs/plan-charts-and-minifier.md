@@ -6,7 +6,7 @@ take over in browsers that can run it; minifying is a small WebAssembly module t
 ordinary Java classes. The engine has left the add-on, and with it a 73 MB jar per architecture and
 its 159 MB unpacked library.
 
-**State:** steps 1 (ADR 0032) and 2 (`modules/minify-wasm`) are built. Step 3 is not.
+**State:** steps 1 (ADR 0032) and 2 (`modules/minify-wasm`) are built. Step 3 is not; its browser spike is done.
 
 ## What was measured
 
@@ -41,15 +41,37 @@ run time (~7.8 s, ~630 MB).
   there is a finding for that ADR.
 - Without JavaScript, or if the library fails to load, the SVG stays.
 
-**First, a spike in a real browser:** the chart survives an update of its card, of its parent and a
-navigation; it is destroyed when it leaves; theme colours reach it, light and dark; the size of a
-line-only build (the full file is 289 KB gzipped, the core 175 KB).
+**The spike** ran ApexCharts 8.10.1 in Chromium, on the real page with the real history provider and a
+fake recorder, on a dev machine.
 
-**Open, for the spike to answer:**
-- How points reach the element: an attribute, or a signal that is never sent back.
-- How the server knows a page has taken over, so it stops sending SVGs to it. The first version may
-  send both.
-- Which options an author gets, and whether the server's simple chart ignores the rest.
+| question | answer |
+|---|---|
+| Does it survive an update of its card? | Yes: same element, same drawing. New readings change the `readings` attribute and redraw in place, 6–10 ms |
+| A popup, a resize | Draws at the right width in both |
+| Is it destroyed when it leaves? | Yes. Six more visits to the page left no extra DOM node or listener |
+| Theme colours | `var(--fh-…)` works as a colour, and a switch to dark needs no redraw. The tooltip is white until our CSS in the shadow root styles it |
+| The script arrives after the SVG is on screen | It takes over at the same height with no layout shift, if the SVG is measured before the shadow root hides it |
+| A finger dragged up over it | The page still scrolls |
+| Time to draw 300 / 2,000 / 8,640 points | 23 / 23 / 37 ms; at a sixth of the CPU 57 / 71 / 93 ms |
+| Script, line and area charts with zoom | 195 KB gzipped, 160 KB with brotli; without zoom 178 / 147; the default build 286 / 229 |
+| Readings sent, gzipped, 300 / 2,000 / 8,640 points | 1.5 / 9.1 / 24.6 KB; the SVG is 1.8 KB for any of them |
+
+Not tried: Safari, Firefox, a real phone, a parent card replaced around the chart, a pinch or a
+sideways drag.
+
+**What follows from it**
+- Readings reach the element as an attribute. No signal is needed.
+- The server sends both the SVG and the readings. The SVG costs under 2 KB, so tracking which pages
+  have taken over is not worth its state.
+- **The `json` answer has to be thinned for a chart.** It is every reading, so a busy sensor would
+  resend 25 KB each time its chart redraws. The chart stage already thins; the same thinning becomes
+  something a `json` slot can ask for.
+- The script is its own file, cached by its content hash, loaded after the page has painted.
+
+**Open**
+- Tooltip only, or zooming too? Zooming costs 17 KB, and on a phone competes with scrolling the page.
+- Which ApexCharts options an author can set. Proposed: only today's (size, line, fill, unit) at
+  first.
 
 **Licence.** ApexCharts may be bundled by a free open-source project whose whole licence is
 OSI-approved, which this one's is (Apache-2.0). Its licence file, or a link, ships with it, and the README says users in organisations at $2M or more a year need their own.
