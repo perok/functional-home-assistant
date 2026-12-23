@@ -14,7 +14,12 @@ object DumpRefresh {
 
   case object Unchanged extends Result
 
-  case class Swapped(version: String, seedLog: List[String]) extends Result
+  /** `moved` is [[DumpDiff]]'s. */
+  case class Swapped(
+      version: String,
+      seedLog: List[String],
+      moved: List[String]
+  ) extends Result
 
   /** `slug -> eval error` for each newly broken entry. */
   case class Rejected(errors: List[(String, String)]) extends Result
@@ -104,7 +109,10 @@ object DumpRefresh {
       dashboardsDir: os.Path,
       version: Option[String]
   ): Result = {
+    val moved = DumpPackage
+      .pinnedText(dashboardsDir)
+      .fold(Nil)(DumpDiff.moved(_, newDump))
     val seedLog = DumpPackage.seedFromText(dashboardsDir, newDump)
-    Swapped(version.getOrElse("?"), seedLog)
+    Swapped(version.getOrElse("?"), seedLog, moved)
   }
 }

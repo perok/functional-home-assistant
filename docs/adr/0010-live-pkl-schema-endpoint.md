@@ -153,7 +153,9 @@ the cost of one resolution mode, and the norm for a deployed add-on.
 The dump changes when the *home* changes, so it has its own trigger — HA registry events (debounced)
 and an admin-only on-demand route — feeding one **validate-then-swap**: build the new dump, evaluate
 the site against it in a copy of the workspace, and move the pin only if nothing that builds today
-breaks. A dashboard already broken does not veto. The previous immutable version stays in the cache
+breaks. A dashboard already broken does not veto. The automatic ones start at least 30 s after the
+last one ended, reconnects included; three changes within an hour log a warning naming the entities
+and properties that moved, since each change evaluates the whole site. The previous immutable version stays in the cache
 as the trail.
 
 An evaluation is **cached on disk**, keyed on the content of every module it reads (workspace files

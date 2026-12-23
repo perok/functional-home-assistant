@@ -38,7 +38,7 @@ card library comes with the add-on, not in this folder.
 
 | Option | Description |
 |---|---|
-| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). A new dump is swapped in only if every dashboard that builds today still builds. |
+| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). A new dump is swapped in only if every dashboard that builds today still builds. Automatic rebuilds are at least 30 seconds apart, and the log warns, naming the entities, when your home changes three times within an hour. |
 | `max_heap` | JVM max heap as a `-Xmx` value — `"512M"` (the default), `"1G"`. A ceiling, not a reservation. Raise it if a large house or a big workspace runs out. |
 | `min_heap` | JVM starting heap as a `-Xms` value — `"64M"` by default. This is the end that decides the idle footprint; raise it with `max_heap` if the collector is visibly growing and shrinking. |
 | `memory_tracking` | Add the native-memory breakdown to `GET /system/diagnostics` (default `false`). Costs a few percent, and takes effect on restart — the JVM cannot start tracking while running. |
