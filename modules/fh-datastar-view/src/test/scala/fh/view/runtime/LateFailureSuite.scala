@@ -154,7 +154,13 @@ class LateFailureSuite extends ServerHarness {
               _ <- press(ts, doc.conn)
               _ <- press(ts, doc.conn)
               told <- toasts(seen, 2)
-            } yield assertEquals(told.map(error), Vector(None, Some(Rejected)))
+            } yield {
+              // By the press each names: under load the two can arrive swapped.
+              val pressed =
+                told
+                  .sortBy(_.hcursor.get[Long](PageWire.ToastAtSignal).toOption)
+              assertEquals(pressed.map(error), Vector(None, Some(Rejected)))
+            }
           }
         )
     }
