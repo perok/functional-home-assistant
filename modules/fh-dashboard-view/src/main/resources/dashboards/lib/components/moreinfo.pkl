@@ -77,7 +77,8 @@ function moreInfoBody(e: hass.Entity): layout.Column = new layout.Column {
 /// `c.entityCard(e).tapAction(c.view.moreInfo(e))`, or `c.entityCard(e) |>
 /// c.informative`. Its popup's id is `moreinfo_<domain>_<object id>`, so every
 /// card for one entity opens the same one.
-function moreInfo(e: hass.Entity): tapMod.SetVar = popupMod.popup(popupMod.idFor("moreinfo", e), moreInfoBody(e))
+function moreInfo(e: hass.Entity): tapMod.SetVar = 
+  (popupMod.popup(popupMod.idFor("moreinfo", e), moreInfoBody(e))) { name = e.friendly_name ?? e.entity_id }
 
 /// The default click for an entity card: its domain's service, else more-info,
 /// so no card shows a pointer over a service that does not exist (#106). A

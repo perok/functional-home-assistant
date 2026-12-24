@@ -24,6 +24,7 @@ const local goBack: String = tapMod.felt("history.back()")
 const local marker = "data-fh-popup-marker"
 
 const local headSlot: slotMod.NodesSlot = slotMod.nodes("head")
+const local nameSlot: slotMod.Slot = slotMod.slot("name")
 
 /// A popup's header: a text, or a title with buttons of its own.
 typealias Title = String|textMod.SectionTitle
@@ -37,23 +38,28 @@ class Popup extends nodeMod.Node {
     // The backdrop is the root and holds the dialog, whose clicks bubble to it:
     // only one on the backdrop itself closes.
     classes = "fh-popup-backdrop"
-    attrs = #"\#(marker) data-on:click="evt.target === el && \#(goBack)" data-on:keydown__window="evt.key === 'Escape' && \#(goBack)""#
-    template = #"<dialog open class="fh-popup">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
+    attrs = #"\#(marker) data-fh-modal="'{{id}}'" data-on:click="evt.target === el && \#(goBack)" data-on:keydown__window="evt.key === 'Escape' && \#(goBack)""#
+    template = #"<dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="\#(nameSlot)">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
     // The frame is the theme's `<dialog>`. The close is in the header's flow, never
-    // over the body: floated in the corner, it covered the first row. The dialog is
-    // not modal, so the backdrop is what stops a tap beside it reaching the page.
+    // over the body: floated in the corner, it covered the first row. The
+    // backdrop stops a tap beside it reaching the page, and `data-fh-modal` a key
+    // (`src/js/modal.ts`), whose focus on the dialog itself is not worth a ring.
     css = """
       .fh-popup-backdrop{position:fixed;inset:0;z-index:100;background:var(--fh-scrim)}
       dialog.fh-popup{max-inline-size:min(90vw,32rem);z-index:101}
+      dialog.fh-popup:focus{outline:none}
       .fh-popup>.fh-head{margin-block-end:.75rem}
       """
   }
   /// The header before the close, which stands alone at its end without one.
   hidden title: Title? = null
+  /// What a screen reader calls the popup, unless [[title]] does.
+  hidden name: String
   local heading: textMod.SectionTitle =
     if (title is textMod.SectionTitle) title as textMod.SectionTitle
     else textMod.title((title as String?) ?? "")
   slots {
+    nameSlot.of(if (title == null) name else heading.text)
     headSlot.of(new Listing { (heading) { end = heading.end.add(close) } })
   }
 }

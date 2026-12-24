@@ -503,7 +503,8 @@ c.button("Help", c.view.popup("help", new c.Column { children {
 - **Its header holds the close button**, after a title if you give it one:
   `(c.view.popup("help", body)) { title = "How this board works" }`. The
   title can be a section title with buttons of its own:
-  `title = (c.title("Etasjer")) { end = List(…) }`.
+  `title = (c.title("Etasjer")) { end = List(…) }`. A screen reader announces
+  the popup by its title, so give one of your own a title.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error
   that names it. A button inside a popup can open another.

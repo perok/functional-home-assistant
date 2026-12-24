@@ -32,7 +32,7 @@
         "main",
         "nav"
       ],
-      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}}><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
+      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}} data-preserve-attr=\"inert\"><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
     },
     "group_div__false" : {
       "layoutCell" : false,
@@ -66,7 +66,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\">{{{head}}}{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
     },
     "progressBar" : {
       "template" : "<div class=\"fh-cell fh-bar{{{cellClasses}}}\"{{{cell}}} role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" data-show=\"{{{value.jsValue}}} !== '' && !isNaN({{{value.jsValue}}}){{#of.has}} && {{{of.jsValue}}} !== '' && !isNaN({{{of.jsValue}}}){{/of.has}}\" data-computed=\"{'_{{id}}__fill': () => Math.min(100, Math.max(0, {{#down.has}}100 - {{/down.has}}{{#of.has}}100 * {{{value.jsValue}}}{{#scale.has}} * {{scale}}{{/scale.has}} / {{{of.jsValue}}}{{/of.has}}{{^of.has}}+{{{value.jsValue}}}{{/of.has}})) || 0}\" data-attr:aria-valuenow=\"Math.round($_{{id}}__fill)\"><div class=\"fh-bar-fill\" data-style:width=\"$_{{id}}__fill + '%'\"></div></div>"
@@ -923,6 +923,10 @@
                                     "kind" : "Nodes"
                                   },
                                   "kind" : "Nodes"
+                                },
+                                "name" : {
+                                  "kind" : "Value",
+                                  "source" : "Washing Machine"
                                 }
                               }
                             }

@@ -34,6 +34,11 @@ says "popup":
 - **The dialog is a card**, and **a close is going back**: every choice is a history entry, so the
   ✕ is the last button of the popup's header, a section title: a pill whose tap is `history.back()`, guarded by the popup itself so a close outside
   every popup does nothing. Escape and a tap on the backdrop are the root's own.
+- **Only the open popup can be reached.** `data-fh-modal` on its root (`src/js/modal.ts`) makes the rest
+  of the page card `inert` and holds the focus while the element is on the page; closing gives the focus
+  back to what opened it. By presence, not by the variable's value, so a name no popup has cannot lock
+  the page. A repaint keeps `inert` because the frame carries `data-preserve-attr`. The dialog is
+  named by its title, else its entity, else its id.
 
 So a popup is decided as any pick over a variable is: a case no viewer shows costs nothing, opening
 one is a variable write that fills one host (ADR 0012), a refresh renders it in
@@ -139,6 +144,8 @@ what should stay below the header is placed in it, and the header grows to hold 
   and history stacks them instead.
 - **A popup registry with its own runtime path** — a second mechanism beside the pick, with its own
   patching, scope rule and URL parameter.
+- **`showModal()`** — needs a script to open, so a popup in the first paint would flash, and it blocks
+  the whole document, toasts and connection banners included.
 - **A theme-composed popup host component** — inverts the layering (theme → components).
 
 ## Consequences

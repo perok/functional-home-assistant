@@ -5,13 +5,10 @@ closing it is a step back in the browser's history, and it stands in one fixed p
 see the dashboard's variables. This plan removes the first and settles the direction for the second,
 which is left for later.
 
-**State:** agreed 2026-12-24, nothing built. Stacked on #887.
+**State:** agreed 2026-12-24, step 1 built. Stacked on #887.
 
 ## What is wrong today
 
-- **The page behind an open popup can be used from a keyboard.** Tried in a browser: opening a popup
-  leaves the focus on the button that opened it, Tab goes on to the buttons behind the
-  popup, and the dialog has no name for a screen reader.
 - **✕ can fail to close.** With an `.inHistory()` tab inside a popup, ✕ undoes the tab change and
   leaves the popup open. Tried in a browser: a second press closes it.
 - **A popup cannot steer the dashboard.** The build refuses it ("reads the variable 'tab', which no
@@ -135,7 +132,7 @@ answer and params of others were not in it.
 
 Each is a PR on the one before, green on its own, docs included.
 
-1. **Focus** (rule 7). Independent of the rest. Browser tests: Tab stays in the popup, a toast can be
+1. **Focus** (rule 7), built. Independent of the rest. Browser tests: Tab stays in the popup, a toast can be
    reached, closing returns the focus, a patch of the page behind leaves it blocked.
 2. **History** (rules 3–5).
    - First the oracle's browser (`src/test/js/oracle/setup.js`): a real list of entries with an index,

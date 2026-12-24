@@ -57,7 +57,7 @@ class PopupVariableSuite extends DumpOnTimeout {
         assert(!closed.contains("Helpful"), clue = closed)
         assert(closed.contains("""id="popups"></div>"""), clue = closed)
         assert(linked.contains("Helpful"), clue = linked)
-        assert(linked.contains("""<dialog open class="fh-popup">"""), linked)
+        assert(linked.contains("""<dialog open class="fh-popup""""), linked)
         // The variable's mirror pushes a history entry per choice.
         assert(linked.contains("data-fh-url:popups__history="), clue = linked)
       }

@@ -26,6 +26,8 @@ class Frame extends nodeMod.Node {
   hidden navLabel: String = "Pages"
   cardDef = new nodeMod.CardDef {
     classes = "fh-frame"
+    // An open popup makes this `inert` (`src/js/modal.ts`), which a repaint must keep.
+    attrs = #"data-preserve-attr="inert""#
     layoutCell = false
     template = #"<header class="fh-frame-top">\#(headerSlot)</header><main class="fh-main">\#(mainSlot)</main><nav class="fh-frame-bottom" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
     // `body` has no margin, or a bar would stop 8 px short of the edge; `main`
