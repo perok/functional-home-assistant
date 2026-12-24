@@ -45,6 +45,10 @@ Three things were measured rather than assumed.
   It is a periodic *native* trim, not a collection: no safepoint, and 0.44–1.34 ms per run at
   ~350 MiB of native heap (the 70–200 ms `jcmd System.trim_native_heap` shows is the attach
   handshake, not the trim).
+- **The site's JSON is rendered without indentation** (`wireRenderer`). Pkl keeps the text of its
+  last evaluations, and 87 % of a real site's 6.1 M characters were indentation, at two bytes each
+  since one of them is outside Latin-1. On the reference house, two boots each: settled RSS 560 and
+  544 MiB with it, 474 and 468 without; peak 584 and 610 against 530 and 525.
 - **No second JVM for evaluation.** A per-edit child and a keep-alive worker were both built and
   measured; both move the pin into the child instead of removing it. The worker was +279 MiB
   through an edit and roughly half the speed for 60 MiB at idle, so it was deleted rather than kept
