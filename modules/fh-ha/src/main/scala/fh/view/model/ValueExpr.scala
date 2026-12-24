@@ -82,7 +82,7 @@ final case class ValueExpr(
   } ++ dependsOn
 
   /** Every named entity read at any depth, with the part it takes: a call's
-    * field reading any is seen ([[Ready.Compile]]).
+    * field reading any is seen (`Ready.Compile`).
     */
   def entityReads: Set[(String, Part)] =
     all.flatMap { e =>

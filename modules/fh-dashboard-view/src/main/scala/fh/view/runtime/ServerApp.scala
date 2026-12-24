@@ -35,6 +35,7 @@ import fh.view.auth.{
   AuthSessions,
   HaAccess,
   HaOAuth,
+  UserCalls,
   RefreshOutcome,
   SessionStore
 }
@@ -433,7 +434,7 @@ object ServerApp extends IOApp {
         dumpRefresh = Some(refreshDump),
         // A tap is the user's (issue #198); with no login session it falls
         // back to the feed's identity.
-        actions = ServiceCalls.asUser(
+        actions = UserCalls.asUser(
           _,
           login.callAs,
           authSessions,

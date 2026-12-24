@@ -6,7 +6,7 @@ import fh.view.testkit.DumpOnTimeout
 import api.homeassistant.{HomeAssistantApi, ServiceTarget}
 import cats.effect.{IO, Ref}
 import fh.view.FHError
-import fh.view.auth.{AuthSessions, HaAccess, HaOAuth, SessionStore}
+import fh.view.auth.{AuthSessions, HaAccess, HaOAuth, SessionStore, UserCalls}
 import fh.view.testkit.{FakeHomeAssistant, TestAuth}
 import io.circe.Json
 import org.http4s.client.Client
@@ -68,7 +68,7 @@ class ActingAsUserSuite extends DumpOnTimeout {
               .fromWs(perUser)
               .callService(domain, service, target, data)
               .void
-      calls = ServiceCalls.asUser(
+      calls = UserCalls.asUser(
         HomeAssistantApi.fromWs(shared),
         callAs,
         sessions,

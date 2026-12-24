@@ -743,7 +743,10 @@ allocation drifts about 2.6 % between runs.
 
 ## 7. Where each box lives
 
-Paths are under `modules/fh-dashboard-view/src/main/scala/fh/view/`.
+Paths are under `src/main/scala/fh/view/` of `modules/fh-dashboard-view`, or of `modules/fh-ha` for
+what knows no dashboard: `runtime/homeassistant/`, `fetch/`, `history/`, `telemetry/` (but
+`Diagnostics`), `model/{ValueExpr,Reading,CallDecl,IdKind,Ids,VarValue}`,
+`runtime/decide/{Cel,Evaluator,Steps,SourceKey,SourceLog,VarKey}` and `FHError`.
 
 | Box | Code |
 |---|---|
@@ -760,7 +763,7 @@ Paths are under `modules/fh-dashboard-view/src/main/scala/fh/view/`.
 | feed → store | `runtime/homeassistant/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/homeassistant/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
 | the source logs, each numbered by its owner | `runtime/decide/SourceLog.scala` · `written`, `since`; the store's in `runtime/homeassistant/StateStore.scala` · `StoreState.log`, a session's in `runtime/session/Sessions.scala` · `SessionState.log`, `own`, `ownEvent`; the pair a cursor carries, `Reached` |
-| the source index | `runtime/decide/SourceIndex.scala` · `SourceKey`, `Field`, `Readers`, `SourceIndex`; built in `runtime/render/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
+| the source index | `runtime/decide/SourceKey.scala` · `SourceKey`, `Field`; `runtime/decide/SourceIndex.scala` · `Readers`, `SourceIndex`; built in `runtime/render/Renderer.scala` · `sourceIndex`; the reads it is built from, `model/ValueExpr.scala` · `fields`, `model/Dashboard.scala` · `BoundSlot.liveFields` |
 | what the store logs | `runtime/homeassistant/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/session/Snapshots.scala` · `stepFor` |
 | per-slug step | `runtime/session/Snapshots.scala` · `stepFor`; `runtime/http/Server.scala` · `dashboardSteps`; `runtime/render/Renderer.scala` · `step`, `reads`; `runtime/decide/MemberGraph.scala` · `derive` |
 | per-slug live state | `runtime/session/LiveSite.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
@@ -797,7 +800,7 @@ Paths are under `modules/fh-dashboard-view/src/main/scala/fh/view/`.
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/render/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
-| node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`), `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
+| node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |
 | the render cache | `runtime/render/RenderCache.scala`; entered from `Patches.cached` (morphs, placements) |
 | what a cache entry is keyed by | the node's `Ix` (one per clause of a member) -> the renderer's generation + its `ByteValues`. A swap empties the cache (`LiveSlug.install`), and an entry holds the generation, so a straggler keeps no replaced renderer alive |
