@@ -459,7 +459,6 @@ object PklDump {
     ),
     // Not `code_format`: no card asks for a code, so it stays per-entity.
     "lock" -> Set("supported_features"),
-    // Not `icon`: `core/icon.pkl` owns the glyph choice.
     "sensor" -> Set(
       "device_class",
       "state_class",
@@ -679,7 +678,12 @@ object PklDump {
     val attrs = eo("attributes").flatMap(_.asObject).getOrElse(JsonObject.empty)
     val modelled =
       SchemaModelled.getOrElse(str(eo, "domain").getOrElse(""), Set.empty)
-    attrs.toList
+    val live = eo("live")
+      .flatMap(_.asArray)
+      .getOrElse(Vector.empty)
+      .flatMap(_.asString)
+      .map(name => s"  hidden $name: hass.Live = live(${pklString(name)})")
+    live.toList ++ attrs.toList
       .filterNot { case (name, _) =>
         ReservedProperties.contains(name) || modelled.contains(name)
       }

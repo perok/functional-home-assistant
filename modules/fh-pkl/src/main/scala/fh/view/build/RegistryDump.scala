@@ -24,17 +24,15 @@ import io.circe.{Json, JsonObject}
 object RegistryDump {
 
   /** Only static attributes: any change re-hashes the dump package and
-    * re-evaluates every dashboard. Each was checked by watching
-    * `subscribe_entities` deltas for 180s with none appearing; `entity_picture`
-    * did (a rotating `access_token`) and is excluded. Re-run that check before
-    * adding one.
+    * re-evaluates every dashboard. Before adding one, look for it moving in a
+    * day of HA's history (180s of deltas missed `icon`, [[isLive]]).
+    * `entity_picture` carries a rotating `access_token` and is excluded.
     */
   val CapabilityAttributes: Set[String] = Set(
     // any domain
     "device_class",
     "unit_of_measurement",
     "state_class",
-    "icon",
     "supported_features",
     // light
     "supported_color_modes",
@@ -62,6 +60,35 @@ object RegistryDump {
     // vacuum / lawn_mower
     "fan_speed_list"
   )
+
+  /** Attributes whose value moves, of which the dump says only that the entity
+    * has one. `icon` often follows the state (a phone's battery). `min` and
+    * `max` are settings on these domains and readings elsewhere (a price
+    * sensor's lowest today).
+    */
+  private def isLive(domain: String, attribute: String): Boolean =
+    attribute match {
+      case "icon"        => true
+      case "min" | "max" => !RangeDomains.contains(domain)
+      case _             => false
+    }
+
+  private val RangeDomains: Set[String] =
+    Set("number", "input_number", "text", "input_text")
+
+  /** An entity's attributes as the dump holds them: the fixed ones with their
+    * values, the live ones by name.
+    */
+  def attributeFields(
+      domain: String,
+      attributes: Map[String, Json]
+  ): List[(String, Json)] = {
+    val (live, fixed) = attributes.partition((k, _) => isLive(domain, k))
+    List(
+      "attributes" -> Json.fromFields(fixed),
+      "live" -> Json.fromValues(live.keys.toList.sorted.map(Json.fromString))
+    )
+  }
 
   // A light group helper's members, then a ZHA group's.
   private val MemberAttributes: List[String] =
@@ -139,10 +166,11 @@ object RegistryDump {
           .flatMap(_.area_id)
           .orElse(device.flatMap(deviceById.get).flatMap(_.area_id))
 
+      val domain = entityId.takeWhile(_ != '.')
       Json.fromFields(
         List(
           "entity_id" -> Json.fromString(entityId),
-          "domain" -> Json.fromString(entityId.takeWhile(_ != '.')),
+          "domain" -> Json.fromString(domain),
           // Only the state carries the composed name.
           "friendly_name" -> full.attributes
             .get("friendly_name")
@@ -165,10 +193,11 @@ object RegistryDump {
           "floor_id" -> areaId
             .flatMap(floorOfArea.get)
             .fold(Json.Null)(Json.fromString),
-          "members" -> Json.fromValues(members(full)),
-          "attributes" -> Json.fromFields(
-            full.attributes.filter((k, _) => carried.contains(k))
-          )
+          "members" -> Json.fromValues(members(full))
+        ) ++ attributeFields(
+          domain,
+          full.attributes
+            .filter((k, _) => carried.contains(k) || isLive(domain, k))
         )
       )
     }

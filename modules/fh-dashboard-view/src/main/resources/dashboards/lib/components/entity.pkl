@@ -18,7 +18,7 @@ open class EntityCard extends tileMod.Tile {
   hidden entity: hass.Entity
   hidden label: (String|slotMod.Reading)? = null
   hidden value: (String|slotMod.Reading)? = null
-  /// An MDI name overriding [[icons.iconFor]].
+  /// An MDI name overriding the entity's own ([[icons.glyphOf]]).
   hidden icon: String? = null
   /// The domain's service, else more-info, and more-info for a lock
   /// ([[moreinfo.defaultTap]]); `null` for no click at all.

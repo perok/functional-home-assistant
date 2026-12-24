@@ -25,6 +25,8 @@ import "../../main/resources/dashboards/lib/core/simple.pkl" as simpleMod
 // a light declared without it can report only `color_mode` and a query for
 // `brightness` over it is (correctly) a build error. HA mandates the attribute
 // on every light, so a fixture lacking it was modelling nothing real.
+local class E_setpoint extends hass.NumberEntity { min: Int = 5 }
+local class E_price extends hass.SensorEntity { hidden min: hass.Live = live("min") }
 local taklys: hass.LightEntity = new {
   entity_id = "light.taklys"
   friendly_name = "Taklys"
@@ -158,6 +160,17 @@ facts {
       .fill()
     ids.apply(s).isEmpty
     s.members.isEmpty
+  }
+
+  ["a property one candidate holds live is read live from all of them"] {
+    // `min` is a setting on the number and a reading on the sensor.
+    local ids_ = List(new E_setpoint { entity_id = "number.setpoint" }, new E_price { entity_id = "sensor.price" })
+    local s = q.from(ids_)
+      .where(q.lt(q.prop("min"), 3))
+      .render((e) -> c.entityCard(e))
+      .fill()
+    ids.apply(s) == List("number.setpoint", "sensor.price")
+    guards.apply(s).every((g) -> g != null)
   }
 
   ["an all-registry ordering is resolved NOW"] {

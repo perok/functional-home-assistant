@@ -2032,7 +2032,7 @@ class PklBuildSuite extends munit.FunSuite {
     )
     assertEquals(
       rowOf(group).valueSlots("icon").literal,
-      Some("mdi-lightbulb-group")
+      Some("mdi mdi-lightbulb-group")
     )
     // `buttons` fill the head's `actions` region (#151): the press gets a
     // node, and so a busy signal, of its own.
@@ -2129,7 +2129,7 @@ class PklBuildSuite extends munit.FunSuite {
     // The light domain's default: the probe entity declares no icon.
     assertEquals(
       rowOf(plain).valueSlots("icon").literal,
-      Some("mdi-lightbulb")
+      Some("mdi mdi-lightbulb")
     )
     val bare = probeComponent(
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }

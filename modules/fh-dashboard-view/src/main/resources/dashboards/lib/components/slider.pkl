@@ -137,9 +137,9 @@ class EntitySlider extends sliderBase.Slider {
       // The range the track draws, so the two cannot disagree.
       if (axis.sentWith == null) simpleMod.within(rangeMin, rangeMax)
       else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
-  /// The badge, defaulting to the entity's own icon ([[iconFor]]). An MDI name
-  /// overrides it; `null` renders none.
-  hidden icon: String? = icons.iconFor(entity)
+  /// The badge, defaulting to the entity's own icon. An MDI name overrides it;
+  /// `null` renders none.
+  hidden icon: (String|slotMod.Reading)? = icons.liveIconFor(entity) ?? icons.iconFor(entity)
   /// What the line reads out: the state, the level as a percentage of the
   /// range, nothing, or a reading. The names are shorthands for readings that
   /// need the axis config, which is exposed for splicing:
@@ -159,7 +159,7 @@ class EntitySlider extends sliderBase.Slider {
   subject = entity.entity_id
   active = slotMod.activeOf(entity) ?? false
   title = slotMod.labelSlot(entity, label)
-  glyph = if (icon != null) icons.mdiClass(icon!!) else null
+  glyph = if (icon is String) icons.glyphClass(icon as String) else icon
   // An entity without the attribute (off, unavailable) reads the bottom of the
   // range, not "unavailable": the drag signal adopts it, and a press posting a
   // value outside the range is refused (`commitTap`'s check).

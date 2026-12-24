@@ -159,6 +159,12 @@ only then is it swapped in. If the new dump *would* break a dashboard, the swap
 is skipped and a warning is logged; fix the dashboard and refresh again from
 the `/edit` editor.
 
+A few things an entity reports change all the time: its own icon (a phone's
+battery), and `min` and `max` on a sensor, where they are readings rather than
+settings. Those are live. You can put one in a card,
+`c.entityCard(e).secondary(e.min)`, and it follows Home Assistant, but you
+cannot compare it in Pkl.
+
 ## Showing whichever entities match
 
 For a fixed list, spread it into a card's children. Every entity always

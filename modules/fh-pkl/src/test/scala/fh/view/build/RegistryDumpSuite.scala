@@ -257,6 +257,35 @@ class RegistryDumpSuite extends munit.FunSuite {
     assertEquals(attrs, Set("supported_color_modes"))
   }
 
+  test(
+    "a value that moves is in the dump by name, so its change is no change"
+  ) {
+    def rendered(icon: String, low: Double) =
+      PklDump.render(
+        RegistryDump.transform(
+          RegistryDump.build(
+            states = Map(
+              "sensor.price" -> full(
+                "icon" -> Json.fromString(icon),
+                "min" -> Json.fromDoubleOrNull(low)
+              ),
+              "number.setpoint" -> full("min" -> Json.fromInt(5))
+            ),
+            registry = Nil,
+            devices = Nil,
+            areas = Nil,
+            floors = Nil
+          )
+        )
+      )
+    val src = rendered("mdi:cash", 1.2)
+    assertEquals(rendered("mdi:cash-off", 1.9), src)
+    assert(src.contains("hidden icon: hass.Live = live(\"icon\")"), clue = src)
+    assert(src.contains("hidden min: hass.Live = live(\"min\")"), clue = src)
+    // A number's is a setting.
+    assert(src.contains("  min: Int = 5"), clue = src)
+  }
+
   test("entity_picture is NOT carried — it re-hashes the dump package") {
     // Picture URLs carry a rotating access_token, which would move the dump's
     // content version every frame and re-evaluate every dashboard. On a live

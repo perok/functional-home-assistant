@@ -52,6 +52,14 @@ a rebuild of every dashboard. Live values are read at runtime. The list was chec
 silent: dashboards keep working and rebuild forever (`entity_picture` carries a rotating token;
 `color_mode` is a live value).
 
+**An attribute that is always there but whose value moves is carried by name alone**
+(`RegistryDump.isLive`): `icon`, and `min`/`max` outside the domains where they are settings. The
+entity's own class declares it as a `hass.Live`, a reading, so "does this entity have X" is still
+whether X is there, and a card shows the current value without a rebuild. Not a value kept outside
+the content hash: Pkl could branch on it, and that branch would go stale in silence. In a day on the
+reference home 20 of 279 icons moved, 357 times in all, and none came or went, an unavailable
+entity's included.
+
 Beside them each entity carries three registry facts — `platform`, `translation_key`,
 `original_name` — which say what part it plays on its device, and links back to its device.
 **A card starts from the sensor the author picks, never from a device**: no registry fact tells one

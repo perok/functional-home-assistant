@@ -1,5 +1,6 @@
 package fh.view.testkit
 
+import fh.view.build.RegistryDump
 import fh.view.runtime.homeassistant.EntityState
 import api.homeassistant.ws.domain.EntitiesEvent
 import io.circe.Json
@@ -35,8 +36,10 @@ case class FixtureEntity(
     val friendly = attributes.get("friendly_name")
     val fields = List(
       "entity_id" -> Json.fromString(entityId),
-      "domain" -> Json.fromString(domain),
-      "attributes" -> Json.fromFields(attributes.removed("friendly_name"))
+      "domain" -> Json.fromString(domain)
+    ) ++ RegistryDump.attributeFields(
+      domain,
+      attributes.removed("friendly_name")
     ) ++ friendly.map("friendly_name" -> _)
     dumpKey -> Json.fromFields(fields)
   }

@@ -12,50 +12,49 @@ import "../hass/icons.pkl" as tables
 const function mdiClass(name: String): String =
   name.replaceFirst("mdi:", "mdi-")
 
-/// The icon, at build time, in HA's order: the entity's own `icon`, then its
-/// device_class, then its domain. Read with `getPropertyOrNull`, since an
-/// entity reporting no `icon` has no such property (ADR 0013).
-///
-/// A non-MDI override (a HACS `hue:` icon) falls through to the tables: the
-/// stylesheet has no glyph for it, and blank is worse than the domain default.
+/// The icon the registry decides, in HA's order: the entity's device_class, then
+/// its domain. Its own `icon` comes first, and moves: [[liveIconFor]].
 const function iconFor(e: hass.Entity?): String? =
   if (e == null) null
   else
-    let (own = e.getPropertyOrNull("icon"))
+    // `getPropertyOrNull`: an entity without one has no such property (ADR 0013).
     let (dc = e.getPropertyOrNull("device_class"))
-      if (own is String && own.startsWith("mdi:")) mdiClass(own)
-      else if (dc is String && tables.deviceClassIcons.containsKey(dc))
+      if (dc is String && tables.deviceClassIcons.containsKey(dc))
         mdiClass(tables.deviceClassIcons[dc])
       else if (tables.domainIcons.containsKey(e.domain)) mdiClass(tables.domainIcons[e.domain])
       else null
 
-/// A card's glyph for `e`, as the `<i>`'s whole class: live where the domain's
-/// glyph follows its state (a lock), else the literal the registry decides.
-/// `mdiName`, an author's override, wins over both, as in HA.
-const function glyphOf(e: hass.Entity, mdiName: String?): (String|slotMod.Reading)? =
-  if (mdiName == null && stateIconFor(e) != null)
-    stateIconFor(e)!!
-  else if (mdiName != null) "mdi " + mdiClass(mdiName)
-  else if (iconFor(e) != null) "mdi " + iconFor(e)!!
-  else null
+/// An MDI name as an `<i>`'s whole class.
+const function glyphClass(mdiName: String): String = "mdi " + mdiClass(mdiName)
 
-/// The live icon, or null: for a domain without a state table, and for an
-/// entity with its own `icon` or a `device_class`, either of which wins as in
-/// HA. An unknown state falls back to [[iconFor]]'s answer, since HA adds
-/// states after a domain ships.
-const function stateIconFor(e: hass.Entity?): slotMod.Reading? =
-  if (e == null || !tables.stateIcons.containsKey(e.domain)) null
+/// A card's glyph for `e`, as the `<i>`'s whole class: `mdiName`, an author's
+/// override, else the live one, else the literal the registry decides.
+const function glyphOf(e: hass.Entity, mdiName: String?): (String|slotMod.Reading)? =
+  if (mdiName != null) glyphClass(mdiName)
+  else liveIconFor(e) ?? iconFor(e).ifNonNull((i) -> glyphClass(i))
+
+/// The icon where it moves, as the `<i>`'s whole class, or null: the entity's
+/// own, else its state's where the domain has a table (a lock) and no
+/// `device_class` says more.
+const function liveIconFor(e: hass.Entity?): slotMod.Reading? =
+  if (e == null) null
   else
-    let (own = e.getPropertyOrNull("icon"))
-    let (dc = e.getPropertyOrNull("device_class"))
-      if (own is String || dc is String) null
-      else
-        let (table = tables.stateIcons[e.domain])
-          simpleMod.matchOf(
-            new Mapping {
-              for (st, name in table) {
-                [st] = "mdi " + mdiClass(name)
-              }
-            },
-            "mdi " + (iconFor(e) ?? "")
-          )
+    let (fallback = glyphClass(iconFor(e) ?? ""))
+      if (e.getPropertyOrNull("icon") is hass.Live) ownIcon(fallback)
+      else if (tables.stateIcons.containsKey(e.domain) && e.getPropertyOrNull("device_class") == null)
+        // `fallback` for an unknown state: HA adds states after a domain ships.
+        simpleMod.matchOf(
+          tables.stateIcons[e.domain].toMap().mapValues((_, name) -> glyphClass(name)).toMapping(),
+          fallback
+        )
+      else null
+
+/// A non-MDI icon (a HACS `hue:` one) shows `fallback`: the stylesheet has no
+/// glyph for it, and blank is worse than the domain default.
+const local function ownIcon(fallback: String): slotMod.Reading =
+  (simpleMod.attr("icon")) {
+    steps {
+      simpleMod.cel("value.startsWith('mdi:') ? 'mdi mdi-' + value.substring(4) : '\(fallback)'")
+    }
+    default = fallback
+  }
