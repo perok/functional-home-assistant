@@ -44,7 +44,7 @@ is how the URL mirror was cleared of blame.
 ```bash
 sbt shutdown                                   # BOTH forms are read at server START
 echo '-XX:ActiveProcessorCount=2' > .jvmopts
-FH_SMOKE_CPU_THROTTLE=20 sbt 'fh-dashboard-view/testFull'
+FH_SMOKE_CPU_THROTTLE=20 sbt 'fh-server/testFull'
 rm .jvmopts && sbt shutdown
 ```
 

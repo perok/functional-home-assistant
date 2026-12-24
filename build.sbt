@@ -103,7 +103,7 @@ val commonSettings = Seq(
 // `site.pkl`, holding every dashboard it serves (ADR 0021).
 addCommandAlias(
   "dashboardBuild",
-  "fh-dashboard-view/runMain fh.view.build.BuildApp"
+  "fh-server/runMain fh.view.build.BuildApp"
 )
 addCommandAlias(
   // `sbt 'dashboardServe <dir>'` — the directory is REQUIRED (the alias
@@ -120,7 +120,7 @@ addCommandAlias(
   "dashboardServe",
   // stagePklLsp first: `run / envVars` points PKL_LSP_JAR at what it writes,
   // and a dev run never assembles, which is the other thing that stages it.
-  "; fh-dashboard-view/stagePklLsp ; fh-dashboard-view/runMain fh.view.runtime.ServerApp"
+  "; fh-server/stagePklLsp ; fh-server/runMain fh.view.runtime.ServerApp"
 )
 // Rebaseline snapshots after an INTENTIONAL change.
 //
@@ -156,7 +156,7 @@ lazy val snapshotUpdateCommands = Seq(
   Command.command("dashboardVisualSnapshotsUpdate") { state =>
     runWithFlag(
       "FH_UPDATE_VISUAL_SNAPSHOTS",
-      "fh-dashboard-view/testOnly fh.view.smoke.*",
+      "fh-server/testOnly fh.view.smoke.*",
       state
     )
   }
@@ -191,7 +191,7 @@ lazy val `ha-api` = project // todo add api layer here as well
       "io.circe" %% "circe-parser" % "0.14.17",
       "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-jdk-http-client" % "0.10.0",
-      // Logging. No backend here — this is a library; `fh-dashboard-view`
+      // Logging. No backend here — this is a library; `fh-server`
       // brings the one binding the whole app logs through.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion
     ),
@@ -299,7 +299,6 @@ lazy val `fh-dashboard-view` = project
   .enablePlugins(NpmPlugin, WasmPlugin)
   .settings(
     commonSettings,
-    run / fork := true,
     // The CSS and JS minifier (ADR 0037): Rust, committed as wasm, on the
     // classpath as JVM classes.
     wasmModule := (ThisBuild / baseDirectory).value /
@@ -312,6 +311,44 @@ lazy val `fh-dashboard-view` = project
           .toVirtualFile(jar.toPath): xsbti.HashedVirtualFileRef
       )
     },
+    // The browser suites are tagged "Slow", as in `fh-server`.
+    Test / testQuick / testOptions +=
+      Tests.Argument(MUnitFramework, "--exclude-tags=Slow"),
+    libraryDependencies ++= Seq(
+      "org.http4s" %% "http4s-core" % http4sVersion,
+      "org.http4s" %% "http4s-dsl" % http4sVersion,
+      "org.http4s" %% "http4s-ember-server" % http4sVersion % Test,
+      "org.http4s" %% "http4s-circe" % http4sVersion,
+      "io.circe" %% "circe-core" % "0.14.17",
+      "io.circe" %% "circe-parser" % "0.14.17",
+      // mustache templating for runtime value injection (pure Java)
+      "com.github.spullara.mustache.java" % "compiler" % "0.9.14",
+      // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
+      "run.endive" % "runtime" % endiveVersion,
+      "run.endive" % "wasi" % endiveVersion,
+      // The oracle's fake page and the card scripts' suite run JavaScript.
+      "org.graalvm.polyglot" % "js" % graalVmVersion % Test,
+      "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
+      // A binding for the suites alone: `fh-server` brings the application's.
+      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test,
+      "org.http4s" %% "http4s-server" % http4sVersion,
+      "org.http4s" %% "http4s-client" % http4sVersion,
+      // Drives a real Chromium in-JVM: the Datastar contract suite here, the
+      // smoke suites in `fh-server`.
+      "com.microsoft.playwright" % "playwright" % "1.65.2" % Test
+    )
+  )
+
+// The add-on: boots everything, logs people in through HA, serves the editor,
+// and assembles the jar the image runs. What it serves is the modules' below;
+// an application beside the dashboard is wired in here.
+lazy val `fh-server` = project
+  .in(file("modules/fh-server"))
+  // The test half for its fixtures and test libraries.
+  .dependsOn(`fh-dashboard-view` % "compile->compile;test->test")
+  .settings(
+    commonSettings,
+    run / fork := true,
     // Where `PklEditorSupportSuite` finds pkl-lsp: tests run in the sbt
     // server's JVM, which no env var set for one command reaches.
     Test / resourceGenerators += Def.task {
@@ -387,19 +424,8 @@ lazy val `fh-dashboard-view` = project
     Test / testQuick / testOptions +=
       Tests.Argument(MUnitFramework, "--exclude-tags=Slow"),
     libraryDependencies ++= Seq(
-      "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-dsl" % http4sVersion,
       "org.http4s" %% "http4s-ember-server" % http4sVersion,
-      "org.http4s" %% "http4s-circe" % http4sVersion,
-      "io.circe" %% "circe-core" % "0.14.17",
-      "io.circe" %% "circe-parser" % "0.14.17",
-      // mustache templating for runtime value injection (pure Java)
-      "com.github.spullara.mustache.java" % "compiler" % "0.9.14",
-      // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
-      "run.endive" % "runtime" % endiveVersion,
-      "run.endive" % "wasi" % endiveVersion,
-      // The oracle's fake page and the card scripts' suite run JavaScript.
-      "org.graalvm.polyglot" % "js" % graalVmVersion % Test,
       // The language server behind /edit, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
       "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,
@@ -413,19 +439,14 @@ lazy val `fh-dashboard-view` = project
       "org.http4s" %% "http4s-otel4s-middleware-trace-server" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-client" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-metrics" % otelMiddlewareVersion,
-      "org.http4s" %% "http4s-server" % http4sVersion,
-      "org.http4s" %% "http4s-client" % http4sVersion,
       // Runtime-only on purpose: nothing compiles against it, autoconfigure
       // picks it at boot, and it stays unloaded unless an endpoint is set.
-      "io.opentelemetry" % "opentelemetry-exporter-otlp" % otelJavaVersion % Runtime,
-      // Browser smoke tests (docs/plan-playwright-smoke-tests.md): drives a
-      // real Chromium in-JVM against the fixture-backed TestServer.
-      "com.microsoft.playwright" % "playwright" % "1.65.2" % Test
+      "io.opentelemetry" % "opentelemetry-exporter-otlp" % otelJavaVersion % Runtime
     )
   )
 
 // JMH benchmarks, in their own project so neither the benchmark nor jmh-core
-// can reach the add-on jar `fh-dashboard-view/assembly` builds.
+// can reach the add-on jar `fh-server/assembly` builds.
 //
 // Benchmarks go in `src/main/scala` because that is JmhPlugin's documented
 // layout — it instruments the Compile classes. (The README's `src/test`
@@ -467,6 +488,7 @@ lazy val root = project
     `fh-ha`,
     `fh-pkl`,
     `fh-dashboard-view`,
+    `fh-server`,
     benchmarks
   )
   .settings(
