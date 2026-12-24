@@ -841,7 +841,7 @@ object ServerApp extends IOApp {
       .flatTap(
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
       )
-      .map(PklDump.render)
+      .flatMap(dump => IO.blocking(PklDump.render(dump)))
       .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier))
       .flatTap {
         case DumpRefresh.Unchanged =>
