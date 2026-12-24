@@ -162,6 +162,7 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       } yield assertEquals(left, 1)
     }
 
+<<<<<<< HEAD
     on("a close leaves at once from a popup's own steps, and it is kept") {
       page =>
         for {
@@ -174,6 +175,25 @@ class ViewHistorySmokeSuite extends SmokeSuite {
           _ <- click(page, "Open wizard") *> shows(page, "step two")
           _ <- at(page, Wizard, Second)
         } yield ()
+=======
+    on(
+      "Back and Forward cross to a dashboard's popup, and on through its own"
+    ) { page =>
+      for {
+        _ <- click(page, "Open wizard") *> at(page, Wizard)
+        _ <- click(page, "p2") *> at(page, Wizard, Second)
+        _ <- click(page, "Leave") *> shows(page, "Return")
+        _ <- at(page)
+        _ <- back(page) *> shows(page, "step two")
+        _ <- at(page, Wizard, Second)
+        _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
+        _ <- back(page) *> closed(page) *> at(page)
+        _ <- forward(page) *> shows(page, "step one") *> at(page, Wizard)
+        _ <- forward(page) *> shows(page, "step two")
+        _ <- at(page, Wizard, Second)
+        _ <- forward(page) *> shows(page, "Return") *> at(page)
+      } yield ()
+>>>>>>> popup-history
     }
 
     on(
