@@ -5,8 +5,7 @@ four ways: it has one fixed place under the page, it cannot see the dashboard's 
 is open at a time, and closing it is a step back in the browser's history. This plan removes all
 four.
 
-**State:** proposed 2026-12-24, nothing built. Stacked on #887. Rules 1–5 are agreed with the
-maintainer; 6 and 7 and the questions at the end are not.
+**State:** agreed 2026-12-24 but for the question at the end; nothing built. Stacked on #887.
 
 ## What is wrong today
 
@@ -68,10 +67,11 @@ renderer, and the largest unknown here: step 5 starts with a spike.
 
 ## Layers
 
-By default a popup opens **over** the one its opener is in, and ✕ closes only the top one.
-`.replacesOpen()` on a popup closes what is open first.
+By default a popup opens **over** the one its opener is in, and ✕ closes only the top one, which
+shows the one beneath again. `.replacesOpen()` on a popup opts out: what was open is closed and not
+remembered, so ✕ shows the dashboard.
 
-Proposed shape: the page's variable holds the open popups in order, not one id. Opening adds one at
+The page's variable holds the open popups in order, not one id. Opening adds one at
 the end, or alone with `.replacesOpen()`; closing drops the last; opening one already in the list
 closes those above it.
 
@@ -86,7 +86,8 @@ Its cost: a choice picks one case today, and this shows several. A press also ch
 than setting a fixed value, so the server works out the new one.
 
 A popup is shown while it is in the list **and** its place is shown. One whose place goes away (a tab
-switch on the dashboard, a member leaving its set) is dropped from the list, not kept to reappear.
+switch on the dashboard, a member leaving its set) is dropped from the list. `.staysOpen()` on a
+popup keeps it there, so it shows again when its place does.
 
 ## Where a choice is kept
 
@@ -142,13 +143,14 @@ so they get the render benches before and after.
 
 The fix in #887 stays: the browser's own Back is still held until the server answers.
 
-## Questions
+## Question
 
-1. **Layers as one list, as proposed?** It decides how step 3 is built.
-2. **What does ✕ on the second of two popups show?** Proposed: the first, still open beneath it.
-3. **Should a popup's own controls default to "for this page" or "in this browser"?** Proposed: for this
-   page, with the browser chosen where it helps. Remembering by default means a chart opened months
-   later still shows the window last picked.
-4. **When the dashboard changes under an open popup so that its place is gone, close it?** Proposed: yes.
-5. **#861, popups shown by a state**: a placed popup with a condition fits rules 1–5, but who may close
-   it is still open there. Proposed: design it after step 5, not in this plan.
+**Does a full page load keep the open popups?** Proposed: yes, with the list in the URL as today. The
+server then draws them in the first paint, a link can name a popup, and a phone that reloads the page
+after some time in the background shows what it showed before. `localStorage` does not fit the list:
+every tab shares it, and the server cannot see it for the first paint. If a load should close
+them, the list is kept "for this page" instead: nothing is stored, but then no link can open a popup,
+and Back over them needs entries that are not URLs.
+
+#861, popups shown by a state, is designed after step 5: a placed popup with a condition fits rules
+1–5, but who may close it is open there.
