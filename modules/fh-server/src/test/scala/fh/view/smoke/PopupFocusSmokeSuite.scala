@@ -96,7 +96,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
         _ <- openWithKey(page, "Open first", "First popup")
         _ <- openWithKey(page, "Open second", "Second popup")
         inert <- behindIsInert(page)
-        _ <- press(page, "Escape")
+        _ <- IO.blocking(page.goBack())
         _ <- IO.blocking(assertThat(dialog(page)).containsText("First popup"))
         _ <- eventually(focusIn(page))(_ == "popup")
         _ <- press(page, "Escape")

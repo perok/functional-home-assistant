@@ -44,4 +44,4 @@ function colourWheel(colour: hass.Colour): core.SetVar =
   }
 
 /// Close the open popup.
-function closePopup(): core.Click = popupMod.closePopup()
+function closePopup(): core.SetVar = popupMod.closePopup()

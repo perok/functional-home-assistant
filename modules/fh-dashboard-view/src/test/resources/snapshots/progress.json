@@ -66,7 +66,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\" data-on:keydown__window=\"evt.key === 'Escape' && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
     },
     "progressBar" : {
       "template" : "<div class=\"fh-cell fh-bar{{{cellClasses}}}\"{{{cell}}} role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" data-show=\"{{{value.jsValue}}} !== '' && !isNaN({{{value.jsValue}}}){{#of.has}} && {{{of.jsValue}}} !== '' && !isNaN({{{of.jsValue}}}){{/of.has}}\" data-computed=\"{'_{{id}}__fill': () => Math.min(100, Math.max(0, {{#down.has}}100 - {{/down.has}}{{#of.has}}100 * {{{value.jsValue}}}{{#scale.has}} * {{scale}}{{/scale.has}} / {{{of.jsValue}}}{{/of.has}}{{^of.has}}+{{{value.jsValue}}}{{/of.has}})) || 0}\" data-attr:aria-valuenow=\"Math.round($_{{id}}__fill)\"><div class=\"fh-bar-fill\" data-style:width=\"$_{{id}}__fill + '%'\"></div></div>"
@@ -368,6 +368,12 @@
                           "is" : "moreinfo_sensor_washer_remaining",
                           "value" : [
                             {
+                              "calls" : {
+                                "close" : {
+                                  "kind" : "SetVar",
+                                  "variable" : "popups"
+                                }
+                              },
                               "card" : "popup",
                               "id" : "moreinfo_sensor_washer_remaining",
                               "kind" : "Component",
@@ -814,19 +820,30 @@
                                                   }
                                                 },
                                                 {
+                                                  "calls" : {
+                                                    "tap" : {
+                                                      "kind" : "SetVar",
+                                                      "variable" : "popups"
+                                                    }
+                                                  },
                                                   "card" : "button",
                                                   "kind" : "Component",
                                                   "vars" : [
                                                   ],
                                                   "wireSlots" : {
+                                                    "busy" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    },
+                                                    "busyVisual" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    },
                                                     "label" : {
                                                       "kind" : "Value",
                                                       "source" : "Close"
-                                                    },
-                                                    "onclick" : {
-                                                      "kind" : "Value",
-                                                      "source" : "(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())",
-                                                      "type" : "textRaw"
                                                     },
                                                     "size" : {
                                                       "kind" : "Value",
@@ -864,6 +881,12 @@
                                             "fill" : {
                                               "choice" : [
                                                 {
+                                                  "calls" : {
+                                                    "tap" : {
+                                                      "kind" : "SetVar",
+                                                      "variable" : "popups"
+                                                    }
+                                                  },
                                                   "card" : "button",
                                                   "cell" : {
                                                     "layout" : [
@@ -874,6 +897,16 @@
                                                   "vars" : [
                                                   ],
                                                   "wireSlots" : {
+                                                    "busy" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    },
+                                                    "busyVisual" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    },
                                                     "chip" : {
                                                       "kind" : "Value",
                                                       "source" : true,
@@ -895,11 +928,6 @@
                                                     "name" : {
                                                       "kind" : "Value",
                                                       "source" : "Close"
-                                                    },
-                                                    "onclick" : {
-                                                      "kind" : "Value",
-                                                      "source" : "(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())",
-                                                      "type" : "textRaw"
                                                     },
                                                     "round" : {
                                                       "kind" : "Value",

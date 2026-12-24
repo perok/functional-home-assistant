@@ -413,7 +413,7 @@ Object.defineProperty(g.HTMLInputElement.prototype, "validity", { configurable: 
 g.MathMLElement ??= class {}
 g.HTMLSelectElement ??= class {}
 g.HTMLTextAreaElement ??= class {}
-// The window hears only what `history.back` dispatches: pagehide and the
+// The window hears only what the page and a traversal dispatch: pagehide and the
 // gesture guards listen and never hear anything.
 const windowListeners = []
 g.addEventListener = (type, f) => {

@@ -78,8 +78,9 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
 - **It goes back by entry** where the browser can name one (`traverseTo`), else by count, which an
   embedded page's entries can throw off; it then goes on from where it landed. This is not a viewer's
   Back: it is neither held nor posted, or it would undo a press made meanwhile.
-- **Closing a popup is going back**: the ✕, Escape, the backdrop and `c.view.closePopup` are all
-  `history.back()`.
+- **Closing a popup is a choice like any other** (ADR 0002), so where it leaves the browser's history
+  is `settle`'s to say: back at the dashboard's own entry, unless something else in the view moved
+  meanwhile. Were it `history.back()`, a popup with steps of its own would undo one and stay open.
 - **Back moves the history variables only.** The page posts the entry's query with a token and the
   server reads the `v.` params of the history variables as a page load does. Every other choice stays,
   and the entry is rewritten to say so. A history variable the entry does not show has no param there

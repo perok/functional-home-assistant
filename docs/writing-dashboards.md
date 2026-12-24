@@ -512,6 +512,9 @@ c.button("Help", c.view.popup("help", new c.Column { children {
   sensor's card, among others, opens when tapped.
 - **It is a choice like a tab's** (above): the open popup is kept in the
   address as `?v.popups=help`, so a link or a bookmark opens it, and each open
-  is a step for Back, so Back closes it. `c.view.closePopup()` does the same.
+  is a step for Back.
+- **Closing it goes to the dashboard**, also from a popup opened in another:
+  the ✕, Escape, a tap beside it and `c.view.closePopup()`. Back returns to the
+  first popup instead. Either way it reopens as it was left.
 - **`popups` is taken.** The page declares that variable, so a card of yours
   cannot declare one by that name; the build says so.

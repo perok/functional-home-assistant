@@ -577,7 +577,7 @@ document.addEventListener("datastar-ready", () => {
 /** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
 window.fhDragged = () => haptic(true)
 
-/** A press that makes no Datastar action, a popup's close: the tap places it
+/** A press that makes no Datastar action: the tap places it
  * (`felt`, `core/tap.pkl`). */
 window.fhPressed = () => haptic()
 

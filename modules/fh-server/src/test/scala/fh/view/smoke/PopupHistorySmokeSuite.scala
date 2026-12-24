@@ -8,8 +8,9 @@ import fh.view.testkit.HouseFixture
 
 /** Popups and the browser's history (ADR 0005): the server shows one popup at a
   * time, and each one opened is a history entry, so Back steps to the popup it
-  * was opened from and every close, a tap on the backdrop included, is going
-  * back. The tab is a second variable in history beside `popups`.
+  * was opened from. A close, a tap on the backdrop included, is the choice of
+  * none, which goes to the dashboard. The tab is a second variable in history
+  * beside `popups`.
   */
 class PopupHistorySmokeSuite extends SmokeSuite {
 
@@ -113,7 +114,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         .toBoolean
     )
 
-  test("a tap beside the popup steps back, and the page behind never gets it") {
+  test("a tap beside the popup closes it, and the page behind never gets it") {
     withPageOn(served) { (page, _) =>
       for {
         start <- href(page)
@@ -212,30 +213,39 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         _ <- tabShows(page, "b")
         _ <- IO.blocking(dialog(page).getByLabel("Close").click())
         _ <- closed(page)
-        _ <- tabShows(page, "a")
-        _ <- eventually(href(page))(_ == start)
-        _ <- IO.blocking(page.goForward())
+        _ <- eventually(href(page))(!_.matches(popupParam))
+        _ <- tabShows(page, "b")
+        // The tab without the popup is a view of its own.
+        _ <- IO.blocking(page.goBack())
         _ <- showing(page, "First popup")
         _ <- tabShows(page, "b")
+        _ <- IO.blocking(page.goBack())
+        _ <- closed(page)
+        _ <- tabShows(page, "a")
+        _ <- eventually(href(page))(_ == start)
       } yield ()
     }
   }
 
-  test("the close button, a close tap and Escape each step back") {
+  test("the close button, a close tap and Escape each go to the dashboard") {
     withPageOn(served) { (page, _) =>
       for {
         start <- href(page)
         _ <- open(page, "first")
         _ <- open(page, "second")
         _ <- click(page, "Close")
-        _ <- showing(page, "First popup")
+        _ <- closed(page) *> eventually(href(page))(_ == start)
+        _ <- open(page, "first")
         _ <- open(page, "second")
         _ <- IO.blocking(dialog(page).getByLabel("Close").click())
-        _ <- showing(page, "First popup")
+        _ <- closed(page) *> eventually(href(page))(_ == start)
+        _ <- open(page, "first")
         _ <- IO.blocking(page.keyboard().press("Escape"))
-        _ <- closed(page)
-        _ <- eventually(href(page))(_ == start)
-      } yield ()
+        _ <- closed(page) *> eventually(href(page))(_ == start)
+        beneath <- IO.blocking(
+          page.evaluate("() => history.state.fhViews.length - 1").toString
+        )
+      } yield assertEquals(beneath, "0", "Back leaves the dashboard")
     }
   }
 
@@ -305,7 +315,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         )(_.isDefined)
         _ <- IO.blocking(
           page.waitForResponse(
-            (r: Response) => r.url().contains("/sse/history"),
+            (r: Response) => r.url().contains("/sse/call/"),
             () => dialog(page).getByLabel("Close").click()
           )
         )

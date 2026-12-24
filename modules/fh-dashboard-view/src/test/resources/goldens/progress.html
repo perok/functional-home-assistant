@@ -37,11 +37,22 @@
   data-style:width="$_c_0_features_0_branch_0_0__fill + '%'"></div></div></div>
 <!-- ==== as fixtured · case moreinfo_sensor_washer_remaining ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_washer_remaining"
-  data-fh-popup-marker data-fh-modal="'moreinfo_sensor_washer_remaining'"
-  data-on:click="evt.target === el && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Washing Machine">
+  data-fh-modal="'moreinfo_sensor_washer_remaining'"
+  data-on:click="evt.target === el && @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Washing Machine">
 <div class="fh-cell fh-head" id="moreinfo_sensor_washer_remaining_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_washer_remaining_head_0_end_0"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
+  data-on:click="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy ? '' : @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = ''))"
+  data-fh-node="moreinfo_sensor_washer_remaining_head_0_end_0"
+  data-class:fh-disabled="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-loading="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-error="$_moreinfo_sensor_washer_remaining_head_0_end_0__error" title="Close" aria-label="Close"
+  data-signals__ifmissing="{_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_moreinfo_sensor_washer_remaining_head_0_end_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow = $_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-busy-spin="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow"
+  data-attr:aria-busy="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_washer_remaining_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_washer_remaining_0_0"
   data-signals="{_e: {sensor: {washer_remaining: {t#3: '47 min'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_washer_remaining_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_washer_remaining'; @post('sse/call/progress/call_1?node=moreinfo_sensor_washer_remaining_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -62,7 +73,7 @@
   data-fh-url:window="['v.moreinfo_sensor_washer_remaining_0_1.window', $_var_moreinfo_sensor_washer_remaining_0_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="moreinfo_sensor_washer_remaining_0_1_bar_0"><a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_0"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '1h'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '1h'; @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '1h'; @post('sse/call/progress/call_3?node=moreinfo_sensor_washer_remaining_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_0"
@@ -74,7 +85,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy_slow = $_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy_slow">1h</a><a class=" fh-chosen" id="moreinfo_sensor_washer_remaining_0_1_bar_0_1"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '24h'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '24h'; @post('sse/call/progress/call_3?node=moreinfo_sensor_washer_remaining_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '24h'; @post('sse/call/progress/call_4?node=moreinfo_sensor_washer_remaining_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_1"
@@ -86,7 +97,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy_slow = $_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy_slow">24h</a><a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_2"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '7d'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '7d'; @post('sse/call/progress/call_4?node=moreinfo_sensor_washer_remaining_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '7d'; @post('sse/call/progress/call_5?node=moreinfo_sensor_washer_remaining_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_2"
@@ -98,7 +109,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy_slow = $_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy_slow">7d</a><a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_3"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '30d'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '30d'; @post('sse/call/progress/call_5?node=moreinfo_sensor_washer_remaining_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '30d'; @post('sse/call/progress/call_6?node=moreinfo_sensor_washer_remaining_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_3"
@@ -111,7 +122,13 @@
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy_slow">30d</a></div>
 <div class="fh-cell fh-card fh-chart" id="moreinfo_sensor_washer_remaining_0_1_0"><fh-chart readings="&lt;svg/&gt;" unit="min" line="" fill="" zoom="false"><svg width="400" height="160" viewBox="0 0 400 160"></svg></fh-chart></div></div>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_sensor_washer_remaining_0_2">  <code class="fh-entity-info-id">sensor.washer_remaining</code>  <pre class="fh-entity-info-attrs">device_class: duration&#10;friendly_name: Washing Machine&#10;unit_of_measurement: min</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_sensor_washer_remaining_0_3"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_3__busy ? '' : @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_3__error = ''))"
+  data-fh-node="moreinfo_sensor_washer_remaining_0_3"
+  data-class:fh-disabled="$_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-class:fh-loading="$_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-class:fh-error="$_moreinfo_sensor_washer_remaining_0_3__error"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== as fixtured · patch c_0_features_0_branch_0_0 ==== -->
 <div class="fh-cell fh-bar" id="c_0_features_0_branch_0_0" role="progressbar" aria-valuemin="0" aria-valuemax="100"
   data-show="$_e.sensor.washer_remaining.state !== '' && !isNaN($_e.sensor.washer_remaining.state) && $_e.sensor.washer_program_duration.state !== '' && !isNaN($_e.sensor.washer_program_duration.state)"
@@ -123,7 +140,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_washer_remaining_0_1_bar_0_0 ==== -->
 <a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_0"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '1h'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '1h'; @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '1h'; @post('sse/call/progress/call_3?node=moreinfo_sensor_washer_remaining_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_0"
@@ -137,7 +154,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_washer_remaining_0_1_bar_0_1 ==== -->
 <a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_1"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '24h'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '24h'; @post('sse/call/progress/call_3?node=moreinfo_sensor_washer_remaining_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '24h'; @post('sse/call/progress/call_4?node=moreinfo_sensor_washer_remaining_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_1"
@@ -151,7 +168,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_washer_remaining_0_1_bar_0_2 ==== -->
 <a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_2"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '7d'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '7d'; @post('sse/call/progress/call_4?node=moreinfo_sensor_washer_remaining_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '7d'; @post('sse/call/progress/call_5?node=moreinfo_sensor_washer_remaining_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_2"
@@ -165,7 +182,7 @@
 <!-- ==== as fixtured · patch moreinfo_sensor_washer_remaining_0_1_bar_0_3 ==== -->
 <a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_3"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '30d'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '30d'; @post('sse/call/progress/call_5?node=moreinfo_sensor_washer_remaining_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '30d'; @post('sse/call/progress/call_6?node=moreinfo_sensor_washer_remaining_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_3"
@@ -180,10 +197,27 @@
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_sensor_washer_remaining_0_2">  <code class="fh-entity-info-id">sensor.washer_remaining</code>  <pre class="fh-entity-info-attrs">device_class: duration&#10;friendly_name: Washing Machine&#10;unit_of_measurement: min</pre></div>
 <!-- ==== as fixtured · patch moreinfo_sensor_washer_remaining_0_3 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="moreinfo_sensor_washer_remaining_0_3"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_3__busy ? '' : @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_3__error = ''))"
+  data-fh-node="moreinfo_sensor_washer_remaining_0_3"
+  data-class:fh-disabled="$_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-class:fh-loading="$_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-class:fh-error="$_moreinfo_sensor_washer_remaining_0_3__error"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
 <!-- ==== as fixtured · patch moreinfo_sensor_washer_remaining_head_0_end_0 ==== -->
 <button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_washer_remaining_head_0_end_0"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button>
+  data-on:click="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy ? '' : @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = ''))"
+  data-fh-node="moreinfo_sensor_washer_remaining_head_0_end_0"
+  data-class:fh-disabled="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-loading="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-error="$_moreinfo_sensor_washer_remaining_head_0_end_0__error" title="Close" aria-label="Close"
+  data-signals__ifmissing="{_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_moreinfo_sensor_washer_remaining_head_0_end_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow = $_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-busy-spin="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow"
+  data-attr:aria-busy="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button>
 <!-- ==== flipped · body: as fixtured ==== -->
 <!-- ==== flipped · case c_0_features_0_branch_0: as fixtured ==== -->
 <!-- ==== flipped · case moreinfo_sensor_washer_remaining: as fixtured ==== -->
@@ -228,11 +262,22 @@
   data-style:width="$_c_0_features_0_branch_0_0__fill + '%'"></div></div></div>
 <!-- ==== unavailable · case moreinfo_sensor_washer_remaining ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_washer_remaining"
-  data-fh-popup-marker data-fh-modal="'moreinfo_sensor_washer_remaining'"
-  data-on:click="evt.target === el && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Washing Machine">
+  data-fh-modal="'moreinfo_sensor_washer_remaining'"
+  data-on:click="evt.target === el && @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Washing Machine">
 <div class="fh-cell fh-head" id="moreinfo_sensor_washer_remaining_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_washer_remaining_head_0_end_0"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
+  data-on:click="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy ? '' : @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_head_0_end_0__error = ''))"
+  data-fh-node="moreinfo_sensor_washer_remaining_head_0_end_0"
+  data-class:fh-disabled="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-loading="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-error="$_moreinfo_sensor_washer_remaining_head_0_end_0__error" title="Close" aria-label="Close"
+  data-signals__ifmissing="{_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_moreinfo_sensor_washer_remaining_head_0_end_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow = $_moreinfo_sensor_washer_remaining_head_0_end_0__busy"
+  data-class:fh-busy-spin="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow"
+  data-attr:aria-busy="$_moreinfo_sensor_washer_remaining_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_washer_remaining_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_washer_remaining_0_0"
   data-signals="{_e: {sensor: {washer_remaining: {t#3: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_washer_remaining_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_washer_remaining'; @post('sse/call/progress/call_1?node=moreinfo_sensor_washer_remaining_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -253,7 +298,7 @@
   data-fh-url:window="['v.moreinfo_sensor_washer_remaining_0_1.window', $_var_moreinfo_sensor_washer_remaining_0_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="moreinfo_sensor_washer_remaining_0_1_bar_0"><a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_0"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '1h'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '1h'; @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '1h'; @post('sse/call/progress/call_3?node=moreinfo_sensor_washer_remaining_0_1_bar_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_0__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_0"
@@ -265,7 +310,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy_slow = $_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_0__busy_slow">1h</a><a class=" fh-chosen" id="moreinfo_sensor_washer_remaining_0_1_bar_0_1"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '24h'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '24h'; @post('sse/call/progress/call_3?node=moreinfo_sensor_washer_remaining_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '24h'; @post('sse/call/progress/call_4?node=moreinfo_sensor_washer_remaining_0_1_bar_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_1__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_1"
@@ -277,7 +322,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy_slow = $_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_1__busy_slow">24h</a><a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_2"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '7d'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '7d'; @post('sse/call/progress/call_4?node=moreinfo_sensor_washer_remaining_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '7d'; @post('sse/call/progress/call_5?node=moreinfo_sensor_washer_remaining_0_1_bar_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_2__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_2"
@@ -289,7 +334,7 @@
   data-on-signal-patch__delay.300ms="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy_slow = $_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy"
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_2__busy_slow">7d</a><a class="" id="moreinfo_sensor_washer_remaining_0_1_bar_0_3"
   data-class:fh-chosen="String(($_var_moreinfo_sensor_washer_remaining_0_1__window__pending || $_var_moreinfo_sensor_washer_remaining_0_1__window)) === '30d'"
-  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '30d'; @post('sse/call/progress/call_5?node=moreinfo_sensor_washer_remaining_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy ? '' : $_var_moreinfo_sensor_washer_remaining_0_1__window__pending = '30d'; @post('sse/call/progress/call_6?node=moreinfo_sensor_washer_remaining_0_1_bar_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-indicator="_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_1_bar_0_3__error = ''))"
   data-fh-node="moreinfo_sensor_washer_remaining_0_1_bar_0_3"
@@ -302,7 +347,13 @@
   data-class:fh-busy-after="$_moreinfo_sensor_washer_remaining_0_1_bar_0_3__busy_slow">30d</a></div>
 <div class="fh-cell fh-card fh-chart" id="moreinfo_sensor_washer_remaining_0_1_0"><fh-chart readings="&lt;svg/&gt;" unit="min" line="" fill="" zoom="false"><svg width="400" height="160" viewBox="0 0 400 160"></svg></fh-chart></div></div>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_sensor_washer_remaining_0_2">  <code class="fh-entity-info-id">sensor.washer_remaining</code>  <pre class="fh-entity-info-attrs">device_class: duration&#10;friendly_name: Washing Machine&#10;unit_of_measurement: min</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_sensor_washer_remaining_0_3"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
+  data-on:click="$_moreinfo_sensor_washer_remaining_0_3__busy ? '' : @post('sse/call/progress/call_2?node=moreinfo_sensor_washer_remaining_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_moreinfo_sensor_washer_remaining_0_3__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_moreinfo_sensor_washer_remaining_0_3__error = 'Could not be sent') : evt.detail.type === 'started' && ($_moreinfo_sensor_washer_remaining_0_3__error = ''))"
+  data-fh-node="moreinfo_sensor_washer_remaining_0_3"
+  data-class:fh-disabled="$_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-class:fh-loading="$_moreinfo_sensor_washer_remaining_0_3__busy"
+  data-class:fh-error="$_moreinfo_sensor_washer_remaining_0_3__error"><span class="fh-text"><span class="fh-text-run">Close</span></span></button></div></dialog></div>
 <!-- ==== unavailable · patch c_0_features_0_branch_0_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_washer_remaining_0_1_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_sensor_washer_remaining_0_1_bar_0_0: as fixtured ==== -->

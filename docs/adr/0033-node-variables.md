@@ -40,7 +40,8 @@ string convention in the browser, or buried in a CEL string, could not be.
     reconnect carries — and every reader must accept it, or the write is refused.
 
 Rules 2–6 are lexical scoping: where a node stands decides, never where it is shown. Rule 6 keeps
-that true for popups, which open from many places and inherit from the page, never their opener.
+that true for popups, which open from many places and inherit from the page, never their opener. Letting one
+see more is #896.
 
 ### Declaration
 
@@ -73,7 +74,7 @@ inside the fetch snapshot, so answers and the values they were fetched for are o
 
 **It arrives three ways and passes one check**: a press of a declared choice; `v.<declarer>.<name>`
 on the page URL; and a reconnect's committed values and URL query, which a forgotten session adopts
-(a variable the URL names is taken from the URL — after Back, the URL leads). Each is checked
+(a history variable is taken from the URL — after Back, the URL leads). Each is checked
 against every declared reader; a refused press answers with a refusal (ADR 0024), a refused URL
 value or carry is dropped alone, and a session's values are checked again the first time they meet
 a new renderer. A choice naming no declaration is inert, not an error — a stale link.
