@@ -1,7 +1,7 @@
 # CI + CD in one pipeline.
 #
 # ci: every PR and main push — test + assemble the fat jar (scoped to
-#     fh-datastar-view; tests run on fake dumps, no HA needed).
+#     fh-dashboard-view; tests run on fake dumps, no HA needed).
 # cd: main only, after ci is green. Publishes ONLY when home-addon/config.yaml
 #     names a version that is not fully on GHCR yet: builds the add-on container
 #     (amd64 + aarch64) from the ci-built jar, pushes
@@ -79,7 +79,7 @@ jobs:
 
       - uses: sbt/setup-sbt@v1
 
-      # node is a BUILD requirement for fh-datastar-view: `frontendBundle` is a
+      # node is a BUILD requirement for fh-dashboard-view: `frontendBundle` is a
       # resource generator (project/NpmPlugin.scala), so sbt itself runs
       # `npm ci` + vite on compile and packages the result into the jar. Nothing
       # built is committed, so there is no separate bundling step here — just
@@ -88,7 +88,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: modules/fh-datastar-view/package-lock.json
+          cache-dependency-path: modules/fh-dashboard-view/package-lock.json
 
       # Keyed on the Playwright version, NOT on build.sbt: hashing the whole
       # file meant every dependency bump (otel4s, sbt, Scala, ...) missed and
@@ -126,7 +126,7 @@ jobs:
       # letting the cache decide the OS state.
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: sbt 'fh-datastar-view/Test/runMain com.microsoft.playwright.CLI install --with-deps chromium'
+        run: sbt 'fh-dashboard-view/Test/runMain com.microsoft.playwright.CLI install --with-deps chromium'
 
       - name: Save Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
@@ -156,7 +156,7 @@ jobs:
             run: |
               pkl test \
                 --junit-reports target/pkl/test-reports \
-                modules/fh-datastar-view/src/test/pkl/*.test.pkl
+                modules/fh-dashboard-view/src/test/pkl/*.test.pkl
 
           # ONE sbt invocation, and the parallel block must keep exactly one
           # (see the `--server=false` note on the fh script step). Two sbt
@@ -192,7 +192,7 @@ jobs:
             # a slow runner. `-k 30` because a TERM the thin client does not
             # act on would otherwise hand the run back to the job cap, which is
             # the outcome this exists to avoid.
-            run: timeout -k 30 720 sbt 'fh-datastar-view/testFull; fh-datastar-view/scalafixAll --check; benchmarks/compile'
+            run: timeout -k 30 720 sbt 'fh-dashboard-view/testFull; fh-dashboard-view/scalafixAll --check; benchmarks/compile'
 
           # The fh laptop script's own suite (in-process, gated on
           # SCALA_TEST_MODE; no instance needed) — also compile-checks the
@@ -230,7 +230,7 @@ jobs:
       # image, so it needs no jar and pays no assembly.
       - name: Assemble fat jar
         if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-        run: sbt 'fh-datastar-view/assembly'
+        run: sbt 'fh-dashboard-view/assembly'
 
       - name: Upload jars for image + cd
         if: github.event_name != 'pull_request' || !github.event.pull_request.draft

@@ -483,9 +483,9 @@
         to connect to:
 
             AGENTBOX_BROWSER=1 nix run .#
-            # inside: sbt 'fh-datastar-view/testFull'
+            # inside: sbt 'fh-dashboard-view/testFull'
 
-        Without it, run `sbt 'fh-datastar-view/testOnly * -- --exclude-tags=Slow'`.
+        Without it, run `sbt 'fh-dashboard-view/testOnly * -- --exclude-tags=Slow'`.
         The first start installs `playwright-core` into `~/.agentbox/playwright`
         and takes a minute. The sidecar owns the network namespace, so it is
         the container that publishes `AGENTBOX_PORT`.

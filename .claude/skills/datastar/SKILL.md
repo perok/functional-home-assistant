@@ -1,6 +1,6 @@
 ---
 name: datastar
-description: Datastar reference for the fh-datastar-view dashboard — points to context7 for general docs, plus pinned-bundle corrections and project conventions context7 doesn't have. Use when writing or reviewing Datastar attributes/templates, SSE patch logic, or signal usage.
+description: Datastar reference for the fh-dashboard-view dashboard — points to context7 for general docs, plus pinned-bundle corrections and project conventions context7 doesn't have. Use when writing or reviewing Datastar attributes/templates, SSE patch logic, or signal usage.
 ---
 
 # Datastar
@@ -17,7 +17,7 @@ What context7 can't tell you — covered below instead:
 ## Verified against the pinned bundle — docs are prose, not the shipped code
 
 Any docs (context7 included) describe upstream behavior, not necessarily
-the vendored bundle, `modules/fh-datastar-view/src/js/vendor/datastar/datastar.js` (its
+the vendored bundle, `modules/fh-dashboard-view/src/js/vendor/datastar/datastar.js` (its
 first line names the version). Where they disagree, the bundle wins. Check it for
 anything load-bearing; `grep -o` on the minified source is enough to settle most questions in
 a minute. Minified names change between versions, so a quote below is only as current as the
@@ -34,7 +34,7 @@ from the release tag's `bundles/`, `LICENSE.md` from its root), leaving our own
 3. `git grep` the old version number and re-check each claim that names it.
 
 **Bugs and traps in this bundle** (retry budget, a first read that throws, view-transition
-order) are in `modules/fh-datastar-view/src/js/vendor/datastar/KNOWN-ISSUES.md`.
+order) are in `modules/fh-dashboard-view/src/js/vendor/datastar/KNOWN-ISSUES.md`.
 
 **Signal filtering on an action.** Docs have shown a flat `@post('/api', {include: ...})`
 form in the past. The real option is nested:
@@ -125,7 +125,7 @@ shown was meaningful. **Do that:** when a spike's result is a surprise, add the
 control that separates "the thing I think happened" from "my harness is lying"
 before writing the conclusion down.
 
-## Project-specific conventions (fh-datastar-view)
+## Project-specific conventions (fh-dashboard-view)
 
 - Attributes use **colon** syntax: `data-on:click`, `data-bind`, `data-signals`
   (not `data-on-click`).

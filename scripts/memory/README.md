@@ -6,7 +6,7 @@ compared with what it replaced.
 
 ## What it needs
 
-- an assembly: `sbt fh-datastar-view/assembly` (jars in `target/addon/`);
+- an assembly: `sbt fh-dashboard-view/assembly` (jars in `target/addon/`);
 - a **copy** of a real dashboards directory (`FH_MEM_WORKSPACE`), which is copied again per run —
   the scenario edits it;
 - a Home Assistant to read: `SERVER` and `SECRET` in the environment, and that token must be able

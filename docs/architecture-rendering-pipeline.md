@@ -1,4 +1,4 @@
-# fh-datastar-view — the rendering pipeline
+# fh-dashboard-view — the rendering pipeline
 
 How a Home Assistant state change becomes bytes in a browser: what runs **once per slug** (shared,
 whatever the viewer count) and what runs **once per session** (because only that session knows what
@@ -743,7 +743,7 @@ allocation drifts about 2.6 % between runs.
 
 ## 7. Where each box lives
 
-Paths are under `modules/fh-datastar-view/src/main/scala/fh/view/`.
+Paths are under `modules/fh-dashboard-view/src/main/scala/fh/view/`.
 
 | Box | Code |
 |---|---|

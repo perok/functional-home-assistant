@@ -1,4 +1,4 @@
-# fh-datastar-view — TODO
+# fh-dashboard-view — TODO
 
 Ordered by value; within each section, smallest first. Parked items at the bottom say why.
 (Previous entries that already shipped — Pkl track, chrome-in-theme, import watching,

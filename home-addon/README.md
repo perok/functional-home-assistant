@@ -1,7 +1,7 @@
 # FH Dashboard add-on
 
 A Home Assistant add-on serving the [functional-home-assistant](https://github.com/perok/functional-home-assistant)
-Datastar dashboard (`fh-datastar-view`): dashboards authored in
+Datastar dashboard (`fh-dashboard-view`): dashboards authored in
 [Pkl](https://pkl-lang.org), rendered server-side, kept live with SSE patches.
 
 - **Ingress**: appears in the HA sidebar, authenticated by HA.

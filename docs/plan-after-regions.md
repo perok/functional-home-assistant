@@ -17,7 +17,7 @@ For a session that starts here, cold:
   asking, not by rewriting the step.
 - Per step: write the failing test first and see it fail, then the change, then the docs the step
   lists, in the same commit. A step that cannot fail at run time (the type holds it) says so.
-- Tests: `sbt 'fh-datastar-view/testOnly * -- --exclude-tags=Slow'` (no browser driver here; the
+- Tests: `sbt 'fh-dashboard-view/testOnly * -- --exclude-tags=Slow'` (no browser driver here; the
   smoke suites run on CI). Check `Total` is not 0.
 - Bench gate, where a step names benches: run them before and after on the same machine,
   `sbt 'benchmarks/Jmh/run -f 1 -wi 3 -i 5 -w 2s -r 2s -prof gc "<filter>"'`. B/op equal or better,
