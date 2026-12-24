@@ -167,11 +167,19 @@ and otherwise only when the feed moves.
 *Done when* the hall light goes off five minutes after the last motion, a restart in between
 included.
 
-**5. Priorities.** Two rules may name one target. A slot per attribute, so one rule can hold the
+**5. Priorities and sequences.** Two rules may name one target. A slot per attribute, so one rule can hold the
 colour while another holds the brightness, and `off` in a slot clears every attribute below it. Named
 levels for packages, the hold's fixed one, safety above it.
 *Done when* "movie" and "follow the sun" both name the living room, and leaving "movie" puts the
 right brightness and colour back at once.
+
+A **sequence** is a list of settings, each on its targets, and the time between them: lights that
+spread outward from the door, a slow wake-up. It fills a slot at its priority, and what it wants
+follows from when it started, so it is a value over time like any rule and needs step 4's clock. An
+effect is then a Pkl function that returns one. Steps that call something once instead of setting a
+state wait until something needs them.
+*Done when* the lights of a room come on one after the other from a list, and a rule takes over after
+the last.
 
 **6. Declared values.** Toggle, choice, number and text as **HA's own helpers** (`input_boolean`, …):
 HA stores them, backs them up, and its app and voice change them, also while fh is down. The
@@ -188,8 +196,7 @@ and a status per rule, and a light that is really several. SQLite when something
 restart and HA cannot keep it: a relative group's ratios, holds.
 *Done when* one `relative_light_group` is replaced, and stopping fh marks its entities unavailable.
 
-**9. Packages and sequences.** Behaviours published as the library is. Steps with waits between them,
-each a slot from its time on.
+**9. Packages.** Behaviours, effects included, published as the library is.
 
 An ADR for the reconciler is written in step 2, one for declared values in step 6. A guide for people
 who write rules, `docs/writing-rules.md`, starts in step 2 and grows with each step.
@@ -215,6 +222,8 @@ who write rules, `docs/writing-rules.md`, starts in step 2 and grows with each s
 6. **One idea of a variable** (the first version's proposal: node variables and declared values as one
    type with an owner and a place it is kept). *Recommended: not now.* It changes decision 5's flat
    names, and only step 8 has a case for it. #798 is the dashboard's half of it.
+7. **What happens after a sequence's last step, and when it is started again while running?**
+   *Recommended: it lets go, and starting again starts over.* Holding a state is a rule's job.
 
 Settled by the new order, or put off until their step: the MQTT client and the SQLite library (step
 8, looked up again then), the package's name, dev instances' copies of declared values (step 6),
