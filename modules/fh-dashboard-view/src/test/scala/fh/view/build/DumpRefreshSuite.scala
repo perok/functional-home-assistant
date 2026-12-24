@@ -79,9 +79,13 @@ class DumpRefreshSuite extends DumpOnTimeout {
     // No dashboard references the TV.
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
     DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Swapped(version, seedLog) =>
+      case DumpRefresh.Swapped(version, seedLog, moved) =>
         assertNotEquals(version, before)
         assertEquals(Pins.homeVersion(ws), Some(version))
+        assertEquals(
+          moved,
+          List(RegistryDump.entityKey(HouseFixture.tv.entityId))
+        )
         // A laptop pinned to the previous snapshot keeps resolving.
         assert(
           homeVersions(ws).contains(s"fh-home@$before"),
@@ -133,7 +137,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     val before = eval()
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
     DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Swapped(_, _) =>
+      case DumpRefresh.Swapped(_, _, _) =>
         val reload = eval()
         assert(reload.fromCache)
         assertNotEquals(reload.value, before.value)
@@ -155,7 +159,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     )
     val next = dumpText(HouseFixture.all.filterNot(_ == HouseFixture.tv))
     DumpRefresh.refresh(next, ws).map {
-      case DumpRefresh.Swapped(version, _) =>
+      case DumpRefresh.Swapped(version, _, _) =>
         assertEquals(Pins.homeVersion(ws), Some(version))
       case other => fail(s"expected Swapped, got $other")
     }

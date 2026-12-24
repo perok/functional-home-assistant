@@ -847,9 +847,11 @@ object ServerApp extends IOApp {
         case DumpRefresh.Unchanged =>
           // The answer to most registry events.
           log.debug("dump refresh: home unchanged")
-        case DumpRefresh.Swapped(version, seedLog) =>
+        case DumpRefresh.Swapped(version, seedLog, moved) =>
           seedLog.traverse_(log.info(_)) *>
-            log.info(s"dump refreshed -> $version") *> reload
+            log.info(
+              s"dump refreshed -> $version; moved: ${RefreshPace.summary(moved)}"
+            ) *> reload
         case DumpRefresh.Rejected(errors) =>
           log.warn(
             "dump refresh rejected — the new dump breaks dashboards " +
@@ -876,8 +878,8 @@ object ServerApp extends IOApp {
 
   /** Debounced: one integration fires dozens of events. Re-subscribes per
     * connection and refreshes on every reconnect, so an event lost in the gap
-    * is re-derived rather than replayed. A full re-evaluation, not a patch: it
-    * happens a few times a year.
+    * is re-derived rather than replayed. A change is a full re-evaluation, not
+    * a patch, which [[RefreshPace]] spaces out.
     */
   private def watchRegistryEvents(
       api: HomeAssistantApi[IO],
@@ -885,23 +887,22 @@ object ServerApp extends IOApp {
       refresh: IO[DumpRefresh.Result],
       log: SelfAwareStructuredLogger[IO]
   ): Stream[IO, Unit] = {
-    val runRefresh = refresh.attempt.flatMap {
-      case Left(err) =>
+    Stream.eval(RefreshPace(log)).flatMap { pace =>
+      val runRefresh = pace(refresh).handleErrorWith(err =>
         log.error(err)("registry-driven dump refresh failed")
-      case Right(_) => IO.unit
+      )
+      healthy.discrete
+        .filter(identity)
+        .switchMap { _ =>
+          val events = Stream
+            .emits(DumpEvents)
+            .map(t => Stream.resource(api.rawEvents(t)).flatten)
+            .parJoinUnbounded
+            .debounce(RegistryQuiet)
+            .evalMap(_ => runRefresh)
+          Stream.exec(runRefresh) ++ events
+        }
     }
-
-    healthy.discrete
-      .filter(identity)
-      .switchMap { _ =>
-        val events = Stream
-          .emits(DumpEvents)
-          .map(t => Stream.resource(api.rawEvents(t)).flatten)
-          .parJoinUnbounded
-          .debounce(RegistryQuiet)
-          .evalMap(_ => runRefresh)
-        Stream.exec(runRefresh) ++ events
-      }
   }
 
   private val RegistryQuiet = 5.seconds

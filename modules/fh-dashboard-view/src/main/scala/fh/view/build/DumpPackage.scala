@@ -2,6 +2,8 @@ package fh.view.build
 
 import io.circe.Json
 
+import scala.util.Using
+
 /** The dump as a content-versioned package, `fh-home@1.0.0-g<hash>`, and the
   * only form it takes (ADR 0010). The hash covers the zip and the declared lib
   * dependency, so a lib pin bump mints a new version rather than changing
@@ -12,6 +14,8 @@ import io.circe.Json
 object DumpPackage {
 
   val Name = "fh-home"
+
+  private val DumpFile = "dump.pkl"
 
   case class LibPin(ref: PackageRef, metadataSha: String)
 
@@ -25,7 +29,7 @@ object DumpPackage {
   ): LibPackage.Artifacts = {
     val zip =
       LibPackage.deterministicZip(
-        List("dump.pkl" -> dumpText.getBytes("UTF-8"))
+        List(DumpFile -> dumpText.getBytes("UTF-8"))
       )
     val zipSha = LibPackage.sha256(zip)
     val version = PackageRef.contentVersion(
@@ -83,6 +87,20 @@ object DumpPackage {
           artifacts.metadataSha256
         )
     }
+
+  /** The dump dashboards evaluate against now, if its package is cached. */
+  def pinnedText(dashboardsDir: os.Path): Option[String] =
+    for {
+      version <- Pins.homeVersion(dashboardsDir)
+      ref = PackageRef(Name, version)
+      zip = ref.entryDir(PklBuild.workspaceCacheDir(dashboardsDir)) /
+        ref.zipName
+      if os.exists(zip)
+      text <- Using.resource(new java.util.zip.ZipFile(zip.toIO)) { z =>
+        Option(z.getEntry(DumpFile))
+          .map(e => new String(z.getInputStream(e).readAllBytes(), "UTF-8"))
+      }
+    } yield text
 
   /** `None` without a pin, or before its metadata is cached. */
   private def libPin(dashboardsDir: os.Path): Option[LibPin] =

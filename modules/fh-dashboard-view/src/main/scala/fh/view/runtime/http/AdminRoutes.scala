@@ -181,7 +181,7 @@ private[runtime] object AdminRoutes {
     result match {
       case DumpRefresh.Unchanged =>
         Json.obj("status" -> Json.fromString("unchanged"))
-      case DumpRefresh.Swapped(version, _) =>
+      case DumpRefresh.Swapped(version, _, _) =>
         Json.obj(
           "status" -> Json.fromString("swapped"),
           "version" -> Json.fromString(version)
