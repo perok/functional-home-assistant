@@ -44,9 +44,9 @@ class WindowChooserSmokeSuite extends SmokeSuite {
       new Page.LocatorOptions().setHasText(Pattern.compile(s"^$w$$"))
     )
 
-  /** The server's drawing, under whatever `<fh-chart>` shows over it. */
+  /** What the server sent to be drawn. */
   private def chart(page: Page): IO[String] =
-    IO.blocking(page.locator(".fh-chart fh-chart > svg").innerHTML())
+    IO.blocking(page.locator(".fh-chart fh-chart").getAttribute("readings"))
 
   /** On screen first: a bar that lays its buttons out wider than the page hides
     * all but `1h`, and a click on the rest only times out.

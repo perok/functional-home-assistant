@@ -273,8 +273,8 @@ object FixtureEntries {
         |""".stripMargin
   )
 
-  /** A fetch: a chart, one whose window a chooser picks, and readings of a
-    * history by name.
+  /** A fetch: a chart, one whose window a chooser picks, readings of a history
+    * by name, and a chart the server draws.
     */
   val charts: Entry = Entry(
     "charts",
@@ -285,6 +285,7 @@ object FixtureEntries {
         |    c.history.chart(temp)
         |    (c.history.chooser) { children { c.history.chart(temp).fromChooser() } }
         |    c.examples.historyReadings(temp)
+        |    c.history.chart(temp).static()
         |  }
         |}
         |""".stripMargin

@@ -2,9 +2,9 @@
 /// window chooser over charts. What a chart reads is the
 /// `history` provider's (`providers/history.pkl`, as `p.history`).
 ///
-/// The chart arrives as SVG in the card's bytes, beside the readings it was
-/// drawn from; `<fh-chart>` (`src/js/chart.ts`) draws them again with ApexCharts
-/// once the browser has it, for a tooltip and zooming (ADR 0032).
+/// A chart is drawn once, by the browser or by the server (ADR 0032): its card
+/// carries the readings, which `<fh-chart>` (`src/js/chart.ts`) draws with
+/// ApexCharts, or for a `.static()` one the finished SVG.
 module components.history
 
 import "../core/node.pkl" as nodeMod
@@ -23,35 +23,49 @@ const local unit: slotMod.Slot = slotMod.slot("unit")
 const local line: slotMod.Slot = slotMod.slot("line")
 const local fill: slotMod.Slot = slotMod.slot("fill")
 const local zoom: slotMod.Slot = slotMod.slot("zoom")
+const local width: slotMod.Slot = slotMod.slot("width")
+const local height: slotMod.Slot = slotMod.slot("height")
 
-/// One entity's readings over one window. The SVG goes in a RAW hole
-/// (`chart.raw`); the backend rejects an escaped one at build time.
+// Scaled by the browser to the cell, by the `viewBox`.
+const local chartCss: String = """
+  .fh-chart{padding:.25rem}
+  .fh-chart fh-chart{display:block}
+  .fh-chart svg{display:block;inline-size:100%;block-size:auto;font-size:12px}
+  """
+
+/// The browser's chart. The empty SVG gives the card its size, and in a popup
+/// its width, before anything is drawn and after.
+const local browserDef: nodeMod.CardDef = new {
+  classes = "fh-card fh-chart"
+  template = """
+    <fh-chart readings="\(readings)" unit="\(unit)" line="\(line)" fill="\(fill)" zoom="\(zoom)"><svg width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)"></svg></fh-chart>
+    """
+  css = chartCss
+}
+
+/// The server's chart, in a RAW hole: the backend rejects an escaped one at
+/// build time.
+const local staticDef: nodeMod.CardDef = new {
+  classes = "fh-card fh-chart"
+  template = chart.raw
+  css = chartCss
+}
+
+/// One entity's readings over one window.
 class HistoryChart extends nodeMod.Node {
-  card = "historyChart"
-  cardDef = new nodeMod.CardDef {
-    classes = "fh-card fh-chart"
-    template = """
-      <fh-chart readings="\(readings)" unit="\(unit)" line="\(line)" fill="\(fill)" zoom="\(zoom)">\(chart.raw)</fh-chart>
-      """
-    // The SVG carries its own `viewBox`: drawn once per cache bucket, scaled
-    // by the browser to the cell.
-    css = """
-      .fh-chart{padding:.25rem}
-      .fh-chart fh-chart{display:block}
-      .fh-chart svg{display:block;inline-size:100%;block-size:auto;font-size:12px}
-      """
-  }
+  card = if (isStatic) "staticChart" else "historyChart"
+  cardDef = if (isStatic) staticDef else browserDef
 
   hidden entity: hass.SensorEntity
 
   /// The window drawn, written down or chosen by a node variable.
   hidden window: historyProv.Over = historyProv.presets["24h"]
 
-  /// The drawing's own size in SVG units; null for the backend's default. The
-  /// SVG scales to its cell, so this sets the proportions and how large the
-  /// labels read against the line, not the pixels on screen (ADR 0032).
-  hidden chartWidth: Int(isPositive)? = null
-  hidden chartHeight: Int(isPositive)? = null
+  /// The proportions, and how wide a popup makes the chart; the cell decides
+  /// the pixels on screen. For a static chart also its SVG units: how large the
+  /// labels read against the line (ADR 0032).
+  hidden chartWidth: Int(isPositive) = 400
+  hidden chartHeight: Int(isPositive) = 160
 
   /// CSS colours; null for the theme's.
   hidden chartLine: String? = null
@@ -60,21 +74,19 @@ class HistoryChart extends nodeMod.Node {
   /// Whether a drag across the chart zooms to what it covers.
   hidden canZoom: Boolean = false
 
-  /// Whether the server's drawing is all there is: with no readings,
-  /// `<fh-chart>` keeps its content and loads nothing.
+  /// Whether the server draws it, rather than the browser.
   hidden isStatic: Boolean = false
 
   slots {
-    chart.of(new slotMod.Reading {
-      fetch = historyProv.of(entity, window)
-      steps {
-        (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
-          style { line = chartLine; fill = chartFill }
-        }
-      }
-    })
     when (isStatic) {
-      readings.of("")
+      chart.of(new slotMod.Reading {
+        fetch = historyProv.of(entity, window)
+        steps {
+          (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
+            style { line = chartLine; fill = chartFill }
+          }
+        }
+      })
     } else {
       readings.of(new slotMod.Reading {
         fetch = historyProv.of(entity, window)
@@ -83,11 +95,13 @@ class HistoryChart extends nodeMod.Node {
           new simpleMod.JsonTextStep {}
         }
       })
+      unit.of(entity.unit_of_measurement ?? "")
+      line.of(chartLine ?? "")
+      fill.of(chartFill ?? "")
+      zoom.of(if (canZoom) "true" else "false")
+      width.of(chartWidth.toString())
+      height.of(chartHeight.toString())
     }
-    unit.of(entity.unit_of_measurement ?? "")
-    line.of(chartLine ?? "")
-    fill.of(chartFill ?? "")
-    zoom.of(if (canZoom) "true" else "false")
   }
 
   /// A window from the providers, imported or handed in:
@@ -111,9 +125,9 @@ class HistoryChart extends nodeMod.Node {
   /// (`p.history.raw`), not over averages.
   function zoomable(): this = (this) { canZoom = true }
 
-  /// Keep the server's drawing: no value under the pointer and no zooming, but
-  /// the readings are not sent and the chart library is not loaded for it. It
-  /// still redraws as time moves on.
+  /// Let the server draw it, as a plain picture: no value under the pointer and
+  /// no zooming, but the readings are not sent and the chart library is not
+  /// loaded for it. It still redraws as time moves on.
   function static(): this = (this) { isStatic = true }
 
   /// Read the window from the nearest [[chooser]] above this chart.

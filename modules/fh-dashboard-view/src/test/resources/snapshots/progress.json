@@ -42,7 +42,7 @@
       "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
     "historyChart" : {
-      "template" : "<div class=\"fh-cell fh-card fh-chart{{{cellClasses}}}\"{{{cell}}}><fh-chart readings=\"{{readings}}\" unit=\"{{unit}}\" line=\"{{line}}\" fill=\"{{fill}}\" zoom=\"{{zoom}}\">{{{chart}}}</fh-chart></div>"
+      "template" : "<div class=\"fh-cell fh-card fh-chart{{{cellClasses}}}\"{{{cell}}}><fh-chart readings=\"{{readings}}\" unit=\"{{unit}}\" line=\"{{line}}\" fill=\"{{fill}}\" zoom=\"{{zoom}}\"><svg width=\"{{width}}\" height=\"{{height}}\" viewBox=\"0 0 {{width}} {{height}}\"></svg></fh-chart></div>"
     },
     "ifhost" : {
       "regions" : [
@@ -684,75 +684,13 @@
                                                             "vars" : [
                                                             ],
                                                             "wireSlots" : {
-                                                              "chart" : {
-                                                                "kind" : "Value",
-                                                                "source" : {
-                                                                  "fetch" : {
-                                                                    "entity" : "sensor.washer_remaining",
-                                                                    "provider" : "history",
-                                                                    "window" : {
-                                                                      "by" : {
-                                                                        "source" : {
-                                                                          "kind" : "Var",
-                                                                          "name" : "window"
-                                                                        },
-                                                                        "steps" : [
-                                                                        ]
-                                                                      },
-                                                                      "cases" : [
-                                                                        {
-                                                                          "is" : "1h",
-                                                                          "value" : {
-                                                                            "kind" : "Raw",
-                                                                            "span" : 3600
-                                                                          }
-                                                                        },
-                                                                        {
-                                                                          "is" : "24h",
-                                                                          "value" : {
-                                                                            "fallback" : true,
-                                                                            "kind" : "Statistics",
-                                                                            "period" : "5minute",
-                                                                            "span" : 86400
-                                                                          }
-                                                                        },
-                                                                        {
-                                                                          "is" : "7d",
-                                                                          "value" : {
-                                                                            "fallback" : true,
-                                                                            "kind" : "Statistics",
-                                                                            "period" : "hour",
-                                                                            "span" : 604800
-                                                                          }
-                                                                        },
-                                                                        {
-                                                                          "is" : "30d",
-                                                                          "value" : {
-                                                                            "fallback" : true,
-                                                                            "kind" : "Statistics",
-                                                                            "period" : "hour",
-                                                                            "span" : 2592000
-                                                                          }
-                                                                        }
-                                                                      ],
-                                                                      "kind" : "Chosen"
-                                                                    }
-                                                                  },
-                                                                  "kind" : "Fetch"
-                                                                },
-                                                                "steps" : [
-                                                                  {
-                                                                    "kind" : "Chart",
-                                                                    "style" : {
-                                                                      "unit" : "min"
-                                                                    }
-                                                                  }
-                                                                ],
-                                                                "type" : "textRaw"
-                                                              },
                                                               "fill" : {
                                                                 "kind" : "Value",
                                                                 "source" : ""
+                                                              },
+                                                              "height" : {
+                                                                "kind" : "Value",
+                                                                "source" : "160"
                                                               },
                                                               "line" : {
                                                                 "kind" : "Value",
@@ -826,6 +764,10 @@
                                                               "unit" : {
                                                                 "kind" : "Value",
                                                                 "source" : "min"
+                                                              },
+                                                              "width" : {
+                                                                "kind" : "Value",
+                                                                "source" : "400"
                                                               },
                                                               "zoom" : {
                                                                 "kind" : "Value",

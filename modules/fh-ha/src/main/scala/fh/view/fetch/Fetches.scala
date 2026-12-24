@@ -43,15 +43,15 @@ object Staged {
   val FailedVersion: Long = -1L
 
   /** A read that could not be answered, in its own hole: one chart's error,
-    * never the page's. The value is the text the dashboard's `failedLabel`
-    * shows, a constant and never a viewer's; data (`json`) has none, since its
-    * hole is escaped and cannot hold markup.
+    * never the page's. A drawing's is the text the dashboard's `failedLabel`
+    * shows, a constant and never a viewer's; data (`json`) says so as data, for
+    * the script reading it.
     */
   def failed(stage: Step.FetchStage): Staged =
     Staged(
       FailedVersion,
       if Step.draws(stage) then s"${Step.label(stage).capitalize} unavailable"
-      else ""
+      else """{"error":"unavailable"}"""
     )
 }
 

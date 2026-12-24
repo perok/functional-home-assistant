@@ -639,7 +639,8 @@ make the second one use the first card instead.
 A number or a yes/no value shows as text in either hole (`true` or `false`).
 A history answer does not: give its reading the steps
 `new simpleMod.JsonStage {}` then `new simpleMod.JsonTextStep {}` to place it
-as JSON text, as `historyReadings` does.
+as JSON text, as `historyReadings` does. It is `{"points": […]}`, or
+`{"error": …}` when the history could not be read.
 
 When in doubt, use two braces.
 

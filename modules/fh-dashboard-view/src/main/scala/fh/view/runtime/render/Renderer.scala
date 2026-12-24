@@ -1696,7 +1696,7 @@ class Renderer(val validated: Dashboard.Validated) {
       readOf(ask, shared.states, fragments.varsAt(node), node) match
         case Some(read) =>
           val answer = fragments.staged(read)
-          if (answer.version == Staged.FailedVersion)
+          if (answer.version == Staged.FailedVersion && Step.draws(ask.stage))
             failedLabelText(answer.value)
           else answer.value
         case None =>
@@ -1707,20 +1707,16 @@ class Renderer(val validated: Dashboard.Validated) {
       resolveStateSlotValue(srcEntity, source, shared, in)
   }
 
-  /** The dashboard's `failedLabel` filled in; nothing for a failure with no
-    * text to show.
-    */
-  private def failedLabelText(text: String): String =
-    if text.isEmpty then ""
-    else {
-      val out = new java.io.StringWriter()
-      Templates.run(
-        templates.failedLabel,
-        out,
-        Renderer.FailedLabelScope(Map("text" -> text))
-      )
-      out.toString
-    }
+  /** The dashboard's `failedLabel` filled in. */
+  private def failedLabelText(text: String): String = {
+    val out = new java.io.StringWriter()
+    Templates.run(
+      templates.failedLabel,
+      out,
+      Renderer.FailedLabelScope(Map("text" -> text))
+    )
+    out.toString
+  }
 
   /** What `node`'s slots read besides state: a fetch value's answer as CEL
     * reads it, and the node's variables at the values the answers were fetched

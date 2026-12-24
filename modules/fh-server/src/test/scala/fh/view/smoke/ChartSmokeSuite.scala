@@ -8,8 +8,8 @@ import fh.view.testkit.{FakeConfig, HouseFixture}
 
 import java.util.regex.Pattern
 
-/** `<fh-chart>` (ADR 0032): ApexCharts takes over the server's drawing, hears
-  * new readings through the card's patches, and goes when the card does.
+/** `<fh-chart>` (ADR 0032): ApexCharts draws the card's readings, hears new
+  * ones through its patches, and goes when the card does.
   */
 class ChartSmokeSuite extends SmokeSuite {
 
@@ -49,6 +49,7 @@ class ChartSmokeSuite extends SmokeSuite {
   )
 
   private val drawn = "fh-chart .apexcharts-svg"
+  private val unavailable = "Chart unavailable"
 
   private def js(page: Page, script: String): IO[String] =
     IO.blocking(String.valueOf(page.evaluate(script)))
@@ -104,13 +105,16 @@ class ChartSmokeSuite extends SmokeSuite {
     page.mouse().up()
   }
 
-  test("the chart takes over in place, and a hover names a reading") {
+  test("the readings are drawn in the box sent, and a hover names one") {
     withPageOn(served("    chart.size(400, 100)")) { (page, _) =>
       val height =
         "() => { const c = document.querySelector('fh-chart'); const b = c.querySelector('svg').viewBox.baseVal; return Math.abs(Math.round(c.clientHeight - c.clientWidth * b.height / b.width)) }"
       for {
         _ <- IO.blocking(assertThat(page.locator(drawn)).isVisible())
-        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isHidden())
+        // The box only: nothing drawn by the server beside the readings.
+        _ <- IO.blocking(
+          assertThat(page.locator("fh-chart > svg > *")).hasCount(0)
+        )
         off <- js(page, height)
         _ = assertEquals(off, "0")
         _ <- IO.blocking(page.locator("fh-chart").hover())
@@ -142,11 +146,10 @@ class ChartSmokeSuite extends SmokeSuite {
       |  let after = 0
       |  const look = () => {
       |    const c = document.querySelector('fh-chart')
-      |    const svg = c?.querySelector('svg')
       |    const seen = !c || c.clientHeight === 0 ? 'none'
       |      : c.shadowRoot?.querySelector('.apexcharts-area-series path')
       |        && getComputedStyle(c.shadowRoot.querySelector('.plot')).visibility !== 'hidden' ? 'chart'
-      |      : svg?.getClientRects().length ? 'svg' : 'blank'
+      |      : 'blank'
       |    const shown = seen + (c ? ' ' + c.clientHeight : '')
       |    if (window.__frames.at(-1) !== shown) window.__frames.push(shown)
       |    if (seen === 'chart') after++
@@ -156,7 +159,9 @@ class ChartSmokeSuite extends SmokeSuite {
       |  look()
       |}""".stripMargin
 
-  test("a chart in a popup is on screen from its first frame") {
+  test(
+    "a popup keeps its size as its chart is drawn, at once with the library"
+  ) {
     val body =
       """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
     withPageOn(served(body)) { (page, _) =>
@@ -174,10 +179,9 @@ class ChartSmokeSuite extends SmokeSuite {
         // The library is there already this time.
         second <- opened
       } yield {
-        for (frames <- List(first, second)) {
-          assert(!frames.exists(_.startsWith("blank")), clue = frames)
+        for (frames <- List(first, second))
           assertEquals(frames.map(_.split(' ').last).distinct.size, 1, frames)
-        }
+        assert(!second.exists(_.startsWith("blank")), clue = second)
       }
     }
   }
@@ -237,30 +241,25 @@ class ChartSmokeSuite extends SmokeSuite {
     withPageOn(served(body)) { (page, _) =>
       val svg = js(
         page,
-        "() => document.querySelector('fh-chart > svg').outerHTML"
+        "() => document.querySelector('.fh-chart > svg').outerHTML"
       )
       for {
-        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isVisible())
-        readings <- js(
-          page,
-          "() => document.querySelector('fh-chart').getAttribute('readings')"
+        _ <- IO.blocking(
+          assertThat(page.locator(".fh-chart > svg > path").last()).isVisible()
         )
-        _ = assertEquals(readings, "")
+        _ <- IO.blocking(assertThat(page.locator("fh-chart")).hasCount(0))
         day <- svg
         _ <- press(page, "7d")
         _ <- eventually(svg)(_ != day)
-        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isVisible())
         files <- requested(page)
       } yield assert(!files.exists(_.startsWith("apex-")), clue = files)
     }
   }
 
-  test("without the library the server's drawing stays") {
+  test("without the library the chart says it is unavailable") {
     withPageOn(served("    chart")) { (page, _) =>
       for {
         _ <- IO.blocking(page.route("**/web/apex-*", r => r.abort()))
-        _ <- IO.blocking(page.reload())
-        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isVisible())
         warned <- IO.blocking {
           val _ = page.waitForConsoleMessage(
             new Page.WaitForConsoleMessageOptions()
@@ -268,7 +267,9 @@ class ChartSmokeSuite extends SmokeSuite {
             () => { val _ = page.reload() }
           )
         }
-        _ <- IO.blocking(assertThat(page.locator("fh-chart > svg")).isVisible())
+        _ <- IO.blocking(
+          assertThat(page.locator("fh-chart .said")).hasText(unavailable)
+        )
       } yield warned
     }
   }
@@ -281,7 +282,7 @@ class ChartSmokeSuite extends SmokeSuite {
       IO.blocking {
         assertThat(page.locator("fh-chart")).isVisible()
         assertThat(page.locator("fh-chart .plot")).hasCount(0)
-        assertThat(page.locator("fh-chart")).not().hasText("")
+        assertThat(page.locator("fh-chart .said")).hasText(unavailable)
       }
     }
   }
