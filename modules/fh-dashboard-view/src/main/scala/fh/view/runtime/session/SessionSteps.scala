@@ -186,7 +186,8 @@ private[runtime] final class SessionSteps(
                   next.values,
                   next.sent,
                   haDown = !up,
-                  PageWire.backAskOf(req)
+                  // The request's own can predate a Back committed since.
+                  next.back.toList :+ PageWire.backAskOf(req)
                 ) :: navigated.toList.map(_.landingSignals(renderer, next))
               ),
               ()
@@ -451,7 +452,7 @@ private[runtime] final class SessionSteps(
             (PageWire.BackSignal -> Json.fromString(b))
         )
       )
-    } yield step
+    } yield step.copy(next = step.next.copy(back = back.orElse(s.back)))
   }
 
   /** Which of `keys` this viewer is shown the declarer of, at its values before

@@ -53,6 +53,10 @@ default backoff held a control busy across a server restart and would have poste
 control had since let go of. A press that cannot be sent ends at once, with the control's error,
 the toast, and a pending ask swept.
 
+**A tap made before Datastar has run is kept.** The page is painted complete before its module
+loads, so the inlined shell holds the last such tap and makes it again on `datastar-ready`
+(`shell.ts`). Links are let through: they work without a handler.
+
 ## The standing principle
 
 **The HTML we send should be as usable as possible without JavaScript.** Signals and SSE are how the

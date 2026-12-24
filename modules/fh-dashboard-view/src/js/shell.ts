@@ -546,6 +546,33 @@ const haptic = (dragged = false) => {
   navigator.vibrate?.(50)
 }
 
+/**
+ * A tap on a page painted before Datastar's module has run would be lost, so it
+ * is held and made again once every handler is there. Only the last: more taps
+ * are the same one repeated by someone who saw nothing happen. A link is let
+ * through, since it works without a handler.
+ */
+let live = false
+let early: MouseEvent | null = null
+document.addEventListener(
+  "click",
+  (e: MouseEvent) => {
+    if (live) return
+    const on = (e.target as Element).closest?.("[data-on\\:click],a[href]")
+    if (!on || on.matches("a[href]")) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    early = e
+  },
+  { capture: true },
+)
+document.addEventListener("datastar-ready", () => {
+  live = true
+  const at = early?.target as Element | undefined
+  if (early && at?.isConnected) at.dispatchEvent(new MouseEvent("click", early))
+  early = null
+})
+
 /** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
 window.fhDragged = () => haptic(true)
 

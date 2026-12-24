@@ -153,8 +153,9 @@ private[runtime] object PageWire {
 
   /** The Back the server last answered: its history commit echoes the post's
     * token, and an opening the reconnect's, which answers a Back whose post was
-    * lost. The page lets the Back land only if what it then shows is the Back's
-    * entry (ADR 0005).
+    * lost, beside the last one committed, whose commit may have found no stream
+    * (space-separated). The page lets the Back land only if what it then shows
+    * is the Back's entry (ADR 0005).
     */
   val BackSignal: SignalId = SignalId.derived("_back")
 
@@ -316,23 +317,23 @@ private[runtime] object PageWire {
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — HA's health, and the node variables, total so a choice this
     * session does not hold resets to the declared value — and every ask ended,
-    * a held Back's included ([[BackSignal]]). What a connect does not commit
-    * never will: a dead stream leaves an ask standing, and its commit is in
-    * this event or was lost with a forgotten session.
+    * the held Backs' in `backs` included ([[BackSignal]]). What a connect does
+    * not commit never will: a dead stream leaves an ask standing, and its
+    * commit is in this event or was lost with a forgotten session.
     */
   def openingSignals(
       renderer: Renderer,
       chosen: Map[VarKey, String],
       send: Reached,
       haDown: Boolean,
-      back: String = ""
+      backs: List[String] = Nil
   ): SseFrame = {
     val committed = renderer.vars.committed(chosen)
     Datastar.patchSignals(
       cursorValues(renderer, send) ++
         Map(
           HaDownSignal -> Json.fromBoolean(haDown),
-          BackSignal -> Json.fromString(back)
+          BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
         ) ++
         VarKey.committedSignals(committed) ++
         committed.keys.map(k => k.pendingSignal -> Json.fromString(""))
