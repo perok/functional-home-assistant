@@ -42,6 +42,9 @@
       "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
     "historyChart" : {
+      "modules" : [
+        "apex"
+      ],
       "template" : "<div class=\"fh-cell fh-card fh-chart{{{cellClasses}}}\"{{{cell}}}><fh-chart readings=\"{{readings}}\" unit=\"{{unit}}\" line=\"{{line}}\" fill=\"{{fill}}\" zoom=\"{{zoom}}\"><svg width=\"{{width}}\" height=\"{{height}}\" viewBox=\"0 0 {{width}} {{height}}\"></svg></fh-chart></div>"
     },
     "page" : {

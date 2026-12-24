@@ -436,7 +436,19 @@ object SignalBind:
   *     `theme.styles` in the cascade (ADR 0020).
   *   - `script`: the body of a setup the card's markup needs, which may
   *     `return` its undo ([[CardScript]]); a theme cannot drop it.
+  *   - `modules`: the script files it needs ([[ClientModule]]).
   */
+/** A script file the server ships that a card's markup needs, by its vite
+  * entry.
+  */
+enum ClientModule(val entry: String) derives CanEqual:
+  case Apex extends ClientModule("apex")
+
+object ClientModule:
+  given Decoder[ClientModule] = Decoder.decodeString.emap(s =>
+    values.find(_.entry == s).toRight(s"no client module '$s'")
+  )
+
 /** A card's script, keyed on the page by its card, which is why a script
   * belongs to one card (`Validate`): the page runs `body` once per version and
   * calls what it returns before a new version or when the card leaves the
@@ -449,7 +461,8 @@ case class CardDef(
     layoutCell: Boolean = true,
     regions: Set[String] = Set.empty,
     css: String = "",
-    script: Option[String] = None
+    script: Option[String] = None,
+    modules: List[ClientModule] = Nil
 ) derives ConfiguredDecoder {
 
   /** Fixed nodes and a pick's case are spelled alike, which lets the document

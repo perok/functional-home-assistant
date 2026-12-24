@@ -39,6 +39,7 @@ import io.circe.Json
 import fh.view.model.{
   Access,
   CardScript,
+  ClientModule,
   Choice,
   Dashboard,
   DomId,
@@ -994,6 +995,9 @@ class Renderer(val validated: Dashboard.Validated) {
     */
   val scriptSet: String = Renderer.scriptSet(Renderer.pageScripts(dashboard))
 
+  /** What any card of this dashboard needs, painted yet or not. */
+  val modules: List[ClientModule] = Renderer.modulesOf(dashboard)
+
   def title: Option[String] = dashboard.title
 
   /** Tokens, then `dashboard.css` and card css, then theme styles: document
@@ -1121,14 +1125,34 @@ class Renderer(val validated: Dashboard.Validated) {
     */
   def fetchesForPage(shared: Shared, env: VarEnv): List[SlotRead] =
     ask(
-      asksOfContainer(picks.pageRoot, shared) ++
-        picks
-          .shownCases(picks.chosen(shared), shared)
-          .toList
-          .flatMap(i => asksOfContainer(Ix(i), shared)),
+      containersShown(shared).flatMap(asksOfContainer(_, shared)),
       shared,
       env
     )
+
+  private def containersShown(shared: Shared): List[Ix] =
+    picks.pageRoot :: picks
+      .shownCases(picks.chosen(shared), shared)
+      .toList
+      .map(Ix(_))
+
+  /** What the cards of the page as shown need; a set counts whole, whoever is
+    * in it now.
+    */
+  def modulesShown(shared: Shared): Set[ClientModule] =
+    if (modules.isEmpty) Set.empty
+    else
+      containersShown(shared).iterator
+        .flatMap(containerNodeIds)
+        .flatMap(allIndexed.get)
+        .flatMap { case c: Ready.Component =>
+          c.content match
+            case Ready.Content.Live(_, _: Ready.LiveFill.Set) =>
+              Ready.components(c)
+            case _ => Iterator(c)
+        }
+        .flatMap(c => dashboard.cards.get(c.card).toList.flatMap(_.modules))
+        .toSet
 
   /** The resume's second candidate set: nothing may have recorded a shown case
     * while nobody viewed it, so only re-rendering can tell.
@@ -1902,6 +1926,7 @@ object Renderer {
         dashboard.cardCss,
         dashboard.title,
         pageScripts(dashboard),
+        modulesOf(dashboard),
         dashboard.theme.stylesheets,
         dashboard.theme.deferredStylesheets,
         dashboard.theme.themeColors,
@@ -1916,6 +1941,9 @@ object Renderer {
       dashboard: Ready.Dashboard
   ): List[CardScript] =
     dashboard.cardScripts ++ dashboard.theme.setups
+
+  private def modulesOf(dashboard: Ready.Dashboard): List[ClientModule] =
+    dashboard.cards.values.toList.flatMap(_.modules).distinct.sortBy(_.entry)
 
   private[runtime] def scriptSet(scripts: List[CardScript]): String =
     scripts

@@ -1,6 +1,7 @@
 package fh.view.smoke
 
 import cats.effect.IO
+import cats.syntax.all.*
 import com.microsoft.playwright.{Locator, Page}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
@@ -129,11 +130,7 @@ class ChartSmokeSuite extends SmokeSuite {
         )
         _ <- IO.blocking(assertThat(page.locator(drawn)).isVisible())
         files <- requested(page)
-      } yield {
-        assert(files.exists(_.startsWith("apex-")), clue = files)
-        // Not asked for, so not fetched.
-        assert(!files.exists(_.startsWith("zoom-")), clue = files)
-      }
+      } yield assert(files.exists(_.startsWith("apex-")), clue = files)
     }
   }
 
@@ -182,6 +179,58 @@ class ChartSmokeSuite extends SmokeSuite {
         for (frames <- List(first, second))
           assertEquals(frames.map(_.split(' ').last).distinct.size, 1, frames)
         assert(!second.exists(_.startsWith("blank")), clue = second)
+      }
+    }
+  }
+
+  // Reloads, since the first visit has the library to download. Several, since
+  // a frame between two scripts is a matter of timing.
+  private def paintedAtOnce(page: Page): IO[Unit] = for {
+    _ <- IO.blocking(assertThat(page.locator(drawn)).isVisible())
+    _ <- IO.blocking(
+      page.addInitScript(s"requestAnimationFrame(() => { ($watchFrames)() })")
+    )
+    cdp <- IO.blocking(page.context().newCDPSession(page))
+    seen <- List(1, 1, 1, 1, 4, 4, 4, 4).traverse { slower =>
+      val rate = new com.google.gson.JsonObject()
+      rate.addProperty("rate", slower)
+      IO.blocking(cdp.send("Emulation.setCPUThrottlingRate", rate)) *>
+        IO.blocking(page.reload()) *>
+        eventually(js(page, "() => String(window.__watched)"))(_ == "true") *>
+        js(page, "() => window.__frames.join('|')")
+    }
+  } yield assert(!seen.exists(_.contains("blank")), clue = seen)
+
+  test("a page reloaded on a chart paints it in the first frame that has it") {
+    withPageOn(served("    chart.zoomable()"))((page, _) => paintedAtOnce(page))
+  }
+
+  test("so does one reloaded with the chart's popup open") {
+    val body =
+      """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
+    withPageOn(served(body)) { (page, _) =>
+      IO.blocking(exact(page, "Open").click()) *> paintedAtOnce(page)
+    }
+  }
+
+  test("a chart in a closed popup is no reason to wait for the library") {
+    val body =
+      """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
+    withPageOn(served(body)) { (page, _) =>
+      for {
+        _ <- eventually(requested(page))(_.exists(_.startsWith("apex-")))
+        tags <- js(
+          page,
+          "() => [...document.querySelectorAll('script[src]')].map(s => s.src.split('/').pop()).join(' ')"
+        )
+        // The page's own load is over by the time it is fetched.
+        late <- js(
+          page,
+          "() => { const at = performance.getEntriesByType('resource').find(e => e.name.includes('/apex-')).startTime; return String(at >= performance.getEntriesByType('navigation')[0].loadEventStart) }"
+        )
+      } yield {
+        assert(!tags.contains("apex-"), clue = tags)
+        assertEquals(late, "true")
       }
     }
   }

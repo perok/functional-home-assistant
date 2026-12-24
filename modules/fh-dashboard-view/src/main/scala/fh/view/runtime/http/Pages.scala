@@ -210,6 +210,10 @@ private[runtime] final class Pages(
                   Viewing(Pages.awaitAnswers(pending))
                 )
               },
+              PageShell.moduleTags(
+                renderer.modulesShown(shared),
+                renderer.modules
+              ),
               renderer.themeColorTags,
               renderer.bannersTag,
               renderer.stylesheets.map(assets.rewrite),
