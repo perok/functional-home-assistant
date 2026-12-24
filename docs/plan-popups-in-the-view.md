@@ -5,7 +5,7 @@ closing it is a step back in the browser's history, and it stands in one fixed p
 see the dashboard's variables. This plan removes the first and settles the direction for the second,
 which is left for later.
 
-**State:** agreed 2026-12-24, step 1 built. Stacked on #887.
+**State:** agreed 2026-12-24, steps 1 and 2 built. Stacked on #887.
 
 ## What is wrong today
 
@@ -134,7 +134,7 @@ Each is a PR on the one before, green on its own, docs included.
 
 1. **Focus** (rule 7), built. Independent of the rest. Browser tests: Tab stays in the popup, a toast can be
    reached, closing returns the focus, a patch of the page behind leaves it blocked.
-2. **History** (rules 3–5).
+2. **History** (rules 3–5), built.
    - First the oracle's browser (`src/test/js/oracle/setup.js`): a real list of entries with an index,
      Forward and `go(n)`, and the three kinds above, drawn per seed. `OracleSuite` gains Forward.
    - Browser tests for moving between dashboards: to a link with a popup open, and Back across two.

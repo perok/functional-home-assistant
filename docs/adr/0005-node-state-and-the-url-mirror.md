@@ -38,8 +38,9 @@ the variables' signals) are protocol.
 - **The signal is the truth, and only the server writes it** (ADR 0025): a tap writes a separate
   pending signal, and the committed one moves when the write that serves the tap moves it. So the
   URL mirrors a value no client ever asserted on its own.
-- **The URL mirrors it** by `history.replaceState` from a small Datastar attribute of our own (the
-  free bundle has no query-string plugin); the reverse direction needs no script, since the server
+- **The URL mirrors it** through a small Datastar attribute of our own (the free bundle has no
+  query-string plugin), which records what its param should say; `settle` (`datastar.ts`) writes it, once
+  per batch and only where the URL says otherwise; the reverse direction needs no script, since the server
   reads its own GET's query and bakes the value into the first paint.
 - **A variable at its declared value has no param** — a URL names only what a viewer changed.
 - **A variable can stay out of the URL** (`.notInUrl()`): the setting is its declaration's, never a
@@ -52,40 +53,52 @@ the variables' signals) are protocol.
 origin, so two tabs would overwrite each other's selection; the URL is also shareable and
 deep-linkable. `Referer` would work and is strippable, failing silently.
 
-`replaceState` for view state: Back should leave the dashboard, not step back through tab clicks.
+The entry is rewritten, not added to: Back should leave the dashboard, not step back through tab
+clicks.
 
 ### 3. A variable can opt in to history
 
-`.inHistory()` makes each choice a history entry (only in the URL, since an entry is a URL). The
+`.inHistory()` makes a variable part of the **view**: the values of the history variables shown. An
+entry in the browser's history is a view (only a variable in the URL, since an entry is a URL). The
 page's `popups` is one: with one popup at a time, the browser's history is the stack.
 
+- **`settle` brings the entry in line with the page.** `history.state` lists the views from the
+  dashboard's first entry up to this one:
+
+  | The view the page shows | The entry |
+  |---|---|
+  | is this entry's | is rewritten in place, for the ordinary params |
+  | is in the list | goes back to that entry, the later ones staying ahead |
+  | is not in the list | gets a new one above it |
+  | on an entry with no list (a load, a link) | gets the bare dashboard beneath it |
+
+- **It runs on the server's commit, not on the tap**, so a refused choice leaves no entry, and at the
+  end of a batch: its element patches bring or take a popup's own mirrors before `popups` itself is
+  committed, and the step between is no view.
+- **It goes back by entry** where the browser can name one (`traverseTo`), else by count, which an
+  embedded page's entries can throw off; it then goes on from where it landed. This is not a viewer's
+  Back: it is neither held nor posted, or it would undo a press made meanwhile.
 - **Closing a popup is going back**: the ✕, Escape, the backdrop and `c.view.closePopup` are all
   `history.back()`.
-- **An entry is pushed on the server's commit, not on the tap**, so a refused choice leaves none;
-  a value the URL already names is not pushed, which tells a commit from a Back with no flag.
-- **A page loaded with a history value set** (a shared link) gets a dashboard entry inserted
-  beneath it, so a close never leaves the dashboard.
-- **Back returns the whole previous URL**: the shell posts the entry's query once, and the server
-  reads every `v.` param as a page load does. With no session the stream is down and its reconnect
-  takes the URL's values; a post the server cannot run otherwise reloads the page at that URL
-  (ADR 0024).
+- **Back moves the history variables only.** The page posts the entry's query with a token and the
+  server reads the `v.` params of the history variables as a page load does. Every other choice stays,
+  and the entry is rewritten to say so. A history variable the entry does not show has no param there
+  to read, so it keeps its value: a popup reopens as it was left. With no session the stream is down
+  and its reconnect takes the history variables from the URL and the rest from the committed signals;
+  a post the server cannot run otherwise reloads the page at that URL (ADR 0024).
 - **Back waits for the server, as a tap does** (a *held Back*): where the browser can hold a
   traversal (the Navigation API's `precommitHandler`), the URL stays until the server answers the
-  post. The answer is `_back` echoing the post's token, in the history commit or in an
-  opening, which answers a Back whose post or commit no stream carried: it echoes both the token its
-  request brought and the last one the session committed, since a Back made while the stream was
-  still connecting is in only one of them. The Back lands if the
-  page then shows what the entry names, and is cancelled if not, as when a press overtook it
-  while the stream was down. So the URL only ever moves to what the server committed: the browser
-  is no longer a second writer that can leave it behind (#806). A browser without the API moves
-  the URL first and posts after; there a press that overtakes a Back while the stream is down
-  still leaves the URL behind the page, which a comparison of URL and committed values on each
-  opening would fix if it ever matters.
-- **A navigation in place is the URL's third writer**: it pushes the target's URL (unless Back
-  already moved it) and resets the mirror, so the old dashboard's params neither linger nor
-  push; Back across dashboards posts the navigation, carrying the target's query.
-- **The mirror marks the entries it made**, not by key: marking by key erased a second history
-  variable's param, and a link naming two pushed one entry each.
+  post. Elsewhere the URL moves first. Either way nothing is settled until the answer: `_back` echoing
+  the post's token, in the history commit or in an opening, which answers a Back whose post or commit
+  no stream carried. An opening echoes both the token its request brought and the last one the session
+  committed, since a Back made while the stream was still connecting is in only one of them. A held
+  Back lands if the page then shows the entry's view, and is cancelled if not, as when a press overtook
+  it while the stream was down; an unheld one is settled from where it landed. So the URL ends at what
+  the server committed (#806).
+- **A navigation in place is the URL's other writer**: it pushes the target's URL (unless Back
+  already moved it) and drops what the mirrors recorded, and nothing is settled until the new page has
+  landed, so the old dashboard's params neither linger nor push. The new dashboard's entries start a
+  list of their own. Back across dashboards posts the navigation, carrying the target's query.
 
 ### Tiering discipline (do not blur it)
 

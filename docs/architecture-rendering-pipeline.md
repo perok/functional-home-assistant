@@ -397,8 +397,8 @@ answer: 204, and the new state arrives over the stream
 An ask also ends on a response the page cannot read (`PageShell.PendingSweep`, one rule in the shell)
 and on a connect, whose opening restates every committed choice. `shell.ts` re-dispatches the
 persistent stream's fetch events as `fh-stream`, so an action's fetch cannot move the connection
-banner, nor the stream's an action's toast. Back and Forward are `POST /sse/history` with the page's
-query (ADR 0005).
+banner, nor the stream's an action's toast. Back and Forward are `POST /sse/history` with the
+entry's query and a token its answer echoes; they move the history variables only (ADR 0005).
 
 ### A state change arrives — once, globally
 

@@ -33,7 +33,8 @@ abstract class OracleHarness extends HedgehogSuite {
   protected def served(
       d: Dashboard,
       entry: FixtureEntries.Entry,
-      n: Int
+      n: Int,
+      kind: FakePage.Kind = FakePage.Kind.Holds
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
@@ -42,7 +43,10 @@ abstract class OracleHarness extends HedgehogSuite {
         historyClock = stopped
       )
       .flatMap(ts =>
-        Vector.fill(n)(FakeBrowser.open(ts, js)).sequence.map(ts -> _)
+        Vector
+          .fill(n)(FakeBrowser.open(ts, js, kind = kind))
+          .sequence
+          .map(ts -> _)
       )
 
   protected def build(e: FixtureEntries.Entry): Dashboard =
@@ -91,6 +95,7 @@ abstract class OracleHarness extends HedgehogSuite {
     // The other variant installed into the slug, as a hot reload does.
     case Reload
     case Back(viewer: Int)
+    case Forward(viewer: Int)
   }
 
   protected def statesOf(entityId: String): Vector[String] =
@@ -104,6 +109,9 @@ abstract class OracleHarness extends HedgehogSuite {
       case _ => Vector("on", "off")
 
   protected val genViewer = Gen.int(Range.constant(0, 1))
+
+  protected val genKind =
+    Gen.element1(FakePage.Kind.Holds, FakePage.Kind.Named, FakePage.Kind.Plain)
 
   protected def genStep(entities: Int): Gen[Step] = {
     val entity = Gen.int(Range.constant(0, entities - 1))
@@ -125,7 +133,8 @@ abstract class OracleHarness extends HedgehogSuite {
       2 -> genViewer.map(Step.Connect(_)),
       1 -> Gen.constant(Step.Forget),
       1 -> Gen.constant(Step.Reload),
-      2 -> genViewer.map(Step.Back(_))
+      2 -> genViewer.map(Step.Back(_)),
+      1 -> genViewer.map(Step.Forward(_))
     )
   }
 
@@ -144,9 +153,10 @@ abstract class OracleHarness extends HedgehogSuite {
   protected def run(
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
-      steps: List[Step]
+      steps: List[Step],
+      kind: FakePage.Kind = FakePage.Kind.Holds
   ): Result =
-    served(variants._1, entry, 2)
+    served(variants._1, entry, 2, kind)
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
         val renderer = ts.server
@@ -216,7 +226,8 @@ abstract class OracleHarness extends HedgehogSuite {
                       )
                     )
                 }
-              case Step.Back(v) => viewers(v).back
+              case Step.Back(v)    => viewers(v).back
+              case Step.Forward(v) => viewers(v).forward
             IO.defer(action) *> viewers.traverse_(_.deliver) *> IO.defer(
               viewers
                 .filter(_.up)

@@ -19,10 +19,10 @@ abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
     s"${e.slug}: what a viewer was sent leaves its page equal to a fresh one",
     _.copy(testLimit = SuccessCount(20))
   ) {
-    genStep(watched.size.max(1))
-      .list(Range.linear(1, 15))
-      .forAll
-      .map(run(both, e, _))
+    for
+      kind <- genKind.forAll
+      steps <- genStep(watched.size.max(1)).list(Range.linear(1, 15)).forAll
+    yield run(both, e, steps, kind)
   }
 }
 

@@ -35,18 +35,13 @@ import "./modal"
  * and on every action); the URL is their mirror, for the two things a signal
  * cannot do: survive a refresh, and stay unique per document.
  *
- * `replaceState`: this is view state, not navigation. Back should leave the
- * dashboard, not step back through tab clicks. The exception is `__history`,
- * which a variable declared `.inHistory()` carries, the page's `popups` among them:
- * each value is a history entry, so Back steps to the previous one and then to
- * the dashboard; the shell posts the entry Back moves to (a held Back, below),
- * and the server shows what it names. A value the URL already names is not
- * pushed, because Back or Forward put it there; that is all that tells the two
- * apart.
+ * View state, not navigation, so Back should leave the dashboard, not step back
+ * through tab clicks. The exception is `__history`, which a variable declared
+ * `.inHistory()` carries, the page's `popups` among them. A mirror only records
+ * what its param should say; `settle` brings the browser's history in line.
  *
  * An empty value cannot tell "cleared" from "never initialised" — Datastar
- * creates a signal as `""` the moment an expression reads one — so a mirror
- * that runs before its seed drops the param until the seed lands.
+ * creates a signal as `""` the moment an expression reads one.
  *
  * Counted per param, not per element: a morph that replaces a host can add the
  * new element before it removes the old one.
@@ -61,20 +56,18 @@ attribute({
     let held: string | null = null
     const mine = generation
     const stop = effect(() => {
-      // A mirror of the page a navigation left writes nothing more: its
+      // A mirror of the page a navigation left records nothing more: its
       // dashboard's ids can be the new page's too (`fhUrlReset`).
       if (mine !== generation) return
       const [key, raw, declared] = rx() as [string, unknown, string?]
-      const shownValue = raw == null ? "" : String(raw)
-      const value = shownValue === declared ? "" : shownValue
+      const shown = raw == null ? "" : String(raw)
       if (held !== key) {
         if (held !== null) release(held)
         held = key
         mirrors.set(key, (mirrors.get(key) ?? 0) + 1)
-        if (mods.has("history")) historyKeys.add(key)
       }
-      wanted.set(key, { value, history: mods.has("history") })
-      if (!back) write(key)
+      wanted.set(key, { value: shown === declared ? "" : shown, history: mods.has("history") })
+      dirty = true
     })
     return () => {
       stop()
@@ -84,151 +77,14 @@ attribute({
 })
 
 const mirrors = new Map<string, number>()
-const historyKeys = new Set<string>()
 let generation = 0
 
-/** What each param should say, written or not: a held Back defers the write. */
+/** What each param should say. One whose last mirror left says nothing, and is
+ * dropped from here once the URL does not name it. */
 const wanted = new Map<string, { value: string; history: boolean }>()
 
-function write(key: string) {
-  const w = wanted.get(key)
-  if (!w) return
-  if (w.history && w.value !== "" && !shown(key, w.value)) pushParam(key, w.value)
-  else setParam(key, w.value)
-  if (!mirrors.has(key)) wanted.delete(key)
-}
-
-function writeAll() {
-  for (const key of [...wanted.keys()]) write(key)
-}
-
-/**
- * A Back or Forward within the dashboard, held where the browser can hold one
- * (the Navigation API's `precommitHandler`): the URL stays until the server
- * answers the entry's post, as a tap's choice waits for its commit (ADR 0005).
- * The answer is `_back` echoing the post's token: the history commit's, or a
- * opening's, which answers a Back whose post or commit no stream carried. The Back lands if the page then shows what the entry names, and is
- * cancelled if not, as when a press overtook it. A failed post cancels it.
- *
- * Elsewhere Back moves the URL first and `PageShell.backCall` posts after it; a
- * press that overtakes that Back while the stream is down leaves the URL
- * behind the page (#806). If that ever matters there, the fix is a mirror that
- * compares the URL with the committed values on every opening.
- *
- * While a Back is held no mirror writes: a `replaceState` would cancel it, and
- * a commit would land in the entry it is leaving.
- */
-let back: { ask: string; dest: URL; settled: boolean; done: (ok: boolean) => void } | null =
-  null
-let asks = 0
-
-window.fhHolds = "navigation" in window && "NavigationPrecommitController" in window
-
-if (window.fhHolds)
-  navigation.addEventListener("navigate", (e) => {
-    if (
-      e.navigationType !== "traverse" ||
-      !e.destination.sameDocument ||
-      !e.canIntercept ||
-      !e.cancelable
-    )
-      return
-    const dest = new URL(e.destination.url)
-    // Another dashboard's entry: `PageShell.backCall` navigates there once it moved.
-    if (dest.pathname !== location.pathname) return
-    const ask = `${Date.now().toString(36)}.${++asks}`
-    e.signal.addEventListener("abort", () => {
-      if (back?.ask !== ask) return
-      back = null
-      writeAll()
-    })
-    e.intercept({
-      precommitHandler: () =>
-        new Promise<void>((resolve, reject) => {
-          back = {
-            ask,
-            dest,
-            settled: false,
-            done: (ok) => (ok ? resolve() : reject(new DOMException("refused", "AbortError"))),
-          }
-          mergePatch({ _backAsk: ask })
-          window.dispatchEvent(new CustomEvent("fh-back", { detail: dest.search }))
-        }),
-      handler: async () => {
-        if (back?.ask === ask) back = null
-        writeAll()
-        syncQuery()
-      },
-    })
-  })
-
-window.fhBackAnswered = (answer) => {
-  const b = back
-  if (!b || b.settled || !String(answer).split(" ").includes(b.ask)) return
-  b.settled = true
-  // After the frame's mirrors have recorded what it committed.
-  void Promise.resolve().then(() => {
-    const lands = [...wanted].every(
-      ([key, w]) => w.value === (b.dest.searchParams.get(key) ?? ""),
-    )
-    if (!lands) {
-      back = null
-      writeAll()
-    }
-    b.done(lands)
-  })
-}
-
-document.addEventListener("datastar-fetch", (e: Event) => {
-  const detail = (e as CustomEvent).detail
-  const b = back
-  if (
-    !b ||
-    b.settled ||
-    (detail?.type !== "error" && detail?.type !== "retries-failed") ||
-    !detail?.el?.hasAttribute?.("data-on:fh-back__window")
-  )
-    return
-  b.settled = true
-  back = null
-  writeAll()
-  b.done(false)
-})
-
-/** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
- * URL without writing, since a release would drop a param from the NEW URL,
- * and the target's URL is pushed as its own entry unless Back moved to it.
- */
-window.fhUrlReset = (url, push) => {
-  generation++
-  mirrors.clear()
-  historyKeys.clear()
-  firstPush.clear()
-  wanted.clear()
-  back?.done(false)
-  back = null
-  if (push) history.pushState({ fhPushed: true }, "", url)
-  syncQuery()
-}
-
-/** `_query` (`PageWire.QuerySignal`) is the URL's query, carried on the stream so a
- * session the server forgot takes its URL variables from the URL. A committed
- * signal cannot stand in: after a Back no browser could hold, the URL leads it
- * until the server's commit lands, and a commit lost with a dropped stream
- * never does.
- */
-function syncQuery() {
-  // Untracked: a mirror's effect calls this, and `mergePatch` reads the old
-  // value, so each mirror would re-run on Back and push its stale value again.
-  startPeeking()
-  try {
-    mergePatch({ _query: location.search })
-  } finally {
-    stopPeeking()
-  }
-}
-
-window.addEventListener("popstate", syncQuery)
+/** Something recorded since the last `settle`. */
+let dirty = false
 
 function release(key: string) {
   const left = (mirrors.get(key) ?? 1) - 1
@@ -237,65 +93,255 @@ function release(key: string) {
     return
   }
   mirrors.delete(key)
-  wanted.set(key, { value: "", history: false })
-  if (!back) write(key)
+  wanted.set(key, { value: "", history: wanted.get(key)?.history ?? false })
+  dirty = true
 }
 
-function withParam(key: string, value: string): URL {
+/** The values of the history variables shown: what an entry of its own is for. */
+const viewNow = () =>
+  JSON.stringify(
+    [...wanted].flatMap(([k, w]) => (w.history && w.value !== "" ? [[k, w.value]] : [])).sort(),
+  )
+
+const Bare = "[]"
+
+/** The views from the dashboard's first entry up to this one, this one's last.
+ * None on an entry `settle` has not seen: a load, a link. */
+const viewsHere = () => (history.state as { fhViews?: string[] } | null)?.fhViews
+
+/** The URL with each recorded param as it should be; every other one stays. */
+function wantedUrl(bare = false): URL {
   const url = new URL(location.href)
-  if (value === "") url.searchParams.delete(key)
-  else url.searchParams.set(key, value)
+  for (const [key, w] of wanted)
+    if (w.value === "" || (bare && w.history)) url.searchParams.delete(key)
+    else if (url.searchParams.get(key) !== w.value) url.searchParams.set(key, w.value)
   return url
 }
 
-// `history.state` carried over: it marks an entry `pushParam` made, and a tab
-// switch inside the popup must not erase that.
-function setParam(key: string, value: string) {
-  firstPush.delete(key)
-  history.replaceState(history.state, "", withParam(key, value))
-  syncQuery()
-}
-
-/** On an entry `pushParam` made, naming this value. A page that LOADS with a
- * popup open (a shared link, a refresh of an entry it did not make) fails the
- * first half, so the popup still gets a dashboard entry beneath it and a close,
- * which is always `history.back()`, never leaves the dashboard.
+/**
+ * Makes the browser's entry the one for what the page shows (ADR 0005): this
+ * entry rewritten where the view is the same, the entry the viewer came from
+ * where the view is one of those beneath, else a new one above. A page that
+ * loaded with a history value set gets the bare dashboard beneath it, so Back
+ * never has to leave the dashboard to get there.
  *
- * The mark is the mirror's, not a key's: two history variables share entries,
- * and a change to one must not strip the other's param from its own.
+ * Nothing while a Back or a `jump` is under way, which a write would cancel or
+ * land in the wrong entry, nor while the page is on its way to another
+ * dashboard: each calls this again when it ends.
  */
-function shown(key: string, value: string): boolean {
-  return (
-    history.state?.fhPushed === true &&
-    new URL(location.href).searchParams.get(key) === value
-  )
-}
-
-/** On an entry it did not make, every history param leaves that entry, and
- * the push keeps them all, so a link naming two is one entry above the
- * dashboard. That push waits a microtask: Datastar applies a scan's
- * attributes in one pass, and a mirror applied later in it is a history key
- * the strip must already know.
- */
-function pushParam(key: string, value: string) {
-  if (history.state?.fhPushed === true) {
-    history.pushState({ fhPushed: true }, "", withParam(key, value))
-    syncQuery()
-    return
+function settle(mayJump = true) {
+  if (back || jump || away || location.pathname !== here) return
+  dirty = false
+  const view = viewNow()
+  const views = viewsHere()
+  const url = wantedUrl()
+  if (!views) {
+    history.replaceState({ fhViews: [Bare] }, "", wantedUrl(true))
+    if (view !== Bare) push([Bare, view], url)
+  } else {
+    const down = views.length - 1 - views.lastIndexOf(view)
+    if (down === 0) {
+      if (url.href !== location.href) history.replaceState(history.state, "", url)
+    } else if (down === views.length || !mayJump || !goDown(down, view)) push([...views, view], url)
   }
-  if (firstPush.size === 0) void Promise.resolve().then(flushFirstPush)
-  firstPush.set(key, value)
+  for (const key of [...wanted.keys()])
+    if (!mirrors.has(key) && !jump) wanted.delete(key)
+  syncQuery()
 }
 
-const firstPush = new Map<string, string>()
+const push = (fhViews: string[], url: URL) => history.pushState({ fhViews }, "", url)
 
-function flushFirstPush() {
-  const under = new URL(location.href)
-  const next = new URL(location.href)
-  for (const k of historyKeys) under.searchParams.delete(k)
-  for (const [k, v] of firstPush) next.searchParams.set(k, v)
-  firstPush.clear()
-  history.replaceState(history.state, "", under)
-  history.pushState({ fhPushed: true }, "", next)
+/** Once per batch, at its end: its element patches can bring or take a
+ * popup's mirrors before `popups` itself is committed, and an entry for the
+ * step between is one Back would stop at. Every batch ends with the cursor or
+ * a commit (`PageWire.commitFrames`). */
+document.addEventListener("datastar-fetch", (e: Event) => {
+  const { type, argsRaw } = (e as CustomEvent<{ type: string; argsRaw?: { signals?: string } }>).detail
+  if (type === "datastar-patch-signals" && /"_(cursor|var_)/.test(argsRaw?.signals ?? ""))
+    queueMicrotask(() => dirty && settle())
+})
+document.addEventListener("datastar-ready", () => queueMicrotask(settle))
+
+/** Our own going back, which is no viewer's Back: neither held nor posted. */
+let jump: { view: string; key?: string; timer: number } | null = null
+
+/** By entry where the browser can name one; by count elsewhere, which an
+ * embedded page's own entries can throw off: `popstate` goes on from there.
+ * False where the entry is not there. */
+function goDown(n: number, view: string): boolean {
+  let key: string | undefined
+  if ("navigation" in window) {
+    const to = navigation.entries()[(navigation.currentEntry?.index ?? 0) - n]
+    if (!to?.url || new URL(to.url).pathname !== here) return false
+    key = to.key
+    const { committed, finished } = navigation.traverseTo(key)
+    committed?.catch(() => {})
+    finished?.catch(() => {})
+  } else history.go(-n)
+  // One that never lands (a copied tab, whose entries are not all there).
+  const timer = window.setTimeout(() => endJump() && settle(false), 1000)
+  jump = { view, key, timer }
+  return true
+}
+
+function endJump(): boolean {
+  if (!jump) return false
+  clearTimeout(jump.timer)
+  jump = null
+  return true
+}
+
+/**
+ * A viewer's Back or Forward within the dashboard: the entry's query is posted
+ * (`PageShell.backCall`) with a token, and the answer is `_back` echoing it: the
+ * history commit's, or an opening's, which answers a Back whose post or commit
+ * no stream carried. Until then nothing is settled.
+ *
+ * Where the browser can hold a traversal (the Navigation API's
+ * `precommitHandler`) the URL stays until that answer, as a tap's choice waits
+ * for its commit (ADR 0005): `done` lands the Back if the page then shows the
+ * entry's view, and cancels it if not, as when a press overtook it. Elsewhere the
+ * URL has already moved, and settling brings it to what the page shows.
+ */
+let back: { ask: string; dest: URL; settled: boolean; done?: (ok: boolean) => void } | null = null
+let asks = 0
+
+function askBack(dest: URL, done?: (ok: boolean) => void): string {
+  endJump()
+  const ask = `${Date.now().toString(36)}.${++asks}`
+  back = { ask, dest, settled: false, done }
+  mergePatch({ _backAsk: ask })
+  window.dispatchEvent(new CustomEvent("fh-back", { detail: dest.search }))
+  return ask
+}
+
+function endBack(lands: boolean) {
+  const done = back?.done
+  // Landing, its handler below settles: the URL has not moved yet.
+  if (!done || !lands) back = null
+  done?.(lands)
+  if (!back) settle()
+}
+
+if ("navigation" in window && "NavigationPrecommitController" in window)
+  navigation.addEventListener("navigate", (e) => {
+    if (
+      e.navigationType !== "traverse" ||
+      !e.destination.sameDocument ||
+      !e.canIntercept ||
+      !e.cancelable ||
+      (jump && e.destination.key === jump.key)
+    )
+      return
+    const dest = new URL(e.destination.url)
+    // Another dashboard's entry: `PageShell.backCall` navigates there once it moved.
+    if (dest.pathname !== location.pathname) return
+    let ask: string | null = null
+    e.signal.addEventListener("abort", () => {
+      if (!back || back.ask !== ask) return
+      back = null
+      settle()
+    })
+    e.intercept({
+      precommitHandler: () =>
+        new Promise<void>((resolve, reject) => {
+          ask = askBack(dest, (ok) =>
+            ok ? resolve() : reject(new DOMException("refused", "AbortError")),
+          )
+        }),
+      handler: async () => {
+        if (back?.ask === ask) back = null
+        settle()
+      },
+    })
+  })
+
+window.addEventListener("popstate", () => {
   syncQuery()
+  // Another dashboard's entry: `PageShell.backCall` navigates there.
+  if (away || location.pathname !== here) return
+  const views = viewsHere()
+  if (jump && views?.[views.length - 1] === jump.view) {
+    endJump()
+    return settle()
+  }
+  if (back?.done) return
+  // A count that landed elsewhere, not a viewer's Back.
+  if (jump && !jump.key) {
+    endJump()
+    return settle()
+  }
+  askBack(new URL(location.href))
+})
+
+window.fhBackAnswered = (answer) => {
+  const b = back
+  if (!b || b.settled || !String(answer).split(" ").includes(b.ask)) return
+  b.settled = true
+  // After the frame's mirrors have recorded what it committed.
+  queueMicrotask(() => {
+    if (back !== b) return
+    endBack(
+      [...wanted].every(
+        ([key, w]) => !w.history || w.value === (b.dest.searchParams.get(key) ?? ""),
+      ),
+    )
+  })
+}
+
+document.addEventListener("datastar-fetch", (e: Event) => {
+  const detail = (e as CustomEvent).detail
+  if (
+    !back ||
+    back.settled ||
+    (detail?.type !== "error" && detail?.type !== "retries-failed") ||
+    !detail?.el?.hasAttribute?.("data-on:fh-back__window")
+  )
+    return
+  endBack(false)
+})
+
+/** The dashboard whose entries `settle` writes. */
+let here = location.pathname
+/** Between a navigation's start and its landing. */
+let away = false
+
+/** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
+ * URL without writing, since a release would drop a param from the NEW URL,
+ * and the target's URL is pushed as its own entry unless Back moved to it.
+ */
+window.fhUrlReset = (url, push) => {
+  generation++
+  away = true
+  mirrors.clear()
+  wanted.clear()
+  endJump()
+  const left = back
+  back = null
+  left?.done?.(false)
+  if (push) history.pushState(null, "", url)
+  syncQuery()
+}
+
+/** Its landing. The opening behind it settles, once it has committed. */
+window.fhUrlLanded = () => {
+  here = location.pathname
+  away = false
+}
+
+/** `_query` (`PageWire.QuerySignal`) is the URL's query, carried on the stream so a
+ * session the server forgot takes its history variables from the URL. A committed
+ * signal cannot stand in: after a Back no browser could hold, the URL leads it
+ * until the server's commit lands, and a commit lost with a dropped stream
+ * never does.
+ */
+function syncQuery() {
+  // Untracked: `fhBackAnswered`'s effect can reach this, and `mergePatch` reads
+  // the old value.
+  startPeeking()
+  try {
+    mergePatch({ _query: location.search })
+  } finally {
+    stopPeeking()
+  }
 }
