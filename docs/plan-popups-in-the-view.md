@@ -1,9 +1,9 @@
 # Plan: a popup is part of the view
 
 A popup is a piece of the dashboard that happens to be drawn over the rest. Today it is special:
-closing it is a step back in the browser's history, opening a second forgets the first but for that
-history, and it stands in one fixed place where it cannot see the dashboard's variables. This plan
-removes the first two and settles the direction for the third, which is left for later.
+closing it is a step back in the browser's history, and it stands in one fixed place where it cannot
+see the dashboard's variables. This plan removes the first and settles the direction for the second,
+which is left for later.
 
 **State:** agreed 2026-12-24, nothing built. Stacked on #887.
 
@@ -21,20 +21,22 @@ removes the first two and settles the direction for the third, which is left for
 
 ## The rules
 
-1. **Closing is a choice.** ✕, Escape and a tap outside change the variable that shows the popup and
-   nothing else.
-2. **A popup sees the variables where it stands**, as any node does. Left for later; nothing built
-   before then may rely on a popup being unable to change the dashboard.
+1. **Closing is a choice.** ✕, Escape and a tap outside clear the variable that shows the popup and
+   change nothing else.
+2. **One popup is open at a time.** Opening another takes its place, and the browser's history is the
+   way back to the first.
 3. **Back moves only variables marked `.inHistory()`.** Every other choice keeps its value, and the
    URL of the entry Back lands on is rewritten to say so.
 4. **A choice that returns to a view the viewer came from goes back to its entry**; any other adds
    one. A view here is the values of the history variables that are shown.
-5. **None of this names popups.** Tabs and choosers follow the same rules.
-6. **An author decides how long a choice lives**, with the same settings for every variable.
-7. **An author decides whether a popup opens over the one already open or in its place.**
-8. **Only the popup on top can be reached**, by pointer, keyboard or screen reader.
+5. **A hidden choice is kept.** Whether ✕ or Back closed a popup, it reopens as it was left, until the
+   page is loaded again.
+6. **None of this names popups.** Tabs and choosers follow the same rules.
+7. **Only the popup can be reached while one is open**, by pointer, keyboard or screen reader. The
+   page's own messages and banners stay reachable.
 
-What rules 3 and 4 give, on a phone:
+Left for later, and nothing built before then may rely on the opposite: a popup sees the variables
+where it stands, as any node does.
 
 | The viewer | Back then |
 |---|---|
@@ -42,124 +44,108 @@ What rules 3 and 4 give, on a phone:
 | opens it, changes an ordinary filter, closes it | leaves the dashboard; the filter stayed changed until then |
 | opens it, changes a dashboard tab that is `.inHistory()`, closes it | reopens the popup: the closed view is a new one |
 | opens it, steps through its own `.inHistory()` tabs, closes it | leaves the dashboard |
+| opens it, opens another from it | returns to the first |
+| opens it, opens another from it, closes that | leaves the dashboard |
+| follows a link to an open popup, closes it | leaves the dashboard |
 
-The two middle rows need a popup that sees the dashboard's variables. The third is on purpose: that
-entry's URL names the popup, and a URL shows the same whether Back or a refresh leads to it.
+The second and third rows need a popup that sees the dashboard's variables. The third is on purpose:
+that entry's URL names the popup, and a URL shows the same whether Back or a refresh leads to it.
+
+**Seen by a viewer**: ✕ in a second popup goes to the dashboard, where it returned to the first. So
+does Cancel under "Open the door?" when the lock's more-info opened it.
+
+## The variables inside a popup
+
+They keep the rule every variable has (ADR 0005), and nothing looks for a popup's id in a name. A
+param is in the URL while the node declaring it is on the page. Closing a popup takes its nodes away,
+so their params go with them, as a closed tab panel's do. The server keeps the values until the page
+is loaded again.
+
+So `/d/home?v.popups=help&v.help.tab=2` becomes `/d/home`, and opening help again shows tab 2.
+Keeping them past a load, or forgetting them sooner, is a setting for any variable: #798.
 
 ## Focus
 
-As the W3C's [modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) has it:
+As the W3C's [modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) has it. An
+attribute of our own on the popup's root (a Datastar plugin, beside `data-fh-url`) does it for as long
+as the element is in the document:
 
-- Everything behind the popup is `inert`, from the first paint when a page opens on one.
-- Opening moves the focus into the popup, and closing returns it to what opened it, if that is still
-  there.
-- The dialog is marked modal and named by its title.
+- **The page's body is `inert`.** By the element's presence, not the variable's value, so a name with
+  no popup cannot lock the page. A patch of the body must not lift it: `data-preserve-attr`, which the
+  vendored bundle has.
+- **The focus moves into the dialog**, and on closing returns to what opened it, found again by id
+  since a patch may have replaced it. One popup replacing another keeps the first opener.
+- **The dialog is `aria-modal` and named** by its title. Without one: the entity's name for the
+  library's own, else its id.
 
-`showModal()` gives most of this, but only from a script, so a popup in the first paint would flash.
+A page that opens on a popup blocks the rest when its script runs, not at the first paint: until then
+nothing on the page answers a press anyway. `showModal()` is not used: it needs a script to open, so a
+popup in the first paint would flash, and it would put the toasts and banners out of reach.
 
-## Layers
+## History
 
-By default a popup opens **over** the one its opener is in, and ✕ closes only the top one, which
-shows the one beneath again. **Only the top one is drawn**: stacked dialogs are
-[a known trouble](https://www.nngroup.com/articles/bottom-sheet/), and one drawn popup is a choice of
-one case, as today. The one beneath keeps its choices but loses its scroll position and any text half
-typed. `.replacesOpen()` on a popup opts out: what was open is closed and not
-remembered, so ✕ shows the dashboard.
+`datastar.ts` writes the URL from each mirror's own effect today, so one commit can write several
+times. Instead the mirrors only record what should show, and one function, run once per commit, brings
+the browser's entry in line. Each entry's `history.state` lists the views from the dashboard's first
+entry up to itself:
 
-The page's variable holds the open popups in order, not one id. Opening adds one at
-the end, or alone with `.replacesOpen()`; closing drops the last; opening one already in the list
-closes those above it.
-
-A variable per popup or per layer is closer to an ordinary choice, but does not hold up:
-
-- One popup can be opened from the page and from another popup, so its layer is known only when it
-  opens.
-- Separate variables do not say which popup is on top.
-- Two popups that open each other would nest without end.
-
-The URL keeps its one parameter, and the value names the open popups from the bottom up. A node id has
-no `.`, so that separates them:
-
-| Open | URL |
+| The view that should show | The entry |
 |---|---|
-| nothing | `/d/home` |
-| the kitchen light | `/d/home?v.popups=moreinfo_light_kitchen` |
-| help, opened over it | `/d/home?v.popups=moreinfo_light_kitchen.help` |
-| help with `.replacesOpen()` | `/d/home?v.popups=help` |
+| is this entry's | is rewritten in place, for the ordinary params |
+| is in the list | goes back to that entry |
+| is not in the list | gets a new one above it |
+| on an entry with no list (a load, a link) | gets the bare dashboard beneath it |
 
-So links made today still work, and a page load draws the top popup in the first paint. An id the
-dashboard no longer has is dropped from the list alone.
+- **Nothing is written while a Back or our own going back is under way**; it runs again when that has
+  ended.
+- **Our own going back is not a viewer's Back**: it is not held and not posted, or it would undo a
+  press made meanwhile.
+- **It goes by entry with the Navigation API** (`traverseTo`), and by count without
+  (`history.go(-n)`), where an embedded page's entries can throw the count off. Landing elsewhere, it
+  goes on from there.
+- **The server moves history variables only** (`SessionSteps.fromHistory`), and one whose declarer the
+  entry does not show keeps its value (`declarersShown` answers that).
+- **A held Back is compared by the history variables alone** (`fhBackAnswered`).
+- **A forgotten session** takes its history variables from the page's URL and the rest from the
+  committed signals (`PageWire.carriedVars` takes both from the URL today).
 
-The choice is over the last name in the list. A press changes the list rather than setting a fixed
-value, so the server works out the new one.
+Browsers come in three kinds, and all three must give the table above:
 
-## How long a choice lives
-
-This is every variable's, wherever it stands. Two separate facts, each a setting on the declaration:
-
-**When the node declaring it leaves the view** (a tab switch, a closed popup, a member leaving its
-set):
-
-| Setting | The choice |
-|---|---|
-| kept (default, as today) | is there when the node comes back |
-| `.forgottenWhenHidden()` | is gone; the node comes back at its declared value |
-
-**On a full page load**, in place of today's `inUrl`:
-
-| Setting | A refresh | A link | Another browser tab |
+| | Chrome | Firefox | Safari |
 |---|---|---|---|
-| in the link (default, as today) | keeps it | carries it | its own |
-| for this browser tab, `.keptInTab()` (new) | keeps it | no | its own |
-| in this browser, `.keptInBrowser()` (new) | keeps it | no | starts at the last value chosen |
-| for this page, `.notInUrl()` as today | forgets it | no | its own |
+| holds a Back until the server answers | 141 | 147 | 27.3 |
+| Navigation API, holds nothing | 102 | | 26.2 |
+| neither | older | older | older |
 
-- **Any node can set either for everything declared below it**; a declaration's own setting wins.
-- **The library's popup uses these and has none of its own.** An author changes them as on any node:
-  - *Being open* is in the link and forgotten when hidden. One covered by another is not hidden: it is
-    still in the list.
-  - *What is declared inside it* is kept for the browser tab: the link says which popup is open, not
-    the state of every control in it, and a refresh shows what the viewer was looking at.
-- **`.inHistory()` still needs the link**, since an entry is a URL. It implies it, inside a popup too.
-- **The tab's are in `sessionStorage`, the browser's in `localStorage`**, keyed by dashboard, node and
-  name; one mechanism, two stores. The browser's is the last known value and nothing more: another
-  open tab does not follow it. Clearing a choice removes it.
-- **Order when a page opens**: the link, then the stored value, then an initial transform, then
-  the declared value. A stored value passes the check a link's does, and one no reader takes is
-  dropped and removed.
-
-**The catch**: the server sees neither store when it draws the first page (ADR 0005). The
-values go with the stream's first request, so what is showing at load is drawn at the declared value
-and corrected a moment later. For a popup that is a refresh with it
-open, after a change in it; one closed at load never shows this. If it proves annoying, the popup's
-setting becomes `.notInUrl()`. A cookie would reach the first paint, but is limited to some 4 KB for all values and rides on every request, which rules it out for
-a value per light.
+A prototype of the client did, in 30,000 random runs over a simulated browser of each kind, with and
+without embedded pages. In Chromium, by each of the three paths, it gave every row of the table. Real Safari
+and Firefox are untested.
 
 ## Steps
 
 Each is a PR on the one before, green on its own, docs included.
 
-1. **Focus** (rule 8). Independent of the rest.
-2. **Back moves history variables only** (rule 3). `SessionSteps.fromHistory`, and `datastar.ts`: a
-   held Back lands by the history values, then the entry's URL is rewritten.
-3. **Returning to a view goes back to its entry** (rule 4). The page's entries remember the history
-   values they were made with, so the mirror can find the nearest equal one below. An entry made by
-   something else (an embedded page) must not be counted past: jump by entry where the browser has
-   the Navigation API, else add an entry.
-4. **Layers, and closing as a choice** (rules 1 and 7). Together, or ✕ on a second popup would drop to
-   the dashboard in between. Fixes the ✕ bug.
-5. **How long a choice lives** (rule 6), for every variable. Step 4 builds the popup on the behaviour of
-   today; this step gives it its two settings.
-6. **Finish**: ADRs 0002, 0005 and 0033 say what is true by then (each step updates what it changes),
-   the terminology and both guides too; what is left for later becomes an issue; this file deleted.
-
-`OracleSuite` covers 2–4: it already presses, goes Back, drops and reconnects, and compares each page
-with a fresh render. It gains closing and a second layer. Rules 3 and 4 are tested on tabs and
-choosers of the dashboard as well as in a popup, and each row of the table above that can be reached
-is a browser test. Step 4 changes how a page is decided, so it gets the render benches before and
-after.
+1. **Focus** (rule 7). Independent of the rest. Browser tests: Tab stays in the popup, a toast can be
+   reached, closing returns the focus, a patch of the page behind leaves it blocked.
+2. **History** (rules 3–5).
+   - First the oracle's browser (`src/test/js/oracle/setup.js`): a real list of entries with an index,
+     Forward and `go(n)`, and the three kinds above, drawn per seed. `OracleSuite` gains Forward.
+   - Then the one function, and the server's side. `VarHistorySuite` asserts that Back moves every URL
+     variable; that assertion changes with rule 3.
+3. **Closing as a choice** (rules 1 and 2). ✕, Escape, the backdrop and `c.view.closePopup` clear
+   `popups` (`choose(null)`). Fixes the ✕ bug. The oracle gains closing, and each row of the table
+   that can be reached is a browser test.
+4. **Finish**: ADRs 0002, 0005 and 0033, the terminology and both guides say what is true by then
+   (each step updates what it changes); what is left for later becomes an issue; this file deleted.
 
 The fix in #887 stays: the browser's own Back is still held until the server answers.
+
+## Not doing
+
+- **Popups over popups.** Drawing one of several needs an ordered list in the variable, a check for it
+  on every way in, presses that change a list rather than set a value, and params kept for popups that
+  are not drawn. The browser's history already gives the way back.
+- **Lifetime settings.** They hold for every variable and have their own issue, #798.
 
 ## Left for later
 
@@ -190,8 +176,8 @@ place at the end of the page. In its parent's element it would break in ways an 
 Today a node is drawn where its parent's template puts it. Drawing one elsewhere is new for the
 renderer and the largest unknown, so it starts with a spike.
 
-A popup is then shown while it is in the list **and** its place is shown; when its place goes away, the
-"leaves the view" setting decides whether it closes (the library's choice) or shows again later.
+A popup is then shown while the variable names it **and** its place is shown. Whether it closes or
+shows again when its place comes back is that variable's lifetime (#798).
 
 **A smaller step that may do**: let an author declare variables on the page, above both the dashboard
 and its popups (ADR 0033 lists it as future work). They then share those, with no change to where
@@ -199,5 +185,5 @@ anything is drawn.
 
 ### Popups shown by a state (#861)
 
-A placed popup with a condition fits rules 1–5, but who may close it is open there. Designed after
+A placed popup with a condition fits these rules, but who may close it is open there. Designed after
 the above.
