@@ -41,10 +41,18 @@ the card, and an empty SVG of the chart's proportions as its content.
 
 - **The empty SVG holds the size**, before the chart is drawn and under it after: it sizes the card,
   and in a popup the card is what sizes the dialog, so drawing moves nothing.
-- **The first chart after a page load comes a moment late**, once the library has loaded; the box is
-  empty until then. Every later one is drawn in the first frame it is in, since the library is there
-  and so is the data. Sending the server's drawing for that moment was tried and dropped: every chart
-  was drawn, cached and sent twice.
+- **A chart is drawn in the first frame it is in**, on a reload too: a page that opens showing one
+  loads the library from its head, ahead of the module that defines the element (`cardDef.modules`,
+  ADR 0020), and holds the paint for both (`blocking="render"`). Each half is needed: an `import()`
+  once the element exists is too late even from cache, and without the hold 12 of 15 reloads at a
+  quarter of the CPU speed painted the empty box between the two scripts, against 0 of 30 with it.
+  The price is a first paint some 50 ms later at a phone's speed, with the chart in it, and on a
+  first visit a page that waits for the library to download. Firefox ignores the hold, and may show
+  the empty box for a frame. Tried and dropped: the server's drawing for that moment (every chart
+  drawn, cached and sent twice; ApexCharts' own hydration redraws too), and the last drawing kept in
+  the tab.
+- **Drawn before its font is there, a chart is drawn again when it is**: it is laid out once, by its
+  labels' size.
 - **A failed fetch is `{"error": …}` in the readings**, and the element says so in the chart's place,
   as it does when the library cannot be loaded. Without JavaScript the box stays empty.
 - **A morph is why it needs a shadow root.** A chart keeps its state in a JS object tied to an
@@ -52,9 +60,10 @@ the card, and an empty SVG of the chart's proportions as its content.
   fix: it refuses every element inside as a patch target, for ever. The pinned Datastar morph walks
   light-DOM children only, so it sees one tag with attributes, and an attribute changing is the
   update.
-- **Only a page with a browser's chart loads the library** (180 KB gzipped, a file of its own named by its
-  content), and only one that can zoom loads zooming (17 KB more). The element is in the page's own
-  module, so a chart arriving by a repaint or in a popup needs nothing more.
+- **Only a dashboard with a browser's chart loads the library** (some 200 KB gzipped with zooming, a
+  file of its own named by its content), after the page has loaded where the chart is in a popup not
+  open yet. The element is in the page's own module and imports the library if it must, so a chart
+  arriving by a repaint needs nothing more.
 - **HA reduces the readings, not we.** A statistics window answers one value a period: at most 719
   points for the presets. HA's history command reduces nothing, so where a window falls back to raw
   rows and there are more rows than periods, the provider averages them per period as HA would. A raw

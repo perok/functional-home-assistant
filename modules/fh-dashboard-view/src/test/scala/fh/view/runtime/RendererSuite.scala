@@ -17,6 +17,7 @@ import fh.view.fetch.FetchSnapshot
 import fh.view.runtime.RendererTestOps.*
 
 import fh.view.model.{
+  ClientModule,
   SortTerm,
   Part,
   CardDef,
@@ -1046,6 +1047,17 @@ class RendererSuite extends munit.FunSuite {
       Some(from)
     )
     assert(other.contains("fh-theme") && !other.contains("fh-tokens"), other)
+    // A card needing a script file the page may not have.
+    val card = TestCard("<i></i>", css = ".a{color:blue}")
+    val charted = TestRenderer(
+      Dashboard(
+        Map("a" -> card.copy(modules = List(ClientModule.Apex))),
+        LayoutNode.Component(card = "a"),
+        theme = theme
+      )
+    )
+    assert(sent(charted, Some(to)).contains("import('./web/apex-"))
+    assertNotEquals(charted.patchHash, to.patchHash)
   }
 
   test("dark token overrides go under prefers-color-scheme: dark") {

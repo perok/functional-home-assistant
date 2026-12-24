@@ -50,7 +50,7 @@ function assertSelfContained(): Plugin {
   }
 }
 
-// One build, five entries. The output tree mirrors the CLASSPATH, because
+// One build, six entries. The output tree mirrors the CLASSPATH, because
 // sbt's NpmPlugin copies it straight into managed resources: `fh/shell.js` is
 // read and inlined by `Server`, `editor/*.js` are served by `EditorRoutes` next
 // to the hand-written index.html/app.css/overlay.css that stay in
@@ -66,8 +66,9 @@ function assertSelfContained(): Plugin {
 //   overlay  a classic <script src> injected into a dashboard under ?edit=1.
 //   datastar <script type="module"> on every dashboard page: the vendored
 //            Datastar bundle plus our own attributes, so the page has one
-//            Datastar instance and nothing hands it around. Also `<fh-chart>`,
-//            which imports the chart library as a chunk of its own.
+//            Datastar instance and nothing hands it around. Also `<fh-chart>`.
+//   apex     the chart library, which a page showing a chart loads as a module
+//            script and any other chart imports (`ClientModule`).
 //   sw       the service worker, served at the fixed root URL `sw.js` — see the
 //            `entryFileNames` override below. CLASSIC script, import-free.
 //
@@ -117,6 +118,7 @@ export default defineConfig({
       input: {
         shell: resolve(import.meta.dirname, "src/js/shell.ts"),
         datastar: resolve(import.meta.dirname, "src/js/datastar.ts"),
+        apex: resolve(import.meta.dirname, "src/js/chart/apex.ts"),
         app: resolve(import.meta.dirname, "src/js/editor/app.js"),
         overlay: resolve(import.meta.dirname, "src/js/editor/overlay.js"),
         sw: resolve(import.meta.dirname, "src/js/sw.ts"),
@@ -132,8 +134,7 @@ export default defineConfig({
         // makes serving those `immutable` honest.
         entryFileNames: (chunk) =>
           chunk.name === "sw" ? "sw.js" : "web/[name]-[hash].js",
-        // Only the chart library, which `chart.ts` imports when a page has a
-        // chart; `assertSelfContained` keeps the classic entries free of any.
+        // What entries share, if anything; `assertSelfContained` keeps the classic entries free of any.
         chunkFileNames: "web/[name]-[hash].js",
         assetFileNames: "web/[name]-[hash][extname]",
       },

@@ -1,6 +1,7 @@
 package fh.view.runtime.http
 
 import cats.effect.IO
+import fh.view.model.ClientModule
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{Datastar, Renderer, Sink, SseFrame}
 import fh.view.build.Site
@@ -144,7 +145,9 @@ private[runtime] object PageShell {
         case (tag, i) if moved(_.styleTags(i)) => tag
       }.mkString + titleTag(renderer.title, slug) +
         (if (moved(_.bannersTag)) renderer.bannersTag else ""),
-      Option.when(moved(_.scriptSet))(Datastar.script(renderer.scriptSet))
+      Option.when(moved(_.scriptSet) || moved(_.modules))(
+        Datastar.script(importCalls(renderer.modules) + renderer.scriptSet)
+      )
     )
   }
 
@@ -158,6 +161,28 @@ private[runtime] object PageShell {
   ): List[SseFrame] = {
     val h = head(renderer, slug, rewrite)
     h.sheets.toList ++ (Datastar.patchElements(h.elements) :: h.scripts.toList)
+  }
+
+  // The browser runs a module once however often it is imported.
+  private def importCalls(modules: List[ClientModule]): String =
+    modules.map(m => s"import('./${FrontendAssets.url(m.entry)}');").mkString
+
+  /** The page's module scripts, in the head so the browser has them early, and
+    * in order: what a shown card needs is there when Datastar's module defines
+    * its element. The paint waits for the two (`blocking`), or even from cache
+    * most reloads paint between them, with the card's box empty; Firefox
+    * ignores it. The rest waits for the page, or a popup nobody opened would
+    * delay it.
+    */
+  def moduleTags(shown: Set[ClientModule], all: List[ClientModule]): String = {
+    val (now, later) = all.partition(shown)
+    val hold = if (now.isEmpty) "" else """ blocking="render""""
+    val tags = (now.map(m => FrontendAssets.url(m.entry)) :+ DatastarScript)
+      .map(src => s"""  <script type="module"$hold src="$src"></script>""")
+    val rest = Option.when(later.nonEmpty)(
+      s"  <script>addEventListener('load',()=>{${importCalls(later)}})</script>"
+    )
+    (tags ++ rest).mkString("\n")
   }
 
   /** `fhHead`: the theme's links and theme-color, as served. */
@@ -252,6 +277,8 @@ private[runtime] object PageShell {
       out: Sink,
       slug: String,
       bodyInto: Sink => Unit,
+      // [[PageShell.moduleTags]].
+      moduleTags: String,
       themeColorTags: String,
       bannersTag: String,
       stylesheets: List[String],
@@ -373,7 +400,7 @@ private[runtime] object PageShell {
        |  <script>${PageShell.ShellScript}</script>
        |  <script>${PageShell.swRegisterCall}</script>
        |$links
-       |  <script type="module" src="${PageShell.DatastarScript}"></script>
+       |$moduleTags
        |</head>
        |<body data-init="@get('sse/dashboard/$slug/patch${restore.query}', ${PageWire.SseRetry})">
        |<script>fhConn('${PageShell.escapeJsString(restore.conn)}')</script>

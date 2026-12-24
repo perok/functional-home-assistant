@@ -10,18 +10,6 @@ type Point = [number, number]
 type Readings = { points?: Point[]; error?: string }
 type Range = { min: number; max: number }
 
-// Fetched by the first chart on the page, so a page without one pays nothing.
-// With the font: a chart lays itself out by its labels' size, once, and this may
-// be the first text on the page to use it.
-async function library(zoom: boolean, font: string): Promise<typeof ApexCharts> {
-  const [chart] = await Promise.all([
-    import("./chart/apex"),
-    zoom ? import("./chart/zoom") : undefined,
-    document.fonts.load(`11px ${font}`).catch(() => []),
-  ])
-  return chart.default
-}
-
 function spanOf(points: Point[]): number {
   return points[points.length - 1][0] - points[0][0]
 }
@@ -94,7 +82,8 @@ class FhChart extends HTMLElement {
     if (error || !points) return this.say("Chart unavailable", true)
     if (points.length === 0) return this.say("No readings")
     const zoom = this.getAttribute("zoom") === "true"
-    const Chart = await library(zoom, getComputedStyle(this).fontFamily)
+    // Fetched here where the page did not know it would show a chart.
+    const Chart = window.fhApex ?? (await import("./chart/apex")).default
     if (this.stale) return
     const drawnAs = ["unit", "line", "fill", "zoom"].map((a) => this.getAttribute(a)).join("\n")
     const series = [{ name: "", data: points }]
@@ -113,6 +102,22 @@ class FhChart extends HTMLElement {
     this.span = spanOf(points)
     this.chart = new Chart(this.plot(), { ...this.options(zoom), series })
     await this.chart.render()
+    this.redrawInItsFont(this.chart)
+  }
+
+  /** A chart lays itself out by its labels' size, once, and this may be the
+   * first text on the page to use the font. */
+  private redrawInItsFont(chart: ApexCharts) {
+    const font = `11px ${getComputedStyle(this).fontFamily}`
+    if (document.fonts.check(font)) return
+    void document.fonts.load(font).then(
+      () => {
+        if (this.chart !== chart) return
+        this.drawnAs = ""
+        void this.sync()
+      },
+      () => {},
+    )
   }
 
   private setZoomed(to: Range | null) {

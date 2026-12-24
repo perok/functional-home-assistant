@@ -41,6 +41,7 @@ const local browserDef: nodeMod.CardDef = new {
     <fh-chart readings="\(readings)" unit="\(unit)" line="\(line)" fill="\(fill)" zoom="\(zoom)"><svg width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)"></svg></fh-chart>
     """
   css = chartCss
+  modules { "apex" }
 }
 
 /// The server's chart, in a RAW hole: the backend rejects an escaped one at

@@ -390,7 +390,15 @@ class CardDef {
   /// the build), and a theme cannot drop it. Bind through document-level
   /// listeners: the card's DOM is morphed under it.
   script: String? = null
+  /// Script files this card's markup needs ([[ClientModule]]), each loaded once
+  /// however many cards name it: before the first paint where the page opens
+  /// showing the card, else once the page has loaded, for a popup not open yet.
+  modules: Listing<ClientModule>(isDistinct) = new {}
 }
+
+/// A script file the server ships (`fh.view.model.ClientModule`): `apex` is
+/// ApexCharts, which `<fh-chart>` draws with.
+typealias ClientModule = "apex"
 
 /// A [[CardDef]] as the wire holds it: the root written around the template,
 /// with the two holes the renderer fills, `cellClasses` (each with its leading
@@ -401,6 +409,8 @@ class WireCard {
   regions: List<String>?
   css: String
   script: String?
+  /// Null for none.
+  modules: List<ClientModule>?
   layoutCell: Boolean?
 }
 
@@ -411,6 +421,7 @@ const local function wireCard(d: CardDef, nodesSlots: Set<String>): WireCard = n
   regions = if (nodesSlots.isEmpty) null else nodesSlots.toList().sort()
   css = d.css
   script = d.script
+  modules = if (d.modules.isEmpty) null else d.modules.toList()
   layoutCell = if (d.layoutCell) null else false
 }
 
