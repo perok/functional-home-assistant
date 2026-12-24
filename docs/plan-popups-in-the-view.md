@@ -47,6 +47,7 @@ where it stands, as any node does.
 | opens it, opens another from it | returns to the first |
 | opens it, opens another from it, closes that | leaves the dashboard |
 | follows a link to an open popup, closes it | leaves the dashboard |
+| follows a link naming a popup and an `.inHistory()` tab, closes the popup | reopens the popup, as in the third row; the tab stays |
 
 The second and third rows need a popup that sees the dashboard's variables. The third is on purpose:
 that entry's URL names the popup, and a URL shows the same whether Back or a refresh leads to it.
@@ -70,8 +71,9 @@ As the W3C's [modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dia
 attribute of our own on the popup's root (a Datastar plugin, beside `data-fh-url`) does it for as long
 as the element is in the document:
 
-- **The page's body is `inert`.** By the element's presence, not the variable's value, so a name with
-  no popup cannot lock the page. A patch of the body must not lift it: `data-preserve-attr`, which the
+- **Everything in the page card but its `popups` element is `inert`**: not the document's `<body>`,
+  which also holds the toasts and banners. By the element's presence, not the variable's value, so a name with
+  no popup cannot lock the page. A patch of the blocked part must not lift it: `data-preserve-attr`, which the
   vendored bundle has.
 - **The focus moves into the dialog**, and on closing returns to what opened it, found again by id
   since a patch may have replaced it. One popup replacing another keeps the first opener.
@@ -100,6 +102,13 @@ entry up to itself:
   ended.
 - **Our own going back is not a viewer's Back**: it is not held and not posted, or it would undo a
   press made meanwhile.
+- **Every Back carries a token**, not only a held one. Without a token a Back that changes nothing gets
+  no answer today, and the page would wait for one for good.
+- **Only the params the mirrors recorded are touched**, and nothing is written when the URL already
+  says it. Any other param in the URL stays.
+- **A navigation to another dashboard** drops the record and any Back or going back under way
+  (`fhUrlReset`), and nothing is written until the new page has landed; it would strip the new URL.
+  The new dashboard's entry starts a list of its own.
 - **It goes by entry with the Navigation API** (`traverseTo`), and by count without
   (`history.go(-n)`), where an embedded page's entries can throw the count off. Landing elsewhere, it
   goes on from there.
@@ -119,7 +128,8 @@ Browsers come in three kinds, and all three must give the table above:
 
 A prototype of the client did, in 30,000 random runs over a simulated browser of each kind, with and
 without embedded pages. In Chromium, by each of the three paths, it gave every row of the table. Real Safari
-and Firefox are untested.
+and Firefox are untested, and its server was a stand-in: moving between dashboards, a Back that gets no
+answer and params of others were not in it.
 
 ## Steps
 
@@ -130,10 +140,13 @@ Each is a PR on the one before, green on its own, docs included.
 2. **History** (rules 3–5).
    - First the oracle's browser (`src/test/js/oracle/setup.js`): a real list of entries with an index,
      Forward and `go(n)`, and the three kinds above, drawn per seed. `OracleSuite` gains Forward.
+   - Browser tests for moving between dashboards: to a link with a popup open, and Back across two.
    - Then the one function, and the server's side. `VarHistorySuite` asserts that Back moves every URL
      variable; that assertion changes with rule 3.
 3. **Closing as a choice** (rules 1 and 2). ✕, Escape, the backdrop and `c.view.closePopup` clear
-   `popups` (`choose(null)`). Fixes the ✕ bug. The oracle gains closing, and each row of the table
+   `popups` (`choose(null)`). Fixes the ✕ bug. In `PopupHistorySmokeSuite`, two tests
+   assert the old close and change with rules 1 and 2: closing a second popup, and closing one opened
+   by a link that names a tab too. The oracle gains closing, also while a Back is held, and each row of the table
    that can be reached is a browser test.
 4. **Finish**: ADRs 0002, 0005 and 0033, the terminology and both guides say what is true by then
    (each step updates what it changes); what is left for later becomes an issue; this file deleted.
