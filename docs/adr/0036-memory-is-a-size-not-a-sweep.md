@@ -49,6 +49,8 @@ Three things were measured rather than assumed.
   last evaluations, and 87 % of a real site's 6.1 M characters were indentation, at two bytes each
   since one of them is outside Latin-1. On the reference house, two boots each: settled RSS 560 and
   544 MiB with it, 474 and 468 without; peak 584 and 610 against 530 and 525.
+  That is after a boot: edits still grow the heap to its cap, so what they gain is a lower cap. Five
+  edits now survive 256M, where the indented text runs out of memory on the second; 224M does not.
 - **No second JVM for evaluation.** A per-edit child and a keep-alive worker were both built and
   measured; both move the pin into the child instead of removing it. The worker was +279 MiB
   through an edit and roughly half the speed for 60 MiB at idle, so it was deleted rather than kept

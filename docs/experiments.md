@@ -888,3 +888,25 @@ and 125 ms the second, 2.3 and 11.6 ms after 60 rounds.
 
 **Verdict: no.** 98 % of the first decode is the cold JVM, which another library would pay too, and
 it happens beside an evaluation of several seconds. The per-frame paths are a separate entry above.
+
+## A class archive kept across restarts (AppCDS)
+
+**Question (2026-12-23).** Class metadata is the largest part of the add-on outside the heap (144 MB
+on the Pi). Does `-XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=…`, which maps the classes from
+a file the previous run wrote, lower the resident memory?
+
+**How measured.** The add-on jar on a real house, one core, 512M heap, site and minifier caches empty,
+33 s after serving, two boots each; the archive written by an earlier boot.
+
+| | settled RSS, MiB | private part | full GCs | first log to serving |
+|---|---|---|---|---|
+| no archive | 470, 475 | 438, 443 | 4, 4 | 20.8, 18.6 s |
+| archive | 509, 512 | 466, 469 | 1, 1 | 15.9, 21.2 s |
+
+**Verdict: no.** The full collections it saves are the ones the metaspace threshold triggers, and
+those keep the heap small, so the process ends larger. It also costs a 110 MB file, about 3 s at the
+exit that writes it, and an error line per boot, since the archive refuses
+`--enable-native-access`. An earlier measurement (2026-11-15) had it 21 MiB smaller and booting 30 %
+faster, on a build that forced full collections itself.
+
+**Reopen if** boot time matters more than memory: measure more boots than two.
