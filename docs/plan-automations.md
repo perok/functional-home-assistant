@@ -65,9 +65,16 @@ some seconds):
 |---|---|
 | what was commanded, within the target's tolerance | nothing to do |
 | something else, before it settles | wait |
-| something else after that, and the rules still want the same | somebody else changed it: a hold |
+| settled, and still what it was before the command | the call was lost: try again, a few times, then let go and log |
+| settled somewhere else | the device's own answer (a clamp, a rounding): that is now what it is expected to be |
+| a move away from what is expected, later, while the rules want the same | somebody else changed it: a hold |
 | a change with a `user_id` that is not ours, at any time | a person: a hold at once |
 | `unavailable` | nothing is known; command again when it is back |
+
+The settle time starts again while the value still moves towards the command, so a slow lamp is not
+taken for a person. The price of the fourth row: a wall switch or dimmer used during fh's own fade is
+taken for the device's answer. fh then leaves the light there, as a hold would, until the rules want
+something else.
 
 `context` is then only used where it is certain. The feed drops it today (`EntitiesEvent`, a delta's
 `c`), so step 3 starts by decoding it.
@@ -77,6 +84,9 @@ entity another rule holds. An entity left out of that list by a race is stomped,
 needs the expanded list anyway to compare. Targets are expanded in Pkl from the dump, as `for`
 loops and queries do now, and a registry change refreshes the dump and evaluates the site again.
 Targets that want the same value go in one call.
+
+A light group is expanded to its members too, and one the dump cannot expand is refused as a target:
+a group reports an average of its members, which need not match what was commanded.
 
 **No loops.** A rule may not read what it, or a rule that reads it, sets: the build follows
 targets to readers and refuses a cycle. A loop through HA (a group, someone's automation) cannot be
@@ -145,8 +155,9 @@ limit on commands. A curve step (`curve(-6, 10, 45, 100)`) over any number, so a
 one room follows the sun without `adaptive_lighting`.
 
 **3. Holds.** The table above. A hold ends when the rule it beat changes its mind through its
-condition, or after a time; a rule that only follows a curve never does the first, so it needs the
-time (question 2). Kept in memory: a restart ends every hold.
+condition, or after a time, whichever is first. Every rule has the time, since a condition can stay
+true all evening as easily as a curve never ends (question 2). A log line says which target is held,
+from when, and what would release it; showing it on a card waits for step 8's status per rule. Kept in memory: a restart ends every hold.
 *Done when* a light turned off by hand, at the wall and in HA's app, stays off until then, and a slow
 fade is never taken for a person.
 
@@ -188,7 +199,8 @@ who write rules, `docs/writing-rules.md`, starts in step 2 and grows with each s
 1. **Is the order right?** The change is that a rule acts in step 2, with no MQTT, no SQLite and no
    declared values. *Recommended: yes.* The part most likely to be wrong is telling a person from a
    slow lamp, and this gets it tried in the house before anything is built on it.
-2. **How long does a hold last on a rule that never changes its mind** (follow the sun)?
+2. **How long does a hold last when the rule does not change its mind** (follow the sun, or motion
+   all evening)?
    *Recommended: 2 hours, set per rule.* Too short and a dimmed lamp drifts back during a film, too
    long and the room stays off its curve into the night.
 3. **fh starts, and a light is not as the rules want. Did somebody change it while fh was down, or
