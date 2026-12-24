@@ -35,7 +35,7 @@ import scala.collection.immutable.ListMap
 import org.http4s.*
 import org.http4s.headers.`Content-Type`
 import org.http4s.implicits.*
-import org.typelevel.ci.CIString
+import org.typelevel.ci.{CIString, CIStringSyntax}
 
 import scala.concurrent.duration.*
 
@@ -676,6 +676,32 @@ class ServerRoutesSuite extends ServerHarness {
           fh.view.build.AddonBootstrap.GitignoreTemplate
         )
       }
+  }
+
+  test(
+    "a page, a script, a refusal and a miss all carry the security headers"
+  ) {
+    TestServer
+      .resource(titleDash("home", None), Nil)
+      .use { ts =>
+        val script = fh.view.runtime.http.FrontendAssets.url("datastar")
+        List(
+          ts.pageResponse() -> Status.Ok,
+          ts.get(Uri.unsafeFromString(s"/$script")) -> Status.Ok,
+          ts.run(Request[IO](Method.GET, uri"/system/pkl/base.pkl"), None) ->
+            Status.Unauthorized,
+          ts.get(uri"/web/nothing.js") -> Status.NotFound
+        ).traverse_ { (answer, status) =>
+          answer.map { r =>
+            assertEquals(r.status, status)
+            def header(name: CIString) =
+              r.headers.get(name).map(_.head.value)
+            assertEquals(header(ci"X-Content-Type-Options"), Some("nosniff"))
+            assertEquals(header(ci"Referrer-Policy"), Some("same-origin"))
+          }
+        }
+      }
+      .timeout(60.seconds)
   }
 
   test("/system/pkl is refused without an admin, whatever it is asked for") {
