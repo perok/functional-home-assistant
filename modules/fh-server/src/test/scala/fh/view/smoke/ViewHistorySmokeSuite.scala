@@ -162,22 +162,23 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       } yield assertEquals(left, 1)
     }
 
-    on("Back and Forward cross to a dashboard's popup, and on through its own") {
-      page =>
-        for {
-          _ <- click(page, "Open wizard") *> at(page, Wizard)
-          _ <- click(page, "p2") *> at(page, Wizard, Second)
-          _ <- click(page, "Leave") *> shows(page, "Return")
-          _ <- at(page)
-          _ <- back(page) *> shows(page, "step two")
-          _ <- at(page, Wizard, Second)
-          _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
-          _ <- back(page) *> closed(page) *> at(page)
-          _ <- forward(page) *> shows(page, "step one") *> at(page, Wizard)
-          _ <- forward(page) *> shows(page, "step two")
-          _ <- at(page, Wizard, Second)
-          _ <- forward(page) *> shows(page, "Return") *> at(page)
-        } yield ()
+    on(
+      "Back and Forward cross to a dashboard's popup, and on through its own"
+    ) { page =>
+      for {
+        _ <- click(page, "Open wizard") *> at(page, Wizard)
+        _ <- click(page, "p2") *> at(page, Wizard, Second)
+        _ <- click(page, "Leave") *> shows(page, "Return")
+        _ <- at(page)
+        _ <- back(page) *> shows(page, "step two")
+        _ <- at(page, Wizard, Second)
+        _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
+        _ <- back(page) *> closed(page) *> at(page)
+        _ <- forward(page) *> shows(page, "step one") *> at(page, Wizard)
+        _ <- forward(page) *> shows(page, "step two")
+        _ <- at(page, Wizard, Second)
+        _ <- forward(page) *> shows(page, "Return") *> at(page)
+      } yield ()
     }
   }
 }
