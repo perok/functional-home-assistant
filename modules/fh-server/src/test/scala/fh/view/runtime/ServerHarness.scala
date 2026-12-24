@@ -22,6 +22,7 @@ import fh.view.runtime.session.{
   Reached,
   RendererState,
   Session,
+  SessionState,
   Sessions,
   Tenure
 }
@@ -90,7 +91,11 @@ trait ServerHarness extends DumpOnTimeout {
     */
   def ownerlessSession(slug: String): IO[Session] =
     Supervisor[IO].use(
-      Session.create(slug, _, Logging.console.getLoggerFromName("test"))
+      Session.create(
+        SessionState.on(slug),
+        _,
+        Logging.console.getLoggerFromName("test")
+      )
     )
 
   @targetName("testIO")

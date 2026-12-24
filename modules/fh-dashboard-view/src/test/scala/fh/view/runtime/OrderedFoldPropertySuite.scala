@@ -50,7 +50,7 @@ class OrderedFoldPropertySuite extends HedgehogSuite {
     var version = 1L
     var log = SourceLog.empty.written(ids.toList.map(SourceKey.Entity(_)), 1L)
     var prev = r.shared(StoreState(states, version, log))
-    var held = SessionState.initial
+    var held = SessionState.on("d")
     val checks = List.newBuilder[Result]
 
     def read(): Unit = {

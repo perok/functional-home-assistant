@@ -138,7 +138,7 @@ class DecisionNumbersPropertySuite extends HedgehogSuite {
     var log = SourceLog.empty
     var version = 1L
     var snap = r.shared(StoreState(states, version, log))
-    var s = SessionState.initial
+    var s = SessionState.on("d")
     // What the session's owner last made of each of its own.
     var mine = Map.empty[String, AnyRef]
 

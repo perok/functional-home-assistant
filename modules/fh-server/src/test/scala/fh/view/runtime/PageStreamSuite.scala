@@ -14,14 +14,14 @@ import fh.view.model.{
   ValueExpr
 }
 import fh.view.testkit.{FixtureEntity, Slots, TestCard, TestPage}
-import org.http4s.{ServerSentEvent, Status, Uri}
+import org.http4s.{Header, Headers, ServerSentEvent, Status, Uri}
 
 import scala.concurrent.duration.*
 import org.http4s.syntax.literals.*
 
-/** A page's stream serves one session at a time: [[Server.swap]] swaps it from
-  * one dashboard's session to another's, and nothing about the first reaches
-  * the page after that.
+/** A page has one session and one stream, whichever dashboard it shows:
+  * [[Server.swap]] is a step that moves both to another, and nothing about the
+  * first reaches the page after it.
   */
 class PageStreamSuite extends ServerHarness {
 
@@ -121,33 +121,34 @@ class PageStreamSuite extends ServerHarness {
       _ <- opened.get.timeout(60.seconds)
     } yield (seen, fiber)
 
-  /** A swap and the stream's teardown, queued on the swap lock in that order,
-    * or the other: what the swap returned, and the tenures of the session left
-    * and the one swapped to.
+  /** A swap waiting its turn on the session's owner while the stream ends, or
+    * asked first with the stream ending behind it: whether it swapped, and the
+    * session's tenure once both are done.
     */
   private def swapAndTeardown(
       swapFirst: Boolean
-  ): IO[(Option[String], List[Tenure])] =
+  ): IO[(Boolean, Tenure)] =
     server { ts =>
       for {
         doc <- ts.load()
         read <- reader(ts, doc)
-        pageStream <- ts.sessions.streamOf(doc.conn).map(_.get)
-        old <- ts.sessions.get(doc.conn).map(_.get)
-        swap = ts.server.swap(doc.conn, to("second"))
-        fibers <- pageStream.swapping.lock.surround(
-          if swapFirst then (queued(swap), queued(read._2.cancel)).tupled
-          else queued(read._2.cancel).flatMap(t => queued(swap).map((_, t)))
-        )
-        moved <- fibers._1.joinWithNever
-        _ <- fibers._2.joinWithNever
-        next <- moved.flatTraverse(ts.sessions.get)
-        tenures <- (old :: next.toList).traverse(_.tenure.get)
-      } yield (moved, tenures)
+        session <- ts.sessions.get(doc.conn).map(_.get)
+        go <- Deferred[IO, Unit]
+        busy <- session
+          .run(s => go.get.as(Session.Step(s, Nil, ())))
+          .start
+        swap <- queued(ts.server.swap(doc.conn, to("second")))
+        end = read._2.cancel *> session.tenure.waitUntil(!held(_))
+        moved <-
+          if swapFirst then go.complete(()) *> swap.joinWithNever <* end
+          else end *> go.complete(()) *> swap.joinWithNever
+        _ <- busy.joinWithNever
+        tenure <- session.tenure.get
+      } yield (moved, tenure)
     }
 
-  /** Started, and given time to reach the lock it queues on: a `Mutex` does not
-    * say who waits, and 100 ms was too short on a loaded machine.
+  /** Started, and given time to reach the owner's queue: it does not say who
+    * waits, and 100 ms was too short on a loaded machine.
     */
   private def queued[A](io: IO[A]): IO[FiberIO[A]] =
     io.start <* IO.sleep(500.millis)
@@ -171,31 +172,31 @@ class PageStreamSuite extends ServerHarness {
       for {
         doc <- ts.load()
         seen <- reading(ts, doc)
-        next <- ts.server.swap(doc.conn, to("second")).map(_.get)
+        before <- ts.sessions.get(doc.conn)
+        swapped <- ts.server.swap(doc.conn, to("second"))
         _ <- until(seen)(_.exists(mentions("b-one")))
         // Read only by the first dashboard, then only by the second: the
         // second arriving means the first had its chance to be sent.
         _ <- ts.record(FixtureEntity("sensor.a", "a-two"))
         _ <- ts.record(FixtureEntity("sensor.b", "b-two"))
         events <- until(seen)(_.exists(mentions("b-two")))
-        old <- ts.sessions.get(doc.conn)
-        moved <- ts.sessions.get(next)
+        after <- ts.sessions.get(doc.conn)
+        shown <- after.traverse(_.state.map(_.slug))
+        all <- ts.sessions.all
       } yield {
+        assert(swapped)
         assert(!events.exists(mentions("a-two")), clue = events)
-        assert(events.exists(mentions(next)), clue = "the new conn is sent")
-        assertEquals(old, None, clue = "the session it left is dropped")
-        assertEquals(moved.map(_.slug), Some("second"))
+        assert(before.exists(b => after.exists(_ eq b)), "the page's session")
+        assertEquals(all.keySet, Set(doc.conn))
+        assertEquals(shown, Some("second"))
       }
     }
   }
 
-  /** A step of the old session still running when the swap starts is waited
-    * for, so its frames land before the new session's: after them, they would
-    * patch the new dashboard's DOM with the old one's bytes. Not waited for, it
-    * usually dies with the retired session, which hides the window where it
-    * does not; so this asserts the wait.
+  /** After the landing they would patch the new dashboard's DOM with the old
+    * one's bytes.
     */
-  test("an old session's step in flight lands before the new session's") {
+  test("a step in flight when the page navigates lands before the landing") {
     server { ts =>
       for {
         doc <- ts.load()
@@ -214,54 +215,116 @@ class PageStreamSuite extends ServerHarness {
           )
           .start
         _ <- IO.sleep(50.millis)
-        next <- ts.server.swap(doc.conn, to("second")).map(_.get)
+        _ <- ts.server.swap(doc.conn, to("second"))
         _ <- slow.join
         events <- until(seen)(_.exists(mentions("b-one")))
       } yield {
         val late = events.indexWhere(mentions("late"))
-        val moved = events.indexWhere(mentions(next))
+        val moved = events.indexWhere(mentions("fhLeave("))
         assert(moved >= 0, clue = events)
         assert(late >= 0 && late < moved, clue = events)
       }
     }
   }
 
-  test("a retry after a swap adopts the new session, at the URL it opened") {
+  test("a retry after a swap opens the dashboard the page's path names") {
     server { ts =>
       for {
         doc <- ts.load()
         _ <- reading(ts, doc)
-        next <- ts.server.swap(doc.conn, to("second")).map(_.get)
-        // A retry repeats the stream's URL; only its `conn` moved.
-        retried <- ts.get(
-          doc.stream.withQueryParam(PageWire.ConnSignal: String, next)
-        )
-        opening <- sseFrom(retried)(isCursor)
-        session <- ts.sessions.get(next)
-        tenure <- session.traverse(_.tenure.get)
-        first <- ts.sessions.get(doc.conn)
+        _ <- ts.server.swap(doc.conn, to("second"))
+        landed <- retry(ts, doc, "d/second")
+        session <- ts.sessions.get(doc.conn).map(_.get)
+        tenure <- session.tenure.get
       } yield {
-        assertEquals(tenure, Some(Tenure.Lingering(2): Tenure), clue = opening)
-        assertEquals(first, None, clue = "the old conn is not minted again")
+        assertEquals(tenure, Tenure.Lingering(2): Tenure, clue = landed)
+        assert(landed.contains("b-one") && !landed.contains("a-one"), landed)
       }
     }
   }
 
-  test("a stream ending during a swap releases the session swapped to") {
-    // Its teardown read `serving` unlocked, mid-swap: it released the session
-    // left, and the one swapped to stayed held by a stream that was gone.
-    swapAndTeardown(swapFirst = true).map { (moved, tenures) =>
-      assert(moved.isDefined, clue = "the swap went first")
-      assert(!tenures.exists(held), clue = tenures)
+  test("a page whose navigation never landed gets its own dashboard back") {
+    // Its session went on to the other one, and the page's URL and DOM did not.
+    server { ts =>
+      for {
+        doc <- ts.load()
+        _ <- reading(ts, doc)
+        _ <- ts.server.swap(doc.conn, to("second"))
+        _ <- ts.record(FixtureEntity("sensor.a", "a-two"))
+        kept <- retry(ts, doc, "d/first")
+        shown <- ts.sessions.get(doc.conn).flatMap(_.get.state).map(_.slug)
+      } yield {
+        assertEquals(shown, "first")
+        assert(kept.contains("a-two") && !kept.contains("b-one"), kept)
+      }
+    }
+  }
+
+  test("a retry refused because its dashboard is gone holds no session") {
+    server { ts =>
+      for {
+        doc <- ts.load()
+        _ <- reading(ts, doc)
+        session <- ts.sessions.get(doc.conn).map(_.get)
+        before <- session.tenure.get
+        _ <- retryAt(ts, doc, "d/nowhere")
+        after <- session.tenure.get
+      } yield assertEquals(after, before)
+    }
+  }
+
+  test("a Back asked on the dashboard the page has left changes nothing") {
+    // Its query is that dashboard's: taken for this one's, every variable it
+    // does not name would go back to its default.
+    server { ts =>
+      for {
+        doc <- ts.load()
+        _ <- reading(ts, doc)
+        _ <- ts.server.swap(doc.conn, to("second"))
+        session <- ts.sessions.get(doc.conn).map(_.get)
+        before <- session.state
+        answer <- ts.postAnswer(
+          "sse/history",
+          body = s"""{"${PageWire.ConnSignal}":"${doc.conn}"}""",
+          headers = Headers(Header.Raw(PageWire.PathHeader, "d/first"))
+        )
+        after <- session.state
+      } yield {
+        assertEquals(answer._1, Status.NoContent)
+        assertEquals(after, before)
+      }
+    }
+  }
+
+  /** What the page's stream opens with once it retries, at `path` by then: the
+    * URL is the one it was opened with, the signals the page's own.
+    */
+  private def retry(ts: TestServer, doc: TestServer.Document, path: String) =
+    retryAt(ts, doc, path)
+      .flatMap(sseFrom(_)(isCursor))
+      .map(_.flatMap(_.data).mkString("\n"))
+
+  private def retryAt(ts: TestServer, doc: TestServer.Document, path: String) =
+    ts.get(
+      doc.stream.withQueryParam(
+        "datastar",
+        s"""{"${PageWire.ConnSignal}":"${doc.conn}","${PageWire.PathSignal}":"$path"}"""
+      )
+    )
+
+  test("a stream ending after a swap releases the session") {
+    swapAndTeardown(swapFirst = true).map { (moved, tenure) =>
+      assert(moved, clue = "the swap went first")
+      assert(!held(tenure), clue = tenure)
     }
   }
 
   test("a swap waiting while the stream ends swaps nothing") {
-    // It held the stream from before the lock, and swapped a new session
-    // onto it after the teardown had released the old one.
-    swapAndTeardown(swapFirst = false).map { (moved, tenures) =>
-      assertEquals(moved, None)
-      assert(!tenures.exists(held), clue = tenures)
+    // Nobody would get the landing, and the page would ask for the target by
+    // a load only once it had waited one out.
+    swapAndTeardown(swapFirst = false).map { (moved, tenure) =>
+      assertEquals(moved, false)
+      assert(!held(tenure), clue = tenure)
     }
   }
 
@@ -271,9 +334,9 @@ class PageStreamSuite extends ServerHarness {
         doc <- ts.load()
         _ <- reading(ts, doc)
         moved <- ts.server.swap(doc.conn, to("nowhere"))
-        kept <- ts.sessions.get(doc.conn)
+        kept <- ts.sessions.get(doc.conn).flatMap(_.traverse(_.state))
       } yield {
-        assertEquals(moved, None)
+        assertEquals(moved, false)
         assertEquals(kept.map(_.slug), Some("first"))
       }
     }
@@ -287,7 +350,7 @@ class PageStreamSuite extends ServerHarness {
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/second")
         events <- until(seen)(
-          _.exists(mentions(s""""${PageWire.PathSignal}":"d/second""""))
+          _.exists(mentions(s""""${PageWire.NavSignal}""""))
         )
       } yield {
         assertEquals(status, Status.NoContent)
@@ -296,9 +359,11 @@ class PageStreamSuite extends ServerHarness {
           "fhLeave(\"d/second\", true)",
           s"""<title id="${PageShell.TitleId}">""",
           s"""id="${PageShell.VarShellId}"""",
-          PageShell.escapeHtml("fhLanded(\"second\","),
+          PageShell.escapeHtml(
+            s"$$${PageWire.PathSignal} = \"d/second\"; fhLanded(\"second\")"
+          ),
           "b-one",
-          s""""${PageWire.PathSignal}":"d/second""""
+          s""""${PageWire.NavSignal}""""
         ).map(sent.indexOf(_))
         assert(order.forall(_ >= 0), clue = (order, sent))
         assertEquals(order, order.sorted, clue = sent)
@@ -387,7 +452,7 @@ class PageStreamSuite extends ServerHarness {
         stranger <- navigate(ts, "no-such-conn", "d/second")
         _ <- IO.sleep(200.millis)
         sent <- seen.get
-        kept <- ts.sessions.get(doc.conn)
+        kept <- ts.sessions.get(doc.conn).flatMap(_.traverse(_.state))
       } yield {
         List(themed, nowhere, stranger).foreach(
           assertNotEquals(_, Status.NoContent)

@@ -8,7 +8,7 @@ import org.http4s.{Request, Uri}
 
 /** Where a navigation takes a page: the dashboard, the path it is at, the query
   * it opens with (Back's; none for a click), and whether the page pushes that
-  * URL or Back already moved to it. The session swap is [[Server.swap]].
+  * URL or Back already moved to it. The step is [[SessionSteps.navigate]].
   */
 private[runtime] final case class Navigation(
     slug: String,
@@ -37,36 +37,37 @@ private[runtime] final case class Navigation(
 }
 
 /** A navigation's opening: the dashboard whose head the page has (none when
-  * unsure: the whole head is sent), the new `conn`, and where the new page can
-  * navigate to in turn ([[PageWire.NavSignal]]).
+  * unsure: the whole head is sent), and where the new page can navigate to in
+  * turn ([[PageWire.NavSignal]]).
   */
 private[runtime] final case class Navigated(
     leaving: Option[Renderer],
     to: Navigation,
-    conn: String,
     nav: Json
 ) {
 
   /** The target's variable shell, whose arrival is the landing (`fhLanded`: the
-    * scroll and the tab's `conn`). An element of the landing's own event
-    * ([[Patches.landing]]), not a frame after it: it is also what releases the
-    * frames the page holds behind the landing (`behind` in `shell.ts`).
+    * scroll). An element of the landing's own event ([[Patches.landing]]), not
+    * a frame after it: it is also what releases the frames the page holds
+    * behind the landing (`behind` in `shell.ts`), and the path has to move with
+    * the root, since a page that reconnects between the two is given the
+    * dashboard its path names ([[Server.slugOf]]).
     */
   def landedShell(renderer: Renderer): String =
     PageShell.varShell(
       renderer.vars.defaults.keys,
       init = Some(
-        s"fhLanded(${Json.fromString(to.slug).noSpaces}, " +
-          s"${Json.fromString(conn).noSpaces})"
+        s"$$${PageWire.PathSignal} = ${Json.fromString(to.path).noSpaces}; " +
+          s"fhLanded(${Json.fromString(to.slug).noSpaces})"
       )
     )
 
-  /** The signals a page load seeds; the ask ended, since the path is committed.
+  /** The other signals a page load seeds; the ask ended, since the path is
+    * committed.
     */
   def landingSignals(renderer: Renderer, s: SessionState): SseFrame =
     Datastar.patchSignals(
       Map(
-        PageWire.PathSignal -> Json.fromString(to.path),
         PageWire.PathAskSignal -> Json.fromString(""),
         PageWire.NavSignal -> nav
       ) ++ PageShell

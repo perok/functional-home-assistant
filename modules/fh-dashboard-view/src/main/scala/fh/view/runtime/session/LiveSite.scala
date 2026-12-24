@@ -33,6 +33,7 @@ private[runtime] enum RendererState:
   * most of a house's traffic, wakes nobody.
   */
 private[runtime] case class LiveSlug(
+    slug: String,
     renderer: SignallingRef[IO, RendererState],
     // The same cache across swaps, emptied by each ([[install]]).
     cache: RenderCache,
@@ -56,16 +57,19 @@ private[runtime] case class LiveSlug(
 }
 
 private[runtime] object LiveSlug {
-  def of(state: RendererState): IO[LiveSlug] =
-    SignallingRef[IO].of(state).flatMap(create)
+  def of(slug: String, state: RendererState): IO[LiveSlug] =
+    SignallingRef[IO].of(state).flatMap(create(slug, _))
 
-  def create(renderer: SignallingRef[IO, RendererState]): IO[LiveSlug] =
+  def create(
+      slug: String,
+      renderer: SignallingRef[IO, RendererState]
+  ): IO[LiveSlug] =
     (
       RenderCache.create,
       SignallingRef[IO].of(0L),
       Ref[IO].of(Option.empty[(Renderer.Stamp, Long)]),
       SignallingRef[IO].of(Option.empty[Shared])
-    ).mapN(LiveSlug(renderer, _, _, _, _))
+    ).mapN(LiveSlug(slug, renderer, _, _, _, _))
 }
 
 /** The live counterpart of the entrypoint's `dashboards` map (ADR 0021).
@@ -159,7 +163,7 @@ private[runtime] class LiveSite(
     * it; a new one is [[Origin.Pushed]], out of [[applySite]]'s reach.
     */
   def installPushed(slug: String, state: RendererState): IO[Unit] =
-    LiveSlug.of(state).flatMap { fresh =>
+    LiveSlug.of(slug, state).flatMap { fresh =>
       entries
         .modify { es =>
           es.get(slug) match {
@@ -206,7 +210,9 @@ private[runtime] class LiveSite(
           case Some(existing) =>
             IO.pure((slug, entry(existing.live), state, change))
           case None =>
-            LiveSlug.of(state).map(live => (slug, entry(live), state, change))
+            LiveSlug
+              .of(slug, state)
+              .map(live => (slug, entry(live), state, change))
         }
       }
       _ <- entries.update { es =>
@@ -399,7 +405,7 @@ private[runtime] object LiveSite {
       seeded <- renderers.toList
         .traverse { case (slug, r) =>
           LiveSlug
-            .create(r)
+            .create(slug, r)
             .map(live =>
               slug -> Entry(
                 live,

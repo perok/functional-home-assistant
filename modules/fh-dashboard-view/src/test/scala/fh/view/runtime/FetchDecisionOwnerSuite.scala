@@ -143,7 +143,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
   test("a page showing what was dropped asks for it at its next pull") {
     val dropped = roll(roll(first(), Some(some)), None)
     var asked = 0
-    val v = one.viewer(SessionState.initial, dropped)
+    val v = one.viewer(SessionState.on("d"), dropped)
     val sent = RenderCache.create
       .flatMap(
         Patches.resume(
@@ -168,7 +168,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
 
   test("a page reads a fetch only its slot's valueWhile reads") {
     val at = first()
-    val v = one.viewer(SessionState.initial, at)
+    val v = one.viewer(SessionState.on("d"), at)
     val html = one
       .decide(reads =>
         IO.pure(FetchSnapshot.of(reads.map(_ -> Staged(1L, some)).toMap))
@@ -260,7 +260,8 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
         )
       )
       val key = everywhere.vars.defaults.keys.head
-      val s = SessionState.initial
+      val s = SessionState
+        .on("d")
         .copy(vars = Map(key -> (if (tab) "1" else "0")))
       val drawn = everywhere
         .renderBodyTraced(

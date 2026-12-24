@@ -29,7 +29,7 @@ declare global {
       back?: boolean,
     ) => boolean
     fhLeave: (path: string, push: boolean) => void
-    fhLanded: (slug: string, conn: string) => void
+    fhLanded: (slug: string) => void
     fhDragged: () => void
     fhPressed: () => void
     fhHead: (
@@ -217,8 +217,8 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
   const query = back ? location.search : ""
   const load = () =>
     back ? location.reload() : location.assign(new URL(path, document.baseURI))
-  // One at a time: a second would post the old `conn`. The old page stays live
-  // until the landing (one event under Datastar's view transition,
+  // One at a time: a second landing would replace the first under its view
+  // transition. The old page stays live until the landing (one event under Datastar's view transition,
   // `Patches.landing`), so a second click can come. Back has already moved
   // the URL, so it cannot wait and loads instead.
   if (navigating) {
@@ -266,12 +266,7 @@ window.fhLeave = (path, push) => {
 }
 
 /** Its last: the new root is in. */
-window.fhLanded = (slug, conn) => {
-  try {
-    sessionStorage.setItem("fh.conn", conn)
-  } catch {
-    /* the next load waits out the old session's adoption window */
-  }
+window.fhLanded = (slug) => {
   restoreScroll(slug, true)
   const done = landing
   landing = null

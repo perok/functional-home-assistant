@@ -46,10 +46,9 @@ paint renders the picked case, so the selected panel is in the initial HTML with
 ### One session per document, over the one SSE stream
 
 The page names its `conn`; Datastar sends it on the SSE GET and in every action, correlating a POST
-to its stream. A session holds its `slug`, fixed for its life, and the viewer's variables. The
-stream is the page's and serves one session at a time, so it can swap to another dashboard's
-session without any render path re-reading a slug that changes; the stream's dashboard is the
-session's. Live rendering is ADR 0012's.
+to its stream. The page has one session for its life. Which dashboard it shows is part of the
+session's state (`SessionState.slug`), with everything known of that dashboard: the viewer's
+variables, the numbers, what painted it. Live rendering is ADR 0012's.
 
 ### One click slot, whole Datastar expressions
 
@@ -64,18 +63,24 @@ link to the dashboard already open is marked current from a slot read once per r
 
 ### Navigation repaints; a page load is the fallback
 
-Going to another dashboard **swaps the session the page's one stream serves for a new one on the target**
-(`POST sse/navigate`, `Server.swap`) and repaints the page in place: the old root replaced by the
+Going to another dashboard **is one step of the page's session** (`POST sse/navigate`,
+`Server.swap`), which starts its state over on the target and repaints the page in place: the old root replaced by the
 target's, together with the head elements that changed, in one Datastar event under its view
 transition (`Patches.landing`). So the screen never goes blank and never shows the new styles on
 the old page, and the old page stays live until that event arrives. The transition starts then,
 not at the click, and Datastar does not wait for it: a later frame can apply while the old page is
 still in. So whatever needs the new page is in that event too, `fhLanded` (the scroll) included; the
 seeded signals follow it, which is fine because the new root carries its values inline. The fade is
-120 ms (`core/css.pkl`), not the browser's 250, because the page takes no taps until it ends. **Nothing in the old
-session is worth keeping**: the new one opens exactly as a page load of the target would, entity
-state re-seeded, its popup and tab restored from the URL, and the old session is released at once.
-The slug never changes under a session; only the stream changes hands.
+120 ms (`core/css.pkl`), not the browser's 250, because the page takes no taps until it ends. **Nothing known
+of the old dashboard is worth keeping**: the target opens exactly as a page load of it would, entity
+state re-seeded, its popup and tab restored from the URL. Only the session's own numbering goes on,
+so nothing the page echoes from before can pass for a number of the new painting.
+
+A step runs alone, so nothing of the dashboard left is sent after the landing, and what was asked
+of it (a press, a held Back, a pull) and runs later finds another slug and changes nothing. A landing
+can still be lost with its stream, and then the page and its session are on different dashboards.
+**The page decides**: its path moves in the landing's own event, a reconnect names it, and the
+opening starts the session over on that dashboard.
 
 It is decided per click, on the page: a target whose theme loads the same module `scripts` (`reloadHash`,
 listed in `_nav`) is repainted, and its head patch carries only what differs from the page's (the
@@ -130,9 +135,10 @@ what should stay below the header is placed in it, and the header grows to hold 
 
 ## Rejected
 
-- **Swapping the body under the same session** — a slug every render path would re-read, and a
-  session that is two dashboards in turn; swapping the session the stream serves keeps each
-  session one dashboard, and a press sent from the old page is refused by its `conn`.
+- **A new session per dashboard, handed the page's stream** — built first. It needed a lock against
+  the stream's teardown, a detach and a wait before the new session's first frame, a new `conn` the
+  page had to receive before anything else, and two registry entries moved mid-stream. The session's
+  queue already orders all of it.
 - **A dedicated host layout node** — presentation back in Scala; the host belongs in a template.
 - **Rendering every tab panel and showing the active one** — hidden panels would receive patches.
 - **Stacked popups** — unused; one slot showing one case is what makes a popup an ordinary pick,

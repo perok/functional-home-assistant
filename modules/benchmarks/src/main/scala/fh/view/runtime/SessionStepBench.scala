@@ -8,7 +8,7 @@ import cats.syntax.all.*
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.Server
 import fh.view.runtime.render.SseFrame
-import fh.view.runtime.session.{Outlet, Session, Tenure}
+import fh.view.runtime.session.{Outlet, Session, SessionState, Tenure}
 import fh.view.telemetry.Logging
 import org.openjdk.jmh.annotations.*
 import org.openjdk.jmh.infra.Blackhole
@@ -54,7 +54,7 @@ class SessionStepBench {
     owned = List
       .fill(Clients)(
         for {
-          s <- Session.create("bench", supervisor, logger)
+          s <- Session.create(SessionState.on("bench"), supervisor, logger)
           o <- Outlet.create
           _ <- s.attach(o)
         } yield s -> o
@@ -88,7 +88,7 @@ class SessionStepBench {
   def createAndReap(bh: Blackhole): Unit =
     bh.consume(
       (for {
-        s <- Session.create("bench", supervisor, logger)
+        s <- Session.create(SessionState.on("bench"), supervisor, logger)
         _ <- s.relinquish(Tenure.Fresh)
         refused <- s.run(st => IO.pure(Session.Step(st, Nil, ()))).attempt
       } yield refused).unsafeRunSync()

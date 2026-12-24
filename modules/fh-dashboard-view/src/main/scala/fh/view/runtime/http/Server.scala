@@ -3,20 +3,19 @@ package fh.view.runtime.http
 import api.homeassistant.HomeAssistantApi
 import cats.effect.{IO, Resource}
 import cats.effect.kernel.Ref
-import cats.effect.std.{Mutex, Supervisor}
+import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls, StateStore}
-import fh.view.runtime.render.{Datastar, Renderer, SseFrame}
+import fh.view.runtime.render.{Datastar, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,
   LiveSlug,
-  Navigated,
   Navigation,
   Outlet,
   PageStream,
-  Painter,
   RendererState,
   Session,
+  SessionState,
   SessionSteps,
   Sessions,
   Snapshots,
@@ -44,8 +43,8 @@ import scala.concurrent.duration.*
   * once, in the store, each dashboard's step rings the sessions it may owe
   * ([[Snapshots]]), and each connection pulls what it is owed
   * ([[SessionSteps]]), rendered against its own holds and selections (ADR
-  * 0012). Going to another dashboard swaps the session the page's stream serves
-  * ([[swap]]), or is a page load of `/d/:slug` where it cannot (ADR 0002).
+  * 0012). Going to another dashboard is a step of the page's session
+  * ([[swap]]), or a page load of `/d/:slug` where it cannot (ADR 0002).
   *
   * This class holds the streams and puts the rest together: the document
   * ([[Pages]]), what a page posts ([[PageActions]]), and the admin and package
@@ -160,8 +159,8 @@ class Server(
         .getOrElseF(NotFound())
 
     // The unknown-slug 404 is decided inside the stream ([[sseStream]]). The
-    // session `conn` names decides the dashboard: a stream that swapped sessions retries
-    // at the URL it was opened with.
+    // page decides the dashboard: one that navigated retries at the URL its
+    // stream was opened with.
     case req @ GET -> Root / "sse" / "dashboard" / path / "patch" =>
       slugOf(req, path).flatMap(slug =>
         gate.handleStream(
@@ -191,19 +190,22 @@ class Server(
     // before it was dropped still post.
     case req @ POST -> Root / "sse" / "navigate" => navigate(req)
     case req @ POST -> Root / "sse" / "history"  =>
-      taps.withSession(req)((session, renderer) =>
-        steps.fromHistory(
-          session,
-          renderer,
-          PageWire.varChoicesOf(req),
-          PageWire.backOf(req)
+      PageWire
+        .pathOfPost(req)
+        .flatTraverse(slugAt)
+        .flatMap(asked =>
+          taps.withSession(req, asked = asked)(renderer =>
+            steps.fromHistory(
+              renderer,
+              PageWire.varChoicesOf(req),
+              PageWire.backOf(req)
+            )
+          )
         )
-      )
 
     case req @ POST -> Root / "sse" / "history" / path =>
-      taps.withSession(req, Some(path))((session, renderer) =>
+      taps.withSession(req, Some(path))(renderer =>
         steps.fromHistory(
-          session,
           renderer,
           PageWire.varChoicesOf(req),
           PageWire.backOf(req)
@@ -265,22 +267,16 @@ class Server(
   /** Test seam: await a session before moving an entity. */
   private[runtime] def connectedSessions: Stream[IO, Int] = sessions.liveStreams
 
-  /** The stream's dashboard: its session's, else the one at the page's path (a
-    * session this process forgot, on a page that navigated), else its URL's.
+  /** The stream's dashboard: the one at the page's path, else its URL's. Not
+    * its session's, which is on another when a navigation was sent and never
+    * landed ([[Navigated.landedShell]]).
     */
   private def slugOf(req: Request[IO], path: String): IO[String] =
     PageWire
-      .connOf(req)
-      .flatTraverse(sessions.get)
-      .flatMap {
-        case Some(session) => IO.pure(session.slug)
-        case None          =>
-          PageWire
-            .signalsOf(req)
-            .flatMap(_.get[String](PageWire.PathSignal).toOption)
-            .flatTraverse(slugAt)
-            .map(_.getOrElse(path))
-      }
+      .signalsOf(req)
+      .flatMap(_.get[String](PageWire.PathSignal).toOption)
+      .flatTraverse(slugAt)
+      .map(_.getOrElse(path))
 
   /** The dashboard a page path names: `d/<slug>`, or `` for the default. */
   private def slugAt(path: String): IO[Option[String]] =
@@ -313,7 +309,7 @@ class Server(
                   field[String]("query").getOrElse(""),
                   push = !field[Boolean]("back").getOrElse(false)
                 )
-              ).flatMap(_.fold(Conflict())(_ => NoContent()))
+              ).ifM(NoContent(), Conflict())
           }
         case _ => Conflict()
     }
@@ -334,8 +330,8 @@ class Server(
     * HA health and a keepalive comment. All but health and the comment are
     * session steps, delivered through one [[Outlet]] in the order they ran:
     * frames returned to separate branches of a merge reach the client in
-    * whichever order the merge takes them. What is the session's is read from
-    * the [[PageStream]], so [[swap]] can hand the stream to another session.
+    * whichever order the merge takes them. What is the dashboard's is read from
+    * the [[PageStream]], since [[swap]] moves it.
     */
   private def sseStream(
       slug: String,
@@ -349,9 +345,11 @@ class Server(
       // A reload mints a fresh `conn`, so without this the replaced session
       // lingers a whole window, its values kept in every decision cache.
       _ <- PageWire.prevConnOf(req).filterNot(_ == conn).traverse_(retire)
-      adopted <- adoptOrMint(slug, conn)
-      (session, epoch) = adopted
       liveOpt <- site.liveFor(slug)
+      // Only for a stream that will run: nothing else gives a session back.
+      adopted <- liveOpt.traverse(live =>
+        adoptOrMint(slug, conn).tupleLeft(live)
+      )
       rendererOpt <- liveOpt
         .traverse(_.renderer.get)
         .map(_.flatMap(_.rendererOf))
@@ -364,113 +362,97 @@ class Server(
       // The 404 is decided on this stream's own lookup: a second, route-side
       // read could disagree (slug removed in between) and answer a 200 empty
       // SSE. Nothing is registered yet — that is bracketed to `stream`.
-      resp <- liveOpt match
-        case None    => NotFound().map(refusedStream(req))
-        case Some(l) =>
-          (
-            SignallingRef[IO].of(
-              Server.Serving(conn, session, epoch, l, allowed)
-            ),
-            Mutex[IO]
-          ).mapN(PageStream(req, outlet, _, _)).flatMap { pageStream =>
-            val opened = (Stream.exec(
-              session.attach(outlet) *> tracer.childOrContinue(parentSpan)(
-                tracer
-                  .span("dashboard.stream.open", Attribute("fh.slug", slug))
-                  .use(span =>
-                    session
-                      .run(steps.opening(slug, l, session, req, rendererOpt))
-                      .flatMap(opened => span.addAttributes(opened.attributes))
-                  )
-              )
-            ) ++
-              outlet.frames
-                .concurrently(
-                  pageStream.serving.discrete.switchMap(c =>
-                    Server.paced(c.live.doorbell.discrete.changes, windows.gap)(
-                      steps.pull(c.live, c.session),
-                      outlet.drained
-                    )
-                  )
-                )
-                .merge(
-                  pageStream.serving.discrete
-                    .switchMap(c => haDownOf(c.session))
-                )
-                .merge(keepAliveComments))
-              // Reaped under it (a shutdown, a test's reap): the tenure ends
-              // the stream as well, whichever is seen first.
-              .handleErrorWith(e =>
-                if (Session.isEnded(e)) Stream.empty
-                else Stream.raiseError[IO](e)
-              )
-
-            // Bracketed to the stream, not done in the handler: a handler that
-            // registers and never reaches a body (it raised, or ember dropped
-            // the response) would leak the session into the registry.
-            //
-            // Release hands what the stream carries at its end to the linger
-            // ([[Session.release]]), and only while this stream still owns it:
-            // a displaced stream releases after its successor took over.
-            //
-            // Under the swap lock: read mid-swap, `serving` still named the
-            // session left, and the one swapped to stayed held with no stream.
-            val stream = Stream.bracket(
-              sessions.register(conn, session) *> sessions
-                .bindStream(conn, pageStream)
-            )(_ =>
-              pageStream.swapping.lock.surround(pageStream.serving.get.flatMap {
-                c =>
-                  sessions.unbindStream(c.conn, pageStream) *>
-                    c.session.detach(outlet) *>
-                    c.session
-                      .release(c.epoch)
-                      .flatMap(
-                        _.traverse_(
-                          sessions
-                            .reapAfter(
-                              supervisor,
-                              c.conn,
-                              c.session,
-                              _,
-                              windows.linger
-                            )
+      resp <- adopted match
+        case None                        => NotFound().map(refusedStream(req))
+        case Some((l, (session, epoch))) =>
+          SignallingRef[IO]
+            .of(Server.Serving(l, allowed))
+            .map(PageStream(req, outlet, epoch, _))
+            .flatMap { pageStream =>
+              val opened = (Stream.exec(
+                session.attach(outlet) *> tracer.childOrContinue(parentSpan)(
+                  tracer
+                    .span("dashboard.stream.open", Attribute("fh.slug", slug))
+                    .use(span =>
+                      session
+                        .run(steps.opening(slug, l, session, req, rendererOpt))
+                        .flatMap(opened =>
+                          span.addAttributes(opened.attributes)
                         )
-                      )
-              })
-              // Only when this stream minted it; a document already knows its own.
-            ) >> (Stream.emits(
-              Option
-                .when(named.isEmpty)(connPatch(conn))
-                .toList
-            ) ++ opened)
-
-            Ok(
-              Server
-                .untilRevoked(
-                  pageStream.serving.discrete
-                    .switchMap(c => c.allowed.merge(ruleMoved(c.live)))
-                )(stream)
-                // A second stream for one session displaces the first: two
-                // sharing one position would each skip what the other was sent.
-                // Asked of the session served NOW: a swap retires the one it
-                // leaves after it is no longer served.
-                //
-                // OUTSIDE `untilRevoked`: fs2 interruption is scoped, so
-                // interrupting a branch of that merge ends the branch without
-                // the merge completing (the revocation branch is
-                // `Stream.never`), and the body never ends.
-                .interruptWhen(
-                  pageStream.serving.discrete.switchMap(c =>
-                    c.session.tenure.discrete.evalMap(t =>
-                      pageStream.serving.get.map(now =>
-                        (now.session eq c.session) && t != Tenure.Held(c.epoch)
-                      )
+                    )
+                )
+              ) ++
+                outlet.frames
+                  .concurrently(
+                    pageStream.serving.discrete.switchMap(c =>
+                      Server
+                        .paced(c.live.doorbell.discrete.changes, windows.gap)(
+                          steps.pull(c.live, session),
+                          outlet.drained
+                        )
                     )
                   )
+                  .merge(haDownOf(session))
+                  .merge(keepAliveComments))
+                // Reaped under it (a shutdown, a test's reap): the tenure ends
+                // the stream as well, whichever is seen first.
+                .handleErrorWith(e =>
+                  if (Session.isEnded(e)) Stream.empty
+                  else Stream.raiseError[IO](e)
                 )
-            )
-          }
+
+              // Bracketed to the stream, not done in the handler: a handler that
+              // registers and never reaches a body (it raised, or ember dropped
+              // the response) would leak the session into the registry.
+              //
+              // Release hands the session to the linger ([[Session.release]]), and
+              // only while this stream still owns it: a displaced stream releases
+              // after its successor took over.
+              val stream = Stream.bracket(
+                sessions.register(conn, session) *> sessions
+                  .bindStream(conn, pageStream)
+              )(_ =>
+                sessions.unbindStream(conn, pageStream) *>
+                  session.detach(outlet) *>
+                  session
+                    .release(epoch)
+                    .flatMap(
+                      _.traverse_(
+                        sessions
+                          .reapAfter(
+                            supervisor,
+                            conn,
+                            session,
+                            _,
+                            windows.linger
+                          )
+                      )
+                    )
+                // Only when this stream minted it; a document already knows its own.
+              ) >> (Stream.emits(
+                Option
+                  .when(named.isEmpty)(connPatch(conn))
+                  .toList
+              ) ++ opened)
+
+              Ok(
+                Server
+                  .untilRevoked(
+                    pageStream.serving.discrete
+                      .switchMap(c => c.allowed.merge(ruleMoved(c.live)))
+                  )(stream)
+                  // A second stream for one session displaces the first: two
+                  // sharing one position would each skip what the other was sent.
+                  //
+                  // OUTSIDE `untilRevoked`: fs2 interruption is scoped, so
+                  // interrupting a branch of that merge ends the branch without
+                  // the merge completing (the revocation branch is
+                  // `Stream.never`), and the body never ends.
+                  .interruptWhen(
+                    session.tenure.discrete.map(_ != Tenure.Held(epoch))
+                  )
+              )
+            }
     } yield resp
 
   /** Health, only when it differs from what this session's page was told:
@@ -497,107 +479,53 @@ class Server(
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(PageWire.ConnSignal -> Json.fromString(conn)))
 
-  /** The page stream serving `conn` swaps its session for a new one on
-    * `to.slug`, whose opening is sent on that same stream; the session it
-    * leaves sends nothing more and is dropped. The new `conn` is sent first, so
-    * a retry from here on adopts the new session. `None` when no stream serves
-    * `conn`, the dashboard is not served, the page may not open it, or its
-    * head's unpatchable part is not the page's: the page loads it instead.
+  /** The page under `conn` goes to `to`, as one step of its session on the
+    * stream it has ([[SessionSteps.navigate]]). `false`, and the page loads it
+    * instead, when no stream holds the session, the dashboard is not served,
+    * the page may not open it, or its head's unpatchable part is not the
+    * page's.
     */
-  private[runtime] def swap(
-      conn: String,
-      to: Navigation
-  ): IO[Option[String]] =
-    sessions.streamOf(conn).flatMap {
-      case None             => IO.none
-      case Some(pageStream) =>
-        pageStream.swapping.lock.surround(
-          // Asked again under the lock: a stream that ended, or swapped away
-          // from `conn`, while this waited is not one to swap.
-          sessions.streamOf(conn).flatMap {
-            case Some(s) if s eq pageStream =>
-              (
-                pageStream.serving.get.flatMap(_.live.renderer.get),
-                site.liveFor(to.slug),
-                gate.streamAccess(pageStream.request, Some(to.slug))
-              ).flatMapN {
-                case (from, Some(l), Right(allowed)) =>
-                  l.renderer.get.flatMap(target =>
-                    (from.rendererOf, target.rendererOf) match
-                      case (Some(f), Some(t)) if f.reloadHash == t.reloadHash =>
-                        swappedTo(pageStream, to, l, allowed, f, t).map(Some(_))
-                      case _ => IO.none
-                  )
-                case _ => IO.none
-              }
-            case _ => IO.none
+  private[runtime] def swap(conn: String, to: Navigation): IO[Boolean] =
+    (sessions.get(conn), sessions.streamOf(conn), site.liveFor(to.slug))
+      .flatMapN {
+        case (Some(session), Some(stream), Some(live)) =>
+          gate.streamAccess(stream.request, Some(to.slug)).flatMap {
+            case Right(allowed) =>
+              session
+                .run(swapped(session, stream, to, live, allowed))
+                .recover { case e if Session.isEnded(e) => false }
+            case Left(_) => IO.pure(false)
           }
-        )
-    }
-
-  private def swappedTo(
-      pageStream: PageStream,
-      to: Navigation,
-      l: LiveSlug,
-      allowed: Stream[IO, Boolean],
-      from: Renderer,
-      target: Renderer
-  ): IO[String] =
-    for {
-      was <- pageStream.serving.get
-      next <- IO.randomUUID.map(_.toString)
-      session <- Session.create(to.slug, supervisor, logger)
-      _ <- session.adopt
-      _ <- sessions.register(next, session)
-      // Detached, then a step queued behind it: once that returns, nothing the
-      // old session ran before reaches the outlet after the new one's opening.
-      _ <- was.session.detach(pageStream.outlet)
-      _ <- was.session.update(identity).recover {
-        case e if Session.isEnded(e) => ()
+        case _ => IO.pure(false)
       }
-      // The head the page has, if it is `from`'s: an edit's repaint still
-      // queued behind the detach never reached it.
-      painted <- was.session.state.map(_.painter)
-      leaving = painted match
-        case Painter.By(stamp, _) if stamp.patchHash == from.patchHash =>
-          Some(from)
-        case _ => None
-      _ <- pageStream.outlet.put(
-        Vector(connPatch(next), Datastar.script(to.leaveCall))
-      )
-      _ <- session.attach(pageStream.outlet)
-      // Where a page load would open its variables, before the URL's choices.
-      snap <- snapshots.snapshot(l, target)
-      _ <- session.update(
-        _.copy(initialValues = target.initialValuesFor(snap.states))
-      )
-      nav <- site.navOf(target)
-      // The page's cursor and choices are the dashboard it leaves, so the
-      // request carries only the query it opens at, and the opening repaints.
-      _ <- session.run(
-        steps.opening(
-          to.slug,
-          l,
-          session,
-          to.openingRequest,
-          Some(target),
-          Some(Navigated(leaving, to, next, nav))
-        )
-      )
-      _ <- pageStream.serving.set(Server.Serving(next, session, 1, l, allowed))
-      _ <- sessions.bindStream(next, pageStream) *> sessions.unbindStream(
-        was.conn,
-        pageStream
-      )
-      _ <- was.session
-        .release(was.epoch)
-        .flatMap(_.traverse(was.session.relinquish))
-        .flatMap(gone =>
-          IO.whenA(gone.contains(true))(
-            sessions.deregisterIf(was.conn, was.session)
-          )
-        )
-    } yield next
+
+  /** Decided inside the step: `stream` can have ended, or a reconnect taken the
+    * session from it, while this waited its turn, and then nobody would get the
+    * landing. One that ends later leaves the session on a dashboard its page
+    * never saw, which the page's next opening puts right ([[slugOf]]).
+    */
+  private def swapped(
+      session: Session,
+      stream: PageStream,
+      to: Navigation,
+      live: LiveSlug,
+      allowed: Stream[IO, Boolean]
+  )(s: SessionState): IO[Session.Step[Boolean]] =
+    (
+      session.tenure.get,
+      stream.serving.get.flatMap(_.live.renderer.get),
+      live.renderer.get
+    ).flatMapN { (tenure, from, target) =>
+      (from.rendererOf, target.rendererOf) match
+        case (Some(f), Some(t))
+            if tenure == Tenure.Held(stream.epoch) &&
+              f.reloadHash == t.reloadHash =>
+          steps
+            .navigate(session, to, live, f, t)(s)
+            .flatTap(_ => stream.serving.set(Server.Serving(live, allowed)))
+            .map(_.copy(answer = true))
+        case _ => IO.pure(Session.Step(s, Nil, false))
+    }
 
   /** The error page's stream ([[PageShell.errorPage]]): renderer transitions as
     * reloads, and nothing else — no session, cursor or holds. The one slug
@@ -692,14 +620,13 @@ class Server(
   private def adoptOrMint(slug: String, conn: String): IO[(Session, Int)] =
     sessions
       .get(conn)
-      .map(_.filter(_.slug == slug))
       .flatMap(_.flatTraverse(s => s.adopt.map(_.map(s -> _))))
       .flatMap {
         case Some(adopted) => IO.pure(adopted)
         // A session minted by its own stream is Held(1) from birth.
         case None =>
           Session
-            .create(slug, supervisor, logger)
+            .create(SessionState.on(slug), supervisor, logger)
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
@@ -741,14 +668,10 @@ class Server(
 
 object Server {
 
-  /** What a page's stream serves now, all of it swapped together: the session,
-    * the epoch it holds it at, its dashboard, and the page's access to that
-    * dashboard.
+  /** What a page's stream serves now: the dashboard its session shows, and the
+    * page's access to it.
     */
   private[runtime] final case class Serving(
-      conn: String,
-      session: Session,
-      epoch: Int,
       live: LiveSlug,
       allowed: Stream[IO, Boolean]
   )

@@ -73,14 +73,14 @@ private[runtime] object PageShell {
     */
   val backCall: String =
     s"fhPath() === $$$PathSignal " +
-      s"? fhHolds || @post('sse/history' + location.search, {retryMaxCount: 0}) " +
+      s"? fhHolds || @post('sse/history' + location.search, {retryMaxCount: 0, headers: {'$PathHeader': $$$PathSignal}}) " +
       s": fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
 
   /** A Back `datastar.ts` holds: the entry's query is posted before the URL
     * moves, with the token the answer echoes.
     */
   val heldBackCall: String =
-    s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal}})"
+    s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal, '$PathHeader': $$$PathSignal}})"
 
   /** `shell.ts`, inlined as a classic script: `fhConn` runs mid-body, so a
     * deferred module defines it too late. A missing resource fails hard —

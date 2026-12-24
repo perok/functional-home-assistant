@@ -1,8 +1,12 @@
 package fh.view.runtime
 
 import cats.effect.IO
+import cats.effect.std.Supervisor
+import cats.syntax.all.*
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.{PageActions, PageWire, Server}
+import fh.view.runtime.session.{Session, SessionState}
+import fh.view.telemetry.Logging
 import fh.view.model.NodeId
 import org.http4s.*
 
@@ -85,21 +89,27 @@ class SessionActionSuite extends ServerHarness {
       // client does this. Re-registering would unroute the live owner, and 204
       // would be silence; the refusal rides the body since the bundle parses a
       // body only on 200.
-      live(tabsDash, states) { ts =>
-        for {
-          elsewhere <- ownerlessSession("other")
-          _ <- ts.sessions.register("shared", elsewhere)
-          result <- act(ts, "shared")
-          untouched <- ts.sessions
-            .get("shared")
-            .map(_.exists(_.slug == "other"))
-        } yield {
-          val (status, body) = result
-          assertEquals(status, Status.Ok)
-          answered(body, PageActions.WrongSlugMessage)
-          assert(untouched)
+      live(tabsDash, states)(ts =>
+        Supervisor[IO].use { supervisor =>
+          for {
+            elsewhere <- Session.create(
+              SessionState.on("other"),
+              supervisor,
+              Logging.console.getLoggerFromName("test")
+            )
+            _ <- ts.sessions.register("shared", elsewhere)
+            result <- act(ts, "shared")
+            untouched <- ts.sessions
+              .get("shared")
+              .flatMap(_.existsM(_.state.map(_.slug == "other")))
+          } yield {
+            val (status, body) = result
+            assertEquals(status, Status.Ok)
+            answered(body, PageActions.WrongSlugMessage)
+            assert(untouched)
+          }
         }
-      }
+      )
     }
   }
 }

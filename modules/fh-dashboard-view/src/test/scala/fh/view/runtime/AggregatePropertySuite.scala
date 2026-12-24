@@ -284,7 +284,7 @@ class AggregatePropertySuite extends HedgehogSuite {
     var log = SourceLog.empty
     var version = 1L
     var snap = mine.shared(StoreState(states, version, log))
-    var s = SessionState.initial
+    var s = SessionState.on("d")
 
     // The page's walk reads each; a pull works out only what the logs dirtied.
     def read(v: Viewer): Vector[Any] = {

@@ -171,7 +171,7 @@ class FetchBench {
         .unsafeRunSync()
     )
 
-  private val session = SessionState.initial
+  private val session = SessionState.on("d")
   private val inTab = fetchOf("sensor.tab_0")
 
   @Benchmark
