@@ -621,6 +621,7 @@ const local sliderCss: String = """
   align-content:center;min-block-size:5rem;box-sizing:border-box}
   .fh-slider-master>.fh-slider-head .fh-slider-text{display:contents}
   .fh-slider-master>.fh-slider-head .fh-slider-text>strong{grid-column:2;grid-row:1}
+  .fh-slider-master>.fh-slider-head .fh-slider-text>strong:only-child{grid-row:1/-1}
   .fh-slider-master>.fh-slider-head .fh-slider-text>.fh-sub{grid-column:2;grid-row:2}
   /* The buttons are the row's only controls, so they take the pointer back. */
   .fh-slider-actions{display:flex;align-items:center;gap:.25rem;pointer-events:auto}

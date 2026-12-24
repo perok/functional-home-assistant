@@ -141,6 +141,24 @@ class PopupHistorySmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a phone's page still scrolls under a popup, so a pull refreshes it") {
+    def scrolls(page: Page) = IO.blocking(
+      page
+        .evaluate("() => getComputedStyle(document.body).overflowY")
+        .toString
+    )
+    withPageOn(served, Some(390 -> 800), touch = true) { (page, _) =>
+      for {
+        before <- scrolls(page)
+        _ <- open(page, "first")
+        under <- scrolls(page)
+      } yield {
+        assertEquals(before, "auto")
+        assertEquals(under, before)
+      }
+    }
+  }
+
   test("Back steps through the popups opened, and Forward reopens") {
     withPageOn(served) { (page, _) =>
       for {

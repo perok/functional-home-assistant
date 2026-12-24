@@ -5,6 +5,7 @@ import cats.syntax.all.*
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.ColorScheme
+import fh.view.runtime.TestServer
 import fh.view.testkit.{
   FixtureEntity,
   HouseFixture,
@@ -40,6 +41,43 @@ class LightSliderSmokeSuite extends SmokeSuite {
             pill.x + pill.width <= track.x + track.width + 1,
           clue = (track.x, track.width, pill.x, pill.width)
         )
+      }
+    }
+  }
+
+  test("a group's title is centred on its badge unless a line follows it") {
+    val lamp = s"dump.entities.${HouseFixture.kitchenLight.dumpKey}"
+    val served = TestServer.servedWorkspace(
+      "home",
+      s"""amends "@fh-dashboard/entry.pkl"
+         |
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |
+         |access = c.access.public
+         |local group = c.entitySlider($lamp).withSubSliders(List(c.entitySlider($lamp)))
+         |card = (c.column) {
+         |  children {
+         |    group
+         |    (group) { secondary = "in the kitchen" }
+         |  }
+         |}
+         |""".stripMargin,
+      List(HouseFixture.kitchenLight)
+    )
+    withPageOn(served) { (page, _) =>
+      IO.blocking {
+        // How far the title's middle is above the badge's, in whole pixels.
+        def above(i: Int): Long = {
+          val head = page.locator(".fh-slider-master>.fh-slider-head").nth(i)
+          def middle(css: String) = {
+            val b = head.locator(css).boundingBox()
+            b.y + b.height / 2
+          }
+          math.round(middle(".fh-slider-icon") - middle("strong"))
+        }
+        assertEquals(above(0), 0L)
+        assert(above(1) > 5, clue = above(1))
       }
     }
   }
