@@ -1,7 +1,7 @@
 /// The MDI glyph tables HA's own frontend derives an icon from, vendored: per
 /// device_class, per domain, and per state. Under `hass/` with the other HA
 /// facts that go stale with a release (ADR 0015); a component author calls
-/// [[core.icon.iconFor]] instead.
+/// [[core.icon.glyphOf]] instead.
 ///
 /// Only 24% of a real instance's entities carry an `icon`, and HA's derivation
 /// of the rest never crosses the wire, so these draw three quarters of the

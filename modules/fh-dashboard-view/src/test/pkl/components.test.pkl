@@ -110,13 +110,12 @@ local class GroundFloor extends hass.Floor { floor_id = "ground"; floor_name = "
 // test that just sets `icon = ...` on a `hass.LightEntity` is testing a shape
 // the dump never produces.
 local class E_with_icon extends hass.LightEntity {
-  icon: String = "mdi:ceiling-light"
+  icon: hass.Live = live("icon")
   device_class: String = "running"
 }
 local class E_temp extends hass.SensorEntity { device_class: String = "temperature" }
-local class E_custom_icon extends hass.LightEntity { icon: String = "hue:bulb-sultan" }
 // A lock carrying its OWN icon — the case that must beat the state table.
-local class E_lock_icon extends hass.LockEntity { icon: String = "mdi:key" }
+local class E_lock_icon extends hass.LockEntity { icon: hass.Live = live("icon") }
 // A card replacing its slots outright, as a component author may write.
 local class OwnSlots extends nodeMod.Node {
   card = "ownSlots"
@@ -198,14 +197,19 @@ facts {
   }
 
   // ---- entity icons -----------------------------------------------------------
-  // Resolved at BUILD time, in Home Assistant's own precedence: the entity's own
-  // `icon` beats its device_class, which beats its domain. All three are
-  // registry facts, so the slot is a LITERAL, not a runtime lookup.
+  // Home Assistant's own precedence: the entity's own `icon` beats its
+  // device_class, which beats its domain. The last two are registry facts, so a
+  // LITERAL; its own icon moves, so a reading.
 
-  ["an entity's OWN icon wins, as the MDI class"] {
+  ["an entity's OWN icon wins, read live over what the registry decides"] {
     // Its own icon wins over the `running` device_class it also carries.
-    c.entityCard(new E_with_icon { entity_id = "light.k" }).slotsByName["icon"].value
-      == "mdi mdi-ceiling-light"
+    for (slots in List(
+      c.entityCard(new E_with_icon { entity_id = "light.k" }).slotsByName,
+      c.entitySlider(new E_with_icon { entity_id = "light.k" }).headSlots.toList().toMap((s) -> s.name, (s) -> s)
+    )) {
+      slots["icon"].value.source.part.name == "icon"
+      slots["icon"].signal == slotMod.asAttr("class")
+    }
   }
 
   ["device_class beats the domain, so a temperature sensor is not a generic one"] {
@@ -214,14 +218,6 @@ facts {
     // No device_class at all -> the domain default, and no eval error for
     // reading a property this entity does not have.
     c.entityCard(plain).slotsByName["icon"].value == "mdi mdi-eye"
-  }
-
-  ["a NON-mdi icon set falls through, rather than emitting a dead class"] {
-    // Six entities on the reference instance carry `hue:` icons from a HACS
-    // integration whose glyphs we do not ship. A class the stylesheet does not
-    // define renders as blank space, which is visibly worse than the default.
-    c.entityCard(new E_custom_icon { entity_id = "light.h" }).slotsByName["icon"].value
-      == "mdi mdi-lightbulb"
   }
 
   ["an unknown domain emits NO icon slot, so the header renders none"] {
@@ -259,8 +255,8 @@ facts {
     // why both tiers must resolve to the SAME shape of value: the template has
     // one `{{icon}}` and cannot ask which tier filled it.
     c.entityCard(latchLock).icon("mdi:key").slotsByName["icon"].value == "mdi mdi-key"
-    c.entityCard(new E_lock_icon { entity_id = "lock.k" }).slotsByName["icon"].value
-      == "mdi mdi-key"
+    c.entityCard(new E_lock_icon { entity_id = "lock.k" }).slotsByName["icon"].value.source.part.name
+      == "icon"
   }
 
   ["a domain with no state glyphs renders byte-identical to before"] {
@@ -1160,7 +1156,7 @@ facts {
     // the base's, so the whole node tree must be what an author builds by hand.
     local byHand = new c.Slider {
       title = slotMod.labelSlot(kitchen, null)
-      glyph = "mdi-lightbulb"
+      glyph = "mdi mdi-lightbulb"
       rangeMin = 1
       rangeMax = 255
       position = (simpleMod.attr("brightness")) {

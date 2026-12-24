@@ -154,7 +154,7 @@ class SliderHead extends nodeMod.ActiveNode {
     classes = "fh-slider-body"
     template = """
       <div class="fh-slider-head \(greyedSlot.ifSet("fh-slider-greyed"))" \(fillStyle)>
-        \(badgeMod.seat("fh-slider-icon", "mdi \(badgeMod.icon)", tapMod.busyVisual.ifSet(" \(tapMod.busyClassChange) \(tapMod.busyShapeClassChange)")))
+        \(badgeMod.seat("fh-slider-icon", "\(badgeMod.icon)", tapMod.busyVisual.ifSet(" \(tapMod.busyClassChange) \(tapMod.busyShapeClassChange)")))
         <div class="fh-slider-label \(fillTextClass)">\(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading" \#(stateSlot.bind)>\#(stateSlot)</span>"#))</div>
         <div class="fh-slider-actions">\(actionsNodesSlot)</div>
       </div>
@@ -274,7 +274,7 @@ open class Slider extends nodeMod.Node {
   /// (the room's temperature beside its lights).
   hidden secondary: slotMod.Secondary? = null
   /// The badge's MDI class (`mdi-lightbulb`). Null renders no badge.
-  hidden glyph: String? = null
+  hidden glyph: (String|slotMod.Reading)? = null
   /// The badge's on look, as `Tile.active`.
   hidden active: nodeMod.BooleanInput = false
   hidden rangeMin: Number
@@ -331,7 +331,7 @@ open class Slider extends nodeMod.Node {
     nodeMod.disabledSlot(disabled)
     // `onRender`: an `aria-label` on a head that is never patched.
     labelSlot.of(if (title is slotMod.Reading) (title as slotMod.Reading) { reads = "onRender" } else title)
-    badgeMod.icon.of(glyph)
+    badgeMod.iconOf(glyph)
     ...badgeMod.slots(active)
     tapMod.busyVisual.setIf(busyVisual)
     // Absent rather than empty when there is no readout: a signal slot is blank

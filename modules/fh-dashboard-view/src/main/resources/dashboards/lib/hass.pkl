@@ -6,6 +6,8 @@ module hass
 
 // `as` aliases, because Pkl binds an import to its file name and a bare
 // `light` would read as a light entity.
+import "core/simple.pkl" as simpleMod
+import "core/slot.pkl" as slotMod
 import "hass/light.pkl" as hassLight
 import "hass/lock.pkl" as hassLock
 import "hass/sensor.pkl" as hassSensor
@@ -17,6 +19,9 @@ typealias EntityId = String(matches(Regex(#"[a-z_0-9]+\.[a-z0-9_]+"#)))
 // not declared here: they sit on the per-entity class the dump generates, only
 // on entities that report them, so reading a missing one is an eval error
 // rather than a silent null (ADR 0013).
+//
+// One whose value moves (`icon`, a sensor's `min`) is a [[Live]] there: that the
+// entity reports it is a fact, what it holds is read at run time.
 abstract class Entity {
   entity_id: EntityId
   domain: String
@@ -58,7 +63,15 @@ abstract class Entity {
   /// The entities this one drives (a light group's bulbs), as references to
   /// the dump entities; groups nest. Empty for a plain entity.
   hidden members: List<Entity> = List()
+
+  /// This entity's attribute `attrName`, read live.
+  function live(attrName: String): Live =
+    (simpleMod.attr(attrName)) { entityId = entity_id }
 }
+
+/// An attribute an entity reports whose value moves: shown (`c.entityCard(e).secondary(e.min)`),
+/// never compared at build.
+typealias Live = slotMod.Reading
 
 typealias ColorMode = hassLight.ColorMode
 

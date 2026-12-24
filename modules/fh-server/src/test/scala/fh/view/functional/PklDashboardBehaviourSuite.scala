@@ -1125,4 +1125,53 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       }
       .timeout(60.seconds)
   }
+
+  test("an entity's own icon and a sensor's min follow HA without a rebuild") {
+    val battery = FixtureEntity(
+      "sensor.phone_battery",
+      "50",
+      Map(
+        "icon" -> Json.fromString("mdi:battery-50"),
+        "device_class" -> Json.fromString("battery"),
+        "min" -> Json.fromInt(11)
+      )
+    )
+    val entry =
+      s"""amends "@fh-dashboard/entry.pkl"
+         |
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |
+         |local e = dump.entities.${battery.dumpKey}
+         |card = c.entityCard(e).secondary(e.min)
+         |""".stripMargin
+    TestServer
+      .fromWorkspace("fixture-icon", entry, List(battery))
+      .use { ts =>
+        def sentFor(client: TestServer.LiveClient, icon: String, low: Int) =
+          ts.frame(
+            battery.copy(attributes =
+              battery.attributes ++ Map(
+                "icon" -> Json.fromString(icon),
+                "min" -> Json.fromInt(low)
+              )
+            )
+          ) *> client.drain.map(_.flatMap(_.data).mkString)
+        for {
+          html <- ts.page()
+          client <- ts.connect()
+          _ <- client.drain
+          low <- sentFor(client, "mdi:battery-20", 7)
+          foreign <- sentFor(client, "hue:bulb", 7)
+        } yield {
+          assert(html.contains("mdi mdi-battery-50"), clue = html)
+          assert(html.contains(">11<"), clue = html)
+          assert(low.contains("mdi mdi-battery-20"), clue = low)
+          assert(low.contains("\"7\""), clue = low)
+          // No glyph for another icon set: what the registry decides.
+          assert(foreign.contains("\"mdi mdi-battery\""), clue = foreign)
+        }
+      }
+      .timeout(60.seconds)
+  }
 }

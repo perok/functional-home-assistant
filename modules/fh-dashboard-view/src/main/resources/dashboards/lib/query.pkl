@@ -186,7 +186,9 @@ const local function resolveProp(
 ): (RegFact|simpleMod.Attr)? =
   if (p.name == "state") null
   else if (p is LiveAttr) livePart(p.name)
-  else if (items.any((e) -> e.volatileAttrs.containsKey(p.name))) livePart(p.name)
+  else if (items.any((e) ->
+    e.volatileAttrs.containsKey(p.name) || e.getPropertyOrNull(p.name) is hass.Live
+  )) livePart(p.name)
   else
     let (have = items.filter((e) -> carries(e, p.name)).length)
       if (items.isEmpty || have == 0) checkLive(items, p.name)
