@@ -13,7 +13,7 @@ val otelJavaVersion = "1.68.0"
 val otelMiddlewareVersion = "0.19.0"
 // GraalJS, which only tests run: `pkl-core`'s own Truffle version, so they
 // evaluate Pkl on what production does.
-val graalVmVersion = "25.2.4"
+val graalVmVersion = "25.6.5.1"
 // Also in `project/plugins.sbt`: the classes and what runs them go together.
 val endiveVersion = "1.3.1"
 
