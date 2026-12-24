@@ -5,7 +5,7 @@ four ways: it has one fixed place under the page, it cannot see the dashboard's 
 is open at a time, and closing it is a step back in the browser's history. This plan removes all
 four.
 
-**State:** agreed 2026-12-24 but for the question at the end; nothing built. Stacked on #887.
+**State:** agreed 2026-12-24, nothing built. Stacked on #887.
 
 ## What is wrong today
 
@@ -26,7 +26,7 @@ four.
 4. **A choice that returns to a view the viewer came from goes back to its entry**; any other adds
    one. A view here is the values of the history variables that are shown.
 5. **None of this names popups.** Tabs and choosers follow the same rules.
-6. **An author decides where a choice is kept**: the link, this page, or this browser.
+6. **An author decides how long a choice lives**, with the same settings for every variable.
 7. **An author decides whether a popup opens over the one already open or in its place.**
 
 What rules 3 and 4 give, on a phone:
@@ -82,30 +82,51 @@ A variable per popup or per layer is closer to an ordinary choice, but does not 
 - Separate variables do not say which popup is on top.
 - Two popups that open each other would nest without end.
 
+The URL keeps its one parameter, and the value names the open popups from the bottom up. A node id has
+no `.`, so that separates them:
+
+| Open | URL |
+|---|---|
+| nothing | `/d/home` |
+| the kitchen light | `/d/home?v.popups=moreinfo_light_kitchen` |
+| help, opened over it | `/d/home?v.popups=moreinfo_light_kitchen.help` |
+| help with `.replacesOpen()` | `/d/home?v.popups=help` |
+
+So links made today still work, and a page load draws every open popup in the first paint. An id the
+dashboard no longer has is dropped from the list alone.
+
 Its cost: a choice picks one case today, and this shows several. A press also changes the list rather
 than setting a fixed value, so the server works out the new one.
 
-A popup is shown while it is in the list **and** its place is shown. One whose place goes away (a tab
-switch on the dashboard, a member leaving its set) is dropped from the list. `.staysOpen()` on a
-popup keeps it there, so it shows again when its place does.
+A popup is shown while it is in the list **and** its place is shown. What happens to it when its place
+goes away is the first of the two settings below.
 
-## Where a choice is kept
+## How long a choice lives
 
-A variable is already addressed by the node that declares it, `v.first_0.inner` in the URL, so those
-inside a popup can be told apart. They do not belong in a link by default: the link should say which
-popup is open, not the state of every control in it.
+This is every variable's, wherever it stands. Two separate facts, each a setting on the declaration:
 
-One setting on the declaration, in place of `inUrl`:
+**When the node declaring it leaves the view** (a tab switch, a closed popup, a member leaving its
+set):
 
-| Kept | A refresh | A link | Another tab |
+| Setting | The choice |
+|---|---|
+| kept (default, as today) | is there when the node comes back |
+| `.forgottenWhenHidden()` | is gone; the node comes back at its declared value |
+
+**On a full page load**, in place of today's `inUrl`:
+
+| Setting | A refresh | A link | Another tab |
 |---|---|---|---|
-| in the link (today's default) | keeps it | carries it | its own |
-| for this page (today's `.notInUrl()`) | forgets it | no | its own |
-| in this browser (new) | keeps it | no | starts at the last value chosen |
+| in the link (default, as today) | keeps it | carries it | its own |
+| for this page, `.notInUrl()` as today | forgets it | no | its own |
+| in this browser, `.remembered()` (new) | keeps it | no | starts at the last value chosen |
 
-- **A node can set it for everything declared below it**; a declaration's own setting wins. A popup
-  sets "for this page", which is a default of the library's popup, not a rule of the server. This
-  changes today's behaviour: a refresh with a popup open keeps the popup but forgets a tab in it.
+- **Any node can set either for everything declared below it**; a declaration's own setting wins.
+- **The library's popup uses these and has none of its own.** An author changes them as on any node:
+  - *Being open* is in the link and forgotten when hidden: a load keeps the popup, and one whose place
+    goes away closes. Set to kept, it shows again when its place does.
+  - *What is declared inside it* is for this page: the link says which popup is open, not the state of
+    every control in it. A refresh keeps the popup but forgets a tab in it, which it keeps today.
 - **`.inHistory()` still needs the link**, since an entry is a URL. It implies it, inside a popup too.
 - **"In this browser" is `localStorage`**, keyed by dashboard, node and name. It is the last known
   value and nothing more: another open tab does not follow it. Clearing a choice removes it.
@@ -131,7 +152,8 @@ Each is a PR on the one before, green on its own, docs included.
    the Navigation API, else add an entry.
 3. **Layers, and closing as a choice** (rules 1 and 7). Together, or ✕ on a second popup would drop to
    the dashboard in between. Fixes the ✕ bug.
-4. **Where a choice is kept** (rule 6). Independent of 5.
+4. **How long a choice lives** (rule 6), for every variable. Step 3 builds the popup on the behaviour of
+   today; this step gives it its two settings.
 5. **A popup's place** (rule 2). The drawing spike, then the scope, then placing by common ancestor.
 6. **Docs**: ADRs 0002, 0005 and 0033 rewritten where they say otherwise (one popup at a time, a close
    is going back, rule 6 of the scoping rules), the terminology, both guides; this file deleted.
@@ -143,14 +165,7 @@ so they get the render benches before and after.
 
 The fix in #887 stays: the browser's own Back is still held until the server answers.
 
-## Question
+## Left for later
 
-**Does a full page load keep the open popups?** Proposed: yes, with the list in the URL as today. The
-server then draws them in the first paint, a link can name a popup, and a phone that reloads the page
-after some time in the background shows what it showed before. `localStorage` does not fit the list:
-every tab shares it, and the server cannot see it for the first paint. If a load should close
-them, the list is kept "for this page" instead: nothing is stored, but then no link can open a popup,
-and Back over them needs entries that are not URLs.
-
-#861, popups shown by a state, is designed after step 5: a placed popup with a condition fits rules
-1–5, but who may close it is open there.
+#861, popups shown by a state: a placed popup with a condition fits rules 1–5, but who may close it is
+open there. Designed after step 5.
