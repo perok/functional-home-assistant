@@ -133,6 +133,91 @@ class ChartSmokeSuite extends SmokeSuite {
     }
   }
 
+  /** What each frame shows of a chart from now until the library's drawing has
+    * been up for a few, neighbours alike joined.
+    */
+  private val watchFrames =
+    """() => {
+      |  window.__frames = []
+      |  let after = 0
+      |  const look = () => {
+      |    const c = document.querySelector('fh-chart')
+      |    const svg = c?.querySelector('svg')
+      |    const seen = !c || c.clientHeight === 0 ? 'none'
+      |      : c.shadowRoot?.querySelector('.apexcharts-area-series path')
+      |        && getComputedStyle(c.shadowRoot.querySelector('.plot')).visibility !== 'hidden' ? 'chart'
+      |      : svg?.getClientRects().length ? 'svg' : 'blank'
+      |    const shown = seen + (c ? ' ' + c.clientHeight : '')
+      |    if (window.__frames.at(-1) !== shown) window.__frames.push(shown)
+      |    if (seen === 'chart') after++
+      |    if (after < 10) requestAnimationFrame(look)
+      |    else window.__watched = true
+      |  }
+      |  look()
+      |}""".stripMargin
+
+  test("a chart in a popup is on screen from its first frame") {
+    val body =
+      """    c.button("Open", c.view.popup("graph", (c.column) { children { chart } }))"""
+    withPageOn(served(body)) { (page, _) =>
+      def opened: IO[List[String]] = for {
+        _ <- js(page, watchFrames)
+        _ <- IO.blocking(exact(page, "Open").click())
+        _ <- eventually(js(page, "() => String(window.__watched)"))(_ == "true")
+        frames <- js(page, "() => window.__frames.join('|')")
+        _ <- js(page, "() => { window.__watched = false }")
+      } yield frames.split('|').toList.filterNot(_.startsWith("none"))
+      for {
+        first <- opened
+        _ <- IO.blocking(page.goBack())
+        _ <- IO.blocking(assertThat(page.locator("fh-chart")).hasCount(0))
+        // The library is there already this time.
+        second <- opened
+      } yield {
+        for (frames <- List(first, second)) {
+          assert(!frames.exists(_.startsWith("blank")), clue = frames)
+          assertEquals(frames.map(_.split(' ').last).distinct.size, 1, frames)
+        }
+      }
+    }
+  }
+
+  /** Of the value labels: how far in from the chart's edge the widest starts,
+    * and how far short of the plot they end.
+    */
+  private val gutter =
+    """() => {
+      |  const c = document.querySelector('fh-chart')
+      |  const all = [...c.shadowRoot.querySelectorAll('.apexcharts-yaxis-label')]
+      |    .map(l => l.getBoundingClientRect()).filter(r => r.width > 0)
+      |  const plot = c.shadowRoot.querySelector('.apexcharts-gridline').getBoundingClientRect()
+      |  const start = Math.min(...all.map(r => r.left)) - c.getBoundingClientRect().left
+      |  const gap = plot.left - Math.max(...all.map(r => r.right))
+      |  return start + ' ' + gap
+      |}""".stripMargin
+
+  test("the value labels start at the chart's edge, however wide they are") {
+    withPageOn(served("    chart")) { (page, _) =>
+      def edges = js(page, gutter).map(_.split(' ').map(_.toDouble).toList)
+      def tight(at: List[Double]) =
+        at.head >= -1 && at.head <= 5 && at(1) >= 3 && at(1) <= 12
+      for {
+        _ <- IO.blocking(assertThat(page.locator(drawn)).isVisible())
+        narrow <- edges
+        _ = assert(tight(narrow), clue = narrow)
+        _ <- js(
+          page,
+          "() => { const c = document.querySelector('fh-chart'); const r = JSON.parse(c.getAttribute('readings')); r.points = r.points.map(([t, v]) => [t, v * 1000]); c.setAttribute('readings', JSON.stringify(r)) }"
+        )
+        _ <- IO.blocking(
+          assertThat(page.locator("fh-chart .apexcharts-yaxis-label").first())
+            .containsText(",")
+        )
+        wide <- edges
+      } yield assert(tight(wide), clue = wide)
+    }
+  }
+
   test("a page without a chart fetches no chart library") {
     withPageOn(served("""    c.title("nothing here")""")) { (page, _) =>
       for {

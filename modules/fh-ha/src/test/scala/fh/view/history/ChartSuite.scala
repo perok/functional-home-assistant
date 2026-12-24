@@ -75,6 +75,15 @@ class ChartSuite extends munit.FunSuite {
     assert(texts(svg, "end").exists(_.content == "°C"), clue = svg)
   }
 
+  test("the plot starts right of its longest label, whatever the unit") {
+    def left(unit: Option[String], values: Double*) =
+      line(draw(series(values*), ChartStyle(unit = unit))).head.head._1
+    assertEquals(left(None, 11, 14), 22.0)
+    assertEquals(left(Some("°C"), 11, 14), 22.0)
+    assertEquals(left(Some("µg/m³"), 11, 14), 22.0)
+    assert(left(None, 0, 3000) > 40)
+  }
+
   test("a value that is not finite breaks the line") {
     val runs = line(draw(series(1, 2, Double.NaN, 3, 4)))
     assertEquals(runs.length, 2, clue = runs)
