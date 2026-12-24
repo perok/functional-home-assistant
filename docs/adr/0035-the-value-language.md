@@ -4,7 +4,7 @@ A `ValueExpr` is an s-expression written as a pipeline: `source |> f |> g` is `(
 Clojure's `->`. `state |> Compare(eq, 21)` is `(compare = (state x) 21)`, and `List[a, b] |>
 AllOf` is `(and a b)`. Every reading in a dashboard is one — a slot, a condition (a clause, a
 guard, a pick's `by`, `c.iff`), an order term, a CEL source's named input — and **one
-evaluator** runs them all (`fh.view.runtime.Evaluator`), so a reading means the same thing
+evaluator** runs them all (`fh.view.runtime.decide.Evaluator`), so a reading means the same thing
 wherever it stands.
 
 Because it is an s-expression, the literature on small expression languages applies as is and is

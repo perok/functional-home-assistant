@@ -1,5 +1,16 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, SourceKey, Viewing}
+import fh.view.runtime.render.{
+  Addressed,
+  Patch,
+  Patches,
+  RenderCache,
+  Renderer,
+  Sink,
+  VarEnv
+}
+import fh.view.runtime.session.{Reached, SessionState}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
@@ -40,9 +51,6 @@ import java.util.concurrent.TimeUnit
   *
   *   - `pullPlain` — a live pull that moves one card, nothing open: asks
   *     nothing.
-  *   - `reconnectTabOpen` — that card's resume on a reconnect, the chart tab
-  *     open and nothing held: the sweep re-checks every shown node, so the
-  *     tab's four charts are asked.
   *   - `pullChart` — a pull that renders one body chart.
   *   - `pagePrepass` — resolving a page's eight reads.
   *   - `pageWithCharts` — that, plus the page walk.
@@ -68,7 +76,7 @@ class FetchBench {
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = Shared.of(RenderBench.states(RenderBench.Leaves))
+    st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
     renderer = TestRenderer(dashboard)
     val tabEnv = renderer.vars.env(Map.empty)
     tabOpen = (st.viewing(tabEnv), tabEnv)
@@ -91,15 +99,35 @@ class FetchBench {
         // Fixed, so a bucket never rolls mid-run and the warm stays warm.
         now = IO.pure(asOf)
       )
-      r <- FetchResolver.create(history, IO.pure((_, _) => IO.pure(Svg)))
+      r <- FetchResolver.create(history, (_, _) => IO.pure(Svg))
     } yield r).unsafeRunSync()
     cache = RenderCache.create.unsafeRunSync()
     // Warm: every read drawn once.
     val _ = answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))
       .unsafeRunSync()
+    checkPremises()
   }
 
-  // Server.answer's shape: an empty set asks nothing.
+  private def checkPremises(): Unit = {
+    def pulled(keys: List[SourceKey]) = {
+      val asked = List.newBuilder[SlotRead]
+      val sent = pull(keys, asked ++= _)
+      (sent.map(_.patch), asked.result())
+    }
+    val (plain, plainAsked) = pulled(plainKeys)
+    if (morphs(plain) != 1 || plainAsked.nonEmpty)
+      sys.error(s"pullPlain is not one card and no read: $plain, $plainAsked")
+    val (chart, chartAsked) = pulled(chartKeys)
+    if (morphs(chart) != 1 || chartAsked.distinct.sizeIs != 1)
+      sys.error(s"pullChart is not one card and one read: $chart, $chartAsked")
+    val page = renderer.fetchesForPage(tabOpen._1, tabOpen._2)
+    if (page.distinct.sizeIs != 8)
+      sys.error(s"a page asks ${page.distinct.size} reads, not 8")
+    if (!renderer.showsReader(inTab, session, st))
+      sys.error("shown: the selected tab shows no reader of its fetch")
+  }
+
+  // Snapshots.answer's shape: an empty set asks nothing.
   private def answer(reads: List[SlotRead]): IO[FetchSnapshot] =
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty))
     else
@@ -110,28 +138,31 @@ class FetchBench {
         FetchIdentity.Instance
       )
 
-  /** A pull for the entities `node` reads. */
-  private def pull(node: NodeId, at: (Shared, VarEnv)): List[Addressed] =
+  private def plainKeys: List[SourceKey] =
+    renderer.entitiesForNode(PlainId, st).map(SourceKey.Entity(_))
+
+  private def pull(
+      keys: List[SourceKey],
+      asked: List[SlotRead] => Unit = _ => ()
+  ): List[Addressed] =
     Patches
       .resume(
         renderer,
         cache,
-        renderer.entitiesForNode(node, at._1).map(SourceKey.Entity(_)),
-        at._1,
-        reads => answer(reads.toList),
-        answer,
-        viewerOf(at._2),
+        keys,
+        st,
+        reads => { asked(reads.toList); answer(reads.toList) },
+        reads => { asked(reads); answer(reads) },
+        viewerOf(Map.empty),
         Reached(0L, 0L)
       )
       .unsafeRunSync()
 
   @Benchmark
-  def pullPlain(bh: Blackhole): Unit =
-    bh.consume(pull(PlainId, (st, Map.empty)))
+  def pullPlain(bh: Blackhole): Unit = bh.consume(pull(plainKeys))
 
   @Benchmark
-  def pullChart(bh: Blackhole): Unit =
-    bh.consume(pull(ChartId, (st, Map.empty)))
+  def pullChart(bh: Blackhole): Unit = bh.consume(pull(chartKeys))
 
   @Benchmark
   def pagePrepass(bh: Blackhole): Unit =
@@ -141,13 +172,7 @@ class FetchBench {
     )
 
   private val session = SessionState.initial
-  private val inTab =
-    SourceKey.Fetch(
-      SlotAsk(
-        FetchTemplate("sensor.tab_0", Choice.Fixed(Windows.day)),
-        Step.Json
-      ).fixed.key
-    )
+  private val inTab = fetchOf("sensor.tab_0")
 
   @Benchmark
   def shown(bh: Blackhole): Unit =
@@ -161,7 +186,7 @@ class FetchBench {
     bh.consume(
       renderer.renderPageInto(
         Sink.buffer(renderer.pageBytesHint),
-        st,
+        tabOpen._1,
         Viewing(f)
       )
     )
@@ -170,13 +195,32 @@ class FetchBench {
 
 object FetchBench {
 
-  // About the size of a real ECharts drawing.
+  // About the size of a real drawing of 300 points.
   val Svg: String = "<svg>" + ("<path d=\"M0 0L1 1\"/>" * 250) + "</svg>"
 
   val PlainId: NodeId = NodeId.derived("plain")
-  val ChartId: NodeId = NodeId.derived("chart0")
 
-  private def chart(entity: String, id: Option[String] = None) =
+  private def fetchOf(entity: String): SourceKey =
+    SourceKey.Fetch(
+      SlotAsk(
+        FetchTemplate(entity, Choice.Fixed(Windows.day)),
+        Step.Json
+      ).fixed.key
+    )
+
+  // A chart's change arrives as its fetch, never as an entity.
+  private val chartKeys: List[SourceKey] = List(fetchOf("sensor.main_0"))
+
+  def morphs(sent: List[Patch]): Int =
+    sent.count { case _: Patch.Morph => true; case _ => false }
+
+  // An entity no leaf of the tree reads, so its pull moves this card alone.
+  def plain: LayoutNode =
+    RenderBench
+      .leaf(signals = true)(RenderBench.Leaves)
+      .copy(id = Some("plain"))
+
+  private def chart(entity: String) =
     LayoutNode.Component(
       "chart",
       Slots.values(
@@ -189,8 +233,7 @@ object FetchBench {
             `type` = SlotType.TextRaw
           )
         )
-      ),
-      id = id
+      )
     )
 
   def dashboard: Dashboard = Dashboard(
@@ -204,11 +247,9 @@ object FetchBench {
     card = LayoutNode.Component(
       "col",
       slots = Slots.kids(
-        (RenderBench.leaf(signals = true)(0).copy(id = Some("plain")) ::
+        (plain ::
           RenderBench.tree(RenderBench.Leaves, 4) ::
-          List.tabulate(4)(i =>
-            chart(s"sensor.main_$i", Option.when(i == 0)("chart0"))
-          ) ++
+          List.tabulate(4)(i => chart(s"sensor.main_$i")) ++
           List(
             LayoutNode.Component(
               "host",

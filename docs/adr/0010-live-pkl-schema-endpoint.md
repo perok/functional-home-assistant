@@ -76,7 +76,9 @@ copy of the schema.
 
 ### Track A — `/system/pkl/*`, a serving surface only
 
-The server never imports from itself. The routes exist for external consumers:
+The server never imports from itself. The routes exist for external consumers, and are admin-only
+(ADR 0023): `.fh/base.pkl` reads the token `fh login` saved and declares it as an `http.headers`
+entry for the instance's URL, so the pkl CLI, and pkl-lsp which runs it, send it unasked.
 
 - **`/system/pkl/packages/<name>@<version>[.zip]`** serves pkl's own remote-package protocol
   straight from the cache the instance evaluates from, for every version it holds (so an older pin
@@ -94,7 +96,8 @@ entries a change reaches, by the same import analysis the server watches with). 
 only fetch-and-write, which is why it is a script and not a jar. One pkl CLI trap it works around:
 the CLI applies a project's `http.rewrites` only when run FROM the project directory, and an IDE
 syncing a project from elsewhere ignores them, so `fh init-lsp-fix` writes the rewrite to the
-user-level `~/.pkl/settings.pkl`.
+user-level `~/.pkl/settings.pkl`, with a header that reads the token from the workspace instead of
+copying it (the settings evaluator reads files from pkl 0.33).
 
 ### Push: a result, or a source
 
@@ -150,7 +153,9 @@ the cost of one resolution mode, and the norm for a deployed add-on.
 The dump changes when the *home* changes, so it has its own trigger — HA registry events (debounced)
 and an admin-only on-demand route — feeding one **validate-then-swap**: build the new dump, evaluate
 the site against it in a copy of the workspace, and move the pin only if nothing that builds today
-breaks. A dashboard already broken does not veto. The previous immutable version stays in the cache
+breaks. A dashboard already broken does not veto. The automatic ones start at least 30 s after the
+last one ended, reconnects included; three changes within an hour log a warning naming the entities
+and properties that moved, since each change evaluates the whole site. The previous immutable version stays in the cache
 as the trail.
 
 An evaluation is **cached on disk**, keyed on the content of every module it reads (workspace files

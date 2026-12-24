@@ -1,6 +1,10 @@
 package fh.view.runtime
 
 import cats.effect.unsafe.implicits.global
+import fh.view.runtime.decide.{Shared, SourceLog, Viewing}
+import fh.view.runtime.homeassistant.StoreState
+import fh.view.runtime.http.Pages
+import fh.view.runtime.render.{Patches, Renderer, Sink}
 import fh.view.build.{AddonBootstrap, DashboardBuild, PklDump, Site}
 import fh.view.fetch.FetchSnapshot
 import fh.view.testkit.PklWorkspace
@@ -64,7 +68,7 @@ class HouseBench {
     val sink = new RenderBench.CountingOutputStream
     val w = new java.io.BufferedWriter(
       new java.io.OutputStreamWriter(sink, UTF_8),
-      Server.PageChunkBytes
+      Pages.PageChunkBytes
     )
     val painted = renderer.renderPageInto(
       Sink.streaming(w),

@@ -64,6 +64,9 @@ brings the new one without touching your files.
   Home Assistant app it is the app's own haptic, on iPhone too, and each
   person's "Vibrate" setting in their HA profile decides. In a browser only
   Android vibrates.
+- **Pills and round icon buttons are larger on a touch screen**, 44 pixels
+  against 32 under a mouse, so a finger hits them. The card they sit in keeps
+  its height. A theme sets both sizes through `--fh-pill-size`.
 - **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,
@@ -155,6 +158,12 @@ dump is rebuilt, every dashboard that builds today is checked against it, and
 only then is it swapped in. If the new dump *would* break a dashboard, the swap
 is skipped and a warning is logged; fix the dashboard and refresh again from
 the `/edit` editor.
+
+A few things an entity reports change all the time: its own icon (a phone's
+battery), and `min` and `max` on a sensor, where they are readings rather than
+settings. Those are live. You can put one in a card,
+`c.entityCard(e).secondary(e.min)`, and it follows Home Assistant, but you
+cannot compare it in Pkl.
 
 ## Showing whichever entities match
 
@@ -405,6 +414,20 @@ Each is a *variable*:
   `p.history.statistics(7.d, "hour")` is HA's hourly averages, much quicker to
   load over a day or more. Only a sensor with a state class has averages; add
   `.orRaw()` to draw its readings when it has none, or the chart stays empty.
+  Use averages for anything longer than a few hours: a busy sensor can record
+  tens of thousands of readings a day, and `raw` sends every one to the browser.
+
+  Point at a chart, or touch it, to read a value. `.zoomable()` also lets a
+  viewer drag across it to zoom in, with a button to go back; it shows more
+  detail over `raw` readings, but only enlarges averages. `.line("red")` and
+  `.fill("…")` set this chart's colours in place of the theme's, and
+  `.size(720, 200)` its proportions.
+
+  The browser draws a chart, so the first one after a page load appears a
+  moment after the rest. `.static()` makes a chart a plain picture the server
+  draws, there from the start: it still follows time and a chooser, but there
+  is no value to point at and nothing to zoom. A page with only such charts
+  loads no chart library, which suits small charts and slow wall tablets.
 - **A light group** works the same way: `c.entitySlider(group)` has its own
   switch, and rows that are `.fromChooser()` follow it instead of having one
   each.

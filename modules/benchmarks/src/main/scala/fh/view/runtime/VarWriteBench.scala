@@ -1,5 +1,16 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
+import fh.view.runtime.http.PageWire
+import fh.view.runtime.render.{
+  Addressed,
+  Patches,
+  RenderCache,
+  Renderer,
+  SseFrame,
+  VarEnv
+}
+import fh.view.runtime.session.Reached
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
@@ -28,9 +39,9 @@ import org.openjdk.jmh.infra.Blackhole
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-/** What one variable write costs the server, `Server.setVar`'s pure core: the
-  * check, the viewer's environment, then either the panel it selects planned
-  * into its host or its readers re-rendered through the slug's cache.
+/** What one variable write costs the server, `SessionSteps.setVar`'s pure core:
+  * the check, the viewer's environment, then either the panel it selects
+  * planned into its host or its readers re-rendered through the slug's cache.
   *
   *   - `tabFlip` — a tab bar's `tab` alternating between two panels of
   *     [[PanelLeaves]] leaves.
@@ -84,7 +95,7 @@ class VarWriteBench {
       )
       r <- FetchResolver.create(
         history,
-        IO.pure((_, _) => IO.pure(FetchBench.Svg))
+        (_, _) => IO.pure(FetchBench.Svg)
       )
     } yield r).unsafeRunSync()
     cache = RenderCache.create.unsafeRunSync()
@@ -101,9 +112,9 @@ class VarWriteBench {
     if (reads.isEmpty) IO.pure(FetchSnapshot.of(Map.empty, env))
     else FetchSnapshot.resolve(resolver, reads, env, FetchIdentity.Instance)
 
-  /** What `Server.commitVars` sends for a write of `key`, its readers through
-    * the slug's cache and its hosts filled: a panel group's fill, a chart's
-    * morph.
+  /** What `SessionSteps.commitVars` sends for a write of `key`, its readers
+    * through the slug's cache and its hosts filled: a panel group's fill, a
+    * chart's morph.
     */
   private def write(key: VarKey, value: String): List[Addressed] = {
     val proposed = Map(key -> value)
@@ -123,11 +134,11 @@ class VarWriteBench {
       .unsafeRunSync()
   }
 
-  /** What `Server.commitVars` sends for `patches`. */
+  /** What `SessionSteps.commitVars` sends for `patches`. */
   private def frames(key: VarKey, value: String)(
       patches: List[Addressed]
   ): List[SseFrame] =
-    Server.commitFrames(
+    PageWire.commitFrames(
       patches,
       Reached(rot.toLong, rot.toLong),
       renderer.vars.committed(Map(key -> value)),

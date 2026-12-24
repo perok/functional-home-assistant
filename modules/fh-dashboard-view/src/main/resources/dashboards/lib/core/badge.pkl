@@ -1,0 +1,37 @@
+/// The round seat a card's glyph sits in (`.fh-badge`, `css.pkl`). One markup
+/// for the tile, the switch and the slider head, so they spin and paint alike;
+/// what it paints is its cell's on look (`node.pkl`'s `ActiveNode`).
+module core.badge
+
+import "node.pkl" as nodeMod
+import "slot.pkl" as slotMod
+import "tap.pkl" as tapMod
+
+/// The glyph in the seat: the `<i>`'s whole class.
+const icon: slotMod.Slot = slotMod.cssClass("icon")
+
+/// [[icon]] holding `glyph`: a reading moves as the `<i>`'s class signal.
+const function iconOf(glyph: (String|slotMod.Reading)?): slotMod.Slot =
+  slotMod.liveClass(icon, glyph)
+
+/// Set while the card's `active` is live, which is what tells its off from a
+/// badge that has none.
+const onoff: slotMod.Slot = slotMod.bool("onoff")
+
+/// The [[icon]] slot's glyph in its seat, absent with the slot. `extraClass` is
+/// the seat's own class (`"fh-slider-icon"`, or `""`); `glyph` is the `<i>`'s; `spin` is the card's busy splice, inside whatever section
+/// gates it: [[tapSpin]], or the slider head's, which spins on its commit.
+const function seat(extraClass: String, glyph: String, spin: String): String =
+  icon.ifSet(#"<span class="fh-badge fh-icon-shape\#(if (extraClass.isEmpty) "" else " " + extraClass)\#(onoff.ifSet(" fh-onoff"))"\#(spin)><i class="\#(glyph)" \#(icon.bind)></i></span>"#)
+
+/// The slots a seat reads besides [[icon]]. The card lists them beside its own,
+/// `slots { ...badgeMod.slots(active) }`.
+const function slots(active: nodeMod.BooleanInput): Listing<slotMod.Slot> =
+  new {
+    onoff.setIf(!(active is Boolean))
+  }
+
+/// The spin for a seat on a card with one tap (the tile, the switch): while
+/// that tap is busy, if it asks to be seen.
+const tapSpin: String =
+  tapMod.busy.ifSet(tapMod.busyVisual.ifSet(" " + tapMod.busyShapeClass))

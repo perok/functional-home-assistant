@@ -6,9 +6,9 @@ Before starting work, read and follow AGENTS.md in this repository root.
 
 ## What this is
 
-A type-safe, "functional" wrapper around [Home Assistant](https://www.home-assistant.io/). The core idea: **connect to a live Home Assistant instance, introspect its devices/entities/services, and code-generate strongly-typed Scala references to them**, so that automations written against this project reference real devices/entities by name with compile-time guarantees (rather than stringly-typed `entity_id`s). Conceptually similar to NetDaemon/AppDaemon, but with generated types.
+A Home Assistant dashboard server: authors write dashboards in [Pkl](https://pkl-lang.org) against a **typed dump of their own [Home Assistant](https://www.home-assistant.io/) instance** (every entity, device, area and floor by name, checked when it is written), and the server renders them as HTML and keeps them live.
 
-Scala 3 + Typelevel stack (cats-effect, http4s, circe, chimney) + smithy4s for the REST API. Built with **sbt 2.0.0**.
+Scala 3 + Typelevel stack (cats-effect, http4s, circe) + smithy4s for the REST API. Built with **sbt 2.0.0**.
 
 ## behavior
 
@@ -93,10 +93,11 @@ picked.
 ## Build & run commands
 
 ```bash
-sbt compile                         # compile everything
+# A task with no module runs in every one: `root` aggregates them all (build.sbt).
+sbt compile                         # compile everything, benches included
 sbt test                            # INCREMENTAL in sbt 2.0 (only changed suites)
-sbt testFull                        # run ALL tests regardless of change (e.g. fh-datastar-view/testFull)
-sbt 'fh-datastar-view/testOnly * -- --exclude-tags=Slow'   # same coverage MINUS the Playwright
+sbt testFull                        # run ALL tests regardless of change (e.g. fh-server/testFull)
+sbt 'testOnly * -- --exclude-tags=Slow'   # same coverage MINUS the Playwright
                                     # `smoke` suites — the variant to use in an environment with
                                     # no browser driver, where they die in beforeAll with
                                     # "Failed to read message from driver, pipe closed". `testFull`
@@ -106,9 +107,7 @@ sbt 'testOnly *SomeSuite -- *name*' # run a single test by name (munit)
 scalafmt                            # format (standalone CLI, version pinned by .scalafmt.conf,
                                     # scala3 dialect); a PreToolUse hook already runs this
                                     # before every `git add` — see .claude/settings.json
-sbt doCodegen                       # regenerate typed device/entity code, then format it
-sbt 'home / run'                    # run the main app (AppHome), env vars set from build.sbt
-sbt dashboardBuild                  # build phase: regenerate modules/fh-datastar-view/dashboard.json
+sbt dashboardBuild                  # build phase: regenerate modules/fh-dashboard-view/dashboard.json
                                     # for the workspace `DASHBOARDS_DIR` names (put it in the
                                     # repo-root `.env`); it refuses to guess one.
 sbt 'dashboardServe path/to/ws'     # runtime: serve THAT workspace (http://localhost:8080). The
@@ -118,8 +117,8 @@ sbt 'dashboardServe path/to/ws'     # runtime: serve THAT workspace (http://loca
                                     # spin up a scratch workspace. Quote the whole thing — sbt 2's
                                     # client joins its argv. `DASHBOARDS_DIR` is the fallback when
                                     # no directory is named.
-sbt fh-datastar-view/frontendInstall  # npm ci for the dashboard frontend
-sbt fh-datastar-view/frontendBundle   # vite build -> managed resources (runs on compile)
+sbt fh-dashboard-view/frontendInstall  # npm ci for the dashboard frontend
+sbt fh-dashboard-view/frontendBundle   # vite build -> managed resources (runs on compile)
 ```
 
 ## Hooks (`.claude/settings.json`, `.claude/hooks/`)
@@ -130,7 +129,7 @@ they exist first:
 - **scalafmt before `git add`** — runs `scalafmt` (standalone CLI) so nothing unformatted ever
   reaches CI's `scalafmt --test`.
 - **`guard-protected-paths.sh`** (on `Edit`/`Write`) — blocks edits inside any folder literally
-  named `generated` (build output, wiped by `doCodegen`) and blocks any edit touching the
+  named `generated` (build output) and blocks any edit touching the
   `version:` line in `home-addon/config.yaml` (the release trigger — see "Releasing is the
   maintainer's call" above).
 - **`block-shell-file-edits.sh`** (on `Bash`) — blocks `sed -i`, `perl -i`, `python`/`python3`
@@ -146,51 +145,46 @@ they exist first:
   Use it deliberately for actual bulk edits — not as a way around the check for a single edit
   that `Edit`/`Write` would handle fine.
 
-**`fh-datastar-view` needs node + npm to build.** Its frontend (`src/js`, TypeScript
+**`fh-dashboard-view` needs node + npm to build.** Its frontend (`src/js`, TypeScript
 and JavaScript) is bundled by vite 8 into managed resources via `project/NpmPlugin.scala`,
 wired as a `resourceGenerators` entry — so an ordinary `compile`/`test`/`assembly` runs
 `npm ci` and `vite build` when the sources change, and nothing built is committed. Both
 tasks no-op when a content fingerprint of their inputs still matches.
 
 Note: `run`/`runMain` are forked with the **working directory set to the repo root** — `show
-fh-datastar-view/Compile/run/baseDirectory` says `/work`, not the module — so relative paths in
+fh-server/Compile/run/baseDirectory` says `/work`, not the module — so relative paths in
 `*App` mains, and a relative workspace argument to `dashboardServe`, resolve from where you
 started sbt.
 
-`doCodegen` is an alias for `fhTaskCodeGen ; home-codegen / scalafmt`. It connects to the live HA instance at `haUrl` (configured in `build.sbt`, currently `http://192.168.1.174:8123`) using `haSecret`, wipes `modules/home-codegen/src/main/scala/ha/generated`, and regenerates it. **That generated directory is gitignored** — it is a build product, not source. Codegen requires the HA instance to be reachable.
-
 ## Architecture
-
-The codegen pipeline is the spine of the project. Data flows: **live HA instance → `ha-api` client → `fh-codegen-plugin` generators → generated Scala in `home-codegen` → consumed by `home` app**.
 
 ### Modules (`modules/`)
 
-- **`ha-api`** — The Home Assistant client. REST API is defined in Smithy (`src/main/smithy/test.smithy`) and code-generated by the smithy4s sbt plugin into `perok.ha.*`. The WebSocket API is hand-written (`api/homeassistant/ws/`). `HomeAssistantApi[F]` (`api/homeassistant/HomeAssistantApi.scala`) is the unified trait combining REST + WS; `fh.api.FHApi` is the entry point that builds it from a URL + token (`FHApi.fromEnv` reads `SERVER`/`SECRET` env vars).
-- **`fh-domain`** — Shared domain types: `DeviceId`, `EntityId`, `Entity`, `Manifest`, `ConfigEntry`, etc. under `ha.runtime.definitions`. Depended on by everything.
-- **`fh-codegen-plugin`** — The actual code generators. `fh.codegen.Plugin` is the `IOApp` entry point invoked by the sbt task; it fetches services/entities/devices/manifests/config-entries/triggers from the API and runs `CodeGenEntities`, `CodeGenDevices`, `CodeGenServices`, `CodeGenConfigEntries`, `CodeGenManifests`. `ThingReference[T]` is the central abstraction — a named, packaged unit of generated code that knows its own file path and package. Generation uses plain string templating (scalameta does not support Scala 3 / Dotty).
-- **`home-codegen`** — Output target for generated code (under `ha.generated.*`). Enables the `FHCodegenPlugin`. Contents are gitignored.
-- **`home`** — The runnable application (`AppHome`, an `IOApp.Simple`). Depends on `ha-api` and `home-codegen`, so automations here can reference generated devices/entities by name.
-- **`fh-datastar-view`** — A simpler HA web frontend (port of the TS prototype in `../ha-frontend`). Has its own `CLAUDE.md`. Its Pkl authoring library is split by AUDIENCE (ADR 0015): `lib/core/` is what a component author extends, `lib/components.pkl` + `lib/components/` is what a dashboard author writes against.
-- **`fh-api`, `fh-automation`** — Stubs / WIP (marked "TODO needed?" in build.sbt).
+- **`ha-api`** — The Home Assistant client, over one WebSocket connection. The REST API is defined in Smithy (`src/main/smithy/test.smithy`) and code-generated by the smithy4s sbt plugin into `perok.ha.*`. The WebSocket API is hand-written (`api/homeassistant/ws/`). `HomeAssistantApi[F]` (`api/homeassistant/HomeAssistantApi.scala`) is the unified trait combining REST + WS; `fh.api.FHApi` is the entry point that builds it from a URL + token (`FHApi.fromEnv` reads `SERVER`/`SECRET` env vars).
+- **`fh-ha`** — What anything built on HA's live state needs, and nothing about a dashboard: the state store and its feed, the value language (`ValueExpr`, `Step`, CEL) and its one evaluator, fetches and history, service calls, telemetry, `FHError`. Its packages are `fh.view.*` like the dashboard's, so `private[runtime]` spans both.
+- **`fh-pkl`** — A home and a Pkl entry to JSON: the typed dump built from HA's registries, packaged and pinned, and the evaluation with its cache. The library an entry amends, the workspace's scaffold and what the JSON means are the application's.
+- **`fh-dashboard-view`** — A simpler HA web frontend (port of the TS prototype in `../ha-frontend`). Has its own `CLAUDE.md`. Its Pkl authoring library is split by AUDIENCE (ADR 0015): `lib/core/` is what a component author extends, `lib/components.pkl` + `lib/components/` is what a dashboard author writes against.
+- **`fh-server`** — The add-on: `ServerApp` boots the rest, with login through HA, the `/edit` editor and pkl-lsp, and `assembly` builds the jar the image runs. An application beside the dashboard is wired in here. The suites that drive a running server (`TestServer`), browser ones included, live here, on `fh-dashboard-view`'s testkit.
+- **`minify-wasm`** — The CSS and JS minifier: Rust, committed as `minify.wasm`, compiled to JVM classes by `project/WasmPlugin.scala`. Its `README.md` says how to rebuild it and why it is shaped that way.
+- **`benchmarks`** — JMH benches of the runtime, apart so neither they nor jmh reach the add-on jar.
 
-### `fh-datastar-view` — the Datastar dashboard
+### `fh-dashboard-view` — the dashboard
 
 A two-phase HA dashboard frontend: authors write Pkl, the server renders HTML and keeps it live
 with [Datastar](https://data-star.dev) (SSE fragment patches + action POSTs). Its full guidance —
 workflow, key files, Pkl semantics gotchas, phase discipline — lives in
-`modules/fh-datastar-view/CLAUDE.md`, which loads when you work in that module. **Read it before
+`modules/fh-dashboard-view/CLAUDE.md`, which loads when you work in that module. **Read it before
 changing anything there.**
 
-### The sbt plugin glue
+### The sbt plugin
 
-`project/NpmPlugin.scala` is the other project-local `AutoPlugin` (ported from the sbt 1
+`project/WasmPlugin.scala` turns a wasm module into a jar of JVM classes.
+`project/NpmPlugin.scala` (ported from the sbt 1
 one in perok/workshop-programs-as-values): `frontendInstall` (`npm ci`) and
 `frontendBundle` (`npm run build`, then copy `target/frontend` into
 `Compile / resourceManaged`). Both are `Def.uncached` with an explicit content-hash
 stamp, because sbt 2's task cache cannot see that npm wrote a tree or that the output
 was deleted; `fileInputs` is declared purely so `~` watches the sources.
-
-`project/FHCodegenPlugin.scala` is a project-local sbt `AutoPlugin`. It defines `fhTaskCodeGen`, which deletes the output dir and runs `fh.codegen.Plugin` via `runMain` with `(outputDir, haUrl, haSecret)` as args. Note: it writes to **`scalaSource`** (unmanaged source), not `sourceManaged`, because there is no good cache key to invalidate on — so codegen is manual via `doCodegen`, not automatic on compile. `build.sbt` wires `haUrl`/`haSecret` into the `home-codegen` project.
 
 ### Deployment (`home-addon/`)
 
@@ -212,13 +206,10 @@ matter, say so and stop; do not act on it.
 
 ## Conventions & gotchas
 
-- Generated file names sanitize device/entity names (spaces → `-`, emoji → unicode names) because the Scala compiler rejects emoji in filenames — see `ThingReference.toPath`.
 - The HA URL and bearer token live in a gitignored **`.env`** at the repo root (`SERVER`/`SECRET`),
-  read at run time by `FHApi.fromEnv`. `build.sbt`'s `haUrl`/`haSecret` are `"TODO"` placeholders.
-  Treat the `.env` value as a real credential.
+  read at run time by `FHApi.fromEnv`. Treat the `.env` value as a real credential.
 - `sbt-tpolecat` enforces strict compiler options, advisory locally and fatal in CI — see "Read the
-  compiler's warnings" below. `home-codegen` is the one project exempt: its sources are generated.
-- Generated package root is `ha.generated` (set in `Plugin.scala` as `AbsolutePosition(outputDir, List("ha", "generated"))`).
+  compiler's warnings" below.
 
 ## Read the compiler's warnings
 
@@ -240,14 +231,15 @@ merge. Three consequences worth knowing:
 **`sbt scalafixAll` fixes most of them for you** (`.scalafix.conf`):
 `RemoveUnused` deletes exactly the imports and locals the gate would fail on,
 and the Typelevel rules catch what no warning covers — a built-then-dropped
-`IO` above all. CI runs `fh-datastar-view/scalafixAll --check`.
+`IO` above all. CI runs `sbt 'testFull; scalafixAll --check; compile'`.
 
 ## Before calling a change done
 
 Green tests are not the finish line. Make one pass over your own diff as if it were someone
 else's. Every check below has caught a real defect that a passing suite said nothing about:
 
-- **Run the suite for every KIND of file you touched.** `sbt fh-datastar-view/testFull` now
+- **Run the suite for every KIND of file you touched.** `sbt testFull` runs every module's; one
+  module's alone (`sbt fh-ha/testFull`) says nothing about those built on it. `testFull`
   covers `.pkl` too — `PklLibraryTestSuite` runs the pure-Pkl `facts` through the pinned
   `pkl-core`, so a `.pkl` edit no longer opts you into a runner `sbt` does not invoke. The one
   still outside it is `scripts/fh.test.scala`. Where no browser driver is installed, run the
@@ -326,15 +318,15 @@ incrementally (see the "FP simplification pass" plan in memory/`TODO.md` history
 as standing review criteria, not a one-time cleanup that's now "done".
 
 - **Terminal errors are `FHError`, not threaded `Either`/`Option`/sentinel strings.**
-  `fh.view.FHError` (`modules/fh-datastar-view/.../fh/view/FHError.scala`) is a `RuntimeException`
+  `fh.view.FHError` (`modules/fh-ha/.../fh/view/FHError.scala`) is a `RuntimeException`
   carrying an HTTP status; `FHError.badCondition/notFound/unavailable/internal` pick the code at
   the raise site, `FHError.handle` is the one app-level boundary that turns any raised `FHError`
   into `status + message`. A condition is "terminal" — and belongs as a raised `FHError`, not a
   `Left`/`None` the caller re-inspects — when there is genuinely no local recovery: a malformed
   request, a resource that doesn't exist, a misconfigured/un-bootstrapped workspace. Routes that
   are exercised directly in tests (without the app-level `FHError.handle` wrapping them) recover
-  locally with the same `case e: FHError => IO.pure(FHError.response(e))` shape (see
-  `Server.pushResponse`, `Server.guardSystemPkl`) so behavior is identical either way. When you
+  locally through `FHError.answered` (see `AdminRoutes`, `SystemPklRoutes`) so behavior is
+  identical either way. When you
   find an `Either[String, A]` / `Option[A]` return whose "empty" case is really "this can't be
   served, ever" rather than a value the caller branches on, that's a refactor candidate — see
   `fh.view.build.SystemPkl` (module/packageArtifact/packagesIndex) for the shape.
@@ -402,15 +394,15 @@ These are available but load only when invoked — reach for them when the trigg
   syntax this profile rejects or warns off.
 - **`scala-fp`** — Cats / cats-effect / fs2 work: `Ref`, `Deferred`, `Queue`, `Resource`, fibers,
   `Topic`, tagless final. The runtime is entirely Typelevel, so this covers most of
-  `fh-datastar-view` and `ha-api`.
+  `fh-dashboard-view` and `ha-api`.
 - **`scala-code-optimizer`** — refactoring, modernizing, or auditing a `.scala` file.
-- **`scala-weaver-test`** — writing or changing weaver suites (`fh-datastar-view` tests,
+- **`scala-weaver-test`** — writing or changing weaver suites (`fh-dashboard-view` tests,
   `scripts/fh.test.scala`).
 - **`metals`** — which tool for Scala work: Metals MCP compiles, runs a suite or one test, and
   answers types and usages; sbt does whole-module runs, snapshots, benches and CI reproduction;
   jCodeMunch is lookup across every language. Read it before compiling or running tests.
 - **`sbt`** — sbt gotchas specific to this repo.
-- **`datastar`**, **`beercss`** — dashboard work; see `modules/fh-datastar-view/CLAUDE.md`.
+- **`datastar`**, **`beercss`** — dashboard work; see `modules/fh-dashboard-view/CLAUDE.md`.
 
 
 ## Code Exploration Policy

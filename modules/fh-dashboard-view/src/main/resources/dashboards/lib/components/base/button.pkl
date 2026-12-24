@@ -1,0 +1,275 @@
+/// The things you press that know nothing about Home Assistant: a button and a
+/// pill, one card in two shapes, each a label, a glyph and a tap. A button
+/// ABOUT an entity is `components/control.pkl`'s `EntityButton`, which only fills
+/// these inputs.
+///
+/// Imports no `hass` module, and `BaseComponentsSuite` keeps it that way.
+module components.base.button
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/tap.pkl" as tapMod
+import "../../core/text.pkl" as textMod
+import "../../core/icon.pkl" as icons
+
+/// What a pressable card says when it has nothing to press.
+const function noAction(ctor: String): String =
+  "\(ctor): nothing happens on click — pass an action (`c.tap.toggle(e)`, "
+    + "`c.tap.call(service, target)`), or use `c.entityButton(e)` for an entity "
+    + "whose domain implies one (the table is `hass/actions.pkl`)"
+
+const local labelSlot: slotMod.Slot = slotMod.slot("label")
+const local secondarySlot: slotMod.Slot = slotMod.slot("secondary")
+const local glyphSlot: slotMod.Slot = slotMod.cssClass("glyph")
+const local roundSlot: slotMod.Slot = slotMod.bool("round")
+const local chipSlot: slotMod.Slot = slotMod.bool("chip")
+const local hrefSlot: slotMod.Slot = slotMod.slot("href")
+const local nameSlot: slotMod.Slot = slotMod.slot("name")
+const local sizeClass: slotMod.Slot = slotMod.cssClass("size")
+const local verticalSlot: slotMod.Slot = slotMod.bool("vertical")
+
+// The label, and [[Button.secondary]] under it in a column that only opens when
+// there is one.
+const local buttonText: String =
+  secondarySlot.ifSet(#"<span class="fh-lines">"#)
+    + labelSlot.ifTrue(textMod.hole(labelSlot))
+    + secondarySlot.ifSet(#"<span class="fh-sub \#(textMod.BOX)">"# + textMod.liveRun(secondarySlot) + "</span></span>")
+
+// The glyph's WHOLE class, as `Tile.glyph`, so a reading can swap it.
+const local glyphTag: String = #"<i class="\#(glyphSlot)" \#(glyphSlot.bind)></i>"#
+
+// An accessible name, where no text is shown.
+const local nameAttrs: String =
+  nameSlot.ifTrue(#" title="\#(nameSlot)" aria-label="\#(nameSlot)""#)
+
+const local pill: String = "fh-chip" + roundSlot.ifSet(" fh-circle")
+
+const local press: String =
+  "fh-press \(sizeClass) \(glyphSlot.ifSet("fh-badged"))\(verticalSlot.ifSet(" fh-vertical"))"
+
+// A pill's glyph, and one alone in a circle, is bare, and there the button
+// itself spins. Beside a label it sits in a round badge that spins.
+const local function ifBare(bare: String, badged: String): String =
+  chipSlot.ifSetElse(bare, roundSlot.ifSetElse(bare, badged))
+
+const local function face(spinner: String): String =
+  glyphSlot.ifSet(ifBare(glyphTag,
+      #"<span class="fh-badge fh-icon-shape""# + spinner + ">" + glyphTag + "</span>"))
+    + buttonText
+
+// A navigating button is an `<a href>`, so the browser gives it middle-click and
+// a click that works before Datastar loads. `fh-button` is for a theme that
+// styles a class where it styles `<button>`, so both forms look the same.
+const local buttonLinkDef: nodeMod.CardDef = new {
+  tag = "a"
+  classes = chipSlot.ifSetElse(pill, "fh-button " + roundSlot.ifSetElse("fh-circle", press)) + " " + tapMod.currentClass
+  attrs = #"href="\#(hrefSlot)""# + tapMod.currentAttr + tapMod.currentLive + tapMod.anchorClick + nameAttrs
+  template = face(tapMod.navSpinner)
+  css = buttonCss
+}
+
+const local buttonDef: nodeMod.CardDef = new {
+  tag = "button"
+  classes = chipSlot.ifSetElse(pill, roundSlot.ifSetElse("fh-circle", press))
+  attrs = tapMod.pressAttrs + nameAttrs
+    + tapMod.busyVisual.ifSet(glyphSlot.ifSet(ifBare(" " + tapMod.busyShapeClass, "")))
+  template = face(tapMod.busyVisual.ifSet(" " + tapMod.busyShapeClass))
+  css = buttonCss
+}
+
+// A button sets no width: its container decides, as for every cell
+// (`core/css.pkl`), so a wrapped row keeps each at its label and a column
+// fills. A width of its own made a wrapped row of them one per line.
+// `block-size:auto` lets a long label take a second line where BeerCSS pins
+// the height.
+//
+// It rests on the card surface and takes the accent only while `fh-active`; a
+// container painting its buttons by position must leave an active one alone.
+// Inside a card it steps to the alternate surface, or it would vanish into it,
+// and its badge steps the other way.
+//
+// One height per size, `--fh-press-size`, which a theme may point at its own;
+// the badge and the padding around it are fractions of it, so a large button
+// keeps the 2.25rem badge every other card wears.
+//
+// A pill is BeerCSS's `.chip` under the default theme, already border-box. A
+// round one is `fh-circle`, the class an icon button carries, so the two are
+// one size. Its glyph keeps the spinner's colour (`aria-busy`, which any
+// theme's spinner carries). It wears the button's surface, so a run of pills
+// and a button read as one family. A pill is as wide as what it shows, which a
+// column's `--fh-cell-width` would otherwise stretch. Its height is
+// `--fh-pill-size`, larger on a touch screen, and so is an icon button's.
+const local buttonCss: String = """
+  .fh-press.fh-size-small{--fh-press-size:2rem}
+  .fh-press.fh-size-medium{--fh-press-size:2.5rem}
+  .fh-press.fh-size-large{--fh-press-size:3rem}
+  .fh-cell:is(.fh-button,button).fh-press{display:flex;box-sizing:border-box;
+  block-size:auto;min-block-size:var(--fh-press-size,3rem);justify-content:flex-start;gap:.75rem;
+  padding:calc(var(--fh-press-size,3rem) * .125) 1.25rem;border-radius:999px;text-align:start;
+  --fh-badge-size:calc(var(--fh-press-size,3rem) * .75);
+  background:var(--fh-surface);color:var(--fh-text);box-shadow:var(--fh-raise)}
+  .fh-cell:is(.fh-button,button).fh-press.fh-badged{padding-inline-start:.5rem}
+  .fh-card .fh-cell:is(.fh-button,button).fh-press{background:var(--fh-surface-alt);box-shadow:none}
+  .fh-card .fh-press .fh-badge:not([aria-busy=true]){--fh-seat:var(--fh-surface)}
+  .fh-press .fh-sub{color:var(--fh-text-dim)}
+  .fh-cell.fh-active:is(.fh-button,button){background:var(--fh-accent);color:var(--fh-on-accent)}
+  .fh-cell.fh-active.fh-press .fh-sub{color:inherit;opacity:.8}
+  /* `:is` outweighs a theme's own size for a round button. */
+  .fh-cell:is(a,button).fh-circle{inline-size:var(--fh-pill-size);block-size:var(--fh-pill-size)}
+  .fh-cell:is(.fh-button,button).fh-circle:not(.fh-chip){background:var(--fh-surface-alt);color:var(--fh-accent)}
+  .fh-cell.fh-active:is(.fh-button,button).fh-circle{background:var(--fh-accent);color:var(--fh-on-accent)}
+  .fh-cell:is(.fh-button,button).fh-press.fh-vertical{flex-direction:column;align-items:center;justify-content:center;
+  gap:0;padding:.25rem;border-radius:1.25rem;text-align:center;font-size:var(--fh-vertical-font-size,.75rem);line-height:1.2;--fh-badge-size:2rem}
+  .fh-press.fh-vertical .fh-badge:not([aria-busy=true]){--fh-seat:transparent}
+  .fh-active.fh-press.fh-vertical .fh-badge{color:inherit}
+  .fh-press.fh-vertical>.fh-text,.fh-press.fh-vertical .fh-lines{max-inline-size:100%;align-items:center}
+  .fh-cell.fh-chip{background:var(--fh-surface);color:var(--fh-text);
+  border-color:transparent;border-radius:999px;box-shadow:var(--fh-raise)}
+  .fh-cell.fh-chip{block-size:var(--fh-pill-size);min-inline-size:var(--fh-pill-size)}
+  .fh-cell.fh-chip:not(.fh-circle){inline-size:fit-content}
+  :is(.fh-card,.fh-popup) .fh-cell.fh-chip{background:var(--fh-surface-alt);box-shadow:none}
+  .fh-cell.fh-chip:not([aria-busy=true])>i.mdi{color:var(--fh-accent)}
+  .fh-cell.fh-active.fh-chip{background:var(--fh-accent);color:var(--fh-on-accent)}
+  .fh-cell.fh-active.fh-chip:not([aria-busy=true])>i.mdi{color:inherit}
+  """
+
+/// What a button and a pill share: the card, the tap, and what they show. Not
+/// abstract, or the facade's registry would pass over the card it declares.
+open class Pressable extends nodeMod.ActiveNode {
+  variants = new Mapping { ["button"] = buttonDef; ["buttonLink"] = buttonLinkDef }
+  card = if (link) "buttonLink" else "button"
+  cardDef = variants!![card]
+  hidden fixed link: Boolean = tapAction.href != null
+  hidden label: (String|slotMod.Reading)? = null
+  /// A glyph before the label, as an MDI name (`mdi:power`).
+  hidden icon: String? = null
+  /// The `<i>`'s whole class, a literal or a reading, as `Tile.glyph`; [[icon]]
+  /// by default. An entity button reads its entity's.
+  hidden glyph: (String|slotMod.Reading)? = if (icon != null) "mdi " + icons.mdiClass(icon!!) else null
+  /// Required: a button is what pressing it does (#106).
+  hidden tapAction: tapMod.TapAction
+  /// Disables the button while it holds, ORed with whatever its tap refuses —
+  /// for a reason of the button's own (a popup opener has no call to carry
+  /// one): `lit.none()`.
+  hidden disabled: nodeMod.BooleanInput? = null
+  /// The entity a reading that names none reads. The HA layer sets it.
+  hidden subject: String? = null
+  /// Shows nothing but a glyph or two characters, in a circle.
+  hidden round: Boolean
+  /// A pill rather than a full button.
+  hidden chip: Boolean = false
+  // What a reader hears where no text shows.
+  local name: String? = if (label == null || label == "") tapAction.label else null
+  // A navigating button is a link, which has no inert form, so `disabled` on
+  // one is refused rather than quietly dropped. The value `slots` reads, since a
+  // Pkl local nothing forces never runs.
+  local ownDisabled: slotMod.Slot? =
+    if (disabled == null || disabled == false) null
+    else if (link)
+      throw("c.button: `disabled` needs a button, but this one navigates and "
+        + "renders as a link — `disabled` is a form-control attribute. Drop "
+        + "it, or give it a service tap.")
+    else nodeMod.disabledSlot(disabled)
+  slots {
+    slotMod.subject.of(subject)
+    labelSlot.of(slotMod.labelSlot(null, label))
+    when (glyph != null) {
+      slotMod.liveClass(glyphSlot, glyph)
+    }
+    roundSlot.setIf(round)
+    chipSlot.setIf(chip)
+    nameSlot.of(name)
+    // `ownDisabled` is read first to force the anchor-plus-`disabled` check;
+    // by the time it returns it is null on the anchor arm.
+    when (ownDisabled == null && link) {
+      hrefSlot.of(tapAction.href)
+      ...tapMod.anchorSlots(tapAction)
+    } else {
+      ...tapMod.tapRoute(tapAction)
+      when (ownDisabled != null) {
+        ownDisabled!!
+      }
+      // The anchor has no splice for the guard.
+      ...tapMod.guardSlots(tapAction)
+    }
+  }
+  function label(l: String|slotMod.Reading): this = (this) { label = l }
+  function icon(i: String): this = (this) { icon = i }
+  /// No glyph, not even the one the tap or the entity brings.
+  function noIcon(): this = (this) { icon = null; glyph = null }
+  function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }
+  /// `c.entityButton(l).active(c.isOn(l))`, or
+  /// `c.pill(c.tap.activate(s)).active(latest.eq(s))`, where
+  /// `latest = q.from(scenes).orderBy(q.desc(q.stateProp)).first()`.
+  function active(a: nodeMod.BooleanInput): this = (this) { active = a }
+  /// `c.entityButton(l).disabled(c.stateIn(l, List("open")))`.
+  function disabled(r: nodeMod.BooleanInput): this = (this) { disabled = r }
+}
+
+/// A label, a glyph and a tap that names its own target. Labelled, it is a
+/// card-like `fh-press` with its glyph in a badge; with `label = ""` it is
+/// icon-only and round, a glyph alone in a rectangle reading as a broken label.
+/// A small one is a [[Pill]].
+open class Button extends Pressable {
+  /// A smaller, dimmer second line: a literal, an expression or any reading.
+  hidden secondary: slotMod.Secondary? = null
+  /// The button's height, which a theme sets per size. Large fits the badge
+  /// every card wears; a round icon button has its own.
+  hidden size: "small"|"medium"|"large" = "large"
+  /// The glyph above a smaller label, as a bottom bar's buttons: four of them
+  /// across a phone leave a label beside its badge no room at all. HA's own
+  /// name for it (a tile's `vertical`).
+  hidden vertical: Boolean = false
+  /// A vertical button's label size, `.75rem` when null:
+  /// `(c.button(…).vertical()) { verticalFontSize = ".875rem" }`.
+  hidden verticalFontSize: String? = null
+  liveStyles {
+    when (vertical && verticalFontSize != null) {
+      ["--fh-vertical-font-size"] = new slotMod.Reading { source = verticalFontSize!! }
+    }
+  }
+  tapAction = throw(noAction("c.button"))
+  // The AUTHORED label, not the resolved one, or every entity button would
+  // be round.
+  round = glyph != null && label == "" && secondary == null
+  slots {
+    sizeClass.of("fh-size-\(size)")
+    verticalSlot.setIf(vertical)
+    slotMod.secondary(secondarySlot, secondary)
+  }
+  /// `c.button("Stue", tap).secondary("Turns off 4 lights")`.
+  function secondary(s: slotMod.Secondary): this = (this) { secondary = s }
+  /// `c.button("Stue", tap).size("medium")`.
+  function size(s: "small"|"medium"|"large"): this = (this) { size = s }
+  /// `c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()`.
+  function vertical(): this = (this) { vertical = true }
+}
+
+/// A small button sized to what it shows: a label (an emoji is text), an MDI
+/// icon, or both. Round when an icon or a label of up to two characters is all
+/// it shows. Its look defaults to its tap's, and a toggle's is lit while its
+/// entity is on. Its cell defaults to `fh-hug`, so pills pack and wrap as
+/// one group; `columns(n)` still composes on top.
+///
+///     c.pill(c.tap.toggle(l))                       // the tap's power icon, round
+///     c.pill(c.tap.activate(kveld))                 // the scene's name
+///     c.pill(c.view.navigate("under")).label("⬇️ Under")
+class Pill extends Pressable {
+  layoutClasses { "fh-hug" }
+  tapAction = throw(noAction("c.pill"))
+  icon = tapAction.icon
+  /// The text shown: the author's, else the tap's when there is no icon.
+  label =
+    if (icon != null) null
+    else tapAction.label
+      ?? throw("c.pill: this tap has no look of its own; give the pill .label(…) or .icon(…)")
+  active = tapAction.lit ?? false
+  round =
+    if (label == null) true else icon == null && label is String && (label as String).length <= 2
+  chip = true
+}
+
+/// `c.button("Close", c.view.closePopup())`.
+function button(l: String, a: tapMod.TapAction): Button = new Button { label = l; tapAction = a }
+/// `c.pill(c.tap.toggle(l))`, `c.pill(c.view.navigate("under")).label("Under")`.
+const function pill(a: tapMod.TapAction): Pill = new Pill { tapAction = a }

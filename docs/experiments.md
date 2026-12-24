@@ -223,7 +223,7 @@ more.
 - **Truffle:** on OpenJDK 25, which the add-on runs (a jlinked Temurin 25), the optimizing Truffle
   runtime is available only through a polyglot isolate (GraalVM's runtime support table);
   in-heap it is the fallback interpreter. Its DSL is a Java annotation processor, so the nodes
-  would be Java. An isolate costs hundreds of MB on a Pi (ADR 0032).
+  would be Java. An isolate cost hundreds of MB on a Pi when the add-on shipped one.
 - **A class per reading:** fits a standard JVM and a hot path, and removes the one real cost
   closures leave: a closure class per step kind is shared by every reading, so HotSpot cannot
   inline across steps. Bounded by the 2–4% above, about half of it realistically, for a hidden
@@ -641,7 +641,7 @@ a frame: 0.01% of a core at 50 frames/s. The signals writer that handles the run
 shapes saves 11% of time and allocates 9% more; only a shape known at compile time (not what
 the nodes produce) gets 8x. Against that, `Json` is a value type in the model
 (`EntityState.attributes`, `Patch.Signals`, the CEL bindings, the dump and chart builders: 441
-lines in `fh-datastar-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
+lines in `fh-dashboard-view`, 94 in `ha-api`), so jsoniter could sit only at the wire, beside
 circe for everything else: two stacks and two error types. Its defaults need care on HA's
 traffic: `mapMaxInsertNumber` is 1,024 and the first `subscribe_entities` frame holds every
 entity, the discriminator must be the first key, and `BigDecimal` is capped at 34 digits.
@@ -827,3 +827,86 @@ the head. At house sizes (tens of candidates) the re-read is about a microsecond
 than the head (a `take(n)`), or terms get expensive (a CEL guard over a fetch). For `first()`, the
 shape to try is a sorted tree keyed by (order key, place), O(log n) per change, not the set's
 list.
+
+## The converted attribute map, carried across a tick
+
+`EntityState.javaAttributes`, the attributes as CEL reads them, is rebuilt at every state change,
+also when no attribute moved. Carry it over?
+
+**Numbers.** 3.4% of a signals tick's allocation (`RenderBench.resumeSignals`, async-profiler). The
+same profile named items worth three and six times as much.
+
+**Verdict.** Not built. It needs an `Attributes` type owning the JSON map and its derived view, a
+hand-written `equals` on the core state type, and about 45 call sites changed.
+
+**Worth asking again if** a profile puts it well above that.
+
+## A flip's fill through the render cache
+
+A host's fill renders once per session (`renderHost` takes no cache). The only fill several sessions
+can share is a pick over state changing its case (#224).
+
+**Numbers.** `RenderBench.resumeFlip`: about 730 µs of CPU per flip at ten clients, 93.9 µs at one. At
+one flip a minute that is 0.001% of a core, while `resumeSignalsFanout` spent 424 µs per TICK.
+
+**Verdict.** Not built. **Worth asking again if** a profile of a real deployment puts a fill on it.
+
+## The starvation warning at boot
+
+**Question (2026-12-23).** On a Pi, cats-effect logs "Your CPU is probably starving" a few seconds
+after `site.pkl evaluated`. What runs on a compute thread that should not?
+
+**How measured.** The add-on jar booted against a real house on one core, with GC logged and the
+starvation checker tightened to 200 ms / 50 ms.
+
+**The numbers.** Pkl and file work is already on the blocking pool. The warning just before
+`dashboard … compiled in` lands at the end of a stop-the-world `Pause Full (Metadata GC
+Threshold)` in all three boots that warned there (164, 177 and 208 ms); a fourth had a 167 ms pause
+and no warning. A pause stops every thread, so no pool avoids it. One or two earlier warnings per
+boot, while the server starts, match no pause and are unexplained.
+
+| boot (two runs each) | full GCs | late timers | RSS, settled |
+|---|---|---|---|
+| as shipped | 4, 4 | 2, 1 | 560, 640 MiB |
+| `-XX:MetaspaceSize=192M` | 1, 1 | 2, 3 | 813, 763 MiB |
+
+**Verdict: no flag.** Raising the threshold removes three of the four full collections and no
+warnings, and costs about 190 MiB, because those collections are also what keeps the heap small.
+
+Decoding and compiling do hold a compute thread: 2.3 s and 3.6 s cold on one core. Alone in a probe
+(40 one-second timers beside 1 s steps of CPU, one core) that made timers 84-125 ms late, and at
+most 8 ms late under `IO.blocking`, so they run there. On the real boot it changed no warning.
+
+**Reopen if** the warning shows up while the server is serving, not booting.
+
+## jsoniter-scala for decoding the evaluated site
+
+**Question (2026-12-23).** Is circe the cost when the evaluated site is decoded?
+
+**The numbers.** A real 733 KB site on one core: parse 173 ms and decode 710 ms the first time, 17
+and 125 ms the second, 2.3 and 11.6 ms after 60 rounds.
+
+**Verdict: no.** 98 % of the first decode is the cold JVM, which another library would pay too, and
+it happens beside an evaluation of several seconds. The per-frame paths are a separate entry above.
+
+## A class archive kept across restarts (AppCDS)
+
+**Question (2026-12-23).** Class metadata is the largest part of the add-on outside the heap (144 MB
+on the Pi). Does `-XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=…`, which maps the classes from
+a file the previous run wrote, lower the resident memory?
+
+**How measured.** The add-on jar on a real house, one core, 512M heap, site and minifier caches empty,
+33 s after serving, two boots each; the archive written by an earlier boot.
+
+| | settled RSS, MiB | private part | full GCs | first log to serving |
+|---|---|---|---|---|
+| no archive | 470, 475 | 438, 443 | 4, 4 | 20.8, 18.6 s |
+| archive | 509, 512 | 466, 469 | 1, 1 | 15.9, 21.2 s |
+
+**Verdict: no.** The full collections it saves are the ones the metaspace threshold triggers, and
+those keep the heap small, so the process ends larger. It also costs a 110 MB file, about 3 s at the
+exit that writes it, and an error line per boot, since the archive refuses
+`--enable-native-access`. An earlier measurement (2026-11-15) had it 21 MiB smaller and booting 30 %
+faster, on a build that forced full collections itself.
+
+**Reopen if** boot time matters more than memory: measure more boots than two.

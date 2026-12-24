@@ -72,6 +72,10 @@ is what makes "the core kit renders under any theme" true.
   page by its card, so it belongs to one card (two carrying the same script fail the build). The
   page runs each once per version, undoing the old one first and one whose card left (`fhScripts`
   in `shell.ts`).
+- **A card names the script files it needs** (`cardDef.modules`, of those the server ships:
+  `ClientModule`), and the page loads each once: from its head where a card it opens showing needs it,
+  so that card is whole in the first paint, else once the page has loaded. The split matters: most
+  cards open a more-info popup, which has a chart, and its library would otherwise delay every page.
 - **Every theme property has a working default**, so `new Theme {}` is complete and the core kit is
   checked under it.
 - A CSS or a card script change moves the patch hash (ADR 0011): a card script is

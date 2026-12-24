@@ -1,0 +1,2020 @@
+/// Unit tests for the `@fh-dashboard` authoring library, run by `pkl test`.
+///
+/// These live OUTSIDE `lib/` on purpose: `LibPackage` packages that directory
+/// into the content-versioned `@fh-dashboard` cache package, so a test module
+/// in there would change the package hash and re-evaluate every dashboard.
+/// Imports are therefore relative file paths, not `@fh-dashboard/...`.
+amends "pkl:test"
+
+import "../../main/resources/dashboards/lib/components.pkl" as c
+import "workspace-components.pkl" as ws
+import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
+import "../../main/resources/dashboards/lib/core/css.pkl" as cssMod
+import "../../main/resources/dashboards/lib/core/badge.pkl" as badgeMod
+import "../../main/resources/dashboards/lib/core/slot.pkl" as slotMod
+import "../../main/resources/dashboards/lib/core/tap.pkl" as tapMod
+import "../../main/resources/dashboards/lib/core/variable.pkl" as varMod
+import "../../main/resources/dashboards/lib/core/simple.pkl" as simpleMod
+import "../../main/resources/dashboards/lib/components/history.pkl" as historyMod
+import "../../main/resources/dashboards/lib/providers.pkl" as p
+import "../../main/resources/dashboards/lib/components/base/chart.pkl" as chartMod
+import "../../main/resources/dashboards/lib/components/base/onoff.pkl" as switchMod
+import "../../main/resources/dashboards/lib/components/base/slider.pkl" as sliderBase
+import "../../main/resources/dashboards/lib/components/base/tile.pkl" as tileMod
+import "../../main/resources/dashboards/lib/components/base/bar.pkl" as barBaseMod
+import "../../main/resources/dashboards/lib/components/base/tabs.pkl" as tabsMod
+import "../../main/resources/dashboards/lib/components/base/iff.pkl" as iffMod
+import "../../main/resources/dashboards/lib/components/base/popup.pkl" as popupBaseMod
+import "../../main/resources/dashboards/lib/components/popup.pkl" as popupMod
+import "../../main/resources/dashboards/lib/core/text.pkl" as textMod
+import "../../main/resources/dashboards/lib/theme-beer.pkl" as beerMod
+import "../../main/resources/dashboards/lib/query.pkl" as q
+import "../../main/resources/dashboards/lib/hass.pkl" as hass
+import "../../main/resources/dashboards/lib/core/predicate.pkl" as pred
+import "pkl:reflect"
+import "../../main/resources/dashboards/lib/hass/active.pkl" as activeTables
+import "../../main/resources/dashboards/lib/hass/actions.pkl" as hassActions
+import "../../main/resources/dashboards/lib/components/select.pkl" as selectMod
+import "../../main/resources/dashboards/lib/hass/light.pkl" as hassLight
+
+/// A node's declarations as name -> default.
+local defaults = (n: nodeMod.Node) -> n.vars.toList().toMap((d) -> d.name, (d) -> d.default)
+// Whether `n`'s cell carries `cls` as a reading, which the renderer binds.
+local liveOn = (n: nodeMod.LayoutNode, cls: String) -> n.cell?.classes?.getOrNull(cls) is Map
+// The classes `n`'s cell always carries.
+local staticOn = (n: nodeMod.LayoutNode) -> n.cell.layout.toList() + n.cell.classes.toMap().filter((_, v) -> v == true).keys.toList()
+// What the root's class attribute carries from the cell, in order: the layout
+// builders' classes, then the rest.
+local rootClasses = (n: nodeMod.LayoutNode) -> n.cell.layout.toList() + n.cell.classes.keys.toList()
+
+// Cards whose root is written from their `cardDef`'s root fields.
+local class PlainRoot extends nodeMod.Node {
+  card = "plainRoot"
+  cardDef = new nodeMod.CardDef { template = "<b>x</b>" }
+}
+local class AnchorRoot extends nodeMod.Node {
+  card = "anchorRoot"
+  cardDef = new nodeMod.CardDef {
+    tag = "a"
+    classes = "my-tab"
+    layoutCell = false
+    attrs = #"data-on:click="go()" data-class:warm="$w""#
+    template = "x"
+  }
+}
+local wireOf = (n: nodeMod.Node) -> nodeMod.cardsIn(List(n))[n.card]
+
+local kitchen: hass.LightEntity = new { entity_id = "light.kitchen" }
+local dimmer: hass.LightEntity = new {
+  entity_id = "light.dimmer"
+  colourModes { "brightness" }
+}
+local outside: hass.SensorEntity = new { entity_id = "sensor.outside" }
+// Numeric: HA records statistics for it, which is the strong signal that the
+// reading is a number worth charting.
+local power: hass.SensorEntity = new {
+  entity_id = "sensor.power"
+  state_class = "measurement"
+  unit_of_measurement = "W"
+}
+// The appliance trio, in the shape the live instances report: the Electrolux
+// washer has a remaining time and NO programme length, the dishwasher has both,
+// and the status sensor is words rather than a modelled vocabulary.
+local remainingMin: hass.SensorEntity = new {
+  entity_id = "sensor.timetoend"
+  device_class = "duration"
+  unit_of_measurement = "min"
+}
+local programMin: hass.SensorEntity = new {
+  entity_id = "sensor.programduration"
+  device_class = "duration"
+  unit_of_measurement = "min"
+}
+local applianceState: hass.SensorEntity = new { entity_id = "sensor.appliancestate" }
+// Default-tap fixtures (#106): a domain HA can toggle, one whose service the
+// state picks, one that only presses, and one with no action at all.
+local frontLock: hass.GenericEntity = new { entity_id = "lock.front"; domain = "lock" }
+// The typed lock, with and without the one capability the domain defines.
+local latchLock: hass.LockEntity = new {
+  entity_id = "lock.latch"
+  supported_features = 1
+}
+local plainLock: hass.LockEntity = new { entity_id = "lock.plain" }
+local doorbell: hass.GenericEntity = new { entity_id = "button.doorbell"; domain = "button" }
+local class StueArea extends hass.Area { area_id = "stue"; area_name = "Stue" }
+local stue = new StueArea {}
+local class GroundFloor extends hass.Floor { floor_id = "ground"; floor_name = "Ground" }
+
+// Icon fixtures, shaped as PklDump generates them: a capability attribute lives
+// on the class generated PER ENTITY, never on the domain class (ADR 0013), so a
+// test that just sets `icon = ...` on a `hass.LightEntity` is testing a shape
+// the dump never produces.
+local class E_with_icon extends hass.LightEntity {
+  icon: hass.Live = live("icon")
+  device_class: String = "running"
+}
+local class E_temp extends hass.SensorEntity { device_class: String = "temperature" }
+// A lock carrying its OWN icon — the case that must beat the state table.
+local class E_lock_icon extends hass.LockEntity { icon: hass.Live = live("icon") }
+// A card replacing its slots outright, as a component author may write.
+local class OwnSlots extends nodeMod.Node {
+  card = "ownSlots"
+  cardDef { template = "<div></div>" }
+  slots = new { slotMod.slot("label").of("x") }
+}
+
+
+
+/// The bar a progress card shows, inside the `c.iff` that shows it only while
+/// it runs.
+local function barOf(card: c.ProgressCard): barBaseMod.ProgressBar =
+  let (f = card.features[0]) (if (f is iffMod.If) f.`then`[0] else f) as barBaseMod.ProgressBar
+
+// Every class in the library, so a new card's builders are in.
+local libClasses: List<reflect.Class> =
+  import*("../../main/resources/dashboards/lib/**.pkl").toMap().values
+    .flatMap((m) -> reflect.Module(m).classes.values.toList())
+
+// Methods whose result is another node by design, not the receiver amended.
+local returnsAnother: Set<String> = Set("Select.style", "Select.optionNode")
+
+facts {
+  // A builder typed as its own class, or an ancestor, drops a subclass's
+  // builders after it: `progressCard(s).label(x)` would be a plain EntityCard.
+  ["a builder returns `this`, so a chain keeps the receiver's class"] {
+    libClasses.flatMap((k) ->
+      k.methods.values.toList()
+        .filter((m) -> m.returnType is reflect.DeclaredType)
+        .filter((m) ->
+          let (to = (m.returnType as reflect.DeclaredType).referent)
+            to is reflect.Class && k.isSubclassOf(to))
+        .map((m) -> "\(k.name).\(m.name)")
+    ).filter((n) -> !returnsAnother.contains(n)).isEmpty
+    c.entityCard(new E_temp { entity_id = "sensor.t" }).columns(3).label("Hall").slotsByName["label"].value == "Hall"
+  }
+
+  // The predicate vocabulary lives in `query.pkl` now: there are no free
+  // constructors, so every term carries a binding by construction (a set's
+  // candidate, or the entity `q.entity` names). These pin the PROPERTY NAMES
+  // the runtime reads — `state`, `attr:<name>`, `domain` — which is the part
+  // the two sides have to agree on.
+  ["a term carries the property name the runtime reads"] {
+    local st = q.entity(kitchen).stateIs("on")
+    st.part == null
+    st.op == "eq"
+    st.entity == "light.kitchen"
+
+    q.entity(kitchen).lt(q.prop("brightness"), 20).part?.name == "brightness"
+    q.entity(kitchen).lt(q.prop("brightness"), 20).op == "lt"
+  }
+
+  // `WireShapeSuite` holds each binding class to its `SignalBind` case; these
+  // pin each constant to its class.
+  ["a binding names its kind on the wire"] {
+    slotMod.asText.kind == "Text"
+    slotMod.asBind.kind == "Bind"
+    slotMod.asHandler.kind == "Handler"
+    slotMod.asStyle("--_end").kind == "Style" && slotMod.asStyle("--_end").property == "--_end"
+    slotMod.asAttr("value").kind == "Attr" && slotMod.asAttr("value").name == "value"
+    slotMod.asClass("fh-disabled").kind == "Class" && slotMod.asClass("fh-disabled").name == "fh-disabled"
+  }
+
+  ["a numeric threshold stays a number, not a string"] {
+    q.entity(kitchen).lt(q.prop("brightness"), 20).value is Int
+  }
+
+  ["combinators nest without rebinding `this` to the new object"] {
+    // The Pkl trap this pins: a bare `this` inside a `new {}` body rebinds to
+    // the object being built, so `and`/`or`/`not` must capture the receiver
+    // first. Silent when broken — the term comes out referring to itself.
+    local a = q.entity(kitchen).stateIs("on")
+    local b = q.entity(kitchen).lt(q.prop("brightness"), 20)
+    a.and(b).items.toList().length == 2
+    a.and(b).items.toList()[0].part == null
+    a.or(b) is pred.POr
+    a.not().item.part == null
+    a.not() is pred.PNot
+  }
+
+  // ---- entity icons -----------------------------------------------------------
+  // Home Assistant's own precedence: the entity's own `icon` beats its
+  // device_class, which beats its domain. The last two are registry facts, so a
+  // LITERAL; its own icon moves, so a reading.
+
+  ["an entity's OWN icon wins, read live over what the registry decides"] {
+    // Its own icon wins over the `running` device_class it also carries.
+    for (slots in List(
+      c.entityCard(new E_with_icon { entity_id = "light.k" }).slotsByName,
+      c.entitySlider(new E_with_icon { entity_id = "light.k" }).headSlots.toList().toMap((s) -> s.name, (s) -> s)
+    )) {
+      slots["icon"].value.source.part.name == "icon"
+      slots["icon"].signal == slotMod.asAttr("class")
+    }
+  }
+
+  ["device_class beats the domain, so a temperature sensor is not a generic one"] {
+    local plain: hass.SensorEntity = new { entity_id = "sensor.p" }
+    c.entityCard(new E_temp { entity_id = "sensor.t" }).slotsByName["icon"].value == "mdi mdi-thermometer"
+    // No device_class at all -> the domain default, and no eval error for
+    // reading a property this entity does not have.
+    c.entityCard(plain).slotsByName["icon"].value == "mdi mdi-eye"
+  }
+
+  ["an unknown domain emits NO icon slot, so the header renders none"] {
+    local odd: hass.GenericEntity = new {
+      entity_id = "wibble.x"
+      domain = "wibble"
+    }
+    !c.entityCard(odd).slotsByName.containsKey("icon")
+  }
+
+  // ---- state-dependent icons ----
+
+  ["a lock's glyph follows its state, as a shared signal"] {
+    local tile = c.entityCard(latchLock)
+    local m: simpleMod.Match = tile.slotsByName["icon"].value.steps.toList().last
+    m.cases.toMap()["locked"] == "mdi mdi-lock"
+    m.cases.toMap()["unlocked"] == "mdi mdi-lock-open"
+    // `jammed` is the one lock state you want to notice from across the room,
+    // and it is not "unlocked".
+    m.cases.toMap()["jammed"] == "mdi mdi-lock-alert"
+    // An unknown state degrades to the icon this card would have shown anyway —
+    // HA ADDS states, so the fallback must not blank the glyph.
+    m.otherwise == "mdi mdi-lock"
+    // The WHOLE class is the value: the element carries nothing else, so
+    // `data-attr:class` has nothing to fight over.
+    tile.slotsByName["icon"].signal == slotMod.asAttr("class")
+  }
+
+  ["anything more specific than the domain beats the live glyph"] {
+    // HA's own precedence, and the reason `stateIconFor` re-checks it: an
+    // author's icon, a user's `icon` attribute and a device_class are all more
+    // specific than "this is a lock".
+    //
+    // A plain String, not a `Reading` — which is the whole difference, and is also
+    // why both tiers must resolve to the SAME shape of value: the template has
+    // one `{{icon}}` and cannot ask which tier filled it.
+    c.entityCard(latchLock).icon("mdi:key").slotsByName["icon"].value == "mdi mdi-key"
+    c.entityCard(new E_lock_icon { entity_id = "lock.k" }).slotsByName["icon"].value.source.part.name
+      == "icon"
+  }
+
+  ["a domain with no state glyphs renders byte-identical to before"] {
+    // Most domains are not in the table, and they must not pay for it.
+    c.entityCard(kitchen).slotsByName["icon"].value == "mdi mdi-lightbulb"
+  }
+
+  ["an author override takes either spelling"] {
+    local e: hass.LightEntity = new { entity_id = "light.k" }
+    c.entityCard(e).icon("mdi:fridge").slotsByName["icon"].value == "mdi mdi-fridge"
+    c.entityCard(e).icon("mdi-fridge").slotsByName["icon"].value == "mdi mdi-fridge"
+  }
+
+  ["a node has no cell until a layout builder adds one"] {
+    c.title("Lights").cell == null
+  }
+
+  ["layout builders put fh- contract classes on the wrapper"] {
+    rootClasses.apply(c.title("x").columns(3)) == List("fh-cols-3")
+    rootClasses.apply(c.title("x").fullWidth()) == List("fh-cols-full")
+    rootClasses.apply(c.title("x").hug()) == List("fh-hug")
+    rootClasses.apply(c.title("x").cellClass("my-thing")) == List("my-thing")
+  }
+
+  ["ONE SPAN PER NODE: a later fh-cols-* drops the earlier one"] {
+    rootClasses.apply(c.title("x").columns(3).columns(7)) == List("fh-cols-7")
+    rootClasses.apply(c.title("x").columns(3).fullWidth()) == List("fh-cols-full")
+    // a non-span class is additive, not a replacement
+    rootClasses.apply(c.title("x").columns(3).hug()) == List("fh-cols-3", "fh-hug")
+  }
+
+  ["the library writes a card's root: a div cell when it names no tag, its own element when it does"] {
+    wireOf.apply(new PlainRoot {}).template
+      == #"<div class="fh-cell{{{cellClasses}}}"{{{cell}}}><b>x</b></div>"#
+    wireOf.apply(new PlainRoot {}).layoutCell == null
+    wireOf.apply(new AnchorRoot {}).template
+      == #"<a class="my-tab{{{cellClasses}}}"{{{cell}}} data-on:click="go()" data-class:warm="$w">x</a>"#
+    wireOf.apply(new AnchorRoot {}).layoutCell == false
+    // A tab is an anchor straight under the bar, never a layout box.
+    wireOf.apply(tabsMod.tabButton(new varMod.Variable { name = "v" }, "a", "A")).template.startsWith(#"<a class="{{{cellClasses}}}"{{{cell}}} data-on:click="#)
+  }
+
+  ["a root's attrs cannot carry what the root writes itself, by attribute name"] {
+    module.catch(() -> new nodeMod.CardDef { template = ""; attrs = #"id="x""# }.attrs).contains("Type constraint")
+    module.catch(() -> new nodeMod.CardDef { template = ""; attrs = #"data-on:click="go()" class="x""# }.attrs).contains("Type constraint")
+    module.catch(() -> new nodeMod.CardDef { template = ""; attrs = #"style="color:red""# }.attrs).contains("Type constraint")
+    module.catch(() -> new nodeMod.CardDef { template = ""; attrs = #"data-signals="{a: 1}""# }.attrs).contains("Type constraint")
+    module.catch(() -> new nodeMod.CardDef { template = ""; tag = "a href" }.tag).contains("Type constraint")
+    // Other attributes that merely contain one of those names.
+    new nodeMod.CardDef {
+      template = ""
+      attrs = #"data-class="{a: $b}" data-class:x="$y" data-style:color="$c" data-signals__ifmissing="{c: 1}" data-attr:id="$d""#
+    }.attrs.contains("data-attr:id")
+  }
+
+  ["a layoutCell = false root refuses the layout builders and keeps its other cell classes"] {
+    module.catch(() -> (new AnchorRoot {}).columns(3).cell).contains("layoutCell = false")
+    module.catch(() -> (new AnchorRoot {}).hug().cell).contains("layoutCell = false")
+    rootClasses.apply((new AnchorRoot {}).cellClass("hero")) == List("hero")
+    (new AnchorRoot {}).cellStyle("--x", c.isOn(kitchen)).cell.styles.containsKey("--x")
+  }
+
+  ["cellClassWhen refuses a class its card's attrs already binds"] {
+    module.catch(() -> (new AnchorRoot {}).cellClassWhen("warm", c.isOn(kitchen)).cell).contains("data-class:warm")
+    (new AnchorRoot {}).cellClassWhen("cold", c.isOn(kitchen)).cell.classes.containsKey("cold")
+  }
+
+  // ---- more-info (#106) ----
+  // The popup a tap opens for an entity nothing can be DONE to: what we know
+  // about it, live. Its body is per-entity, hence inline rather than registered.
+
+  ["more-info chooses the page's popup by an id its entity derives, and carries the popup"] {
+    local t = c.view.moreInfo(kitchen)
+    t.variable == "popups"
+    t.value == "moreinfo_light_kitchen"
+    t.carries.first.id == "moreinfo_light_kitchen"
+    t.carries.first.card == "popup"
+  }
+
+  ["a popup's close sits in its header, after a title when it has one"] {
+    local titled = ((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }).carries.first
+    local head = (p: nodeMod.Node) -> p.regions["head"].toList().single as nodeMod.Node
+    local ends = (p: nodeMod.Node) -> head.apply(p).regions["end"].toList().map((n) -> n as nodeMod.Node)
+    head.apply(titled).slotsByName["label"].value == "Etasjer"
+    // Untitled: the same header, whose template leaves out an empty heading.
+    local bare = c.view.popup("floors", c.title("x")).carries.first
+    head.apply(bare).slotsByName["label"].value == ""
+    head.apply(bare).cardDef.template.contains("{{#label}}<h2")
+    ends.apply(bare).length == 1
+    local withButtons = ((c.view.popup("floors", c.title("x"))) {
+      title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
+    }).carries.first
+    ends.apply(withButtons).map((n) -> n.card) == List("button", "button")
+    // The library's own pill, last, round and named for a screen reader.
+    local close = ends.apply(withButtons).last
+    close.slotsByName["round"].value == true
+    close.slotsByName["name"].value == "Close"
+    // In the header's flow, so it can never sit over the body's first row.
+    local tpl = titled.cardDef.template
+    tpl.indexOf("{{{head}}}") < tpl.indexOf("{{{children}}}")
+    !titled.cardDef.css.contains("position:absolute")
+  }
+
+  ["the body is the entity, then the controls its domain has, then its facts"] {
+    local body = c.view.moreInfo(dimmer).carries.first.children[0]
+    body.children.toList().map((n) -> n.card)
+      == List("tile", "fhcol", "entityInfo", "button")
+  }
+
+  ["a numeric sensor's popup carries a chart of where the reading has been"] {
+    local body = c.view.moreInfo(power).carries.first.children[0]
+    // The chart arrives under a window chooser, not beside the card: the
+    // chooser is what DECLARES the window, so the nesting is what puts the
+    // chart in scope of it. Composed here so no dashboard ever writes it.
+    body.children.toList().map((n) -> n.card)
+      == List("tile", "chooser", "entityInfo", "button")
+    body.children[1].children[0].card == "historyChart"
+    defaults.apply(body.children[1] as nodeMod.Node) == Map("window", "24h")
+    (body.children[1].children[0].slotsByName["readings"].value.fetch.window.by.source as slotMod.VarRead).name
+      == "window"
+  }
+
+  ["a chooser declares the window its charts read, and nothing spells it twice"] {
+    local picked = (c.history.chooser) {
+      children { c.history.chart(power).fromChooser() }
+    }
+    // The DECLARATION and the REFERENCE, produced by two calls that take no
+    // name between them — which is the property, not the string: an author
+    // cannot misspell one side of this pair because neither side is typed.
+    defaults.apply(picked) == Map("window", "24h")
+    (picked.children[0].slotsByName["readings"].value.fetch.window.by.source as slotMod.VarRead).name == "window"
+    // Each key the bar offers is a window the chart has: the bar and the
+    // table are one mapping, so neither can offer what the other lacks.
+    picked.children[0].slotsByName["readings"].value.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
+      == p.history.presets.keys
+    // The entity is still written down beside it. Only a declared variable is
+    // writable, so this chart's subject has nowhere for a write to land.
+    picked.children[0].slotsByName["readings"].value.fetch.entity == "sensor.power"
+  }
+
+  ["a chart's window is picked with the providers imported or handed in, alike"] {
+    local imported = c.history.chart(power).over(p.history.statistics(7.d, "hour"))
+    local handed = c.history.chart(power).over((pr) -> pr.history.statistics(7.d, "hour"))
+    imported.slotsByName["readings"].value.fetch == handed.slotsByName["readings"].value.fetch
+    imported.slotsByName["readings"].value.fetch.window == p.history.statistics(7.d, "hour")
+    // A function answering anything but a window is a type error, not a chart.
+    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.fetch.window)
+      .contains("Window")
+  }
+
+  ["a chart carries the readings or the drawing, never both"] {
+    local browser = c.history.chart(power)
+    local drawn = c.history.chart(power).static()
+    browser.slotsByName.containsKey("readings") && !browser.slotsByName.containsKey("chart")
+    drawn.slotsByName.keys == Set("chart")
+    // One question, however it is drawn.
+    browser.slotsByName["readings"].value.fetch == drawn.slotsByName["chart"].value.fetch
+  }
+
+  ["a chart's size is the author's to set, whoever draws it"] {
+    local wide = c.history.chart(power).size(720, 200)
+    wide.slotsByName["width"].value == "720"
+    wide.slotsByName["height"].value == "200"
+    local drawn = wide.static().slotsByName["chart"].value
+    drawn.steps.toList().last.style.width == 720
+    drawn.steps.toList().last.style.height == 200
+    // A size is how the answer is DRAWN, so the question stays the same one:
+    // two sizes of a chart share one fetch.
+    drawn.fetch == c.history.chart(power).static().slotsByName["chart"].value.fetch
+  }
+
+  ["each window is a tab node of its own, guarded by its own tap"] {
+    local bar = (c.history.chooser).regions["bar"][0].children.toList()
+    bar.map((n) -> n.card) == List("tab", "tab", "tab", "tab")
+    bar.map((n) -> (n as nodeMod.Node).slotsByName["label"].value) == List("1h", "24h", "7d", "30d")
+    // Per node, so one window's answer never clears another's guard (ADR 0019).
+    bar.every((n) -> (n as nodeMod.Node).slotsByName["busy"].value == true)
+    // A window names the variable, never the chooser's id, which it cannot know.
+    let (week = bar[2] as nodeMod.Node)
+      week.declared["tap"] == new slotMod.SetVarCall { variable = "window"; value = "7d" }
+      && week.liveClasses["fh-chosen"] == nodeMod.booleanReading(historyMod.windowVar.valueIs("7d"))
+  }
+
+  ["a variable choice is guarded, and takes only plain tokens"] {
+    historyMod.windowVar.choose("7d").busy
+    // Null clears the choice: a call naming the variable and no value.
+    historyMod.windowVar.choose(null).decl == new slotMod.SetVarCall { variable = "window"; value = null }
+    // A space would split the URL parameter, and a `'` close the JS string.
+    module.catch(() -> historyMod.windowVar.choose("7 d")).contains("matches")
+    module.catch(() -> historyMod.windowVar.choose("it's")).contains("matches")
+    // The name is spelled into signals and the URL, so it is a token too.
+    module.catch(() -> new varMod.Variable { name = "my window" }.name).contains("matches")
+  }
+
+  ["a variable is its name: its reads and its declaration"] {
+    local tab = new varMod.Variable { name = "tab" }
+    (tab.value.source as slotMod.VarRead).name == "tab"
+    tab.defaultingTo("0").variable == tab
+    tab.defaultingTo("0").default == "0"
+  }
+
+  ["the declared window moves with `defaultingTo`"] {
+    local week = (c.history.chooser).defaultingTo("7d")
+    defaults.apply(week) == Map("window", "7d")
+    // The page seeds the highlight from the viewer's value, and the cell's URL
+    // mirror takes the declared one from `vars`, so the template carries no
+    // copy of it to disagree with either.
+    !week.cardDef.template.contains("{{start}}")
+    !week.slotsByName.containsKey("start")
+  }
+
+  ["a label node is the core label, its tone a slot"] {
+    c.label("Leak").cardDef.template == textMod.label("{{tone}}", "{{label}}")
+    ((c.label("Leak")) { tone = "error" }).slotsByName["tone"].value == "error"
+  }
+
+  ["whether a chart makes sense is answered at BUILD time"] {
+    // The gate the popup composes on. A sensor with neither a state_class nor
+    // a unit is not a number HA records, so no chart is composed at all — and
+    // therefore no recorder call is made when the popup opens.
+    power.isNumeric
+    !outside.isNumeric
+  }
+
+  ["a domain with no controls still shows the card and the facts"] {
+    // Also the NEGATIVE half of the chart gate: `outside` is a sensor, but a
+    // non-numeric one, so no `historyChart` appears between the card and the
+    // facts.
+    //
+    // The property the default flip will rest on: there is no entity for which
+    // this popup is empty.
+    local body = c.view.moreInfo(outside).carries.first.children[0]
+    body.children.toList().map((n) -> n.card)
+      == List("tile", "entityInfo", "button")
+  }
+
+  ["the facts card names its subject and reads every attribute live"] {
+    local info = c.entityInfo(kitchen)
+    info.slotsByName["entity_id"].value == "light.kitchen"
+    info.slotsByName["attributes"].value.steps.toList().last.src.contains("attr.transformList(k, v,")
+    // No attributes evaluates to null, which this default renders as an absent
+    // block rather than the word "null".
+    info.slotsByName["attributes"].value.default == ""
+  }
+
+  // ---- the default tap (#106) ----
+  // Every card is clickable by a default derived from its OWN entity. The
+  // build-time half is the point: the route is a literal, not a runtime
+  // lookup, and — the part a lookup could not express — sometimes no action at
+  // all.
+
+  ["a domain with a real toggle gets a LITERAL route, not a runtime lookup"] {
+    // A bare String — no transform, nothing for the runtime to decide, and so
+    // nothing that can leave the renderer's identity cache. `service.jsValue`
+    // quotes it back into the card's click expression.
+    c.entityCard(kitchen).declared["tap"].service == "light/toggle"
+    !c.entityCard(kitchen).slotsByName.containsKey("onclick")
+  }
+
+  ["a one-shot domain presses instead of toggling"] {
+    c.entityCard(doorbell).declared["tap"].service == "button/press"
+  }
+
+  ["a lock's service is the one thing the STATE has to decide"] {
+    // Through the lock's own verb: its card opens more-info (see below).
+    local acts = c.entityCard(frontLock).tapAction(c.tap.toggle(frontLock))
+    local svc: slotMod.Reading = acts.declared["tap"].service
+    local m: simpleMod.Match = svc.steps.toList().last
+    // A lock's state decides WHICH service the tap posts; the value itself
+    // never changes what the target is.
+    m.cases.toMap() == Map("locked", "lock/unlock")
+    m.otherwise == "lock/lock"
+    // Named, since a declaration has no subject: the server reads it again at
+    // the press. The card holds no service of its own, so its bytes stay the
+    // same across a lock/unlock (ADR 0016).
+    svc.entityId == frontLock.entity_id
+    !acts.slotsByName.containsKey("service")
+    !acts.slotsByName.containsKey("onclick")
+  }
+
+  ["a lock acts through Lock and Unlock buttons, on the dashboard and in more-info"] {
+    // A stray tap on a wall tablet must not unlock the front door, so the card
+    // posts nothing and opens a popup instead, as HA's tile does.
+    !c.entityCard(latchLock).slotsByName.containsKey("service")
+    !popupMod.carried(c.entityCard(latchLock)).isEmpty
+    local card = c.lock.controls(latchLock) as nodeMod.Node
+    !card.slotsByName.containsKey("service")
+    // Its features: Lock and Unlock side by side (HA's `lock-commands`), then
+    // the latch. Fixed presses, not one that reads the state.
+    local features = card.regions["features"].toList()
+    local buttons = (features[0] as nodeMod.Node).regions["children"].toList()
+      .map((n) -> n as nodeMod.Node)
+    buttons.map((b) -> b.declared["tap"].service) == List("lock/lock", "lock/unlock")
+    (features[1] as nodeMod.Node).slotsByName["glyph"].value == "mdi mdi-door-open"
+    // Each refused where HA disables its own button: the state it would reach,
+    // and the moves.
+    buttons.map((b) -> (b.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match)
+      .cases.toMap().keys.toList().sort())
+      == List(
+        List("locked", "locking", "opening", "unavailable", "unlocking"),
+        List("locking", "opening", "unavailable", "unlocked", "unlocking"))
+    // More-info shows the same buttons, on a tile that opens nothing: it would
+    // only open the popup it is in.
+    local popup = popupMod.carried(c.entityCard(latchLock)).first
+    local body = popup.regions["children"].toList().first as nodeMod.Node
+    local inPopup = body.regions["children"].toList().first as nodeMod.Node
+    !inPopup.slotsByName.containsKey("tappable")
+    inPopup.regions == card.regions
+    // Only the guarded domains: a light's card still toggles on a tap.
+    c.entityCard(kitchen).declared["tap"].service == "light/toggle"
+  }
+
+  ["a domain with NO action falls back to more-info, so nothing is dead"] {
+    local card = c.entityCard(outside)
+    // Still tappable — but it opens the popup rather than posting a service
+    // call HA would reject. This is the flip the more-info work gated.
+    card.slotsByName["tappable"].value == true
+    popupMod.carried(card).first.id == "moreinfo_sensor_outside"
+    card.declared["tap"].variable == "popups"
+    card.declared["tap"].value == "moreinfo_sensor_outside"
+  }
+
+  ["the more-info body's own card opens the popup it is in, which is equal to it"] {
+    // The body builds this very card, whose default tap is `moreInfo(e)` again:
+    // a reference, since what a node carries is hidden, so equality ends and
+    // the entry collects one popup.
+    local popup = c.view.moreInfo(outside).carries.first
+    local inner = (popup.children[0] as nodeMod.Node).children.toList().first as nodeMod.Node
+    popupMod.carried(inner).first == popup
+  }
+
+  ["every class the base stylesheet styles is fh- prefixed, clear of a framework's utilities"] {
+    // BeerCSS's `.secondary` is `!important`, and painted a second line white.
+    Regex(#"\.([a-zA-Z][\w-]*)"#).findMatchesIn(cssMod.baseCss)
+      .map((m) -> m.groups[1].value)
+      .every((cls) -> cls.startsWith("fh-"))
+  }
+
+  ["a tile's features sit in its <article>, beside its tap rather than inside it"] {
+    // BeerCSS paints a card box only on `<article>`; a `<div class="card">`
+    // left the lock floating on the page background.
+    local t = c.cards["tile"].template
+    c.cards["tile"].tag == "article"
+    c.cards["tile"].classes == "fh-card fh-entity fh-tile-card"
+    // The tap is the ROW's, and the features region opens after the row has
+    // closed: nested inside it, one press would post the latch AND the tile's
+    // tap.
+    local row = t.indexOf(#"<div class="fh-tile"#)
+    t.indexOf("data-on:click") > row
+    t.contains("</span></div>{{{features}}}")
+    !t.take(row).contains("data-on:click")
+    // Dimmed on the row too, so a tile refusing a press leaves its latch alone.
+    !t.take(row).contains("fh-disabled")
+    // Every live value on it is a signal, which is what lets it hold nodes.
+    t.contains(textMod.liveRun(slotMod.slot("label")))
+    local f = c.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 })
+      as nodeMod.Node
+    f.card == "tile"
+    f.regions["features"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
+  }
+
+  ["a tab is lit while the bar's variable holds its index"] {
+    // The renderer spells it, as strings (`VarSourceSuite`).
+    local tab = ((c.tabs) { tabs { ["A"] { c.title("a") } ["B"] { c.title("b") } } })
+      .children.toList()[1] as nodeMod.Node
+    tab.liveClasses["fh-chosen"] == nodeMod.booleanReading(new varMod.Variable { name = "tab" }.valueIs("1"))
+  }
+
+  ["an If whose branches all fail collapses its cell, rather than leaving a blank band"] {
+    c.cards["ifhost"].classes == "fh-ifhost"
+    cssMod.baseCss.contains(".fh-ifhost:empty{display:none}")
+  }
+
+  ["the guard is the tap's: every popup open is guarded, navigate and close are not"] {
+    c.view.popup("p", c.title("x")).busy
+    new varMod.Variable { name = "tab" }.choose("0").busy
+    c.view.moreInfo(outside).busy
+    !tapMod.navigate("home").busy
+    !c.view.closePopup().busy
+    // The tab card takes its guard from its tap, like every other card.
+    local tab = ((c.tabs) { tabs { ["A"] { c.title("a") } } }).children.toList().first as nodeMod.Node
+    tab.slotsByName["busy"].value == true
+    tab.slotsByName["busyVisual"].value == true
+  }
+
+  ["every pressable card places the guard exactly when its tap asks for it"] {
+    local quiet = (tapMod.call("light/toggle", kitchen)) { busyVisual = false }
+    local taps = List(
+      tapMod.call("light/toggle", kitchen),
+      quiet,
+      c.view.popup("p", c.title("x")),
+      tapMod.navigate("home"),
+      c.view.closePopup()
+    )
+    local cards = (t: tapMod.TapAction) -> List(
+      c.button("b", t),
+      c.pill(t).label("p"),
+      c.button("", t).icon("mdi:power"),
+      new switchMod.Switch { label = "s"; on = slotMod.stateIn(kitchen, List("on")); tapAction = t },
+      new tileMod.Tile { tapAction = t }
+    )
+    // An anchor (a navigate's `href`) has no splice for the guard to open.
+    taps.every((t) -> cards.apply(t).every((n) ->
+      let (guarded = t.busy && !n.slotsByName.containsKey("href"))
+        n.slotsByName.containsKey("busy") == guarded
+          && n.slotsByName.containsKey("busyVisual") == (guarded && t.busyVisual)))
+  }
+
+  ["every pressable card refuses a service tap on a dead entity, and only a service tap"] {
+    local cards = (t: tapMod.TapAction) -> List(
+      c.button("b", t),
+      c.pill(t).label("p"),
+      c.button("", t).icon("mdi:power"),
+      new switchMod.Switch { label = "s"; on = slotMod.stateIn(kitchen, List("on")); tapAction = t },
+      new tileMod.Tile { tapAction = t }
+    )
+    cards.apply(tapMod.call("light/toggle", kitchen)).every((n) -> n.slotsByName.containsKey("tapDisabled"))
+    c.toggle(kitchen).slotsByName.containsKey("tapDisabled")
+    List(c.view.popup("p", c.title("x")), tapMod.navigate("home"), c.view.closePopup())
+      .every((t) -> cards.apply(t).every((n) -> !n.slotsByName.containsKey("tapDisabled")))
+  }
+
+  ["`tapAction = null` is how a card opts out of being clickable at all"] {
+    local card = (c.entityCard(outside)) { tapAction = null }
+    !card.slotsByName.containsKey("tappable")
+    !card.slotsByName.containsKey("onclick")
+  }
+
+  ["a pressable card with nothing to press is a BUILD error"] {
+    // The amend form is the one that could reach it: the factories take an
+    // action, so only `new c.Button { label = ... }` leaves both unset. It used
+    // to post `homeassistant/toggle` with an empty entity id.
+    // `slotsByName["onclick"]` and not `slots`: reading the object does not force its
+    // entries, so a `catch` over the bare `slots` sees no error at all.
+    module.catch(() -> (new c.Button { label = "x" }).slotsByName["onclick"].value)
+      .contains("nothing happens on click")
+    // A toggle whose domain cannot be toggled is the same mistake.
+    module.catch(() -> c.toggle(outside).slotsByName["onclick"].value).contains("nothing happens on click")
+  }
+
+  ["disabled on a button that NAVIGATES is a build error, not a no-op"] {
+    // A navigating button renders as `<a href>`, and `disabled` is a
+    // form-control attribute — there is no inert form of a link short of
+    // dropping its href, which would take middle-click and open-in-new-tab with
+    // it. Refused rather than accepted and ignored: silently dropping the
+    // option is how a control ends up looking guarded and not being it.
+    module
+      .catch(() ->
+        c.entityButton(latchLock)
+          .tapAction(c.view.navigate("/other"))
+          .disabled(c.stateIn(latchLock, List("opening")))
+          .slotsByName["label"].value)
+      .contains("renders as a link")
+    // The same button with a SERVICE tap is fine, which is what makes the
+    // check about the link rather than about `disabled`.
+    c.entityButton(latchLock)
+      .tapAction(c.tap.locks.openLatch(latchLock))
+      .disabled(c.stateIn(latchLock, List("opening")))
+      .slotsByName["tapDisabled"].signal == slotMod.asHandler
+  }
+
+  // ---- CSS ownership (ADR 0020) ----
+
+  ["the base CSS carries the layout contract and the variables cards read"] {
+    // It is a dashboard property, not a theme one, so this is what every
+    // dashboard gets whatever look it wears.
+    cssMod.baseCss.contains(".fh-grid{display:flex")
+    cssMod.baseCss.contains(".fh-cols-12{")
+    cssMod.baseCss.contains("--fh-text-dim:var(--secondary-text-color)")
+    // The classes the RUNTIME emits, which no card owns.
+    cssMod.baseCss.contains(".fh-toast{")
+    cssMod.baseCss.contains(".fh-disabled{opacity:.5}")
+    // The half of the leaving-page rule that lives here; `src/js/shell.ts` sets
+    // the class, and ServerRoutesSuite pins that side. `!important` is the rule,
+    // not a detail: `data-show` reveals a banner by clearing its inline display.
+    cssMod.baseCss.contains(".fh-leaving .fh-offline{display:none!important}")
+    // A hairline edge is a colour ROLE, so it is a contract name rather than a
+    // literal in whichever card first needed one.
+    cssMod.baseCss.contains("--fh-border:var(--divider-color)")
+  }
+
+  ["a card names only fh- classes, so a theme reaches every one (ADR 0020)"] {
+    // `Theme.classes` rewrites `fh-` classes only, so a framework's class in a
+    // card is one no theme can take out, and that card looks right under one
+    // framework alone. Mustache holes are a runtime value, not a literal.
+    local holes = Regex(#"\{\{[^}]*\}\}"#)
+    local classTokens = (t: String) ->
+      Regex(#"(?<![\w:-])class="([^"]*)""#).findMatchesIn(t)
+        .flatMap((m) -> m.groups[1]!!.value.replaceAll(holes, " ").split(Regex(#"\s+"#)))
+        .filter((s) -> !s.isEmpty)
+    local boundTokens = (t: String) ->
+      Regex(#"data-class:([\w-]+)"#).findMatchesIn(t).map((m) -> m.groups[1]!!.value)
+    local cssTokens = (css: String) ->
+      Regex(#"\.([A-Za-z_][\w-]*)"#).findMatchesIn(css.replaceAll(Regex(#"(?s)/\*.*?\*/"#), ""))
+        .map((m) -> m.groups[1]!!.value)
+    local own = (s: String) -> s.startsWith("fh-") || s == "mdi" || s.startsWith("mdi-")
+    local foreign = c.cards.toMap()
+      .mapValues((_, d) ->
+        (classTokens.apply(d.template) + boundTokens.apply(d.template) + cssTokens.apply(d.css))
+          .filter((s) -> !own.apply(s)).distinct)
+      .filter((_, v) -> !v.isEmpty)
+    foreign == Map()
+    // Nor a framework's private custom property; the theme points its own at
+    // the card's (`--_end` at `--fh-fill`).
+    c.cards.toMap().values.every((d) -> !d.template.contains("--_") && !d.css.contains("--_"))
+    // Nor the object form of a class binding, which the rewrite does not read.
+    c.cards.toMap().values.every((d) -> !d.template.contains(#"data-class="{"#))
+  }
+
+  ["a control still holds its own label, however long"] {
+    local cards = c.cards
+    // A framework sizes a button to one line and a row to nowrap; a label
+    // longer than either used to spill sideways — the button out of its pill,
+    // the toggle's switch off the card. WHAT happens instead is the dashboard's
+    // choice now (`core/text.pkl`), so what each card owes is the ROOM to carry
+    // it out: a button free to grow down, and a switch that never shrinks.
+    cards["button"].css.contains("min-block-size:var(--fh-press-size,3rem)")
+    cards["button"].css.contains("block-size:auto")
+    cards["switch"].css.contains(".fh-tile>.fh-switch{flex:0 0 auto}")
+    // ...and the class those rules name is really in the markup. Matched
+    // WITHOUT the closing bracket: the element carries bindings now, and this
+    // fact is about the class list, not about the tag being bare.
+    cards["switch"].tag == "article"
+    cards["switch"].classes == "fh-card fh-toggle fh-tile-card"
+    // The label itself is a text box in both, which is the half that shrinks.
+    cards["button"].template.contains(#"<span class="fh-text">"#)
+    cards["switch"].template.contains(#"<span class="fh-text">"#)
+  }
+
+  ["one dashboard-wide answer to a label that does not fit"] {
+    local cards = c.cards
+    // Every card that shows text places the same two boxes, so the modes are
+    // three declaration blocks rather than a rule per card. The OUTER box is
+    // what the card's own layout sizes; the INNER one is what a marquee moves,
+    // and a bare text node could not be moved at all.
+    cards["sectionTitle"].tag == "h2"
+    cards["sectionTitle"].classes == "fh-section fh-text"
+    cards["sectionTitle"].template.contains(#"<span class="fh-text-run">{{label}}</span>"#)
+    cards["button"].template.contains(#"<span class="fh-text"><span class="fh-text-run">{{label}}</span></span>"#)
+    cards["tile"].template.contains(#"<span class="fh-sub fh-text">"#)
+    // A slider's text is `sliderText`'s, not `sliderHead`'s: the head holds
+    // regions now (#151), and a card that holds regions is never patched — so
+    // the two values here that move as bytes are their own node.
+    cards["sliderText"].template.contains(#"<strong class="fh-text"><span class="fh-text-run">{{label}}</span></strong>"#)
+    cards["sliderText"].template.contains(#"<span class="fh-sub fh-text"><span class="fh-text-run" {{{secondary.bind}}}>{{secondary}}</span></span>"#)
+    // A signal-backed reading binds on the RUN, not on the box: `data-text`
+    // replaces an element's whole content, so binding the box would delete the
+    // run on the first tick and the label would never move again.
+    cards["tile"].template.contains(#"<span class="fh-text-run" {{{value.bind}}}>{{value}}</span>"#)
+
+    // The mode travels as inherited custom properties. That is not a style
+    // choice: two equally-specific `.fh-text-clip .fh-text` / `.fh-text-wrap
+    // .fh-text` rules would be settled by stylesheet ORDER, where inheritance is
+    // settled by which ancestor is NEARER — which is what "a card inside a
+    // scrolling group can say clip" means.
+    cssMod.baseCss.contains(".fh-text-clip{--fh-text-lines:nowrap")
+    cssMod.baseCss.contains(".fh-text-wrap{--fh-text-lines:normal")
+    cssMod.baseCss.contains("white-space:var(--fh-text-lines,nowrap)")
+    // Only the scrolling mode measures itself, and it travels by exactly the
+    // overflow: `100cqw` is the box, `100%` is the run, and `min()` pins a label
+    // that fits at zero — so "only when it does not fit" needs no script.
+    cssMod.baseCss.contains("container-type:var(--fh-text-track,normal)")
+    cssMod.baseCss.contains("transform:translateX(min(0px,calc(100cqw - 100%)))")
+    cssMod.baseCss.contains("@media (prefers-reduced-motion:reduce)")
+  }
+
+  ["a node can differ from the dashboard it is on"] {
+    // The per-node override is a cell class, so it covers the card AND anything
+    // under it — and it is ONE per node: asking twice replaces, it does not
+    // stack two modes whose winner would be stylesheet order.
+    local scrolling = c.entityCard(kitchen).textOverflow("scroll")
+    staticOn.apply(scrolling) == List("fh-text-scroll")
+    staticOn.apply(scrolling.textOverflow("wrap")) == List("fh-text-wrap")
+    // ...and it composes with the other cell answers, which are a different
+    // question and keep their own slot.
+    staticOn.apply(c.entityCard(kitchen).columns(3).textOverflow("clip"))
+      == List("fh-cols-3", "fh-text-clip")
+    // The default is what a dashboard emits at :root, so a node that says
+    // nothing inherits it rather than each card carrying a copy.
+    textMod.rootCss("scroll").startsWith(":root{--fh-text-lines:nowrap")
+  }
+
+  ["a popup's root is its backdrop, which closes only on a tap of its own"] {
+    // The dialog sits inside the backdrop, so its clicks bubble there; without
+    // the target test any tap inside the popup would close it.
+    local popup = c.cards["popup"]
+    popup.classes == "fh-popup-backdrop"
+    popup.attrs.contains(#"data-on:click="evt.target === el && (fhPressed(), history.back())""#)
+    popup.template.startsWith("<dialog open class=\"fh-popup\">")
+  }
+
+  ["a close acts only inside an element the popup's root marks"] {
+    // `el.closest('[attr]')`: the attribute it looks for is one the root carries,
+    // since a close outside every popup must not go back off the page.
+    local selector = Regex(#"el\.closest\('\[([\w-]+)\]'\)"#).findMatchesIn(popupBaseMod.close.onclick)
+    selector.length == 1
+    c.cards["popup"].attrs.split(" ").contains(selector.first.groups[1]!!.value)
+  }
+
+  ["a tap the browser runs alone vibrates; a navigate does it itself"] {
+    local onclick = (t: tapMod.TapAction) -> c.button("b", t).slotsByName["onclick"].value
+    onclick.apply(new tapMod.Click { onclick = "print()" }) == "(fhPressed(), print())"
+    onclick.apply(c.view.closePopup()) == "(fhPressed(), \(popupBaseMod.close.onclick))"
+    local tile = new tileMod.Tile { tapAction = tapMod.navigate("home") }
+    !(tile.slotsByName["onclick"].value as String).contains("fhPressed")
+  }
+
+  ["a member row has an edge"] {
+    local cards = c.cards
+    // The hairline that makes an OFF member row visible on a dark palette,
+    // through the contract rather than as a literal.
+    cards["slider"].css.contains("box-shadow:inset 0 0 0 .0625rem var(--fh-border)")
+  }
+
+  // #128: a slider's own edge, and a slider on a light that cannot dim.
+  ["a slider's edge is drawn OVER its fill, so a full one still ends somewhere"] {
+    local cards = c.cards
+    // The property, not the rule: whatever draws the edge has to be painted
+    // above the descendants, because the fill IS a descendant and reaches the
+    // card's boundary at 100 %. An inset shadow on the card itself cannot.
+    cards["slider"].css.contains(".fh-slider-card:after{content:\"\";position:absolute")
+    // One edge, not two: the member row's own inset shadow was the invisible
+    // one, and it is this rule's job now.
+    cards["slider"].css.split("box-shadow:inset 0 0 0 .0625rem var(--fh-border)").length == 2
+  }
+
+  ["a light the dump caught unavailable, with no colour modes, keeps its slider"] {
+    // Toggle-only is HA's positive `onoff`, never "reports no dimmable mode".
+    local blind: hass.LightEntity = new { entity_id = "light.away" }
+    !c.entitySlider(blind).toggleOnly
+    !c.entitySlider(blind).headNode.slotsByName.containsKey("toggle")
+  }
+
+  ["a light that only switches keeps the row, and stops pretending to slide"] {
+    local switchOnly: hass.LightEntity = new {
+      entity_id = "light.porch"
+      colourModes { "onoff" }
+    }
+    // As a group's rows are composed: the caller does not know, and does not
+    // have to, which of a group's lights can dim.
+    local row = (c.entitySlider(switchOnly)).readout("percent")
+    row.toggleOnly
+    row.headNode.slotsByName["toggle"].value == true
+    // The whole track posts the domain's own toggle.
+    row.headNode.declared["tap"].service == "light/toggle"
+    // All or nothing, in the theme's switch-fill rather than in the text colour
+    // — a light with no brightness reports no colour either (`onoff` is a
+    // light's SOLE mode when present), so the default is the only paint it can
+    // get. A TOKEN, not the literal behind it: the value is the theme's to move.
+    // The fill is OPTED IN: a one-armed state match of the simple tier
+    // (annotated local = the runtime-checked downcast from the union).
+    local fillMatch: simpleMod.Match = row.headNode.slotsByName["fill"].value.steps.toList().last
+    fillMatch.cases.toMap() == Map("on", "0%")
+    fillMatch.otherwise == "100%"
+    row.headNode.slotsByName["fillColor"].value == "var(--fh-default-color)"
+    // ...and the token is one the contract actually defines. A `var()` naming
+    // nothing paints TRANSPARENT, and only a browser would ever say so.
+    cssMod.baseCss.contains("--fh-default-color:rgb(255, 167, 87)")
+    // A percentage of an axis it does not have reads 0 % forever, so the row
+    // reads out its state instead — and nothing drags the readout.
+    // The state readout opted in as the raw-state shape.
+    (row.headNode.slotsByName["state"].value as slotMod.Reading).steps.isEmpty
+    !row.slotsByName.containsKey("dragPercent")
+    // The markup is ONE template shared by every slider, so the two shapes are
+    // sections of it rather than two cards.
+    c.cards["sliderHead"].template.contains("{{#toggle.has}}<button type=\"button\" class=\"fh-slider-toggle\"")
+    c.cards["sliderHead"].template.contains("{{^toggle.has}}<input type=\"range\"")
+    // ...and a light that CAN dim is untouched by all of it — as is one that
+    // says NOTHING about its modes, which is what an entity that was
+    // unavailable when the dump was taken looks like.
+    local dim = (c.entitySlider(dimmer)).readout("percent")
+    !dim.toggleOnly
+    !(c.entitySlider(kitchen)).toggleOnly
+    !dim.slotsByName.containsKey("toggle")
+    // The percent READOUT rides the "state" slot (shownReadout), opted in as
+    // the simple tier's percent over the light's own 1..255 range.
+    local statePercent: simpleMod.Percent = dim.headNode.slotsByName["state"].value.steps.toList().last
+    (dim.headNode.slotsByName["state"].value as slotMod.Reading).part.name == "brightness"
+    statePercent.min == 1
+    statePercent.max == 255
+    dim.headNode.slotsByName["dragPercent"].value == true
+  }
+
+  ["a card's structure travels with the card"] {
+    // The registry is what the renderer concatenates, so the assertion is on
+    // the registry rather than on the class: a card whose `css` never reaches
+    // it renders unstyled.
+    local cards = c.cards
+    cards["slider"].css.contains(".fh-slider-head{display:grid")
+    cards["tile"].css.contains(".fh-card.fh-tappable,.fh-tile.fh-tappable{cursor:pointer}")
+    cards["entityInfo"].css.contains(".fh-entity-info-attrs{")
+    cards["popup"].css.contains("dialog.fh-popup{")
+    cards["tabs"].css.contains(".fh-tab-panel{display:contents}")
+    // Colour goes through the `--fh-*` contract, never a framework's own role
+    // name — that is what makes a card portable to another theme.
+    !cards["slider"].css.contains("--surface-container")
+    !cards["slider"].css.contains("var(--primary)")
+  }
+
+  ["a card binds the plain fh- spinner, for the server to rewrite per theme"] {
+    c.cards["tile"].template.contains(#"data-class:fh-busy-spin="$_{{id}}__busy_slow""#)
+    // The commit signal is bound by the HEAD, which is the card that moves.
+    c.cards["sliderHead"].template.contains(#"data-class:fh-busy-spin="$_{{id}}__busy_change_slow""#)
+    // The guard and its immediate dim, which a theme can add to but no card
+    // leaves out.
+    c.cards["tile"].template.contains("data-class:fh-disabled")
+  }
+
+  ["the BeerCSS spinner takes the plain one's place rather than sitting beside it"] {
+    // Beside it, the base ring would draw under BeerCSS's mask.
+    local content = beerMod.theme.classes["fh-busy-spin"].split(" ")
+    content.contains("loading-indicator")
+    !content.contains("fh-busy-spin")
+  }
+
+  ["`informative` reads the card's OWN entity"] {
+    // The amend-scoping trap, and silent when broken: a mixin resolving the
+    // entity anywhere but on the card it is applied to opens the wrong popup.
+    local card = (c.entityCard(kitchen)) |> c.informative
+    popupMod.carried(card).first.children[0].children[0]
+      .slotsByName["entity_id"].value == "light.kitchen"
+  }
+
+  ["`secondary` means one thing on every card: a String is the text"] {
+    // An attribute is asked for by name, never inferred from a bare String —
+    // which is what it meant on an entity card before the base cards took it.
+    c.entityCard(kitchen).secondary("device_class").slotsByName["secondary"].value == "device_class"
+    c.button("x", c.view.closePopup()).secondary("device_class").slotsByName["secondary"].value == "device_class"
+    c.entitySlider(kitchen).secondary("device_class").textSlots.toList().find((s) -> s.name == "secondary").value == "device_class"
+
+    local byAttr = c.entityCard(kitchen).secondary(c.attr("device_class")).slotsByName["secondary"].value as slotMod.Reading
+    (byAttr as slotMod.Reading).part == simpleMod.attr("device_class").part
+    byAttr.entityId == null
+  }
+
+  ["inputs ride the wire as `wireInputs`, and only when there are some"] {
+    c.button("x", c.view.closePopup()).wireInputs == null
+    local lights = List(kitchen)
+    local b = (c.button("x", c.view.closePopup())) {
+      inputs {
+        ["lights_on"] = q.from(lights).where(q.eq(q.stateProp, "on")).count()
+        ["lights_total"] = lights.length
+        ["floor"] = "Stue"
+      }
+    }
+    b.wireInputs["lights_total"] == 1
+    b.wireInputs["floor"] == "Stue"
+    // A count goes out as its tally, counted: what the runtime counts, live.
+    local on = b.wireInputs["lights_on"] as Map
+    local tally = on["source"] as pred.Tally
+    tally.candidates.toList() == List("light.kitchen")
+    tally.`when`["light.kitchen"].part == null
+    on["steps"] == List(new simpleMod.CountStep {})
+  }
+
+  ["the inputs builder is the amend, as a chain step"] {
+    local lights = List(kitchen)
+    local amended = (c.button("x", c.view.closePopup()).secondary(c.expr("string(n)"))) {
+      inputs { ["n"] = q.from(lights).count() }
+    }
+    local chained = c.button("x", c.view.closePopup())
+      .secondary(c.expr("string(n)"))
+      .inputs(new Mapping { ["n"] = q.from(lights).count() })
+    new JsonRenderer {}.renderValue(chained) == new JsonRenderer {}.renderValue(amended)
+  }
+
+  ["every card placing `secondary` binds it, and guards it by presence"] {
+    // A live `secondary` is a text signal (ADR 0017). Its patch-form value is
+    // blank, so a VALUE guard (`{{#secondary}}`) would delete the element on the
+    // first tick, and a run without the bind would never update.
+    local placing = c.cards.toMap().filter((_, d) -> d.template.contains("{{secondary}}"))
+    placing.keys == Set("tile", "button", "buttonLink", "sliderText")
+    placing.every((_, d) ->
+      d.template.contains("{{{secondary.bind}}}") && !d.template.contains("{{#secondary}}"))
+
+    c.entityCard(kitchen).secondary(c.expr("state")).slotsByName["secondary"].signal == slotMod.asText
+    // A literal is the text itself, and a reading that is not live stays bytes.
+    c.entityCard(kitchen).secondary("Kjøkken").slotsByName["secondary"].value == "Kjøkken"
+    local once = new slotMod.Reading { steps { simpleMod.cel("state") }; reads = "once" }
+    c.entityCard(kitchen).secondary(once).slotsByName["secondary"].signal == null
+  }
+
+  ["a button takes a second line, and one without it is untouched"] {
+    local plain = c.button("Stue", c.view.closePopup())
+    !plain.slotsByName.containsKey("secondary")
+
+    local literal = plain.secondary("Turns off 4 lights")
+    literal.slotsByName["secondary"].value == "Turns off 4 lights"
+    literal.slotsByName["label"].value == "Stue"
+
+    // A `c.expr` is a live reading of the subject, like a label's.
+    local live = c.entityButton(kitchen).secondary(c.expr("state"))
+    (live.slotsByName["secondary"].value as slotMod.Reading).steps.toList().last.src == "state"
+    live.slotsByName["entity_id"].value == kitchen.entity_id
+
+    // A glyph with a second line is not a bare icon, so it stays rectangular.
+    local glyphed = c.button("", c.view.closePopup()).icon("mdi:power").secondary("Off")
+    !glyphed.slotsByName.containsKey("round")
+
+    // Both forms place it, under the same section that opens the column.
+    List("button", "buttonLink").every((k) ->
+      let (t = c.cards[k].template)
+        t.split("{{#secondary.has}}<span class=\"fh-lines\">").length == 2
+          && t.contains("<span class=\"fh-sub fh-text\"><span class=\"fh-text-run\" {{{secondary.bind}}}>{{secondary}}</span></span></span>"))
+  }
+
+  ["a pill wears its tap's look: round alone, named for a screen reader"] {
+    // The tap's icon and no text: round, and the label is its accessible name.
+    local power = c.pill(c.tap.toggle(kitchen))
+    power.slotsByName["glyph"].value == "mdi mdi-power"
+    power.slotsByName["label"].value == ""
+    power.slotsByName["round"].value == true
+    power.slotsByName["name"].value == "Toggle"
+    // A toggle's pill is lit while its entity is on; other calls' are not.
+    power.liveClasses["fh-active"].entityId == kitchen.entity_id
+    c.pill(c.tap.call("light/turn_on", kitchen).with("effect", "x")).label("x").active == false
+    // A tap with no icon shows its label; an author's label is always shown.
+    local evening: hass.SceneEntity = new { entity_id = "scene.kveld"; friendly_name = "Kveld" }
+    c.pill(c.tap.activate(evening)).slotsByName["label"].value == "Kveld"
+    local both = c.pill(c.tap.toggle(kitchen)).label("Kjøkken")
+    both.slotsByName["label"].value == "Kjøkken" && both.slotsByName["glyph"].value == "mdi mdi-power"
+    !both.slotsByName.containsKey("round") && !both.slotsByName.containsKey("name")
+    // An emoji is text, and short text is round too.
+    c.pill(c.view.navigate("under")).label("🔥").slotsByName["round"].value == true
+    !c.pill(c.view.navigate("under")).label("Under").slotsByName.containsKey("round")
+    c.pill(c.tap.toggle(kitchen)).label("Kveld").noIcon().slotsByName.containsKey("glyph") == false
+    // A tap with no look of its own needs one from the author.
+    module.catch(() -> c.pill(c.view.navigate("under")).slotsByName["label"].value).contains("give the pill .label(…) or .icon(…)")
+  }
+
+  ["a button or a pill can be a glyph, a label, or both"] {
+    // What the slider's head action needed over `c.pill` was a glyph, no label
+    // and the `active` tint. None of the three is about sliders, so all three are
+    // the shared cards' — one icon button in the library, not a private copy.
+    local labelled = c.button("Close", c.view.closePopup())
+    !labelled.slotsByName.containsKey("glyph")
+    !labelled.slotsByName.containsKey("round")
+    labelled.slotsByName["label"].value == "Close"
+
+    local glyphOnly = c.button("", c.view.closePopup()).icon("mdi:power")
+    glyphOnly.slotsByName["glyph"].value == "mdi mdi-power"
+    // ROUND exactly when the glyph is alone: a bare icon in a rectangle reads
+    // as a label that failed to render.
+    glyphOnly.slotsByName["round"].value == true
+    glyphOnly.slotsByName["label"].value == ""
+
+    // Both together stay rectangular — that is an ordinary button with an icon.
+    local both = (c.button("Power", c.view.closePopup())).icon("mdi:power")
+    both.slotsByName["glyph"].value == "mdi mdi-power"
+    !both.slotsByName.containsKey("round")
+
+    // A pill takes the glyph too; with a label beside it, it is not round.
+    local chip = (c.pill(c.view.navigate("under")).label("Up")).icon("mdi:arrow-up")
+    chip.slotsByName["glyph"].value == "mdi mdi-arrow-up"
+    !chip.slotsByName.containsKey("round")
+
+    // `active` is OFF by default — most buttons do something rather than
+    // reflect a state — and rides the CELL, which the button card paints.
+    glyphOnly.cell == null
+    c.entityButton(kitchen).cell == null
+    liveOn.apply(c.entityButton(kitchen).active(c.isOn(kitchen)), "fh-active")
+    c.cards["button"].css.contains(".fh-cell.fh-active:is(.fh-button,button){")
+  }
+
+  ["a toggle and an entity card are their base built by hand, and nothing more"] {
+    local sw = new switchMod.Switch {
+      label = kitchen.entity_id
+      on = (simpleMod.enumOf("on", "on", "")) {
+        default = ""
+        bypassUnavailable = false
+      }
+      tapAction = c.tap.toggle(kitchen)
+      subject = kitchen.entity_id
+      glyph = "mdi mdi-lightbulb"
+      active = c.isOn(kitchen)
+    }
+    c.toggle(kitchen).slots == sw.slots
+    c.toggle(kitchen).cardDef == sw.cardDef
+    // A plain sensor: no state icon, so its glyph is the domain's literal.
+    local tile = new tileMod.Tile {
+      title = outside.entity_id
+      reading = slotMod.valueSlot(null)
+      glyph = "mdi mdi-eye"
+      tapAction = c.tap.default(outside)
+      subject = outside.entity_id
+    }
+    c.entityCard(outside).slots == tile.slots
+    c.entityCard(outside).cardDef == tile.cardDef
+    // The entity card's own inputs mean something about ITS entity — an
+    // attribute name — and become a tile reading.
+    c.entityCard(outside).value("battery").slots
+      == (tile) { reading = slotMod.valueSlot("battery") }.slots
+  }
+
+  ["an entity slider is a base slider with its inputs filled, and nothing more"] {
+    // The HA layer is THIN: the head, the text, the group and the card are all
+    // the base's, so the whole node tree must be what an author builds by hand.
+    local byHand = new c.Slider {
+      title = slotMod.labelSlot(kitchen, null)
+      glyph = "mdi mdi-lightbulb"
+      rangeMin = 1
+      rangeMax = 255
+      position = (simpleMod.attr("brightness")) {
+        default = "1"
+        bypassUnavailable = false
+      }
+      fill = (simpleMod.fill("brightness", 1, 255)) {
+        default = "100%"
+        bypassUnavailable = false
+      }
+      reading = simpleMod.state()
+      fillDefault = "var(--fh-default-color)"
+      commit = c.tap.call("light/turn_on", kitchen).postingChecked("brightness", (sliderBase.slide) { type = "int" }, simpleMod.within(1, 255))
+      subject = kitchen.entity_id
+      active = slotMod.activeOf(kitchen)!!
+    }
+    local ha = c.entitySlider(kitchen)
+    ha.card == byHand.card
+    ha.cardDef == byHand.cardDef
+    ha.slots == byHand.slots
+    ha.children == byHand.children
+    // Its buttons are the base's too: each tap a pill in its own look.
+    local bs = List(c.tap.toggle(kitchen), c.view.moreInfo(kitchen))
+    ha.buttons(bs).children == byHand.buttons(bs).children
+  }
+
+  ["a button's cell is the same whichever order its builders run in"] {
+    // `active` and `.columns(n)` both write the wrapper's classes, and a cell
+    // amended as one value would keep whichever came last.
+    local tap = c.tap.toggle(kitchen)
+    local after = c.button("x", tap).columns(3).active(c.isOn(kitchen))
+    local before = c.button("x", tap).active(c.isOn(kitchen)).columns(3)
+    after.cell == before.cell
+    after.cell.layout.toList() == List("fh-cols-3")
+    liveOn.apply(after, "fh-active")
+    c.button("x", tap).active(true).columns(3).cell.classes.toMap()
+      == Map("fh-active", true)
+    c.button("x", tap).active(true).columns(3).cell.layout.toList() == List("fh-cols-3")
+  }
+
+  ["a live cell class rides the cell: replacing a card's slots cannot drop it, a set's group included"] {
+    local lit = c.button("x", c.tap.toggle(kitchen)).cellClassWhen("warm", c.isOn(kitchen))
+    liveOn.apply(lit, "warm")
+    lit.cellStyle("--x", c.expr("'1'")).cell.styles["--x"] is Map
+    liveOn.apply(new OwnSlots {}.cellClassWhen("warm", c.isOn(kitchen)), "warm")
+    local set = q.from(List(kitchen)).render((e) -> c.entityCard(e)).build()
+    liveOn.apply(set.cellClassWhen("warm", c.isOn(kitchen)), "warm")
+    set.cellStyle("--x", c.expr("'1'")).cell.styles["--x"] is Map
+  }
+
+  ["an entity button is a base button with its inputs filled, and nothing more"] {
+    // The HA layer is THIN: no card, template or slot of its own. So it must be
+    // exactly what an author could build by hand from the base.
+    local byHand = (c.button(kitchen.entity_id, c.tap.toggle(kitchen))) {
+      subject = kitchen.entity_id
+      glyph = "mdi mdi-lightbulb"
+    }
+    c.entityButton(kitchen).slots == byHand.slots
+    c.entityButton(kitchen).cardDef == byHand.cardDef
+    c.entityButton(kitchen).active(c.isOn(kitchen)).cell
+      == byHand.active(c.isOn(kitchen)).cell
+  }
+
+  ["a link to a dashboard can tell it is the open one, without a signal"] {
+    // Every card that can render a navigate as a link places the mark, read
+    // once from the slug the renderer serves.
+    local links = List(
+      c.button("Home", c.view.navigate("home")),
+      c.pill(c.view.navigate("home")).label("Home"),
+      c.entityButton(kitchen).tapAction(c.view.navigate("home"))
+    )
+    links.every((n) ->
+      let (s = n.slotsByName["current"]) let (cur = s.value as slotMod.Reading)
+        (cur.source as slotMod.CelRead).src == "dashboard_slug == 'home'" && cur.steps.isEmpty
+          && s.type == "bool" && s.signal == null)
+    List("buttonLink").every((k) ->
+      let (d = c.cards[k])
+        d.tag == "a" && d.classes.endsWith(" " + tapMod.currentClass)
+          && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr))
+    // A service tap is no link, so it has nothing to mark.
+    !c.button("x", c.tap.toggle(kitchen)).slotsByName.containsKey("current")
+    // A slug is a key the author wrote, so a quote in it stays in the string.
+    (c.button("x", c.view.navigate("it's")).slotsByName["current"].value as slotMod.Reading).source.src
+      == #"dashboard_slug == 'it\'s'"#
+    // Ringed, not filled: a fill already means on.
+    cssMod.baseCss.contains(".fh-cell.fh-current-dashboard{outline:")
+  }
+
+  ["an entity button wears its entity's icon, live where the domain's follows its state"] {
+    c.entityButton(kitchen).slotsByName["glyph"].value == "mdi mdi-lightbulb"
+    // A lock's glyph is its state's, so the button flips with it as its tile does.
+    c.entityButton(plainLock).slotsByName["glyph"].signal == slotMod.asAttr("class")
+    c.entityButton(plainLock).slotsByName["glyph"].value == c.entityCard(plainLock).slotsByName["icon"].value
+    // An author's icon wins, and `noIcon` takes the glyph away entirely.
+    c.entityButton(kitchen).icon("mdi:fan").slotsByName["glyph"].value == "mdi mdi-fan"
+    !c.entityButton(kitchen).noIcon().slotsByName.containsKey("glyph")
+    // Labelled, so still the pill and never the round icon form.
+    !c.entityButton(kitchen).slotsByName.containsKey("round")
+  }
+
+  ["a title holds its buttons at its end, a tap as a pill in the tap's look"] {
+    c.title("Kjøkken").card == "sectionTitle"
+    local head = (c.title("Kjøkken")) { start = List(c.label("x")); end = List(c.tap.toggle(kitchen)) }
+    head.card == "sectionHead"
+    head.regions["start"].toList().map((n) -> n.card) == List("label")
+    head.regions["end"].toList().map((n) -> n.card) == List("button")
+    head.slotsByName["label"].value == "Kjøkken"
+    local tpl = head.cardDef.template
+    tpl.indexOf("{{{start}}}") < tpl.indexOf("<h2")
+    tpl.indexOf("</h2>") < tpl.indexOf("{{{end}}}")
+    ((c.title("Kjøkken")) { end = List(c.tap.toggle(kitchen)) }).regions["start"].isEmpty
+  }
+
+  ["a button's size is a class token a theme can map"] {
+    // The `size` slot holds the whole class, themed, so a theme's class rules
+    // reach its value, and BeerCSS maps every one.
+    local large = c.button("x", c.view.closePopup()).slotsByName["size"]
+    large.value == "fh-size-large"
+    large.themed
+    c.button("x", c.view.closePopup()).size("small").slotsByName["size"].value == "fh-size-small"
+    List("small", "medium", "large").every((sz) -> beerMod.theme.classes.containsKey("fh-size-\(sz)"))
+    // The base heights are fallbacks; under BeerCSS the height is its own.
+    c.cards["button"].css.contains(".fh-press.fh-size-small{--fh-press-size:2rem}")
+    beerMod.theme.styles.contains("--fh-press-size:var(--_size)")
+  }
+
+  ["a vertical button says so in both its forms, the link one included"] {
+    // A bottom bar's buttons navigate, so the anchor form is the one it shows.
+    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()
+    nav.card == "buttonLink"
+    nav.slotsByName["vertical"].value == true
+    !c.button("Hjem", c.view.navigate("home")).slotsByName.containsKey("vertical")
+    c.cards["button"].classes.contains("fh-vertical")
+    c.cards["buttonLink"].classes.contains("fh-vertical")
+  }
+
+  ["a vertical button's label size is a fixed style on it, and only when set"] {
+    local nav = c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()
+    (nav) { verticalFontSize = ".875rem" }.cell.styles["--fh-vertical-font-size"] == Map("source", ".875rem")
+    nav.cell == null || !nav.cell.styles.containsKey("--fh-vertical-font-size")
+    // Not vertical: the size has nothing to size.
+    local flat = (c.button("Hjem", c.view.navigate("home"))) { verticalFontSize = ".875rem" }
+    flat.cell == null || !flat.cell.styles.containsKey("--fh-vertical-font-size")
+    // The same fixed path for any card: a plain text is the value.
+    c.button("x", c.view.closePopup()).cellStyle("--fh-gap", ".5rem").cell.styles["--fh-gap"] == Map("source", ".5rem")
+  }
+
+  ["an entity card's badge fills while its entity is on, by HA's rule for the domain"] {
+    local lit = c.entityCard(kitchen).liveClasses["fh-active"]
+    liveOn.apply(c.entityCard(kitchen), "fh-active")
+    lit.entityId == kitchen.entity_id
+    // `off` and the two unavailable states are off; any other state is on.
+    local light = lit.steps.toList().last as simpleMod.Match
+    light.cases.toMap() == Map("unavailable", false, "unknown", false, "off", false)
+    light.otherwise == true
+    // A lock is on while it is not locked: HA's reading, not `on`.
+    (c.entityCard(plainLock).liveClasses["fh-active"].steps.toList().last as simpleMod.Match)
+      .cases.toMap()["locked"] == false
+    // A reading has no off, so a sensor carries no live class at all.
+    c.entityCard(outside).cell == null
+    c.entityCard(kitchen).active(false).cell == null
+    cssMod.baseCss.contains(".fh-cell.fh-active{--_fh-on:var(--fh-accent)}")
+    // A domain sits in at most one of the vendored tables, or which one wins
+    // would be an accident of `activeOf`'s order.
+    local named = activeTables.neutral.toList() + activeTables.onIn.keys.toList()
+      + activeTables.offIn.keys.toList()
+    named.length == named.distinct.length
+  }
+
+  ["a tile, a switch and a slider head wear one badge, and its on look is the cell's"] {
+    // One seat for the three, so a fix to it lands once.
+    local tapSeat = badgeMod.seat("", "{{icon}}", badgeMod.tapSpin)
+    c.cards["tile"].template.contains(tapSeat)
+    c.cards["switch"].template.contains(tapSeat)
+    c.cards["sliderHead"].template.contains(#"<span class="fh-badge fh-icon-shape fh-slider-icon"#)
+    // No card paints a badge's look of its own: that is how the switch and the
+    // tile came to disagree (#522). The button keeps its seat under its pill.
+    local paints = Regex(#"\.fh-badge[^{,]*\{[^}]*(background|color):"#)
+    c.cards.toMap().filter((_, d) -> !paints.findMatchesIn(d.css).isEmpty).keys == Set("button", "buttonLink")
+    // On is the cell's; whether there is an off is the badge's.
+    liveOn.apply(c.toggle(kitchen), "fh-active")
+    c.toggle(kitchen).slotsByName["onoff"].value == true
+    c.entityCard(kitchen).slotsByName["onoff"].value == true
+    !c.entityCard(outside).slotsByName.containsKey("onoff")
+    local head = c.entitySlider(kitchen).regions["head"][0]
+    liveOn.apply(head, "fh-active")
+    head.slotsByName["onoff"].value == true
+    // One meaning of on: a toggle's pill reads HA's rule, as the tile.
+    c.pill(c.tap.toggle(kitchen)).liveClasses["fh-active"].steps
+      == c.entityCard(kitchen).liveClasses["fh-active"].steps
+  }
+
+  ["a card's own on state survives a builder that ran before it"] {
+    // `.columns(n)` replaces the builder classes whole; `active` is not one.
+    rootClasses.apply(c.button("x", c.tap.toggle(kitchen)).columns(3).active(true)).sort()
+      == List("fh-active", "fh-cols-3")
+  }
+
+  ["a button knows only its label and its tap; an entity button knows its entity"] {
+    local plain = c.button("Kjøkken", c.tap.toggle(kitchen))
+    !plain.slotsByName.containsKey("entity_id")
+    local about = c.entityButton(kitchen)
+    about.slotsByName["entity_id"].value == kitchen.entity_id
+    // Named after it, and doing what its domain does.
+    about.slotsByName["label"].value == kitchen.entity_id
+    about.declared["tap"].service == "light/toggle"
+    about.declared["tap"].target["entity_id"].toList() == List(kitchen.entity_id)
+    // The same card: one registry entry, one template.
+    about.card == "button"
+    c.cards.keys.filter((k) -> k == "button").length == 1
+  }
+
+  ["a slider's head actions are NODES, so each owns its own busy signal"] {
+    // The reason #151 is a region and not a repeated slot. ADR 0019 allows one
+    // busy-guarded element per node, and the busy signal is named after the
+    // node — so two buttons sharing the head's id could only ever arm one of
+    // them, and pressing either would disable both.
+    local row = c.entitySlider(kitchen).buttons(List(
+      c.tap.toggle(kitchen),
+      c.pill(c.view.moreInfo(kitchen)).icon("mdi:information")
+    ))
+    local acts = row.regions["head"][0].regions["actions"]
+    acts.length == 2
+    // In the order given.
+    acts[0].slotsByName["glyph"].value == "mdi mdi-power"
+    acts[1].slotsByName["glyph"].value == "mdi mdi-information"
+    // They are ordinary pills, not a card of this module's own. What the
+    // slider adds is only WHERE they sit.
+    acts.toList().every((a) -> a is c.Pill)
+    acts.toList().every((a) -> a.slotsByName["round"].value == true)
+    // Each declares the guard, and the template names the node's own id — the
+    // renderer fills `{{id}}` per node, which is what makes the two distinct.
+    c.cards["button"].attrs.contains(#"data-indicator="_{{id}}__busy""#)
+    // A toggle's pill is lit by its entity; a view tap's binds no class signal.
+    liveOn.apply(acts[0], "fh-active")
+    !liveOn.apply(acts[1], "fh-active")
+    // A popup action carries its popup, so it hangs off the button that opens
+    // it rather than off the slider.
+    !popupMod.carried(acts[1]).isEmpty
+    popupMod.carried(row).isEmpty
+  }
+
+  ["a slider with no actions still renders the strip, and the theme hides it"] {
+    // A card is ONE shape: its optional pieces are absent, not different. The
+    // strip is always in the markup and `:empty` is what removes it, the same
+    // way `.fh-slider-members:empty` handles a member-less group.
+    local plain = c.entitySlider(kitchen)
+    plain.regions["head"][0].regions["actions"].isEmpty
+    c.cards["sliderHead"].template.contains(#"<div class="fh-slider-actions">"#)
+    c.cards["slider"].css.contains(".fh-slider-actions:empty{display:none}")
+  }
+
+  ["the head is STRUCTURE, so nothing on it reads live as bytes"] {
+    // The invariant the split exists to keep (#151). A region-holding card is
+    // never a patch target, so a live bytes slot on it would never reach the
+    // DOM — `Dashboard.validate` rejects one, and `core/node.pkl` constrains
+    // `slots` so it fails in the author's editor first.
+    local head = (c.entitySlider(kitchen)).regions["head"][0]
+    head.regions.keys == Set("text", "actions")
+    // Every live slot left on it carries a signal binding...
+    head.valueSlots
+      .filter((s) -> s.value is slotMod.Reading && s.value.reads == "live")
+      .every((s) -> s.signal != null)
+    // ...and the label that stayed behind for the toggle's `aria-label` reads
+    // `onRender`: right whenever the card is drawn, never a reason to draw it.
+    head.slotsByName["label"].value is String || head.slotsByName["label"].value.reads == "onRender"
+  }
+
+  // ---- the lock domain ----
+
+  ["supportsOpen reads the one bit LockEntityFeature defines"] {
+    // The whole of what typing a lock buys: `lock/open` releases a latch and is
+    // NOT unlocking, and only the bitmask says whether this lock has one. A
+    // card cannot see that; the schema can.
+    latchLock.supportsOpen
+    !plainLock.supportsOpen
+  }
+
+  ["a refused switch goes back, and says so where it can be seen"] {
+    // Two halves of one report, and each was independently wrong.
+    //
+    // The LOOK: `fh-error` paints an outline, and the toggle put it on the
+    // `<input>` — which BeerCSS hides behind a sibling `<span>` that draws the
+    // track. An outline on an invisible element is an outline nobody sees, so
+    // the class belongs on the card.
+    //
+    // The ROLLBACK: `checked` is two-way bound, so a press moves it at once and
+    // waits for a state frame to confirm. A refusal produces NO state frame, so
+    // an unrestored switch sits in the one position known to be wrong.
+    local sw = c.toggle(kitchen)
+    local t = c.cards["switch"].template
+    // The look rides the card element, the mechanism the input.
+    c.cards["switch"].tag == "article"
+    c.cards["switch"].attrs.contains("data-class:fh-error")
+    t.split("<label").last.contains("data-on:datastar-fetch__document")
+    // Truth lives on a SECOND signal the press cannot reach: same reading,
+    // shared rather than node-scoped.
+    sw.slotsByName["switched"].value.steps == sw.slotsByName["checked"].value.steps
+    sw.slotsByName["checked"].signal == slotMod.asBind
+    sw.slotsByName["switched"].signal == slotMod.asAttr("data-switched")
+    // ...and the rollback copies one into the other, gated on the error signal.
+    t.contains("data-on-signal-patch-filter=\"{include:/^_{{id}}__error$/}\"")
+    t.contains("$_{{id}}__error && (${{checked.signal}} = {{{switched.jsValue}}})")
+  }
+
+  ["an appliance with no programme length fills out of where its countdown started"] {
+    // The washer's real shape, measured on the live instance: it reports
+    // `timetoend` and nothing to divide it BY. The whole is its highest reading
+    // since it last read 0, from the recorder, so it is right on the first
+    // paint after a reload too.
+    local washer = c.progress(remainingMin).status(applianceState)
+    !(washer.slotsByName["value"].value as slotMod.Reading).steps.toList().any((s) -> s is simpleMod.Cel)
+    ((barOf(washer).slotsByName["of"].value as slotMod.Reading).steps.toList().last as simpleMod.Cel).inputs.toMap() == Map("past", p.history.of(remainingMin, p.history.raw(24.h)))
+    // The status renders as the integration's own words, never interpreted:
+    // nothing here knows which of them means "running".
+    (washer.slotsByName["secondary"].value as slotMod.Reading).entityId == "sensor.appliancestate"
+    // The entity tile, not a card of its own.
+    washer.card == "tile"
+  }
+
+  ["a programme length is the bar's whole when there is one"] {
+    local dishwasher = c.progress(remainingMin).total(programMin)
+    dishwasher.features.length == 1
+    local bar = barOf(dishwasher)
+    (bar.slotsByName["value"].value as slotMod.Reading).entityId == "sensor.timetoend"
+    (bar.slotsByName["of"].value as slotMod.Reading).entityId == "sensor.programduration"
+    bar.slotsByName["down"].value == true
+    // Same unit both sides, so no factor rides along.
+    !bar.slotsByName.containsKey("scale")
+    // The fill is a function of TWO entities, so it cannot be a transform: a
+    // slot reads one entity. The guard is the substance — a `total` reading
+    // `unknown` makes NaN, and the bar sits empty rather than painting NaN%.
+    local t = c.cards["progressBar"].attrs
+    t.contains("{{#down.has}}100 - {{/down.has}}")
+    t.contains(")) || 0")
+  }
+
+  ["the countdown carries the seconds its unit is worth"] {
+    // The whole reason the schema derives `durationSeconds`: the same reading
+    // is minutes here and seconds elsewhere, and a countdown scaled by a guess
+    // runs sixty times fast.
+    local d: simpleMod.Duration = c.progress(remainingMin).slotsByName["value"].value.steps.toList().last
+    d.scale == 60
+    local secs: hass.SensorEntity = new {
+      entity_id = "sensor.secs"
+      device_class = "duration"
+      unit_of_measurement = "s"
+    }
+    (c.progress(secs).slotsByName["value"].value.steps.toList().last as simpleMod.Duration)
+      .scale == 1
+  }
+
+  ["a duration that cannot be scaled renders no countdown at all"] {
+    // Rather than a plausible wrong number. `durationSeconds` is null for a
+    // unit with no fixed length, and the card drops the reading instead of
+    // choosing a multiplier for "a month".
+    local months: hass.SensorEntity = new {
+      entity_id = "sensor.months"
+      device_class = "duration"
+      unit_of_measurement = "m"
+    }
+    c.progress(months).slotsByName["value"].value == ""
+    // ...and it is still a card: the label survives.
+    c.progress(months).slotsByName.containsKey("label")
+    // ...and no bar, which would divide months by minutes.
+    c.progress(months).total(programMin).features.isEmpty
+    module.catch(() -> c.bar.remaining(months, programMin).slots)
+      .contains("fixed length")
+  }
+
+  ["a bar over two units scales what is left into the whole's unit"] {
+    // Minutes left of a programme reported in seconds: without the factor the
+    // bar finishes sixty times early.
+    local programSecs: hass.SensorEntity = new {
+      entity_id = "sensor.programsecs"
+      device_class = "duration"
+      unit_of_measurement = "s"
+    }
+    c.bar.remaining(remainingMin, programSecs).slotsByName["scale"].value == "60.0"
+    c.cards["progressBar"].attrs.contains(" * {{scale}}")
+  }
+
+  ["a percentage bar reads one entity and divides by nothing"] {
+    local b = c.bar.percent(outside)
+    (b.slotsByName["value"].value as slotMod.Reading).entityId == "sensor.outside"
+    !b.slotsByName.containsKey("of")
+    !b.slotsByName.containsKey("down")
+    // Its reading is a signal its own expression reads, so a tick is a frame
+    // entry, never the bar's bytes.
+    b.slotsByName["value"].signal == slotMod.asHandler
+  }
+
+  ["any entity tile takes a bar as a feature"] {
+    local printer = c.entityCard(outside).features(List(c.bar.percent(outside)))
+    printer.card == "tile"
+    printer.regions["features"].toList().map((n) -> (n as nodeMod.Node).card) == List("progressBar")
+  }
+
+  ["a state-dependent tap refuses the press while the entity is mid-move"] {
+    // The bug this closes: a two-way `CallByState` has one branch and a
+    // fallback, so every transitional state lands in the fallback — a lock read
+    // as `unlocking` is not `locked`, so the tile posted `lock/lock` AGAINST
+    // the unlock already running. The list is the DOMAIN's, so no author has to
+    // know it.
+    local tile = c.entityCard(latchLock).tapAction(c.tap.toggle(latchLock))
+    local inert: simpleMod.Match = tile.slotsByName["tapDisabled"].value.steps.toList().last
+    // `unavailable` rides with them but is NOT one of them — see the fact
+    // below. The three transitional ones are the domain table's.
+    inert.cases.toMap().keys.toList().sort()
+      == List("locking", "opening", "unavailable", "unlocking")
+    // `open` and `jammed` are NOT here: locking an open door and retrying a jam
+    // are both meaningful presses, and only a transitional state is not.
+    !inert.cases.toMap().containsKey("open")
+    !inert.cases.toMap().containsKey("jammed")
+    // Read, not bound: every host shows it its own way — this `<article>` as
+    // the `fh-disabled` look through the guard, since only a form control can
+    // be disabled.
+    tile.slotsByName["tapDisabled"].signal == slotMod.asHandler
+    c.cards["tile"].template.contains("{{#tapDisabled}}fh-disabled{{/tapDisabled}}")
+  }
+
+  ["a tap that names its target needs no entity on the card"] {
+    local b = c.button("Kjøkken", c.tap.toggle(kitchen))
+    !b.slotsByName.containsKey("entity_id")
+    b.declared["tap"].service == "light/toggle"
+    b.declared["tap"].target["entity_id"].toList() == List(kitchen.entity_id)
+    // Availability is the TARGET's, so the refusal reads it by name.
+    (b.slotsByName["tapDisabled"].value as slotMod.Reading).entityId == kitchen.entity_id
+  }
+
+  ["a state-picked service reads the target, not the card's entity"] {
+    // A card showing the kitchen light whose tap works the front lock: both the
+    // service the lock's state picks and its mid-move inert read the LOCK.
+    local b = c.entityButton(kitchen).label("Lås").tapAction(c.tap.toggle(frontLock))
+    local svc: slotMod.Reading = b.declared["tap"].service
+    svc.entityId == frontLock.entity_id
+    b.declared["tap"].target["entity_id"].toList() == List(frontLock.entity_id)
+    (b.slotsByName["tapDisabled"].value as slotMod.Reading).entityId == frontLock.entity_id
+    b.slotsByName["entity_id"].value == kitchen.entity_id
+  }
+
+  ["an area tap has no state to be inert on"] {
+    local b = c.button("Stue av", c.tap.call("light/turn_off", stue))
+    b.declared["tap"].target.keys == Set("area_id")
+    b.declared["tap"].target["area_id"].toList() == List(stue.area_id)
+    !b.slotsByName.containsKey("tapDisabled")
+  }
+
+  ["a typed verb is `call` with the service filled in"] {
+    c.tap.lights.off(stue) == c.tap.call("light/turn_off", stue)
+    c.tap.lights.toggle(kitchen) == c.tap.call("light/toggle", kitchen)
+    // The entity card's default, spelled for any card: the domain's service, or
+    // more-info where there is none.
+    c.tap.default(kitchen) == c.tap.toggle(kitchen)
+    !c.tap.default(outside).carries.isEmpty
+  }
+
+  ["`c.tap.activate` fires each domain through its own service"] {
+    local kveld: hass.SceneEntity = new { entity_id = "scene.kveld" }
+    local night: hass.ScriptEntity = new { entity_id = "script.night" }
+    local restart: hass.ButtonEntity = new { entity_id = "button.restart" }
+    local bell: hass.InputButtonEntity = new { entity_id = "input_button.bell" }
+    c.tap.activate(kveld) == c.tap.call("scene/turn_on", kveld)
+    c.tap.activate(night) == c.tap.call("script/turn_on", night)
+    c.tap.activate(restart) == c.tap.call("button/press", restart)
+    c.tap.activate(bell) == c.tap.call("input_button/press", bell)
+    c.tap.activate(kveld).with("transition", "2").data["transition"] == "2"
+  }
+
+  ["`c.tap(e)` is what a tap on `e`'s own card does"] {
+    local kveld: hass.SceneEntity = new { entity_id = "scene.kveld" }
+    c.tap(kveld) == c.tap.activate(kveld)
+    c.tap(kitchen) == c.tap.toggle(kitchen)
+    c.tap(kveld) == c.entityCard(kveld).tapAction
+    // A lock's tap opens more-info rather than unlocking the door.
+    !c.tap(frontLock).carries.isEmpty
+    !c.tap(outside).carries.isEmpty
+  }
+
+  ["a value-carrying tap is the same call carrying its value as typed"] {
+    // The page never spells a value: the server sends what the call declares.
+    local plain = c.tap.call("light/turn_on", kitchen)
+    plain.service == "light/turn_on"
+    plain.data.isEmpty
+    local valued = c.tap.call("light/turn_on", kitchen).with("effect", "Color loop")
+    valued.service == "light/turn_on"
+    valued.target == kitchen
+    valued.data.toMap() == Map("effect", "Color loop")
+    c.tap.call("a/b", kitchen).with("k", 128).data["k"] == 128
+    c.tap.call("a/b", kitchen).with("k", true).data["k"] == true
+    c.tap.call("a/b", kitchen).with("k", List(120, 100)).data["k"] == List(120, 100)
+    c.tap.call("a/b", kitchen).with("k", 1).with("j", 2).data.keys == Set("k", "j")
+  }
+
+
+  ["a light's slider switches between what it can do, brightness first"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    local s = c.entitySlider(lamp)
+    s.offeredControls == List("brightness", "colourTemp", "colour")
+    s.declaresControl
+    s.controls.map((m) -> m.head.declared["tap"].data.keys) == List(Set("brightness"), Set("color_temp_kelvin"), Set("hs_color"))
+    // Each head is chosen by its main control's name, the first declared.
+    s.controls.map((m) -> m.value) == List("brightness", "colourTemp", "colour")
+    defaults.apply(s) == Map("control", "brightness")
+    // The switch is a cycling select of `control`: each face chooses the next, so a
+    // tap steps round.
+    local steps = (s.shownButtons[0] as selectMod.VarSelectCycle).optionNodes
+      .map((n) -> n.declared["tap"] as slotMod.SetVarCall)
+    steps.length == 3
+    steps.every((d) -> d.variable == "control")
+    steps.map((d) -> d.value) == List("colourTemp", "colour", "brightness")
+    // A dimmer, or a capability axis, is one head and no pill.
+    !c.entitySlider(dimmer).declaresControl
+    !c.entitySlider(lamp.colourTemp!!).declaresControl
+    // No switch among the buttons: the plain row.
+    local plain = c.entitySlider(lamp).buttons(List(c.tap.toggle(lamp)))
+    !plain.declaresControl
+    plain.headNode.declared["tap"].data.keys == Set("brightness")
+    // The switch's options: these, in this order, where the light has them.
+    local picked = c.entitySlider(lamp).buttons(List(c.its.mainControl.options(List("colour", "colourTemp"))))
+    picked.controls.map((m) -> m.value) == List("colour", "colourTemp")
+    // One left is that axis, with no switch.
+    local hueOnly = c.entitySlider(lamp).buttons(List(c.its.mainControl.options(List("colour"))))
+    !hueOnly.declaresControl
+    hueOnly.headNode.declared["tap"].data.keys == Set("hs_color")
+    // One switch picks one head.
+    module.catch(() -> c.entitySlider(lamp).buttons(List(c.its.mainControl, c.its.mainControl)).declaresControl)
+      .contains("c.entitySlider(light.lamp) has 2 main control switches")
+    // Rendered once per member of a set, each member declares its own
+    // `control` (#556).
+    local inSet = q.from(List(lamp)).render((e) -> c.entitySlider(e)).fill()
+    (inSet.members["light.lamp"] as c.EntitySlider).declaresControl
+    // A light with none of them keeps its plain row: one list serves mixed lights.
+    local narrowed = c.entitySlider(dimmer).buttons(List(c.its.mainControl.options(List("colour"))))
+    !narrowed.declaresControl
+    narrowed.headNode.declared["tap"].data.keys == Set("brightness")
+    // A plug has no main controls at all, and is still the toggle row.
+    local plug: hass.LightEntity = new { entity_id = "light.plug"; colourModes { "onoff" } }
+    c.entitySlider(plug).buttons(List(c.its.mainControl.options(List("brightness", "colourTemp")))).headNode.slotsByName["toggle"].value == true
+  }
+
+  ["a slider following a chooser has no switch of its own"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    local follower = c.entitySlider(lamp).fromChooser()
+    !follower.declaresControl
+    follower.controls.map((h) -> h.value) == List("brightness", "colourTemp", "colour")
+    // A light with no main controls keeps its plain row.
+    local plug: hass.LightEntity = new { entity_id = "light.plug"; colourModes { "onoff" } }
+    c.entitySlider(plug).fromChooser().controls.isEmpty
+    // The chooser declares `control` at its first option, over a switch of all three.
+    defaults.apply(c.controlChooser) == Map("control", "brightness")
+    c.controlChooser.bar.choices.map((ch) -> ch.value) == List("brightness", "colourTemp", "colour")
+  }
+
+  ["a light's axes are its main controls, each a slider of its own"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    // Each names a distinct control, so a head is found by its name.
+    lamp.axes.map((a) -> a.name) == List("brightness", "colourTemp", "colour")
+    lamp.axes.every((a) -> a.owner == lamp)
+    // Every one is a single row, configured by the axis alone.
+    lamp.axes.map((a) -> c.entitySlider(a)).every((s) -> !s.declaresControl)
+    lamp.axes.map((a) -> c.entitySlider(a).headNode.declared["tap"].data.keys) == List(Set("brightness"), Set("color_temp_kelvin"), Set("hs_color"))
+    // A light that cannot dim has none, and stays the toggle row.
+    local plug: hass.LightEntity = new { entity_id = "light.plug"; colourModes { "onoff" } }
+    plug.brightness == null && plug.axes.isEmpty
+    c.entitySlider(plug).toggleOnly
+    // A domain row is an axis too: a cover posts its position.
+    local blind: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
+    c.entitySlider(blind).headNode.declared["tap"].service == "cover/set_cover_position"
+    c.entitySlider(blind).headNode.declared["tap"].data.keys == Set("position")
+    // Which one a light is on, as data for the card to read.
+    lamp.colour!!.inUseWhen!!.values == hassLight.COLOUR_MODES
+    lamp.brightness!!.inUseWhen == null
+  }
+
+  ["a light's slider opens on brightness, or where opensOn says"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    local startOf = (s: c.EntitySlider) -> s.vars.toList().findOrNull((d) -> d.name == "control")?.initialTransform
+    // By default the first control, which needs no start.
+    startOf.apply(c.entitySlider(lamp)) == null
+    // The mode axes, in the order given, else the first control.
+    local byMode = startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.colourTemp, lamp.colour)))!!
+    byMode.entityId == "light.lamp"
+    byMode.transform == "(value.attr[?'color_mode'].orValue('') in ['color_temp'] ? 'colourTemp' : (value.attr[?'color_mode'].orValue('') in ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'] ? 'colour' : 'brightness'))"
+    // The order given; brightness is always in use, so nothing after it is tried.
+    startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.colour, lamp.colourTemp)))!!.transform.startsWith("(value.attr[?'color_mode'].orValue('') in ['hs'")
+    startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.brightness, lamp.colour))) == null
+    // An axis the switch does not offer is not tried.
+    startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.colour)).buttons(List(c.its.mainControl.options(List("brightness", "colourTemp"))))) == null
+    // Nothing declared, nothing to start: a dimmer, an axis alone, a plain row.
+    startOf.apply(c.entitySlider(dimmer)) == null
+    startOf.apply(c.entitySlider(lamp.colour!!)) == null
+    startOf.apply(c.entitySlider(lamp).buttons(List(c.tap.toggle(lamp)))) == null
+    // The declared value stays the first control: what a refused start keeps.
+    defaults.apply(c.entitySlider(lamp)) == Map("control", "brightness")
+  }
+
+  ["defaults.light.opensOn reaches every slider the workspace's c builds, and one card overrides it"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    local floor = new GroundFloor { areas = List(new StueArea { allWithHidden = List(lamp) }) }
+    local opensOnMode = (s: c.EntitySlider) ->
+      s.vars.toList().findOrNull((d) -> d.name == "control")?.initialTransform?.transform?.startsWith("(value.attr[?'color_mode'].orValue('') in ['color_temp']") ?? false
+    local recipeSlider = (r: c.Column) -> (r.children[0] as c.Column).children[1] as c.EntitySlider
+    // Every way the workspace's `c` builds one.
+    opensOnMode.apply(ws.entitySlider(lamp))
+    opensOnMode.apply(((ws.column) { children { ws.entitySlider(lamp) } }).children[0] as c.EntitySlider)
+    opensOnMode.apply(ws.entitySlider.apply(lamp))
+    opensOnMode.apply(recipeSlider.apply(ws.recipes.floorView(floor)))
+    // One card overrides it, by builder or amend.
+    !opensOnMode.apply(ws.entitySlider(lamp).opensOn(List()))
+    !opensOnMode.apply((ws.entitySlider(lamp)) { opensOnAxes = List() })
+    // The library's own defaults, wherever the workspace's are not handed over.
+    !opensOnMode.apply(c.entitySlider(lamp))
+    !opensOnMode.apply(recipeSlider.apply(c.recipes.floorView(floor)))
+    !opensOnMode.apply(new c.EntitySlider { on = lamp })
+    opensOnMode.apply(new c.EntitySlider { on = lamp; defaults = ws.defaults })
+  }
+
+  ["a light whose colour is unknown is painted the assumed warm white, never the accent"] {
+    c.entitySlider(dimmer).headNode.slotsByName["fillColor"].value == "var(--fh-default-color)"
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "hs" }
+    }
+    // Between states a colour light reports no `rgb_color` either.
+    (c.entitySlider(lamp).headNode.slotsByName["fillColor"].value as slotMod.Reading).default
+      == "var(--fh-default-color)"
+  }
+
+  ["a hue slider's marker is painted in the hue it marks"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "hs" }
+      colour = new hass.Colour { owner = lamp }
+    }
+    local head = c.entitySlider(lamp.colour!!).headNode
+    local paint = head.slotsByName["fillColor"].value as slotMod.Reading
+    paint.reads == "live"
+    (paint.steps.toList().last.src).contains("'hsl(' + str(math.round(h)) + ',100%,50%)'")
+    // A drag repaints it with the same hsl, before any commit.
+    head.slotsByName["hueTrack"].value == true
+  }
+
+  ["a colour temperature track is painted warm to cold, only on that axis"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    // In a colour mode HA reports no kelvin, so the fill is empty and the band
+    // is what says this track sets a temperature.
+    local head = c.entitySlider(lamp.colourTemp!!).headNode
+    head.slotsByName["kelvinTrack"].value == true
+    // A marker, as the hue's: no kelvin paints it `transparent`, which hides it,
+    // on the server and on a rollback alike.
+    (head.slotsByName["fillColor"].value as slotMod.Reading).default == "transparent"
+    head.cardDef.template.contains("{{#kelvinTrack.has}}{{#fillColor.signal}}, ${{fillColor.signal}} = ({{{value.jsValue}}} >= {{min}}")
+    c.entitySlider(lamp).controls.map((m) -> m.head.slotsByName.containsKey("kelvinTrack"))
+      == List(false, true, false)
+  }
+
+  ["a group's rows have their own main controls, or follow the head's from the chooser"] {
+    local lamp: hass.LightEntity = new {
+      entity_id = "light.lamp"
+      colourModes { "color_temp"; "hs" }
+      colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
+      colour = new hass.Colour { owner = lamp }
+    }
+    // By default each row is its own: a colour row has a pill of its own.
+    local apart = c.entitySlider(lamp).withSubSliders(List(c.entitySlider(lamp), c.entitySlider(dimmer)))
+    local apartRows = apart.members.toList().map((r) -> r as c.EntitySlider)
+    apartRows[0].declaresControl && apartRows[0].shownButtons.filterNonNull().any((b) -> b is selectMod.Select)
+    !apartRows[1].declaresControl
+    // `.fromChooser()` on each row: the head's switch switches them all.
+    local g = c.entitySlider(lamp).withSubSliders(List(c.entitySlider(lamp).fromChooser(), c.entitySlider(dimmer).fromChooser()))
+    g.declaresControl
+    local rows = g.members.toList().map((r) -> r as c.EntitySlider)
+    // The rows read the head's variable rather than declaring their own.
+    rows.every((r) -> !r.declaresControl && r.shownButtons.filterNonNull().isEmpty && r.controls.map((m) -> m.value) == List("brightness", "colourTemp", "colour"))
+    rows[0].controls.map((m) -> m.head.declared["tap"].data.keys) == List(Set("brightness"), Set("color_temp_kelvin"), Set("hs_color"))
+    // The dimmer stands in with its brightness, dimmed and disabled.
+    rows[1].controls.map((m) -> m.head.slotsByName.containsKey("greyed")) == List(false, true, true)
+    rows[1].controls.map((m) -> m.head.declared["tap"].data.keys) == List(Set("brightness"), Set("brightness"), Set("brightness"))
+  }
+
+  ["a SERVICE tap is inert on a dead entity, whatever its domain"] {
+    // Availability is a different axis from transitional state: HA rejects a
+    // service call on an unavailable entity in EVERY domain, so it is one rule
+    // rather than a row per domain or per verb (`Call.disabledWhile`).
+    local lit: simpleMod.Match =
+      c.entityCard(kitchen).slotsByName["tapDisabled"].value.steps.toList().last
+    // `light/toggle` means the same thing in every state, so nothing
+    // transitional — and `unavailable` all the same.
+    lit.cases.toMap().keys.toList() == List("unavailable")
+  }
+
+  ["a tap that calls NO service stays live on a dead entity"] {
+    // More-info is exactly what you want to open on an unavailable entity: it
+    // is where the reason is. A navigate does not care either.
+    !c.entityCard(outside).slotsByName.containsKey("tapDisabled")
+    !c.button("Go", c.view.navigate("other")).slotsByName.containsKey("tapDisabled")
+  }
+
+  ["a typed lock still taps by state, like any other lock"] {
+    // Typing the domain must not change what the lock's tap does — the
+    // capability is additive (ADR 0016 owns the tap).
+    (c.entityCard(latchLock).tapAction(c.tap.toggle(latchLock)).declared["tap"].service.steps.toList().last
+      as simpleMod.Match).otherwise == "lock/lock"
+  }
+
+  ["a lock that can open its latch gets a second control; one that cannot does not"] {
+    // The whole of what `c.lock.controls` decides. A lock's tile is the generic
+    // one — the composition exists for the capability the generic card cannot
+    // see.
+    local withLatch = c.lock.controls(latchLock) as nodeMod.Node
+    withLatch.card == "tile"
+    // The latch is the tile's feature, outside its tappable row: inside it,
+    // one press would post `lock/open` and the tile's own `lock/lock` together.
+    withLatch.regions["features"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
+    // No capability, no latch: a plain lock has Lock and Unlock and nothing
+    // more.
+    c.lock.controls(plainLock).card == "tile"
+    (c.lock.controls(plainLock) as nodeMod.Node).regions["features"].toList()
+      .map((n) -> (n as nodeMod.Node).card) == List("fhrow")
+  }
+
+  ["the latch ASKS before it opens; the confirmation is what posts lock/open"] {
+    local latch = c.lock.openLatch(latchLock)
+    // The latch itself calls nothing — it opens a confirmation, which is the
+    // whole point: releasing a latch opens a door.
+    !popupMod.carried(latch).isEmpty
+    !latch.slotsByName.containsKey("service")
+    // …and `lock/open` lives inside it, aimed at the lock by its own target.
+    local body = popupMod.carried(latch).first.children.toList().first
+    local press = body.children.toList()
+      .filter((n) -> n.card == "button" && n.declared.containsKey("tap"))
+      .first
+    press.declared["tap"].service == "lock/open"
+    press.declared["tap"].target["entity_id"].toList() == List("lock.latch")
+    // …and it is THAT press availability guards, not the latch that opens the
+    // dialog: a service tap is inert on a dead entity in every domain, so
+    // `CANNOT_OPEN` never had to carry `unavailable` and now cannot.
+    (press.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match)
+      .cases.toMap().containsKey("unavailable")
+    // Lock and Unlock beside it are different actions, not two spellings of
+    // the latch's.
+    c.lock.lockButtons(latchLock).children.toList().map((b) -> (b as nodeMod.Node).declared["tap"].service)
+      == List("lock/lock", "lock/unlock")
+  }
+
+  ["the latch is inert while the lock is mid-move — which the busy guard cannot see"] {
+    local latch = c.lock.openLatch(latchLock)
+    // The OPENER's own reason: it opens a popup, so it has no call to carry one.
+    local inert: simpleMod.Match = latch.slotsByName["disabled"].value.steps.toList().last
+    latch.slotsByName["disabled"].value.entityId == "lock.latch"
+    // HA's `canOpen`, and ONLY that: already open, or mid-move. Every arm
+    // answers the same `true` — a set membership test, which is what one
+    // `match` buys over the two-armed enum it replaced, and what `stateIn`
+    // spells.
+    //
+    // No `unavailable`. It is not a lock STATE — `hass/lock.pkl` types the list
+    // as `LockState`, which refuses it — and the press it guards is protected
+    // anyway: the confirmation's own `lock/open` button is a service tap, so
+    // `tap.refusedStates` disables THAT on a dead lock. Opening the dialog to be
+    // told why is better than a dead button that cannot say.
+    inert.cases.toMap().keys.toList().sort()
+      == List("locking", "open", "opening", "unlocking")
+    inert.cases.toMap().values.toSet() == Set(true)
+    // A real `false`, which is the ONLY value that turns a boolean attribute
+    // off: `""` would SET `disabled`, because `disabled=""` is how HTML spells
+    // ON. That is why the button's one `data-attr:disabled` can read it (ADR 0017).
+    inert.otherwise == false
+    latch.slotsByName["disabled"].signal == slotMod.asHandler
+  }
+
+  ["every card that sends openLatch refuses HA's canOpen states, not only the one it was written for"] {
+    // The refusal rides the CALL, so the property is about the call, whatever
+    // carries it. On one card it guards only that card: on the opener alone,
+    // the press inside — the one that posts `lock/open` — refused only a dead
+    // lock.
+    local press = c.tap.locks.openLatch(latchLock)
+    local confirm = popupMod.carried(c.lock.openLatch(latchLock)).first
+      .children.toList().first.children.toList()
+      .filter((n) -> n.card == "button" && n.declared.containsKey("tap"))
+      .first
+    local senders = List(
+      confirm,
+      c.button("Open", press),
+      c.pill(press).label("Open"),
+      c.button("", press).icon("mdi:door-open"),
+      c.entityButton(latchLock).tapAction(press),
+      c.entityCard(latchLock).tapAction(press),
+      c.toggle(latchLock).tapAction(press)
+    )
+    senders.every((n) -> n.declared["tap"].service == "lock/open")
+    senders.every((n) ->
+      let (refused = (n.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match).cases.toMap().keys)
+        Set("open", "opening", "unlocking", "locking", "unavailable").every((s) -> refused.contains(s)))
+    senders.every((n) -> n.slotsByName["tapDisabled"].value.entityId == "lock.latch")
+  }
+
+  ["every slider refuses to post while its target is unavailable, and only then"] {
+    // The commit used to build its route beside `tapRoute`, so it alone carried
+    // no refusal and an unavailable cover still got the post. The property is
+    // about every row a slider can draw: each axis, and the toggle-only track.
+    local switchOnly: hass.LightEntity = new { entity_id = "light.porch"; colourModes { "onoff" } }
+    local blind: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
+    local vent: hass.GenericEntity = new { entity_id = "fan.vent"; domain = "fan" }
+    local warmth = new hass.ColourTemp { owner = dimmer; min_kelvin = 2000; max_kelvin = 6500 }
+    local rows = List(c.entitySlider(kitchen), c.entitySlider(dimmer), c.entitySlider(warmth), c.entitySlider(blind), c.entitySlider(vent), c.entitySlider(switchOnly))
+    rows.every((s) -> s.headNode.declared.containsKey("tap"))
+    rows.every((s) ->
+      (s.headNode.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match).cases.toMap().keys == Set("unavailable"))
+    rows.every((s) -> s.headNode.slotsByName["tapDisabled"].value.entityId == s.entity.entity_id)
+    // The value is the drag's: the press posts it.
+    rows.filter((s) -> !s.toggleOnly).every((s) -> s.headNode.declared["tap"].data.toMap().values.every((v) -> v is slotMod.Expr && v.source is slotMod.PostedRead))
+    // The input is disabled by the refusal as well as by its own commit, and
+    // the change handler leads with the refusal guard.
+    local head = c.cards["sliderHead"].template
+    head.contains(#"data-attr:disabled="$_{{id}}__busy_change"# + tapMod.whenRefusable(" || " + tapMod.refused) + "\"")
+    head.contains(#"data-on:change=""# + tapMod.refusalGuard + #"$_{{id}}__busy_change ? '' : "# + tapMod.tapCall.pending + "@post(")
+    // The refusal is the tap's OR the card's own `disabled`, whichever a node
+    // carries — so the same guard stops a slider its author disabled.
+    tapMod.refused.contains("{{{tapDisabled.jsValue}}}") && tapMod.refused.contains("{{{disabled.jsValue}}}")
+    c.entitySlider(kitchen).disabled(c.isOn(kitchen)).headNode.slotsByName.containsKey("disabled")
+    !c.entitySlider(kitchen).headNode.slotsByName.containsKey("disabled")
+  }
+
+  ["a chart stage's params are typed on the wire, and an unset one is absent"] {
+    // The JSON `ChartStyleSuite` decodes: a number, not a string, and no null.
+    new JsonRenderer { omitNullProperties = true; indent = "" }
+      .renderValue(chartMod.chartStage(320, null, "°C"))
+      == #"{"kind":"Chart","style":{"width":320,"unit":"°C"}}"#
+  }
+}

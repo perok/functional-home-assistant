@@ -1,6 +1,6 @@
 ---
 name: beercss
-description: BeerCSS (Material Design 3 CSS framework) reference for the fh-datastar-view theme — consumption model, verified facts, JS caveats, and how it must coexist with Datastar SSE morphing. Use when writing or reviewing the BeerCSS theme, its token bridge, or BeerCSS classes in card templates.
+description: BeerCSS (Material Design 3 CSS framework) reference for the fh-dashboard-view theme — consumption model, verified facts, JS caveats, and how it must coexist with Datastar SSE morphing. Use when writing or reviewing the BeerCSS theme, its token bridge, or BeerCSS classes in card templates.
 ---
 
 # BeerCSS (Material Design 3)
@@ -94,7 +94,7 @@ Dashboard BEHAVIOR stays with Datastar/backend: dialogs are transient
 swap + `data-class` active toggling, theming is our token system. Nothing uses
 `ui(...)` or `material-dynamic-colors` at runtime — don't reach for them.
 
-## Project conventions (fh-datastar-view)
+## Project conventions (fh-dashboard-view)
 
 - `lib/theme-beer.pkl` is the DEFAULT (and only shipped) theme — wired in
   `entry.pkl`; contract class + theme-author guide in `theme.pkl`, and the

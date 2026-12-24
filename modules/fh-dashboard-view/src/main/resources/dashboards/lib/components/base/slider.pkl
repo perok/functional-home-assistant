@@ -1,0 +1,701 @@
+/// A value slider that knows nothing about Home Assistant: a track over a
+/// range, a label line with an optional badge and readout, buttons at the right
+/// of the line, and optional member rows under it. HA's slider is
+/// `components/slider.pkl`'s `EntitySlider`, which only fills these.
+module components.base.slider
+
+import "../../core/badge.pkl" as badgeMod
+import "../../core/group.pkl" as groupMod
+import "../../core/icon.pkl" as icons
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/tap.pkl" as tapMod
+import "../../core/text.pkl" as textMod
+import "../../core/variable.pkl" as varMod
+import "button.pkl" as buttonMod
+
+// The slots a slider's head and text place; `Slot`-suffixed where the class
+// has an input of the same name.
+const local minSlot: slotMod.Slot = slotMod.number("min")
+const local maxSlot: slotMod.Slot = slotMod.number("max")
+const local valueSlot: slotMod.Slot = slotMod.number("value")
+const local fillSlot: slotMod.Slot = slotMod.slot("fill")
+const local fillColorSlot: slotMod.Slot = slotMod.slot("fillColor")
+const local stateSlot: slotMod.Slot = slotMod.slot("state")
+const local labelSlot: slotMod.Slot = slotMod.slot("label")
+const local secondarySlot: slotMod.Slot = slotMod.slot("secondary")
+const local textNodesSlot: slotMod.NodesSlot = slotMod.nodes("text")
+const local actionsNodesSlot: slotMod.NodesSlot = slotMod.nodes("actions")
+const local headNodesSlot: slotMod.NodesSlot = slotMod.nodes("head")
+const local panelNodesSlot: slotMod.NodesSlot = slotMod.nodes("panel")
+const local dragPercent: slotMod.Slot = slotMod.bool("dragPercent")
+const local hueTrackSlot: slotMod.Slot = slotMod.bool("hueTrack")
+const local kelvinTrackSlot: slotMod.Slot = slotMod.bool("kelvinTrack")
+const local greyedSlot: slotMod.Slot = slotMod.bool("greyed")
+const local toggleSlot: slotMod.Slot = slotMod.bool("toggle")
+const local valueRestSlot: slotMod.Slot = slotMod.number("valueRest")
+const local groupSlot: slotMod.Slot = slotMod.bool("group")
+
+// The dragged position as a percentage of the card's range, in JS. The range
+// comes through the `min`/`max` slots: `cardDef` is shared by every slider.
+// `evt.target.value`, not the bound signal: `data-bind` listens for the same
+// `input` and its earlier-registered listener runs first.
+const local function posFrom(v: String): String =
+  "((\(v) - \(minSlot)) * 100 / (\(maxSlot) - \(minSlot)))"
+
+const local dragPos: String = posFrom("evt.target.value")
+
+/// A hue track's marker is painted in the hue under it, the same `hsl` the
+/// server's `fillColor` sends, so a drag recolours it before any commit.
+const local function hueMarker(hue: String): String =
+  fillColorSlot.assign("'hsl(' + Math.round(\(hue)) + ',100%,50%)'")
+
+/// A kelvin track's marker, in the colour `sliderFillColourRamp` gives the
+/// server's `fillColor`. Below the range is no kelvin at all (a light in a
+/// colour mode reads `0`): `transparent`, the track's paint for none.
+const local function kelvinMarker(k: String): String =
+  let (t = "(\(posFrom(k)) / 100)")
+    fillColorSlot.assign("(\(k) >= \(minSlot) ? 'rgb(' + Math.round(255 - 54 * \(t)) + ',' + Math.round(166 + 60 * \(t)) + ',' + Math.round(87 + 168 * \(t)) + ')' : 'transparent')")
+
+/// What the control SHOWS: the finger during a gesture, the server's last word
+/// at rest. A second signal beside the value slot, because
+/// `data-on-signal-patch` fires on local writes too, so one signal cannot tell
+/// the server's write from the drag's (ADR 0025).
+const local slideSig: String = "_{{id}}__slide"
+
+/// Adopt what the device says, which is confirmation and correction alike (HA
+/// clamping a brightness needs no case of its own).
+const local adoptCommitted: String =
+  valueSlot.ifSignal(#"data-on-signal-patch-filter="{include:/^\#(valueSlot.signalName)$/}" data-on-signal-patch="$\#(slideSig) = \#(valueSlot.jsValue)""#)
+
+// [[adoptCommitted]] for when no commit is coming. `fill` and `state` are
+// recomputed from the committed signal, so the three writes have no order
+// between them. Comma-separated: this splices inside a `&&`.
+const local rollbackToCommitted: String =
+  let (committed = valueSlot.jsValue)
+    "$\(slideSig) = \(committed)" +
+      fillSlot.ifSignal(", " + fillSlot.assign("(100 - \(posFrom(committed))) + '%'")) +
+      dragPercent.ifSet(stateSlot.ifSignal(", " + stateSlot.assign("Math.round(\(posFrom(committed))) + ' %'"))) +
+      hueTrackSlot.ifSet(fillColorSlot.ifSignal(", \(hueMarker(committed))")) +
+      kelvinTrackSlot.ifSet(fillColorSlot.ifSignal(", \(kelvinMarker(committed))"))
+
+// On the track's span, which paints it, and on the head, whose text takes its
+// colour over it (`sliderCss`): the two are siblings, the wrapper's style is
+// the theme's (`theme.pkl`), and the root's is the renderer's, for
+// `cellStyle`, whose signals a drag could not name.
+const local fillStyle: String =
+  #"style="--fh-fill: \#(fillSlot);--fh-fill-colour: \#(fillColorSlot)" \#(fillSlot.bind) \#(fillColorSlot.bind)"#
+
+// A hue or kelvin track's fill is a marker on a band, which no text sits on.
+const local fillTextClass: String =
+  hueTrackSlot.ifUnset(kelvinTrackSlot.ifUnset("fh-fill-text"))
+
+// The track's own classes: one `cardDef` serves every slider.
+const local trackClasses: String =
+  "\(hueTrackSlot.ifSet("fh-track-hue")) \(kelvinTrackSlot.ifSet("fh-track-kelvin")) \(greyedSlot.ifSet("fh-slider-greyed"))"
+
+// What a drag paints before any commit: the fill, and the readout or marker
+// where they follow the position.
+const local dragPaint: String =
+  fillSlot.ifSignal(fillSlot.assign("(100 - \(dragPos)) + '%'"))
+    + dragPercent.ifSet(stateSlot.ifSignal("; " + stateSlot.assign("Math.round(\(dragPos)) + ' %'")))
+    + hueTrackSlot.ifSet(fillColorSlot.ifSignal("; \(hueMarker("evt.target.value"))"))
+    + kelvinTrackSlot.ifSet(fillColorSlot.ifSignal("; \(kelvinMarker("evt.target.value"))"))
+
+// The dragged number, led into a list where the key's value is one (a hue).
+const local dragged: String =
+  valueRestSlot.ifSet("[") + "$\(slideSig)" + valueRestSlot.ifSet(", \(valueRestSlot)]")
+
+/// What a release posts, a number or a hue's list: a commit says which, and
+/// which field of HA's it fills (`tapMod.Call.posting`).
+const slide: slotMod.PostedRead = new { key = "slide"; type = "int"; js = dragged }
+
+const local commitOnRelease: String =
+  "\(tapMod.refusalGuard)\(tapMod.busyGuardChange)\(tapMod.post(tapMod.tapCall, List(slide)))"
+
+const local rangeInput: String = """
+  <input type="range" min="\(minSlot)" max="\(maxSlot)" value="\(valueSlot)"
+        \(valueSlot.bind)
+        data-signals__ifmissing="{ \(slideSig): \(valueSlot.jsValue) }"
+        data-bind="\(slideSig)"
+        \(adoptCommitted)
+        \(tapMod.busyAttrsChange)
+        data-on:input="\(dragPaint)"
+        data-on:change="\(commitOnRelease)" />
+  """
+
+const local toggleButton: String = """
+  <button type="button" class="fh-slider-toggle" aria-label="\(labelSlot)"
+        \(valueSlot.bind)
+        data-on:click="\(tapMod.busyGuardChange)\(tapMod.click)"
+        \(tapMod.busyAttrsChange)></button>
+  """
+
+/// A refusal ends an ask with no commit coming (ADR 0024, 0025). A dead stream
+/// does not roll back: it shows the banner, and the reconnect brings the truth.
+///
+/// On the track, not the input: merged into the input's one
+/// `data-on-signal-patch`, it would run when `failedOn` clears the error at the
+/// NEXT commit's start, and snap the thumb back under the finger.
+const local restoreOnRefusal: String =
+  #"data-on-signal-patch-filter="{include:/^\#(tapMod.errorSig)$/}" data-on-signal-patch="$\#(tapMod.errorSig) && (\#(rollbackToCommitted))""#
+
+/// The slider's own row — badge, readout, track, actions — as a node of its
+/// own, so a brightness change repaints this and never the member rows beside
+/// it (ADR 0012). Built by [[Slider]], never by an author. The badge is here,
+/// so the slider's on look is too.
+class SliderHead extends nodeMod.ActiveNode {
+  card = "sliderHead"
+  cardDef = new nodeMod.CardDef {
+    // Everything else on this row that moves is a signal (ADR 0017), which is
+    // what lets the head be structure.
+    // `display:contents` (`.fh-slider-body`): the label line and the track are
+    // the card's own rows, or a member's one grid cell.
+    classes = "fh-slider-body"
+    template = """
+      <div class="fh-slider-head \(greyedSlot.ifSet("fh-slider-greyed"))" \(fillStyle)>
+        \(badgeMod.seat("fh-slider-icon", "\(badgeMod.icon)", tapMod.busyVisual.ifSet(" \(tapMod.busyClassChange) \(tapMod.busyShapeClassChange)")))
+        <div class="fh-slider-label \(fillTextClass)">\(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading" \#(stateSlot.bind)>\#(stateSlot)</span>"#))</div>
+        <div class="fh-slider-actions">\(actionsNodesSlot)</div>
+      </div>
+      <div class="fh-slider \(trackClasses)" \(restoreOnRefusal)\(tapMod.busyVisual.ifSetElse(" \(tapMod.busyClassChange)", tapMod.refusedClass))>
+        \(toggleSlot.ifUnset(rangeInput))
+        <span \(fillStyle)></span>
+        \(toggleSlot.ifSet(toggleButton))
+      </div>
+      """
+    // `state` is not declared: a grouped head omits it. `label` is the toggle
+    // button's `aria-label`.
+  }
+  hidden textNodes: Listing<nodeMod.LayoutNode> = new {}
+  hidden actionNodes: Listing<nodeMod.LayoutNode> = new {}
+  slots {
+    textNodesSlot.of(textNodes)
+    actionsNodesSlot.of(actionNodes)
+  }
+}
+
+/// The label and its second line: the head's only moving bytes, so a node and
+/// a patch target of their own. Its root is `display:contents`, so the head
+/// lays out `strong` and `.fh-sub` (a group's in two grid rows).
+class SliderText extends nodeMod.Node {
+  card = "sliderText"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-slider-text"
+    template = """
+      <strong class="\(textMod.BOX)">\(textMod.run(labelSlot))</strong>\(secondarySlot.ifSet(#"<span class="fh-sub \#(textMod.BOX)">\#(textMod.liveRun(secondarySlot))</span>"#))
+      """
+    // Guarded by the slot's presence, not its value: a live one is blank in the
+    // patch form, and a value guard would delete its element.
+  }
+}
+
+/// The node variable a slider with main controls declares: the value of the
+/// head it shows. A group's rows read the head's, so they switch with it.
+const controlVar: varMod.Variable = new { name = "control" }
+
+/// One head a [[SliderControls]] can show, while [[controlVar]] is at [[value]].
+class ControlHead {
+  value: varMod.Value
+  head: SliderHead
+}
+
+/// One of a slider's [[Slider.buttons]]: a tap, shown as a pill in its look;
+/// a node, such as a pill or a `c.select`; or a [[nodeMod.SubjectButton]]. A null is
+/// no button.
+typealias SliderButton = tapMod.TapAction|nodeMod.LayoutNode|nodeMod.SubjectButton
+
+const local function pillsOf(bs: List<SliderButton?>): Listing<nodeMod.LayoutNode> =
+  bs.filterNonNull()
+    .map((b) ->
+      if (b is nodeMod.SubjectButton) throw("A c.its button is about the slider's own entity, and this slider has none.")
+      else if (b is tapMod.TapAction) buttonMod.pill(b)
+      else b as nodeMod.LayoutNode)
+    .toListing()
+
+
+/// The buttons at the track's end, the switch between the main controls among
+/// them: one pill over every head, so it stays put while they swap.
+class SliderPill extends nodeMod.Node {
+  card = "sliderPill"
+  cardDef = new nodeMod.CardDef {
+    // A box inside the controls' row, not a container's cell: the inherited
+    // `--fh-cell-width` would stretch it.
+    layoutCell = false
+    classes = "fh-slider-pill"
+    template = "\(slotMod.childrenSlot)"
+  }
+  hidden buttons: List<SliderButton?>
+  slots { slotMod.childrenSlot.of(pillsOf(buttons)) }
+}
+
+/// A slider's head as one of several, chosen by [[controlVar]], with the pill
+/// beside it. The tabs machinery (ADR 0033): a head not shown is neither
+/// rendered nor kept live. A group's row has the heads and no pill.
+class SliderControls extends nodeMod.Node {
+  card = "sliderControls"
+  cardDef = new nodeMod.CardDef {
+    // A row of the slider card, not a container's cell, as [[SliderPill]].
+    layoutCell = false
+    classes = "fh-slider-controls"
+    template = "\(panelNodesSlot)\(slotMod.childrenSlot)"
+  }
+  hidden controls: List<ControlHead>
+  /// One head per main control, a case of the node's choice: the shown one is in the
+  /// first HTML, so nothing waits on a script to pick it.
+  hidden heads: Mapping<varMod.Value, nodeMod.LayoutNode> =
+    new { for (m in controls) { [m.value] = m.head } }
+  slots {
+    panelNodesSlot.of(new Listing { groupMod.inner("div", "fh-slider-controls-panel", nodeMod.match(controlVar.value, heads)) })
+  }
+}
+
+/// The slider. `position`, `fill` and `reading` are three readings rather than
+/// one the card derives the rest from, because a transform is a CEL string or a
+/// Simple shape and neither composes.
+///
+/// Given members, the same card is a GROUP: the slider is the head (the group
+/// light) and the members are the rows it stands for, over the master's fill.
+///
+///   (c.entitySlider(dump.entities.light_lys)) {
+///     icon = "mdi:lightbulb-group"
+///     secondary = c.exprOf(dump.entities.sensor_kitchen_temp, #"value.state + ' °C'"#)
+///     buttons = List(c.tap.toggle(dump.entities.light_lys))
+///     members { c.entitySlider(a).readout("percent") c.entitySlider(b).readout("percent") }
+///   }
+///
+/// Members are ordinary nodes — another grouped slider, an [[EntityCard]], a
+/// query set — each with its own live patch. `EntitySlider.withSubSliders` is
+/// the chain form.
+open class Slider extends nodeMod.Node {
+  card = "slider"
+  hidden title: String|slotMod.Reading
+  /// On an entity slider, often a `c.exprOf` reading of a DIFFERENT entity
+  /// (the room's temperature beside its lights).
+  hidden secondary: slotMod.Secondary? = null
+  /// The badge's MDI class (`mdi-lightbulb`). Null renders no badge.
+  hidden glyph: (String|slotMod.Reading)? = null
+  /// The badge's on look, as `Tile.active`.
+  hidden active: nodeMod.BooleanInput = false
+  hidden rangeMin: Number
+  hidden rangeMax: Number
+  /// Where the device is, as the input's number. Server-written; the drag moves
+  /// [[slideSig]] and adopts this.
+  hidden position: slotMod.Reading
+  /// The track fill as `--fh-fill`, a distance from the right edge. The
+  /// value carries its own `%`.
+  hidden fill: slotMod.Reading
+  /// Null paints [[fillDefault]].
+  hidden fillColor: slotMod.Reading? = null
+  /// A colour the head can read as well as the track: not `currentcolor`,
+  /// which is the head's text there.
+  hidden fillDefault: String = "var(--fh-accent)"
+  hidden reading: slotMod.Reading? = null
+  /// Whether a drag also moves the readout: only a percentage is a function of
+  /// the position.
+  hidden readingFollowsDrag: Boolean = false
+  /// What a release posts: a call with a key and no value, which the drag
+  /// supplies.
+  hidden commit: tapMod.Call? = null
+  /// The second of a list the dragged number leads, for a key whose value is
+  /// one: `100` makes a hue `hs_color = [h, 100]`.
+  hidden valueRest: Int? = null
+  /// Paints the track with the hues it picks and draws the fill as a marker at
+  /// the position, in [[fillDefault]]: on a hue, a fill from the left edge
+  /// says nothing.
+  hidden hueTrack: Boolean = false
+  /// Paints the track warm to cold with a marker, as [[hueTrack]]; a light in a
+  /// colour mode reports no kelvin, and shows the band with no marker.
+  hidden kelvinTrack: Boolean = false
+  /// Set, the track is one button posting this, with no range input.
+  hidden press: tapMod.TapAction? = null
+  /// Whether the commit's busy look shows. The guard and the input freeze stay
+  /// either way; each head action also honours its own tap's `busyVisual`.
+  hidden busyVisual: Boolean = true
+  /// The pills at the right of the head, in this order (#151): a tap is a pill
+  /// in its look. On a slider that declares [[controlVar]] they are on the
+  /// pill, the switch between its [[controls]] among them.
+  hidden buttons: List<SliderButton?> = List()
+  /// [[buttons]] as shown, its [[nodeMod.SubjectButton]]s filled in by a
+  /// subclass that knows an entity.
+  hidden shownButtons: List<SliderButton?> = buttons
+  /// The member rows, in the default nodes slot beside the head's.
+  hidden members: Listing<nodeMod.LayoutNode> = new {}
+  /// The entity a reading that names none reads — see `Button.subject`.
+  hidden subject: String? = null
+  /// Disables the range (or the press) while it holds, ORed with the commit's
+  /// own refusal, as `Button.disabled`.
+  hidden disabled: nodeMod.BooleanInput? = null
+  hidden headSlots: Listing<slotMod.Slot> = new {
+    slotMod.subject.of(subject)
+    nodeMod.disabledSlot(disabled)
+    // `onRender`: an `aria-label` on a head that is never patched.
+    labelSlot.of(if (title is slotMod.Reading) (title as slotMod.Reading) { reads = "onRender" } else title)
+    badgeMod.iconOf(glyph)
+    ...badgeMod.slots(active)
+    tapMod.busyVisual.setIf(busyVisual)
+    // Absent rather than empty when there is no readout: a signal slot is blank
+    // in the patch form, so a section over the value would drop the span.
+    when (reading != null) {
+      slotMod.signalled(stateSlot, reading!!, slotMod.asText)
+    }
+    // Placed only because every signal slot must place its bind: `data-bind`
+    // makes `data-attr:value` inert from the first pass
+    // (`DatastarMorphContractSuite`). The live position is [[slideSig]].
+    slotMod.signalled(valueSlot, position, slotMod.asAttr("value"))
+    // Both placed by [[fillStyle]].
+    slotMod.signalled(fillSlot, fill, slotMod.asStyle("--fh-fill"))
+    if (fillColor != null)
+      slotMod.signalled(fillColorSlot, (fillColor!!) {
+          default = fillDefault
+          reads = "live"
+        }, slotMod.asStyle("--fh-fill-colour"))
+    else fillColorSlot.of(fillDefault)
+    // Section flags, because one `cardDef` serves every slider on the page.
+    dragPercent.setIf(readingFollowsDrag)
+    toggleSlot.setIf(press != null)
+    valueRestSlot.of(valueRest)
+    hueTrackSlot.setIf(hueTrack)
+    kelvinTrackSlot.setIf(kelvinTrack)
+    greyedSlot.setIf(greyed)
+    ...tapMod.tapRoute(press ?? commit ?? throw("A slider needs a commit or a press."))
+    minSlot.of(rangeMin)
+    maxSlot.of(rangeMax)
+  }
+  hidden textSlots: Listing<slotMod.Slot> = new {
+    slotMod.subject.of(subject)
+    labelSlot.of(title)
+    slotMod.secondary(secondarySlot, secondary)
+  }
+  /// The heads it switches between, the first shown before anyone chooses. One
+  /// or none is the plain [[headNode]].
+  hidden controls: List<ControlHead> = List()
+  /// Whether this node declares [[controlVar]]; false on a group's row, which
+  /// reads its head's and has no pill.
+  hidden declaresControl: Boolean = controls.length > 1
+  /// Dimmed and disabled: a group's row standing in for a control it lacks.
+  hidden greyed: Boolean = false
+  /// Its declaration of [[controlVar]], made only where [[declaresControl]].
+  hidden controlDeclaration: varMod.Declaration = controlVar.defaultingTo(controls[0].value)
+  vars {
+    when (declaresControl) { controlDeclaration }
+  }
+  // An author's inputs go on the slider, but its readings are on the head and
+  // the text, so each takes the ones it reads. One nothing here reads stays on
+  // the slider, where the build names it.
+  hidden headInputs: Map<String, nodeMod.Input> = nodeMod.inputsNamedIn(inputs, headSlots)
+  hidden textInputs: Map<String, nodeMod.Input> = nodeMod.inputsNamedIn(inputs, textSlots)
+  wireInputs =
+    let (ownRead = nodeMod.inputsNamedIn(inputs, slots))
+    let (own = inputs.toMap().filter((name, _) ->
+        ownRead.containsKey(name) || !(headInputs.containsKey(name) || textInputs.containsKey(name))))
+      if (own.isEmpty) null else own.mapValues((_, v) -> slotMod.wireInput(v))
+  // Over member rows a head is the master (`sliderCss`), whichever control it
+  // shows.
+  local overMembers = (h: SliderHead) ->
+    if (members.isEmpty) h else h.addCellClass("fh-slider-master")
+  /// This slider's own row; a slider with [[controls]] shows one of theirs.
+  hidden headNode: SliderHead =
+    let (headActive = active) (new SliderHead {}) {
+      active = headActive
+      slots { ...headSlots }
+      inputs = headInputs.toMapping()
+      textNodes = new Listing { (new SliderText {}) { slots { ...textSlots }; inputs = textInputs.toMapping() } }
+      actionNodes = pillsOf(shownButtons)
+    }
+  slots {
+    groupSlot.setIf(!members.isEmpty)
+    headNodesSlot.of(new Listing {
+      when (controls.length > 1) {
+        let (cs = controls.map((m) -> (m) { head = overMembers.apply(m.head) }))
+        let (bs = shownButtons) let (pill = declaresControl)
+          new SliderControls {
+            controls = cs
+            children {
+              when (pill) {
+                new SliderPill { buttons = bs }
+              }
+            }
+          }
+      } else {
+        overMembers.apply(headNode)
+      }
+    })
+    slotMod.childrenSlot.of(members)
+  }
+
+  /// `.buttons(List(c.tap.toggle(l), c.view.colourWheel(l.colour!!)))`.
+  function buttons(xs: List<SliderButton?>): this =
+    (this) { buttons = xs }
+  function busyVisual(b: Boolean): this = (this) { busyVisual = b }
+  function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
+  // The track is the wrapper, its input and a trailing `<span>` the theme draws
+  // (`theme.pkl`; the markup is BeerCSS's, ADR 0026), without `.tooltip`, whose
+  // text bled through behind the track. The fill is ours, `--fh-fill` on the
+  // span, not on the wrapper, whose inline style a theme's script may write and
+  // a morph wipes. The label line is `.fh-slider-head`, not a `<header>` or a
+  // `.row`, which a theme may lay out as its own (BeerCSS: an app bar, a row
+  // that squeezes the readout).
+  //
+  // A press row puts its button LAST, over the fill, and reuses the commit's
+  // `__busy_change` signal: it stands where the commit did, and the power button
+  // may hold the other name (ADR 0019).
+  //
+  // A member-less slider still renders an empty `.fh-slider-members`: a card is
+  // one shape, its optional pieces absent rather than different.
+  cardDef = new nodeMod.CardDef {
+    tag = "article"
+    classes = "fh-card fh-slider-card \(groupSlot.ifSet("fh-slider-group"))"
+    template = #"\#(headNodesSlot)<div class="fh-slider-members">\#(slotMod.childrenSlot)</div>"#
+    css = sliderCss
+    script = sliderTouchScript
+  }
+}
+
+/// The gesture half of the touch rules in [[sliderCss]], which leave the range
+/// input inert on a coarse pointer so a swipe over a slider card scrolls. A tap
+/// that stops a fling is not meant as one, hence `STILL_MS`.
+///
+/// The value is driven from here because a synthesized `pointerdown` is
+/// untrusted and cannot start the input's native drag.
+const local sliderTouchScript: String = """
+    const ARM_PX = 6, SCROLL_PX = 10, TAP_MS = 350, STILL_MS = 400;
+    let wrap = null, input = null, x0 = 0, y0 = 0, t0 = 0, pointerId = 0;
+    let armed = false, tap = false, lastScroll = 0;
+    const scrolled = () => { lastScroll = Date.now(); };
+    document.addEventListener('scroll', scrolled, { capture: true, passive: true });
+
+    const release = () => {
+      if (wrap) {
+        wrap.classList.remove('fh-armed');
+        try { wrap.releasePointerCapture(pointerId); } catch (e) {}
+      }
+      wrap = null; input = null; armed = false; tap = false;
+    };
+
+    const setAt = (clientX, commit) => {
+      if (!wrap || !input) return;
+      const box = wrap.getBoundingClientRect();
+      if (!box.width) return;
+      const min = +input.min || 0, max = +input.max || 100, step = +input.step || 1;
+      const along = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
+      const value = Math.min(max, Math.max(min,
+        Math.round((min + along * (max - min)) / step) * step));
+      if (value != +input.value) {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (commit) input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const down = (e) => {
+      if (e.pointerType === 'mouse') return;
+      const slider = e.target && e.target.closest && e.target.closest('.fh-slider');
+      if (!slider) return;
+      release();
+      const range = slider.querySelector('input[type=range]');
+      if (!range) return;
+      wrap = slider; input = range;
+      x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; pointerId = e.pointerId;
+      tap = Date.now() - lastScroll > STILL_MS;
+    };
+
+    const move = (e) => {
+      if (!wrap) return;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (!armed) {
+        if (Math.abs(dy) > SCROLL_PX && Math.abs(dy) > Math.abs(dx)) { release(); return; }
+        if (Math.abs(dx) < ARM_PX) return;
+        armed = true;
+        wrap.classList.add('fh-armed');
+        try { wrap.setPointerCapture(pointerId); } catch (e) {}
+        if (!input.disabled && window.fhDragged) window.fhDragged();
+      }
+      setAt(e.clientX, false);
+    };
+
+    const end = (e) => {
+      if (!wrap) return;
+      const isTap = tap && e.timeStamp - t0 <= TAP_MS
+        && Math.abs(e.clientX - x0) < ARM_PX && Math.abs(e.clientY - y0) < SCROLL_PX;
+      if (e.type === 'pointerup' && (armed || isTap)) setAt(e.clientX, true);
+      release();
+    };
+    const listeners = [['scroll', scrolled], ['pointerdown', down],
+      ['pointermove', move], ['pointerup', end], ['pointercancel', end]];
+    for (const [type, f] of listeners) {
+      if (type !== 'scroll') document.addEventListener(type, f, true);
+    }
+    return () => {
+      release();
+      for (const [type, f] of listeners) document.removeEventListener(type, f, true);
+    };
+  """
+
+// Colour goes through `--fh-*`; a framework's own knobs stay with the theme.
+// The track is `.fh-slider-body>.fh-slider`, never `.fh-slider` alone, so these
+// rules outrank a theme's track class (BeerCSS's `.slider.max` unsets
+// everything, cursor included) and the touch rules hold.
+const local sliderCss: String = """
+  /* Painted over the track, so it must not take the pointer. Four columns,
+     badge, label, readout, buttons, each placed, so an absent one takes no
+     room; the spacing is the items' own margins, since a grid gap would stay
+     beside an empty column. `.fh-slider-label` holds the label and readout
+     (`display:contents` until the fill-text rules below make it a layer).
+     `line-height` pins the font-independent rhythm. `--fh-readout-size`
+     reserves the readout's width, so a drag from `9 %` to `100 %` does not
+     move the label's clip edge. */
+  /* `min-inline-size:0`: as a member row's grid item the head's automatic
+     minimum is the whole nowrap label, which pushed the reading off the card. */
+  .fh-slider-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:auto;
+  align-items:center;--fh-head-pad:1rem;padding:1rem var(--fh-head-pad);line-height:1.5;z-index:3;pointer-events:none;min-inline-size:0}
+  .fh-slider-head>.fh-slider-icon{grid-column:1;grid-row:1/-1;margin-inline-end:.75rem}
+  .fh-slider-label{display:contents}
+  .fh-slider-label>.fh-slider-text{grid-column:2;grid-row:1/-1;display:flex;align-items:center;gap:.75rem;min-inline-size:0}
+  .fh-slider-label>.fh-reading{grid-column:3;grid-row:1/-1;margin-inline-start:.75rem;
+  min-inline-size:var(--fh-readout-size,3.25rem);text-align:end}
+  .fh-slider-head>.fh-slider-actions{grid-column:4;grid-row:1/-1;margin-inline-start:.75rem}
+  /* The insets are the rows', as on a tile (`.fh-tile`), so the badge sits
+     where a tile's does whatever the theme pads an `<article>` with. */
+  .fh-slider-card{position:relative;padding:0}
+  /* A member row's edge, OVER the fill: an off row is otherwise invisible on a
+     dark palette, and a full one has no end. A pseudo-element, because an inset
+     box-shadow paints behind the descendants. A slider card of its own has none,
+     like a tile. */
+  .fh-slider-members .fh-slider-card:after{content:"";position:absolute;inset:0;border-radius:inherit;
+  box-shadow:inset 0 0 0 .0625rem var(--fh-border);pointer-events:none;z-index:4}
+  .fh-slider-body>.fh-slider,.fh-slider-body>.fh-slider>input{cursor:ew-resize}
+  .fh-slider-body>.fh-slider>input::-webkit-slider-thumb{cursor:ew-resize}
+  .fh-slider-body>.fh-slider>input::-moz-range-thumb{cursor:ew-resize}
+  /* The wrapper and input each set their own cursor, so `.fh-loading` alone
+     never beats them. */
+  .fh-slider-body>.fh-slider.fh-loading,.fh-slider-body>.fh-slider.fh-loading>input{cursor:progress}
+  .fh-slider-body>.fh-slider.fh-loading>input::-webkit-slider-thumb{cursor:progress}
+  .fh-slider-body>.fh-slider.fh-loading>input::-moz-range-thumb{cursor:progress}
+  /* Slide the fill to a state change, but not under a drag, where a transition
+     reads as lag. `:focus-within` too: a pointer drag ends with the input
+     focused. */
+  .fh-slider-body>.fh-slider>span:not([class]){background:var(--fh-fill-colour);transition:inset .3s cubic-bezier(.2,0,0,1),background .3s linear}
+  .fh-slider-body>.fh-slider:is(:active,:focus-within,.fh-armed)>span:not([class]){transition:none}
+  /* Touch: the input is inert so a swipe scrolls; sliderTouchScript drives the
+     value. */
+  @media (pointer:coarse){
+  .fh-slider-body>.fh-slider{touch-action:pan-y}
+  .fh-slider-body>.fh-slider>input{pointer-events:none}
+  .fh-slider-body>.fh-slider.fh-armed{box-shadow:inset 0 0 0 .125rem var(--fh-accent)}
+  }
+  /* The toggle variant's whole-track button, invisible on purpose: the fill is
+     the feedback. Not `all:unset`, which drops the box the click needs.
+     `block-size:auto`: a theme's fixed button height over-constrains
+     `inset:0`, leaving a strip at the top of the card (BeerCSS's, 40px). */
+  .fh-slider-toggle{position:absolute;inset:0;block-size:auto;inline-size:auto;
+  z-index:1;margin:0;padding:0;border:0;
+  background:none;box-shadow:none;color:inherit;font:inherit;border-radius:inherit;
+  appearance:none;-webkit-appearance:none;cursor:pointer}
+  .fh-slider-body{display:contents}
+  .fh-slider-members:empty{display:none}
+  /* A slider holding sliders: the master's fill is the whole card's
+     background, behind the rows, so the group reads as one control. */
+  .fh-slider-group{overflow:hidden}
+  /* Main controls: the shown head beside the pill, which sits over the track's end as
+     any slider's buttons do: the track is the card's, a group's rows included.
+     Static, or a theme that positions every element (BeerCSS's
+     `*{position:relative}`) makes a wrapper the track's box. Only a `div` cell in the pill is a wrapper (a variable cycle's root):
+     a pill and the mode dropdown are their own cells and boxes. */
+  .fh-slider-pill div.fh-cell{display:contents}
+  .fh-slider-controls{display:flex;flex-wrap:nowrap;align-items:center;position:static}
+  .fh-slider-controls-panel{position:static;flex:1 1 auto;min-inline-size:0;align-self:stretch}
+  .fh-slider-pill{display:flex;flex-direction:row;flex:0 0 auto;align-items:center;gap:.25rem;padding-inline:.5rem;z-index:3}
+  .fh-slider-pill>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
+  .fh-slider-pill button.fh-cell:not(.fh-active){background:var(--fh-surface-alt);color:var(--fh-text)}
+  /* A row's head and track share the panel's one grid cell, as they share the
+     row's without controls, so the label stays centred; its pill, if it has one,
+     sits at the row's end, in line with the head's buttons above. */
+  .fh-slider-members .fh-slider-controls{align-items:stretch}
+  .fh-slider-members .fh-slider-controls-panel{display:grid}
+  .fh-slider-members .fh-slider-pill{padding-inline:.25rem}
+  .fh-slider-greyed{opacity:.45}
+  /* Two rows, label over second line, which the badge, readout and buttons
+     span. A tile's height with a second line. */
+  .fh-slider-master>.fh-slider-head{grid-template-rows:auto auto;
+  align-content:center;min-block-size:5rem;box-sizing:border-box}
+  .fh-slider-master>.fh-slider-head .fh-slider-text{display:contents}
+  .fh-slider-master>.fh-slider-head .fh-slider-text>strong{grid-column:2;grid-row:1}
+  .fh-slider-master>.fh-slider-head .fh-slider-text>strong:only-child{grid-row:1/-1}
+  .fh-slider-master>.fh-slider-head .fh-slider-text>.fh-sub{grid-column:2;grid-row:2}
+  /* The buttons are the row's only controls, so they take the pointer back. */
+  .fh-slider-actions{display:flex;align-items:center;gap:.25rem;pointer-events:auto}
+  .fh-slider-actions:empty{display:none}
+  /* A touch screen's larger pills leave the row as high as its badge does. */
+  .fh-slider-actions>*{margin-block:calc((2.25rem - max(2.25rem,var(--fh-pill-size)))/2)}
+  /* By position, not by a class of their own; an active button keeps its look. */
+  .fh-slider-actions>button.fh-cell:not(.fh-active){background:var(--fh-surface-alt);color:var(--fh-text)}
+  /* The master's track spans the whole card, members included, so a drag lands
+     on the master wherever its fill is. */
+  .fh-slider-master.fh-slider-body>.fh-slider>span:not([class]){inset:0 var(--fh-fill) 0 0;block-size:auto;border-radius:0;opacity:.45;pointer-events:none}
+  /* Above the master's span, and indented to the head's badge, so the rows read
+     as the head's own. */
+  .fh-slider-members{display:flex;flex-direction:column;gap:.25rem;
+  padding:0 1rem 1rem;z-index:2}
+  /* A member: card and track share one grid cell, so the label rides on the
+     fill. No elevation: a shadow over the master's fill reads as grime. */
+  .fh-slider-members .fh-card{display:grid;min-block-size:3rem;margin:0;
+  background:var(--fh-surface-sunken);
+  border-radius:1.5rem;overflow:hidden}
+  .fh-slider-members :is(.fh-slider-head,.fh-slider-body>.fh-slider){grid-area:1/1}
+  .fh-slider-members .fh-slider-head{padding-block:0;--fh-head-pad:.75rem}
+  .fh-slider-members .fh-slider-body>.fh-slider{margin:0;block-size:100%}
+  .fh-slider-members .fh-slider-body>.fh-slider>input{block-size:100%}
+  .fh-slider-members .fh-slider-body>.fh-slider:before{display:none}
+  .fh-slider-members .fh-slider-body>.fh-slider>span:not([class]){inset:0 var(--fh-fill) 0 0;block-size:auto;border-radius:0}
+  /* The veil keeps the label readable over a saturated band. */
+  .fh-slider-body>.fh-slider.fh-track-hue{--fh-track-veil:color-mix(in srgb,var(--fh-surface) 35%,transparent);
+  background:linear-gradient(var(--fh-track-veil),var(--fh-track-veil)),
+  linear-gradient(to right,#f00,#ff0 16.67%,#0f0 33.33%,#0ff 50%,#00f 66.67%,#f0f 83.33%,#f00)}
+  /* The ends of `sliderFillColourRamp`, so the fill matches the band it covers. */
+  .fh-slider-body>.fh-slider.fh-track-kelvin{--fh-track-veil:color-mix(in srgb,var(--fh-surface) 35%,transparent);
+  background:linear-gradient(var(--fh-track-veil),var(--fh-track-veil)),
+  linear-gradient(to right,rgb(255,166,87),rgb(201,226,255))}
+  /* The marker is a knob in the hue it marks, ringed so it reads on any band.
+     Below the master's and the members' span rules, which weigh the same. */
+  .fh-slider-body>.fh-slider:is(.fh-track-hue,.fh-track-kelvin)>span:not([class]){inset:.375rem var(--fh-fill) .375rem auto;
+  block-size:auto;inline-size:.875rem;transform:translateX(50%);border-radius:.4375rem;opacity:1;pointer-events:none;
+  box-shadow:0 0 0 .1875rem #fff,0 0 0 .25rem rgba(0,0,0,.35),0 .125rem .375rem .25rem rgba(0,0,0,.25)}
+  /* No kelvin, no marker. By the inline paint, because a light in a colour mode
+     is the one fact this span is told, and style queries need Safari 18. */
+  .fh-slider-body>.fh-slider.fh-track-kelvin>span[style*="transparent"]{visibility:hidden}
+  /* Over the fill the label and readout take the fill's own text colour,
+     near-black in its hue on a light fill, near-white on a dark one, changing
+     at the fill's edge: one gradient on the label layer, clipped to its text. The
+     layer starts where the track does and is as wide, but for a main-controls pill
+     beside it, hence `100cqw` of that row. Lightness .62 is about where dark and
+     light text contrast alike. A group master's fill is 45 % over the card.
+     Without relative colours (iPadOS 15) the theme's text stays. */
+  @supports (color:oklch(from red l c h)) and (grid-template-columns:subgrid){
+  .fh-slider-controls{container-type:inline-size}
+  /* The gradient's own layer, not the head's: on the head it reached the
+     badge, and GPU Chrome drew a light rim round the seat from it. The layer
+     spans the head's grid through a subgrid, its edges pulled out over the
+     head's padding, so the gradient is measured from the track's start as
+     before; the subgrid's padding gives the edge columns their inset back. */
+  .fh-slider-label.fh-fill-text{display:grid;grid-column:1/-1;grid-row:1/-1;
+  grid-template-columns:subgrid;grid-template-rows:subgrid;align-self:stretch;align-items:center;
+  margin-inline:calc(-1*var(--fh-head-pad));padding-inline:var(--fh-head-pad);min-inline-size:0}
+  /* `--fh-split` is 0 where the label scrolls (`--fh-text-layer`): no
+     gradient, and the text keeps its own colour. One gradient serves the head,
+     so the readout is dim by opacity. */
+  .fh-slider-label.fh-fill-text{--fh-fill-seen:var(--fh-fill-colour);--fh-split:calc(1 - var(--fh-text-layer,0));
+  --fh-on-fill:oklch(from var(--fh-fill-seen) clamp(.22,(.62 - l)*99,.97) calc(min(c,.06)*clamp(0,(l - .62)*99,1)) h);
+  background:linear-gradient(to left,var(--fh-text) var(--fh-fill),var(--fh-on-fill) 0) left/calc(var(--fh-split)*100%) 100% no-repeat;
+  -webkit-background-clip:text;background-clip:text}
+  .fh-fill-text>.fh-slider-text .fh-text-run,.fh-fill-text>.fh-reading{-webkit-text-fill-color:color-mix(in srgb,currentcolor calc(var(--fh-text-layer,0)*100%),transparent)}
+  .fh-fill-text>.fh-reading{opacity:calc(1 - .28*var(--fh-split))}
+  .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100cqw) 100%}
+  /* Not where the content sizes the card (hugged, or in a wrapping row): the
+     contained row would count as empty, and a hugged slider measured 0 px. The
+     split is then off by the pill's width. */
+  :is(.fh-hug,.fh-wrap>*) .fh-slider-controls{container-type:normal}
+  :is(.fh-hug,.fh-wrap>*) .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100%) 100%}
+  .fh-slider-master>.fh-slider-head>.fh-fill-text{--fh-fill-seen:color-mix(in srgb,var(--fh-fill-colour) 45%,var(--fh-surface))}
+  }
+  """

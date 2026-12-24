@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-08
-- **Scope:** `lib/theme.pkl`, `lib/theme-beer.pkl`, `runtime/AssetCache.scala`
+- **Scope:** `lib/theme.pkl`, `lib/theme-beer.pkl`, `runtime/http/AssetCache.scala`
 - **Owns:** the choice of CSS framework and what that choice constrains.
   ADR 0020 owns how CSS is *layered* (base / component / theme); ADR 0008 owns
   the `fh-` layout contract. Neither depends on this one being BeerCSS.

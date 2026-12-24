@@ -38,7 +38,7 @@ card library comes with the add-on, not in this folder.
 
 | Option | Description |
 |---|---|
-| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). A new dump is swapped in only if every dashboard that builds today still builds. |
+| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). A new dump is swapped in only if every dashboard that builds today still builds. Automatic rebuilds are at least 30 seconds apart, and the log warns, naming the entities, when your home changes three times within an hour. |
 | `max_heap` | JVM max heap as a `-Xmx` value — `"512M"` (the default), `"1G"`. A ceiling, not a reservation. Raise it if a large house or a big workspace runs out. |
 | `min_heap` | JVM starting heap as a `-Xms` value — `"64M"` by default. This is the end that decides the idle footprint; raise it with `max_heap` if the collector is visibly growing and shrinking. |
 | `memory_tracking` | Add the native-memory breakdown to `GET /system/diagnostics` (default `false`). Costs a few percent, and takes effect on restart — the JVM cannot start tracking while running. |
@@ -261,14 +261,15 @@ The dashboards are also available on host port 8080 if you map it in the
 add-on's network configuration. You log in there with your Home Assistant
 account, and the editor and the `/system` admin pages need an admin.
 
-Two things are open to anyone who can reach the port:
+Only a dashboard with `access = c.access.public` is open to anyone who can
+reach the port, its buttons included. That is what `public` is for, such as a
+wall tablet.
 
-- **A dashboard with `access = c.access.public`**, its buttons included. That
-  is what `public` is for, such as a wall tablet.
-- **The files under `/system/pkl/`**, which the `fh` script and editors on
-  other machines read. They name your entities, devices, areas and Home
-  Assistant users, and say who is an admin, but hold no states, passwords or
-  tokens.
+**Writing dashboards on another machine** needs an admin's token. Create a
+long-lived access token in Home Assistant (your profile, under Security), and
+in your workspace directory run `fh login`, then `fh init <address>`. If the
+workspace is from before this was needed, run `fh update`, `fh login` and
+`fh pull`.
 
 The port speaks plain HTTP, so a login can be read by others on the network.
 Map it only on a network you trust, and do not open it to the internet.
@@ -318,15 +319,13 @@ header `content-encoding: gzip`.
 
 ## Third-party components
 
-The image bundles the GraalVM JavaScript engine as a polyglot isolate library,
-published by Oracle under the
-[GraalVM Free Terms and Conditions](https://www.oracle.com/downloads/licenses/graal-free-license.html).
-You receive that component under those terms rather than this project's: they
-permit redistribution of the unmodified program, including bundled in a
-product, as long as no fee is charged for it.
+The add-on shrinks your dashboards' CSS and JavaScript with a small program
+compiled from [Lightning CSS](https://github.com/parcel-bundler/lightningcss)
+(Mozilla Public License 2.0; its source is at that link, used unmodified) and
+[Oxc](https://github.com/oxc-project/oxc) (MIT).
 
-Nothing loads it yet. The first time something does ask for JavaScript, the
-engine unpacks about 160 MB of native resources into `/data/graal-cache` —
-once, and again only when an add-on update moves the GraalVM version. That
-directory is excluded from Home Assistant backups, and deleting it is safe:
-it is rebuilt on the next start.
+Charts are drawn in the browser by [ApexCharts](https://apexcharts.com), under
+[its own licence](https://github.com/apexcharts/apexcharts.js/blob/main/LICENSE.md).
+It is free for individuals, non-profits and organisations with less than 2
+million US dollars a year; a larger organisation needs a licence from
+ApexCharts to use the add-on.

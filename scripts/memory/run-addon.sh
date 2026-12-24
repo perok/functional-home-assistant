@@ -6,7 +6,7 @@
 #     scripts/memory/run-addon.sh <tag> [extra JVM flags...]
 #
 # Everything lands under target/memory/<tag>/ (gitignored): the workspace copy,
-# out.log, and the shared pkl / Graal caches beside it. `exec java`, so the pid
+# out.log, and the shared pkl cache beside it. `exec java`, so the pid
 # the caller backgrounds is the JVM's.
 set -euo pipefail
 
@@ -21,20 +21,14 @@ shift
 
 JAR=${FH_MEM_JAR:-$ROOT/target/addon/fh-dashboard.jar}
 LSP=${FH_MEM_PKL_LSP_JAR:-$ROOT/target/addon/pkl-lsp.jar}
-arch=$(uname -m)
-case "$arch" in
-  x86_64 | amd64) arch=amd64 ;;
-  aarch64 | arm64) arch=arm64 ;;
-esac
-ISOLATE=${FH_MEM_ISOLATE_JAR:-$ROOT/target/addon/js-isolate-$arch.jar}
 # One collector flag, overridable: passing a second one as an extra arg is a
 # JVM startup error ("Multiple garbage collectors selected").
 GC=${FH_MEM_GC:--XX:+UseSerialGC}
 MAX_HEAP=${FH_MEM_MAX_HEAP:-512M}
 MIN_HEAP=${FH_MEM_MIN_HEAP:-64M}
-for f in "$JAR" "$ISOLATE" "$LSP"; do
+for f in "$JAR" "$LSP"; do
   [ -f "$f" ] || {
-    echo "missing $f — run 'sbt fh-datastar-view/assembly' first" >&2
+    echo "missing $f — run 'sbt fh-server/assembly' first" >&2
     exit 1
   }
 done
@@ -61,6 +55,5 @@ cd "$W"
 # of the questions is what happens when the cap comes down.
 exec java "-Xms$MIN_HEAP" "-Xmx$MAX_HEAP" "$GC" -XX:ActiveProcessorCount=4 \
   -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED \
-  "-Dpolyglot.engine.userResourceCache=$OUT/graal-cache" \
   -XX:NativeMemoryTracking=summary "$@" \
-  -cp "$JAR:$ISOLATE" fh.view.runtime.ServerApp >"$W/out.log" 2>&1
+  -jar "$JAR" >"$W/out.log" 2>&1

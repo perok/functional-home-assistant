@@ -19,8 +19,8 @@ My own notes to you.
   character`. Write `sbt 'a; b'`. (Cost three CI rounds on #115 before it was
   read rather than remembered.)
 - **A dashed project name is not a Scala identifier**, so `set` needs
-  `LocalProject`: `sbt 'set LocalProject("fh-datastar-view")/Test/parallelExecution := false'`
-  — the bare `set fh-datastar-view/...` form fails with `Not found: fh`.
+  `LocalProject`: `sbt 'set LocalProject("fh-dashboard-view")/Test/parallelExecution := false'`
+  — the bare `set fh-dashboard-view/...` form fails with `Not found: fh`.
 - **The warning gate is a MODE, not a flag you pass.** `sbt tpolecatCiMode
   <task>` reproduces what CI enforces (`-Werror`) in a running server;
   `SBT_TPOLECAT_CI=1` only reaches a server that has not started yet, which is
@@ -44,7 +44,7 @@ is how the URL mirror was cleared of blame.
 ```bash
 sbt shutdown                                   # BOTH forms are read at server START
 echo '-XX:ActiveProcessorCount=2' > .jvmopts
-FH_SMOKE_CPU_THROTTLE=20 sbt 'fh-datastar-view/testFull'
+FH_SMOKE_CPU_THROTTLE=20 sbt 'fh-server/testFull'
 rm .jvmopts && sbt shutdown
 ```
 

@@ -1,4 +1,3 @@
-import FHCodegenPlugin.autoImport.*
 import smithy4s.codegen.Smithy4sCodegenPlugin
 
 val http4sVersion = "0.23.37"
@@ -12,57 +11,23 @@ val hedgehodVersion = "0.15.0"
 // separate repo and are still marked experimental.
 val otelJavaVersion = "1.68.0"
 val otelMiddlewareVersion = "0.19.0"
-// The ONLY place a GraalVM version is written, for the polyglot jars AND for
-// the isolate libraries the image stages — both resolved from this one string
-// below, so they cannot disagree. They must not: a mismatched library and jar
-// pair is not reported, it just runs as a different GraalJS than this names.
-val graalVmVersion = "25.4.4.1.1"
+// GraalJS, which only tests run: `pkl-core`'s own Truffle version, so they
+// evaluate Pkl on what production does.
+val graalVmVersion = "25.2.4"
+// Also in `project/plugins.sbt`: the classes and what runs them go together.
+val endiveVersion = "1.3.1"
 
-// Two artifacts the image needs and no classpath may see. `hide` is what keeps
-// them off compile, test and assembly while coursier still fetches and
-// checksums them, and dependabot still reads the version.
-//
-// One configuration each, because the reason differs:
-//   js-isolate  159 MB of `.so` per platform, against a fat jar that must be
-//               the same bytes in both images.
-//   pkl-lsp     an unrelocated JNA 5.14.0 inside a shaded CLI jar, which
-//               fails `assembly` as soon as any other dependency brings its
-//               own JNA; and its `exit` notification, which every LSP client
-//               sends on disconnect, calls exitProcess(0) — embedded, a
-//               closed editor tab would kill the dashboard.
-lazy val JsIsolate = config("js-isolate").hide
+// An artifact the image needs and no classpath may see. `hide` is what keeps it
+// off compile, test and assembly while coursier still fetches and checksums it,
+// and dependabot still reads the version: an unrelocated JNA 5.14.0 inside a
+// shaded CLI jar, which fails `assembly` as soon as any other dependency brings
+// its own JNA; and its `exit` notification, which every LSP client sends on
+// disconnect, calls exitProcess(0) — embedded, a closed editor tab would kill
+// the dashboard.
 lazy val PklLsp = config("pkl-lsp").hide
-
-lazy val stageIsolateJars = taskKey[Seq[File]](
-  "Stage both platforms' GraalJS isolate jars beside the add-on jar"
-)
 
 lazy val stagePklLsp = taskKey[File](
   "Stage the pkl-lsp CLI jar beside the add-on jar"
-)
-
-// The isolate for THIS machine, compile classpath only; the image stages both
-// architectures itself. `os.arch` is the JVM's, so Rosetta/qemu resolve what
-// they can actually load.
-lazy val hostIsolateArtifact: Option[String] =
-  Option
-    .when(sys.props.get("os.name").exists(_.toLowerCase.startsWith("linux")))(
-      sys.props.getOrElse("os.arch", "")
-    )
-    .flatMap {
-      case "amd64" | "x86_64"  => Some("js-isolate-linux-amd64")
-      case "aarch64" | "arm64" => Some("js-isolate-linux-aarch64")
-      case _                   => None
-    }
-
-// ZIP entry prefixes the fat jar must not contain, checked on the BUILT jar:
-// an isolate inside it passes CI on amd64 and dies on a Pi.
-lazy val forbiddenJarEntries: Map[String, String] = Map(
-  "com/oracle/truffle/isolate/" -> "a GraalJS ISOLATE (architecture-specific)",
-  "META-INF/resources/engine/js-isolate-" ->
-    "a GraalJS isolate native library (architecture-specific)",
-  "com/oracle/truffle/js/" -> "the in-heap GraalJS language",
-  "com/ibm/icu/" -> "ICU, which only the in-heap language needs"
 )
 
 // The hand-off point to the add-on image build, named once at BUILD level
@@ -70,22 +35,20 @@ lazy val forbiddenJarEntries: Map[String, String] = Map(
 // it (its paths are relative to the repo root, which is the build context),
 // and CI ships it between jobs as the `addon-jar` artifact. Anything that
 // stages a file for the image writes here — which is also why the path is not
-// a module's own `target`, and why it is a setting rather than three
+// a module's own `target`, and why it is a setting rather than
 // hand-stitched copies of the same string.
 lazy val addonStage =
   settingKey[File]("Where the add-on image build picks its inputs up")
 ThisBuild / addonStage := (ThisBuild / baseDirectory).value / "target" / "addon"
 
 /** Copy one resolved jar into the stage under a name that carries no version,
-  * so the Dockerfile holds no coordinate and no architecture mapping.
+  * so the Dockerfile holds no coordinate.
   *
   * The stamp records the SOURCE's file name, because after the rename nothing
   * about the target says which version is sitting there. Size and mtime cannot
   * substitute: `IO.copyFile` preserves mtime, and two versions of one jar can
-  * be the same size, so a skip would leave the wrong bytes under the right name
-  * — the silent library/jar drift of
-  * `docs/issue-report-3-graalvm-polyglot-isolate.md`, self-inflicted. Without a
-  * stamp at all it is 220 MB of copying per `assembly`.
+  * be the same size, so a skip would leave the wrong bytes under the right
+  * name.
   */
 def stageResolvedJar(source: File, target: File, log: sbt.util.Logger): File = {
   val stamp = file(target.getPath + ".source")
@@ -132,18 +95,15 @@ ThisBuild / scalafixDependencies += "org.typelevel" %% "typelevel-scalafix" % "0
 val commonSettings = Seq(
   scalaVersion := "3.10.1",
   libraryDependencies ++= Seq(
-    "org.typelevel" %% "cats-effect" % "3.7.1",
-    "io.scalaland" %% "chimney" % "2.1.2",
-    "com.lihaoyi" %% "pprint" % "0.9.6"
+    "org.typelevel" %% "cats-effect" % "3.7.1"
   )
 )
-addCommandAlias("doCodegen", "; fhTaskCodeGen ; home-codegen / scalafmt")
 // Datastar dashboard: build phase (regenerate dashboard.json) and runtime
 // server. There is nothing to name — a workspace has ONE entrypoint,
 // `site.pkl`, holding every dashboard it serves (ADR 0021).
 addCommandAlias(
   "dashboardBuild",
-  "fh-datastar-view/runMain fh.view.build.BuildApp"
+  "fh-server/runMain fh.view.build.BuildApp"
 )
 addCommandAlias(
   // `sbt 'dashboardServe <dir>'` — the directory is REQUIRED (the alias
@@ -160,7 +120,7 @@ addCommandAlias(
   "dashboardServe",
   // stagePklLsp first: `run / envVars` points PKL_LSP_JAR at what it writes,
   // and a dev run never assembles, which is the other thing that stages it.
-  "; fh-datastar-view/stagePklLsp ; fh-datastar-view/runMain fh.view.runtime.ServerApp"
+  "; fh-server/stagePklLsp ; fh-server/runMain fh.view.runtime.ServerApp"
 )
 // Rebaseline snapshots after an INTENTIONAL change.
 //
@@ -179,7 +139,7 @@ addCommandAlias(
 // export: sbt 2.0's server keeps its start-time env forever.)
 lazy val snapshotUpdateCommands = Seq(
   Command.command("dashboardSnapshotsUpdate") { state =>
-    runWithFlag("FH_UPDATE_SNAPSHOTS", "fh-datastar-view/testFull", state)
+    runWithFlag("FH_UPDATE_SNAPSHOTS", "fh-dashboard-view/testFull", state)
   },
   // The goldens against a git revision, ids numbered by first appearance: for
   // a change meant to move only ids.
@@ -188,7 +148,7 @@ lazy val snapshotUpdateCommands = Seq(
     sys.props.put(flag, args.headOption.getOrElse("HEAD"))
     try
       Command.process(
-        "fh-datastar-view/testOnly *RenderGoldenSuite",
+        "fh-dashboard-view/testOnly *RenderGoldenSuite",
         state
       )
     finally sys.props.remove(flag)
@@ -196,7 +156,7 @@ lazy val snapshotUpdateCommands = Seq(
   Command.command("dashboardVisualSnapshotsUpdate") { state =>
     runWithFlag(
       "FH_UPDATE_VISUAL_SNAPSHOTS",
-      "fh-datastar-view/testOnly fh.view.smoke.*",
+      "fh-server/testOnly fh.view.smoke.*",
       state
     )
   }
@@ -211,7 +171,6 @@ def runWithFlag(flag: String, command: String, state: State): State = {
 lazy val `ha-api` = project // todo add api layer here as well
   .in(file("modules/ha-api"))
   .enablePlugins(Smithy4sCodegenPlugin)
-  .dependsOn(`fh-domain`)
   .settings(
     commonSettings,
     // smithy4s spells a union's discriminator `$ordinal`, mirroring the name the
@@ -219,8 +178,8 @@ lazy val `ha-api` = project // todo add api layer here as well
     // warning (E230) that `$` is reserved for exactly that internal use. 14 of
     // them, in `src_managed` only, and `-Werror` makes them a build failure.
     // Scoped to the generated tree rather than excluding `warnError` for the
-    // module (what `home-codegen` does): the hand-written WebSocket client lives
-    // here too and is the half of this project the gate is for.
+    // module: the hand-written WebSocket client lives here too and is the half
+    // of this project the gate is for.
     scalacOptions += "-Wconf:src=.*src_managed.*&id=E230:s",
     libraryDependencies ++= Seq(
       "com.disneystreaming.smithy4s" %% "smithy4s-core" % smithy4sVersion.value,
@@ -232,7 +191,7 @@ lazy val `ha-api` = project // todo add api layer here as well
       "io.circe" %% "circe-parser" % "0.14.17",
       "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-jdk-http-client" % "0.10.0",
-      // Logging. No backend here — this is a library; `fh-datastar-view`
+      // Logging. No backend here — this is a library; `fh-server`
       // brings the one binding the whole app logs through.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion
     ),
@@ -247,132 +206,149 @@ lazy val `ha-api` = project // todo add api layer here as well
     )
   )
 
-lazy val `fh-domain` = project
-  .in(file("modules/fh-domain"))
-  .settings(
-    commonSettings,
-    libraryDependencies ++= Seq(
-      "org.typelevel" %% "shapeless3-deriving" % "3.6.0",
-      "io.circe" %% "circe-core" % "0.14.17",
-      "org.http4s" %% "http4s-core" % http4sVersion
-    )
-  )
-
-lazy val `fh-api` = project // TODO needed?
-  .in(file("modules/fh-api"))
-  .settings(commonSettings)
-
-// TODO? https://github.com/disneystreaming/smithy4s/blob/2522c02d3ffa901c2b6a9caa39035d31d9bfe2d0/build.sbt#L459-L462
-// Though, can this val be referenced as a plugin to other projects here?
-lazy val `fh-codegen-plugin` = project
-  .in(file("modules/fh-codegen-plugin"))
-  .dependsOn(`ha-api`, `fh-domain`)
-  .settings(
-    commonSettings,
-    // TOdo alias instead
-    // fhTaskCodeGen := (ThisBuild / scalafmt).dependsOn(fhTaskCodeGen),
-    libraryDependencies ++= Seq(
-      "org.scalameta" %% "scalafmt-core" % "3.11.5", // check latest version
-      // "org.scalameta" %% "scalameta" % "4.12.7", https://github.com/scalameta/scalameta/issues/4145
-      "org.http4s" %% "http4s-core" % http4sVersion,
-      "org.http4s" %% "http4s-jdk-http-client" % "0.10.0",
-      "io.circe" %% "circe-core" % "0.14.17",
-      "io.circe" %% "circe-parser" % "0.14.17"
-    )
-  )
-
-lazy val `fh-automation` = project // TODO needed?
-  .in(file("modules/fh-automation"))
-  .settings(commonSettings)
-
-lazy val `home-codegen` =
-  project // using ha-instance-codegen to generate instance code
-    .enablePlugins(FHCodegenPlugin)
-    .in(file("modules/home-codegen"))
-    .dependsOn(`fh-codegen-plugin`, `fh-domain`)
-    //   -> run scalafmt on src_managed folder
-    .settings(
-      commonSettings,
-      // The one project the warning gate does not apply to: every source here
-      // is written by `fhTaskCodeGen` and wiped by the next run, so a warning
-      // is a bug report against the GENERATOR and there is nothing in this
-      // directory to fix. It has one today — two HA devices whose names differ
-      // only in case mint objects that collide on a case-insensitive
-      // filesystem. CI never compiles this project (it needs a live HA), so
-      // this only keeps a local `SBT_TPOLECAT_CI=1` run honest.
-      tpolecatExcludeOptions += org.typelevel.scalacoptions.ScalacOptions.warnError,
-      // Scalafix skips it for a blunter reason: generated names carry `:`
-      // (`hci0-(DC:A6:32:2D:13:3A).scala`), and scalafix turns a relative path
-      // into a URI, so those files abort the whole run with
-      // `URISyntaxException: Illegal character in scheme name`.
-      Compile / scalafix / unmanagedSources := Nil,
-      Test / scalafix / unmanagedSources := Nil,
-      fhCodegenPluginProject := `fh-codegen-plugin`,
-      // Credentials come from `.env` (SERVER/SECRET), read at run time — see
-      // `FHApi.fromEnv`. These placeholders only satisfy the task's signature.
-      haSecret := "TODO",
-      haUrl := "TODO"
-    )
-
-lazy val home = project // using the others as if they are libs
-  .in(file("modules/home"))
-  .dependsOn(`ha-api`, `home-codegen`)
-  .settings(
-    commonSettings,
-    // assembly / assemblyMergeStrategy := {
-    //  case PathList("META-INF", xs @ _*) => MergeStrategy.discard
-    //  case x                             => MergeStrategy.first
-    // },
-    run / fork := true,
-    run / javaOptions ++= Seq(
-      "-Dcats.effect.tracing.mode=full"
-      // "-Dcats.effect.tracing.buffer.size=1024"
-    ),
-    libraryDependencies ++= Seq(
-      "org.http4s" %% "http4s-core" % http4sVersion,
-      "org.http4s" %% "http4s-jdk-http-client" % "0.10.0"
-    )
-  )
-
-lazy val `fh-datastar-view` = project
-  .in(file("modules/fh-datastar-view"))
+// What anything built on Home Assistant's live state needs, whatever it does
+// with it: the state store and its feed, the value language (`ValueExpr`, its
+// steps and CEL) with the one evaluator, fetches and history, service calls,
+// and telemetry. Nothing here knows a dashboard. The packages are those of
+// `fh-dashboard-view`, so `private[runtime]` still spans both.
+lazy val `fh-ha` = project
+  .in(file("modules/fh-ha"))
   .dependsOn(`ha-api`)
+  .settings(
+    commonSettings,
+    libraryDependencies ++= Seq(
+      "org.http4s" %% "http4s-core" % http4sVersion,
+      "org.http4s" %% "http4s-client" % http4sVersion,
+      "io.circe" %% "circe-core" % "0.14.17",
+      "io.circe" %% "circe-parser" % "0.14.17",
+      "io.github.iltotore" %% "iron-circe" % "3.4.1",
+      // CEL for per-slot value transforms (compile-once/eval-many planner
+      // runtime; bundles the extension libraries — string/list/math/bindings/
+      // comprehensions — in the same jar).
+      "dev.cel" % "cel" % "0.15.0",
+      // cel-java's own API takes and returns Guava collections, which Cel.scala
+      // builds (`StructType.create`, `CelTypeProvider.types`). cel 0.15 asks
+      // for 33.7.2-jre; this pin wins.
+      "com.google.guava" % "guava" % "33.8.0-jre",
+      // LTTB for chart series. The major version is the class-file baseline:
+      // 21, because CI tests on JDK 21 (25.x fails there to load).
+      "com.ggalmazor" % "downsampling" % "25.2.0",
+      "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
+      "org.typelevel" %% "otel4s-oteljava" % otel4sVersion,
+      // In-memory span and log-record exporters. The only way to assert that a
+      // log record carries the span it was written inside — which is the whole
+      // claim `fh.view.telemetry.Logging` makes, and otel4s ships no logs testkit
+      // to check it with.
+      "io.opentelemetry" % "opentelemetry-sdk-testing" % otelJavaVersion % Test,
+      "org.scalameta" %% "munit" % "1.3.7" % Test,
+      // Lets tests return IO[Unit] directly (no unsafeRunSync / global runtime)
+      // and adds IO-aware assertions (assertIO, IO#assertEquals).
+      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
+      "org.typelevel" %% "log4cats-testing" % log4catsVersion % Test,
+      // Property-based testing: equal byte-slot values must mean equal patch
+      // bytes over GENERATED node shapes (ADR 0012), because a missed input
+      // fails silently and permanently.
+      "qa.hedgehog" %% "hedgehog-core" % hedgehodVersion % Test,
+      "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
+      "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
+      // TestControl.executeEmbed: simulated time for ServerHarness suites
+      // (issue #109 item 3) so IO.sleep-based polling in test bodies costs
+      // nothing in wall clock instead of needing to be sped up.
+      "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
+      // Reads a drawn chart back, and is the oracle's fake page in
+      // `fh-dashboard-view`: the page GET parsed and patched by id as the
+      // browser would, to compare with a fresh render.
+      "org.jsoup" % "jsoup" % "1.24.1" % Test,
+      // A binding for the suites alone: the application brings its own.
+      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
+    )
+  )
+
+// Pkl evaluated against a typed dump of the home: the dump built from HA's
+// registries, packaged and pinned, and an entry evaluated to JSON. What the
+// JSON means, the library an entry amends and the workspace's scaffold are the
+// application's. Packages as in `fh-ha`.
+lazy val `fh-pkl` = project
+  .in(file("modules/fh-pkl"))
+  .dependsOn(`fh-ha` % "compile->compile;test->test")
+  .settings(
+    commonSettings,
+    libraryDependencies ++= Seq(
+      "io.circe" %% "circe-core" % "0.14.17",
+      "io.circe" %% "circe-parser" % "0.14.17",
+      // filesystem paths/IO for the build phase
+      "com.lihaoyi" %% "os-lib" % "0.11.10",
+      // pkl evaluation for the build phase (pure Java, needs JDK 17+)
+      "org.pkl-lang" % "pkl-core" % "0.33.2",
+      // already a runtime dep of pkl-core; explicit so PklDump can compile
+      // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
+      "org.pkl-lang" % "pkl-parser" % "0.33.1",
+      "org.scalameta" %% "munit" % "1.3.7" % Test,
+      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test
+    )
+  )
+
+lazy val `fh-dashboard-view` = project
+  .in(file("modules/fh-dashboard-view"))
+  // The test half for its test libraries, and `DumpOnTimeout` and the chart
+  // fixtures.
+  .dependsOn(`fh-pkl` % "compile->compile;test->test")
   // The frontend (src/js -> vite -> managed resources). `frontendBundle` is a
   // resource generator, so a plain compile/test/assembly builds it; node+npm
   // are therefore a build requirement for this module.
-  .enablePlugins(NpmPlugin)
+  .enablePlugins(NpmPlugin, WasmPlugin)
+  .settings(
+    commonSettings,
+    // The CSS and JS minifier (ADR 0037): Rust, committed as wasm, on the
+    // classpath as JVM classes.
+    wasmModule := (ThisBuild / baseDirectory).value /
+      "modules" / "minify-wasm" / "minify.wasm",
+    wasmClassName := "fh.minify.Wasm",
+    Compile / unmanagedJars += {
+      val jar = wasmJar.value
+      Attributed.blank(
+        fileConverter.value
+          .toVirtualFile(jar.toPath): xsbti.HashedVirtualFileRef
+      )
+    },
+    // The browser suites are tagged "Slow", as in `fh-server`.
+    Test / testQuick / testOptions +=
+      Tests.Argument(MUnitFramework, "--exclude-tags=Slow"),
+    libraryDependencies ++= Seq(
+      "org.http4s" %% "http4s-core" % http4sVersion,
+      "org.http4s" %% "http4s-dsl" % http4sVersion,
+      "org.http4s" %% "http4s-ember-server" % http4sVersion % Test,
+      "org.http4s" %% "http4s-circe" % http4sVersion,
+      "io.circe" %% "circe-core" % "0.14.17",
+      "io.circe" %% "circe-parser" % "0.14.17",
+      // mustache templating for runtime value injection (pure Java)
+      "com.github.spullara.mustache.java" % "compiler" % "0.9.14",
+      // Runs the minifier's classes. The version is `project/plugins.sbt`'s.
+      "run.endive" % "runtime" % endiveVersion,
+      "run.endive" % "wasi" % endiveVersion,
+      // The oracle's fake page and the card scripts' suite run JavaScript.
+      "org.graalvm.polyglot" % "js" % graalVmVersion % Test,
+      "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
+      // A binding for the suites alone: `fh-server` brings the application's.
+      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test,
+      "org.http4s" %% "http4s-server" % http4sVersion,
+      "org.http4s" %% "http4s-client" % http4sVersion,
+      // Drives a real Chromium in-JVM: the Datastar contract suite here, the
+      // smoke suites in `fh-server`.
+      "com.microsoft.playwright" % "playwright" % "1.65.2" % Test
+    )
+  )
+
+// The add-on: boots everything, logs people in through HA, serves the editor,
+// and assembles the jar the image runs. What it serves is the modules' below;
+// an application beside the dashboard is wired in here.
+lazy val `fh-server` = project
+  .in(file("modules/fh-server"))
+  // The test half for its fixtures and test libraries.
+  .dependsOn(`fh-dashboard-view` % "compile->compile;test->test")
   .settings(
     commonSettings,
     run / fork := true,
-    // ECharts, terser and csso, shipped as classpath resources for the SERVER
-    // to evaluate — not bundled for a browser, which is why they do not go
-    // through vite.
-    //
-    // npm dependencies rather than vendored blobs, for the reason #62 landed
-    // for pkl-lsp: the version lives in the lockfile where dependabot reads it,
-    // and nothing built is committed. `frontendInstall` is what puts them in
-    // node_modules, so this depends on it rather than assuming it ran.
-    Compile / resourceGenerators += Def.task {
-      val modules = (Compile / frontendDirectory).value / "node_modules"
-      val out = (Compile / resourceManaged).value
-      val staged = Seq(
-        modules / "echarts" / "dist" / "echarts.min.js" -> out / "chart" / "echarts.min.js",
-        modules / "terser" / "dist" / "bundle.min.js" -> out / "minify" / "terser.min.js",
-        modules / "csso" / "dist" / "csso.js" -> out / "minify" / "csso.js"
-      )
-      (Compile / frontendInstall).value
-      Def.uncached {
-        staged.map { case (source, target) =>
-          if (!source.exists) sys.error(s"not installed: $source")
-          if (
-            !target.exists || IO.getModifiedTimeOrZero(target) <
-              IO.getModifiedTimeOrZero(source)
-          )
-            IO.copyFile(source, target, preserveLastModified = true)
-          target
-        }
-      }
-    }.taskValue,
     // Where `PklEditorSupportSuite` finds pkl-lsp: tests run in the sbt
     // server's JVM, which no env var set for one command reaches.
     Test / resourceGenerators += Def.task {
@@ -402,52 +378,10 @@ lazy val `fh-datastar-view` = project
     assembly / assemblyOutputPath := Def.uncached(
       (ThisBuild / addonStage).value / "fh-dashboard.jar"
     ),
-    libraryDependencies ++=
-      hostIsolateArtifact.map("org.graalvm.js" % _ % graalVmVersion).toSeq,
-    ivyConfigurations ++= Seq(JsIsolate, PklLsp),
-    // Named by BUILDX's architecture spelling, not GraalVM's (`arm64`, not
-    // `aarch64`). That is the whole reason this renames at all: the Dockerfile
-    // can then say `js-isolate-$TARGETARCH.jar`.
-    //
+    ivyConfigurations += PklLsp,
     // `Def.uncached` for the reason `NpmPlugin` documents: sbt 2 caches task
     // results by default and a `File` is not a valid cached output, because
     // the graph cannot see whether the file is still where it was put.
-    stageIsolateJars := {
-      val out = (ThisBuild / addonStage).value
-      val resolved = update.value.select(configurationFilter(JsIsolate.name))
-      val log = streams.value.log
-      Def.uncached {
-        IO.createDirectory(out)
-        Seq("amd64" -> "amd64", "arm64" -> "aarch64").map {
-          (dockerArch, graalArch) =>
-            val source = resolved
-              .find(_.getName.startsWith(s"js-isolate-linux-$graalArch-"))
-              .getOrElse(
-                sys.error(s"no js-isolate-linux-$graalArch jar resolved")
-              )
-            stageResolvedJar(source, out / s"js-isolate-$dockerArch.jar", log)
-        }
-      }
-    },
-    // GraalJS is on the compile classpath for local runs and kept out of the
-    // fat jar. By jar NAME because sbt 2 no longer exposes a `ModuleID` here;
-    // the post-assembly check is what catches a name that stops matching.
-    assembly / assemblyExcludedJars := {
-      val drop = Set(
-        "js-language",
-        "js-isolate-linux-amd64",
-        "js-isolate-linux-aarch64",
-        "regex",
-        "icu4j",
-        "xz",
-        "truffle-runtime",
-        "truffle-compiler"
-      )
-      (assembly / fullClasspath).value.filter { entry =>
-        val name = entry.data.name.stripSuffix(".jar")
-        drop.exists(d => name.startsWith(s"$d-"))
-      }
-    },
     stagePklLsp := {
       val out = (ThisBuild / addonStage).value
       val resolved = update.value.select(configurationFilter(PklLsp.name))
@@ -462,34 +396,8 @@ lazy val `fh-datastar-view` = project
         stageResolvedJar(source, out / "pkl-lsp.jar", log)
       }
     },
-    // One `assembly` leaves a complete build context for the Dockerfile, and
-    // the built jar is read back against `forbiddenJarEntries`.
-    assembly := {
-      val built = assembly.dependsOn(stageIsolateJars, stagePklLsp).value
-      // sbt 2 returns a `HashedVirtualFileRef`; this is the path it wrote.
-      val jar = (assembly / assemblyOutputPath).value
-      val zip = new java.util.zip.ZipFile(jar)
-      val found =
-        try {
-          import scala.jdk.CollectionConverters.*
-          zip
-            .entries()
-            .asScala
-            .map(_.getName)
-            .flatMap(n =>
-              forbiddenJarEntries.find { case (p, _) => n.startsWith(p) }
-            )
-            .map { case (prefix, what) => s"$what ($prefix…)" }
-            .toSet
-        } finally zip.close()
-      if (found.nonEmpty)
-        sys.error(
-          s"${jar.getName} contains ${found.toList.sorted.mkString("; ")} — " +
-            "the add-on jar must run on both architectures and carry no " +
-            "JavaScript of its own; see assembly/assemblyExcludedJars"
-        )
-      built
-    },
+    // One `assembly` leaves a complete build context for the Dockerfile.
+    assembly := assembly.dependsOn(stagePklLsp).value,
     assembly / assemblyMergeStrategy := {
       // JPMS descriptors from multi-release deps (circe/cats/pkl-core) —
       // meaningless on a flat classpath. Do NOT blanket-discard META-INF:
@@ -500,6 +408,8 @@ lazy val `fh-datastar-view` = project
         MergeStrategy.discard
       // smithy4s ships duplicate smithy manifests; unused at runtime.
       case PathList("META-INF", "smithy", _*) => MergeStrategy.first
+      // Each Endive jar's list of what it bundles.
+      case "THIRD-PARTY.txt" => MergeStrategy.concat
       // OSGi bundle metadata (okhttp, jspecify, the otel exporters) — read by
       // an OSGi container, and there is none here.
       case path if path.endsWith("OSGI-INF/MANIFEST.MF") =>
@@ -514,47 +424,8 @@ lazy val `fh-datastar-view` = project
     Test / testQuick / testOptions +=
       Tests.Argument(MUnitFramework, "--exclude-tags=Slow"),
     libraryDependencies ++= Seq(
-      "org.http4s" %% "http4s-core" % http4sVersion,
       "org.http4s" %% "http4s-dsl" % http4sVersion,
       "org.http4s" %% "http4s-ember-server" % http4sVersion,
-      "org.http4s" %% "http4s-circe" % http4sVersion,
-      "io.circe" %% "circe-core" % "0.14.17",
-      "io.circe" %% "circe-parser" % "0.14.17",
-      "io.github.iltotore" %% "iron-circe" % "3.4.1",
-      // filesystem paths/IO for the build phase
-      "com.lihaoyi" %% "os-lib" % "0.11.10",
-      // pkl evaluation for the build phase (pure Java, needs JDK 17+)
-      "org.pkl-lang" % "pkl-core" % "0.33.2",
-      // already a runtime dep of pkl-core; explicit so PklDump can compile
-      // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
-      "org.pkl-lang" % "pkl-parser" % "0.33.1",
-      // mustache templating for runtime value injection (pure Java)
-      "com.github.spullara.mustache.java" % "compiler" % "0.9.14",
-      // CEL for per-slot value transforms (compile-once/eval-many planner
-      // runtime; bundles the extension libraries — string/list/math/bindings/
-      // comprehensions — in the same jar).
-      "dev.cel" % "cel" % "0.15.0",
-      // cel-java's own API takes and returns Guava collections, which Cel.scala
-      // builds (`StructType.create`, `CelTypeProvider.types`). cel 0.15 asks
-      // for 33.7.2-jre; this pin wins.
-      "com.google.guava" % "guava" % "33.8.0-jre",
-      // LTTB for chart series. The major version is the class-file baseline:
-      // 21, because CI tests on JDK 21 (25.x fails there to load).
-      "com.ggalmazor" % "downsampling" % "25.2.0",
-      // The polyglot API for the GraalJS isolate. pkl-core already brings
-      // polyglot and truffle-api (at 25.0.1, which these evict). The last two
-      // are what the isolate artifact would bring transitively; depending on
-      // it directly would put its 159 MB `.so` in the fat jar.
-      "org.graalvm.polyglot" % "polyglot" % graalVmVersion,
-      "org.graalvm.truffle" % "truffle-api" % graalVmVersion,
-      "org.graalvm.sdk" % "nativebridge" % graalVmVersion,
-      "org.graalvm.sdk" % "jniutils" % graalVmVersion,
-      // The isolate libraries, staged into the image per architecture.
-      "org.graalvm.js" % "js-isolate-linux-amd64" % graalVmVersion % JsIsolate,
-      "org.graalvm.js" % "js-isolate-linux-aarch64" % graalVmVersion % JsIsolate,
-      // In-heap GraalJS, the fallback where no isolate exists (macOS). Sound
-      // because the SVG is byte-identical between the two modes.
-      "org.graalvm.polyglot" % "js" % graalVmVersion,
       // The language server behind /edit, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
       "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,
@@ -565,46 +436,17 @@ lazy val `fh-datastar-view` = project
       // belongs to the application, not to a library.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
       "ch.qos.logback" % "logback-classic" % "1.6.8",
-      "org.typelevel" %% "otel4s-oteljava" % otel4sVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-server" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-client" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-metrics" % otelMiddlewareVersion,
-      "org.http4s" %% "http4s-server" % http4sVersion,
-      "org.http4s" %% "http4s-client" % http4sVersion,
       // Runtime-only on purpose: nothing compiles against it, autoconfigure
       // picks it at boot, and it stays unloaded unless an endpoint is set.
-      "io.opentelemetry" % "opentelemetry-exporter-otlp" % otelJavaVersion % Runtime,
-      // In-memory span and log-record exporters. The only way to assert that a
-      // log record carries the span it was written inside — which is the whole
-      // claim `fh.view.runtime.Logging` makes, and otel4s ships no logs testkit
-      // to check it with.
-      "io.opentelemetry" % "opentelemetry-sdk-testing" % otelJavaVersion % Test,
-      "org.scalameta" %% "munit" % "1.3.7" % Test,
-      // Lets tests return IO[Unit] directly (no unsafeRunSync / global runtime)
-      // and adds IO-aware assertions (assertIO, IO#assertEquals).
-      "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test,
-      "org.typelevel" %% "log4cats-testing" % log4catsVersion % Test,
-      // Property-based testing: equal byte-slot values must mean equal patch
-      // bytes over GENERATED node shapes (ADR 0012), because a missed input
-      // fails silently and permanently.
-      "qa.hedgehog" %% "hedgehog-core" % hedgehodVersion % Test,
-      "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
-      "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
-      // The model-based oracle's fake page: the page GET parsed and patched by
-      // id as the browser would, to compare with a fresh render.
-      "org.jsoup" % "jsoup" % "1.24.1" % Test,
-      // TestControl.executeEmbed: simulated time for ServerHarness suites
-      // (issue #109 item 3) so IO.sleep-based polling in test bodies costs
-      // nothing in wall clock instead of needing to be sped up.
-      "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
-      // Browser smoke tests (docs/plan-playwright-smoke-tests.md): drives a
-      // real Chromium in-JVM against the fixture-backed TestServer.
-      "com.microsoft.playwright" % "playwright" % "1.65.2" % Test
+      "io.opentelemetry" % "opentelemetry-exporter-otlp" % otelJavaVersion % Runtime
     )
   )
 
 // JMH benchmarks, in their own project so neither the benchmark nor jmh-core
-// can reach the add-on jar `fh-datastar-view/assembly` builds.
+// can reach the add-on jar `fh-server/assembly` builds.
 //
 // Benchmarks go in `src/main/scala` because that is JmhPlugin's documented
 // layout — it instruments the Compile classes. (The README's `src/test`
@@ -624,14 +466,14 @@ lazy val benchmarks = project
   // convenience forms of the render entry points live now that no production
   // caller reaches them, and the page benchmarks are the other caller. One copy
   // of that shim, not a second one here.
-  .dependsOn(`fh-datastar-view` % "compile->compile;compile->test")
+  .dependsOn(`fh-dashboard-view` % "compile->compile;compile->test")
   .enablePlugins(JmhPlugin)
   .settings(
     commonSettings,
     publish / skip := true,
     libraryDependencies ++= Seq(
       // CEL for the `engine-cel` comparison (RenderBench.cel / .celComplex).
-      // Dev-tooling only: the shipped runtime is `fh-datastar-view`.
+      // Dev-tooling only: the shipped runtime is `fh-dashboard-view`.
       // Bundles the extension libraries (strings/lists/math/
       // bindings/comprehensions) in the same jar.
       "dev.cel" % "cel" % "0.15.0"
@@ -640,17 +482,14 @@ lazy val benchmarks = project
 
 lazy val root = project
   .in(file("."))
-  .dependsOn(`ha-api`, `fh-domain`)
+  .dependsOn(`ha-api`)
   .aggregate(
     `ha-api`,
-    `fh-domain`,
-    `fh-api`,
-    `fh-codegen-plugin`,
-    `fh-automation`,
-    `home-codegen`,
-    `fh-datastar-view`,
-    benchmarks,
-    home
+    `fh-ha`,
+    `fh-pkl`,
+    `fh-dashboard-view`,
+    `fh-server`,
+    benchmarks
   )
   .settings(
     name := "Functional home assistant",

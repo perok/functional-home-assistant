@@ -539,7 +539,7 @@ instead, and the host is filled.
 
 **Byte-slot values** — a node's resolved byte-slot values (not its signal slots'): what its patch form
 is rendered from, so, beside the node's `Ix`, the render cache's
-key (`Renderer.byteSlotValues`, ADR 0012).
+key (`Renderer.ownValues`, ADR 0012).
 
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
@@ -601,7 +601,7 @@ baselines behind their own gate.
 Separate from the log/cursor vocabulary above, which is also about "history" in the sense of what a
 session has already been sent. Nothing here interacts with the **log** or **position**.
 
-**Series** — a numeric line: every point a provider answered, in time order (the chart stage thins it to draw), carrying no
+**Series** — a numeric line: every point a provider answered, in time order (what draws it thins it), carrying no
 unit and no name (those belong to the entity's live state, and a copy here could disagree with the
 card beside it).
 

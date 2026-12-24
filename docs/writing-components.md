@@ -285,7 +285,8 @@ value a number. `p.history.raw(…)` is every recorded reading, and HA deletes
 those after `purge_keep_days` (10 by default).
 `p.history.statistics(30.d, "hour")` is HA's hourly averages instead, kept for
 good, one point per hour; add `.orRaw()` to read the recorded readings of a
-sensor that has no statistics, or `past` is empty.
+sensor that has no statistics, or `past` is empty. Where such a sensor has more
+readings than there are hours, you get their hourly averages.
 
 It is fetched when the slot is read — when its entity changes, or when the
 card is drawn — and kept a while (a 720th of the span for readings, at least
@@ -391,15 +392,15 @@ slots {
 ```
 
 ```pkl
-<button data-on:click="\(tapMod.guardClick)\(tapMod.click)"\(tapMod.refusedAttr)\(tapMod.guard)>
+<button \(tapMod.pressAttrs)>
   \(label)
 </button>
 ```
 
 That is the whole thing, a `c.view.popup(…)` tap included: the popup comes
 along with the tap. You do not write any signal names, and you do not need
-a `tapMod.busy.ifSet(…)` section around anything — the pieces bring their own, so you
-place them whether or not this particular card guards its tap.
+a `tapMod.busy.ifSet(…)` section around it — it brings its own, so you
+place it whether or not this particular card guards its tap.
 
 **Do not build the click yourself.** The slots carry more than the click: the
 call the tap declares, which the server runs itself at every press, and what the
@@ -407,20 +408,23 @@ card shows of it. A lock's tile shows the lock's state, so its press says which
 service it showed, and the server refuses it if the lock has moved since. A card
 that leaves the slots out has a button the server refuses.
 
-`refusedAttr` disables the control while the tap would be refused (its entity is
-unavailable, say). It is for a `<button>` or other form control; on an element
-that cannot be disabled, use `\(tapMod.refusedNow("fh-disabled"))` in its
-`class` instead, as the tile does.
+`pressAttrs` also disables the control while the tap would be refused (its
+entity is unavailable, say), which is for a `<button>` or other form control. On
+an element that cannot be disabled, write `\(tapMod.clickAttr)\(tapMod.guard)`
+and put `\(tapMod.refusedNow("fh-disabled"))` in its `class`, as the tile does.
 
-Between them they give you everything a working control needs:
+It gives you everything a working control needs:
 
 - a second click is ignored while the first is still in flight
 - the control dims while it waits
 - if the action is refused, the control gets a red outline and a message
 - the outline clears the next time you press it
+- if Home Assistant takes longer than 10 seconds, the control is usable again
+  and a message says it is still working; should the action fail after that, a
+  message says so and stays until it is tapped
 
-If the tap is not a guarded one, both pieces come out empty and your card
-renders exactly as if none of this existed.
+If the tap is not a guarded one, only the click is left and your card renders
+as if none of this existed.
 
 **One exception.** If your card has an icon and you want it to spin during a
 slow action, you place that yourself, in the icon's `class` (`glyph` being your
@@ -635,7 +639,8 @@ make the second one use the first card instead.
 A number or a yes/no value shows as text in either hole (`true` or `false`).
 A history answer does not: give its reading the steps
 `new simpleMod.JsonStage {}` then `new simpleMod.JsonTextStep {}` to place it
-as JSON text, as `historyReadings` does.
+as JSON text, as `historyReadings` does. It is `{"points": […]}`, or
+`{"error": …}` when the history could not be read.
 
 When in doubt, use two braces.
 
@@ -681,7 +686,7 @@ badly wherever the name is used.
 ## Checking your work
 
 ```bash
-sbt 'fh-datastar-view/testOnly *PklLibraryTestSuite'   # fast, no browser
+sbt 'fh-dashboard-view/testOnly *PklLibraryTestSuite'   # fast, no browser
 sbt 'dashboardServe <your-workspace>'                  # then look at it
 ```
 

@@ -1,0 +1,435 @@
+package fh.view.testkit
+
+import io.circe.Json
+
+/** Test-owned dashboards, not the shipped ones, which are free to evolve: one
+  * concern each, so a change to one shape moves one file. Each has a wire
+  * snapshot (`PklBuildSuite`) and a golden (`RenderGoldenSuite`); all but
+  * [[theme]] set a dummy theme, so theme CSS is out of scope.
+  */
+object FixtureEntries {
+
+  /** A test dashboard, built over the house plus the entities only it needs. */
+  final case class Entry(
+      slug: String,
+      source: String,
+      extras: List[FixtureEntity] = Nil
+  ):
+    def dump: Json = HouseFixture.dumpWith(extras*)
+    def entities: List[FixtureEntity] = HouseFixture.all ++ extras
+
+  private val imports =
+    """amends "@fh-dashboard/entry.pkl"
+      |
+      |import "@fh-dashboard/components.pkl" as c
+      |import "@fh-dashboard/query.pkl" as q
+      |import "@fh-home/dump.pkl" as dump
+      |""".stripMargin
+
+  private val header =
+    s"""$imports
+       |import "@fh-dashboard/theme.pkl" as th
+       |
+       |theme = ${PklFixture.dummyTheme}
+       |
+       |local kitchen = dump.entities.light_kitchen
+       |local temp = dump.entities.sensor_outside_temp
+       |""".stripMargin
+
+  /** Each card's own default render, one per kind of entity, on and off. */
+  val cards: Entry = Entry(
+    "cards",
+    header +
+      s"""
+        |card = (c.column) {
+        |  children {
+        |    c.entityCard(temp)
+        |    c.entityCard(kitchen)
+        |    c.entityCard(dump.entities.light_living_room)
+        |    c.entityCard(dump.entities.climate_hallway)
+        |    c.entityCard(dump.entities.binary_sensor_front_door)
+        |    c.entityCard(dump.entities.media_player_tv)
+        |    c.entityCard(dump.entities.lock_front_door)
+        |    c.toggle(kitchen)
+        |    c.toggle(dump.entities.light_living_room)
+        |    c.toggle(dump.entities.light_plug)
+        |    c.entityButton(kitchen)
+        |    c.entityCard(dump.entities.light_spotlights)
+        |    c.entityButton(dump.entities.light_spotlights).secondary("on")
+        |  }
+        |}
+        |""".stripMargin,
+    List(SmokeDashboard.switchLight, SmokeDashboard.longNameLight)
+  )
+
+  /** What a tap does: a call, on an entity and on a set, more-info, two popups,
+    * a navigation, and a lock's own buttons.
+    */
+  val taps: Entry = Entry(
+    "taps",
+    header +
+      """
+        |local detail = new c.Column {
+        |  children {
+        |    c.title("Detail")
+        |    c.button("Close", c.view.closePopup())
+        |  }
+        |}
+        |
+        |card = (c.column) {
+        |  children {
+        |    c.entityCard(kitchen).tapAction(c.tap.call("homeassistant/toggle", kitchen))
+        |    c.entityCard(kitchen) |> c.informative
+        |    c.entityCard(kitchen).tapAction(c.view.moreInfo(kitchen))
+        |    c.entityCard(kitchen).tapAction(c.view.popup("detail", detail))
+        |    c.button("Lights off", c.tap.call("light/turn_off", q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))))
+        |    c.button("Inline…", c.view.popup("inline", new c.Column {
+        |      children {
+        |        c.title("Inline")
+        |        c.button("Close", c.view.closePopup())
+        |      }
+        |    }))
+        |    c.lock.controls(dump.entities.lock_front_door)
+        |    c.button("Home", c.view.navigate("home"))
+        |    c.button("Match outside", (c.tap.call("input_number/set_value", temp)) {
+        |      data { ["value"] = c.exprOf(temp, "double(value.state)") }
+        |    }).secondary(c.exprOf(temp, "value.state"))
+        |    c.button("Front door", c.tap.toggle(dump.entities.lock_front_door))
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  /** Both kinds of case, tab panels and branches, and a branch a node variable
+    * picks.
+    */
+  val branches: Entry = Entry(
+    "branches",
+    header +
+      """
+        |local view = c.variable("view")
+        |
+        |card = (c.column) {
+        |  children {
+        |    (c.tabs) {
+        |      tabs {
+        |        ["Light"] { c.toggle(kitchen) }
+        |        ["Text"] { c.title("Text") }
+        |      }
+        |    }
+        |    c.iff(q.entity(kitchen).stateIs("on"))
+        |      .then(c.toggle(kitchen))
+        |      .`else`(c.title("Off"))
+        |    (c.chooser(c.select(view).options(List("simple", "detail")))) {
+        |      children {
+        |        c.iff(view.valueIs("detail")).then(c.title("Detail")).`else`(c.title("Simple"))
+        |      }
+        |    }
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  private def lamp(id: String, name: String, state: String): FixtureEntity =
+    FixtureEntity(
+      s"light.$id",
+      state,
+      Map("friendly_name" -> Json.fromString(name))
+    )
+
+  /** A decision per viewer: a chooser's variable, an If whose chain reads it
+    * and a light's state, so the case shown depends on both; and a set whose
+    * guard reads it and a member's state (a keeps every member, b the lit
+    * ones); a card whose second line has a value only while `mode` is b; and a
+    * set whose order key reads it and a member's state (a lit first, b unlit
+    * first). The sets and the card have lights of their own, so the kitchen
+    * moves only the If.
+    */
+  val viewerDecisions: Entry = Entry(
+    "viewer-decisions",
+    header.replace(
+      "import \"@fh-dashboard/theme.pkl\" as th",
+      "import \"@fh-dashboard/theme.pkl\" as th\n" +
+        "import \"@fh-dashboard/core/node.pkl\" as nodeMod\n" +
+        "import \"@fh-dashboard/core/slot.pkl\" as slotMod"
+    ) +
+      """
+        |const local stateSlot = slotMod.slot("state")
+        |
+        |/// `<p>{{state}}</p>`, the light's state while `gate` holds: a plain byte slot.
+        |local class Attic extends nodeMod.Node {
+        |  card = "attic"
+        |  cardDef = new nodeMod.CardDef { template = "<p>\(stateSlot)</p>" }
+        |  hidden entityId: String
+        |  hidden gate: slotMod.Expr
+        |  slots {
+        |    stateSlot.of(let (e = entityId) let (g = gate) new slotMod.Reading { entityId = e; valueWhile = g })
+        |  }
+        |}
+        |
+        |local mode = c.variable("mode")
+        |local hall = dump.entities.light_hall
+        |local porch = dump.entities.light_porch
+        |local attic = dump.entities.light_attic
+        |local lit = c.expr("value.state == 'on'")
+        |local ordered = q.from(List(dump.entities.light_desk, dump.entities.light_shelf, dump.entities.light_sofa))
+        |  .orderBy(q.asc(q.any(List(
+        |    q.all(List(mode.valueIs("a"), lit)),
+        |    q.all(List(mode.valueIs("b"), q.not(lit)))
+        |  ))))
+        |
+        |card = (c.column) {
+        |  children {
+        |    (c.chooser(c.select(mode).options(List("a", "b")))) {
+        |      children {
+        |        c.iff(mode.valueIs("a"))
+        |          .then(c.title("Mode a"))
+        |          .elif(q.entity(kitchen).stateIs("on"))
+        |          .then(c.toggle(kitchen))
+        |          .`else`(c.title("Neither"))
+        |        q.from(List(hall, porch))
+        |          .where(q.any(List(mode.valueIs("a"), q.eq(q.stateProp, "on"))))
+        |          .render((e) -> c.toggle(e))
+        |          .build()
+        |        new Attic { entityId = attic.entity_id; gate = mode.valueIs("b") }
+        |        ordered.render((e) -> c.toggle(e)).build()
+        |      }
+        |    }
+        |  }
+        |}
+        |""".stripMargin,
+    List(
+      lamp("hall", "Hall", "off"),
+      lamp("porch", "Porch", "on"),
+      lamp("attic", "Attic", "on"),
+      lamp("desk", "Desk", "off"),
+      lamp("shelf", "Shelf", "on"),
+      lamp("sofa", "Sofa", "off")
+    )
+  )
+
+  /** A candidate set: filtered, ordered and cut, and its leader as a condition.
+    */
+  val sets: Entry = Entry(
+    "sets",
+    header +
+      """
+        |local lights = q.from(dump.lights.all)
+        |local brightest = lights.orderBy(q.desc(q.attr("brightness")))
+        |
+        |card = (c.column) {
+        |  children {
+        |    lights.where(q.eq(q.stateProp, "on")).render((e) -> c.toggle(e)).build()
+        |    brightest.limit(1).render((e) -> c.toggle(e)).build()
+        |    c.pill(c.tap.toggle(kitchen)).active(brightest.first().eq(kitchen))
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  /** The slot shapes: CEL with and without an entity, attribute reads, another
+    * entity's state, a live count read by name, the bool inputs and the cell
+    * slots.
+    */
+  val readings: Entry = Entry(
+    "readings",
+    header +
+      """
+        |local lit = q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))
+        |
+        |card = (c.column) {
+        |  children {
+        |    c.entityButton(kitchen)
+        |      .cellClassWhen("warm", c.isOn(kitchen))
+        |      .cellStyle("--fh-x", c.attr("brightness"))
+        |    c.pill(c.tap.toggle(kitchen)).active(c.stateIn(kitchen, List("on", "unknown")))
+        |    c.button("Lights off", c.tap.call("light/turn_off", lit))
+        |      .secondary(c.expr(#"string(lit) + ' on'"#))
+        |      .disabled(lit.none())
+        |      .inputs(new Mapping { ["lit"] = lit.count() })
+        |    c.entityCard(temp)
+        |      .value(c.expr(#"str(math.round(num(value.state) * 10.0) / 10.0) + ' ' + value.attr[?'unit_of_measurement'].orValue('')"#))
+        |      .secondary(c.attr("device_class"))
+        |    c.entityCard(kitchen).label(c.exprOf(dump.entities.light_living_room, "value.state"))
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  /** A slot that has a value only while a condition holds, and a second line
+    * read from another entity.
+    */
+  val progress: Entry = Entry(
+    "progress",
+    header +
+      """
+        |card = (c.column) {
+        |  children {
+        |    c.progress(dump.entities.sensor_washer_remaining)
+        |      .total(dump.entities.sensor_washer_program_duration)
+        |      .status(dump.entities.sensor_washer_status)
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  /** A fetch: a chart, one whose window a chooser picks, readings of a history
+    * by name, and a chart the server draws.
+    */
+  val charts: Entry = Entry(
+    "charts",
+    header +
+      """
+        |card = (c.column) {
+        |  children {
+        |    c.history.chart(temp)
+        |    (c.history.chooser) { children { c.history.chart(temp).fromChooser() } }
+        |    c.examples.historyReadings(temp)
+        |    c.history.chart(temp).static()
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  /** One light's slider: its readouts, a button in its pill, and a switch with
+    * nothing to drag.
+    */
+  val sliders: Entry = Entry(
+    "sliders",
+    header +
+      """
+        |card = (c.column) {
+        |  children {
+        |    c.entitySlider(kitchen)
+        |    c.entitySlider(kitchen).readout("percent")
+        |    c.entitySlider(kitchen).buttons(List(c.pill(c.tap.call("light/toggle", kitchen)).icon("mdi:power")))
+        |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
+        |  }
+        |}
+        |""".stripMargin,
+    List(SmokeDashboard.switchLight)
+  )
+
+  /** A colour light's main controls: opened on its mode, and switched from a
+    * dropdown beside the colour wheel.
+    */
+  val lightControls: Entry = Entry(
+    "light-controls",
+    header +
+      """
+        |local l = dump.entities.light_lamp
+        |
+        |card = (c.grid) {
+        |  children {
+        |    c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))
+        |    c.entitySlider(l)
+        |      .buttons(List(c.tap.toggle(l), c.its.mainControl.style("dropdown"), c.view.colourWheel(l.colour)))
+        |  }
+        |}
+        |""".stripMargin,
+    List(SmokeDashboard.colourLamp)
+  )
+
+  /** A slider's rows: following the head's chooser, each with its own pill, one
+    * too long to fit, and a card among them.
+    */
+  val sliderGroups: Entry = Entry(
+    "slider-groups",
+    header +
+      s"""
+        |local lamp = dump.entities.light_lamp
+        |local lamp2 = dump.entities.light_lamp2
+        |local dimmer = dump.entities.light_dimmer
+        |
+        |card = (c.column) {
+        |  children {
+        |    c.entitySlider(lamp).buttons(List(c.tap.toggle(lamp), c.its.mainControl)).withSubSliders(List(
+        |      c.entitySlider(lamp2).readout("percent").icon(null).fromChooser(),
+        |      c.entitySlider(dimmer).readout("percent").icon(null).fromChooser()
+        |    ))
+        |    c.entitySlider(dimmer).buttons(List(c.tap.toggle(dimmer))).secondary("Kitchen").withSubSliders(List(
+        |      (c.entitySlider(lamp).readout("percent").icon(null)) { label = "${SmokeDashboard.longName}" },
+        |      c.entitySlider(lamp2).readout("percent").icon(null)
+        |    ))
+        |    (c.entitySlider(kitchen)) { members { c.entityCard(dump.entities.light_living_room) } }
+        |  }
+        |}
+        |""".stripMargin,
+    List(
+      SmokeDashboard.colourLamp,
+      SmokeDashboard.colourLamp2,
+      SmokeDashboard.groupDimmer
+    )
+  )
+
+  /** The containers, nested: a row of pills in a column, and a grid. */
+  val layout: Entry = Entry(
+    "layout",
+    header +
+      """
+        |card = (c.column) {
+        |  children {
+        |    (c.row) {
+        |      children {
+        |        c.pill(c.tap.toggle(kitchen)).label("Kveld")
+        |        c.pill(c.tap.toggle(kitchen)).label("Morgen")
+        |      }
+        |    }
+        |    (c.grid) {
+        |      children {
+        |        c.button("A", c.tap.toggle(kitchen))
+        |        c.button("B", c.tap.toggle(kitchen))
+        |      }
+        |    }
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  /** The shipped theme's classes on the cards that carry them. Its wire
+    * snapshot would repeat [[cards]]': the snapshot strips the theme.
+    */
+  val theme: Entry = Entry(
+    "theme",
+    imports +
+      """
+        |local kitchen = dump.entities.light_kitchen
+        |
+        |card = (c.column) {
+        |  children {
+        |    c.title("Theme")
+        |    c.entityCard(kitchen)
+        |    c.toggle(kitchen)
+        |    c.entitySlider(kitchen)
+        |    c.pill(c.tap.toggle(kitchen))
+        |    c.button("Toggle", c.tap.toggle(kitchen))
+        |    (c.tabs) {
+        |      tabs {
+        |        ["One"] { c.title("One") }
+        |        ["Two"] { c.title("Two") }
+        |      }
+        |    }
+        |  }
+        |}
+        |""".stripMargin
+  )
+
+  val all: List[Entry] = List(
+    cards,
+    taps,
+    branches,
+    viewerDecisions,
+    sets,
+    readings,
+    progress,
+    charts,
+    sliders,
+    lightControls,
+    sliderGroups,
+    layout,
+    theme
+  )
+
+  /** Those with a wire snapshot. */
+  val wired: List[Entry] = all.filterNot(_ == theme)
+}

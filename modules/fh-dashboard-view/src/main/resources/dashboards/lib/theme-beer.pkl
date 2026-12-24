@@ -1,0 +1,165 @@
+/// The BeerCSS Material 3 theme (ADR 0026), the default. BeerCSS styles
+/// semantic elements (`<article>`, `<button>`, `<dialog>`), which is what the
+/// cards emit, and `classes` puts its own classes beside the cards' `fh-` ones
+/// (`fh-slider` -> `slider max`), so `styles` carries only paint (ADR 0020): two
+/// colour bridges and the few rules that name something BeerCSS owns.
+///
+/// `theme { palette = "dusk" }` picks one of its palettes
+/// (`theme-beer-palettes.pkl`). Retune by amending: `theme { md3Light {
+/// ["primary"] = "#7d5260" } }`, or the HA tokens, which win over the MD3 roles
+/// they are laid on, with `theme { tokens { ["primary-color"] = "#..." } }`.
+///
+/// The palette is emitted at body specificity, all three class states in every
+/// selector, because BeerCSS has no `prefers-color-scheme` query and sets
+/// `body.dark` from JS (ADR 0026). So the mode follows the device only; a manual
+/// `ui("mode", …)` flip is unsupported.
+module themeBeer
+
+import "theme.pkl" as themeMod
+import "theme-beer-palettes.pkl" as palettes
+
+/// Pinned; bump deliberately and re-check the facts ADR 0026 rests on.
+const local beerVersion: String = "4.0.23"
+const local beerCdn: String = "https://cdn.jsdelivr.net/npm/beercss@\(beerVersion)/dist/cdn"
+
+/// The text font BeerCSS's `--font` asks for and never loads. Without it each
+/// engine falls back to a different sans, and a label sits centred in one and
+/// high in another. Localised by `AssetCache`.
+const local interCdn: String =
+  "https://cdn.jsdelivr.net/npm/@fontsource/inter@5/latin.css"
+
+const local function cssVars(m: Mapping<String, String>): String =
+  new Listing { for (k, v in m) { "--\(k):\(v)" } }.toList().join(";")
+
+class BeerTheme extends themeMod.Theme {
+
+  /// The colours, by name: `theme { palette = "dusk" }`. The names are this
+  /// theme's; another theme has its own, or none.
+  hidden palette: palettes.Name = "fjord"
+
+  /// The [[palette]]'s MD3 roles, read late-bound by [[styles]].
+  hidden md3Light: Mapping<String, String> = palettes.byName[palette].md3Light
+
+  /// The dark counterpart of [[md3Light]].
+  hidden md3Dark: Mapping<String, String> = palettes.byName[palette].md3Dark
+
+  tokens = palettes.byName[palette].tokens
+  tokensDark = palettes.byName[palette].tokensDark
+
+  stylesheets {
+    "\(beerCdn)/beer.min.css"
+    interCdn
+  }
+
+  // For this theme's CSS, not behaviour: the slider fill is JS-driven, and the
+  // light/dark body class comes from here. Its listeners are delegated, so they
+  // survive morphs.
+  scripts {
+    "\(beerCdn)/beer.min.js"
+  }
+
+  // BeerCSS's self-morphing SVG mask, in place of the plain ring. Bound, never
+  // left in place and styled inert: `.shape>i{filter:invert(1)}` is
+  // unconditional.
+  classes {
+    ["fh-busy-spin"] = "shape loading-indicator"
+    // `responsive` is BeerCSS's centred max-width container.
+    ["fh-main"] = "fh-main responsive"
+    // BeerCSS's own button sizes; its default is the medium one.
+    ["fh-size-small"] = "small"
+    ["fh-size-medium"] = ""
+    ["fh-size-large"] = "large"
+    // The cards' own classes, onto the BeerCSS ones that style them.
+    ["fh-button"] = "fh-button button"
+    ["fh-circle"] = "fh-circle circle small"
+    ["fh-chip"] = "fh-chip chip"
+    ["fh-switch"] = "fh-switch switch"
+    ["fh-slider"] = "fh-slider slider max"
+    ["fh-tabs"] = "fh-tabs tabs"
+    ["fh-chosen"] = "fh-chosen active"
+  }
+
+  styles = """
+    /* A card's root is its cell, so an article or .tabs root sits beside its
+       siblings, where BeerCSS's flow rule (this selector, without .fh-cell) adds
+       1rem on top of the layout's gap. Its own opt-out, a class containing
+       "margin", would also pad every parent (:has(>[class*=margin])). The
+       page's nav is one too: 1rem above it is a gap under a dashboard that grows,
+       and a head's title, which sat that much below its buttons. */
+    :not(.grid,nav,.row)>:not(progress.max)+:is(.fh-cell,.fh-frame-bottom,.fh-head-title):is(address,article,blockquote,code,.field,fieldset,form,.grid,h1,h2,h3,h4,h5,h6,nav,ol,p,pre,.row,section,aside,table,.tabs,ul){margin-block-start:0}
+    /* The MD3 palette, late-bound from md3Light/md3Dark. */
+    body,body.light,body.dark{\(cssVars(md3Light))}
+    @media (prefers-color-scheme:dark){
+      body,body.light,body.dark{\(cssVars(md3Dark))}
+    }
+    /* HA tokens over the MD3 roles, last so it wins in both schemes: HA blue,
+       HA background and text, and the HA card colour on the card and dialog
+       surfaces. */
+    body,body.light,body.dark{
+      --primary:var(--primary-color);
+      --on-primary:var(--text-primary-color);
+      --background:var(--primary-background-color);
+      --surface:var(--primary-background-color);
+      --on-background:var(--primary-text-color);
+      --on-surface:var(--primary-text-color);
+      --on-surface-variant:var(--secondary-text-color);
+      --outline-variant:var(--divider-color);
+      --error:var(--error-color);
+      --surface-container-low:var(--card-background-color);
+      --surface-container-high:var(--card-background-color);
+    }
+    /* The other direction: the variables cards read, pointed at MD3 roles, so
+       `--fh-surface-alt` gets a container tier HA has no token for. */
+    body,body.light,body.dark{
+      --fh-accent:var(--primary);
+      --fh-on-accent:var(--on-primary);
+      --fh-text:var(--on-surface);
+      --fh-text-dim:var(--on-surface-variant);
+      --fh-surface:var(--surface-container-low);
+      --fh-page:var(--surface);
+      --fh-raise:var(--elevate1);
+      --fh-surface-alt:var(--surface-container-highest);
+      --fh-surface-sunken:var(--surface-container);
+      --fh-border:var(--outline-variant);
+      --fh-error:var(--error);
+      --fh-on-error:var(--on-error);
+      --fh-chart-fill:color-mix(in srgb,var(--primary) 10%,transparent);
+      --fh-scrim:var(--overlay);
+    }
+
+    /* BeerCSS stops the page scrolling under an open dialog on a touch screen,
+       and a page that cannot scroll cannot be pulled down to refresh. */
+    body:has(dialog.fh-popup[open]){overflow:hidden auto}
+
+    /* BeerCSS styles a bare `<i>` as Material Symbols, so the MDI family is
+       restated. */
+    .fh-badge>i.mdi{font-family:"Material Design Icons"}
+    /* The spinner shape around a glyph. `background` restated, or the host's
+       resting background paints it; the glyph takes `--on-primary` rather than
+       BeerCSS's `invert(1)`, meant for photos. */
+    .fh-icon-shape.shape,.circle.shape{
+      display:inline-flex;align-items:center;justify-content:center;
+      vertical-align:middle;background:var(--primary)}
+    .shape>i.mdi{filter:none;color:var(--on-primary)}
+    /* Only the header badge has no box of its own; `.shape` defaults to 3.5rem. */
+    .fh-icon-shape.shape{inline-size:var(--fh-badge-size,2.25rem);block-size:var(--fh-badge-size,2.25rem)}
+    /* A button's height is BeerCSS's per size class, through its private knob. */
+    .fh-cell.fh-press{--fh-press-size:var(--_size)}
+    /* BeerCSS shrinks a chip's glyph to 1.25rem; a round pill is an icon
+       button and keeps its 1.5rem. */
+    .chip.circle>i{--_size:1.5rem}
+    @media (prefers-reduced-motion:reduce){
+      /* The morph is the mask's own `<animate>`, which CSS cannot reach. */
+      .shape.loading-indicator{mask-image:none;border-radius:50%}
+    }
+    /* The track fill is the card's `--fh-fill`, on the span where BeerCSS reads
+       `--_end`; the wrapper's `--_end` is beer.min.js's. */
+    .fh-slider>span:not([class]){--_end:var(--fh-fill)}
+    /* BeerCSS greys the span after a disabled input: a disabled row's fill,
+       and any slider's while its change is out. The fill keeps its colour. */
+    .fh-slider.slider>input:disabled~span:not([class]){background:var(--fh-fill-colour)}
+    """
+}
+
+/// The instance entries reference, and may amend.
+theme: BeerTheme = new {}
