@@ -192,7 +192,7 @@ class VarTapSuite extends ServerHarness {
         .flatMap(r => r.bodyText.compile.string.map(r.status -> _))
         .map { (status, page) =>
           assertEquals(status, Status.Ok)
-          assert(page.contains("<span></span>"), clue = page)
+          assert(page.contains("<span>{&quot;error&quot;:"), clue = page)
         },
       recorder =
         (_, _, _) => IO.raiseError(RuntimeException("recorder is down"))

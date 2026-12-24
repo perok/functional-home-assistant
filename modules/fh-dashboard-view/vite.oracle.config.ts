@@ -6,7 +6,7 @@ import { defineConfig } from "vite"
 // context evaluates. Unminified, so a stack trace names the source.
 export default defineConfig({
   // No layout here for a chart to draw in, so `<fh-chart>` stays an element
-  // nobody defined, showing the server's drawing: its module is swapped for one
+  // nobody defined, an empty box: its module is swapped for one
   // this page has loaded already.
   resolve: { alias: { "./chart": resolve(import.meta.dirname, "src/test/js/oracle/pre.js") } },
   build: {

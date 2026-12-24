@@ -31,9 +31,14 @@ object FetchIdentity {
 final case class Answer(version: Long, data: Json) derives CanEqual
 
 /** What reaches the walk: bytes, and the provider's version they were drawn
-  * from. Together, so a version without bytes cannot enter the cache.
+  * from. Together, so a version without bytes cannot enter the cache. With
+  * `isLabel`, `value` is instead the text of the dashboard's `failedLabel`.
   */
-final case class Staged(version: Long, value: String) derives CanEqual
+final case class Staged(
+    version: Long,
+    value: String,
+    isLabel: Boolean = false
+) derives CanEqual
 
 object Staged {
 
@@ -43,16 +48,13 @@ object Staged {
   val FailedVersion: Long = -1L
 
   /** A read that could not be answered, in its own hole: one chart's error,
-    * never the page's. The value is the text the dashboard's `failedLabel`
-    * shows, a constant and never a viewer's; data (`json`) has none, since its
-    * hole is escaped and cannot hold markup.
+    * never the page's, in the form its reader takes: markup where a drawing
+    * would be, data for a script. A constant, and never a viewer's.
     */
-  def failed(stage: Step.FetchStage): Staged =
-    Staged(
-      FailedVersion,
-      if Step.draws(stage) then s"${Step.label(stage).capitalize} unavailable"
-      else ""
-    )
+  def failed(stage: Step.FetchStage): Staged = stage match
+    case Step.Json     => Staged(FailedVersion, """{"error":"unavailable"}""")
+    case _: Step.Chart =>
+      Staged(FailedVersion, "Chart unavailable", isLabel = true)
 }
 
 /** A fetch as a provider answers it: decoded typed, with any node variable's

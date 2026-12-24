@@ -678,7 +678,7 @@ the walk        reads them, with the viewer's values beside them in the same sna
   kept by version with no expiry.
 - **A fetch and a drawing run on fibers of their own** (`SharedCache`), so a page abandoned halfway
   cancels only itself. Each is bounded, and a failure is remembered briefly instead of retried by
-  every render. It is its chart's error label, never the page's.
+  every render. It is its chart's error (a label, or `error` in the JSON), never the page's.
 - **A chart is no candidate on a state tick**: a fetch slot has no entity to contribute, by its
   shape (`SlotShape`), or a sensor moving every second would fetch its own history every second.
 

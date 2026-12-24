@@ -1010,10 +1010,6 @@ object Step:
   /** A fetch's answer drawn as SVG (ADR 0032). */
   final case class Chart(style: ChartStyle = ChartStyle()) extends FetchStage
 
-  /** Whether it makes markup, which only a raw hole takes, rather than data. */
-  def draws(s: FetchStage): Boolean =
-    ValueType.after(s, ValueType.Series).contains(ValueType.TextRaw)
-
   def about(subject: Option[String])(s: Step): Step =
     val v: Value.Operand => Value.Operand = {
       case e: Value.Entity  => Value.named(subject)(e)

@@ -2,7 +2,7 @@
 <div class="" id="root"
   data-fh-url:popups__history="['v.popups', $_var_root__popups, '']"><div class="fh-frame" id="frame"><header class="fh-frame-top"></header><main class="fh-main">
 <div class="fh-cell fh-col" id="c">
-<div class="fh-cell fh-card fh-chart" id="c_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg/></fh-chart></div>
+<div class="fh-cell fh-card fh-chart" id="c_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg width="400" height="160" viewBox="0 0 400 160"></svg></fh-chart></div>
 <div class="fh-cell fh-col fh-cols-full" id="c_1"
   data-fh-url:window="['v.c_1.window', $_var_c_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="c_1_bar_0"><a class="" id="c_1_bar_0_0"
@@ -54,23 +54,24 @@
   data-on-signal-patch-filter="{include:/^_c_1_bar_0_3__busy$/}"
   data-on-signal-patch__delay.300ms="$_c_1_bar_0_3__busy_slow = $_c_1_bar_0_3__busy"
   data-class:fh-busy-after="$_c_1_bar_0_3__busy_slow">30d</a></div>
-<div class="fh-cell fh-card fh-chart" id="c_1_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg/></fh-chart></div></div>
+<div class="fh-cell fh-card fh-chart" id="c_1_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg width="400" height="160" viewBox="0 0 400 160"></svg></fh-chart></div></div>
 <div class="fh-cell" id="c_2">
 <article class="fh-card fh-readings"
   data-signals:_hist_c_2="&lt;svg/&gt;">
   <header><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span></header>
   <dl>
-    <div><dt>Now</dt><dd data-text="(p => p.length ? Math.round(p[p.length - 1] * 10) / 10 + ' °C' : '–')($_hist_c_2.points.map(x => x[1]).filter(v => v !== null))"></dd></div>
-    <div><dt>Low</dt><dd data-text="(p => p.length ? Math.round(Math.min(...p) * 10) / 10 + ' °C' : '–')($_hist_c_2.points.map(x => x[1]).filter(v => v !== null))"></dd></div>
-    <div><dt>High</dt><dd data-text="(p => p.length ? Math.round(Math.max(...p) * 10) / 10 + ' °C' : '–')($_hist_c_2.points.map(x => x[1]).filter(v => v !== null))"></dd></div>
+    <div><dt>Now</dt><dd data-text="(p => p.length ? Math.round(p[p.length - 1] * 10) / 10 + ' °C' : '–')(($_hist_c_2.points ?? []).map(x => x[1]).filter(v => v !== null))"></dd></div>
+    <div><dt>Low</dt><dd data-text="(p => p.length ? Math.round(Math.min(...p) * 10) / 10 + ' °C' : '–')(($_hist_c_2.points ?? []).map(x => x[1]).filter(v => v !== null))"></dd></div>
+    <div><dt>High</dt><dd data-text="(p => p.length ? Math.round(Math.max(...p) * 10) / 10 + ' °C' : '–')(($_hist_c_2.points ?? []).map(x => x[1]).filter(v => v !== null))"></dd></div>
     <div><dt>Covers</dt><dd class="fh-readings-span"
-  data-text="(q => q.length > 1 ? Math.round((q[q.length - 1][0] - q[0][0]) / 3600000) + ' h' : '–')($_hist_c_2.points)"></dd></div>
+  data-text="(q => q.length > 1 ? Math.round((q[q.length - 1][0] - q[0][0]) / 3600000) + ' h' : '–')($_hist_c_2.points ?? [])"></dd></div>
   </dl>
-</article></div></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
+</article></div>
+<div class="fh-cell fh-card fh-chart" id="c_3"><svg/></div></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
 <!-- ==== as fixtured · patch c_0 ==== -->
-<div class="fh-cell fh-card fh-chart" id="c_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg/></fh-chart></div>
+<div class="fh-cell fh-card fh-chart" id="c_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg width="400" height="160" viewBox="0 0 400 160"></svg></fh-chart></div>
 <!-- ==== as fixtured · patch c_1_0 ==== -->
-<div class="fh-cell fh-card fh-chart" id="c_1_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg/></fh-chart></div>
+<div class="fh-cell fh-card fh-chart" id="c_1_0"><fh-chart readings="&lt;svg/&gt;" unit="°C" line="" fill="" zoom="false"><svg width="400" height="160" viewBox="0 0 400 160"></svg></fh-chart></div>
 <!-- ==== as fixtured · patch c_1_bar_0_0 ==== -->
 <a class="" id="c_1_bar_0_0"
   data-class:fh-chosen="String(($_var_c_1__window__pending || $_var_c_1__window)) === '1h'"
@@ -133,13 +134,15 @@
   data-signals:_hist_c_2="&lt;svg/&gt;">
   <header><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span></header>
   <dl>
-    <div><dt>Now</dt><dd data-text="(p => p.length ? Math.round(p[p.length - 1] * 10) / 10 + ' °C' : '–')($_hist_c_2.points.map(x => x[1]).filter(v => v !== null))"></dd></div>
-    <div><dt>Low</dt><dd data-text="(p => p.length ? Math.round(Math.min(...p) * 10) / 10 + ' °C' : '–')($_hist_c_2.points.map(x => x[1]).filter(v => v !== null))"></dd></div>
-    <div><dt>High</dt><dd data-text="(p => p.length ? Math.round(Math.max(...p) * 10) / 10 + ' °C' : '–')($_hist_c_2.points.map(x => x[1]).filter(v => v !== null))"></dd></div>
+    <div><dt>Now</dt><dd data-text="(p => p.length ? Math.round(p[p.length - 1] * 10) / 10 + ' °C' : '–')(($_hist_c_2.points ?? []).map(x => x[1]).filter(v => v !== null))"></dd></div>
+    <div><dt>Low</dt><dd data-text="(p => p.length ? Math.round(Math.min(...p) * 10) / 10 + ' °C' : '–')(($_hist_c_2.points ?? []).map(x => x[1]).filter(v => v !== null))"></dd></div>
+    <div><dt>High</dt><dd data-text="(p => p.length ? Math.round(Math.max(...p) * 10) / 10 + ' °C' : '–')(($_hist_c_2.points ?? []).map(x => x[1]).filter(v => v !== null))"></dd></div>
     <div><dt>Covers</dt><dd class="fh-readings-span"
-  data-text="(q => q.length > 1 ? Math.round((q[q.length - 1][0] - q[0][0]) / 3600000) + ' h' : '–')($_hist_c_2.points)"></dd></div>
+  data-text="(q => q.length > 1 ? Math.round((q[q.length - 1][0] - q[0][0]) / 3600000) + ' h' : '–')($_hist_c_2.points ?? [])"></dd></div>
   </dl>
 </article></div>
+<!-- ==== as fixtured · patch c_3 ==== -->
+<div class="fh-cell fh-card fh-chart" id="c_3"><svg/></div>
 <!-- ==== flipped · body: as fixtured ==== -->
 <!-- ==== flipped · patch c_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_1_0: as fixtured ==== -->
@@ -148,6 +151,7 @@
 <!-- ==== flipped · patch c_1_bar_0_2: as fixtured ==== -->
 <!-- ==== flipped · patch c_1_bar_0_3: as fixtured ==== -->
 <!-- ==== flipped · patch c_2: as fixtured ==== -->
+<!-- ==== flipped · patch c_3: as fixtured ==== -->
 <!-- ==== unavailable · body: as fixtured ==== -->
 <!-- ==== unavailable · patch c_0: as fixtured ==== -->
 <!-- ==== unavailable · patch c_1_0: as fixtured ==== -->
@@ -156,3 +160,4 @@
 <!-- ==== unavailable · patch c_1_bar_0_2: as fixtured ==== -->
 <!-- ==== unavailable · patch c_1_bar_0_3: as fixtured ==== -->
 <!-- ==== unavailable · patch c_2: as fixtured ==== -->
+<!-- ==== unavailable · patch c_3: as fixtured ==== -->

@@ -379,7 +379,7 @@ facts {
       == List("tile", "chooser", "entityInfo", "button")
     body.children[1].children[0].card == "historyChart"
     defaults.apply(body.children[1] as nodeMod.Node) == Map("window", "24h")
-    (body.children[1].children[0].slotsByName["chart"].value.fetch.window.by.source as slotMod.VarRead).name
+    (body.children[1].children[0].slotsByName["readings"].value.fetch.window.by.source as slotMod.VarRead).name
       == "window"
   }
 
@@ -391,34 +391,45 @@ facts {
     // name between them — which is the property, not the string: an author
     // cannot misspell one side of this pair because neither side is typed.
     defaults.apply(picked) == Map("window", "24h")
-    (picked.children[0].slotsByName["chart"].value.fetch.window.by.source as slotMod.VarRead).name == "window"
+    (picked.children[0].slotsByName["readings"].value.fetch.window.by.source as slotMod.VarRead).name == "window"
     // Each key the bar offers is a window the chart has: the bar and the
     // table are one mapping, so neither can offer what the other lacks.
-    picked.children[0].slotsByName["chart"].value.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
+    picked.children[0].slotsByName["readings"].value.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
       == p.history.presets.keys
     // The entity is still written down beside it. Only a declared variable is
     // writable, so this chart's subject has nowhere for a write to land.
-    picked.children[0].slotsByName["chart"].value.fetch.entity == "sensor.power"
+    picked.children[0].slotsByName["readings"].value.fetch.entity == "sensor.power"
   }
 
   ["a chart's window is picked with the providers imported or handed in, alike"] {
     local imported = c.history.chart(power).over(p.history.statistics(7.d, "hour"))
     local handed = c.history.chart(power).over((pr) -> pr.history.statistics(7.d, "hour"))
-    imported.slotsByName["chart"].value.fetch == handed.slotsByName["chart"].value.fetch
-    imported.slotsByName["chart"].value.fetch.window == p.history.statistics(7.d, "hour")
+    imported.slotsByName["readings"].value.fetch == handed.slotsByName["readings"].value.fetch
+    imported.slotsByName["readings"].value.fetch.window == p.history.statistics(7.d, "hour")
     // A function answering anything but a window is a type error, not a chart.
-    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["chart"].value.fetch.window)
+    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.fetch.window)
       .contains("Window")
   }
 
-  ["a chart's size is the author's to set, and unset leaves the backend's"] {
+  ["a chart carries the readings or the drawing, never both"] {
+    local browser = c.history.chart(power)
+    local drawn = c.history.chart(power).static()
+    browser.slotsByName.containsKey("readings") && !browser.slotsByName.containsKey("chart")
+    drawn.slotsByName.keys == Set("chart")
+    // One question, however it is drawn.
+    browser.slotsByName["readings"].value.fetch == drawn.slotsByName["chart"].value.fetch
+  }
+
+  ["a chart's size is the author's to set, whoever draws it"] {
     local wide = c.history.chart(power).size(720, 200)
-    wide.slotsByName["chart"].value.steps.toList().last.style.width == 720
-    wide.slotsByName["chart"].value.steps.toList().last.style.height == 200
+    wide.slotsByName["width"].value == "720"
+    wide.slotsByName["height"].value == "200"
+    local drawn = wide.static().slotsByName["chart"].value
+    drawn.steps.toList().last.style.width == 720
+    drawn.steps.toList().last.style.height == 200
     // A size is how the answer is DRAWN, so the question stays the same one:
     // two sizes of a chart share one fetch.
-    wide.slotsByName["chart"].value.fetch == c.history.chart(power).slotsByName["chart"].value.fetch
-    c.history.chart(power).slotsByName["chart"].value.steps.toList().last.style.width == null
+    drawn.fetch == c.history.chart(power).static().slotsByName["chart"].value.fetch
   }
 
   ["each window is a tab node of its own, guarded by its own tap"] {

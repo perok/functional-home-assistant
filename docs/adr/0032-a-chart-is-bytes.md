@@ -1,8 +1,9 @@
-# ADR 0032 — A chart is bytes first, and the browser draws it again
+# ADR 0032 — A chart is drawn once, by the browser or by the server
 
-A pure function turns a series into an SVG string that goes into the card, so the first HTML is
-complete. Where the browser can run it, ApexCharts then draws the same readings over that SVG, for
-what a picture cannot do: a tooltip, and zooming. The server runs no JavaScript.
+A chart's card carries its readings, and the browser draws them with ApexCharts, with a tooltip and
+zooming. One its author marks `.static()` carries instead an SVG a pure function on the server drew.
+Neither sends anything of the other's: they are two cards (`historyChart`, `staticChart`), and the
+server draws nothing for the first. The server runs no JavaScript.
 
 ## Decision 1 — the server's drawing
 
@@ -35,20 +36,23 @@ needs one belongs in the browser.
 
 ## Decision 2 — the browser's chart is an element with a shadow root
 
-`<fh-chart>` (`src/js/chart.ts`) holds the SVG as its content and the readings as an attribute.
+`<fh-chart>` (`src/js/chart.ts`) has the readings as an attribute, so they come in the same patch as
+the card, and an empty SVG of the chart's proportions as its content.
 
+- **The empty SVG holds the size**, before the chart is drawn and under it after: it sizes the card,
+  and in a popup the card is what sizes the dialog, so drawing moves nothing.
+- **The first chart after a page load comes a moment late**, once the library has loaded; the box is
+  empty until then. Every later one is drawn in the first frame it is in, since the library is there
+  and so is the data. Sending the server's drawing for that moment was tried and dropped: every chart
+  was drawn, cached and sent twice.
+- **A failed fetch is `{"error": …}` in the readings**, and the element says so in the chart's place,
+  as it does when the library cannot be loaded. Without JavaScript the box stays empty.
 - **A morph is why it needs a shadow root.** A chart keeps its state in a JS object tied to an
   element, and a morph that replaces that element kills it silently. `data-ignore-morph` is not the
   fix: it refuses every element inside as a patch target, for ever. The pinned Datastar morph walks
   light-DOM children only, so it sees one tag with attributes, and an attribute changing is the
   update.
-- **The SVG stays until the library has loaded**, and for good without JavaScript, when it cannot be
-  fetched, or when there are no readings; a failed fetch's label is content too. It is hidden, not
-  removed, once the chart over it is drawn: it is what sizes the card, and in a popup the card is what
-  sizes the dialog, so a chart that took its place resized the popup in front of the reader.
-- **Both are sent, whatever the browser has.** 300 readings and their SVG are under 2 KB each compressed, so knowing
-  which pages have taken over is not worth its state.
-- **Only a page with a chart loads the library** (180 KB gzipped, a file of its own named by its
+- **Only a page with a browser's chart loads the library** (180 KB gzipped, a file of its own named by its
   content), and only one that can zoom loads zooming (17 KB more). The element is in the page's own
   module, so a chart arriving by a repaint or in a popup needs nothing more.
 - **HA reduces the readings, not we.** A statistics window answers one value a period: at most 719
@@ -58,15 +62,13 @@ needs one belongs in the browser.
   of them over what is zoomed to.
 - **Zooming is asked for** (`.zoomable()`): over averages it shows nothing new. It is kept while the
   window moves on with time, and dropped when another window is chosen.
-- **An author can keep the SVG** (`.static()`): the readings are left out of the page, which is the
-  "no readings" case above, so the element needs no second rule and the library is not loaded.
-- **An author sets what both drawings can do**: size, line, fill and unit. ApexCharts' own options
-  are not passed through, or the first HTML would differ from what replaces it.
+- **An author sets what both can do**: size, line, fill and unit. ApexCharts' own options are not
+  passed through, or `.static()` would lose them without a word.
 
 ## Consequences
 
 - **A chart is an ordinary leaf card**: it patches, caches, resumes and survives a morph.
-- **The drawing is a transform stage**, whose job is ADR 0031's; this ADR owns how it is made.
+- **The server's drawing is a transform stage**, whose job is ADR 0031's; this ADR owns how it is made.
 - **The two may label an axis differently**: each picks its own ticks, and the browser's times are in
   the viewer's zone where the server's are in its own.
 - **ApexCharts' licence is not open source.** It may ship inside a free project whose own licence is

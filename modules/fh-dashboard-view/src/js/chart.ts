@@ -1,19 +1,23 @@
-// `<fh-chart>`: ApexCharts over the drawing the server sent (ADR 0032). The
-// server's SVG is its content and stays on screen until the library has
-// loaded, and for good if it cannot; the chart then lives in a shadow root,
-// where a morph never looks. An attribute changing is how it hears of news.
+// `<fh-chart>`: its `readings` attribute, drawn by ApexCharts (ADR 0032). The
+// chart lives in a shadow root, where a morph never looks, over the element's
+// content: an empty SVG, there only for its size. An attribute changing is how
+// it hears of news.
 
 import type ApexCharts from "apexcharts"
 import type { ApexOptions } from "apexcharts"
 
 type Point = [number, number]
+type Readings = { points?: Point[]; error?: string }
 type Range = { min: number; max: number }
 
 // Fetched by the first chart on the page, so a page without one pays nothing.
-async function library(zoom: boolean): Promise<typeof ApexCharts> {
+// With the font: a chart lays itself out by its labels' size, once, and this may
+// be the first text on the page to use it.
+async function library(zoom: boolean, font: string): Promise<typeof ApexCharts> {
   const [chart] = await Promise.all([
     import("./chart/apex"),
     zoom ? import("./chart/zoom") : undefined,
+    document.fonts.load(`11px ${font}`).catch(() => []),
   ])
   return chart.default
 }
@@ -28,7 +32,8 @@ const style = `
   :host{display:block}
   .box{position:relative}
   .plot{position:absolute;inset:0}
-  .box:not(.drawn)>:is(.plot,.unit),.box.drawn>slot{visibility:hidden}
+  .said{position:absolute;inset:0;display:grid;place-content:center;color:var(--fh-text-dim)}
+  .said.error{color:var(--fh-error)}
   .plot>div{min-height:0!important}
   .unit{position:absolute;inset:0 auto auto 0;font-size:11px;color:var(--fh-chart-label,var(--fh-text-dim))}
   .apexcharts-tooltip.apexcharts-theme-light,
@@ -75,19 +80,21 @@ class FhChart extends HTMLElement {
         await this.pass()
       }
     } catch (e) {
-      this.drop()
-      console.warn("fh-chart: keeping the server's drawing", e)
+      this.say("Chart unavailable", true)
+      console.warn("fh-chart: could not be drawn", e)
     } finally {
       this.busy = false
     }
   }
 
   private async pass() {
-    const points = this.points()
-    // No readings is also what a failed fetch sends: its label is the content.
-    if (!this.isConnected || points.length === 0) return this.drop()
+    const readings = this.getAttribute("readings")
+    if (!this.isConnected || !readings) return this.drop()
+    const { points, error }: Readings = JSON.parse(readings)
+    if (error || !points) return this.say("Chart unavailable", true)
+    if (points.length === 0) return this.say("No readings")
     const zoom = this.getAttribute("zoom") === "true"
-    const Chart = await library(zoom)
+    const Chart = await library(zoom, getComputedStyle(this).fontFamily)
     if (this.stale) return
     const drawnAs = ["unit", "line", "fill", "zoom"].map((a) => this.getAttribute(a)).join("\n")
     const series = [{ name: "", data: points }]
@@ -104,10 +111,8 @@ class FhChart extends HTMLElement {
     this.drop()
     this.drawnAs = drawnAs
     this.span = spanOf(points)
-    const plot = this.plot()
-    this.chart = new Chart(plot, { ...this.options(zoom), series })
+    this.chart = new Chart(this.plot(), { ...this.options(zoom), series })
     await this.chart.render()
-    plot.closest(".box")?.classList.add("drawn")
   }
 
   private setZoomed(to: Range | null) {
@@ -115,12 +120,7 @@ class FhChart extends HTMLElement {
     this.shadowRoot?.querySelector(".plot")?.classList.toggle("zoomed", to !== null)
   }
 
-  private points(): Point[] {
-    const readings = this.getAttribute("readings")
-    return readings ? JSON.parse(readings).points : []
-  }
-
-  /** Back to the server's drawing. */
+  /** Back to the empty box. */
   private drop() {
     this.chart?.destroy()
     this.chart = null
@@ -128,22 +128,33 @@ class FhChart extends HTMLElement {
     this.shadowRoot?.replaceChildren(document.createElement("slot"))
   }
 
-  /** Over the server's drawing, which stays, hidden once the chart is drawn: it
-   * is what gives the card its size (in a popup its width too), so taking over
-   * moves nothing. */
-  private plot(): HTMLElement {
+  /** Words where the chart would be. */
+  private say(text: string, error = false) {
+    this.drop()
+    const said = document.createElement("span")
+    said.className = error ? "said error" : "said"
+    said.textContent = text
+    this.box(said)
+  }
+
+  /** `over`, on top of the content, which keeps giving the card its size. */
+  private box(...over: HTMLElement[]) {
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" })
     const css = document.createElement("style")
     css.textContent = style
     const box = document.createElement("div")
     box.className = "box"
+    box.append(document.createElement("slot"), ...over)
+    root.replaceChildren(css, box)
+  }
+
+  private plot(): HTMLElement {
     const plot = document.createElement("div")
     plot.className = "plot"
     const unit = document.createElement("span")
     unit.className = "unit"
     unit.textContent = this.getAttribute("unit")
-    box.append(document.createElement("slot"), plot, unit)
-    root.replaceChildren(css, box)
+    this.box(plot, unit)
     // A height in percent is of the parent, which must be an element.
     return plot.appendChild(document.createElement("div"))
   }
@@ -193,14 +204,14 @@ class FhChart extends HTMLElement {
         opacity: 1,
         colors: [this.getAttribute("fill") || "var(--fh-chart-fill,transparent)"],
       },
-      // A state holds until it changes, so steps, as the server draws it.
+      // A state holds until it changes, so steps, as the server draws a static one.
       stroke: { width: 2, curve: "stepline" },
       dataLabels: { enabled: false },
       grid: {
         borderColor: "var(--fh-chart-grid,var(--fh-border))",
         // With the labels' `offsetX`, takes back the fixed room the library
         // keeps left of the numbers, so they start at the card's edge under the
-        // unit, as in the server's drawing.
+        // unit, as in the server's drawing of a static one.
         padding: { left: -5 },
       },
       xaxis: { type: "datetime", labels: { datetimeUTC: false }, tooltip: { enabled: false } },

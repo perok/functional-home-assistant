@@ -18,7 +18,8 @@ import "../hass.pkl"
 /// JSON into a client-only signal itself, `data-signals:_hist_<id>` over an
 /// escaped hole. A re-fetch morphs the attribute, and Datastar re-applies a
 /// changed `data-*` attribute, so every reading re-runs. The JSON is the
-/// history provider's `{"points": [[epochMillis, value], …]}`, every point.
+/// history provider's `{"points": [[epochMillis, value], …]}`, every point, or
+/// `{"error": …}` when it could not be read.
 class HistoryReadings extends nodeMod.Node {
   card = "historyReadings"
   cardDef = new nodeMod.CardDef {
@@ -75,12 +76,12 @@ const local readingsSignal: String = "_hist_{{id}}"
 // window holds nothing. `p` is the values, nulls dropped.
 const local function stat(of: String): String =
   "(p => p.length ? Math.round(\(of) * 10) / 10 + \(postfix.jsValue) : '–')" +
-    "($\(readingsSignal).points.map(x => x[1]).filter(v => v !== null))"
+    "(($\(readingsSignal).points ?? []).map(x => x[1]).filter(v => v !== null))"
 
 // How many hours the answer spans, from the timestamps.
 const local covers: String =
   "(q => q.length > 1 ? Math.round((q[q.length - 1][0] - q[0][0]) / 3600000) + ' h' : '–')" +
-    "($\(readingsSignal).points)"
+    "($\(readingsSignal).points ?? [])"
 
 /// Now, low and high of `e` over the last 24 hours; `.fromChooser()` under a
 /// `c.history.chooser`.

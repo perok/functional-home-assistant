@@ -207,5 +207,14 @@ class SlotTypeSuite extends munit.FunSuite {
       .html
     assert(html.contains("&quot;points&quot;"), clue = html)
     assert(!html.contains("""{"points""""), clue = html)
+
+    // A failure is data too, not the dashboard's label.
+    val failed = TestRenderer(d)
+      .renderBodyTraced(
+        Shared.of(Map.empty),
+        Viewing(FetchSnapshot.of(Map(read -> Staged.failed(Step.Json))))
+      )
+      .html
+    assert(failed.contains("{&quot;error&quot;:"), clue = failed)
   }
 }
