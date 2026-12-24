@@ -33,7 +33,7 @@ import fh.view.runtime.decide.{
 import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
 import fh.view.runtime.session.SessionState
 import fh.view.build.LibPackage
-import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot, Staged}
+import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
 import fh.view.history.Series
 import io.circe.Json
 import fh.view.model.{
@@ -1696,9 +1696,7 @@ class Renderer(val validated: Dashboard.Validated) {
       readOf(ask, shared.states, fragments.varsAt(node), node) match
         case Some(read) =>
           val answer = fragments.staged(read)
-          if (answer.version == Staged.FailedVersion && Step.draws(ask.stage))
-            failedLabelText(answer.value)
-          else answer.value
+          if (answer.isLabel) failedLabelText(answer.value) else answer.value
         case None =>
           source.source.default match
             case Some(Lit.Bool(b)) => b

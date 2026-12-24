@@ -122,8 +122,11 @@ the browser ask on an interval** (a server decision moved into the page, contrad
   user.
 - **Two viewers on two windows evict each other's render-cache entry**, each a render.
 - **A failure is the chart's, not the page's.** A fetch or drawing that fails or times out answers
-  with an error label in the chart's hole (`{"error": …}` in a data hole) and a
-  version below any real one; it is remembered briefly rather than retried by every render, and recovers at its key's next tick.
+  in its own slot, in the form the slot's step says: the dashboard's error label where a drawing
+  would be, `{"error": …}` where the card reads JSON. Never a signal of its own, or a card would hear
+  of one read in two places, nor a message over the page, which says nothing about which card failed.
+  Its version is below any real one; it is remembered briefly rather than retried by every render, and
+  recovers at its key's next tick.
 
 ## Open questions
 
