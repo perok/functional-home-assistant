@@ -32,7 +32,6 @@ class RegistryDeviceSuite extends munit.FunSuite {
   test("a child device from HA 2026.12, without config_entries, decodes") {
     val d = decode[Device](child2026_12.noSpaces)
       .fold(err => fail(err.toString), identity)
-    assertEquals(d.config_entries, Nil)
     assertEquals(d.connections, Nil)
     assertEquals(
       d.config_entry_id.map(_.toString),
@@ -40,20 +39,34 @@ class RegistryDeviceSuite extends munit.FunSuite {
     )
   }
 
-  test("a device with config_entries and connections keeps them") {
+  test("a device's connections are kept, its deprecated keys passed over") {
     val full = child2026_12.deepMerge(
       Json.obj(
         "config_entries" -> Json.arr(
           Json.fromString("01JAAAAAAAAAAAAAAAAAAAAAAA")
         ),
+        "config_entries_subentries" -> Json.obj(),
+        "primary_config_entry" -> Json.fromString("01JAAAAAAAAAAAAAAAAAAAAAAA"),
         "connections" -> Json.arr(
           Json.arr(Json.fromString("mac"), Json.fromString("aa:bb"))
         )
       )
     )
-    val d =
+    val said = java.io.ByteArrayOutputStream()
+    val d = Console.withOut(said)(
       decode[Device](full.noSpaces).fold(err => fail(err.toString), identity)
-    assertEquals(d.config_entries.size, 1)
+    )
     assertEquals(d.connections, List(List("mac", "aa:bb")))
+    assertEquals(said.toString, "")
+  }
+
+  test("a key nobody has looked at is named") {
+    val said = java.io.ByteArrayOutputStream()
+    val _ = Console.withOut(said)(
+      decode[Device](
+        child2026_12.deepMerge(Json.obj("brand_new" -> Json.True)).noSpaces
+      )
+    )
+    assert(said.toString.contains("(brand_new)"), clue = said)
   }
 }

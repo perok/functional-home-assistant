@@ -34,18 +34,12 @@ case class Entity(
     disabled_by: Option[String],
     entity_category: Option[String],
     entity_id: ReadableEntityId,
-    // Sent until HA 2026.10, gone from the list in 2026.11. Unread; declared
-    // so the decoder does not warn per entity on an older HA.
-    has_entity_name: Option[Boolean] = None,
     hidden_by: Option[Json],
     icon: Option[Json],
     id: EntityId,
     labels: List[Json],
     modified_at: Json,
     name: Option[String],
-    // HA 2026.10, derived from `area_id`/`device_id`: "area", "device" or
-    // null. Unread; declared so the decoder does not warn per entity.
-    next_name_part: Option[String] = None,
     options: Option[Json],
     original_name: Option[String],
     platform: String,
@@ -58,19 +52,21 @@ case class Entity(
 }
 
 object Entity {
-  given Decoder[Entity] = DecoderWithWarnMissing.derived
+  given Decoder[Entity] = DecoderWithWarnMissing.ignoring(
+    // Until HA 2026.10.
+    "has_entity_name",
+    // Since HA 2026.10, derived from `area_id`/`device_id`.
+    "next_name_part"
+  )
 }
 case class Device(
     area_id: Option[String],
     configuration_url: Option[String],
-    // HA 2026.12 omits this, `connections` and most optional fields on a
-    // child device (`parent_device_id` set).
-    config_entries: List[EntryId] = Nil,
-    config_entries_subentries: Option[Json],
-    // HA 2026.8 (deprecating `config_entries`/`primary_config_entry`); older
-    // HA lacks the keys.
+    // Since HA 2026.8.
     config_entry_id: Option[EntryId],
     config_subentry_id: Option[String],
+    // HA 2026.12 omits this and most optional fields on a child device
+    // (`parent_device_id` set).
     connections: List[List[String]] = Nil,
     created_at: Double,
     disabled_by: Option[String],
@@ -86,12 +82,6 @@ case class Device(
     modified_at: Json,
     name_by_user: Option[String],
     name: String,
-    // HA 2026.10, derived from `area_id`/`parent_device_id`: "area",
-    // "parent_device" or null. Unread; declared so the decoder does not warn
-    // per device.
-    next_name_part: Option[String] = None,
-    primary_config_entry: Option[EntryId],
-    serial_numer: Option[String],
     sw_version: Option[String],
     // HA 2026.9: one outlet of a power strip, one level deep. Not
     // `via_device_id`, which is "reached through", not "part of".
@@ -100,7 +90,14 @@ case class Device(
 )
 
 object Device {
-  given Decoder[Device] = DecoderWithWarnMissing.derived
+  given Decoder[Device] = DecoderWithWarnMissing.ignoring(
+    // Deprecated in HA 2026.8 for `config_entry_id`.
+    "config_entries",
+    "config_entries_subentries",
+    "primary_config_entry",
+    // Since HA 2026.10, derived from `area_id`/`parent_device_id`.
+    "next_name_part"
+  )
 }
 
 /** Unlike Jinja's `areas()`, carries `floor_id`. */

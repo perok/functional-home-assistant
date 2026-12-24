@@ -12,6 +12,13 @@ object DecoderWithWarnMissing {
 
   inline final def derived[A <: Product](using
       inline A: Mirror.Of[A]
+  ): Decoder[A] = ignoring[A]()
+
+  /** `known`: keys HA sends that nothing here reads, so not worth a line per
+    * entry at every start.
+    */
+  inline final def ignoring[A <: Product](known: String*)(using
+      inline A: Mirror.Of[A]
   ): Decoder[A] = {
     val decoder = ConfiguredDecoder.derived[A](using summon, A)
 
@@ -22,7 +29,7 @@ object DecoderWithWarnMissing {
       decoder(cursor).map { entity =>
         val simpleName = entity.getClass.getSimpleName
         val allMissing =
-          cursor.keys.toSet.flatten -- entity.productElementNames
+          cursor.keys.toSet.flatten -- entity.productElementNames -- known
         if allMissing.nonEmpty then println(s"$simpleName missing: $allMissing")
 
         entity
