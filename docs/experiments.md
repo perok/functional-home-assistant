@@ -678,7 +678,8 @@ Serial 136 / 136, G1 250 / 252, G1 with `G1PeriodicGCInterval=10s` 250 / 252, Sh
 190 / 191, generational 189 / 191 MiB. G1's periodic GC collects the garbage (used 248 → 127) but
 does not uncommit. Shenandoah's worst pause was 0.3 ms against Serial's 10 ms, at ~40 MiB more RSS.
 
-**Verdict.** A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
+**Verdict.** The retention itself has since been removed without a loader (`PklBuild.unpinned`, ADR 0036).
+A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
 when the engine is created, before any guest code runs, and `LogManager.reset()` does not release
 it. And no collector uncommits on its own at this heap size, so the only ways to a smaller resting
 figure are a smaller `-Xmx` or the explicit GC — the first is [ADR 0036](adr/0036-memory-is-a-size-not-a-sweep.md)'s answer. Serial stays.
@@ -704,7 +705,8 @@ edits on the live house with `scripts/memory/scenario.sh`, which reports the who
 trim: boot 748, peak 939, idle 562 once it had exited. Edits 2269/2765 ms against 1549/1719, and
 1053 against 502 once warm (the worker is C1-only to keep its start cheap).
 
-**Verdict.** The pin moves rather than disappearing: the worker evaluates in process too, so it
+**Verdict.** (The pin has since been removed in process, `PklBuild.unpinned`, ADR 0036, so a worker
+has nothing left to save.) The pin moves rather than disappearing: the worker evaluates in process too, so it
 carries the same ~three pinned evaluations plus a second JVM's metaspace, code and threads. 1.5
 points of idle for +279 MiB through an edit and half the speed is not a trade on a Pi, so the code
 was removed rather than kept behind an off-by-default flag.
