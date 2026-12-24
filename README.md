@@ -85,16 +85,6 @@ TODO logging? https://github.com/LEGO/woof
 Device: Something physical
 Entities: things on devices, sensors, automations, etc
 
-## Automation
-
-1. Triggers
- -> From devices. Specific api's
- -> Other things
-2. Conditions
-3. Action
-  -> For devices
-  -> For standardized things? Lights, etc, must use services to understand params?
-
 ## Updates
 
 ```mermaid
@@ -115,24 +105,6 @@ Triggers from these events to webhooks to github to rebuild
 device_registry_updated (5 listeners)
 entity_registry_updated (10 listeners)
 
-## Entity handling
-
-https://developers.home-assistant.io/docs/core/entity/light/
-1. api generates defintioins
-2. Pga. for.eks at en entity har effect som er hva som er nå og effekt_list som er hva som er støtta så blir det
-   veldig vanskelig å lage ett godt api generisk. Derfor burde det være at noen entitettyper har overstyrende
-   custom greier som bedre støtter dette (effect: "effekt1" | "effekt2")
-
-## Codegen
-
-https://stackoverflow.com/questions/11509843/sbt-generate-code-using-project-defined-generator
-https://www.scala-sbt.org/1.x/docs/Howto-Generating-Files.html
-
-currently sbt-assembly
-tree shake before sending to the pie https://github.com/sbt/sbt-proguard
-or https://github.com/scalameta/sbt-native-image
-
-
 ## Uploading/developing
 
 ### pushing changes
@@ -147,3 +119,7 @@ in entrypoint.sh
 https://stackoverflow.com/a/66319316 notify-tools trigger xml api https://stackoverflow.com/a/20298885
 run supervisord
   runs a shell script that runs `java -jar ${find latest jar file}`
+
+## Licence
+
+[Apache License 2.0](LICENSE). Bundled third-party components keep their own licences.

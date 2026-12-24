@@ -1,19 +1,18 @@
-modules/home-codegen/src/main/scala/ha/generated
 
-# fh-datastar-view generated build artifacts
-modules/fh-datastar-view/src/main/resources/dashboards/home/dump.pkl
-modules/fh-datastar-view/dashboard.json
-modules/fh-datastar-view/assets-cache/
+# fh-dashboard-view generated build artifacts
+modules/fh-dashboard-view/src/main/resources/dashboards/home/dump.pkl
+modules/fh-dashboard-view/dashboard.json
+modules/fh-dashboard-view/assets-cache/
 # Pkl @fh-dashboard project-dependency lockfile + package cache (ADR 0010,
 # Track B), resolved in-process from the local lib/ — a build product. The
 # server/build only ever resolves the CONSUMER project, so only the first is
 # written on our own paths; the lib/ one shows up when a pkl tool (the CLI,
 # pkl-lsp) is pointed at that package directly in a checkout. Both are build
 # products wherever they land.
-modules/fh-datastar-view/src/main/resources/dashboards/PklProject.deps.json
-modules/fh-datastar-view/src/main/resources/dashboards/lib/PklProject.deps.json
-modules/fh-datastar-view/src/main/resources/dashboards/home/PklProject.deps.json
-modules/fh-datastar-view/src/main/resources/dashboards/.pkl-cache/
+modules/fh-dashboard-view/src/main/resources/dashboards/PklProject.deps.json
+modules/fh-dashboard-view/src/main/resources/dashboards/lib/PklProject.deps.json
+modules/fh-dashboard-view/src/main/resources/dashboards/home/PklProject.deps.json
+modules/fh-dashboard-view/src/main/resources/dashboards/.pkl-cache/
 # Local `sbt dashboardServe` workspace (ADR 0010): the package-form dir a dev
 # run bootstraps — its own .fh/ (base.pkl, machine.json, pins.json), seeded
 # entries, dated backups, and cache — the exact shape the add-on writes under
@@ -23,8 +22,8 @@ modules/fh-datastar-view/src/main/resources/dashboards/.pkl-cache/
 # variant.
 dashboard-local-dev/
 dashboard-local-dev-server/
-modules/fh-datastar-view/dashboard-local-dev/
-modules/fh-datastar-view/dashboard-local-dev-server/
+modules/fh-dashboard-view/dashboard-local-dev/
+modules/fh-dashboard-view/dashboard-local-dev-server/
 
 .semanticdb
 *.semanticdb
@@ -69,9 +68,9 @@ metals.sbt
 # npm deps and the bundle itself. Nothing built is committed — sbt's
 # frontendBundle regenerates it on compile, so node+npm are a build requirement
 # for this module.
-modules/fh-datastar-view/node_modules/
+modules/fh-dashboard-view/node_modules/
 
-modules/fh-datastar-view/target/frontend/
+modules/fh-dashboard-view/target/frontend/
 .pkl-cli/
 .scalex/
 
@@ -106,10 +105,19 @@ jmh-result.*
 # JMH profiler output (JFR recordings capture env vars and system properties —
 # they must never be committed; GitHub push protection caught one).
 *.jfr
+# A profiler given no `dir=` writes `<bench>-<mode>/` into the repo root; pass
+# `dir=modules/benchmarks/target/profiles`. These catch the ones that miss it.
 *-AverageTime/
+*-SingleShotTime/
+*-Throughput/
+*-SampleTime/
 
 # Local JVM tuning for the sbt server — the one channel that reaches it
 # (`-J`/`SBT_OPTS`/`-D` do not). Used to throttle cores when chasing a flake
 # that only fails on CI; see the `sbt` skill. Committing one would silently
 # throttle everyone's build AND every benchmark run.
 .jvmopts
+
+# The agent's working files that must outlive the container (its /tmp does not):
+# open questions, drafts, notes to pick work back up. Never committed.
+.agent/

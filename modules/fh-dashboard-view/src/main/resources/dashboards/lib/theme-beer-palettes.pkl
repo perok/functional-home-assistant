@@ -1,0 +1,450 @@
+/// The palettes of `theme-beer.pkl`, picked by name (`palette`). They are that
+/// theme's own: what a palette holds is the MD3 roles BeerCSS paints with, and
+/// the HA tokens laid over them.
+module themeBeerPalettes
+
+import "tokens.pkl" as tokenPalette
+
+/// `"ha"` is Home Assistant's blue; the rest are calmer accents on warm greys.
+typealias Name = "ha"|"dusk"|"fjord"|"sage"|"clay"
+
+open class Palette {
+  /// The MD3 roles, BeerCSS's own names
+  /// (https://github.com/beercss/beercss/blob/main/docs/SETTINGS.md).
+  md3Light: Mapping<String, String>
+  md3Dark: Mapping<String, String>
+  /// HA's tokens; `tokensDark` is what differs in the dark.
+  tokens: Mapping<String, String> = tokenPalette.light
+  tokensDark: Mapping<String, String> = tokenPalette.dark
+}
+
+/// One whose HA tokens are its own MD3 roles, so the two never disagree. The
+/// accent differs in the dark, which HA's blue does not.
+class Md3Palette extends Palette {
+  tokens { ...fromRoles(md3Light, "surface-container-lowest") }
+  tokensDark { ...fromRoles(md3Dark, "surface-container") }
+}
+
+const local function fromRoles(md3: Mapping<String, String>, card: String): Mapping<String, String> = new {
+  ["primary-color"] = md3["primary"]
+  ["text-primary-color"] = md3["on-primary"]
+  ["primary-background-color"] = md3["surface"]
+  ["secondary-background-color"] = md3["surface-container-high"]
+  ["card-background-color"] = md3[card]
+  ["primary-text-color"] = md3["on-surface"]
+  ["secondary-text-color"] = md3["on-surface-variant"]
+  ["divider-color"] = md3["outline-variant"]
+}
+
+const byName: Mapping<Name, Palette> = new {
+  ["ha"] = ha
+  ["dusk"] = dusk
+  ["fjord"] = fjord
+  ["sage"] = sage
+  ["clay"] = clay
+}
+
+// Every MD3 set is generated with `@material/material-color-utilities`. This
+// one from HA's seed `#03a9f4` (the `surface-*` tiers are the neutral palette at
+// the spec tones); HA's brighter blue comes back through its tokens. The others
+// are a TONAL_SPOT `DynamicScheme` whose palettes are given as HCT hue and
+// chroma: the accent, secondary at a third of its chroma, tertiary 60 degrees on
+// at half, the neutral greys, and the variant at 1.6 of theirs.
+const local ha: Palette = new {
+  md3Light {
+    ["primary"] = "#006493"
+    ["on-primary"] = "#ffffff"
+    ["primary-container"] = "#cae6ff"
+    ["on-primary-container"] = "#001e30"
+    ["secondary"] = "#50606e"
+    ["on-secondary"] = "#ffffff"
+    ["secondary-container"] = "#d3e5f5"
+    ["on-secondary-container"] = "#0c1d29"
+    ["tertiary"] = "#65587b"
+    ["on-tertiary"] = "#ffffff"
+    ["tertiary-container"] = "#ebddff"
+    ["on-tertiary-container"] = "#201634"
+    ["error"] = "#ba1a1a"
+    ["on-error"] = "#ffffff"
+    ["error-container"] = "#ffdad6"
+    ["on-error-container"] = "#410002"
+    ["background"] = "#fcfcff"
+    ["on-background"] = "#1a1c1e"
+    ["surface"] = "#fcfcff"
+    ["on-surface"] = "#1a1c1e"
+    ["surface-variant"] = "#dde3ea"
+    ["on-surface-variant"] = "#41474d"
+    ["outline"] = "#72787e"
+    ["outline-variant"] = "#c1c7ce"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#2e3133"
+    ["inverse-on-surface"] = "#f0f0f3"
+    ["inverse-primary"] = "#8dcdff"
+    ["surface-dim"] = "#d9dadd"
+    ["surface-bright"] = "#f9f9fc"
+    ["surface-container-lowest"] = "#ffffff"
+    ["surface-container-low"] = "#f3f3f6"
+    ["surface-container"] = "#edeef1"
+    ["surface-container-high"] = "#e8e8eb"
+    ["surface-container-highest"] = "#e2e2e5"
+  }
+  md3Dark {
+    ["primary"] = "#8dcdff"
+    ["on-primary"] = "#00344f"
+    ["primary-container"] = "#004b70"
+    ["on-primary-container"] = "#cae6ff"
+    ["secondary"] = "#b7c9d9"
+    ["on-secondary"] = "#22323f"
+    ["secondary-container"] = "#384956"
+    ["on-secondary-container"] = "#d3e5f5"
+    ["tertiary"] = "#cfc0e8"
+    ["on-tertiary"] = "#362b4b"
+    ["tertiary-container"] = "#4d4162"
+    ["on-tertiary-container"] = "#ebddff"
+    ["error"] = "#ffb4ab"
+    ["on-error"] = "#690005"
+    ["error-container"] = "#93000a"
+    ["on-error-container"] = "#ffb4ab"
+    ["background"] = "#1a1c1e"
+    ["on-background"] = "#e2e2e5"
+    ["surface"] = "#1a1c1e"
+    ["on-surface"] = "#e2e2e5"
+    ["surface-variant"] = "#41474d"
+    ["on-surface-variant"] = "#c1c7ce"
+    ["outline"] = "#8b9198"
+    ["outline-variant"] = "#41474d"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#e2e2e5"
+    ["inverse-on-surface"] = "#2e3133"
+    ["inverse-primary"] = "#006493"
+    ["surface-dim"] = "#111416"
+    ["surface-bright"] = "#37393c"
+    ["surface-container-lowest"] = "#0c0e11"
+    ["surface-container-low"] = "#1a1c1e"
+    ["surface-container"] = "#1e2022"
+    ["surface-container-high"] = "#282a2d"
+    ["surface-container-highest"] = "#333537"
+  }
+}
+
+// The blue kept, dusty, on warm sand greys: hue 245, chroma 30; greys 70, 6.
+const local dusk: Palette = new Md3Palette {
+  md3Light {
+    ["primary"] = "#3a6282"
+    ["on-primary"] = "#ffffff"
+    ["primary-container"] = "#cce5ff"
+    ["on-primary-container"] = "#204a69"
+    ["secondary"] = "#575f68"
+    ["on-secondary"] = "#ffffff"
+    ["secondary-container"] = "#dbe3ed"
+    ["on-secondary-container"] = "#404850"
+    ["tertiary"] = "#635b6e"
+    ["on-tertiary"] = "#ffffff"
+    ["tertiary-container"] = "#eadef6"
+    ["on-tertiary-container"] = "#4b4356"
+    ["error"] = "#ba1a1a"
+    ["on-error"] = "#ffffff"
+    ["error-container"] = "#ffdad6"
+    ["on-error-container"] = "#93000a"
+    ["background"] = "#fff8f4"
+    ["on-background"] = "#211a13"
+    ["surface"] = "#fff8f4"
+    ["on-surface"] = "#211a13"
+    ["surface-variant"] = "#f3dfcc"
+    ["on-surface-variant"] = "#514537"
+    ["outline"] = "#847465"
+    ["outline-variant"] = "#d6c3b1"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#372f27"
+    ["inverse-on-surface"] = "#fceee2"
+    ["inverse-primary"] = "#a3cbef"
+    ["surface-dim"] = "#e5d8cc"
+    ["surface-bright"] = "#fff8f4"
+    ["surface-container-lowest"] = "#ffffff"
+    ["surface-container-low"] = "#fff1e6"
+    ["surface-container"] = "#f9ebe0"
+    ["surface-container-high"] = "#f4e6da"
+    ["surface-container-highest"] = "#eee0d4"
+  }
+  md3Dark {
+    ["primary"] = "#a3cbef"
+    ["on-primary"] = "#003350"
+    ["primary-container"] = "#204a69"
+    ["on-primary-container"] = "#cce5ff"
+    ["secondary"] = "#bfc7d1"
+    ["on-secondary"] = "#293139"
+    ["secondary-container"] = "#404850"
+    ["on-secondary-container"] = "#dbe3ed"
+    ["tertiary"] = "#cec2d9"
+    ["on-tertiary"] = "#342d3f"
+    ["tertiary-container"] = "#4b4356"
+    ["on-tertiary-container"] = "#eadef6"
+    ["error"] = "#ffb4ab"
+    ["on-error"] = "#690005"
+    ["error-container"] = "#93000a"
+    ["on-error-container"] = "#ffdad6"
+    ["background"] = "#18120c"
+    ["on-background"] = "#eee0d4"
+    ["surface"] = "#18120c"
+    ["on-surface"] = "#eee0d4"
+    ["surface-variant"] = "#514537"
+    ["on-surface-variant"] = "#d6c3b1"
+    ["outline"] = "#9e8e7d"
+    ["outline-variant"] = "#514537"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#eee0d4"
+    ["inverse-on-surface"] = "#372f27"
+    ["inverse-primary"] = "#3a6282"
+    ["surface-dim"] = "#18120c"
+    ["surface-bright"] = "#403830"
+    ["surface-container-lowest"] = "#130d07"
+    ["surface-container-low"] = "#211a13"
+    ["surface-container"] = "#251e17"
+    ["surface-container-high"] = "#302921"
+    ["surface-container-highest"] = "#3b332b"
+  }
+}
+
+// A grey-green teal, on warm sand greys: hue 195, chroma 26; greys 75, 6.
+const local fjord: Palette = new Md3Palette {
+  md3Light {
+    ["primary"] = "#326765"
+    ["on-primary"] = "#ffffff"
+    ["primary-container"] = "#b7edea"
+    ["on-primary-container"] = "#174e4d"
+    ["secondary"] = "#556160"
+    ["on-secondary"] = "#ffffff"
+    ["secondary-container"] = "#d9e5e4"
+    ["on-secondary-container"] = "#3e4948"
+    ["tertiary"] = "#565f6c"
+    ["on-tertiary"] = "#ffffff"
+    ["tertiary-container"] = "#dae3f3"
+    ["on-tertiary-container"] = "#3f4754"
+    ["error"] = "#ba1a1a"
+    ["on-error"] = "#ffffff"
+    ["error-container"] = "#ffdad6"
+    ["on-error-container"] = "#93000a"
+    ["background"] = "#fff8f4"
+    ["on-background"] = "#201b13"
+    ["surface"] = "#fff8f4"
+    ["on-surface"] = "#201b13"
+    ["surface-variant"] = "#f2e0cc"
+    ["on-surface-variant"] = "#504536"
+    ["outline"] = "#837564"
+    ["outline-variant"] = "#d5c4b0"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#362f27"
+    ["inverse-on-surface"] = "#fbefe2"
+    ["inverse-primary"] = "#9bd0ce"
+    ["surface-dim"] = "#e4d8cc"
+    ["surface-bright"] = "#fff8f4"
+    ["surface-container-lowest"] = "#ffffff"
+    ["surface-container-low"] = "#fef1e5"
+    ["surface-container"] = "#f9ecdf"
+    ["surface-container-high"] = "#f3e6da"
+    ["surface-container-highest"] = "#ede0d4"
+  }
+  md3Dark {
+    ["primary"] = "#9bd0ce"
+    ["on-primary"] = "#003736"
+    ["primary-container"] = "#174e4d"
+    ["on-primary-container"] = "#b7edea"
+    ["secondary"] = "#bdc9c8"
+    ["on-secondary"] = "#283232"
+    ["secondary-container"] = "#3e4948"
+    ["on-secondary-container"] = "#d9e5e4"
+    ["tertiary"] = "#bec7d6"
+    ["on-tertiary"] = "#28313d"
+    ["tertiary-container"] = "#3f4754"
+    ["on-tertiary-container"] = "#dae3f3"
+    ["error"] = "#ffb4ab"
+    ["on-error"] = "#690005"
+    ["error-container"] = "#93000a"
+    ["on-error-container"] = "#ffdad6"
+    ["background"] = "#18120b"
+    ["on-background"] = "#ede0d4"
+    ["surface"] = "#18120b"
+    ["on-surface"] = "#ede0d4"
+    ["surface-variant"] = "#504536"
+    ["on-surface-variant"] = "#d5c4b0"
+    ["outline"] = "#9d8e7d"
+    ["outline-variant"] = "#504536"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#ede0d4"
+    ["inverse-on-surface"] = "#362f27"
+    ["inverse-primary"] = "#326765"
+    ["surface-dim"] = "#18120b"
+    ["surface-bright"] = "#3f382f"
+    ["surface-container-lowest"] = "#120d07"
+    ["surface-container-low"] = "#201b13"
+    ["surface-container"] = "#251f17"
+    ["surface-container-high"] = "#2f2921"
+    ["surface-container-highest"] = "#3b342b"
+  }
+}
+
+// A muted green, on oat greys: hue 130, chroma 22; greys 85, 7.
+const local sage: Palette = new Md3Palette {
+  md3Light {
+    ["primary"] = "#556340"
+    ["on-primary"] = "#ffffff"
+    ["primary-container"] = "#d9e8bc"
+    ["on-primary-container"] = "#3e4b2a"
+    ["secondary"] = "#5d6055"
+    ["on-secondary"] = "#ffffff"
+    ["secondary-container"] = "#e2e4d6"
+    ["on-secondary-container"] = "#45483e"
+    ["tertiary"] = "#52615f"
+    ["on-tertiary"] = "#ffffff"
+    ["tertiary-container"] = "#d5e6e3"
+    ["on-tertiary-container"] = "#3b4a48"
+    ["error"] = "#ba1a1a"
+    ["on-error"] = "#ffffff"
+    ["error-container"] = "#ffdad6"
+    ["on-error-container"] = "#93000a"
+    ["background"] = "#fff8f2"
+    ["on-background"] = "#201b11"
+    ["surface"] = "#fff8f2"
+    ["on-surface"] = "#201b11"
+    ["surface-variant"] = "#f0e1c7"
+    ["on-surface-variant"] = "#4f4533"
+    ["outline"] = "#827660"
+    ["outline-variant"] = "#d4c5ac"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#363025"
+    ["inverse-on-surface"] = "#fbefdf"
+    ["inverse-primary"] = "#bdcca1"
+    ["surface-dim"] = "#e3d9c9"
+    ["surface-bright"] = "#fff8f2"
+    ["surface-container-lowest"] = "#ffffff"
+    ["surface-container-low"] = "#fef2e2"
+    ["surface-container"] = "#f8ecdd"
+    ["surface-container-high"] = "#f2e7d7"
+    ["surface-container-highest"] = "#ece1d1"
+  }
+  md3Dark {
+    ["primary"] = "#bdcca1"
+    ["on-primary"] = "#283416"
+    ["primary-container"] = "#3e4b2a"
+    ["on-primary-container"] = "#d9e8bc"
+    ["secondary"] = "#c5c8ba"
+    ["on-secondary"] = "#2e3228"
+    ["secondary-container"] = "#45483e"
+    ["on-secondary-container"] = "#e2e4d6"
+    ["tertiary"] = "#b9cac7"
+    ["on-tertiary"] = "#243331"
+    ["tertiary-container"] = "#3b4a48"
+    ["on-tertiary-container"] = "#d5e6e3"
+    ["error"] = "#ffb4ab"
+    ["on-error"] = "#690005"
+    ["error-container"] = "#93000a"
+    ["on-error-container"] = "#ffdad6"
+    ["background"] = "#17130a"
+    ["on-background"] = "#ece1d1"
+    ["surface"] = "#17130a"
+    ["on-surface"] = "#ece1d1"
+    ["surface-variant"] = "#4f4533"
+    ["on-surface-variant"] = "#d4c5ac"
+    ["outline"] = "#9c8f79"
+    ["outline-variant"] = "#4f4533"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#ece1d1"
+    ["inverse-on-surface"] = "#363025"
+    ["inverse-primary"] = "#556340"
+    ["surface-dim"] = "#17130a"
+    ["surface-bright"] = "#3f382e"
+    ["surface-container-lowest"] = "#120e06"
+    ["surface-container-low"] = "#201b11"
+    ["surface-container"] = "#241f15"
+    ["surface-container-high"] = "#2f291f"
+    ["surface-container-highest"] = "#3a3429"
+  }
+}
+
+// Terracotta, on warm stone greys: hue 45, chroma 34; greys 60, 8.
+const local clay: Palette = new Md3Palette {
+  md3Light {
+    ["primary"] = "#8b4f2f"
+    ["on-primary"] = "#ffffff"
+    ["primary-container"] = "#ffdbcb"
+    ["on-primary-container"] = "#6e381a"
+    ["secondary"] = "#705a4f"
+    ["on-secondary"] = "#ffffff"
+    ["secondary-container"] = "#fbdccf"
+    ["on-secondary-container"] = "#574239"
+    ["tertiary"] = "#635f3f"
+    ["on-tertiary"] = "#ffffff"
+    ["tertiary-container"] = "#eae3bb"
+    ["on-tertiary-container"] = "#4b472a"
+    ["error"] = "#ba1a1a"
+    ["on-error"] = "#ffffff"
+    ["error-container"] = "#ffdad6"
+    ["on-error-container"] = "#93000a"
+    ["background"] = "#fff8f5"
+    ["on-background"] = "#231a11"
+    ["surface"] = "#fff8f5"
+    ["on-surface"] = "#231a11"
+    ["surface-variant"] = "#fbddc7"
+    ["on-surface-variant"] = "#574333"
+    ["outline"] = "#8a7360"
+    ["outline-variant"] = "#dec1ac"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#3a2e25"
+    ["inverse-on-surface"] = "#ffeee2"
+    ["inverse-primary"] = "#ffb692"
+    ["surface-dim"] = "#ead6c9"
+    ["surface-bright"] = "#fff8f5"
+    ["surface-container-lowest"] = "#ffffff"
+    ["surface-container-low"] = "#fff1e8"
+    ["surface-container"] = "#feeadc"
+    ["surface-container-high"] = "#f8e5d7"
+    ["surface-container-highest"] = "#f3dfd1"
+  }
+  md3Dark {
+    ["primary"] = "#ffb692"
+    ["on-primary"] = "#522206"
+    ["primary-container"] = "#6e381a"
+    ["on-primary-container"] = "#ffdbcb"
+    ["secondary"] = "#dec1b4"
+    ["on-secondary"] = "#3f2c24"
+    ["secondary-container"] = "#574239"
+    ["on-secondary-container"] = "#fbdccf"
+    ["tertiary"] = "#cec7a0"
+    ["on-tertiary"] = "#343115"
+    ["tertiary-container"] = "#4b472a"
+    ["on-tertiary-container"] = "#eae3bb"
+    ["error"] = "#ffb4ab"
+    ["on-error"] = "#690005"
+    ["error-container"] = "#93000a"
+    ["on-error-container"] = "#ffdad6"
+    ["background"] = "#1b110a"
+    ["on-background"] = "#f3dfd1"
+    ["surface"] = "#1b110a"
+    ["on-surface"] = "#f3dfd1"
+    ["surface-variant"] = "#574333"
+    ["on-surface-variant"] = "#dec1ac"
+    ["outline"] = "#a58c79"
+    ["outline-variant"] = "#574333"
+    ["shadow"] = "#000000"
+    ["scrim"] = "#000000"
+    ["inverse-surface"] = "#f3dfd1"
+    ["inverse-on-surface"] = "#3a2e25"
+    ["inverse-primary"] = "#8b4f2f"
+    ["surface-dim"] = "#1b110a"
+    ["surface-bright"] = "#43372e"
+    ["surface-container-lowest"] = "#150c06"
+    ["surface-container-low"] = "#231a11"
+    ["surface-container"] = "#281e15"
+    ["surface-container-high"] = "#33281f"
+    ["surface-container-highest"] = "#3e3229"
+  }
+}

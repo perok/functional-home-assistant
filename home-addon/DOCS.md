@@ -1,79 +1,44 @@
 # FH Dashboard
 
-Pkl-authored, live-updating dashboards for Home Assistant, rendered
-server-side and patched over SSE ([Datastar](https://data-star.dev)).
+Dashboards for Home Assistant that you write as code. Each one is a
+[Pkl](https://pkl-lang.org) file: typed, checked before it is served, and
+with editor completion for your own entities. The add-on renders them on the
+server and keeps every open browser live as states change, so a wall tablet
+gets a fast page that only redraws what moved.
 
-## How to use
+- **Signed in through Home Assistant.** It opens from the sidebar, and a
+  button can only act on what the dashboard you are viewing declares.
+- **Edit and see it.** Change a file and every open browser repaints, no
+  restart.
+- **Knows your house.** Your devices, areas and floors are generated into
+  typed names, kept current as the registry changes.
 
-Install the add-on and start it. Open it from the **FH Dashboard** entry in
-the sidebar (ingress — authenticated by Home Assistant).
+## Getting started
 
-On first start the add-on seeds a starter dashboard into a folder in your
-Home Assistant config directory:
+Install the add-on and start it, then open **FH Dashboard** in the sidebar.
 
-```
-<ha config>/fh-dashboards/
-  site.pkl           # THE entrypoint: every dashboard you serve — edit me
-  lib/               # the shared Pkl card/theme library
-```
+On first start the add-on puts a starter workspace in
+`<ha config>/fh-dashboards/`, where the Samba, SSH and File editor add-ons
+can reach it. `site.pkl` there lists every dashboard you serve, and
+`components.pkl` holds the defaults every card starts from.
 
-Edit these files from the host (Samba, SSH, or the File editor add-on) — they
-sit under the main `homeassistant/` config share as `fh-dashboards/`, so the
-default File editor / Samba add-ons can reach them without extra config.
-
-### Editing dashboards
-
-- **`site.pkl` is the one entrypoint.** Every dashboard is a key in its
-  `dashboards` map, and the key is the route: `["kitchen"]` serves at
-  `/d/kitchen`. Any other `*.pkl` beside it is an ordinary module — it becomes
-  a dashboard only when a key points at it:
-
-  ```pkl
-  dashboards {
-    ["home"] { title = "Home"; card = ... }        // inline
-    ["kitchen"] = import("kitchen.pkl")            // its own file
-  }
-  ```
-
-  Being data, they can also be generated — a `for` over your floors gives you
-  a dashboard per floor.
-- **Every edit hot-reloads**, including ADDING or REMOVING a dashboard:
-  connected browsers repaint over the live SSE stream, no restart needed.
-- A dashboard that fails to build serves an error page naming the problem and
-  recovers the moment you fix it; the others keep serving. If `site.pkl`
-  itself will not evaluate, every dashboard shows that error — the file no
-  longer says what they are — and one fix restores them all.
-- `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
-  dashboard keyed `dashboard`, else the first one.
-- `home/dump.pkl` is regenerated from your live entity registry on every
-  startup — don't edit it; import it (`import "@fh-home/dump.pkl" as dump`) for
-  typed references to your entities (`dump.entities.<name>`).
-- **The dump also refreshes while running**: when the HA registry changes (a
-  device/entity/area/floor is added, renamed or removed, or an integration is
-  set up), the add-on rebuilds the dump, checks that every dashboard that
-  builds today still builds against it, and only then swaps it in — the
-  replaced dump is kept beside it as `dump.pkl.backup.<date>`. If the new dump
-  *would* break a dashboard, the swap is skipped and a warning is logged; fix
-  the dashboard and refresh again. Turn the automatic part off with the
-  `watch_registry` option; an on-demand refresh is always available from the
-  `/edit` editor (or `POST /system/dump/refresh`).
+To write dashboards, read
+[Writing dashboards](https://github.com/perok/functional-home-assistant/blob/main/docs/writing-dashboards.md).
+To make your own kind of card,
+[Writing your own components](https://github.com/perok/functional-home-assistant/blob/main/docs/writing-components.md).
 
 ### Re-seeding
 
-The starter is written only when there is no `site.pkl` at all. To get a
-fresh copy of it or an updated `lib/` after an add-on upgrade, move your files
-elsewhere, empty the directory, and restart.
-
-What you get: `site.pkl` (the starter entrypoint), `lib/` (the authoring
-library that ships with the add-on — don't edit it, it is replaced on upgrade),
-your regenerated entity dump, and `PklProject`, which binds the
-`@fh-dashboard` and `@fh-home` names your dashboards import.
+The starter `site.pkl` is written only when there is none, together with a
+`components.pkl` if that is missing too. To get a fresh copy, move yours
+elsewhere and restart. You never need to for an upgrade: the
+card library comes with the add-on, not in this folder.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). The swap is validated first and the previous dump is kept as a dated backup. |
+| `watch_registry` | Rebuild the entity dump automatically on HA registry changes (default `true`). A new dump is swapped in only if every dashboard that builds today still builds. Automatic rebuilds are at least 30 seconds apart, and the log warns, naming the entities, when your home changes three times within an hour. |
 | `max_heap` | JVM max heap as a `-Xmx` value — `"512M"` (the default), `"1G"`. A ceiling, not a reservation. Raise it if a large house or a big workspace runs out. |
 | `min_heap` | JVM starting heap as a `-Xms` value — `"64M"` by default. This is the end that decides the idle footprint; raise it with `max_heap` if the collector is visibly growing and shrinking. |
 | `memory_tracking` | Add the native-memory breakdown to `GET /system/diagnostics` (default `false`). Costs a few percent, and takes effect on restart — the JVM cannot start tracking while running. |
@@ -87,10 +52,18 @@ stacks. That overhead is a fixed cost of running Scala on a JVM, not a leak.
 
 Both ends of the heap are set to numbers rather than to fractions of the
 machine: it starts at 64 MB and grows only as the workload needs, up to
-`max_heap` (512 MB by default). So the figure follows the dashboards you run
-rather than the size of the box you run them on, and the garbage collector
-hands memory back once a burst is over. If the add-on restarts with an
-OutOfMemoryError in the log, `max_heap` is the thing to raise.
+`max_heap` (512 MB by default). Building the dashboards — at start, and again
+after every edit — is the burst, and the heap keeps the size it grew to: the
+collector does not hand it back on its own, so `max_heap` decides the resting
+figure and not only the ceiling.
+
+That makes it a memory choice as well as a safety limit. On a house of the
+size the bundled starter renders, 512 MB settled at 916 MB of RSS, 320 MB at
+622 MB, and 256 MB ran out of heap on the second edit
+(`docs/adr/0036-memory-is-a-size-not-a-sweep.md`). Lower it until the add-on no longer has room
+to build; raise it if the log shows an OutOfMemoryError. The add-on also hands
+unused native memory back to the operating system every 30 seconds, which is
+worth ~80 MB of the figure and is not affected by `max_heap`.
 
 ### Seeing where it actually goes
 
@@ -101,10 +74,20 @@ never dashboard content or who is signed in.
 ```jsonc
 {
   "container": {
-    "current": 412844032,   // what the supervisor's percentage is computed from
-    "max": "max",           // add-ons get no memory limit; see below
-    "anon": 331739136,      // memory the add-on actually allocated
-    "file": 81104896        // page cache it is charged for but did not allocate
+    "current": 412844032,     // what the supervisor's percentage is computed from
+    "max": "max",             // add-ons get no memory limit; see below
+    "peak": 512376832,        // the highest `current` since boot
+    "anon": 331739136,        // memory the add-on actually allocated
+    "file": 81104896,         // page cache it is charged for but did not allocate
+    "unaccounted": 0,         // current - anon - file: kernel, sock, shmem, ...
+    "stat": {                 // the whole memory.stat, for the breakdown
+      "anon": 331739136, "file": 81104896, "kernel": 40116224, "sock": 4096
+    },
+    "events": { "low": 0, "high": 0, "max": 12, "oom": 0, "oom_kill": 1 }
+  },
+  "process": {                // this JVM alone, not the container it sits in
+    "VmRSS": 401162240, "RssAnon": 331739136, "RssFile": 69423104,
+    "RssShmem": 0, "VmSwap": 0
   },
   "jvm": {
     "heap":    { "used": 48234496, "committed": 67108864, "max": 536870912 },
@@ -118,12 +101,21 @@ never dashboard content or who is signed in.
 }
 ```
 
-Two fields answer most questions on their own. **`container.file`** is page
+Four fields answer most questions on their own. **`container.file`** is page
 cache — the add-on is charged for it in the figure the UI shows, but it is not
-the JVM's doing, so subtract it before concluding anything. And
-**`container.max`** is the literal `"max"`: the supervisor puts no memory limit
-on an add-on, which is exactly why the heap is given a number here instead of
-a percentage of "available" memory.
+the JVM's doing, so subtract it before concluding anything. **`container.max`**
+is the literal `"max"`: the supervisor puts no memory limit on an add-on, which
+is exactly why the heap is given a number here instead of a percentage of
+"available" memory. **`container.unaccounted`** is what is neither the JVM's
+memory nor page cache — kernel structures, sockets, shmem — and `stat` is its
+itemised breakdown. And **`process`** is the server's own RSS, split the same
+way the kernel splits it, so `container.anon` can be checked against what the
+process actually maps: the gap between them is other processes and page cache.
+
+`container.peak` and `container.events` answer "did it ever come close?" without
+waiting for it to happen again: `events.max` counts the times `current` reached
+the limit and `events.oom_kill` the times the kernel killed something in the
+container.
 
 For the native breakdown that the pools do not cover — GC structures, thread
 stacks — set `memory_tracking: true`, restart, and read the `nmt` field.
@@ -185,6 +177,12 @@ On top of those, the spans that are specific to what this add-on does:
   nodes painted. Usually the one worth looking at: the document is rendered
   *as the response body is streamed*, so its cost is invisible to anything
   timing the handler.
+- `dashboard.stream.open` — what a page's live connection is sent when it
+  opens or reconnects, such as a phone coming back to the app. Tagged with how
+  it caught up (`fh.opening`: `resume` sends only what changed, `repaint` the
+  whole page again, with `fh.repaint.reason`; `reload` asks the page to
+  reload), and the frames and bytes it sent. A reopened app does not load the
+  page again, so `dashboard.page.walk` does not see this.
 - `dashboard.prepare`, with `.dump` and `.eval` beneath it — fetching the
   entity dump and evaluating every dashboard. Not a request, so no HTTP span
   covers it, and it runs on every registry-driven refresh rather than only at
@@ -259,22 +257,75 @@ variables rather than an option per setting.
 
 ## Direct port (optional)
 
-The dashboard is also available on host port 8080 if you map it in the
-add-on's network configuration. **The direct port is unauthenticated** and the
-server drives Home Assistant with its own token — leave it disabled unless
-your LAN is trusted.
+The dashboards are also available on host port 8080 if you map it in the
+add-on's network configuration. You log in there with your Home Assistant
+account, and the editor and the `/system` admin pages need an admin.
+
+Only a dashboard with `access = c.access.public` is open to anyone who can
+reach the port, its buttons included. That is what `public` is for, such as a
+wall tablet.
+
+**Writing dashboards on another machine** needs an admin's token. Create a
+long-lived access token in Home Assistant (your profile, under Security), and
+in your workspace directory run `fh login`, then `fh init <address>`. If the
+workspace is from before this was needed, run `fh update`, `fh login` and
+`fh pull`.
+
+The port speaks plain HTTP, so a login can be read by others on the network.
+Map it only on a network you trust, and do not open it to the internet.
+
+## Behind your own nginx (optional)
+
+Skip this if you only open the add-on through Home Assistant. If your own nginx
+forwards to the direct port, have it compress the dashboards: a 363 KB page
+goes over the network as about 42 KB. nginx compresses pages as soon as
+`gzip` is on, but the live updates only when you name their type.
+
+**Nginx Proxy Manager** already has `gzip on`. Open the proxy host, turn on
+**Websockets Support** (the editor uses it), and put this under **Advanced**:
+
+```nginx
+gzip_types text/event-stream text/css text/javascript application/javascript;
+```
+
+**Plain nginx**, inside your `server { … }`:
+
+```nginx
+location / {
+    proxy_pass http://192.168.1.50:8080;   # Home Assistant's address, the direct port
+
+    # Compress pages and live updates.
+    gzip on;
+    gzip_types text/event-stream text/css text/javascript application/javascript;
+
+    # Logging in sends you back to the address these name.
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # The editor's connection.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+}
+```
+
+Do not add `proxy_ignore_headers X-Accel-Buffering`. The add-on sends that
+header to make nginx pass each update on at once; with it ignored, compressed
+updates arrive seconds late.
+
+To check it, open a dashboard with the browser's developer tools on the Network
+tab. Both the page and the request named `patch` should have the response
+header `content-encoding: gzip`.
 
 ## Third-party components
 
-The image bundles the GraalVM JavaScript engine as a polyglot isolate library,
-published by Oracle under the
-[GraalVM Free Terms and Conditions](https://www.oracle.com/downloads/licenses/graal-free-license.html).
-You receive that component under those terms rather than this project's: they
-permit redistribution of the unmodified program, including bundled in a
-product, as long as no fee is charged for it.
+The add-on shrinks your dashboards' CSS and JavaScript with a small program
+compiled from [Lightning CSS](https://github.com/parcel-bundler/lightningcss)
+(Mozilla Public License 2.0; its source is at that link, used unmodified) and
+[Oxc](https://github.com/oxc-project/oxc) (MIT).
 
-Nothing loads it yet. The first time something does ask for JavaScript, the
-engine unpacks about 160 MB of native resources into `/data/graal-cache` —
-once, and again only when an add-on update moves the GraalVM version. That
-directory is excluded from Home Assistant backups, and deleting it is safe:
-it is rebuilt on the next start.
+Charts are drawn in the browser by [ApexCharts](https://apexcharts.com), under
+[its own licence](https://github.com/apexcharts/apexcharts.js/blob/main/LICENSE.md).
+It is free for individuals, non-profits and organisations with less than 2
+million US dollars a year; a larger organisation needs a licence from
+ApexCharts to use the add-on.

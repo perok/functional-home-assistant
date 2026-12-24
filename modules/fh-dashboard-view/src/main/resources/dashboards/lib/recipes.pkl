@@ -1,0 +1,40 @@
+/// Recipes — opinionated whole sections, composed from the shipped cards.
+///
+/// A recipe is a shortcut, never a new mechanism: everything here could be
+/// written out by hand in an entry, and each one is worth having only because
+/// the hand-written version is long and always the same.
+module recipes
+
+import "hass.pkl"
+import "layout.pkl" as layout
+import "components/base/text.pkl" as textMod
+import "components/defaults.pkl" as defaultsMod
+import "components/slider.pkl" as sliderMod
+
+/// A class, not module functions, so the facade can hand it the workspace's
+/// `defaults` for the cards it builds.
+class Recipes {
+  hidden defaults: defaultsMod.Defaults = new {}
+
+  // ---- floor/area composition (typed-dump driven) ----
+
+  /// One column per area of `floor` that has lights: its name as a title, then a
+  /// slider per light.
+  function floorView(floor: hass.Floor): layout.Column = let (d = defaults) new layout.Column {
+    children {
+      for (area in floor.areas) {
+        // Not a `local`: a generator body may only generate entries and elements.
+        when (!hass.lights(area.all).isEmpty) {
+          new layout.Column {
+            children {
+              textMod.title(area.area_name)
+              for (light in hass.lights(area.all)) {
+                (sliderMod.entitySlider(light)) { defaults = d }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

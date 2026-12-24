@@ -2,16 +2,15 @@
 
 - **Against:** `org.graalvm.polyglot:polyglot`, `org.graalvm.truffle:truffle-api`,
   `org.graalvm.js:js-isolate-linux-{amd64,aarch64}` **25.3.4.1**, JDK 25, Linux, HotSpot with
-  the fallback Truffle runtime (no `truffle-runtime` on the classpath — deliberate, see
-  `docs/adr/0032-a-chart-is-bytes.md`)
+  the fallback Truffle runtime (no `truffle-runtime` on the classpath, deliberately)
 - **Status:** neither filed upstream — this is the write-up to file from. A web search found no
   existing report of either; the only nearby `libtruffleattach` result is a different,
   multi-classloader problem.
-- **Our workarounds:** issue 1 is avoided by not pre-unpacking at all (Truffle's own first-use
-  extraction into a cache we relocate); issue 2 is avoided by resolving both halves from one
-  version string, and now *detected* by `fh.view.runtime.JsIsolateSuite`.
+- **Here:** neither can bite any more; the add-on ships no isolate. While it did, issue 1 was avoided
+  by not pre-unpacking, and issue 2 by resolving both halves from one version string and comparing
+  `Engine.getVersion` with the jars' in a test.
 
-Both were found while packaging GraalJS for a Home Assistant add-on. Neither blocks us. Both
+Both were found while packaging GraalJS for a Home Assistant add-on. Both
 would cost someone else a day.
 
 ## Issue 1 — `Engine.copyResources` omits `libtruffleattach`, so its output cannot be used

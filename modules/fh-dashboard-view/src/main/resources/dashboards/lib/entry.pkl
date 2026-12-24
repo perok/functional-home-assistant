@@ -1,0 +1,81 @@
+/// One dashboard: the card registry and the theme, so an entry sets `card`
+/// (and optionally `title`, `theme`, `access`) and nothing else.
+///
+/// Reached through `site.pkl`'s `dashboards`, inline (`["home"] { card = ... }`)
+/// or as a module that amends this one and is imported into a key. The slug is
+/// the key, never the file name (ADR 0021).
+module entry
+
+import "components.pkl" as c
+import "core/access.pkl" as accessMod
+import "core/css.pkl" as cssMod
+import "core/node.pkl" as nodeMod
+import "core/page.pkl" as pageMod
+import "components/base/frame.pkl" as frameMod
+import "components/popup.pkl" as popupMod
+import "core/text.pkl" as textMod
+import "theme.pkl" as themeMod
+
+/// Every card [[card]] and its popups use, read off their nodes. A card class
+/// of your own needs no registering:
+///
+///   import "mycards.pkl" as mine
+///   card = (c.column) { children { mine.gauge(...) } }
+cards = nodeMod.cardsIn(List(root))
+
+/// What every card here does with a label longer than its box: `wrap`, `clip`
+/// (the default) or `scroll` (`core/text.pkl`). One card differs with
+/// `.textOverflow(…)`.
+hidden textOverflow: textMod.Overflow = textMod.defaultOverflow
+
+/// The base CSS (`core/css.pkl`), assigned here so a theme cannot drop it
+/// (ADR 0020). [[textOverflow]] lands last, at `:root`, so any node naming a
+/// mode of its own still wins.
+css = cssMod.baseCss + "\n" + textMod.rootCss(textOverflow)
+
+/// The line the server shows where a read could not be answered: an error-toned
+/// label with a `{{text}}` hole. Assigned here, with [[css]], so it is the
+/// library's label and not a copy of it. The tone is written, not a hole, so a
+/// theme's `fh-label-error` rule applies at compile.
+failedLabel = textMod.label("error", "{{text}}")
+
+/// This dashboard's own theme; null wears the site's (`site.pkl`'s `theme`),
+/// and the server, not this module, makes that choice. One of its own replaces
+/// the site's whole, so start it from a theme rather than amend nothing:
+/// `theme = (beer.theme) { palette = "sage" }`, with
+/// `import "@fh-dashboard/theme-beer.pkl" as beer`, or
+/// `theme = import("theme-mine.pkl").theme`, a module the site can share.
+theme: themeMod.Theme? = null
+
+/// The page `<title>`; null falls back to the slug.
+title: String? = null
+
+/// Who may see this dashboard (#89); null inherits the site's rule. HA is the
+/// identity provider (`core/access.pkl`).
+///
+///     access = c.access.public                       // a hallway tablet
+///     access = c.access.admin                        // the admin-only one
+///     access = c.access.users(List(dump.users.peri))  // just these people
+access: accessMod.Access? = null
+
+/// The root of the layout tree. Forgetting it reports "Tried to read property
+/// `card` but its value is undefined" with the caret on THIS line, not yours;
+/// the trailing "rendering path `dashboards[<slug>]…`" names the dashboard.
+hidden card: c.Node
+
+/// The page card around [[card]], what the wire holds; `root`, `frame` and
+/// `popups` are its node ids. [[card]] in a plain `c.frame` unless it is one,
+/// so every page has one `<main>`. It declares `popups` and holds every popup
+/// a tap can open.
+fixed root: pageMod.Page =
+  let (framed = if (card is frameMod.Frame) card else frameMod.frame(card))
+  let (nested = nodeMod.nodesUnder(framed).drop(1).filter((n) -> n is frameMod.Frame))
+    if (!nested.isEmpty)
+      throw("c.frame is the top of a dashboard: set it as `card`, not inside one (node \(nested.first.id ?? "without an id"))")
+    else new {
+      body = framed
+      vars { popupMod.declaration }
+      popupsFill = popupMod.cases(framed)
+    }
+
+output { renderer = nodeMod.wireRenderer }

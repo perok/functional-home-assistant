@@ -11,7 +11,7 @@ updates:
       interval: "weekly"
       
   - package-ecosystem: npm
-    directory: /modules/fh-datastar-view
+    directory: /modules/fh-dashboard-view
     schedule:
       interval: "weekly"
     cooldown:
@@ -29,3 +29,12 @@ updates:
     schedule:
       interval: "weekly" # Options: daily, weekly, monthly
     open-pull-requests-limit: 5
+
+  - package-ecosystem: "docker"
+    directory: "/home-addon"
+    schedule:
+      interval: "weekly"
+    groups:
+      whole:
+        patterns:
+          - "*"

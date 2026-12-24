@@ -1,19 +1,27 @@
 package fh.view.runtime
 
+import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
+import fh.view.runtime.render.{Addressed, Patches, RenderCache, Renderer}
+import fh.view.runtime.session.Reached
+import fh.view.testkit.TestCard
+import fh.view.testkit.DashboardBuilders.chosenBy
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import fh.view.model.{
+  Step,
   CardDef,
   Dashboard,
   LayoutNode,
   NodeId,
-  QueryTemplate,
-  Reads,
-  Ref,
-  SlotSource,
-  Transform
+  SlotRead,
+  FetchTemplate,
+  Value,
+  ValueExpr,
+  TemplateSlot
 }
-import fh.view.query.QuerySnapshot
+import fh.view.fetch.FetchSnapshot
+import fh.view.history.Windows
+import fh.view.testkit.Slots
 import org.openjdk.jmh.annotations.*
 import org.openjdk.jmh.infra.Blackhole
 
@@ -40,17 +48,22 @@ class VarEnvBench {
   import VarEnvBench.*
 
   private var renderer: Renderer = null
-  private var st: Map[String, EntityState] = null
+  private var st: Shared = null
   private var cache: RenderCache = null
-  private var rot = 0L
   private val window = VarKey(NodeId.derived("root"), "window")
 
   @Setup(Level.Trial)
   def setup(): Unit = {
-    st = RenderBench.states(RenderBench.Leaves)
-    renderer = Renderer.create(dashboard)
+    st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
+    renderer = TestRenderer(dashboard)
     cache = RenderCache.create.unsafeRunSync()
     println(s"\nnodes in scope: ${renderer.vars.env(Map.empty).size}")
+    val asked = List.newBuilder[SlotRead]
+    val sent = pull(asked ++= _).map(_.patch)
+    if (FetchBench.morphs(sent) != 1 || asked.result().nonEmpty)
+      sys.error(
+        s"pullPlain is not one card and no read: $sent, ${asked.result()}"
+      )
   }
 
   @Benchmark
@@ -65,25 +78,23 @@ class VarEnvBench {
     * rides on.
     */
   @Benchmark
-  def pullPlain(bh: Blackhole): Unit = {
-    rot += 1
-    bh.consume(
-      Patches
-        .resume(
-          renderer,
-          cache,
-          FragmentLog("bench").touched(QueryBench.PlainId, rot),
-          Map.empty,
-          st,
-          _ => IO.pure(QuerySnapshot.of(Map.empty)),
-          renderer.vars.env(Map(window -> "7d")),
-          rot,
-          Set.empty,
-          Selections.none
-        )
-        .unsafeRunSync()
-    )
-  }
+  def pullPlain(bh: Blackhole): Unit = bh.consume(pull(_ => ()))
+
+  private def pull(asked: List[SlotRead] => Unit): List[Addressed] =
+    Patches
+      .resume(
+        renderer,
+        cache,
+        renderer
+          .entitiesForNode(FetchBench.PlainId, st)
+          .map(SourceKey.Entity(_)),
+        st,
+        reads => { asked(reads.toList); IO.pure(FetchSnapshot.empty) },
+        reads => { asked(reads); IO.pure(FetchSnapshot.of(Map.empty)) },
+        viewerOf(renderer.vars.env(Map(window -> "7d"))),
+        Reached(0L, 0L)
+      )
+      .unsafeRunSync()
 }
 
 object VarEnvBench {
@@ -91,36 +102,33 @@ object VarEnvBench {
   private def chart(entity: String) =
     LayoutNode.Component(
       "chart",
-      Map(
-        "chart" -> SlotSource(
-          query = Some(
-            QueryTemplate(
-              "history",
-              Map(
-                "entity" -> Ref.Literal(entity),
-                "window" -> Ref.Var("window")
-              )
+      Slots.values(
+        Map(
+          "chart" -> TemplateSlot(
+            ValueExpr(
+              Value.Fetch(
+                FetchTemplate(entity, chosenBy("window", Windows.presets))
+              ),
+              List(Step.Json, Step.JsonText)
             )
-          ),
-          transform = Transform.Stage.Passthrough,
-          reads = Reads.OnRender
+          )
         )
       )
     )
 
   def dashboard: Dashboard = Dashboard(
     cards = RenderBench.cards ++ Map(
-      "chart" -> CardDef("<div>{{chart}}</div>", slots = List("chart"))
+      "chart" -> TestCard("<div>{{chart}}</div>")
     ),
     card = LayoutNode.Component(
       "col",
-      regions = LayoutNode.kids(
-        (RenderBench.leaf(signals = true)(0).copy(id = Some("plain")) ::
+      slots = Slots.kids(
+        (FetchBench.plain ::
           RenderBench.tree(RenderBench.Leaves, 4) ::
           List.tabulate(4)(i => chart(s"sensor.main_$i")))*
       ),
       id = Some("root"),
-      vars = Map("window" -> "24h")
+      vars = List(Dashboard.Declaration("window", Some("24h")))
     )
   )
 }

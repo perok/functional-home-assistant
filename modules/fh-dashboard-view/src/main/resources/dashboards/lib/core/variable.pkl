@@ -1,0 +1,139 @@
+/// NODE VARIABLES — a node declares a named choice, a descendant reads it.
+///
+/// Resolution is by NAME up the ancestor chain: a node that declares nothing is
+/// transparent, a nested declaration shadows, and a reader with no declarer is
+/// a build error naming both. The server resolves it before rendering, because
+/// the first HTML a browser gets is complete. ADR 0033 lists the rules.
+///
+/// A [[Variable]] is only a name: a reader holds one, written independently of
+/// whichever node above declares it. A [[Declaration]] is one node owning a
+/// value for that name, and holds the variable it declares:
+///
+///     const window: varMod.Variable = new { name = "window" }
+///
+///     (c.column) {
+///       vars { window.defaultingTo("24h") }
+///       children { c.history.chart(sensor).over((p) -> p.history.chosen(window, p.history.presets)) }
+///     }
+///
+/// No list of allowed values: the write boundary refuses a value no declared
+/// reader takes, such as a key a chosen window's table lacks. For a closed
+/// set, emit the declaration and its control from one select
+/// (`components/select.pkl`'s `Chooser`).
+module core.variable
+
+import "tap.pkl" as tapMod
+import "slot.pkl" as slotMod
+import "simple.pkl" as simpleMod
+import "../hass.pkl"
+
+/// A plain token: it is spelled into signal names and the URL.
+typealias Name = String(matches(Regex("[A-Za-z][A-Za-z0-9_]*")))
+
+/// A value a viewer can choose: a plain token, since it travels in a route
+/// segment and a JS string.
+typealias Value = String(matches(Regex("[A-Za-z0-9_.:-]+")))
+
+/// A node variable as one typed value: its name, and what a reader below its
+/// declarer reads and writes.
+class Variable {
+  name: Name
+
+  /// Its value as this viewer holds it, a text reading: `label.of(window.value)`.
+  /// The viewer's own, so only a leaf's value slot reads it; the build refuses it
+  /// in a signal, on a card holding a nodes slot, and in a call, which is made
+  /// once for the press. A choice (`nodeMod.match`), a set's clause or order and
+  /// a `valueWhile` may read it, decided per viewer. [[valueIs]]
+  /// may also light a class (`cellClassWhen`).
+  fixed value: slotMod.Reading =
+    let (n = name) new slotMod.Reading { source = new slotMod.VarRead { name = n } }
+
+  /// Whether it holds `at`: `value == at`, a bool reading. As an If's condition,
+  /// `c.iff(window.valueIs("30d"))`, it picks the branch per viewer. An If's chain
+  /// may mix it with conditions over state, one `elif` each; a set's `where` may
+  /// combine it with one inside `q.any`/`q.all` (`q.any(List(window.valueIs("30d"),
+  /// q.eq(q.stateProp, "on")))`), and `orderBy` takes it as a key. Either is then
+  /// decided per viewer. Named beside `q`'s `stateIs`, since `is` is a Pkl
+  /// keyword.
+  function valueIs(at: Value): ValueIs = let (self = this) new ValueIs { variable = self; value = at }
+
+  /// Its declaration, at `value` until a viewer chooses: an entry in the
+  /// declaring node's `vars`.
+  function defaultingTo(value: Value): Declaration =
+    let (self = this) let (v = value) new Declaration { variable = self; default = v }
+
+  /// Its declaration, holding no value until a viewer chooses: a reading of it
+  /// is `null`, a `match` over it takes its otherwise, and [[valueIs]] holds for
+  /// nothing.
+  function startingEmpty(): Declaration =
+    let (self = this) new Declaration { variable = self; default = noValue }
+
+  /// Choose `at`, from the declarer or a node below it; null clears the
+  /// choice, back to the declared value. It sets only the pending ask; the
+  /// server commits once the readers have re-rendered (ADR 0025).
+  function choose(at: Value?): tapMod.SetVar =
+    let (n = name) new tapMod.SetVar { variable = n; value = at }
+}
+
+/// One node's declaration of a [[Variable]]. Its value, highest first: the
+/// viewer's choice, its [[initialTransform]]'s result, its [[default]].
+class Declaration {
+  /// What it declares, for the readers below: `d.variable.value`.
+  hidden variable: Variable
+  fixed name: Name = variable.name
+  /// What it holds before anyone chooses: a value, or [[noValue]].
+  default: Value | NoValue
+  /// Whether a choice is mirrored into the page URL, so a refresh or a link
+  /// keeps it. Off, it lives as long as the page: [[notInUrl]].
+  inUrl: Boolean = true
+  /// Whether each choice is a browser history entry: [[inHistory]]. Only a
+  /// variable in the URL can be, since an entry is a URL.
+  inHistory: Boolean(!this || inUrl) = false
+  /// Where a session opens it instead of at [[default]]: [[withInitialTransform]].
+  initialTransform: InitialTransform? = null
+  /// Whether a node below may declare the name again, hiding this one from
+  /// what is under it: [[notShadowed]].
+  shadowable: Boolean = true
+
+  /// No node below may declare the name again, so every reader under it reads
+  /// this one: a name a library declares on an author's behalf.
+  function notShadowed(): this = (this) { shadowable = false }
+
+  /// Kept out of the page URL: a choice a refresh may forget, such as one
+  /// light's control in a set of many. A link naming it is still read.
+  function notInUrl(): this = (this) { inUrl = false }
+
+  /// Each choice is a browser history entry, so Back returns to the previous
+  /// one and then leaves the dashboard. Back returns the whole previous URL:
+  /// a choice made since then to a variable in the URL but not in history (a
+  /// window chooser) goes back too. One kept out of the URL is left alone.
+  function inHistory(): this = (this) { inHistory = true }
+
+  /// Opened by CEL over `e`'s state, run once as a session opens; it does not
+  /// follow the entity afterwards. A result no reader takes keeps [[default]].
+  function withInitialTransform(e: hass.Entity, cel: String): this =
+    let (self = this) let (id = e.entity_id)
+      (self) { initialTransform = new InitialTransform { entityId = id; transform = cel } }
+}
+
+/// What a declaration holds before anyone chooses, when that is nothing. An
+/// object rather than `null`, which the wire would drop (ADR 0006).
+class NoValue {}
+
+const noValue: NoValue = new {}
+
+/// A node variable at one value: what an If over a variable is chosen by, and a
+/// bool reading wherever a variable may be read.
+class ValueIs extends slotMod.Expr {
+  hidden variable: Variable
+  hidden value: Value
+  source = let (n = variable.name) new slotMod.VarRead { name = n }
+  steps { let (v = value) new simpleMod.CompareStep { op = "eq"; to = v } }
+}
+
+/// Where a session opens a variable: CEL over one entity's state, which the
+/// dashboard then watches.
+class InitialTransform {
+  entityId: String
+  transform: String
+}

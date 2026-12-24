@@ -7,7 +7,7 @@ import api.homeassistant.ws.domain.*
 import api.homeassistant.ws.protocol.client.CommandPhase.unsubscribe_events
 import server.{WSCommandPhaseServer, WSHAError}
 import api.homeassistant.ws.utils.defaults.given
-import ha.runtime.definitions.{DeviceId, EntityId, IsDeviceTrigger}
+import ha.runtime.definitions.{DeviceId, EntityId}
 import io.circe.*
 import io.circe.derivation.ConfiguredEncoder
 import io.circe.syntax.*
@@ -65,19 +65,6 @@ object client {
         * to.
         */
       trait AsEvent extends AsEventOf[Json]
-
-      trait AsTrigger extends AsStream[Json] {
-        def decodeStreamMessage(
-            payload: server.WSCommandPhaseServerPayload
-        ): IO[Json] =
-          payload.parsedPayload.liftTo[IO].flatMap {
-            case WSCommandPhaseServer.trigger(event) => IO.pure(event)
-            case other                               =>
-              IO.raiseError(
-                new Exception(s"expected a trigger message, got: $other")
-              )
-          }
-      }
     }
 
     /** Raises HA's [[WSHAError]] on a failure frame. */
@@ -188,16 +175,27 @@ object client {
         extends CommandPhase
         with CommandResponse.AsStream.AsEvent derives ConfiguredEncoder
 
-    case class `manifest/list`( // integrations: Option[String]
-    ) extends CommandPhase
+    case class `manifest/list`()
+        extends CommandPhase
         with CommandResponse.AsResult[List[Manifest]] derives ConfiguredEncoder
 
-    // TODO config_entries/* https://github.com/home-assistant/core/blob/7c9d30eb067f6d7ae9b0315f7d77ed5e01e5a1d7/homeassistant/components/config/config_entries.py#L480
-    case class `config_entries/get`(
-        // type_filter: Option[List[String]],
-        // domain: Option[String]
-    ) extends CommandPhase
+    case class `config_entries/get`()
+        extends CommandPhase
         with CommandResponse.AsResult[List[ConfigEntry]]
+        derives ConfiguredEncoder
+
+    // https://developers.home-assistant.io/docs/device_automation_action/
+    case class `device_automation/action/list`(device_id: DeviceId)
+        extends CommandPhase
+        with CommandResponse.AsResult[List[Json]] derives ConfiguredEncoder
+
+    case class `device_automation/action/capabilities`(action: Json)
+        extends CommandPhase
+        with CommandResponse.AsResult[Json] derives ConfiguredEncoder
+
+    case class `device_automation/trigger/list`(device_id: DeviceId)
+        extends CommandPhase
+        with CommandResponse.AsResult[List[DeviceTrigger]]
         derives ConfiguredEncoder
 
     // https://github.com/home-assistant/core/blob/dev/homeassistant/components/config/device_registry.py
@@ -242,33 +240,6 @@ object client {
         extends CommandPhase
         with CommandResponse.AsResult[HaUser] derives ConfiguredEncoder
 
-    // https://github.com/home-assistant/core/blob/3b69a2bbd190844258b8761342f075f5e15284ab/homeassistant/components/device_automation/__init__.py#L380
-    // https://www.home-assistant.io/docs/automation/action/
-    // https://developers.home-assistant.io/docs/device_automation_action/
-    // Is it the same as services? https://data.home-assistant.io/docs/services
-    case class `device_automation/action/list`(device_id: DeviceId)
-        extends CommandPhase
-        with CommandResponse.AsResult[List[Json]] derives ConfiguredEncoder
-
-    // TODO device_automation/action/capabilities https://github.com/home-assistant/core/blob/634e1dd9eb7855a4adcdaaff99769c83473a5e8b/homeassistant/components/device_automation/__init__.py#L443
-    case class `device_automation/action/capabilities`(
-        action: Json
-    ) // is actionid a thing?
-        extends CommandPhase
-        with CommandResponse.AsResult[Json] derives ConfiguredEncoder
-
-    // TODO device_automation/condition/list
-
-    // TODO device_automation/condition/capabilities
-
-    // TODO device_automation/trigger/capabilities
-
-    // https://github.com/home-assistant/core/blob/164d38ac0df5b590ef18dd0bc9481da1e674da85/homeassistant/components/device_automation/__init__.py#L422
-    case class `device_automation/trigger/list`(device_id: DeviceId)
-        extends CommandPhase
-        with CommandResponse.AsResult[List[DeviceTrigger]]
-        derives ConfiguredEncoder
-
     /** Without the two flags every row repeats the attribute map (37 KB vs 8 KB
       * for 223 points, measured); [[HistoryPoint]] decodes only the compact
       * shape.
@@ -294,14 +265,16 @@ object client {
         start_time: Instant,
         end_time: Option[Instant],
         statistic_ids: List[String],
-        period: StatisticsPeriod
+        period: StatisticsPeriod,
+        types: Option[List[StatisticType]] = None
     ) extends CommandPhase
         with CommandResponse.AsResult[Map[String, List[StatisticPoint]]]
 
     object `recorder/statistics_during_period` {
 
       /** Omit `end_time` rather than send null: HA answers `invalid_format:
-        * expected str at 'end_time'. Got None`.
+        * expected str at 'end_time'. Got None`. An absent `types` asks for
+        * every type.
         */
       given Encoder.AsObject[`recorder/statistics_during_period`] =
         ConfiguredEncoder
@@ -342,60 +315,45 @@ object client {
         with CommandResponse.AsResult[Unit] derives ConfiguredEncoder
 
     // https://developers.home-assistant.io/docs/api/websocket/#subscribe-to-trigger
-    // https://www.home-assistant.io/docs/automation/trigger/
-    // https://github.com/home-assistant/core/blob/a98bb96325cf50d4ca77b68573b53c253ff673e1/homeassistant/components/websocket_api/commands.py#L717-L728
-    // TODO variables?
-    // TODO
+    // The docs' prose says a firing is a message of type `trigger`; their
+    // example and HA's code say `event`.
     case class subscribe_trigger(trigger: List[TriggerData])
         extends CommandPhase
-        with CommandResponse.AsStream.AsTrigger derives ConfiguredEncoder
+        with CommandResponse.AsStream.AsEvent derives ConfiguredEncoder
   }
 
   given Encoder["sunset" | "sunrise"] =
     Encoder.instance(Json.fromString)
 
+  /** What fires a trigger, in the syntax of
+    * [[https://www.home-assistant.io/docs/automation/trigger/ an automation's]].
+    * A case is named as HA's `platform`.
+    */
   sealed trait TriggerData
 
   object TriggerData {
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#event-trigger
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#numeric-state-trigger
 
-    // You cannot use from and not_from at the same time. The same applies to to and not_to.
-    // https://www.home-assistant.io/docs/automation/trigger/#state-trigger
-    case class State(
-        entity_id: String = "",
-        attribute: Option[String],
-        from: List[String],
-        notFrom: List[String],
-        to: String,
-        notTo: String
+    /** HA refuses `from` beside `not_from`, and `to` beside `not_to`. */
+    case class state(
+        entity_id: String,
+        attribute: Option[String] = None,
+        from: Option[List[String]] = None,
+        not_from: Option[List[String]] = None,
+        to: Option[List[String]] = None,
+        not_to: Option[List[String]] = None
     ) extends TriggerData
 
-    // https://www.home-assistant.io/docs/automation/trigger/#sun-trigger
     case class sun(event: "sunset" | "sunrise", offset: Option[String] = None)
         extends TriggerData
 
-    // https://www.home-assistant.io/docs/automation/trigger/#device-triggers
     case class device(deviceTrigger: DeviceTrigger) extends TriggerData
     object device {
-      given Encoder[device] = Encoder.instance { d =>
-        d.deviceTrigger.asJson
-      }
+      given Encoder[device] = Encoder.instance(_.deviceTrigger.asJson)
     }
 
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#time-trigger
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#sensors-of-datetime-device-class
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#time-pattern-trigger
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#zone-trigger
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#calendar-trigger
-    // TODO https://www.home-assistant.io/docs/automation/trigger/#sentence-trigger
+    // An explicit null counts as configured in HA.
     given Encoder[TriggerData] = ConfiguredEncoder
-      .derive[TriggerData](
-        discriminator = Some("platform")
-      )
-      .mapJson(_.dropNullValues) // null is considered configured in HA
+      .derive[TriggerData](discriminator = Some("platform"))
+      .mapJson(_.dropNullValues)
   }
-
-  given Conversion[IsDeviceTrigger, TriggerData] = in =>
-    TriggerData.device(summon[Conversion[IsDeviceTrigger, DeviceTrigger]](in))
 }

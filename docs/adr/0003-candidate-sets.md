@@ -1,175 +1,92 @@
 # ADR 0003 — Candidate sets: static membership, live presence and order
 
 - **Status:** Accepted
-- **Date:** 2026-06-24 (consolidated 2026-07-04; rewritten 2026-08-12 when
-  query-driven groups were retired)
-- **Scope:** `modules/fh-datastar-view` (the Datastar dashboard)
+- **Date:** 2026-06-24
+- **Scope:** the dashboard model, the runtime's member graph, `lib/query.pkl`
 
 ## Context
 
-Most of a dashboard is **static**: each card is composed at build time against a
-concrete entity from the dump, so the set of cards is fixed. But some sections
-are inherently **live sets** — which members show, and the card chosen per
-member, depend on runtime state:
+Most of a dashboard is static: each card is composed at build time against a concrete entity. Some
+sections are live sets — which members show, and the card per member, depend on runtime state:
+"every light that is on", "every battery under 20%", a mixed set where a light gets a slider and
+anything else a read-only card. Phase discipline (ADR 0001) means such a set is authored as **data**
+the renderer evaluates against live state. The question is *which* data.
 
-- "every light that is currently **on**";
-- "every `device_class: battery` sensor under **20%**";
-- a mixed set where the **card differs per entity** (a light gets a slider,
-  anything else a read-only card).
+## The design: candidates at build time, presence and order at runtime
 
-Phase discipline (ADR 0001) means this cannot be a build-time comprehension over
-live state. It is authored as **data** the renderer evaluates against live
-`EntityState`.
+**The candidates are decided at BUILD time; the runtime decides only presence and order.** A set
+fills a card's nodes slot and carries:
 
-The question this ADR answers is *which* data. It first answered it with a
-runtime query, and that turned out to be the wrong half to make dynamic.
-
-## The design: `LayoutNode.SetNode`
-
-**The candidates are decided at BUILD time; the runtime decides only presence
-and order.** A set carries:
-
-- `candidates` — entity ids, in render order;
-- `members` — per candidate, a list of guarded renderings (`SetClause`);
+- `candidates` — entity ids in render order, or area or floor ids (one kind per set; an area has no
+  state, so its terms name every entity they read);
+- `members` — per candidate, a choice of its node (ADR 0033): the node alone, or a case per
+  clause, `when₁ → n₁, when₂ → n₂`, the first `when` that holds rendering. **No case holding means
+  the member is not rendered** — so there is no separate presence field, and omitting the fallback
+  is how "only while on" is written;
 - `orderBy` / `limit` — present only when they need live state.
 
-A member is a `cond` expression: clauses are tried in order and the first whose
-`when` holds decides. **Falling off the end means the member is not rendered** —
-which is why there is no separate presence field, and why omitting the fallback
-is how "only while on" is written.
+A case carries a COMPLETE node, so nothing is shared between cases or members and rendering one
+needs no lookup. A set nested in a member is an ordinary child. **A set is a card's whole template**
+(`.build()` is a `group`), so a `ul` of `li` members is valid HTML.
 
-A clause carries a COMPLETE node — card, cell, slots, children, inline. Nothing
-is shared between clauses or members, so a clause cannot be wrong about which
-member it belongs to, and rendering one needs no lookup or merge. A set nested
-inside a member's node is an ordinary child with an ordinary id, so "a tile per
-room, each holding that room's lights" needs no new concept.
+### Why the candidates are not a query
 
-The derivation that produced this shape — including the compressed wire format
-that was built, measured at ~2.5×, and reverted — lived in
-`docs/plan-dynamics-one-entity-lifecycle.md` until its decisions landed here and
-in ADRs 0004/0007/0013. It is in git history; the part still worth acting on is
-issue #108.
+A runtime query over every entity in the house was the first design and is rejected:
 
-### Why the candidates stopped being a query
-
-The original design was `LayoutNode.Dynamic(query, cases)`: a predicate
-evaluated against every entity in the house, each match rendered through the
-first matching case, with the matched entity injected as a literal `entity_id`
-slot per match. It worked, and it had one structural problem that nothing local
-could fix.
-
-**A materialised member had no registry facts.** The generated dump gives an
-author a typed entity carrying `friendly_name`, `area_id`, `floor_id`,
-`device_id`, `entity_category` and its capability attributes. A query match gave
-the runtime an `EntityState` — id, state, attributes — and nothing else. So the
-same dashboard had two entity lifecycles, and the dynamic one was silently the
-weaker: it could not filter on area, could not bake a label, could not know a
-light's colour modes.
-
-The cost was visible on the wire. A `slider` in a clause carried four
-`reactive: false` JSONata transforms whose only job was to switch on `$domain`:
-
-```json
-"min": { "transform": "$lookup({\"light\":1,\"cover\":0,\"fan\":0}, $domain)",
-         "reactive": false }
-```
-
-A build-time fact, computed at runtime, per member, because the entity was
-unknown at build time. Over static candidates all four are literals, and the
-whole `$lookup($domain)` config tier is gone.
-
-Three more things fell out of the same change:
-
-- **A frame costs the changed entities, not the house.** Membership was a
-  full-map scan per affected group; a set has a reverse index from entity to the
-  candidates whose presence it can decide (itself, plus every candidate whose
-  guards NAME it).
-- **Registry filtering needs no runtime support.** "Lights in the living room"
-  is a build-time selection of candidates, so the runtime predicate never had to
-  learn about `area_id` — the requirement disappeared rather than being met.
-- **Ghost members are impossible.** An entity vanishing is a registry change,
-  which already rebuilds every entry. The old open item below is closed by
-  construction.
+- **A match has no registry facts**: the dump gives an author a typed entity with its area, device,
+  category and capabilities; a match is a bare state. Two entity lifecycles, the live one silently
+  weaker, and every build-time fact (a slider's service and range) computed per member at runtime.
+- **A frame would cost the house**; a set has an index from entity to the candidates whose presence
+  it can decide.
+- **Registry filtering needs no runtime support**, and **no member can go stale when an entity
+  leaves HA**: that is a registry change, which rebuilds the renderer.
 
 ### The runtime's remaining job
 
-- **Presence** — per candidate, the first clause whose guard holds; none means
-  absent. Absent means **absent from the DOM**, not present-and-hidden: a hidden
-  wrapper ships the bytes anyway and still costs layout and morph work.
-- **Order** — `orderBy` is a lexicographic list of `SortKey.Prop` (a value) or
-  `SortKey.Holds` (a predicate's truth), compared only among the PRESENT
-  members. An ordering that folded entirely to registry facts leaves
-  `candidates` pre-sorted and `orderBy` empty, so the runtime compares nothing.
-  A value compares numerically when both sides are numbers and as a string
-  otherwise (an HA timestamp is UTC ISO, so it sorts as one); NO value —
-  `unknown`, `unavailable`, an unreported attribute — sorts last in either
-  direction, since as a string it would outrank every timestamp under `desc`.
-- **`limit`** — at most this many present members, after ordering. Every
-  candidate still ships, because which are cut depends on live values.
+- **Presence** — per candidate, the first clause whose guard holds; none means absent, and so does
+  an entity HA does not know. Absent means **absent from the DOM**, not present-and-hidden. A
+  `where` lands as one guard per candidate; a guard reading a node variable is decided at each
+  viewer's values (ADR 0033).
+- **Order** — `orderBy` is a list of terms compared only among the PRESENT members; a term that
+  reads only registry facts sorts at build, so the runtime compares nothing. A value compares as a
+  number when both sides are numbers, else as text; NO value (`unknown`, `unavailable`, an
+  unreported attribute) sorts last in either direction.
+- **Aggregates** — a `count()`, `any()`, `present()` or `first()` reads the present ids of its own
+  candidate list and guards, or their leader, held once per distinct one by its owner and logged
+  when the answer differs. It is not tied to a rendered set over the same candidates, whose members
+  also depend on its clauses; a list both shown and counted runs its guards twice (#787).
+- **`limit`** — at most this many present members, after ordering; every candidate still ships.
 
-A member appearing, disappearing or moving is the same `Gone`/`Placed` patch
-pair. There is no separate visibility path, and no fourth node kind.
+A member appearing, disappearing or moving is a leave and a place; there is no separate visibility
+path and no fourth node kind. **Ordering by a continuously live key is the trap to design against**:
+it reorders the DOM whenever a member crosses a neighbour. The stable tiebreak is candidate order,
+and only the members that crossed are moved, so one light overtaking
+three costs one move.
 
-**Ordering by a continuously live key is the trap to design against.** It
-reorders the DOM whenever any present member crosses a neighbour. The stable
-tiebreak is candidate order (the sort is stable over it), `Patches.reordered`
-keeps a longest increasing subsequence so one light overtaking three costs one
-move, and a set carrying a live ordering or a limit is rebuilt rather than
-patched in place — one entity moving can reorder its neighbours or push a
-different member past the cut.
+**Membership is maintained, not rescanned**: only a changed entity can move a candidate, so a frame
+costs O(changes) per set. Its owner (the slug's step, or the session where a guard or the order reads
+a variable) holds every present member in order, past a limit's cut too, and puts each
+changed one where a full sort would. A key every candidate reads (an order term naming another
+entity, a fetch, a variable a guard or the order reads) is folded over every candidate.
 
-### Membership is maintained, not rescanned
+**The owner logs which members changed**, each under its own key with the latest number only, so the
+log is bounded by the candidates and a session any number of frames behind reads each once: it takes
+the member out and places it before its current successor. More than half of what a set shows
+changing logs the set's key, and its host is filled. Nothing is rendered when the change lands, and N
+viewers share each render. Rejected: each session comparing the set with its own list of what it
+shows, which worked out the same move once per session on every pull, and needed the list trusted
+after a lost send; and logging ordered steps, which must all be kept and replayed.
 
-Only a CHANGED entity can have moved a candidate's presence, so a frame costs
-O(changes) per set. The graph holds the member ORDER, so "the successor of this
-arrival" — what an `insert before` needs — is a lookup rather than a sort.
+Three silent failures were real bugs, worth naming:
 
-The frame boundary is still where the question is asked, because two entities
-can move in opposite directions in one tick and each single-entity view of that
-reports a change the frame did not make (`MemberGraph.syncMembers`, and
-`architecture-rendering-pipeline.md` §4b).
-
-**What a membership change costs.** The recorder writes a delta where it can:
-one `Mutation` per member that moved. A whole-host fill happens only in the two
-cases where it costs nothing — the UNCHANGED set is empty (everything arrived,
-or everything left, so the fill re-sends nothing and one patch replaces N), or
-the log holds no member entry to patch against. Nothing is rendered while
-recording; each session renders what it is owed when it pulls (ADR 0012),
-through the per-slug render cache, so N viewers of one set cost one render of
-each changed member. A set inside a surface no session has open is not recorded
-at all, and one inside an inactive state branch (ADR 0007) is structurally
-silent.
-
-Three silent failure modes are worth naming, because all three were real bugs:
-
-- **A clause switch whose arriving card binds nothing live** contributes no
-  reverse-index edge, so nothing would name it while its bytes moved. The
-  member's ID is the sound handle — it exists whatever the card renders, since
-  `validate` rejects a `wrapAsCell = false` card as a clause precisely so every
-  member has its own element — so `syncMembers` reports the members it REPLACED
-  and the recorder touches those by id.
-- **Container selection reads `MemberGraph.sources`, not the static index.** A nested
-  set is not in the static index — it hangs off a member — so selecting from the
-  index meant the inner set synced, its members moved, and nothing recorded it:
-  correct ids, correct HTML, zero patches.
-- **Where a nested set LIVES comes from `MemberGraph.sourceRoot`, not from the
-  static index — for the members AND for the container.** That root decides
-  which clients a patch may reach, and a nested set is (again) absent from the
-  static index, so both halves read as `""` — the main page — and went to every
-  connected client whether or not they had the surface open. Two distinct
-  leaks, found one after the other: the member's, which the reverse index
-  selects, and the container's, which a host fill and a departing member's
-  `remove` both name directly. `SurfaceGraph.rootOf` falls through to the graph
-  for each, and the graph places a member from its set whether or not it is
-  present — a departed member's `remove` is scoped like a present one's. Both
-  roots are fixed when the graph is built: a nested set inherits its owner's.
-  Worth noting how they were found, because it generalises: a unit
-  assertion on `Member.root` pinned the first and was blind to the second; the
-  two-viewer test in `SetMembershipSuite` — one tab open, one not, one frame —
-  is what states the actual property and caught the rest.
-
-One cost remains: **a re-rendered card re-evaluates its slots**, though the
-identity slots are memoized (ADR 0004).
+- **A clause switch whose arriving card binds nothing live** has no index edge to name it; the
+  member's clause root is a key of its own, so the switch is a leave and a place.
+- **Every set a pull plans, nested ones included, must be found from the member graph**: a nested
+  set selected from anywhere that left it out moved its members and emitted zero patches.
+- **A nested set lives inside its host's container, for the members AND for the container**: a
+  nested set read as top-level patched every viewer whether or not they were shown its case. A
+  two-viewer test (one shown, one not, one frame) states the property; a unit assertion on one
+  placement was blind to the second leak.
 
 ## Authoring
 
@@ -183,90 +100,40 @@ q.from(hass.lights(dump.areas.stue.all))
   .build()
 ```
 
-**One `where`; the build splits it mechanically.** A term is static exactly when
-it touches only registry facts, and the fold happens in the Pkl combinators, so
-the author never names the seam: a registry term selects candidates and
-disappears, a live term becomes a per-member guard. `q.prop(name)` resolves
-against the candidates. A name any of them reports live (ADR 0013's
-`volatileAttrs`) is a live attribute, whatever the schema calls its own
-members. Otherwise it is a registry fact if all of them carry it, a live
-attribute if none do, and a build error if only some (unless wrapped in
-`q.optional`, which reads missing as null). Carrying it means a property holding
-a scalar or null. A capability group or a helper (`l.colourTemp`,
-`l.colourModes`) is the schema's, so it never reads as a fact. Without both rules, the schema's names were silently
-reserved against HA's: a helper named like an attribute turned a live read into
-a build-time read of an object. `q.attr(name)` overrides that
-resolution in the one direction it can be wrong: a name that IS a registry fact
-but should be read live anyway, because the author wants the value as it is now
-rather than as the registry recorded it.
+**One `where`; the build splits it mechanically.** A term touching only registry facts selects
+candidates and disappears; a live term becomes a per-member guard. The author never names the seam.
+`q.prop(name)` resolves against the candidates: a name any of them reports live (ADR 0013's
+`volatileAttrs`) is a live attribute; otherwise a registry fact if all carry it, a live attribute
+if none do, and a build error if only some (unless `q.optional`). A capability group or helper is
+the schema's, never a fact — without both rules, the schema's names were silently reserved against
+HA's. `q.attr(name)` forces a live read of a name that is a registry fact.
 
-A load-bearing consequence, silent when broken: **the fold drops a branch whose
-guard cannot hold BEFORE applying its render lambda.** That is what makes
-per-domain dispatch over a mixed set work at all — `c.entitySlider` takes a light, and
-a media_player must never reach it.
+**The fold drops a branch whose guard cannot hold BEFORE applying its render lambda** — load-bearing,
+silent when broken: it is what keeps a media player from ever reaching `c.entitySlider`.
 
-**Plain Pkl stays the first answer.** A `for` over a typed dump list is still
-the right way to render a fixed set of lights; the query language earns its
-place only for what static composition cannot do — filtering on live state,
-ordering by a live value, counting, limiting, presence. Which rooms exist is
-registry data, so "a tile per room" is a plain `for` with a set inside; a set
-nested in another set's `render` is for when the OUTER membership is live too
-(HA light groups that are on).
+**Plain Pkl stays the first answer.** A `for` over a typed dump list renders a fixed set; a query
+earns its place only for what static composition cannot do — filtering on live state, ordering by a
+live value, counting, limiting.
 
-**A set can name its leader without rendering anything.**
-`q.from(scenes).orderBy(q.desc(q.stateProp)).first().eq(s)` is a condition — a
-`Predicate.First` over the set's candidates, guards and live ordering, the
-sibling of `count()`'s `Count` — so a FIXED row of pills can light the scene
-activated last (`.active(latest.eq(s))`). Rendering the set with `limit(1)`
-would show the leader alone, and ordering the whole row by it would move a pill
-under the finger that pressed it. It folds to a constant when the ordering is
-registry-only and the first candidate's presence is settled.
+**A set can name its leader without rendering anything**: `….orderBy(…).first().eq(s)` is a
+condition, so a fixed row of pills can light the scene activated last without moving a pill under
+the finger that pressed it.
 
-## What this replaced
-
-`LayoutNode.Dynamic`, `DynamicCase`, the full-map membership scan, `hass.SELF` /
-`DynamicEntity` / `isDynamic`, the free predicate constructors
-(`domainIs`/`stateIs`/`entityIs`/`lowBattery`/…), the `caseOf` that applied a
-render lambda to a `$self` placeholder, and the slider's runtime
-`$lookup($domain)` config tier. All deleted; nothing decodes `kind: "dynamic"`.
-
-**Closed by the rewrite:** the open item this ADR carried — a removed entity
-leaving a ghost member, because membership was maintained from deltas and
-`StateStore` publishes no `StateChange` for a removal. Candidates come from the
-dump, an entity vanishing is a registry change, and a registry change rebuilds
-the renderer. There is nothing left to go stale.
+**A set can be what a call acts on** (`c.tap.lights.off(lit)`): the server sends the candidates
+present at the press, so a label counting the set and the press agree on the rule (ADR 0023).
 
 ## Settled, so they are not re-opened
 
-**Cross-set interleaving is not a limitation.** Two sets are two DOM regions, but
-`from` takes any `List<hass.Entity>` — concatenate the sources into one set and
-dispatch with `.cases(...)`. The only thing genuinely impossible is interleaving
-two SEPARATELY AUTHORED sets in different parts of the layout, which is obvious
-rather than a flaw.
-
-**Unsatisfiable conjunctions are out of scope.** `state == on AND state == off`
-folds to nothing and is not detected. An obvious authoring bug when it happens,
-and the rabbit hole gets deep fast — partial orders, attribute ranges,
-cross-entity terms. Not worth the machinery.
-
-**The wire is linear in candidates, and that is the trade.** ~982 B per candidate
-measured on a real entity card, so an unscoped `q.from(dump.entities.all)` over a
-1069-entity house is ~1.8 MB of `dashboard.json` and ~900 ms of eval, where the
-old query group expressed the same thing in ~1 KB. It costs eval time, server
-memory and editor latency — never client bytes, since `dashboard.json` does not
-reach the browser. Scoped sets are cheap and strictly better. Issue #108 tracks
-the unbounded case, including the compressed wire format that was built,
-measured at ~2.5×, and reverted.
+- **Cross-set interleaving is not a limitation**: concatenate the sources into one set and dispatch
+  by case.
+- **Unsatisfiable conjunctions are out of scope** (`state == on AND state == off` folds to nothing).
+- **The wire is linear in candidates, and that is the trade**: ~1 KB per candidate on a real entity
+  card, so an unscoped set over a thousand-entity house is ~1.8 MB of build output and ~900 ms of
+  eval — never client bytes. Scoped sets are cheap; issue #108 tracks the unbounded case.
 
 ## Consequences
 
 - One card library serves every rendering; a new card type needs no counterpart.
-- A set's wire size is linear in its candidates (~459 bytes each), which costs
-  eval time and server memory — `dashboard.json` never reaches the browser.
-  Nothing the client or the frame loop does is linear in candidates.
-- Every entity a dashboard can show has ONE typed, build-time identity. That is
-  the property this rewrite existed to get.
-- Verified by `PklBuildSuite` (Pkl → wire, including the shipped starter entry),
-  `query.test.pkl` (the fold, the authoring surface), `SetNodeSuite` (presence,
-  order, limit, nesting, cross-entity guards end-to-end through the real
-  `Server`) and `SetMembershipSuite` (the per-member patch machinery).
+- Nothing the client or the frame loop does is linear in candidates.
+- Every entity a dashboard can show has ONE typed, build-time identity — the property this design
+  exists for.

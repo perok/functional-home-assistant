@@ -3,7 +3,7 @@
 //> using scala 3.7.4
 //> using jvm 17
 //> using toolkit typelevel:0.2.0
-//> using dep org.pkl-lang:pkl-core:0.32.1
+//> using dep org.pkl-lang:pkl-core:0.33.0
 //> using dep org.slf4j:slf4j-nop:1.7.36
 
 // TODO use @main
@@ -18,7 +18,7 @@
 // (`.fh/base.pkl`, `PklProject`, `.gitignore`) verbatim and writes the two
 // files this laptop needs — `.fh/machine.json` (the instance URL) and
 // `.fh/pins.json` (the version pins); `fh pull` re-pins @fh-home. The package
-// cache is not written anywhere: it is pkl's own `~/.pkl/cache` unless
+// cache is not written anywhere: it is pkl's own (`~/.cache/pkl`) unless
 // `FH_PKL_CACHE_DIR` says otherwise.
 //
 // `fh push a.pkl b.pkl` evaluates each entry here and installs the RESULT on
@@ -33,7 +33,7 @@
 // Because the scaffold matches the server's exactly, you can keep the
 // workspace in git and use the same files on both sides (only `.fh/machine.json`
 // differs, and it is gitignored). Resolution and evaluation run in-process on
-// pkl-core (the same library — and for push the same ValueRenderers.json call —
+// pkl-core (the same library — and for push the same `evaluateOutputText` call —
 // the instance itself uses). Stock pkl tooling still works on the workspace
 // (pkl-lsp completion, the pkl CLI) but nothing here requires it.
 //
@@ -65,6 +65,7 @@ import org.http4s.{
   MediaType,
   Method,
   Request,
+  Response,
   Status,
   Uri
 }
@@ -150,20 +151,23 @@ def sha256(bytes: Array[Byte]): String =
 // does internally), never a second hand-built copy.
 
 // The package cache this script resolves through: `FH_PKL_CACHE_DIR` if set,
-// else pkl's OWN default (`~/.pkl/cache`) asked of pkl-core — the same two
+// else pkl's OWN default (`~/.cache/pkl`) asked of pkl-core — the same two
 // steps `base.pkl` and `AddonBootstrap` take, so this script, an instance, the
 // `pkl` CLI and pkl-lsp share one cache without any of them declaring a path.
 val cacheDir =
   sys.env
     .get("FH_PKL_CACHE_DIR")
     .map(Paths.get(_))
-    .getOrElse(org.pkl.core.util.IoUtils.getDefaultModuleCacheDir())
+    .orElse(Option(org.pkl.core.util.IoUtils.getSystemModuleCacheDir()))
+    .getOrElse(
+      sys.error("pkl has no default package cache dir; set FH_PKL_CACHE_DIR")
+    )
     .toAbsolutePath
 
 /** The cache a LOADED workspace resolves through: what its manifest declares
   * (base.pkl having already applied env → machine.json), else the default pkl
   * itself would use — which is what a manifest declaring none MEANS, and the
-  * normal case now that nothing writes a cache path into a workspace. Anywhere
+  * normal case, since nothing writes a cache path into a workspace. Anywhere
   * pkl-core is driven by hand (`PackageResolver`, `Analyzer`) needs this
   * spelled out; `applyFromProject` already does exactly it for evaluation.
   */
@@ -176,10 +180,11 @@ def loadProject(): org.pkl.core.project.Project =
     throw Die("no PklProject here — run: fh init <instance-url>")
   org.pkl.core.project.Project.loadFromPath(manifest)
 
-/** The resolver's http client, from the manifest's own
-  * `evaluatorSettings.http.rewrites` (the same read `PklBuild` does on the
-  * instance). A manifest without the block yields a plain client — resolution
-  * then dials `fh.invalid` literally and fails with pkl's own message.
+/** The resolver's http client, from the manifest's own `evaluatorSettings.http`
+  * (the rewrite, and the token as a header; the same read `PklBuild` does on
+  * the instance). A manifest without the block yields a plain client —
+  * resolution then dials `fh.invalid` literally and fails with pkl's own
+  * message.
   */
 def projectHttpClient(
     project: org.pkl.core.project.Project
@@ -189,8 +194,10 @@ def projectHttpClient(
     .tap { builder =>
       Option(project.getEvaluatorSettings)
         .flatMap(s => Option(s.http()))
-        .flatMap(h => Option(h.rewrites()))
-        .foreach(builder.setRewrites)
+        .foreach { h =>
+          Option(h.rewrites()).foreach(builder.setRewrites)
+          Option(h.headers()).foreach(builder.setHeaders)
+        }
     }
     .build()
 
@@ -246,25 +253,21 @@ def resolveDeps(): IO[Unit] = IO.blocking {
   ).get
 }
 
-/** `pkl eval -f json`, in-process: evaluate an entry against the project and
-  * render it with pkl-core's own `ValueRenderers.json` — the exact call the
-  * instance's backend uses, so the pushed JSON matches by construction.
-  * `applyFromProject` carries the manifest's `evaluatorSettings` (cache dir,
-  * http rewrites — spike-verified on 0.31.1), so nothing is wired by hand.
+/** `pkl eval -f json`, in-process: evaluate an entry's `output` against the
+  * project as JSON — the exact call the instance's backend uses, so the pushed
+  * JSON matches by construction. `applyFromProject` carries the manifest's
+  * `evaluatorSettings` (cache dir, http rewrites — spike-verified on 0.31.1),
+  * so nothing is wired by hand.
   */
 def evalJson(entry: String): IO[String] = IO.blocking {
-  import org.pkl.core.{EvaluatorBuilder, ModuleSource, ValueRenderers}
+  import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
   Using(
     EvaluatorBuilder
       .preconfigured()
       .applyFromProject(loadProject())
+      .setOutputFormat(OutputFormat.JSON)
       .build()
-  ) { evaluator =>
-    val module = evaluator.evaluate(ModuleSource.path(Paths.get(entry)))
-    val writer = new java.io.StringWriter
-    ValueRenderers.json(writer, "  ", true).renderDocument(module)
-    writer.toString
-  }.get
+  )(_.evaluateOutputText(ModuleSource.path(Paths.get(entry)))).get
 }
 
 def withClient[A](f: Client[IO] => IO[A]): IO[A] =
@@ -296,9 +299,8 @@ def instanceUrl: IO[String] = IO.blocking {
   )
 }
 
-/** This laptop's bearer credential, if it has one. Absent is normal and not an
-  * error here: the read-only endpoints `init`/`pull` use are ungated, so only
-  * `push` needs it — and `push` says so itself when the instance refuses.
+/** This laptop's bearer credential, if it has one. Absent is not an error here:
+  * an instance that refuses is answered with [[unauthorizedHelp]].
   */
 def userToken(file: Path = userSecret): IO[Option[String]] =
   IO.blocking(jsonField(file, "token").filter(_.nonEmpty))
@@ -331,19 +333,45 @@ object PkgIndex {
   )
 }
 
+def bearer(req: Request[IO], token: Option[String]): Request[IO] =
+  token.fold(req)(t =>
+    req.putHeaders(Authorization(Credentials.Token(AuthScheme.Bearer, t)))
+  )
+
+def authorizedGet(rawUri: String, token: Option[String]): IO[Request[IO]] =
+  Uri
+    .fromString(rawUri)
+    .fold(_ => die(s"not a valid url: $rawUri"), IO.pure)
+    .map(uri => bearer(Request[IO](Method.GET, uri), token))
+
+def refused(
+    response: Response[IO],
+    what: String,
+    token: Option[String]
+): IO[Throwable] =
+  response.bodyText.compile.string.map(body =>
+    Die(
+      if isAuthRefusal(response.status) then
+        unauthorizedHelp(what, response.status, token.isDefined)
+      else s"$what failed: the instance answered ${response.status}: $body"
+    )
+  )
+
+def isAuthRefusal(status: Status): Boolean =
+  status == Status.Unauthorized || status == Status.Forbidden
+
 /** The instance's package-discovery index (`/system/pkl/packages`): current
   * versions + metadata sha256 of the packages this home serves.
   */
-def fetchIndex(client: Client[IO], url: String): IO[PkgIndex] =
-  client
-    .expectOr[PkgIndex](s"$url/system/pkl/packages")(errResponse => {
-      errResponse.bodyText.compile.string.map(body => {
-        Die(
-          s"$url/system/pkl/packages answered ${errResponse.status}: ${body}"
-        )
-
-      })
-    })
+def fetchIndex(
+    client: Client[IO],
+    url: String,
+    token: Option[String]
+): IO[PkgIndex] =
+  authorizedGet(s"$url/system/pkl/packages", token)
+    .flatMap(
+      client.expectOr[PkgIndex](_)(refused(_, "reading the packages", token))
+    )
     .adaptError {
       case err if !err.isInstanceOf[Die] =>
         Die(
@@ -355,9 +383,14 @@ def fetchIndex(client: Client[IO], url: String): IO[PkgIndex] =
   * These are the machine-AGNOSTIC, byte-identical files the instance generates;
   * `fh` writes them verbatim, so the committed scaffold matches the server's.
   */
-def fetchScaffold(client: Client[IO], url: String, name: String): IO[String] =
-  client
-    .expect[String](s"$url/system/pkl/$name")
+def fetchScaffold(
+    client: Client[IO],
+    url: String,
+    name: String,
+    token: Option[String]
+): IO[String] =
+  authorizedGet(s"$url/system/pkl/$name", token)
+    .flatMap(client.expectOr[String](_)(refused(_, s"fetching $name", token)))
     .adaptError {
       case err if !err.isInstanceOf[Die] =>
         Die(s"could not fetch $url/system/pkl/$name").tap(_.addSuppressed(err))
@@ -367,11 +400,15 @@ def fetchScaffold(client: Client[IO], url: String, name: String): IO[String] =
   * refreshed), and `PklProject` / `.gitignore` only when absent (the user's
   * from the moment they exist).
   */
-def writeScaffold(client: Client[IO], url: String): IO[Unit] =
+def writeScaffold(
+    client: Client[IO],
+    url: String,
+    token: Option[String]
+): IO[Unit] =
   for {
-    base <- fetchScaffold(client, url, "base.pkl")
-    consumer <- fetchScaffold(client, url, "PklProject")
-    gitignore <- fetchScaffold(client, url, "gitignore")
+    base <- fetchScaffold(client, url, "base.pkl", token)
+    consumer <- fetchScaffold(client, url, "PklProject", token)
+    gitignore <- fetchScaffold(client, url, "gitignore", token)
     _ <- IO.blocking {
       Files.createDirectories(basePkl.getParent)
       Files.write(basePkl, base.getBytes(UTF_8))
@@ -385,7 +422,7 @@ def writeScaffold(client: Client[IO], url: String): IO[Unit] =
 /** The one per-reader value `base.pkl` cannot default: WHICH instance serves
   * the packages. Gitignored; never committed.
   *
-  * No `cacheDir`: this laptop wants pkl's own `~/.pkl/cache`, which base.pkl
+  * No `cacheDir`: this laptop wants pkl's own `~/.cache/pkl`, which base.pkl
   * falls back to on its own, and writing a path here would impose it on
   * everyone else reading the same directory — the add-on doing exactly that is
   * what broke a shared workspace. Set `FH_PKL_CACHE_DIR` to override.
@@ -427,8 +464,9 @@ def cmdInit(rawUrl: String): IO[Unit] = {
 
   withClient { client =>
     for
-      idx <- fetchIndex(client, url)
-      _ <- writeScaffold(client, url)
+      token <- userToken()
+      idx <- fetchIndex(client, url, token)
+      _ <- writeScaffold(client, url, token)
       _ <- writeMachine(url)
       _ <- writePins(idx)
       _ <- resolveDeps()
@@ -445,7 +483,11 @@ def cmdPull: IO[Unit] =
     for
       url <- instanceUrl
       old <- pinnedHomeVersion
-      idx <- fetchIndex(client, url)
+      token <- userToken()
+      idx <- fetchIndex(client, url, token)
+      // An older base.pkl sends no token, and the resolve below needs one that
+      // does.
+      _ <- writeScaffold(client, url, token)
       _ <- writePins(idx)
       _ <- resolveDeps()
       _ <-
@@ -495,7 +537,7 @@ def targets(
       IO.pure(entries.map(e => Target(Paths.get(e), defaultSlug(e))))
 
 /** Evaluate one entry and hand the result to the instance — as the live
-  * `{cards, card}` JSON (`push`) or, with `--write`, as the Pkl SOURCE.
+  * `{cards, root}` JSON (`push`) or, with `--write`, as the Pkl SOURCE.
   *
   * Both forms evaluate locally first: a broken entry fails HERE (pkl-core
   * raises with the authoring error), so `--write` never overwrites a working
@@ -679,18 +721,17 @@ def writeSet(
       .traverse(relative)
   }
 
-/** What to do about a refused push. Writing pkl to the instance is admin-only
-  * (issue #89), and the two failures need different advice: no token at all is
-  * a setup step, while a token HA does not accept as an admin is a different
-  * account — and the second reads as "it worked yesterday", so it has to say
-  * which of the two happened.
+/** What to do about a refused request. Everything `fh` asks of the instance is
+  * admin-only (issue #89), and the two failures need different advice: no token
+  * at all is a setup step, while a token HA does not accept as an admin is a
+  * different account — and the second reads as "it worked yesterday", so it has
+  * to say which of the two happened.
   */
 def unauthorizedHelp(what: String, status: Status, hadToken: Boolean): String =
   if !hadToken then
     s"""$what failed — the instance requires a Home Assistant admin ($status).
        |Create a long-lived access token in Home Assistant (Profile -> Security)
-       |and save it as:
-       |  $userSecret   {"token": "<the token>"}""".stripMargin
+       |and save it as $userSecret with: fh login""".stripMargin
   else s"""$what failed — the instance did not accept this token ($status).
        |The token in $userSecret must belong to a Home Assistant ADMIN, and must
        |not have been revoked (Profile -> Security).""".stripMargin
@@ -720,11 +761,11 @@ def post(
     // moved bytes from one that moved none.
     out <- client
       .run {
-        val req = Request[IO](method, uri)
-          .withEntity(body)
-          .withContentType(`Content-Type`(mediaType))
-        token.fold(req)(t =>
-          req.putHeaders(Authorization(Credentials.Token(AuthScheme.Bearer, t)))
+        bearer(
+          Request[IO](method, uri)
+            .withEntity(body)
+            .withContentType(`Content-Type`(mediaType)),
+          token
         )
       }
       .use(response =>
@@ -733,9 +774,8 @@ def post(
           else
             IO.raiseError(
               Die(
-                if response.status == Status.Unauthorized ||
-                  response.status == Status.Forbidden
-                then unauthorizedHelp(what, response.status, token.isDefined)
+                if isAuthRefusal(response.status) then
+                  unauthorizedHelp(what, response.status, token.isDefined)
                 else
                   s"$what failed — the instance rejected it (${response.status})${
                       if text.trim.nonEmpty then s": ${text.trim}" else ""
@@ -1019,37 +1059,49 @@ def backupPath(of: Path): Path = {
     )
 }
 
-/** Where the pkl CLI reads OS-user-level settings from (`~/.pkl/settings.pkl`,
-  * the documented location).
+/** Where the pkl CLI reads OS-user-level settings from: pkl's own lookup, so
+  * `~/.config/pkl/settings.pkl`, or a legacy `~/.pkl/settings.pkl` that exists.
   */
-def pklUserSettings: Path =
-  Paths.get(System.getProperty("user.home"), ".pkl", "settings.pkl")
+def pklUserSettings: Path = org.pkl.core.util.IoUtils.getSystemSettingsFile()
 
 /** The user-level settings `init-lsp-fix` installs: the workspace's own
-  * fh.invalid rewrite, lifted to `~/.pkl/settings.pkl`. Needed because the pkl
+  * fh.invalid rewrite, lifted to the user settings.pkl. Needed because the pkl
   * CLI applies a project's `evaluatorSettings.http.rewrites` only when invoked
   * FROM the project directory — `pkl project resolve <dir>` from elsewhere
   * (exactly how the IntelliJ plugin syncs) ignores them and dials `fh.invalid`
   * literally. User-level settings apply in both modes (verified on pkl 0.31.0).
   *
-  * From pkl 0.32 this is NOT sufficient on its own for an http instance: the
-  * resource allowlist is checked against the rewritten url too, dir-arg mode
-  * skips the project's `allowedResources` the same way it skips the rewrites,
-  * and `pkl:settings` has no `allowedResources` property to lift it into. Only
-  * the command line can carry it, so point the IDE's Pkl executable at
+  * This is NOT sufficient on its own for an http instance: the resource
+  * allowlist is checked against the rewritten url too, dir-arg mode skips the
+  * project's `allowedResources` the same way it skips the rewrites, and
+  * `pkl:settings` has no `allowedResources` property to lift it into. Only the
+  * command line can carry it, so point the IDE's Pkl executable at
   * `scripts/pkl-fh`, which injects both flags (verified on 0.32.1; see
   * docs/issue-report-1-pkl-cli-http-rewrites-project-resolve.md).
   */
-def lspFixContent(url: String): String =
+def lspFixContent(url: String, secret: Path): String =
   s"""amends "pkl:settings"
      |// Written by `fh init-lsp-fix` — lets `pkl project resolve <dir>` (how
      |// IntelliJ/pkl-lsp sync a workspace) resolve package://fh.invalid/...
      |// from the instance; the CLI ignores the project's own http.rewrites in
      |// that invocation mode. Re-run the command after re-wiring to a
      |// different instance.
+     |import "pkl:json"
+     |
+     |// The token `fh login` saved, read from the workspace and not copied here.
+     |local secretText = read?("${secret.toAbsolutePath.toUri}")
+     |local token =
+     |  if (secretText == null) null
+     |  else (new json.Parser { useMapping = true }).parse(secretText).getOrNull("token")
+     |
      |http {
      |  rewrites {
      |    ["https://fh.invalid/"] = "$url/system/pkl/packages/"
+     |  }
+     |  headers {
+     |    when (token != null) {
+     |      ["$url/system/pkl/**"] { ["Authorization"] = "Bearer " + token }
+     |    }
      |  }
      |}
      |""".stripMargin
@@ -1058,9 +1110,13 @@ def lspFixContent(url: String): String =
   * backup first when a different file exists (the user-file convention — it is
   * the user's global pkl config, never silently replaced).
   */
-def writeLspFix(settings: Path, rawUrl: String): IO[Unit] = IO.blocking {
+def writeLspFix(
+    settings: Path,
+    rawUrl: String,
+    secret: Path = userSecret
+): IO[Unit] = IO.blocking {
   val url = rawUrl.stripSuffix("/")
-  val content = lspFixContent(url)
+  val content = lspFixContent(url, secret)
   val existing =
     Option.when(Files.exists(settings))(Files.readString(settings))
   if existing.contains(content) then
@@ -1079,7 +1135,7 @@ def writeLspFix(settings: Path, rawUrl: String): IO[Unit] = IO.blocking {
     Files.write(settings, content.getBytes(UTF_8))
     println(
       s"wrote $settings — `pkl project resolve <dir>` now reaches this " +
-        s"workspace's packages via $url (instance must be up). On pkl 0.32+ " +
+        s"workspace's packages via $url (instance must be up). Needs pkl 0.33+, where " +
         "an http instance ALSO needs an allowlist that only the command line " +
         "carries: point the IDE's Pkl executable at scripts/pkl-fh."
     )
@@ -1140,8 +1196,9 @@ val opts: Opts[IO[ExitCode]] = Opts
   .orElse(
     Opts.subcommand(
       "login",
-      "Save a Home Assistant long-lived access token so `push` can write to " +
-        "the instance (Profile -> Security in HA creates one). Reads it from " +
+      "Save a Home Assistant admin's long-lived access token, which every " +
+        "other command needs (Profile -> Security in HA creates one). Run " +
+        "this first, in the workspace directory. Reads it from " +
         "stdin if not given as an argument."
     )(
       Opts
@@ -1153,7 +1210,7 @@ val opts: Opts[IO[ExitCode]] = Opts
   .orElse(
     Opts.subcommand(
       "init-lsp-fix",
-      "Write ~/.pkl/settings.pkl with this workspace's fh.invalid rewrite, " +
+      "Write the user settings.pkl (~/.config/pkl) with this workspace's fh.invalid rewrite, " +
         "so IntelliJ / the pkl CLI resolve packages when invoked from outside " +
         "the workspace (dated backup of any existing settings)."
     )(Opts(cmdInitLspFix().as(ExitCode.Success)))

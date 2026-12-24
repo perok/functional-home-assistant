@@ -1,0 +1,91 @@
+/// More-info: one entity's card, its domain's controls, its recorded past where
+/// that means anything, and its raw facts, in a popup — what a tap on an entity
+/// with no action opens (#106).
+module components.moreinfo
+
+import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../hass.pkl"
+import "../layout.pkl" as layout
+import "base/button.pkl" as buttonMod
+import "popup.pkl" as popupMod
+import "history.pkl" as historyMod
+import "entity.pkl" as entityMod
+import "light.pkl" as light
+import "lock.pkl" as lock
+import "../hass/actions.pkl" as hassActions
+
+/// An entity's id, and every attribute it reports as `name: value` lines. One
+/// live slot, because which attributes exist is a runtime fact and a template
+/// has no loop.
+class EntityInfo extends nodeMod.Node {
+  card = "entityInfo"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-card fh-entity-info"
+    template = """
+        <code class="fh-entity-info-id">\(slotMod.subject)</code>\(attributes.ifTrue(#"\#n  <pre class="fh-entity-info-attrs">\#(attributes)</pre>"#))
+      """
+    // Capped, so a chatty entity cannot push the controls and ✕ off screen.
+    css = """
+      .fh-entity-info{display:flex;flex-direction:column;gap:.5rem}
+      .fh-entity-info-id{font-family:monospace;font-size:.8rem;word-break:break-all;
+      color:var(--fh-text-dim)}
+      .fh-entity-info-attrs{margin:0;max-block-size:14rem;overflow:auto;font-size:.75rem;
+      line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+      color:var(--fh-text-dim)}
+      """
+  }
+  hidden entity: hass.Entity
+  slots {
+    slotMod.subject.of(entity.entity_id)
+    attributes.of((slotMod.celReading(ATTR_LINES)) { default = "" })
+  }
+}
+
+const local attributes: slotMod.Slot = slotMod.slot("attributes")
+
+function entityInfo(e: hass.Entity): EntityInfo = new EntityInfo { entity = e }
+
+// Sorted, because HA's attribute order is not stable. `transformList` over a
+// map walks its entries (CEL's transformations extension).
+const local ATTR_LINES =
+  #"value.attr.transformList(k, v, k + ': ' + str(v)).sort().join('\n')"#
+
+/// What a more-info popup holds. A light adds its controls and a lock its
+/// buttons ([[lock.moreInfoCard]]). The chart is
+/// decided at build time from [[hass.SensorEntity.isNumeric]], so a
+/// non-numeric entity's popup makes no recorder call.
+function moreInfoBody(e: hass.Entity): layout.Column = new layout.Column {
+  children {
+    if (e is hass.LockEntity) lock.moreInfoCard(e as hass.LockEntity)
+    else entityMod.entityCard(e)
+    when (e is hass.LightEntity) {
+      light.controls(e as hass.LightEntity)
+    }
+    when (e is hass.SensorEntity && (e as hass.SensorEntity).isNumeric) {
+      (historyMod.chooser) {
+        children { historyMod.chart(e as hass.SensorEntity).fromChooser() }
+      }
+    }
+    entityInfo(e)
+    buttonMod.button("Close", popupMod.closePopup())
+  }
+}
+
+/// `c.entityCard(e).tapAction(c.view.moreInfo(e))`, or `c.entityCard(e) |>
+/// c.informative`. Its popup's id is `moreinfo_<domain>_<object id>`, so every
+/// card for one entity opens the same one.
+function moreInfo(e: hass.Entity): tapMod.SetVar = popupMod.popup(popupMod.idFor("moreinfo", e), moreInfoBody(e))
+
+/// The default click for an entity card: its domain's service, else more-info,
+/// so no card shows a pointer over a service that does not exist (#106). A
+/// lock's card opens more-info, where its buttons are
+/// (`hassActions.cardOpensMoreInfo`).
+function defaultTap(e: hass.Entity): tapMod.TapAction =
+  if (hassActions.cardOpensMoreInfo.contains(e.domain)) moreInfo(e)
+  else tapMod.byDomain(e) ?? moreInfo(e)
+
+/// `c.entityCard(x) |> c.informative`, naming `x` once.
+informative: Mixin<entityMod.EntityCard> = new { tapAction = moreInfo(entity) }

@@ -1,0 +1,168 @@
+/// An appliance mid-cycle: the entity tile of a countdown or a percentage, what
+/// the appliance is doing on the second line, and a bar under it.
+///
+/// HA models an appliance as a few `sensor` entities on one device. The card
+/// starts from the one it is given and finds the rest beside it, on that
+/// sensor's device, by the names in the workspace's `defaults.progress`, each
+/// ranked against the sensor given ([[choose]]). Which of a device's
+/// countdowns is worth a card cannot be told from the registry, so the author
+/// picks it.
+module components.progress
+
+import "../core/node.pkl" as nodeMod
+import "../core/predicate.pkl" as pred
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../hass.pkl"
+import "../query.pkl" as q
+import "base/iff.pkl" as iffMod
+import "bar.pkl" as barMod
+import "defaults.pkl" as defaultsMod
+import "entity.pkl" as entityMod
+
+/// The tile of a countdown or a percentage. Each part beside it is found once,
+/// and each builder overrides one.
+class ProgressCard extends entityMod.EntityCard {
+  /// Where the rules come from (`defaults.progress`).
+  hidden defaults: defaultsMod.Defaults = new {}
+
+  /// The countdown or the percentage. A sensor, for its
+  /// [[hass.SensorEntity.durationSeconds]].
+  hidden entity: hass.SensorEntity
+
+  /// The other sensors on its device, where the rest is found: neither a
+  /// running total nor one `defaults.progress.ignore` names.
+  hidden beside: List<hass.SensorEntity> =
+    (entity.device?.entities ?? List())
+      .filter((e) -> e is hass.SensorEntity && e.entity_id != entity.entity_id)
+      .map((e) -> e as hass.SensorEntity)
+      .filter((s) -> !isRunningTotal(s) && !named(s, defaults.progress.ignore))
+
+  /// Null where the reading is not a scalable duration, so the countdown drops
+  /// out rather than show a guess.
+  hidden scale: Number? = entity.durationSeconds
+
+  /// A percentage bar's sensor: the one given, else one beside a countdown.
+  /// Wins over [[total]].
+  hidden percent: hass.SensorEntity? =
+    if (isPercent(entity)) entity else choose(beside, percentage, defaults.progress.percent, entity)
+
+  /// The programme-length sensor, where the appliance reports one.
+  hidden total: hass.SensorEntity? =
+    if (scale == null || percent != null) null else choose(beside, timed, defaults.progress.total, entity)
+
+  /// What the appliance is doing, its phase else its status, shown as its own
+  /// words and never interpreted: which state means "running" is the
+  /// integration's.
+  hidden status: hass.SensorEntity? =
+    choose(beside, worded, defaults.progress.phase, entity) ?? choose(beside, worded, defaults.progress.status, entity)
+
+  /// Whether it runs ([[runningOf]]), `true` when nothing can tell. The
+  /// countdown reads empty and the bar is gone while it does not; a battery
+  /// bar always shows. `c.iff(p.running).then(p)` hides the whole card.
+  hidden running: Boolean|pred.Predicate =
+    runningOf(if (scale != null) entity else null, percent, status, defaults.progress.idleStates) ?? true
+
+  label = entity.device?.device_name
+  reading =
+    if (value != null) slotMod.valueSlot(value)
+    else if (scale != null) (simpleMod.duration(scale!!)) { valueWhile = running }
+    else if (isPercent(entity)) slotMod.valueSlot(slotMod.readingOf(entity))
+    else if (entity.isDuration) ""
+    else throw("c.progress(\(entity.entity_id)) takes a countdown (a duration sensor) or a percentage (a % sensor)")
+  secondary =
+    if (status != null) new slotMod.Reading { entityId = status!!.entity_id }
+    else null
+  // A bar that is gone reads no history, and its empty cell collapses.
+  features =
+    let (bar: nodeMod.LayoutNode? =
+      if (percent != null) barMod.percent(percent!!)
+      else if (total != null && barMod.canCount(entity, total!!)) barMod.remaining(entity, total!!)
+      else if (scale != null) barMod.remainingOfPeak(entity)
+      else null)
+      if (bar == null) new Listing {}
+      else if (percent?.device_class == "battery" || running == true) new Listing { bar }
+      else new Listing { iffMod.iff(running).then(bar!!) }
+
+  function percent(p: hass.SensorEntity): this = (this) { percent = p }
+  /// Also drops a found [[percent]], so the bar is the one asked for.
+  function total(t: hass.SensorEntity): this = (this) { total = t; percent = null }
+  function status(s: hass.SensorEntity): this = (this) { status = s }
+}
+
+/// Whether it runs, live: `left` above 0, else `percent` between 0 and 100
+/// (never a battery's), and `status` in none of `idleStates`. Null when neither
+/// number can tell. An unavailable sensor is not running.
+const local function runningOf(
+  left: hass.SensorEntity?,
+  percent: hass.SensorEntity?,
+  status: hass.SensorEntity?,
+  idleStates: Listing<String>
+): pred.Predicate? =
+  let (byNumbers: pred.Predicate? =
+    if (left != null) q.entity(left).gt(q.prop("state"), 0)
+    else if (percent != null && percent.device_class != "battery")
+      q.entity(percent).gt(q.prop("state"), 0).and(q.entity(percent).lt(q.prop("state"), 100))
+    else null)
+    if (byNumbers == null || status == null) byNumbers
+    else idleStates.toList().fold(byNumbers!!, (acc: pred.Predicate, w: String) -> acc.and(q.entity(status).stateIsNot(w)))
+
+///     c.progress(dump.entities.sensor_washer_time_to_end)
+///     c.progress(dump.entities.sensor_car_charging_time_left)
+///       .status(dump.entities.sensor_car_charging_state)
+///       .label("Car")
+function progress(sensor: hass.SensorEntity): ProgressCard = new { entity = sensor }
+
+const local function isPercent(s: hass.SensorEntity): Boolean = s.unit_of_measurement == "%"
+
+// ---- choosing ----
+
+/// The shapes a part keeps whatever names it.
+const local timed: (hass.SensorEntity) -> Boolean = (s) -> s.durationSeconds != null
+const local worded: (hass.SensorEntity) -> Boolean = (s) -> s.unit_of_measurement == null
+const local percentage: (hass.SensorEntity) -> Boolean = (s) -> isPercent(s) && s.device_class == null
+
+/// The one sensor of `ss` that `fits` and one of `names` names, else null.
+/// The candidates are narrowed by each of these in turn, keeping the best:
+///
+/// 1. how many words it shares with `anchor`, the sensor the card was given;
+/// 2. the plainer name: none of the others' words are a part of its own
+///    ("Cycle phase" over "Cycle sub phase"; unrelated names tie);
+/// 3. a primary sensor over a config or diagnostic one.
+///
+/// Two still left is a tie, and chooses none: the author names that part.
+const local function choose(
+  ss: List<hass.SensorEntity>,
+  fits: (hass.SensorEntity) -> Boolean,
+  names: Listing<String>,
+  anchor: hass.SensorEntity
+): hass.SensorEntity? =
+  let (byShared = best(ss.filter((s) -> fits.apply(s) && named(s, names)), (s) -> wordsOf(s).filter((w) -> wordsOf(anchor).contains(w)).length))
+  let (byName = best(byShared, (s) -> if (byShared.any((o) -> lengthens(s, o))) 0 else 1))
+  let (byCategory = best(byName, (s) -> if (s.entity_category == null) 1 else 0))
+    if (byCategory.length == 1) byCategory.first else null
+
+/// Those of `ss` scoring highest.
+const local function best(ss: List<hass.SensorEntity>, score: (hass.SensorEntity) -> Int): List<hass.SensorEntity> =
+  if (ss.isEmpty) ss
+  else
+    let (top = ss.map((s) -> score.apply(s)).max)
+      ss.filter((s) -> score.apply(s) == top)
+
+/// Whether `s`'s name is `o`'s with more words.
+const local function lengthens(s: hass.SensorEntity, o: hass.SensorEntity): Boolean =
+  wordsOf(o).length < wordsOf(s).length && wordsOf(o).every((w) -> wordsOf(s).contains(w))
+
+/// Whether all the words of one of `names` are among `s`'s.
+const local function named(s: hass.SensorEntity, names: Listing<String>): Boolean =
+  names.toList().any((n) -> wordsIn(n).every((w) -> wordsOf(s).contains(w)))
+
+const local function isRunningTotal(s: hass.SensorEntity): Boolean =
+  s.state_class == "total" || s.state_class == "total_increasing"
+
+const local function wordsIn(text: String): Set<String> =
+  text.toLowerCase().replaceAll("_", " ").replaceAll("-", " ").split(" ").filter((w) -> !w.isEmpty).toSet()
+
+/// Its `translation_key` and `original_name` words.
+const local function wordsOf(s: hass.SensorEntity): Set<String> =
+  wordsIn("\(s.translation_key ?? "") \(s.original_name ?? "")")

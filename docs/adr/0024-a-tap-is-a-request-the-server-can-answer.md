@@ -2,182 +2,76 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-22
-- **Scope:** `runtime/Server.scala` (the surface routes, `withSession`,
-  `sessionFor`, `openSurface`), `runtime/Sessions.scala` (doc only),
-  `model/Dashboard.scala` (doc only), `lib/core/tap.pkl`, `lib/core/surface.pkl`,
-  `lib/components/base/surface.pkl`
-- **Uses:** ADR 0023's `$dashboardSlug` / `{{dashboardSlug}}` pair, for the same
-  reason and by the same mechanism.
+- **Scope:** the session routes, `lib/core/tap.pkl`
 
 ## Context
 
-Opening a popup or switching a tab is two independent things: a POST that asks
-the server for the fragment, and a client-side signal assignment that records
-the choice (`$ui_popups = '…'`, mirrored into the URL by `data-fh-url`; that half is
-now the server's, see ADR 0025).
-
-Only the first can fail, and it did so silently. The surface routes named no
-dashboard, so the only thing that could say which dashboard a tap was for was
-its `conn` — and a `conn` this process does not have answered `NoContent`:
-
-```scala
-sessions.get(conn).flatMap {
-  case None => NoContent() // stale/unknown connection
-```
-
-A session outlives its stream by `LingerWindow` (2 minutes) and is then reaped,
-so a page left idle — a phone with the screen off, a laptop asleep — sits there
-looking perfectly alive while the server has forgotten it. Every tap on such a
-page did nothing at all: no patch, no error, and 204 is a *success* status, so
-not even the shell's `datastar-fetch` toast fired. The signal half still ran, so
-the URL claimed a popup the DOM did not have. What the user experienced was
-"I have to tap twice, or tap once and refresh" — the second tap working because
-Datastar's stream had quietly reconnected in between.
+A session outlives its stream by the linger window and is then forgotten, so a page left idle — a
+phone with the screen off, a laptop asleep — looks perfectly alive while the server has forgotten
+it. A tap on such a page that answers `204` does nothing at all, and 204 is a *success* status, so
+not even the shell's toast fires: "I have to tap twice, or tap once and refresh".
 
 ## The decision
 
-**1. The surface routes carry the slug, like an action does.**
+**1. Every session route names its dashboard**, like an action does: a choice is a declared call
+(ADR 0023) whose payload carries the page's `conn`, and Back posts the page's query. So the access
+gate checks a session route the way it checks every other.
 
-```
-POST /sse/surface/<slug>/open/<id>
-POST /sse/popup/<slug>/close
-```
+**2. Only the stream makes a session; a tap on an unknown `conn` is refused.** A tap carries only
+its `conn`, never the viewer's choices or what the DOM shows, so a session minted from a tap would
+render against declared values and leave the wrong renders standing. The page's stream rebuilds the
+session from what IT carries (its `conn`, its committed choices, its URL), and a tap racing a wake
+is told to repeat — silence was the bug. A `conn` held for another dashboard is refused too, and a
+tap on a page a dashboard edit has replaced is refused after the repaint, since the old page may
+have meant something else by the same control.
 
-It earns its place twice: the gate can check the rule the way every other route
-does (before, the requirement had to be derived from the session, so a request
-with no session was necessarily un-gated), and — the reason this ADR exists —
-a connection the server has forgotten can be re-established, because somebody
-names the dashboard it belongs to.
+Back is the exception: the browser has already moved the URL. With no session, the history post
+answers nothing and the reconnect's new session takes every variable from the URL; a history post
+the server cannot run for any other reason reloads the page at its URL, carrying the reason over the
+reload to toast it.
 
-**2. An unknown `conn` MINTS a session instead of dropping the tap.** This is
-what the stream route already does (`adoptOrMint`); the action path was the one
-place that dropped instead — one mechanism, not two. The patch waits in the
-fresh session's backlog and is delivered the moment the reconnecting stream
-adopts it, so the first tap lands. An abandoned mint is reaped on the same
-adoption window a document's is: this is either a page whose stream is on its
-way back, or a page that is gone.
+**3. A tap that cannot be served says so — as page state, not as a status.** Every refusal answers
+**200 carrying `datastar-patch-signals`**: HA rejecting the call, an undeclared call, a stale `seen`,
+a mistyped posted value, a choice no reader takes, an unknown or foreign `conn`, a replaced page.
+One function answers all of them, so "an action reports its refusal" is a rule, not a habit.
 
-A `conn` held by a session viewing a *different* dashboard is refused (409), not
-resolved: re-registering would unroute that live page, and no honest client can
-produce it, since a `conn` is minted per document and a document is one slug.
+The request WAS served; the OPERATION failed, which is a fact about the page, so it travels as page
+state — Datastar's own argument ("[I'm a teapot](https://data-star.dev/essays/im_a_teapot)"), and
+the pinned bundle leaves no alternative: it parses a body only on 200, so a 4xx could never carry
+HA's message. The refusal paints the pressed control's error, clears a choice's pending ask (the
+server's own lookup of the declaration), and toasts HA's words. A failure after the press was
+answered takes the stream instead (ADR 0019). A status remains for what is not an
+answer — an auth redirect, a gone route, a proxy — which the client's own error handlers cover.
 
-**This is not a new resource vector, and the comparison is worth writing down**
-because "an unauthenticated POST now allocates server state" is the first thing
-to ask. `Access.Public` does permit an anonymous caller, so on a public
-dashboard anyone can mint by tapping with a fresh `conn`. But that same caller
-can already `GET /d/<slug>` in a loop, and a document render creates and
-registers a session too — after doing a full page render, so it is strictly the
-more expensive of the two. Both are bounded by the same `AdoptionWindow`, which
-is what `reapAfter` is for. The tap adds no capability, only a cheaper way to
-use one that was always there.
+A value no reader takes is LOUD on a tap and SILENT on a restore, deliberately: a stale bookmark
+should land on the page without it, while a tap is a request a person made a moment ago. A call over
+a set that finds nothing present is a success with no call: "all off" with everything off is the
+state the press asked for.
 
-**What it costs when the stream does not come back.** The mint is reaped after
-the adoption window and the queued patch dies with it, so a page whose stream
-is gone for good lands back on "tap again" — the behaviour before this change,
-reached after 10 seconds instead of immediately. The fix therefore has no worse
-case than the bug it replaces, which is why it needs no retry of its own.
+**A press is sent once.** Every action POST is sent with no retries; only the stream retries. The
+default backoff held a control busy across a server restart and would have posted a value the
+control had since let go of. A press that cannot be sent ends at once, with the control's error,
+the toast, and a pending ask swept.
 
-**3. A tap that cannot be served says so — as page state, not as a status.**
-204 was indistinguishable from success. Every refusal now answers **200 carrying
-`datastar-patch-signals`**: HA rejecting the service call, this dashboard not
-naming the entity, a surface id this build no longer has, a `conn` held by
-another slug. One function answers all of them (`Server.actionRefused`), so
-"an action reports its refusal" is a rule rather than a habit each route
-follows.
+## The standing principle
 
-The request WAS served: the route ran, reached its answer, and produced one.
-What failed is the OPERATION, which is a fact about the page — so it travels as
-page state, the same way every other fact about the page does. This is Datastar's
-own argument (*"if you get a client error or server error when you control both
-sides then it's a bug"* — [I'm a teapot](https://data-star.dev/essays/im_a_teapot)),
-and the pinned bundle leaves no alternative anyway: it parses a response body
-`if (M !== 200) { … return }`, so a 4xx body is dropped unread and a bare status
-is everything a client can learn from one. A 4xx could therefore never carry the
-message HA gave; the toast could only repeat a number back at the user.
+**The HTML we send should be as usable as possible without JavaScript.** Signals and SSE are how the
+page stays *live*; they should not be the only way it *works*. Not enforced, and a direction to
+hold while designing:
 
-Three signals, each the state of one thing the refusal touched — the control
-that was pressed (`_<node>__error`), the selection waiting on it
-(`_<group>__pending`, cleared), and the shell's toast (`_toast`, now HA's own
-words). Both ids are the client's claim about itself, in the query string, and
-nothing is authorized off them: they say which control to paint, and a wrong one
-paints the wrong control on the caller's own page.
+- Prefer a real `<a href>` where a tap goes somewhere.
+- Prefer state the URL can carry over state only a signal knows (ADR 0005).
+- Prefer a round trip that returns markup over one that returns nothing and leaves the client to
+  assume.
+- Keep the document form of a node self-sufficient (ADR 0017).
 
-A status still exists for what is genuinely not an answer — an auth redirect, a
-route that is gone, a proxy in the way. Those reach the client as Datastar's
-`error` event with only `{status}`, and the two client-side halves
-(`tap.pkl`'s `failedOn` and `pendingFail`) exist for exactly that remainder.
-Note that the same bundle behaviour is why an error BODY cannot carry a
-correction — non-2xx frames are dropped, pinned by `DatastarMorphContractSuite`.
-
-This makes `withSession` obey a rule it used to be the exception to: ADR 0018's
-seam table already says `rendererFor` answers `None -> 404 for non-HTML
-consumers`, and this route was the one that answered 204 instead.
-
-An unknown surface id is therefore LOUD on a tap and SILENT on a restore, which
-is deliberate rather than inconsistent. `Renderer.openPopup` clamps an unknown
-id out of a URL (ADR 0005) because nobody asked for it just now — it is a stale
-bookmark, and the right answer is the page without it. A tap is a request a
-person made a moment ago, so leaving it unanswered is the failure this ADR
-exists to remove.
-
-### Why the slug rides in a transform
-
-The tap's URL is built by a JSONata transform (`$dashboardSlug`), a card
-template's by Mustache (`{{dashboardSlug}}`) — the two spellings ADR 0023
-introduced. A popup's close builds none: it is `history.back()`, and the page's
-`popstate` listener posts the close (ADR 0005). A literal slot value is used verbatim: no Mustache pass, no binding,
-so a constant string could not carry the slug at all.
-
-The transform needs no entity, which is what lets a pill with no entity of its
-own open a popup: a slot with no entity resolves against an empty `EntityState`
-(`Renderer.resolveSlot`), and `$dashboardSlug` is bound independently of it.
-
-## The standing principle this is the first instalment of
-
-**The HTML we send should be as usable as possible without JavaScript.** Signals
-and SSE are how the page stays *live* and how it gets its effects; they should
-not be the only way it *works*. A tap whose entire meaning lives in a signal
-assignment cannot fail visibly, cannot be linked to, and cannot degrade — which
-is exactly the failure above.
-
-This is **not enforced today**, and this ADR does not claim it is. The dashboard
-is a live document and parts of it (a drag, a live value) are JS by nature.
-It is a direction to hold while designing:
-
-- Prefer a real `<a href>` over a click handler where the tap goes somewhere —
-  `c.view.navigate` already does this, and gets middle-click, open-in-new-tab and
-  the status bar for free.
-- Prefer state the URL can carry over state only a signal knows. The tab and
-  popup selections are already mirrored (ADR 0005), which is why a reload lands
-  where the tap meant to.
-- Prefer a server round trip that returns markup over one that returns nothing
-  and leaves the client to assume.
-- Keep the document form of a node self-sufficient: it already renders values
-  inline and seeds its signals (ADR 0017), so a JS-less browser gets a correct,
-  static page — that property is worth protecting when adding slots.
-
-The next instalment was the optimistic half of a surface tap: the server patched
-the DOM but never sent the matching `ui_*` signal, so the client set it in
-parallel and the URL could disagree with the screen. **ADR 0025 landed it** — a
-pending signal the client writes and a committed one only the server writes,
-which also resolves the race two taps in flight had.
+Its next instalment is ADR 0025: a pending signal the client writes and a committed one only the
+server writes, so the URL never disagrees with the screen.
 
 ## Consequences
 
-- The wire format changed: every surface-open/close `onclick` is a transform
-  rather than a constant, and the popup card's template names the slug. The
-  `PklBuildSuite` snapshots record it.
-- `SurfaceTapSuite` owns the three properties: a tap on a forgotten connection
-  still opens the popup (driven through the real reap, not a synthetic unknown
-  id), a tap on a surface this build no longer has says so, and a tap naming
-  another dashboard's connection is refused without disturbing the page that
-  owns it.
-- A `Session` now has three creators rather than one. `Sessions.scala`'s own doc
-  used to say the document is the only one; it already had two (a stream mints
-  on a bookmarked SSE URL), and this adds the third. What the doc was really
-  protecting — that `holds` only ever records bytes THIS client was sent — is
-  untouched: a minted session starts empty, so the resume that follows re-sends
-  rather than under-sends.
-- A dashboard renamed by `fh push --slug` keeps working, because the slug is
-  bound at render time rather than baked at build time — the same reason ADR
-  0023 gives.
+- A session has two creators, the document and a stream naming an unknown `conn`; a tap creates
+  none, so a session's numbers only ever describe what THIS client was sent.
+- A dashboard renamed by `fh push --slug` keeps working, since the slug is bound at render.
+- Not built: a success answer ("Turned off 3 lights"), which would need a neutral look and a signal
+  of its own; meanwhile the label says what a press will do and the state change shows what it did.

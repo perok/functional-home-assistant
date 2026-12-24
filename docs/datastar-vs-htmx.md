@@ -1,4 +1,4 @@
-# Datastar vs htmx for `fh-datastar-view`
+# Datastar vs htmx for `fh-dashboard-view`
 
 > Evaluation only — no source changed. Scope: should this module swap its frontend runtime
 > **Datastar** (evaluated at `v1.0.2`; vendored now under `src/js/vendor/datastar/`) for **htmx 4**?
@@ -60,8 +60,8 @@ What did *not* change is the thing that matters.
 ## The blocking issue: there is no value-level patch
 
 ADR 0017's mechanism is that **a value moves without its node being patched**. A signal slot's value
-is not in the node's bytes at all — the element carries only its binding — so the digest stands
-still, the morph is suppressed, and one `datastar-patch-signals` frame carries the values for a
+is not in the node's bytes at all — the element carries only its binding — so nothing in its
+bytes moves, no morph is sent, and one `datastar-patch-signals` frame carries the values for a
 whole batch.
 
 htmx 4 SSE swaps **elements**. There is no attribute- or value-level patch primitive anywhere in the
@@ -117,13 +117,13 @@ idiom, and it means hand-building the value channel that `datastar-patch-signals
 
 | # | What we rely on | Datastar today | htmx 4 equivalent | Verdict |
 |---|---|---|---|---|
-| 1 | **Value moves without patching its node** (ADR 0017, `Datastar.patchSignals`) | `datastar-patch-signals`; digest unchanged, morph suppressed, one frame per batch | none — no value-level primitive. Build it: named SSE event → merge into an Alpine store | **htmx worse** (the load-bearing one) |
+| 1 | **Value moves without patching its node** (ADR 0017, `Datastar.patchSignals`) | `datastar-patch-signals`; no byte slot reached, no morph, one frame per batch | none — no value-level primitive. Build it: named SSE event → merge into an Alpine store | **htmx worse** (the load-bearing one) |
 | 2 | **One SSE stream, push to many ids by id** (`Patches.scala`, `Renderer`) | `datastar-patch-elements` with `selector` + `mode`; payload stays pure content | `hx-swap-oob` / `<hx-partial>` extracted before the normal swap — swap metadata moves *into* the HTML | **htmx worse** (control literals re-enter the markup) |
 | 3 | **Patch modes** outer / inner / before / append / remove (`PatchMode`) | a wire field; `remove` deletes by selector with no body | an attribute on each fragment root the renderer injects | **htmx worse** (same reason as 2) |
 | 4 | **Morph-preserve** of open `<dialog>`, focus, mid-drag slider | morph is the default swap | `innerMorph` / `outerMorph`, core in htmx 4 | **tie** — was htmx's weakness, now is not |
 | 5 | **Client-only reactive UI** — `_<id>__slide` drag bind, `ui_<id>` tab highlight | `data-bind`, `data-class`, zero round-trip | `hx-live` regresses (see above); Alpine `x-model` / `:class` works | **htmx worse** (needs a 2nd library) |
 | 6 | **Per-connection correlation** — `conn` round-tripped on every action | Datastar sends the signal store on every POST, so `conn` rides free (`connOf`) | send it explicitly via `hx-vals='js:{...}'` from the store | **tie** — more code, but explicit beats implicit |
-| 7 | **Reconnect state** — `_cursor.*`, `ui_*` survive a reconnect via the `datastar` query param (`Server.signalsOf`, `popupFromSignals`) | automatic, and the `_` prefix filter is what keeps it from bloating every request | nothing automatic; the resume protocol needs rebuilding on `hx-vals` | **htmx worse**, and the least-understood cost |
+| 7 | **Reconnect state** — `_cursor.*`, `ui_*` survive a reconnect via the `datastar` query param (`PageWire.signalsOf`, `popupFromSignals`) | automatic, and the `_` prefix filter is what keeps it from bloating every request | nothing automatic; the resume protocol needs rebuilding on `hx-vals` | **htmx worse**, and the least-understood cost |
 | 8 | **Seed-if-absent across a morph** (`data-signals__ifmissing`) | needed because signals are seeded from markup that gets re-morphed | **problem disappears** — a JS-owned store is not re-seeded by a swap | **htmx better** |
 | 9 | **Request-in-flight indicator** (`data-indicator`) | a named signal per `@post` | `hx-pending` / `hx-browser-indicator`, core extensions | **tie** |
 | 10 | **Fetch-lifecycle hooks** for drag rollback (`data-on:datastar-fetch__document`) | a Datastar CustomEvent on `document` | htmx's event model (`htmx:response:error`, `htmx:after:request`) | **tie** |
@@ -139,7 +139,7 @@ what keeps the verdict.
 
 - **Rebuild the value channel** that `datastar-patch-signals` provides — bounded, but it is the
   mechanism five ADRs are written around.
-- **Rebuild the resume protocol.** `Server.signalsOf`, `popupFromSignals`, `connOf` and `_cursor.*` all
+- **Rebuild the resume protocol.** `PageWire.signalsOf`, `popupFromSignals`, `connOf` and `_cursor.*` all
   assume the client sends its whole store unasked. htmx sends nothing by default. This is the least
   well understood cost in this document and would need a spike before any estimate is trusted.
 - **Re-encode swap semantics into HTML** as `hx-swap-oob` attributes the renderer injects.

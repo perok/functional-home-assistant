@@ -1,8 +1,6 @@
 # CI + CD in one pipeline.
 #
-# ci: every PR and main push — test + assemble the fat jar (scoped to
-#     fh-datastar-view: home/home-codegen need live-HA codegen and cannot
-#     compile in CI; tests run on fake dumps, no HA needed).
+# ci: every PR and main push — test + assemble the fat jar (tests run on fake dumps, no HA needed).
 # cd: main only, after ci is green. Publishes ONLY when home-addon/config.yaml
 #     names a version that is not fully on GHCR yet: builds the add-on container
 #     (amd64 + aarch64) from the ci-built jar, pushes
@@ -55,7 +53,7 @@ jobs:
       # BEFORE ANY sbt STEP, and via $GITHUB_ENV rather than the test step's
       # own `env`: the suite runs IN the sbt server (nothing sets `Test /
       # fork`), and the server inherits its environment from the client that
-      # first STARTED it — `Install Playwright Browsers`, on a cache miss. Set
+      # first STARTED it — `Install Playwright browsers`, on a cache miss. Set
       # on the test step alone, the variable only ever reached a client that
       # connects to that server, `sys.env` in the suite fell back to the
       # in-tree path, and the upload found nothing.
@@ -67,7 +65,7 @@ jobs:
         run: echo "FH_VISUAL_FAILURES_DIR=${{ runner.temp }}/visual-failures" >> "$GITHUB_ENV"
 
       # scala-cli runs the fh script's own test suite below.
-      - uses: coursier/cache-action@v8
+      - uses: coursier/cache-action@v9
       - uses: coursier/setup-action@v3
         with:
           apps: scalafmt scala-cli
@@ -80,7 +78,7 @@ jobs:
 
       - uses: sbt/setup-sbt@v1
 
-      # node is a BUILD requirement for fh-datastar-view: `frontendBundle` is a
+      # node is a BUILD requirement for fh-dashboard-view: `frontendBundle` is a
       # resource generator (project/NpmPlugin.scala), so sbt itself runs
       # `npm ci` + vite on compile and packages the result into the jar. Nothing
       # built is committed, so there is no separate bundling step here — just
@@ -89,19 +87,52 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: modules/fh-datastar-view/package-lock.json
+          cache-dependency-path: modules/fh-dashboard-view/package-lock.json
 
-      # Cache Playwright browsers based on lockfile
-      - name: Cache Playwright
+      # Keyed on the Playwright version, NOT on build.sbt: hashing the whole
+      # file meant every dependency bump (otel4s, sbt, Scala, ...) missed and
+      # re-downloaded ~300 MB even though Playwright had not changed.
+      #
+      # Restore and save are separate actions because `actions/cache` saves
+      # from a `success()` post-step: on a run whose tests fail, a miss
+      # downloaded the browsers and then discarded them, so every re-run
+      # missed again. Saving right after the install fixes that.
+      - name: Playwright version
+        id: playwright-version
+        run: |
+          version=$(sed -n 's/.*"com.microsoft.playwright" % "playwright" % "\([^"]*\)".*/\1/p' build.sbt)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('**/build.sbt') }}
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
 
-      - name: Install Playwright Browsers
+      # `--with-deps` also installs the OS packages, and NONE of apt is in the
+      # archive, so this runs on a bare runner image after a hit. That is fine
+      # today — a hit run passed `testFull`, smoke and visual suites included —
+      # and it saves the ~30-40s apt step per hit, but it couples the tests to
+      # whatever the image happens to ship: it lacks the 11 font packages
+      # Playwright would install.
+      #
+      # WARNING: if a cache-hit run ever fails to launch the browser or to
+      # match a visual snapshot while a miss is green, that is this. Fix: add
+      # an unconditional `install-deps chromium` step above and drop
+      # `--with-deps` here, paying the apt time on every run rather than
+      # letting the cache decide the OS state.
+      - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: sbt 'fh-datastar-view/Test/runMain com.microsoft.playwright.CLI install --with-deps chromium'
+        run: sbt 'fh-dashboard-view/Test/runMain com.microsoft.playwright.CLI install --with-deps chromium'
+
+      - name: Save Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       # The `pkl test` CLI, for the authoring-library suite below. Pinned to the
       # SAME version as the `org.pkl-lang:pkl-core` dep in build.sbt — the tests
@@ -109,7 +140,7 @@ jobs:
       # different version would be testing different semantics than we ship.
       - uses: pkl-community/setup-pkl@v0
         with:
-          pkl-version: "0.32.1"
+          pkl-version: "0.33.0"
 
       - parallel:
           - name: Fmt check
@@ -124,7 +155,7 @@ jobs:
             run: |
               pkl test \
                 --junit-reports target/pkl/test-reports \
-                modules/fh-datastar-view/src/test/pkl/*.test.pkl
+                modules/fh-dashboard-view/src/test/pkl/*.test.pkl
 
           # ONE sbt invocation, and the parallel block must keep exactly one
           # (see the `--server=false` note on the fh script step). Two sbt
@@ -139,7 +170,11 @@ jobs:
           # order always leaves the junit XML that `Publish Test Report`
           # requires. `--check` rewrites nothing and fails on any diff it would
           # make (#115) — the linter half, which the -Werror gate cannot see.
-          - name: Test + scalafix check
+          #
+          # No module is named: `root` aggregates them all (build.sbt), so a new
+          # one is covered by being listed there. `compile` last, for the
+          # benches, which no test builds.
+          - name: Test + scalafix check + compile
             # ONE quoted argument with `;`, not two arguments: sbt 2's thin
             # client JOINS its argv into a single command string, so
             # `sbt 'a' 'b'` is parsed as the one command `a b` and dies with
@@ -157,7 +192,7 @@ jobs:
             # a slow runner. `-k 30` because a TERM the thin client does not
             # act on would otherwise hand the run back to the job cap, which is
             # the outcome this exists to avoid.
-            run: timeout -k 30 720 sbt 'fh-datastar-view/testFull; fh-datastar-view/scalafixAll --check'
+            run: timeout -k 30 720 sbt 'testFull; scalafixAll --check; compile'
 
           # The fh laptop script's own suite (in-process, gated on
           # SCALA_TEST_MODE; no instance needed) — also compile-checks the
@@ -195,17 +230,17 @@ jobs:
       # image, so it needs no jar and pays no assembly.
       - name: Assemble fat jar
         if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-        run: sbt 'fh-datastar-view/assembly'
+        run: sbt 'fh-server/assembly'
 
       - name: Upload jars for image + cd
         if: github.event_name != 'pull_request' || !github.event.pull_request.draft
         uses: actions/upload-artifact@v7
         with:
           name: addon-jar
-          # The DIRECTORY, not one file: `assembly` also stages both platforms'
-          # GraalJS isolate jars and the pkl-lsp CLI jar here, and the image
-          # build COPYs all three. Every one is resolved by coursier as an
-          # ordinary dependency, so nothing downloads inside the container.
+          # The DIRECTORY, not one file: `assembly` also stages the pkl-lsp CLI
+          # jar here, and the image build COPYs both. It is resolved by
+          # coursier as an ordinary dependency, so nothing downloads inside the
+          # container.
           path: target/addon/
           retention-days: 1
 
@@ -221,12 +256,10 @@ jobs:
   #
   # TWO DEPTHS, because the architectures cost wildly different amounts:
   #
-  #   pull request -> linux/amd64 only. The build itself is now
-  #                   architecture-independent again — it copies a jar rather
-  #                   than running the isolate — so what a PR is likely to
-  #                   break (base images, the jlink module list, COPY paths)
+  #   pull request -> linux/amd64 only. The jars are the same on both, so what
+  #                   a PR is likely to break (base images, the jlink module list, COPY paths)
   #                   shows up on either. Draft PRs skip the job entirely.
-  #   push to main -> both, and the isolate check then runs on aarch64 under
+  #   push to main -> both, and the runtime check then runs on aarch64 under
   #                   emulation. That is the last gate before a release build.
   #
   # It does NOT push, and needs no registry credentials.
@@ -249,7 +282,7 @@ jobs:
           name: addon-jar
           path: target/addon/
 
-      # Registers binfmt so the arm64 jlink stage, and the arm64 isolate
+      # Registers binfmt so the arm64 jlink stage, and the arm64 runtime
       # check below, can execute. Only main pays for it.
       - uses: docker/setup-qemu-action@v4
         if: github.event_name == 'push'

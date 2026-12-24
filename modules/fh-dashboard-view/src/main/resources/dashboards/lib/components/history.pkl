@@ -1,0 +1,157 @@
+/// History cards, as `c.history`: a chart of one sensor's recorded past, and a
+/// window chooser over charts. What a chart reads is the
+/// `history` provider's (`providers/history.pkl`, as `p.history`).
+///
+/// A chart is drawn once, by the browser or by the server (ADR 0032): its card
+/// carries the readings, which `<fh-chart>` (`src/js/chart.ts`) draws with
+/// ApexCharts, or for a `.static()` one the finished SVG.
+module components.history
+
+import "../core/node.pkl" as nodeMod
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/variable.pkl" as varMod
+import "../providers.pkl" as providersMod
+import "../providers/history.pkl" as historyProv
+import "base/chart.pkl" as chartMod
+import "select.pkl" as selectMod
+import "../hass.pkl"
+
+const local chart: slotMod.Slot = slotMod.textRaw("chart")
+const local readings: slotMod.Slot = slotMod.slot("readings")
+const local unit: slotMod.Slot = slotMod.slot("unit")
+const local line: slotMod.Slot = slotMod.slot("line")
+const local fill: slotMod.Slot = slotMod.slot("fill")
+const local zoom: slotMod.Slot = slotMod.slot("zoom")
+const local width: slotMod.Slot = slotMod.slot("width")
+const local height: slotMod.Slot = slotMod.slot("height")
+
+// Scaled by the browser to the cell, by the `viewBox`.
+const local chartCss: String = """
+  .fh-chart{padding:.25rem}
+  .fh-chart fh-chart{display:block}
+  .fh-chart svg{display:block;inline-size:100%;block-size:auto;font-size:12px}
+  """
+
+/// The browser's chart. The empty SVG gives the card its size, and in a popup
+/// its width, before anything is drawn and after.
+const local browserDef: nodeMod.CardDef = new {
+  classes = "fh-card fh-chart"
+  template = """
+    <fh-chart readings="\(readings)" unit="\(unit)" line="\(line)" fill="\(fill)" zoom="\(zoom)"><svg width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)"></svg></fh-chart>
+    """
+  css = chartCss
+  modules { "apex" }
+}
+
+/// The server's chart, in a RAW hole: the backend rejects an escaped one at
+/// build time.
+const local staticDef: nodeMod.CardDef = new {
+  classes = "fh-card fh-chart"
+  template = chart.raw
+  css = chartCss
+}
+
+/// One entity's readings over one window.
+class HistoryChart extends nodeMod.Node {
+  card = if (isStatic) "staticChart" else "historyChart"
+  cardDef = if (isStatic) staticDef else browserDef
+
+  hidden entity: hass.SensorEntity
+
+  /// The window drawn, written down or chosen by a node variable.
+  hidden window: historyProv.Over = historyProv.presets["24h"]
+
+  /// The proportions, and how wide a popup makes the chart; the cell decides
+  /// the pixels on screen. For a static chart also its SVG units: how large the
+  /// labels read against the line (ADR 0032).
+  hidden chartWidth: Int(isPositive) = 400
+  hidden chartHeight: Int(isPositive) = 160
+
+  /// CSS colours; null for the theme's.
+  hidden chartLine: String? = null
+  hidden chartFill: String? = null
+
+  /// Whether a drag across the chart zooms to what it covers.
+  hidden canZoom: Boolean = false
+
+  /// Whether the server draws it, rather than the browser.
+  hidden isStatic: Boolean = false
+
+  slots {
+    when (isStatic) {
+      chart.of(new slotMod.Reading {
+        fetch = historyProv.of(entity, window)
+        steps {
+          (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
+            style { line = chartLine; fill = chartFill }
+          }
+        }
+      })
+    } else {
+      readings.of(new slotMod.Reading {
+        fetch = historyProv.of(entity, window)
+        steps {
+          new simpleMod.JsonStage {}
+          new simpleMod.JsonTextStep {}
+        }
+      })
+      unit.of(entity.unit_of_measurement ?? "")
+      line.of(chartLine ?? "")
+      fill.of(chartFill ?? "")
+      zoom.of(if (canZoom) "true" else "false")
+      width.of(chartWidth.toString())
+      height.of(chartHeight.toString())
+    }
+  }
+
+  /// A window from the providers, imported or handed in:
+  /// `.over((p) -> p.history.statistics(7.d, "hour"))`.
+  function over(w: providersMod.HistoryWindow): this =
+    (this) { window = providersMod.historyWindow(w) }
+
+  /// Draw at `w`×`h` instead of the default — wider for a full-width panel,
+  /// narrower so labels read larger on a small cell.
+  function size(w: Int(isPositive), h: Int(isPositive)): this =
+    (this) { chartWidth = w; chartHeight = h }
+
+  /// This chart's own line colour, any CSS colour, in place of the theme's.
+  function line(colour: String): this = (this) { chartLine = colour }
+
+  /// The colour under the line, in place of the theme's.
+  function fill(colour: String): this = (this) { chartFill = colour }
+
+  /// Let a viewer drag across the chart to zoom in, with a button to go back.
+  /// Zooming shows more detail only where there is more: over every reading
+  /// (`p.history.raw`), not over averages.
+  function zoomable(): this = (this) { canZoom = true }
+
+  /// Let the server draw it, as a plain picture: no value under the pointer and
+  /// no zooming, but the readings are not sent and the chart library is not
+  /// loaded for it. It still redraws as time moves on.
+  function static(): this = (this) { isStatic = true }
+
+  /// Read the window from the nearest [[chooser]] above this chart.
+  function fromChooser(): this =
+    over(historyProv.chosen(windowVar, historyProv.presets))
+}
+
+/// A chart of `e`'s last 24 hours — `.over((p) -> p.history.statistics(7.d,
+/// "hour"))` for any other window. A [[hass.SensorEntity]] because only a
+/// numeric one charts; [[hass.SensorEntity.isNumeric]] lets a composition ask
+/// before it draws.
+function chart(e: hass.SensorEntity): HistoryChart = new HistoryChart { entity = e }
+
+/// The node variable [[chooser]] declares and [[HistoryChart.fromChooser]]
+/// reads. Fixed rather than an argument on either, so the pair cannot drift.
+const windowVar: varMod.Variable = new { name = "window" }
+
+/// A window bar over the charts beneath it: press `7d` and every
+/// [[HistoryChart.fromChooser]] in this subtree redraws at a week.
+///
+///     (c.history.chooser) {
+///       children { c.history.chart(sensor).fromChooser() }
+///     }
+hidden chooser: selectMod.Chooser =
+  selectMod.chooser(selectMod.select(windowVar).options(historyProv.presets.keys.toList()))
+    .defaultingTo("24h")

@@ -1,0 +1,27 @@
+/// The page card: the dashboard's tree and the popup host, nothing else.
+///
+/// Outside `lib/` deliberately — see `components.test.pkl`.
+amends "pkl:test"
+
+import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
+import "../../main/resources/dashboards/lib/core/page.pkl" as pageMod
+import "../../main/resources/dashboards/lib/core/slot.pkl" as slotMod
+
+const local plain = slotMod.slot("plain")
+
+local class Leaf extends nodeMod.Node {
+  card = "leaf"
+  cardDef = new nodeMod.CardDef { template = "\(plain)" }
+  slots { plain.of("x") }
+}
+
+local function page(node: nodeMod.Node): pageMod.Page = new { body = node }
+
+facts {
+  ["the page is root, holding the body and the popup host popups"] {
+    page(new Leaf { id = "frame" }).id == "root"
+    page(new Leaf { id = "frame" }).regions["body"][0].id == "frame"
+    page(new Leaf { id = "frame" }).regions["popups"][0].id == "popups"
+    page(new Leaf { id = "frame" }).cardDef.template == "{{{body}}}{{{popups}}}"
+  }
+}

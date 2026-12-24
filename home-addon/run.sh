@@ -60,7 +60,7 @@ export FH_ASSETS_DIR=/data/assets-cache
 # written into it is one imposed on every other machine reading it.
 #
 # FH_PKL_CACHE_DIR is REQUIRED, not a preference: the default is pkl's own
-# ~/.pkl/cache, which in this container is /root/.pkl/cache — an image layer, so
+# ~/.cache/pkl, which in this container is /root/.cache/pkl — an image layer, so
 # every add-on update would drop the lib and dump packages the workspace's pins
 # name. /data is the add-on's persistent volume, so the cache survives updates.
 export FH_PKL_CACHE_DIR=/data/pkl-cache
@@ -97,6 +97,12 @@ JAVA_MIN_HEAP="${JAVA_MIN_HEAP:-64M}"
 # not — which is most of what makes the number reported to the supervisor
 # follow the workload.
 JAVA_GC=-XX:+UseSerialGC
+
+# glibc keeps what native code frees in its malloc arenas and hands little of
+# it back: on a boot and five edits of a real house, ~200 MB of the RSS is
+# memory that NMT cannot see, and trimming every 30 s took the settled figure
+# from 703 to 622 MB with the heap cap below (docs/adr/0036-memory-is-a-size-not-a-sweep.md).
+JAVA_TRIM=-XX:TrimNativeHeapInterval=30000
 
 # Native Memory Tracking is the only thing that separates heap from
 # metaspace from GC native from code cache, and it cannot be turned on
@@ -145,6 +151,9 @@ if [ -f /data/options.json ]; then
   fi
 fi
 
+# 161 MB per version of a JavaScript engine that earlier add-ons unpacked there.
+rm -rf /data/graal-cache
+
 # ExitOnOutOfMemoryError so a heap that is genuinely too small restarts the
 # add-on — visible, and recovered by s6 — instead of thrashing the GC
 # forever, which is what a bounded heap turns a leak into.
@@ -152,33 +161,9 @@ fi
 # $JAVA_NMT is deliberately unquoted: it is one flag or nothing, and nothing
 # must vanish rather than become an empty argument.
 #
-# Both come from the image (see the Dockerfile) so this file and the CI check
-# cannot spell the classpath differently. Checked rather than defaulted: a
-# JVM ignores a classpath entry that is not there, so an empty value here
-# would start the add-on and fail at the first chart instead of now.
-if [ -z "${FH_APP_CLASSPATH:-}" ] || [ -z "${FH_GRAAL_CACHE:-}" ]; then
-  echo "FATAL: FH_APP_CLASSPATH/FH_GRAAL_CACHE unset — not the add-on image?" >&2
-  exit 1
-fi
-
-# -cp and a named main class rather than -jar, because GraalJS needs a second
-# jar on the classpath: js-isolate.jar carries the provider that registers the
-# JS isolate, and -jar ignores -cp entirely. The fat jar's Main-Class is this
-# same class, so launching it with -jar still works for anyone who does.
-#
-# userResourceCache is WHERE Truffle unpacks its own native resources, which
-# it does by itself the first time an engine is built. Only the location is
-# ours: the default is ~/.cache, an image layer here, so every add-on update
-# would redo the 161 MB. /data survives updates, and config.yaml keeps it out
-# of Home Assistant's backups. Cost is a few seconds once per GraalVM bump.
-#
-# --enable-native-access: Truffle calls System.load to bring the isolate up.
-# On JDK 25 that is a four-line warning on stderr; from a later JDK it is a
-# hard failure, and this is the grant that keeps it working either way.
-# ALL-UNNAMED because everything is on the classpath, in the unnamed module.
+# --enable-native-access: Pkl's Truffle calls System.load. On JDK 25 that is a
+# four-line warning without this; from a later JDK it is a hard failure.
 # shellcheck disable=SC2086
-exec java "-Xms$JAVA_MIN_HEAP" "-Xmx$JAVA_MAX_HEAP" "$JAVA_GC" \
+exec java "-Xms$JAVA_MIN_HEAP" "-Xmx$JAVA_MAX_HEAP" "$JAVA_GC" "$JAVA_TRIM" \
   -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED \
-  "-Dpolyglot.engine.userResourceCache=$FH_GRAAL_CACHE" \
-  $JAVA_NMT -cp "$FH_APP_CLASSPATH" \
-  fh.view.runtime.ServerApp
+  $JAVA_NMT -jar /opt/fh-dashboard.jar

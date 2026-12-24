@@ -1,10 +1,10 @@
-# ADR 0034 — Expression values and conditions: named inputs, and the slots that read them
+# ADR 0034 — Inputs and conditions: named inputs, and the slots that read them
 
-A node **declares** named values; its slots' CEL **reads** them by name, as typed variables. A
-value is a literal, a **tally** (a static candidate list and which of it is present, counted
-live), or a **condition** (what `c.iff` takes, decided live). Every yes/no input on a card — a
-button's `active`, a `disabled`, a `classWhen` — takes a condition directly, and any node can set a
-live CSS custom property from a reading. The floor button this was built for:
+A node **declares** named inputs; its slots' CEL **reads** them by name, as typed variables. An
+input is a literal, a **tally** (a static candidate list and which of it is present, counted
+live), a **condition** (what `c.iff` takes), a fetch or an entity. Every yes/no input on a card — a
+button's `active`, a `disabled`, a `cellClassWhen` — takes a condition directly, and any node can
+set a live CSS custom property from a reading. The floor button this was built for:
 
 ```pkl
 local lit = q.from(hass.lights(floor.all)).where(q.eq(q.stateProp, "on"))
@@ -13,161 +13,109 @@ c.button(floor.floor_name, c.tap.lights.off(floor))
   .secondary(c.expr(#"string(on) + ' / ' + string(total) + ' on'"#))
   .active(lit.any())
   .disabled(lit.none())
-  .expressionValues(new Mapping { ["on"] = lit.count(); ["total"] = hass.lights(floor.all).length })
-  .cssProperty("--fh-fill", c.expr("string(on * 100 / total) + '%'"))
+  .inputs(new Mapping { ["on"] = lit.count(); ["total"] = hass.lights(floor.all).length })
+  .cellStyle("--fh-fill", c.expr("string(on * 100 / total) + '%'"))
 ```
 
 ## Context
 
-A slot reads ONE entity: its CEL sees that entity's `state`, `attr`, `entity_id`, `domain` and the
-`dashboard_slug`, and a card is woken only by the entities its slots name
-(`Component.liveEntities`). "3 of 5 lights on" had no spelling. The count already existed —
-`q.from(xs).where(…).count()` folds to a static candidate list with a per-candidate residual (ADR
-0003) — but only as half of a COMPARISON, for `c.iff` (ADR 0007) and the aggregates. And a yes/no
-input could only read one entity (`c.isOn(l)`), so "disabled while no light on this floor is on"
-had no spelling either.
+A slot read ONE entity, and a card woke only for the entities its slots named. "3 of 5 lights on"
+had no spelling: the count existed only inside a comparison for `c.iff`. A yes/no input could read
+only one entity, so "disabled while no light on this floor is on" had none either.
 
 ## Decision
 
-### One machinery: a slot reads values, a node names them
+### One machinery: a slot reads inputs, a node names them
 
-A **slot** is where a result lands (text, a class, an attribute, a style property). An
-**expression value** is a named input. They are not alternatives: a slot carries the values its CEL
-reads (`SlotSource.values`), and `expressionValues` is the node-level declaration that `foldNode`
-distributes onto them. Everything below builds on that one path, and nothing gains a second
-evaluator.
+A **slot** is where a result lands; an **input** is a named value its CEL reads. `inputs` is the
+node-level declaration, and the build binds each slot to the inputs its CEL reads — by the
+identifiers each expression PARSES to, so a word in a string literal is not a read. Nothing gains a
+second evaluator.
 
-**Declaration.** `Node.expressionValues: Mapping<String(!startsWith("__")), ExpressionValue>`, where
-`ExpressionValue = String|Int|Float|Boolean|pred.Tally|pred.Predicate`, written as an amend or with
-the `expressionValues(m)` builder. On the wire it is `Component.values` (the author's values and
-the derived ones below, merged), absent when empty. Two properties, because a `Mapping?` defaulting
-to null can be neither amended nor `new {}`'d — both infer `Dynamic` (measured) — and an
-always-present `{}` would sit on every node's wire.
+**An input is a typed CEL variable**: a literal by its spelling, a tally an `int`, a condition a
+`bool`, a fetch its provider's answer, an entity the struct `fh.Entity`. Its type is what it
+compiles to, so a typo, an unknown name or `count + ' on'` fails the BUILD. Inputs cannot form a
+cycle: a node's inputs do not see each other. A CEL may carry inputs of its own, which shadow the
+node's, so a helper can hand out a finished reading that brings its inputs, at any depth.
 
-**A value is a typed CEL variable** of that node's expressions: String → `string`, Int → `int`,
-Float → `double`, Boolean → `bool`, a tally → `int`, a condition → `bool`. Numbers decode by their
-SPELLING, as Pkl wrote them, since a `Float` 2.0 and an `Int` 2 have one value; a condition is the
-object that carries a `kind`, a tally the one that does not. The expression compiles against the
-fixed names plus the node's (`Transform.CelKey`: source and typed names), so a typo, an unknown
-name or `lights_on + ' on'` (no `int + string` overload) fails the BUILD. Refused too: a name that
-is not a CEL identifier, one hiding `state`/`attr`/`entity_id`/`domain`/`dashboard_slug`/`time_zone`, a value
-no slot reads, a slot read `once` that reads a count or a condition (the once-cache keys by what a
-value IS, so it would show the first answer forever), and a condition comparing an entity it does
-not name — a value is shared by content across nodes, so it has no subject, as a state condition
-has none.
+**Node-local names, shared by content.** Nothing below the node sees its names — inheritance is a
+node variable's job (ADR 0033), a viewer's choice rather than a computed value. Sharing comes from
+content: two nodes counting the same lights under different names count the same thing, and a
+value has no subject, so every read in it names its entity.
 
-**Node-local names, shared by content.** Nothing below the node sees its names. That is a node
-variable's job (ADR 0033), and a different fact: a viewer's choice, inherited, against a computed
-value, not. Sharing comes from content instead — a tally is its candidates and residuals, a
-condition its canonical predicate — so two nodes counting the same lights under different names
-count the same thing.
+### A fetch is a value read on demand
 
-**Attached at decode.** `LayoutNode.foldNode` first turns the node's live cell classes and live
-custom properties into slots, then puts each value onto every slot whose CEL names it, by the
-identifiers the expression PARSES to, so a word inside a string literal is not a read. A slot then
-says alone what it reads, and the compile key, the signal name and the watched entities all come
-off it; no render path takes the node's values as an argument.
+A fetch input (`p.history.of(e, w)`) adds no wake: the slot is read when its own entity changes or
+its card is drawn, and the answer is whatever the provider's cache holds. The answer is read before
+the CEL runs, as a fetch slot's is, and a site that reads no snapshot refuses one at build. The
+cost is rows, not calls: a countdown's day of history is 15–30 ms.
 
-### Boolean slots, and what fills one
+A decision (a set's guard and order, a `valueWhile`, a call's set) may read one too, at a window
+written down, so its answer is the same for every viewer and the decision is the step's. **The store
+holds the answer**, put there by the first page to ask and replaced at each roll (ADR 0031), so the
+step decides without waiting. Where none is held, the step leaves the decision unmade and each page
+that shows it works it out for itself: only a decision a walk reaches asks for its fetches; one whose answers are missing reads as not
+shown, and the walk runs again once a batch has answered, so a hidden branch's fetch is never asked.
+Resuming a blocked walk instead (Haxl-style) needs a second description of what is shown; reopen if
+a walk's cost ever shows beside its fetches.
 
-A slot carries a **type** (`Slot.type`: `"text"` by default, or `"bool"`), set by the card where it
-binds the slot, beside `signal` — the card says how its template reads the value, because a reading
-has no binding of its own (`docs/terminology.md`). A `class:` binding is a bool by kind. One field
-rather than a per-card list of boolean slots, so another type is one more case: `"number"`, once a
-signal can carry a JSON number (a slot value is `String | Boolean` today).
+### A slot's type, and what fills one
 
-The build refuses a reading on a boolean slot that does not produce a bool, because the template
-reads it by truthiness and the string `"false"` is ON. Per tier: CEL by its checked result type
-(`dyn` passes, since `state` is `dyn` and refusing it would refuse `state == 'on'`); `Simple`
-exactly, since every shape's result is known at build time — only an all-Boolean `match` (what
-`c.isOn`/`c.stateIn` build) is a bool.
+A slot carries a **type** that names its hole: `text` (`{{x}}`), `textRaw` (`{{{x}}}`), `bool` (a
+section) or `number`. The card sets it where it binds the slot, and the build checks every place a
+template puts the slot, so escaping is removed only where a card wrote `textRaw`. A text, number,
+bool or `dyn` value becomes text only where it meets its slot; between steps nothing converts. JSON,
+a series, a list or an entity fit no slot except through a step that makes text.
 
-**What fills one** is a `BooleanInput`: a `Boolean` the build knows, a reading (`c.isOn(l)`, the
-fast tier), an `Expr` over the node's values (`c.expr("on > 2")`), or a condition (`lit.any()`,
-`q.entity(l).stateIs("on")`). `active`, `disabled` and `classWhen` all take one. A condition is Pkl
-sugar onto the one path: the input declares a value named after itself (`__active`,
-`__disabled`, `__class_<hash>` — a class name is not an identifier) and a bool slot whose CEL is
-that name. The derived values live in `Node.derivedValues`, apart from the author's, because the
-`expressionValues(m)` builder assigns and would drop them; names starting `__` are refused in
-`expressionValues` so the two cannot collide. An aggregate the build can settle IS a `Boolean` —
-`any()` over a room with no lights is `false` — and then there is no live slot at all, and a
-`true` `disabled` is the bare attribute.
+**A bool slot refuses a reading that is not a bool**, because a template reads it by truthiness and
+the string `"false"` is ON. What fills one is a `Boolean` the build knows, a bool reading, or a
+condition — decided directly by the one evaluator (ADR 0035), a comparison naming no entity reading
+the card's subject. An aggregate the build can settle IS a `Boolean`, leaving no live slot at all.
 
-`disabled` is ORed with the tap's own refusal in the shared refusal helpers (ADR 0015), so a card
-that places them honours it with nothing of its own.
+### `valueWhile`: a slot's value only while a condition holds
+
+A slot's `valueWhile` is a boolean input: while it does not hold, the value is `""`, the transform
+does not run and **its fetches are not asked** — the slot-sized case of what a branch not shown
+already gets. It is decided once per state snapshot, keyed by content so two slots gated alike
+share one, or per viewer when it reads a variable, by its owner as a pick is (ADR
+0007): the step the dashboard's, a session's owner the viewer's, each keeping one
+that came out equal. The slot reads it, not the keys only it reads, so a gate that came out the same moves
+nothing. `""` is the empty value because a `null` in a
+signals frame deletes the signal (ADR 0017); what it means is the card's to say.
 
 ### A live custom property on any node
 
-`.cssProperty(name, reading)` sets a custom property on the node's `.fh-cell` from any reading that
-produces text: a `Simple` one stays on the fast tier (`simpleMod.fill(…)`), an `Expr` may read the
-node's values. It is `classWhen`'s twin: a `cell.style:` slot beside `cell.class:`, the value inline
-(`style="--x:…"`) in the document form and a `data-style:--x` binding after the wrapper's seed in
-both. Only a custom property (`--…`), since a plain property would fight the theme's framework,
-which writes `!important` utilities; a reading that is certainly a bool is refused — that is
-`classWhen`'s job.
-
-It cannot drive the slider's own fill: the track's `<span>` declares its own `--fh-fill` inline, so
-a value inherited from the cell is shadowed. The slider keeps its element-level `style:--fh-fill`
-slot, the same mechanism on its own element.
+`.cellStyle(name, reading)` sets a custom property (`--…` only, since a plain property would fight
+the theme's utilities) on the node's root — `cellClassWhen`'s twin, both cell slots (ADR 0008). A plain
+text instead of a reading is a fixed value: written in `style` in both forms, with no signal.
 
 ### What is shared with `c.iff`, and what is not
 
-| | |
-|---|---|
-| Which entities can move it | Shared: `Predicate.referencedEntities`, and for a tally its candidates plus the entities their residuals name. They join the node's `liveEntities` (the reverse index that wakes a page node) and `referencedEntities`, so the watched set the upstream subscription asks for (ADR 0030) and ADR 0023's bound. |
-| Evaluating it | Shared: `Conditions`, the one interpreter — `present` counts a tally, `matchesIn` decides a condition. |
-| What fires | Not shared, deliberately. A flipped `c.iff` swaps a surface (`SurfaceGraph.affectedStateGroups`); a moved value patches a slot. Two jobs, two paths. |
-
-**The server computes the result.** The whole expression is evaluated on the server and sent the
-way its slot is carried — on a live `secondary`, a class, a `disabled` or a custom property, one
-entry in an ordinary `datastar-patch-signals` frame. The slot's `valueKey` carries its values, so
-two nodes saying the same thing over the same values share one name; a tick that leaves the answer
-alone sends nothing, because the frame is diffed against what each session holds.
+The entities a value reads join the node's live set and the dashboard's watched and readable sets
+(ADRs 0030, 0023); evaluation is the one evaluator's. What fires differs on purpose: a flipped
+`c.iff` swaps its case, a moved value patches a slot. The server computes the whole expression and
+sends it as its slot is carried — usually one signal entry.
 
 ## Rejected
 
-- **A reading built from the count, with implicit names.** The first proposal,
-  `q.from(…).where(…).reading("… count … total …")`, gave the expression `count`, `total` and
-  `names` it never declared, fused WHICH set with WHAT text so two texts over one set could not
-  share, and built a slot behind the author's back. The condition sugar names its value too, but
-  after the INPUT, and a condition is the whole yes/no — no text is composed from it.
-- **A condition as a slot transform FORM** (beside CEL and `Simple`). No names, but a condition
-  would then be evaluated two ways: as a transform, and as a value inside CEL.
-- **`CardDef.booleanSlots`, a list of a card's boolean slots.** A list per type where one field
-  extends, and on the card rather than on the value it describes.
-- **Send the count, let the browser compose the text.** The same expression in CEL for the
-  document form and in JS for the patch, which can disagree, and a browser without JS gets only
-  the first.
-- **Slot references in expressions.** Slots reading slots is a dependency graph with an order and
-  cycles. Values are flat: slots read values, values read only state.
-- **Resolving names up the ancestors.** Content addressing already shares the work, and inheritance
-  would make a node's expression depend on where it is placed.
-- **Show/hide through a class.** Hiding is structure, which is `c.iff`'s.
-- **"When it changes, do X" triggers.** That is an automation, and automations belong in HA.
-- **`cssVar` as the name.** "vars" already means three things here (`docs/terminology.md`), so the
-  builder is `cssProperty`.
+- **Implicit names from the count** (`.reading("… count … total …")`) — fuses WHICH set with WHAT
+  text, so two texts over one set cannot share.
+- **A condition read through a derived value** — a CEL call doing nothing at five times the
+  allocation of deciding it directly.
+- **Sending the count and composing the text in the browser** — one expression in two languages,
+  and nothing for a browser without JS.
+- **Slots reading slots** — a dependency graph with an order and cycles; inputs are flat.
+- **Resolving input names up the ancestors** — a node's expression would depend on its placement.
+- **Show/hide through a class** — hiding is structure, `c.iff`'s.
+- **"When it changes, do X" triggers** — an automation, and automations belong in HA.
+- **Live cell classes as the card's own slots under reserved names**, or one signal holding a
+  cell's whole class string — meaning parsed out of names, and a binding that clobbers the theme's
+  classes.
 
 ## Consequences
 
-- A slot can now reach other entities than its own, but only as values a node declared.
-- A tally whose candidates the build settled has no residuals; the runtime counts an unguarded
-  candidate as present, so no build-time fold is needed. Those candidates still wake the node —
-  a recompute whose unchanged result the frame diff swallows — the same cost a settled `Count`
-  has.
-- A condition value on a card with a subject is named under that entity's signal path, since the
-  slot inherits the subject; its own `valueKey` keeps it distinct.
-- Values are node-local, so a STRUCTURAL card puts a condition's value on the child node whose slot
-  reads it — the slider's `disabled` declares `__disabled` on its head. An author's values go on
-  the card, and the card hands each part the ones that part's slots name (`nodes.valuesNamedIn`):
-  a slider's second line reads them on its text node, its readout on its head.
-- Not built, and why: a `names` value (the present members' names — a list, so a second CEL type
-  and an order to decide); a `Simple` shape over values (a percent of two counts needs its own
-  totality rule for `total = 0`); a `"number"` slot type (needs a numeric signal value); a
-  per-tick cache of evaluated tallies shared with `c.iff` (counting a floor is trivial; add it when
-  measured); string interpolation (CEL has none).
-- `ExpressionValuesSuite` holds the behaviour from a real Pkl entry: the document, a flip sending a
-  frame and not the line, a brightness tick sending nothing, shared and distinct signals, a popup,
-  a candidate-set member, conditions as values, the boolean inputs (tint, disable, class, settled
-  at build), `disabled` on a tile and a slider, `cssProperty`, and the build refusals.
-  `LiveCellClassSmokeSuite` holds what only a browser shows: a live class, an ORed `disabled` and
-  a live property each survive a morph of their node.
+- A slot can reach entities other than its own: through inputs, or a fast read that names one.
+- Inputs are node-local; a card hands each part the inputs its slots name.
+- Not built: a `names` value (the present members' names), a simple-tier shape over inputs (a
+  percent of two counts needs a rule for `total = 0`), a per-tick cache of tallies, and string
+  interpolation (CEL has none).

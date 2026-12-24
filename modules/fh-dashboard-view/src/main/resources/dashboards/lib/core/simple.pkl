@@ -1,0 +1,236 @@
+/// The steps of a reading ([[slotMod.Reading]]), and the fast tier's
+/// constructors (ADR 0028). A reading's value is its source read, then each
+/// step run on it: a [[Cel]] is engine work, every other step a static lookup
+/// that is TOTAL over every value a live entity can produce. Totality is the
+/// part that matters: CEL's `double(value.state)` errors on `unknown`, and an error
+/// renders as its own message on a wall panel. Anything more is CEL.
+///
+/// Where a step has a CEL spelling, its constructor documents it and
+/// `StepsSuite`'s parity sweep pins the rendered bytes equal to it. Where
+/// the engine would error, the step renders its absent form instead — the
+/// documented divergence, pinned too. Each class is `fh.view.model.Step`'s case
+/// of the same name and fields, which `WireShapeSuite` checks.
+module core.simple
+
+import "node.pkl" as nodeMod
+import "slot.pkl" as slotMod
+
+abstract class Step {
+  kind: String
+}
+
+/// CEL over `value`, the value before it (a whole entity reads as
+/// `value.state`, `value.attr[?'x']`), its named `inputs`, `dashboard_slug`
+/// and `time_zone`.
+class Cel extends Step {
+  kind: "Cel" = "Cel"
+  src: String
+  /// Named inputs of this expression alone, beside its node's
+  /// ([[nodeMod.Node.inputs]]): the same kinds, a fetch included
+  /// (`p.history.of(e, w)`). A name in both reads this one.
+  hidden inputs: Mapping<String, nodeMod.Input>? = null
+  wireInputs: Map<String, Any>? = inputs?.toMap()?.mapValues((_, v) -> slotMod.wireInput(v))
+}
+
+/// The theme's class rules over the value, for one placed in a `class`
+/// attribute: last, so a default is swapped too. [[slotMod.cssClass]] adds it.
+class ThemeClassesStage extends Step {
+  kind: "ThemeClasses" = "ThemeClasses"
+}
+
+/// A fetch's answer as its provider sent it: JSON, which no slot takes until
+/// [[JsonTextStep]] makes it text. JSON for a raw hole (a `<script>`) will be a
+/// step of its own, `jsonRaw`, when a card first needs it.
+class JsonStage extends Step {
+  kind: "Json" = "Json"
+}
+
+/// JSON as text, for a text hole.
+class JsonTextStep extends Step {
+  kind: "JsonText" = "JsonText"
+}
+
+/// The size of a list: a set's present ids, as `predicate.pkl`'s `Count`
+/// counts them.
+class CountStep extends Simple {
+  kind: "Count" = "Count"
+}
+
+/// Whether every bool of a list holds: an and.
+class AllOfStep extends Simple {
+  kind: "AllOf" = "AllOf"
+}
+
+/// Whether any bool of a list holds: an or.
+class AnyOfStep extends Simple {
+  kind: "AnyOf" = "AnyOf"
+}
+
+/// The position of the first bool of a list that holds, and no value when none
+/// does: a chain of conditions as one key a choice picks its case by.
+class IndexOfTrueStep extends Simple {
+  kind: "IndexOfTrue" = "IndexOfTrue"
+}
+
+/// The backend's `Op` decoder accepts exactly these.
+typealias CompareOp = "eq"|"ne"|"lt"|"lte"|"gt"|"gte"
+
+/// The value against `to`: equality as text, ordering numeric when both parse
+/// and otherwise false.
+class CompareStep extends Simple {
+  kind: "Compare" = "Compare"
+  op: CompareOp
+  to: slotMod.Operand
+}
+
+/// The value while the [[steps]] over it come out `true`, and no value
+/// otherwise: a slot's `default` shows, and a call's field refuses the press.
+/// The test sees the value and ends in a bool: Compare, Match or CEL steps. Two
+/// bounds are two checks in a row ([[within]]).
+class CheckStep extends Step {
+  kind: "Check" = "Check"
+  steps: Listing<Step>
+}
+
+class NotStep extends Simple {
+  kind: "Not" = "Not"
+}
+
+/// The simple tier: total, run without the engine, over operands that are
+/// themselves values.
+abstract class Simple extends Step {}
+
+class Prefix extends Simple {
+  kind: "Prefix" = "Prefix"
+  text: slotMod.Operand
+}
+
+class Suffix extends Simple {
+  kind: "Suffix" = "Suffix"
+  text: slotMod.Operand
+}
+
+class WithUnit extends Simple {
+  kind: "WithUnit" = "WithUnit"
+  unit: slotMod.Operand
+}
+
+class Percent extends Simple {
+  kind: "Percent" = "Percent"
+  min: slotMod.Operand
+  max: slotMod.Operand
+}
+
+class Fill extends Simple {
+  kind: "Fill" = "Fill"
+  min: slotMod.Operand
+  max: slotMod.Operand
+}
+
+class Duration extends Simple {
+  kind: "Duration" = "Duration"
+  scale: Number
+}
+
+/// A lookup:
+/// `cel.bind(m, {'k': 'v', ...}, value in m ? m[value] : 'otherwise')`.
+///
+/// Arms may be Booleans, the only value that turns a boolean attribute off
+/// (`""` sets one). Mixing Strings and Booleans is a build error: CEL wants one
+/// type across a map's values. `otherwise` is required because HA adds states
+/// to a domain after it ships, and an unmatched one must degrade, not blank. It
+/// may be a read, `attrOf("effect")` to show an unlabelled value as itself.
+class Match extends Simple {
+  kind: "Match" = "Match"
+  cases: Mapping<String, String|Boolean>
+  otherwise: slotMod.Operand
+}
+
+/// Which part of an entity a read takes; a read of the state names none.
+class Attr {
+  kind: "Attr" = "Attr"
+  name: String
+}
+
+/// The entity itself, which CEL reads as `fh.Entity { state, attr, entity_id,
+/// domain }`.
+class Whole {
+  kind: "Whole" = "Whole"
+}
+
+typealias Part = Attr|Whole
+
+// `const`, because components call them from class bodies.
+
+/// `state`.
+const function state(): slotMod.Reading = new slotMod.Reading {}
+
+/// `attr[?'attribute']`; absent renders `""` and the slot's default applies.
+const function attr(attrName: String): slotMod.Reading =
+  new slotMod.Reading { part = new Attr { name = attrName } }
+
+/// A number kept to `[lo, hi]`: two [[CheckStep]]s, to follow a read.
+const function within(lo: Number, hi: Number): List<Step> = List(
+  new CheckStep { steps { new CompareStep { op = "gte"; to = lo } } },
+  new CheckStep { steps { new CompareStep { op = "lte"; to = hi } } }
+)
+
+/// The value kept while the CEL `test` over it holds: a [[CheckStep]].
+const function checkCel(test: String): Step =
+  new CheckStep { steps { new Cel { src = test } } }
+
+/// An attribute of the reading's entity, as a step's operand.
+const function attrOf(attrName: String): slotMod.EntityRead =
+  new slotMod.EntityRead { part = new Attr { name = attrName } }
+
+/// `value.state + value.attr[?'attribute'].optMap(u, ' ' + u).orValue('')`. A unit that is
+/// not a String renders the state alone, and an empty state stays empty.
+const function suffixUnit(attrName: String): slotMod.Reading =
+  new slotMod.Reading { steps { new WithUnit { unit = attrOf(attrName) } } }
+
+/// The attribute, a space and its `unit_of_measurement` when it has one;
+/// absent renders `""` and the slot's default applies.
+const function attrUnit(attrName: String): slotMod.Reading =
+  (attr(attrName)) { steps { new WithUnit { unit = attrOf("unit_of_measurement") } } }
+
+/// `'literal' + value.state`.
+const function prefix(lit: String): slotMod.Reading =
+  new slotMod.Reading { steps { new Prefix { text = lit } } }
+
+/// `value.state + 'literal'`.
+const function suffix(lit: String): slotMod.Reading =
+  new slotMod.Reading { steps { new Suffix { text = lit } } }
+
+/// The state looked up: [[Match]].
+const function matchOf(byState: Mapping<String, String|Boolean>, elseV: slotMod.Operand): slotMod.Reading =
+  new slotMod.Reading { steps { new Match { cases = byState; otherwise = elseV } } }
+
+/// The one-armed [[matchOf]].
+const function enumOf(eq: String, thenV: String|Boolean, elseV: String|Boolean): slotMod.Reading =
+  matchOf(new Mapping { [eq] = thenV }, elseV)
+
+/// Whether the state is one of these: [[matchOf]] with `true` arms and a
+/// `false` otherwise.
+const function stateIn(states: Listing<String>): slotMod.Reading =
+  matchOf(new Mapping { for (s in states) { [s] = true } }, false)
+
+/// The attribute as a percentage of `[min, max]`, rounded half away from zero
+/// like `math.round`. Numeric as `double()` is; otherwise no value, which
+/// shows as `"0 %"`.
+const function percent(attrName: String, minV: Number, maxV: Number): slotMod.Reading =
+  (attr(attrName)) { steps { new Percent { min = minV; max = maxV } }; default = "0 %" }
+
+/// [[percent]]'s complement for a right-anchored track, unrounded, since it is
+/// a CSS length. Otherwise no value, which shows as `"100%"`: an empty track.
+const function fill(attrName: String, minV: Number, maxV: Number): slotMod.Reading =
+  (attr(attrName)) { steps { new Fill { min = minV; max = maxV } }; default = "100%" }
+
+/// The state as a number of `unitSeconds`, rendered `4h 13m` / `13m` / `45s`.
+/// Otherwise no value: an appliance between programmes reports `unknown`,
+/// where `0s` would claim it just finished. Pass `e.durationSeconds`, which is null
+/// for a unit with no fixed length.
+const function duration(unitSeconds: Number): slotMod.Reading =
+  new slotMod.Reading { steps { new Duration { scale = unitSeconds } } }
+
+/// A CEL step.
+const function cel(expression: String): Cel = new Cel { src = expression }

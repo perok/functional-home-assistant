@@ -1,0 +1,516 @@
+# Writing dashboards
+
+This guide is for people who write dashboards in Pkl. To add a new kind of
+card, see [Writing your own components](writing-components.md).
+
+Your dashboards live in one folder. With the add-on that is
+`<ha config>/fh-dashboards/`:
+
+```
+fh-dashboards/
+  site.pkl        # every dashboard you serve: edit me
+  components.pkl  # the cards your files import as `c`, with your defaults
+  PklProject      # binds the @fh-dashboard and @fh-home names your files import
+  .fh/         # written by the server on every start: don't edit
+```
+
+The card library (`@fh-dashboard`) and your entities (`@fh-home`) are
+packages, not files here. The library comes with the add-on, so an upgrade
+brings the new one without touching your files.
+
+## Dashboards
+
+- **`site.pkl` is the one entrypoint.** Every dashboard is a key in its
+  `dashboards` map, and the key is the route: `["kitchen"]` serves at
+  `/d/kitchen`. Any other `*.pkl` beside it is an ordinary module — it becomes
+  a dashboard only when a key points at it:
+
+  ```pkl
+  dashboards {
+    ["home"] { title = "Home"; card = ... }        // inline
+    ["kitchen"] = import("kitchen.pkl")            // its own file
+  }
+  ```
+
+  Being data, they can also be generated — a `for` over your floors gives you
+  a dashboard per floor.
+- `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
+  dashboard keyed `dashboard`, else the first one.
+- **`theme { palette = "dusk" }` in `site.pkl` recolours every dashboard**, in
+  light and dark. The palettes are `"fjord"` (grey-green teal, the default),
+  `"ha"` (Home Assistant's blue), `"dusk"` (dusty blue), `"sage"` (muted green)
+  and `"clay"` (terracotta); all but `"ha"` sit on warm greys. Single colours go
+  by Home Assistant's names, on top of any palette:
+
+  ```pkl
+  theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
+  ```
+
+  A dashboard that sets no `theme` wears the site's. One that sets its own
+  wears only that, so start it from a theme: with
+  `import "@fh-dashboard/theme-beer.pkl" as beer`,
+  `theme = (beer.theme) { palette = "sage" }`. To share more than the
+  default between the site and a dashboard, put the theme in a module of your
+  own and point both at it: `theme = import("my-theme.pkl").theme`.
+
+  The palettes belong to the default theme. A theme of your own, `theme =
+  import("theme-mine.pkl").theme`, replaces it and them, also in either place.
+
+  Text on a slider's fill takes a dark or a light shade of the fill, whichever
+  reads, so a label stays readable on a warm white lamp and on a deep blue one.
+  A label set to scroll (`textOverflow = "scroll"`) keeps the theme's colour.
+- **A press vibrates the phone where it can**: a button, a tab, a link, a
+  slider as a drag starts and again as it lets go. Nothing to set. In the
+  Home Assistant app it is the app's own haptic, on iPhone too, and each
+  person's "Vibrate" setting in their HA profile decides. In a browser only
+  Android vibrates.
+- **Pills and round icon buttons are larger on a touch screen**, 44 pixels
+  against 32 under a mouse, so a finger hits them. The card they sit in keeps
+  its height. A theme sets both sizes through `--fh-pill-size`.
+- **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
+  button or a pill. The page changes in place: it never goes blank, and Back
+  and Forward move between them the same way. That holds across themes too,
+  as long as they load the same `scripts` (every theme built on the default
+  one): another palette, font or stylesheet is swapped in. A theme with other
+  `scripts`, and a new tab, load the page as any link does.
+  `c.view.navigate("kitchen").pageLoad()` always loads the page.
+
+  For a bar of them at the bottom of the page, put the dashboard's card in a
+  `c.frame` and give it a `.nav(…)`: the bar stays at the screen's bottom edge
+  whether the page scrolls or not. Give each button an icon and `.vertical()`,
+  which puts the icon above a smaller label, so four fit across a phone. The
+  buttons share the bar's width equally; `.maxWidth("7rem")` on each stops
+  them growing past that on a wide screen, and `.justify("center")` on the row
+  centres the group. To put one bar on every dashboard, wrap them in `site.pkl`:
+
+  ```pkl
+  local floors = (c.row) {
+    children {
+      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
+    }
+  }.justify("center")
+
+  local function withFloors(dash) = (dash) { card = c.frame(dash.card).nav(floors) }
+
+  dashboards {
+    for (path, dash in import*("*.dashboard.pkl")) {
+      [path.replaceAll(".dashboard.pkl", "")] = withFloors(dash)
+    }
+  }
+  ```
+
+  The current dashboard's button lights up by itself, and a pressed one
+  lights the moment it is pressed, its icon spinning if the page takes a
+  while. `.header(…)` is the
+  same at the top of the screen, and `(c.frame(…)) { navLabel = "Floors" }`
+  is what a screen reader calls the bar (`"Pages"` by default). A frame is
+  the top of a dashboard: one inside a column is a build error. To let the
+  dashboard fill the height the bars leave, end its card with `.grow()`;
+  `.justify("end")` on a column then puts its cards at the bottom.
+
+  The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
+- **Every edit hot-reloads**, including adding or removing a dashboard:
+  connected browsers repaint, no restart needed.
+- A dashboard that fails to build serves an error page naming the problem and
+  recovers the moment you fix it; the others keep serving. If `site.pkl`
+  itself will not evaluate, every dashboard shows that error — the file no
+  longer says what they are — and one fix restores them all.
+
+## Your components
+
+Every file imports the cards as `c`:
+
+```pkl
+import "components.pkl" as c
+```
+
+`components.pkl` is yours: the library's cards with your `defaults`, which every
+card starts from. Set one there and it applies to every dashboard that imports
+the file:
+
+```pkl
+amends "@fh-dashboard/components.pkl"
+
+defaults {
+  light { opensOn = List("colourTemp", "colour") }
+}
+```
+
+Completion inside `defaults { }` lists what you can set. One card still
+overrides a default with its own builder, e.g. `.opensOn(List())`.
+
+`import "@fh-dashboard/components.pkl" as c` works too, and gets the library's
+defaults instead of yours. A new workspace starts with `components.pkl`; an
+older one does not, so create it with the three lines above when you want
+defaults.
+
+## Your entities
+
+`import "@fh-home/dump.pkl" as dump` gives typed references to everything in
+your Home Assistant: `dump.entities.<name>`, `dump.lights.<name>`,
+`dump.areas.<name>`, `dump.floors.<name>`. It is generated from your live
+entity registry, so there is no file to edit.
+
+It also refreshes while running. When the registry changes (a device, entity,
+area or floor is added, renamed or removed, or an integration is set up), the
+dump is rebuilt, every dashboard that builds today is checked against it, and
+only then is it swapped in. If the new dump *would* break a dashboard, the swap
+is skipped and a warning is logged; fix the dashboard and refresh again from
+the `/edit` editor.
+
+A few things an entity reports change all the time: its own icon (a phone's
+battery), and `min` and `max` on a sensor, where they are readings rather than
+settings. Those are live. You can put one in a card,
+`c.entityCard(e).secondary(e.min)`, and it follows Home Assistant, but you
+cannot compare it in Pkl.
+
+## Showing whichever entities match
+
+For a fixed list, spread it into a card's children. Every entity always
+shows:
+
+```pkl
+(c.column) { children { ...dump.lights.all.map((l) -> c.entitySlider(l)) } }
+```
+
+When which ones show should follow their state, use a set instead. This is
+the default dashboard's: a slider for each light that is on, a plain card for
+each one that is off:
+
+```pkl
+q.from(dump.lights.all)
+  .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
+  .`else`(c.entityCard)
+  .build()
+```
+
+- `q.from(list)` names the candidates. They are fixed when the dashboard
+  builds; what follows Home Assistant live is which of them show, and in what
+  order.
+- `.where(…)` keeps only the ones matching. A condition on registry data, such
+  as `q.prop("device_class")`, is settled when the dashboard builds; one on
+  state is followed live. A condition can also be CEL over each member:
+  `.where(c.expr("value.state == 'on'"))`, and `.orderBy(…)` and `c.iff(…)` take
+  one too (`c.iff(c.exprOf(e, "value.state == 'on'"))`). It must be a yes/no:
+  the build refuses one that gives text. The builders above are cheaper, so
+  reach for CEL when they cannot say it.
+- `.render(card)` gives every member the same card. `.caseOf(condition, card)`
+  picks a card per member, the first match winning, and `` .`else`(card) ``
+  takes the rest. A member matching no case is not shown, so `.caseOf(…)` with
+  no `else` shows only the matching ones.
+- The card can hold a `c.iff(…)` on another entity, which switches part of
+  each member's card where a case switches all of it, so two independent
+  conditions do not need four cases:
+
+  ```pkl
+  .render((t) -> (c.column) { children {
+    c.entityCard(t)
+    c.iff(q.entity(dump.entities.binary_sensor_vindu).stateIs("on")).then(c.title("Window open"))
+  } })
+  ```
+- `.orderBy(q.asc(q.prop("friendly_name")))` orders them and `.limit(n)` caps
+  how many show.
+- `.build()` ends the chain. The result is a card like any other (a `group`
+  holding the members), so `.fullWidth()` and `.cellClassWhen(…)` and the rest
+  apply. Your own card whose whole template is one slot takes the chain
+  without `.build()`: `members.of(q.from(…).render(…))`
+  ([writing components](writing-components.md)).
+
+When a member changes, only its own card is redrawn.
+
+## How far along something is
+
+`c.progress(sensor)` shows how far along a washer, a printer, a car's charge or
+a vacuum's run is, from its countdown or its percentage: the time left, what it
+is doing, and a bar. The rest it finds beside that sensor on its device, by
+their names in Home Assistant, and the device's name is the label.
+
+```pkl
+c.progress(dump.entities.sensor_washer_time_to_end)
+c.progress(dump.entities.sensor_printer_print_progress).label("Printer")
+// a car charging and climatising: one card each
+c.progress(dump.entities.sensor_car_charging_time_left)
+c.progress(dump.entities.sensor_car_remaining_climatisation_time)
+```
+
+- Give it the countdown (a sensor in minutes, hours or seconds) or the
+  percentage. Any other sensor fails the build.
+- The bar is a percentage, else the time left out of the programme's length,
+  else the time left out of where it started, read from Home Assistant's
+  history.
+- When two sensors beside it could be the same part and nothing tells them
+  apart, neither is picked; name that one by hand. The one sharing words with
+  the sensor you gave wins, so a car's charging countdown finds "Charging
+  state".
+- Name a part by hand with `.percent(…)`, `.total(…)` or `.status(…)`.
+- The bar and the time left show only while it runs: while the time left is
+  above 0, or, from a percentage, while it is between 0 and 100. In between
+  the card shows its name and status, and no history is read. A battery put on
+  with `.percent(…)` always shows.
+- To hide the whole card in between, wrap it in a `c.iff` on the same rule:
+  `local p = c.progress(s)` and then `c.iff(p.running).then(p)`.
+
+When nothing is found the card simply leaves that part out. If your
+integration calls a part something the library does not know, teach the name
+once in `components.pkl`; a name matches a sensor when all its words are in
+the sensor's name:
+
+```pkl
+defaults {
+  progress {
+    status { "programme" }
+    ignore { "service" }
+  }
+}
+```
+
+The sections are `total`, `percent`, `phase`, `status` and `ignore`, and yours
+add to the shipped names. A name cannot make a total out of a sensor that is
+not a duration. `idleStates { "off"; "idle" }` lists the status words that mean
+it is not running, whatever the numbers say, for an appliance that shows its
+programme's length before it starts.
+
+## What a button can act on
+
+A tap names its own target. `c.tap.call(service, target)` runs any HA service,
+and `c.tap.lights.on/off/toggle` are the light shortcuts. The target can be:
+
+- **an entity**: `c.tap.lights.off(dump.lights.taklys)`
+- **an area or a floor**: `c.tap.lights.off(dump.areas.stue)`. HA works out
+  what is in it when you press, so a light added to the room later is
+  included.
+- **a set** from `q.from(…).where(…)`. The press acts on the members the set
+  holds at that moment, in one call. A button that turns off only the lights
+  that are on:
+
+  ```pkl
+  local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
+  c.button("Stue av", c.tap.lights.off(lit))
+  ```
+
+  If the set is empty when you press, nothing is called and the press still
+  counts as done. Every possible member must be in the service's domain, so a
+  `light/*` service cannot take a switch; use a `homeassistant/*` service to
+  mix domains. A set that could never hold anything fails the build.
+
+A section title can carry buttons before it (`start`) and after it (`end`): a
+tap shows as a pill in its own look, or give it any card. A room's lights off,
+lit while any is on, else on:
+
+```pkl
+local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
+(c.title("Stue")) {
+  end = List(
+    c.iff(lit.any())
+      .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
+      .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
+  )
+}
+```
+
+The text sits at the left. `align = "center"` or `"right"` in the same braces
+moves it, in a popup's title too; a centred one stays centred whatever sits
+beside it. `divider = true` draws a line across the free space, up to the
+buttons or the edge, on both sides of a centred text.
+
+`.exclude(x)` leaves something out of the target, and takes the same kinds: an
+entity, an area, a floor or a set. Turn off the whole loft except the bedroom:
+
+```pkl
+c.tap.lights.off(dump.floors.loft).exclude(dump.areas.soverom)
+```
+
+An excluded area or floor is worked out by Home Assistant at every press, so a
+light added to the bedroom later stays on. An excluded **set** leaves out the
+members it holds at the press, so a condition can decide: keep the kitchen
+light on while the sun is down.
+
+```pkl
+c.tap.lights.off(dump.floors.loft)
+  .exclude(q.from(List(dump.lights.kjokken)).where((e) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon")))
+```
+
+A set can hold areas or floors as well, one kind per set, so a room is left out
+only while a condition holds, and Home Assistant still works out which lights
+are in it at the press. A room has no state of its own, so the condition names
+the entity it reads:
+
+```pkl
+local bedroomAtNight = q.from(List(dump.areas.soverom))
+  .where((a) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon"))
+
+c.tap.lights.off(dump.floors.loft).exclude(bedroomAtNight)
+```
+
+The same set can be a call's target (`c.tap.lights.off(bedroomAtNight)`), be
+counted, or render a card per room while its condition holds.
+
+Exclusions need Home Assistant 2026.11 or later; on an older one the press is
+refused, with Home Assistant's message. Something to leave out needs something
+to leave it out of: an `exclude` alone is not a target.
+
+The server only runs the calls a dashboard declares, and only for someone who
+can view that dashboard. A set can only ever reach the entities you listed
+when you built it.
+
+## Choosing one of several values
+
+`c.select(…)` shows a set of values and sets the one you press. Point it at
+what has the values:
+
+```pkl
+c.select(dump.entities.select_robot_mode)        // a select entity
+c.select(dump.lights.stue.effects)               // a light's effects
+c.select(dump.climates.bad.hvacModes)            // a climate's HVAC modes
+c.select(dump.climates.bad.presets)              // its presets
+c.select(dump.fans.vifte.presets)                // a fan's presets
+```
+
+Only what the entity actually has can be chosen: a climate that reports no
+presets has no `presets`, so asking for them is an error in the editor, before
+anything runs. `.options(List("eco", "comfort"))` shows a subset, in your
+order, and `.style("dropdown")` or `.style("cycle")` changes the look from a
+row of buttons.
+
+## Choices each viewer makes
+
+Some controls change what one viewer sees, not anything in Home Assistant: a
+tab bar, the time window over a chart, which control a light's slider shows.
+Each is a *variable*:
+
+- **It is the viewer's own.** Two people on one dashboard each choose for
+  themselves, and the choice is kept in the page's address, so a refresh or a
+  bookmark keeps it.
+- **Some cards come with one:** `(c.tabs) { tabs { … } }`, and a light's
+  `c.entitySlider`, which switches between brightness, colour temperature and
+  colour as far as the light has them. It opens on brightness;
+  `c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))` opens on the one
+  the light is in. To make every slider do that, set it once in your
+  `components.pkl`: `defaults { light { opensOn = List("colourTemp", "colour") } }`.
+  `.opensOn(List())` puts one slider back on brightness.
+- **A chooser** is a bar of buttons over the cards beneath it. Two come
+  ready-made, each with the cards that follow it:
+
+  ```pkl
+  (c.history.chooser) { children { c.history.chart(s).fromChooser() } }
+
+  (c.controlChooser) { children {
+    q.from(dump.lights.all).render((l) -> c.entitySlider(l).fromChooser()).build()
+  } }
+  ```
+
+  Press `7d` and every chart redraws at a week; press colour and every light
+  shows its colour, or its brightness, greyed, if it has none.
+  `.defaultingTo("7d")` picks where a chooser starts.
+
+  A chart on an open page moves on by itself: over an hour, every minute; over a
+  week of hourly averages, every hour.
+
+  On its own, `c.history.chart(s)` draws the last 24 hours. `.over(…)` picks
+  another window, from the providers (`import "@fh-dashboard/providers.pkl" as
+  p`), or handed them with no import: `.over((p) -> p.history.raw(1.h))`.
+  `p.history.raw(1.h)` is every recorded reading, and
+  `p.history.statistics(7.d, "hour")` is HA's hourly averages, much quicker to
+  load over a day or more. Only a sensor with a state class has averages; add
+  `.orRaw()` to draw its readings when it has none, or the chart stays empty.
+  Use averages for anything longer than a few hours: a busy sensor can record
+  tens of thousands of readings a day, and `raw` sends every one to the browser.
+
+  Point at a chart, or touch it, to read a value. `.zoomable()` also lets a
+  viewer drag across it to zoom in, with a button to go back; it shows more
+  detail over `raw` readings, but only enlarges averages. `.line("red")` and
+  `.fill("…")` set this chart's colours in place of the theme's, and
+  `.size(720, 200)` its proportions.
+
+  The browser draws a chart, so the first one after a page load appears a
+  moment after the rest. `.static()` makes a chart a plain picture the server
+  draws, there from the start: it still follows time and a chooser, but there
+  is no value to point at and nothing to zoom. A page with only such charts
+  loads no chart library, which suits small charts and slow wall tablets.
+- **A light group** works the same way: `c.entitySlider(group)` has its own
+  switch, and rows that are `.fromChooser()` follow it instead of having one
+  each.
+- **Your own** is a chooser over a `c.select`, read by the cards below it. It
+  starts on the first option:
+
+  ```pkl
+  local view = c.variable("view")
+
+  (c.chooser(c.select(view).options(List("simple", "detail")))) {
+    children {
+      c.iff(view.valueIs("detail")).then(c.history.chart(dump.sensors.ute)).`else`(c.title("Ute"))
+    }
+  }
+  ```
+
+  To put the select somewhere other than above its cards, declare the
+  variable on any card around both, `vars { view.defaultingTo("simple") }`,
+  and place `c.select(view)` where you want it.
+  `c.iff(view.valueIs(…))` shows its `then` at that value and its `else` at
+  any other; with no `else` it shows nothing there.
+  `c.iff(p).then(a).elif(q).then(b).`else`(x)` shows the first branch whose
+  condition holds. A chain may mix `view.valueIs(…)` with conditions over live
+  state, each viewer getting the first branch that holds for their own value:
+  `c.iff(view.valueIs("detail")).then(a).elif(q.entity(e).stateIs("on")).then(b)`.
+  With no `else`, a viewer for whom none holds sees nothing there.
+- **A set can follow the choice too.** A `where` or `orderBy` may read
+  `view.valueIs(…)`, alone or with a condition on state:
+  `.where(q.any(List(view.valueIs("all"), q.eq(q.stateProp, "on"))))` shows
+  every light to a viewer on `all` and only the lit ones to the rest, and a key
+  built the same way gives each viewer their own order. Others on the page are
+  not moved when one viewer changes their choice.
+- **Any button can choose:** `c.button("Detail", view.choose("detail"))`, on a
+  card at or below the one that declares `view`. `view.choose(null)` forgets
+  the viewer's choice, so the variable is back where it started and leaves the
+  address.
+- **The nearest declaration wins.** A card that declares the same name lower
+  down makes a separate choice for its own part of the page.
+- **In a set, each member chooses for itself.** A variable declared in the
+  card a set renders is that member's own: every light in
+  `q.from(dump.lights.all).render(c.entitySlider)` switches its own control.
+  A member that leaves the set and comes back, or changes card, still shows
+  what was chosen for it.
+- **The address names a card by its place on the page.** To keep bookmarks
+  working when you add cards above it, give the card that holds the choice, or
+  one around it, an id: `(c.column) { id = "lights" … }`.
+- **A choice can stay out of the address**, for one a reload may forget, such
+  as each light's control in a long list: `view.defaultingTo("simple").notInUrl()`.
+  A link that names it still works.
+- **A choice can be a step for Back**, `view.defaultingTo("simple").inHistory()`:
+  each choice is a browser history entry, so Back returns to the previous one and
+  then leaves the dashboard. Back returns the whole previous address, so another
+  choice made since then in the address goes back with it. A choice kept out of
+  the address cannot be in history; the build says so.
+- **A choice can start empty**, `vars { view.startingEmpty() }`: until a viewer
+  chooses, `view.value` reads nothing and a `match` over it shows its otherwise,
+  or nothing.
+- **A choice can keep its name for everything inside**, `view.defaultingTo("simple").notShadowed()`:
+  a card inside that declares `view` again fails the build, so every card in it
+  reads this one.
+
+## Popups
+
+A popup is a dialog over the page, opened by a tap:
+
+```pkl
+c.button("Help", c.view.popup("help", new c.Column { children {
+  c.title("How this board works")
+  c.button("Close", c.view.closePopup())
+} }))
+```
+
+- **Its header holds the close button**, after a title if you give it one:
+  `(c.view.popup("help", body)) { title = "How this board works" }`. The
+  title can be a section title with buttons of its own:
+  `title = (c.title("Etasjer")) { end = List(…) }`.
+- **The id is the popup's name.** Any number of buttons may open `"help"`
+  with the same body; two different bodies under one id are a build error
+  that names it. A button inside a popup can open another.
+- **An entity's details are one too:** `c.view.moreInfo(e)`, which is what a
+  sensor's card, among others, opens when tapped.
+- **It is a choice like a tab's** (above): the open popup is kept in the
+  address as `?v.popups=help`, so a link or a bookmark opens it, and each open
+  is a step for Back, so Back closes it. `c.view.closePopup()` does the same.
+- **`popups` is taken.** The page declares that variable, so a card of yours
+  cannot declare one by that name; the build says so.

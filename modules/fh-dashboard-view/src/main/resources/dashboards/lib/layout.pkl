@@ -1,0 +1,95 @@
+/// The containers — grid, row, column: the boxes cards are composed into.
+/// [[Grid]] is the default top-level container; how one child sits is the
+/// `columns(n)`/`fullWidth()`/`hug()`/`grow()`/`stick(edge)` builders on
+/// `core/node.pkl`'s nodes.
+module layout
+
+import "core/node.pkl" as nodeMod
+import "core/slot.pkl" as slotMod
+
+/// A classed `<div>` holding its children, plus an optional author class. Pure
+/// structure: nothing fills a box from outside.
+abstract class Box extends nodeMod.Node {
+  /// An extra class on the box (`class` is reserved in Pkl).
+  hidden cssClass: String? = null
+  /// The box's own classes, after [[cssClass]] ([[Grid]]'s `fh-start`).
+  hidden ownClasses: Listing<String> = new {}
+  slots {
+    when (cssClass != null || !ownClasses.isEmpty) {
+      extraClass.of(new Listing<String> {
+        when (cssClass != null) { cssClass!! }
+        ...ownClasses
+      }.toList().join(" "))
+    }
+  }
+}
+
+const local extraClass: slotMod.Slot = slotMod.cssClass("class")
+
+/// Where a box's children sit along its own direction when they do not fill
+/// it: a row's hugging pills, a column taller than its cards.
+typealias Justify = "start"|"center"|"end"
+
+const local function boxDef(cls: String): nodeMod.CardDef = new {
+  classes = cls + extraClass.ifTrue(" \(extraClass)")
+  template = "\(slotMod.childrenSlot)"
+}
+
+class Row extends Box {
+  card = "fhrow"
+  cardDef = boxDef("fh-row")
+  hidden justify: Justify = "start"
+  hidden wraps: Boolean = false
+  ownClasses {
+    when (justify != "start") { "fh-justify-\(justify)" }
+    when (wraps) { "fh-wrap" }
+  }
+  function cssClass(cls: String): this = (this) { cssClass = cls }
+  /// `"center"` centres a row of pills; each wrapped line is placed alike.
+  function justify(j: Justify): this = (this) { justify = j }
+  /// Children keep their own width and wrap onto a new line when the row is
+  /// full, rather than all shrinking to share one line.
+  function wrap(): this = (this) { wraps = true }
+}
+
+/// `(c.row) { children { ... } }`. The parens are required around any amend
+/// parent that is not a `new`, and a typed body takes only properties, hence
+/// `children`.
+hidden row: Row = new Row {}
+
+class Column extends Box {
+  card = "fhcol"
+  cardDef = boxDef("fh-col")
+  hidden justify: Justify = "start"
+  ownClasses {
+    when (justify != "start") { "fh-justify-\(justify)" }
+  }
+  function cssClass(cls: String): this = (this) { cssClass = cls }
+  /// Where the cards sit in a column taller than they are: a dashboard's
+  /// `.grow()` column, as tall as the page leaves it.
+  function justify(j: Justify): this = (this) { justify = j }
+}
+/// `(c.column) { children { ... } }`.
+hidden column: Column = new Column {}
+
+/// Nothing, taking the space its row or column leaves, so it pushes its
+/// siblings apart: `(c.row) { children { title; c.spacer; settings } }`. An
+/// empty column, so space is no card of its own.
+hidden spacer: nodeMod.LayoutNode = column.grow()
+
+/// The 12-column grid (HA's "sections"): each cell spans `columns(n)` of 12,
+/// default 4; `fullWidth()` spans the row. A partial row is centred unless
+/// `centered(false)`.
+class Grid extends Box {
+  card = "fhgrid"
+  cardDef = boxDef("fh-grid")
+  hidden centered: Boolean = true
+  ownClasses {
+    when (!centered) { "fh-start" }
+  }
+  function cssClass(cls: String): this = (this) { cssClass = cls }
+  /// `false` left-packs a partial row.
+  function centered(on: Boolean): this = (this) { centered = on }
+}
+/// `(c.grid) { children { ... } }`.
+hidden grid: Grid = new Grid {}

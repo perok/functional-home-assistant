@@ -1,102 +1,54 @@
-# ADR 0004 — The slot model; AST (not JSONata) for queries; attribute memoization
+# ADR 0004 — The slot model; conditions are data; attribute memoization
 
 - **Status:** Accepted
-- **Date:** 2026-06-24 (consolidated 2026-07-04)
-- **Scope:** `modules/fh-datastar-view` (the Datastar dashboard)
+- **Date:** 2026-06-24
+- **Scope:** the dashboard model, the renderer, the Pkl library's builders
 
 ## Context
 
-Early versions split a card's inputs into `params` (static) and `slots` (live),
-baked the label into an opaque param string, and handed dynamic cases a decoy
-entity that mocked every field a builder read. That caused real bugs (a
-per-case `label` override was silently lost to the matched entity's
-friendly_name) and two hand-maintained lists that silently tracked builder
-internals. The fixes converged on **one vocabulary — the slot** — and this ADR
-records the resulting model, plus two performance decisions that shape the hot
+A card's inputs split into static params and live slots, with a label baked into an opaque param,
+lost overrides silently and kept hand-maintained lists in step with builder internals. **One
+vocabulary — the slot** — replaced them; this ADR records that model and two decisions on the hot
 path.
 
 ## The slot model
 
-`SlotSource` is `{ entityId, transform = "$state", default,
-bypassUnavailable = true, literal, reactive = true }`. A slot is one of:
+A slot is **a literal** (a hardcoded value, no entity, no expression), **a reading of the card's
+subject** (the `entity_id` slot, ADR 0001: a card binds its entity once), or **a reading of another
+entity** (a multi-entity card, which then tracks both).
 
-- **A literal** (authored as a bare JSON string): a hardcoded value used
-  verbatim — no entity, no JSONata, no compilation. Hardcoded labels, `min`/
-  `max`, constant action URLs.
-- **An inheriting transform** (`entityId: None`): binds to the component's
-  subject — the magical `entity_id` slot (ADR 0001). A card binds its entity
-  once; every slot reads it. A set's clause node carries that slot as a literal,
-  because the build knows the candidate.
-- **An own-entity transform** (`entityId: Some(other)`): the multi-entity card
-  (`c.exprOf(other, …)` makes a `value`/`secondary` read another entity); the
-  card joins both entities' live-dependency sets.
+**What a card tracks is derived, not declared**: a slot contributes its entity when it is non-literal
+and read live, so adding a live slot is all it takes to make a card track an entity. **A slot read
+`once` reads identity only** (a domain, an entity id), so it is resolved once per entity and
+transform and memoized; live slots always re-resolve. Where the build knows the entity, a literal
+beats even that — a slider's service and range are literals inside a candidate set, since every
+candidate is known (ADR 0003).
 
-**The live-dependency set is derived, not declared.**
-`Component.liveEntities` derives from the slots: a slot contributes its entity
-iff it is non-literal **and `reactive`**. The reverse index and the
-morph-wrapper decision read this — adding a live slot is all it takes to make
-a component track an entity.
+**Labels are slots, everywhere**: one argument carries a plain string (a literal), an expression (a
+live reading), or nothing (the entity's name, baked at build). The same convention spans every
+display field.
 
-**`reactive: false` ⇒ identity-only, resolved once.** A slot that reads its
-entity for identity only (an onclick/action, the slider's `$domain` config) is
-a pure function of `$domain`/`$entity_id`: it stays out of `liveEntities`, and
-the renderer resolves it **once per `(entity, transform)`** and memoizes
-(`Renderer.identityCache`; `$entity_id` is in the key since action URLs embed
-it). This keeps a member re-render cheap: its action slots are cache lookups, not
-JSONata evals. Live slots always re-resolve.
+## The library writes conditions as data, not CEL
 
-The slider's config used to be the biggest user of this — `action`/`key`/`min`/
-`max` each rode as a `$lookup($domain)` because a query group's member was
-unknown until it matched. Over static candidates all four are LITERALS, which
-beats a memoized transform outright (ADR 0003).
-
-**Labels are slots, everywhere.** A single `label` argument carries both forms
-— a plain **string** becomes a literal slot; `c.expr('<jsonata>')` a live
-expression bound to the entity; absent, the entity's friendly_name is baked as a
-literal. That last case used to have a second branch: a `$self` sentinel got a
-live `friendly_name ? … : $entity_id` default, because a query group's member
-had no name at build time. Every candidate has one now, so the default is always
-the literal. The `string | c.expr(...)` convention spans every display field
-(`label`, `value`, `secondary`, the slider position); `c.expr` is just a partial
-`SlotSource`, not field-specific.
-
-## Predicates stay an AST — JSONata rejected there
-
-Presence guards, count comparisons and surface conditions (`And/Or/Not/Cmp/
-Count`, `Renderer.matchesIn`) are **not** JSONata, although slot values are:
-
-- `matchesIn` reads `state`/`attributes.get(name)` straight off the Scala map —
-  a pattern match, zero conversion.
-- A JSONata predicate would build a Java attribute document and walk an
-  expression tree per evaluation — strictly more work.
-
-The ORIGINAL argument was stronger and no longer applies: a query group had no
-reverse index, so an affecting change re-scanned every entity in the house, and
-that was the loop scaling worst (`entities × events/sec`). Candidate sets
-removed the scan (ADR 0003) — presence is evaluated for the candidates a change
-can actually move. So the AST is now kept on the narrower ground above, plus the
-one that matters more: a predicate is DATA the build can fold, dedupe and reason
-about, which is what lets a registry term disappear at build time. A JSONata
-string is opaque to all of that.
-
-JSONata stays for slot values, where the set is bounded (only rendered cards).
+Guards, counts, order terms and `If` conditions take any bool reading, CEL included (ADR 0035), but
+the library writes them as **data** — a read, a comparison, and/or over a list, a count over ids
+(the simple tier, ADR 0028). The evaluator then reads one field without building a CEL activation
+and stops a list or count once its answer is settled. The reason that matters more: **a condition
+is DATA the build can fold, dedupe and reason about**, which is what lets a registry term disappear
+at build time; an expression string is opaque to all of that. CEL in a condition is the author's
+choice, at that cost.
 
 ## Attribute conversion is memoized per state version
 
-`Transform.run` needs the entity's attributes as Java values. The conversion
-lives on `EntityState.javaAttributes`, a `lazy val` computed **once per state
-version** (a fresh `EntityState` is built on every change, so the cache
-self-invalidates). A card with three `$attr` slots converts once; the win
-applies to every transform.
+An evaluation that needs an entity's attributes as runtime values converts them **once per state
+version** — a new state on every change, so the cache invalidates itself — and a read of one
+attribute converts only that one, so a condition over a fresh state does not pay for every
+attribute.
 
 ## Consequences
 
-- One authoring vocabulary: every card input is a slot (literal / inherited /
-  own-entity), the subject is the `entity_id` slot, and the only non-slot
-  template var is the backend-injected `id`.
-- `bypassUnavailable` defaults **true** (value displays stay readable on
-  `unavailable` without opting in); identity actions, labels, and the slider
-  position opt out in the builders (ADR 0001).
-- The cost model is explicit: a cheap foldable AST for presence and conditions,
-  JSONata for displayed values, identity slots memoized, attribute conversion
-  amortized per state version.
+- One authoring vocabulary: every card input is a slot, and the subject is the `entity_id` slot.
+- A read reads as is: a condition compares the state's text, so `unavailable` is a value it decides
+  over, not a reason to skip it; only a state display opts into the bypass (ADR 0001).
+- The cost model is explicit: foldable data for presence and conditions, CEL where a displayed value
+  needs it, identity slots memoized, attribute conversion amortized per state.

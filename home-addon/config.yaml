@@ -1,5 +1,5 @@
 name: FH Dashboard
-version: "0.1.53"
+version: "0.1.71"
 slug: fh_dashboard
 description: Pkl-authored Datastar dashboards for Home Assistant
 url: https://github.com/perok/functional-home-assistant
@@ -23,8 +23,9 @@ ports:
   8080/tcp: null
 ports_description:
   8080/tcp: >-
-    Direct dashboard access, UNAUTHENTICATED — the server drives Home
-    Assistant with its own token, so only enable this on a trusted LAN.
+    Direct dashboard access, with a Home Assistant login. Public dashboards
+    and the names of your entities and users need none, and it is plain HTTP,
+    so only enable this on a trusted LAN.
 # Seed dashboards into the main HA config dir (/homeassistant) rather than the
 # add-on's private config (/addon_configs/<slug>, mounted as addon_config):
 # the File editor / Samba add-ons only expose the homeassistant/ share by
@@ -47,22 +48,17 @@ map:
 #
 # Relative-looking, but matched against the supervisor's own absolute path.
 # The names are the leaf of FH_PKL_CACHE_DIR / FH_ASSETS_DIR in run.sh; if one
-# moves, this moves. `graal-cache` is Truffle's own unpack of the GraalJS
-# native library, re-extracted whenever a GraalVM bump changes its hash.
-# A BARE name prunes the whole subtree (PurePath.match from the right, and
-# securetar filters a directory before descending); `graal-cache/**` would
-# silently match nothing, because `match` does not treat `**` as recursive.
+# moves, this moves.
 backup_exclude:
   - pkl-cache
   - assets-cache
-  - graal-cache
 options:
   watch_registry: true
 schema:
   # Rebuild the typed entity dump automatically when the HA registry changes
   # (device/entity/area/floor added, renamed or removed, integration loaded).
   # The swap is validated first: it never lands if it would break a dashboard
-  # that builds today, and the previous dump is kept as a dated backup.
+  # that builds today.
   watch_registry: bool?
   # JVM max heap, as a `-Xmx` value ("512M", "1G"). Deliberately absent from
   # `options:` above so the default lives in exactly one place — run.sh —
