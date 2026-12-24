@@ -75,7 +75,7 @@ object DumpPackage {
       case Some(LibPin(libRef, metaSha)) =>
         val artifacts = build(dumpText, libRef.version, metaSha)
         // Not the project's `moduleCacheDir`: on the first dump it cannot load.
-        val cache = AddonBootstrap.effectiveCacheDir(dashboardsDir)
+        val cache = PklCache.of(dashboardsDir)
         LibPackage.seedEntry(
           cache,
           artifacts,

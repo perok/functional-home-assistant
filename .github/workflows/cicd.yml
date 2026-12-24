@@ -192,7 +192,7 @@ jobs:
             # a slow runner. `-k 30` because a TERM the thin client does not
             # act on would otherwise hand the run back to the job cap, which is
             # the outcome this exists to avoid.
-            run: timeout -k 30 720 sbt 'ha-api/testFull; fh-ha/testFull; fh-dashboard-view/testFull; fh-ha/scalafixAll --check; fh-dashboard-view/scalafixAll --check; benchmarks/compile'
+            run: timeout -k 30 720 sbt 'ha-api/testFull; fh-ha/testFull; fh-pkl/testFull; fh-dashboard-view/testFull; fh-ha/scalafixAll --check; fh-pkl/scalafixAll --check; fh-dashboard-view/scalafixAll --check; benchmarks/compile'
 
           # The fh laptop script's own suite (in-process, gated on
           # SCALA_TEST_MODE; no instance needed) — also compile-checks the

@@ -86,24 +86,6 @@ object AddonBootstrap {
     log.result()
   }
 
-  /** `base.pkl`'s three steps in the same order, without loading the project,
-    * which is unloadable before the first dump.
-    */
-  def effectiveCacheDir(dashboardsDir: os.Path): os.Path =
-    sys.env
-      .get("FH_PKL_CACHE_DIR")
-      .orElse(machineFileCacheDir(dashboardsDir))
-      .map(os.Path(_))
-      .getOrElse(os.Path(defaultCacheDir))
-
-  private def machineFileCacheDir(dashboardsDir: os.Path): Option[String] = {
-    val file = dashboardsDir / ".fh" / "machine.json"
-    Option
-      .when(os.exists(file))(os.read(file))
-      .flatMap(io.circe.parser.parse(_).toOption)
-      .flatMap(_.hcursor.get[String]("cacheDir").toOption)
-  }
-
   /** For a reader with no launcher (a laptop's `fh init`, tests); never the
     * instance.
     */
@@ -117,20 +99,6 @@ object AddonBootstrap {
           instanceUrl.map("instanceUrl" -> Json.fromString(_)).toList)*
       )
       .spaces2 + "\n"
-
-  /** pkl's own default (`$XDG_CACHE_HOME/pkl`, else `~/.cache/pkl`), shared
-    * with the CLI and pkl-lsp. The add-on overrides it: in the container it is
-    * an image layer, wiped per update.
-    */
-  def defaultCacheDir: String =
-    // pkl internals, not its API; the build.sbt pin keeps this honest.
-    Option(org.pkl.core.util.IoUtils.getSystemModuleCacheDir())
-      .getOrElse(
-        sys.error(
-          "pkl has no default package cache dir (no XDG_CACHE_HOME, no user.home); set FH_PKL_CACHE_DIR"
-        )
-      )
-      .toString
 
   /** Here, naming it, rather than as an I/O error per dashboard. */
   private def requireUsableCacheDir(cacheDir: os.Path): Unit =

@@ -26,7 +26,7 @@ object BuildApp extends IOApp {
       // needs the bundled lib to pin against.
       cacheDir <- pathFromEnv(
         "FH_PKL_CACHE_DIR",
-        AddonBootstrap.defaultCacheDir
+        PklCache.default
       )
       bundled <- IO.blocking(BundledLib.artifacts())
       _ <- IO

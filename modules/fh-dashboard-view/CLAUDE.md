@@ -126,8 +126,9 @@ same commit; ADRs that change the pipeline update it too.
 #### Key files
 
 What knows no dashboard is in `modules/fh-ha`, in the same packages: the store and feed, the value
-language and its evaluator, fetches, history, service calls, telemetry. The architecture doc's §7
-lists it.
+language and its evaluator, fetches, history, service calls, telemetry. Building the dump and
+evaluating Pkl to JSON is `modules/fh-pkl`; the Pkl library, the workspace's scaffold
+(`AddonBootstrap`) and what the JSON means stay here. The architecture doc's §7 lists both.
 
 | File | Role |
 |---|---|
