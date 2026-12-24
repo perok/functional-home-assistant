@@ -93,7 +93,8 @@ picked.
 ## Build & run commands
 
 ```bash
-sbt compile                         # compile everything
+# A task with no module runs in every one: `root` aggregates them all (build.sbt).
+sbt compile                         # compile everything, benches included
 sbt test                            # INCREMENTAL in sbt 2.0 (only changed suites)
 sbt testFull                        # run ALL tests regardless of change (e.g. fh-server/testFull)
 sbt 'testOnly * -- --exclude-tags=Slow'   # same coverage MINUS the Playwright
@@ -230,17 +231,15 @@ merge. Three consequences worth knowing:
 **`sbt scalafixAll` fixes most of them for you** (`.scalafix.conf`):
 `RemoveUnused` deletes exactly the imports and locals the gate would fail on,
 and the Typelevel rules catch what no warning covers — a built-then-dropped
-`IO` above all. CI runs `scalafixAll --check` on `fh-ha`, `fh-pkl`,
-`fh-dashboard-view` and `fh-server`.
+`IO` above all. CI runs `sbt 'testFull; scalafixAll --check; compile'`.
 
 ## Before calling a change done
 
 Green tests are not the finish line. Make one pass over your own diff as if it were someone
 else's. Every check below has caught a real defect that a passing suite said nothing about:
 
-- **Run the suite for every KIND of file you touched.** Each module has its own (`sbt fh-ha/testFull`),
-  and a change runs those of the modules above it too: `fh-ha`, `fh-pkl`, `fh-dashboard-view`,
-  `fh-server`, in that order. `sbt fh-dashboard-view/testFull`
+- **Run the suite for every KIND of file you touched.** `sbt testFull` runs every module's; one
+  module's alone (`sbt fh-ha/testFull`) says nothing about those built on it. `testFull`
   covers `.pkl` too — `PklLibraryTestSuite` runs the pure-Pkl `facts` through the pinned
   `pkl-core`, so a `.pkl` edit no longer opts you into a runner `sbt` does not invoke. The one
   still outside it is `scripts/fh.test.scala`. Where no browser driver is installed, run the

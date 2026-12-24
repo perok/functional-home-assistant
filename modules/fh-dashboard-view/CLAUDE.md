@@ -18,7 +18,7 @@ same commit; ADRs that change the pipeline update it too.
 1. Read the relevant ADR(s) first; for Pkl work also read ADR 0006, whose gotchas list is the
    spike-verified record of what the language actually does, before writing any Pkl. For anything in
    `fh/view/runtime` read `docs/architecture-rendering-pipeline.md` — and update it alongside the change.
-2. Verify with `sbt 'fh-dashboard-view/testFull; fh-server/testFull'` — the suites build **fake dumps** in temp
+2. Verify with `sbt testFull` — the suites build **fake dumps** in temp
    dirs and run the real library modules through the full pipeline, so **no live HA is
    needed** for tests. (`sbt dashboardBuild` *does* need the live instance — it fetches the
    entity dump.)
