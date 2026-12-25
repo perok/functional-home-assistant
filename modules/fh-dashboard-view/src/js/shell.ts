@@ -38,7 +38,7 @@ declare global {
       colors: [string, string][],
     ) => void
     fhUrlReset?: (url: URL, push: boolean) => void
-    fhHolds?: boolean
+    fhUrlLanded?: () => void
     fhBackAnswered?: (answer: unknown) => void
   }
 }
@@ -267,6 +267,7 @@ window.fhLeave = (path, push) => {
 
 /** Its last: the new root is in. */
 window.fhLanded = (slug, conn) => {
+  window.fhUrlLanded?.()
   try {
     sessionStorage.setItem("fh.conn", conn)
   } catch {

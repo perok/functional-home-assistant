@@ -103,12 +103,21 @@ final class FakePage private (context: Context, page: Value)
     settle()
   }
 
-  /** Back, if the tab has an entry below this one; whether it had. */
-  def back(): Boolean = {
-    val went = call("back").asBoolean
+  /** Back (-1) or Forward (1), if the tab has that entry; whether it had. */
+  def go(by: Int): Boolean = {
+    val went = call("go", Int.box(by)).asBoolean
     settle()
     went
   }
+
+  /** The views from the dashboard's first entry up to the current one. */
+  def views: List[String] =
+    io.circe.parser
+      .decode[List[String]](call("views").asString)
+      .fold(throw _, identity)
+
+  /** The tab's entries, which a page loaded in this one's place takes on. */
+  def history: String = call("history").asString
 
   /** The requests the page made that wait for an answer. */
   def requests: List[FakePage.Request] =
@@ -230,14 +239,30 @@ object FakePage {
       back: Option[String]
   )
 
+  /** What a browser can do with a Back: hold it until the server answers, only
+    * name its entries (the Navigation API), or neither.
+    */
+  enum Kind(val name: String) {
+    case Holds extends Kind("holds")
+    case Named extends Kind("nav")
+    case Plain extends Kind("none")
+  }
+
   /** One engine and the parsed page script, for every page a suite loads. A
     * context per page keeps no state between pages; against a shared engine it
     * costs tens of milliseconds.
     */
   final class Loader private[FakePage] (engine: Engine, source: Source) {
 
-    /** The page `html`, as served at `url` (absolute), settled. */
-    def load(html: String, url: String): FakePage = {
+    /** The page `html`, as served at `url` (absolute), settled: in a new tab of
+      * a browser of `kind`, or in the tab whose [[FakePage.history]] is given.
+      */
+    def load(
+        html: String,
+        url: String,
+        kind: Kind = Kind.Holds,
+        history: Option[String] = None
+    ): FakePage = {
       val context = Context
         .newBuilder("js")
         .engine(engine)
@@ -247,6 +272,8 @@ object FakePage {
         val bindings = context.getBindings("js")
         bindings.putMember("__html", html)
         bindings.putMember("__url", url)
+        bindings.putMember("__kind", kind.name)
+        history.foreach(bindings.putMember("__history", _))
         context.eval(source)
         val page = new FakePage(context, bindings.getMember("__page"))
         page.settle()

@@ -63,17 +63,21 @@ private[runtime] object PageWire {
       renderer: Renderer
   ): Map[VarKey, String] =
     signalsOf(req).fold(Map.empty) { c =>
-      val committed = pageCommitted(req, renderer).filter(_._2.nonEmpty)
-      // A variable the URL names is read from the URL, as a load reads it:
-      // after Back it leads the committed value, whose commit may have been
-      // lost with the stream (OracleSuite: Press, Drop, Back, Forget).
+      val page = pageCommitted(req, renderer)
+      val committed = page.filter(_._2.nonEmpty)
+      // A history variable is read from the URL, as a load reads it: after Back
+      // the URL leads the committed value, whose commit may have been lost with
+      // the stream (OracleSuite: Press, Drop, Back, Forget). Any other only
+      // where the page holds none, a navigation's target.
       c.get[String](QuerySignal)
         .toOption
         .fold(committed) { q =>
-          val inUrl = renderer.vars.inUrl
-          committed.filterNot((k, _) => inUrl(k)) ++
+          val fromUrl =
+            renderer.vars.inUrl
+              .filter(k => renderer.vars.inHistory(k) || !page.contains(k))
+          committed.filterNot((k, _) => fromUrl(k)) ++
             varChoicesOf(Query.unsafeFromString(q.stripPrefix("?"))).view
-              .filterKeys(inUrl)
+              .filterKeys(fromUrl)
         }
     }
 
