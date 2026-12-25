@@ -239,12 +239,6 @@ object FakePage {
       back: Option[String]
   )
 
-  /** Whether a browser can name its history's entries (the Navigation API). */
-  enum Kind(val name: String) {
-    case Named extends Kind("nav")
-    case Plain extends Kind("none")
-  }
-
   /** One engine and the parsed page script, for every page a suite loads. A
     * context per page keeps no state between pages; against a shared engine it
     * costs tens of milliseconds.
@@ -257,7 +251,6 @@ object FakePage {
     def load(
         html: String,
         url: String,
-        kind: Kind = Kind.Named,
         history: Option[String] = None
     ): FakePage = {
       val context = Context
@@ -269,7 +262,6 @@ object FakePage {
         val bindings = context.getBindings("js")
         bindings.putMember("__html", html)
         bindings.putMember("__url", url)
-        bindings.putMember("__kind", kind.name)
         history.foreach(bindings.putMember("__history", _))
         context.eval(source)
         val page = new FakePage(context, bindings.getMember("__page"))

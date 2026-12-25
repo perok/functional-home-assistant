@@ -270,7 +270,7 @@ the landing ends the ask (ADR 0002).
 
 **View** — the values of the history variables (`.inHistory()`) a page shows, the open popup among
 them. It is what one entry in the browser's history is for: a view chosen again goes back to its
-entry, where the browser can. ADR 0005.
+entry. ADR 0005.
 
 **Candidate set** — a card position that stands for "whichever entities currently match", with the
 possible entities known at build time from the dump. ADR 0003.

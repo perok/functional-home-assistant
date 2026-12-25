@@ -515,7 +515,7 @@ c.button("Help", c.view.popup("help", new c.Column { children {
   is a step for Back.
 - **Closing it goes to the dashboard**, also from a popup opened in another:
   the ✕, Escape, a tap beside it and `c.view.closePopup()`. Back returns to the
-  first popup instead. Either way it reopens as it was left. In an older browser
-  (iOS before 26.2, Firefox before 147) Back after a close opens the popup again.
+  first popup instead. Either way it reopens as it was left. After a close, Back
+  leaves for what was before the popup, and Forward opens it again.
 - **`popups` is taken.** The page declares that variable, so a card of yours
   cannot declare one by that name; the build says so.

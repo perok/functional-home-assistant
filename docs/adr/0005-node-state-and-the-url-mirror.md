@@ -68,17 +68,16 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   | The view the page shows | The entry |
   |---|---|
   | is this entry's | is rewritten in place, for the ordinary params |
-  | is in the list | goes back to that entry, the later ones staying ahead, or gets a new one above it (below) |
+  | is in the list | goes back to that entry, the later ones staying ahead |
   | is not in the list | gets a new one above it |
   | on an entry with no list (a load, a link) | gets the bare dashboard beneath it |
 
 - **It runs on the server's commit, not on the tap**, so a refused choice leaves no entry, and at the
   end of a batch: its element patches bring or take a popup's own mirrors before `popups` itself is
   committed, and the step between is no view.
-- **It goes back only where the browser can name the entry** (the Navigation API's `traverseTo`), since
-  only there is a missing entry known and the end of the traversal told. Elsewhere (iOS before 26.2,
-  Firefox before 147) the view gets an entry of its own, so Back after closing a popup opens it again.
-  This going back is not a viewer's Back: it is not posted, or it would undo a press made meanwhile.
+- **It goes back by count** (`history.go(-n)`), which every browser can, so Back means the same in each.
+  A count that does nothing says nothing, so after a second the view gets an entry of its own. This
+  going back is not a viewer's Back: it is not posted, or it would undo a press made meanwhile.
 - **Closing a popup is a choice like any other** (ADR 0002), so where it leaves the browser's history
   is `settle`'s to say: the dashboard's own entry, unless something else in the view moved
   meanwhile. Were it `history.back()`, a popup with steps of its own would undo one and stay open.
@@ -110,13 +109,31 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
 A session is not a persistence tier: `conn` is minted per document, giving no continuity across a
 reload.
 
+### What Back does after a close
+
+A close goes back to the dashboard's own entry, beneath the popup and all its steps, so Back then
+leaves for whatever was before that, and Forward opens the popup again. Every way of leaving an entry was weighed, on three questions:
+is it the same in every browser, is it what a viewer expects, and how much code is it.
+
+| A close … | Same everywhere | Back after it | Cost |
+|---|---|---|---|
+| **goes back by count** (chosen) | yes | leaves for what was before the popup | a flag while it is under way, and a one-second timer for a browser that does not move |
+| goes back by entry (the Navigation API's `traverseTo`), and adds an entry where there is none (iOS before 26.2, Firefox before 147) | no: older browsers reopen the popup | differs | no timer, but two behaviours to explain and test |
+| always adds an entry | yes | reopens the popup | the least code; each open and close is two more Backs out of the dashboard, felt most on a phone |
+| rewrites the popup's entry | yes | seems to do nothing: two entries in a row are the same | little |
+
+What other tools do decided between the first and the third: SvelteKit's and Next.js's documented
+modals close with a `back()`, and the usual Ionic and Bootstrap fixes take their extra entry away again,
+so a closed modal is not behind Back. They go back one entry, which leaves a popup with steps of its
+own open; hence a count.
+
 ## Rejected
 
 - **Holding a Back until the server answers** (the Navigation API's `precommitHandler`), so a refused one
   never moves the URL. Not every browser can, so the path that moves first is needed anyway, and
   `settle` corrects the URL there.
-- **Going back by count** (`history.go(-n)`) without the Navigation API: an embedded page's entries
-  throw the count off, and past the first entry it does nothing and says nothing, so it took a timer.
+- **`CloseWatcher`** and a modal `<dialog>`, which Android's Back closes with no history entry: not in
+  Safari, and a popup is in the URL, so it is an entry.
 
 ## Consequences
 

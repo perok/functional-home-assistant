@@ -263,7 +263,6 @@ let reloaded = false
 // The tab's session history: every entry, those above the current one kept for
 // Forward until a push drops them. A page a reload replaces hands its own on.
 const kept = g.__history ? JSON.parse(g.__history) : null
-const kind = kept?.kind ?? g.__kind ?? "nav"
 const entries = kept?.entries ?? [{ key: 1, state: null, href }]
 let at = kept?.at ?? 0
 let lastKey = Math.max(...entries.map((e) => e.key))
@@ -276,22 +275,6 @@ const land = (to) => {
 }
 const traverse = (target) => {
   if (target >= 0 && target < entries.length && target !== at) land(target)
-}
-const entryOf = (e, index) => ({ key: String(e.key), index, url: e.href })
-const navigation = {
-  get currentEntry() {
-    return entryOf(entries[at], at)
-  },
-  entries: () => entries.map(entryOf),
-  traverseTo(key) {
-    const finished = new Promise((ok) =>
-      g.setTimeout(() => {
-        traverse(entries.findIndex((e) => String(e.key) === key))
-        ok()
-      }),
-    )
-    return { committed: finished, finished }
-  },
 }
 const history = {
   get state() {
@@ -353,7 +336,6 @@ Object.assign(g, {
   self: g,
   document,
   history,
-  ...(kind === "none" ? {} : { navigation }),
   location,
   sessionStorage: storage(),
   localStorage: storage(),
@@ -447,7 +429,7 @@ g.__oracle = {
   reloaded: () => reloaded,
   // `pushed`: an entry above the dashboard's first.
   entries: () => entries.map(({ state, href }) => ({ pushed: state?.fhViews?.length > 1, query: new URL(href).search })),
-  history: () => JSON.stringify({ kind, entries, at }),
+  history: () => JSON.stringify({ entries, at }),
   canGo: (n) => entries[at + n] !== undefined,
   streams,
   pending,

@@ -130,7 +130,7 @@ function wantedUrl(bare = false): URL {
  * dashboard: each calls this again when it ends.
  */
 function settle(mayJump = true) {
-  if (back || jump || away || location.pathname !== here) return
+  if (back || jump !== null || away || location.pathname !== here) return
   dirty = false
   const view = viewNow()
   const views = viewsHere()
@@ -142,10 +142,11 @@ function settle(mayJump = true) {
     const down = views.length - 1 - views.lastIndexOf(view)
     if (down === 0) {
       if (url.href !== location.href) history.replaceState(history.state, "", url)
-    } else if (down === views.length || !mayJump || !goDown(down)) push([...views, view], url)
+    } else if (down < views.length && mayJump) goDown(down)
+    else push([...views, view], url)
   }
   for (const key of [...wanted.keys()])
-    if (!mirrors.has(key) && !jump) wanted.delete(key)
+    if (!mirrors.has(key) && jump === null) wanted.delete(key)
   syncQuery()
 }
 
@@ -162,35 +163,35 @@ document.addEventListener("datastar-fetch", (e: Event) => {
 })
 document.addEventListener("datastar-ready", () => queueMicrotask(settle))
 
-/** The key of the entry our own going back is on its way to: no viewer's Back,
- * so never posted. */
-let jump: string | null = null
+/** Our own going back, which is no viewer's Back, so never posted: the timer that
+ * ends it if the browser never does. */
+let jump: number | null = null
 
 /**
- * False where there is no such entry to go to, and the view gets one of its own.
- * `fhViews` cannot tell: it says what was beneath this entry when it was made,
- * not what this tab still has.
+ * Goes back `n` entries, by count, which every browser can (ADR 0005). It is
+ * asynchronous: `popstate` says it landed, and wherever that is, `settle` goes on
+ * from there.
  *
- * - A duplicated tab can keep the state without all the entries.
- * - An embedded page (an iframe) adds entries of its own to the same history.
+ * `history.go` says nothing when it does nothing, so the timer is for that: the
+ * view then gets an entry of its own. `fhViews` says what was beneath this entry
+ * when it was made, not what this tab still has:
  *
- * So only with the Navigation API, which lists the entries and says when a
- * traversal has ended. `history.go(-n)` lands elsewhere after an iframe's
- * entries, and past the first entry does nothing and says nothing.
+ * - A tab can hold the state without all the entries beneath it, and a count past
+ *   the first is ignored. So is one a browser throttles.
+ * - An embedded page (an iframe) adds entries of its own to the same history, so
+ *   the count lands short, inside it, where this page hears nothing.
+ *
+ * A jump that lands after the timer counts as a viewer's Back.
  */
-function goDown(n: number): boolean {
-  if (!("navigation" in window)) return false
-  const to = navigation.entries()[(navigation.currentEntry?.index ?? 0) - n]
-  if (!to?.url || new URL(to.url).pathname !== here) return false
-  const key = (jump = to.key)
-  const { committed, finished } = navigation.traverseTo(key)
-  committed?.catch(() => {})
-  const ended = (landed: boolean) => {
-    if (jump !== key) return
-    jump = null
-    settle(landed)
-  }
-  finished?.then(() => ended(true), () => ended(false))
+function goDown(n: number) {
+  jump = window.setTimeout(() => endJump() && settle(false), 1000)
+  history.go(-n)
+}
+
+function endJump(): boolean {
+  if (jump === null) return false
+  clearTimeout(jump)
+  jump = null
   return true
 }
 
@@ -212,8 +213,7 @@ window.addEventListener("popstate", () => {
   syncQuery()
   // Another dashboard's entry: `PageShell.backCall` navigates there.
   if (away || location.pathname !== here) return
-  if (jump && navigation.currentEntry?.key === jump) return
-  jump = null
+  if (endJump()) return settle()
   back = `${Date.now().toString(36)}.${++asks}`
   mergePatch({ _backAsk: back })
   window.dispatchEvent(new CustomEvent("fh-back", { detail: location.search }))
@@ -250,7 +250,7 @@ window.fhUrlReset = (url, push) => {
   away = true
   mirrors.clear()
   wanted.clear()
-  jump = null
+  endJump()
   back = null
   if (push) history.pushState(null, "", url)
   syncQuery()
