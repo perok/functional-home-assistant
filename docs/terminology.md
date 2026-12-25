@@ -211,11 +211,11 @@ layout classes. Layout is the library's job, not each card's. ADR 0008.
 taps may open it, each a choice of `popups` carrying the popup's node, and `entry.pkl` collects
 every one into the page card's `popups`, a match over the variable with a case per id, so a popup
 is a **case** like a tab panel and a node of the tree (**pick**, below). Equal content under one id
-is one popup. One is on screen at a time; a close is going back (ADR 0005). ADR 0002.
+is one popup. One is on screen at a time; a close is a choice of none. ADR 0002, 0005.
 
 **Tap / tap action** — what a click does, as a value rather than a string: a service call on a
 **target** (an entity, an area, a floor or a query set), a viewer's choice of a node variable, a
-navigation, a popup's close. A tap names its
+navigation. A tap names its
 own target and never borrows the card's subject entity, so one card may show an entity and act on
 another. ADR 0016, 0023, 0024.
 

@@ -108,6 +108,27 @@ class ViewHistorySmokeSuite extends SmokeSuite {
     FakePage.Kind.Plain -> "delete window.NavigationPrecommitController; delete window.navigation"
   )
 
+  /** Our going back starts only once a tab pressed meanwhile is on screen. */
+  private val slowJump =
+    """(() => {
+      |  const meanwhile = (go) => {
+      |    const named = (t) => [...document.querySelectorAll('body *')]
+      |      .find(e => !e.children.length && e.textContent.trim() === t);
+      |    named('b').click();
+      |    const wait = () => named('shown b') ? go() : setTimeout(wait, 5);
+      |    wait();
+      |  };
+      |  const go = history.go.bind(history);
+      |  history.go = (n) => meanwhile(() => go(n));
+      |  if (!window.navigation) return;
+      |  const to = navigation.traverseTo.bind(navigation);
+      |  navigation.traverseTo = (key) => {
+      |    const landed = new Promise((ok, no) =>
+      |      meanwhile(() => to(key).finished.then(ok, no)));
+      |    return { committed: landed, finished: landed };
+      |  };
+      |})()""".stripMargin
+
   private val Wizard = "v.popups=wizard"
   private val Second = "v.steps.page=p2"
 
@@ -190,6 +211,20 @@ class ViewHistorySmokeSuite extends SmokeSuite {
           left <- beneath(page)
         } yield assertEquals(left, 0)
       }
+    }
+
+    on("a tab the server commits while a close goes back is kept") { page =>
+      for {
+        _ <- click(page, "Open wizard") *> at(page, Wizard)
+        _ <- click(page, "p2") *> at(page, Wizard, Second)
+        _ <- IO.blocking(page.evaluate(slowJump))
+        _ <- IO.blocking(page.getByLabel("Close").click())
+        _ <- closed(page) *> shows(page, "shown b")
+        _ <- at(page, "v.c.tab=b")
+        left <- beneath(page)
+        _ = assertEquals(left, 1)
+        _ <- back(page) *> shows(page, "shown a") *> at(page)
+      } yield ()
     }
 
     on(

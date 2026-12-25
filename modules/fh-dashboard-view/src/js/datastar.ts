@@ -165,9 +165,19 @@ document.addEventListener("datastar-ready", () => queueMicrotask(settle))
 /** Our own going back, which is no viewer's Back: neither held nor posted. */
 let jump: { view: string; key?: string; timer: number } | null = null
 
-/** By entry where the browser can name one; by count elsewhere, which an
- * embedded page's own entries can throw off: `popstate` goes on from there.
- * False where the entry is not there. */
+/**
+ * False where the entry is not there, which `fhViews` cannot tell: it says what
+ * was beneath this entry when it was made, not what this tab still has.
+ *
+ * - A duplicated tab can keep the state without all the entries.
+ * - An embedded page (an iframe) adds entries of its own to the same history.
+ *
+ * The Navigation API lists the entries, so a missing one is known at once.
+ * Without it there is only a count, which lands elsewhere after an iframe's
+ * entries (`popstate` goes on from there), and past the first entry does
+ * nothing and says nothing. The timer is for that silence: the view then gets
+ * an entry of its own. A jump landing after it counts as a viewer's Back.
+ */
 function goDown(n: number, view: string): boolean {
   let key: string | undefined
   if ("navigation" in window) {
@@ -178,7 +188,6 @@ function goDown(n: number, view: string): boolean {
     committed?.catch(() => {})
     finished?.catch(() => {})
   } else history.go(-n)
-  // One that never lands (a copied tab, whose entries are not all there).
   const timer = window.setTimeout(() => endJump() && settle(false), 1000)
   jump = { view, key, timer }
   return true
