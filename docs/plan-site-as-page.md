@@ -116,6 +116,11 @@ A part is resumed by its own numbers, and `Opening.of` is asked per part, outerm
 that cannot resume repaints, and everything in it with it. A cursor that lacks a part's numbers
 repaints from that part, and is logged as one that does not decode is today.
 
+**A reload is the page's, never a part's.** Some changes cannot be patched into a head: a theme's
+script that has run cannot be undone. So `reloadHash` is asked of the whole list before the rule above
+finds the first part that differs, and when it moved the page loads again, the frame with it, even
+if only the dashboard inside changed.
+
 **A dashboard that failed to build** keeps today's error page, a document of its own, reached by a
 page load. A frame that failed to build is treated as `site.pkl` failing to evaluate: every
 dashboard using it shows the error.
