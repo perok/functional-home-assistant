@@ -4,7 +4,7 @@ The roadmap for #584. The house is in the state the Pkl says it should be in: a 
 lights, switches and covers should look like given what is happening, fh makes it so after every
 change and after every restart, and steps back when a person takes over.
 
-**State:** rewritten 2026-12-24 after the module split and an independent review. Nothing is built.
+**State:** rewritten 2026-12-24 after the module split, reviewed again 2026-12-25. Nothing is built.
 Step 1 needs none of the questions at the end answered.
 
 The first version (`46f91601`) holds the long form of what is only named here: the prior art, the
@@ -68,7 +68,7 @@ some seconds):
 | settled, and still what it was before the command | the call was lost: try again, a few times, then let go and log |
 | settled somewhere else | the device's own answer (a clamp, a rounding): that is now what it is expected to be |
 | a move away from what is expected, later, while the rules want the same | somebody else changed it: a hold |
-| a change with a `user_id` that is not ours, at any time | a person: a hold at once |
+| a change with a `user_id` that is not ours, at any time | a person: a hold at once, unless it is what the rules want |
 | `unavailable` | nothing is known; command again when it is back |
 
 The settle time starts again while the value still moves towards the command, so a slow lamp is not
@@ -98,6 +98,42 @@ as safety (a smoke alarm turning lights on).
 
 **One gap:** nothing said "for five minutes". A light that goes off some time after the last motion
 is the most common automation there is, and it is in step 4 now.
+
+**Two fh on one house.** Decisions 2 and 3 keep two instances off each other's entities, not off the
+same lamp, where each would take the other's change for a person's. A dev server is dry by default
+(decision 4), so it takes two flags to get there. One that finds a target moving to values its own
+rules never asked for, again and again, stops at the limit above and says so.
+
+## The control dashboard
+
+A dashboard for the automations themselves: every rule, what it wants, what holds it back, and the
+means to stop it. It is written in Pkl as any other, with the cards there are, and grows with the
+steps:
+
+| From | Shows | Does |
+|---|---|---|
+| step 2 | each rule: its condition now, what it wants, what its targets report, the last calls and failures, targets given up on; whether this fh acts or is dry | pause everything, or one rule |
+| step 3 | each hold: the target, since when, what would release it | release it; hold a target from here |
+| step 4 | when a rule next changes its mind by itself | |
+| step 5 | which rule has which slot, and what it beat | start and stop a sequence |
+
+**Pause is live, and loses nothing.** The flag is read at the start, and a restart ends every hold, so
+without this the only way to stop a bad rule also forgets every change people have made. Paused,
+fh makes no calls and goes on observing, holds included. A pause ends when somebody ends it. It
+does not survive a restart until step 8; an fh that must stay off is started without the flag.
+
+**How a card reads it.** The engine puts its state in the `StateStore` as entities of its own
+(`fh_rule.hall`, `fh_hold.light_hall`, `fh_automations.all`), so conditions, texts and lists work on
+them as on HA's, and they move live. HA never sees them: a call to an `fh_` domain is answered by the
+engine, before `ServiceCalls`. In step 8 the ones worth it are published to HA under the same names,
+so no dashboard changes. To check in step 2: a reconnect to HA fills the store again, and must leave
+these alone. The engine still knows no dashboard: `fh-server` connects the two.
+
+**How an author gets it.** `c.automations.dashboard(rules)` in `dashboards`, admin only unless its
+access is changed. The rules are in `site.pkl`, so the names come from there and not from the dump.
+Its parts are cards too (`c.automations.rule(…)`, `c.automations.holds()`), so a room's page can show
+"held by hand until 22:00, tap to release" beside the light it is about, which is where most people
+will want it.
 
 ## Where the code goes
 
@@ -147,17 +183,23 @@ leaves the target as it is.
 else moving, applying what it asks for leaves nothing more to ask for. The existing evaluator needs
 none.
 
-**2. Rules act.** The flag. Calls grouped by value, one in flight per target, a failure tried again
-with a growing pause. Tolerances, since a light told 40 % reports 102 of 255. The settle time and the
-limit on commands. A curve step (`curve(-6, 10, 45, 100)`) over any number, so a light that follows
-`sun.sun`'s `elevation` works here, with no clock.
+**2. Rules act, and can be stopped.** The flag, and the control dashboard with its pause. Calls
+grouped by value, one in flight per target, a failure tried again with a growing pause; each try
+counts towards the limit on commands. Tolerances, since a light told 40 % reports 102 of 255, and a
+colour temperature sent in kelvin is rounded to the lamp's own unit. The settle time and the limit
+on commands. After a restart of HA, look at whether a light first reports what it was before the
+restart, which must not be taken for the device's answer. A curve step (`curve(-6, 10, 45, 100)`)
+over any number, so a light that follows `sun.sun`'s `elevation` works here, with no clock.
 *Done when* fh restarted in the evening puts back a hall light that went off while it was down, and
-one room follows the sun without `adaptive_lighting`.
+one room follows the sun without `adaptive_lighting`, and pausing from a phone stops every call at once.
 
 **3. Holds.** The table above. A hold ends when the rule it beat changes its mind through its
 condition, or after a time, whichever is first. Every rule has the time, since a condition can stay
 true all evening as easily as a curve never ends (question 2). A log line says which target is held,
-from when, and what would release it; showing it on a card waits for step 8's status per rule. Kept in memory: a restart ends every hold.
+from when, and what would release it, and the control dashboard shows and releases it. Kept in
+memory: a restart of fh ends every hold. An edit of `site.pkl` does not: a hold is its target's, not
+a rule's, so it stays while any rule still names the target, and ends when none does or when the
+rule it beat is gone or wants something else.
 *Done when* a light turned off by hand, at the wall and in HA's app, stays off until then, and a slow
 fade is never taken for a person.
 
@@ -224,6 +266,9 @@ who write rules, `docs/writing-rules.md`, starts in step 2 and grows with each s
    names, and only step 8 has a case for it. #798 is the dashboard's half of it.
 7. **What happens after a sequence's last step, and when it is started again while running?**
    *Recommended: it lets go, and starting again starts over.* Holding a state is a rule's job.
+8. **Is a restart allowed to end a pause?** *Recommended: yes, until step 8 can keep it.* Not starting
+   the instance with the flag is the lasting way. The price is that an add-on update in the middle of a
+   pause sets the rules going again; the dashboard says since when fh has been acting.
 
 Settled by the new order, or put off until their step: the MQTT client and the SQLite library (step
 8, looked up again then), the package's name, dev instances' copies of declared values (step 6),
