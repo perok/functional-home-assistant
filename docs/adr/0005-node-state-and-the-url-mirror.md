@@ -68,18 +68,19 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   | The view the page shows | The entry |
   |---|---|
   | is this entry's | is rewritten in place, for the ordinary params |
-  | is in the list | goes back to that entry, the later ones staying ahead |
+  | is in the list | goes back to that entry, the later ones staying ahead, or gets a new one above it (below) |
   | is not in the list | gets a new one above it |
   | on an entry with no list (a load, a link) | gets the bare dashboard beneath it |
 
 - **It runs on the server's commit, not on the tap**, so a refused choice leaves no entry, and at the
   end of a batch: its element patches bring or take a popup's own mirrors before `popups` itself is
   committed, and the step between is no view.
-- **It goes back by entry** where the browser can name one (`traverseTo`), else by count, which an
-  embedded page's entries can throw off; it then goes on from where it landed. This is not a viewer's
-  Back: it is neither held nor posted, or it would undo a press made meanwhile.
+- **It goes back only where the browser can name the entry** (the Navigation API's `traverseTo`), since
+  only there is a missing entry known and the end of the traversal told. Elsewhere (iOS before 26.2,
+  Firefox before 147) the view gets an entry of its own, so Back after closing a popup opens it again.
+  This going back is not a viewer's Back: it is not posted, or it would undo a press made meanwhile.
 - **Closing a popup is a choice like any other** (ADR 0002), so where it leaves the browser's history
-  is `settle`'s to say: back at the dashboard's own entry, unless something else in the view moved
+  is `settle`'s to say: the dashboard's own entry, unless something else in the view moved
   meanwhile. Were it `history.back()`, a popup with steps of its own would undo one and stay open.
 - **Back moves the history variables only.** The page posts the entry's query with a token and the
   server reads the `v.` params of the history variables as a page load does. Every other choice stays,
@@ -87,15 +88,12 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   to read, so it keeps its value: a popup reopens as it was left. With no session the stream is down
   and its reconnect takes the history variables from the URL and the rest from the committed signals;
   a post the server cannot run otherwise reloads the page at that URL (ADR 0024).
-- **Back waits for the server, as a tap does** (a *held Back*): where the browser can hold a
-  traversal (the Navigation API's `precommitHandler`), the URL stays until the server answers the
-  post. Elsewhere the URL moves first. Either way nothing is settled until the answer: `_back` echoing
-  the post's token, in the history commit or in an opening, which answers a Back whose post or commit
-  no stream carried. An opening echoes both the token its request brought and the last one the session
-  committed, since a Back made while the stream was still connecting is in only one of them. A held
-  Back lands if the page then shows the entry's view, and is cancelled if not, as when a press overtook
-  it while the stream was down; an unheld one is settled from where it landed. So the URL ends at what
-  the server committed (#806).
+- **The URL moves first on a Back, and nothing is settled until the server answers its post**: `_back`
+  echoing the post's token, in the history commit or in an opening, which answers a Back whose post or
+  commit no stream carried. An opening echoes both the token its request brought and the last one the
+  session committed, since a Back made while the stream was still connecting is in only one of them.
+  Then `settle` runs from where the Back landed, so the URL ends at what the server committed, also
+  when a press overtook it (#806).
 - **A navigation in place is the URL's other writer**: it pushes the target's URL (unless Back
   already moved it) and drops what the mirrors recorded, and nothing is settled until the new page has
   landed, so the old dashboard's params neither linger nor push. The new dashboard's entries start a
@@ -111,6 +109,14 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
 
 A session is not a persistence tier: `conn` is minted per document, giving no continuity across a
 reload.
+
+## Rejected
+
+- **Holding a Back until the server answers** (the Navigation API's `precommitHandler`), so a refused one
+  never moves the URL. Not every browser can, so the path that moves first is needed anyway, and
+  `settle` corrects the URL there.
+- **Going back by count** (`history.go(-n)`) without the Navigation API: an embedded page's entries
+  throw the count off, and past the first entry it does nothing and says nothing, so it took a timer.
 
 ## Consequences
 

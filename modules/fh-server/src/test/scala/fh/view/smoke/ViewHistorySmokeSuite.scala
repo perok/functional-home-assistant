@@ -8,7 +8,7 @@ import fh.view.testkit.{FakePage, HouseFixture}
 
 /** An entry in the browser's history is a VIEW, the values of the history
   * variables shown (ADR 0005), in each kind of browser: Chromium as it is, and
-  * with what the others lack taken away before the page runs.
+  * with what an older one lacks taken away before the page runs.
   */
 class ViewHistorySmokeSuite extends SmokeSuite {
 
@@ -103,9 +103,8 @@ class ViewHistorySmokeSuite extends SmokeSuite {
     )
 
   private val lacking = Map(
-    FakePage.Kind.Holds -> "",
-    FakePage.Kind.Named -> "delete window.NavigationPrecommitController",
-    FakePage.Kind.Plain -> "delete window.NavigationPrecommitController; delete window.navigation"
+    FakePage.Kind.Named -> "",
+    FakePage.Kind.Plain -> "delete window.navigation"
   )
 
   /** Our going back starts only once a tab pressed meanwhile is on screen. */
@@ -118,9 +117,6 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       |    const wait = () => named('shown b') ? go() : setTimeout(wait, 5);
       |    wait();
       |  };
-      |  const go = history.go.bind(history);
-      |  history.go = (n) => meanwhile(() => go(n));
-      |  if (!window.navigation) return;
       |  const to = navigation.traverseTo.bind(navigation);
       |  navigation.traverseTo = (key) => {
       |    const landed = new Promise((ok, no) =>
@@ -133,6 +129,8 @@ class ViewHistorySmokeSuite extends SmokeSuite {
   private val Second = "v.steps.page=p2"
 
   for (kind <- FakePage.Kind.values) {
+    val goesBack = kind == FakePage.Kind.Named
+
     def on(name: String)(f: Page => IO[Unit]) =
       test(s"${kind.name}: $name") {
         withPageOn(served) { (page, _) =>
@@ -143,8 +141,10 @@ class ViewHistorySmokeSuite extends SmokeSuite {
         }
       }
 
-    on("choosing a view again goes back to its entry, the later one ahead") {
-      page =>
+    if (goesBack)
+      on(
+        "choosing a view again goes back to its entry, the later one ahead"
+      ) { page =>
         for {
           _ <- click(page, "b") *> shows(page, "shown b")
           _ <- at(page, "v.c.tab=b")
@@ -155,7 +155,7 @@ class ViewHistorySmokeSuite extends SmokeSuite {
           _ <- forward(page) *> shows(page, "shown b")
           _ <- at(page, "v.c.tab=b")
         } yield ()
-    }
+      }
 
     on("Back keeps a choice that is no view, and the entry says so") { page =>
       for {
@@ -183,6 +183,21 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       } yield assertEquals(left, 1)
     }
 
+    if (!goesBack) on("a view chosen again gets an entry of its own") { page =>
+      for {
+        _ <- click(page, "b") *> at(page, "v.c.tab=b")
+        _ <- click(page, "a") *> shows(page, "shown a") *> at(page)
+        left <- beneath(page)
+        _ = assertEquals(left, 2)
+        _ <- back(page) *> shows(page, "shown b") *> at(page, "v.c.tab=b")
+        _ <- back(page) *> shows(page, "shown a") *> at(page)
+      } yield ()
+    }
+
+    // Beneath a closed popup: nothing, or without the Navigation API the
+    // dashboard and the popup's two steps.
+    val closedOver = if (goesBack) 0 else 3
+
     on("a close leaves at once from a popup's own steps, and it is kept") {
       page =>
         for {
@@ -191,7 +206,7 @@ class ViewHistorySmokeSuite extends SmokeSuite {
           _ <- IO.blocking(page.getByLabel("Close").click())
           _ <- closed(page) *> at(page)
           left <- beneath(page)
-          _ = assertEquals(left, 0)
+          _ = assertEquals(left, closedOver)
           _ <- click(page, "Open wizard") *> shows(page, "step two")
           _ <- at(page, Wizard, Second)
         } yield ()
@@ -209,23 +224,26 @@ class ViewHistorySmokeSuite extends SmokeSuite {
           _ <- IO.blocking(close(page))
           _ <- closed(page) *> at(page)
           left <- beneath(page)
-        } yield assertEquals(left, 0)
+          _ = assertEquals(left, closedOver)
+          _ <- IO.whenA(!goesBack)(back(page) *> shows(page, "step two"))
+        } yield ()
       }
     }
 
-    on("a tab the server commits while a close goes back is kept") { page =>
-      for {
-        _ <- click(page, "Open wizard") *> at(page, Wizard)
-        _ <- click(page, "p2") *> at(page, Wizard, Second)
-        _ <- IO.blocking(page.evaluate(slowJump))
-        _ <- IO.blocking(page.getByLabel("Close").click())
-        _ <- closed(page) *> shows(page, "shown b")
-        _ <- at(page, "v.c.tab=b")
-        left <- beneath(page)
-        _ = assertEquals(left, 1)
-        _ <- back(page) *> shows(page, "shown a") *> at(page)
-      } yield ()
-    }
+    if (goesBack)
+      on("a tab the server commits while a close goes back is kept") { page =>
+        for {
+          _ <- click(page, "Open wizard") *> at(page, Wizard)
+          _ <- click(page, "p2") *> at(page, Wizard, Second)
+          _ <- IO.blocking(page.evaluate(slowJump))
+          _ <- IO.blocking(page.getByLabel("Close").click())
+          _ <- closed(page) *> shows(page, "shown b")
+          _ <- at(page, "v.c.tab=b")
+          left <- beneath(page)
+          _ = assertEquals(left, 1)
+          _ <- back(page) *> shows(page, "shown a") *> at(page)
+        } yield ()
+      }
 
     on(
       "Back and Forward cross to a dashboard's popup, and on through its own"

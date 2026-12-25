@@ -142,7 +142,7 @@ function settle(mayJump = true) {
     const down = views.length - 1 - views.lastIndexOf(view)
     if (down === 0) {
       if (url.href !== location.href) history.replaceState(history.state, "", url)
-    } else if (down === views.length || !mayJump || !goDown(down, view)) push([...views, view], url)
+    } else if (down === views.length || !mayJump || !goDown(down)) push([...views, view], url)
   }
   for (const key of [...wanted.keys()])
     if (!mirrors.has(key) && !jump) wanted.delete(key)
@@ -162,41 +162,35 @@ document.addEventListener("datastar-fetch", (e: Event) => {
 })
 document.addEventListener("datastar-ready", () => queueMicrotask(settle))
 
-/** Our own going back, which is no viewer's Back: neither held nor posted. */
-let jump: { view: string; key?: string; timer: number } | null = null
+/** The key of the entry our own going back is on its way to: no viewer's Back,
+ * so never posted. */
+let jump: string | null = null
 
 /**
- * False where the entry is not there, which `fhViews` cannot tell: it says what
- * was beneath this entry when it was made, not what this tab still has.
+ * False where there is no such entry to go to, and the view gets one of its own.
+ * `fhViews` cannot tell: it says what was beneath this entry when it was made,
+ * not what this tab still has.
  *
  * - A duplicated tab can keep the state without all the entries.
  * - An embedded page (an iframe) adds entries of its own to the same history.
  *
- * The Navigation API lists the entries, so a missing one is known at once.
- * Without it there is only a count, which lands elsewhere after an iframe's
- * entries (`popstate` goes on from there), and past the first entry does
- * nothing and says nothing. The timer is for that silence: the view then gets
- * an entry of its own. A jump landing after it counts as a viewer's Back.
+ * So only with the Navigation API, which lists the entries and says when a
+ * traversal has ended. `history.go(-n)` lands elsewhere after an iframe's
+ * entries, and past the first entry does nothing and says nothing.
  */
-function goDown(n: number, view: string): boolean {
-  let key: string | undefined
-  if ("navigation" in window) {
-    const to = navigation.entries()[(navigation.currentEntry?.index ?? 0) - n]
-    if (!to?.url || new URL(to.url).pathname !== here) return false
-    key = to.key
-    const { committed, finished } = navigation.traverseTo(key)
-    committed?.catch(() => {})
-    finished?.catch(() => {})
-  } else history.go(-n)
-  const timer = window.setTimeout(() => endJump() && settle(false), 1000)
-  jump = { view, key, timer }
-  return true
-}
-
-function endJump(): boolean {
-  if (!jump) return false
-  clearTimeout(jump.timer)
-  jump = null
+function goDown(n: number): boolean {
+  if (!("navigation" in window)) return false
+  const to = navigation.entries()[(navigation.currentEntry?.index ?? 0) - n]
+  if (!to?.url || new URL(to.url).pathname !== here) return false
+  const key = (jump = to.key)
+  const { committed, finished } = navigation.traverseTo(key)
+  committed?.catch(() => {})
+  const ended = (landed: boolean) => {
+    if (jump !== key) return
+    jump = null
+    settle(landed)
+  }
+  finished?.then(() => ended(true), () => ended(false))
   return true
 }
 
@@ -205,109 +199,41 @@ function endJump(): boolean {
  * (`PageShell.backCall`) with a token, and the answer is `_back` echoing it: the
  * history commit's, or an opening's, which answers a Back whose post or commit
  * no stream carried. Until then nothing is settled.
- *
- * Where the browser can hold a traversal (the Navigation API's
- * `precommitHandler`) the URL stays until that answer, as a tap's choice waits
- * for its commit (ADR 0005): `done` lands the Back if the page then shows the
- * entry's view, and cancels it if not, as when a press overtook it. Elsewhere the
- * URL has already moved, and settling brings it to what the page shows.
  */
-let back: { ask: string; dest: URL; settled: boolean; done?: (ok: boolean) => void } | null = null
+let back: string | null = null
 let asks = 0
 
-function askBack(dest: URL, done?: (ok: boolean) => void): string {
-  endJump()
-  const ask = `${Date.now().toString(36)}.${++asks}`
-  back = { ask, dest, settled: false, done }
-  mergePatch({ _backAsk: ask })
-  window.dispatchEvent(new CustomEvent("fh-back", { detail: dest.search }))
-  return ask
+function endBack() {
+  back = null
+  settle()
 }
-
-function endBack(lands: boolean) {
-  const done = back?.done
-  // Landing, its handler below settles: the URL has not moved yet.
-  if (!done || !lands) back = null
-  done?.(lands)
-  if (!back) settle()
-}
-
-if ("navigation" in window && "NavigationPrecommitController" in window)
-  navigation.addEventListener("navigate", (e) => {
-    if (
-      e.navigationType !== "traverse" ||
-      !e.destination.sameDocument ||
-      !e.canIntercept ||
-      !e.cancelable ||
-      (jump && e.destination.key === jump.key)
-    )
-      return
-    const dest = new URL(e.destination.url)
-    // Another dashboard's entry: `PageShell.backCall` navigates there once it moved.
-    if (dest.pathname !== location.pathname) return
-    let ask: string | null = null
-    e.signal.addEventListener("abort", () => {
-      if (!back || back.ask !== ask) return
-      back = null
-      settle()
-    })
-    e.intercept({
-      precommitHandler: () =>
-        new Promise<void>((resolve, reject) => {
-          ask = askBack(dest, (ok) =>
-            ok ? resolve() : reject(new DOMException("refused", "AbortError")),
-          )
-        }),
-      handler: async () => {
-        if (back?.ask === ask) back = null
-        settle()
-      },
-    })
-  })
 
 window.addEventListener("popstate", () => {
   syncQuery()
   // Another dashboard's entry: `PageShell.backCall` navigates there.
   if (away || location.pathname !== here) return
-  const views = viewsHere()
-  if (jump && views?.[views.length - 1] === jump.view) {
-    endJump()
-    return settle()
-  }
-  if (back?.done) return
-  // A count that landed elsewhere, not a viewer's Back.
-  if (jump && !jump.key) {
-    endJump()
-    return settle()
-  }
-  askBack(new URL(location.href))
+  if (jump && navigation.currentEntry?.key === jump) return
+  jump = null
+  back = `${Date.now().toString(36)}.${++asks}`
+  mergePatch({ _backAsk: back })
+  window.dispatchEvent(new CustomEvent("fh-back", { detail: location.search }))
 })
 
 window.fhBackAnswered = (answer) => {
-  const b = back
-  if (!b || b.settled || !String(answer).split(" ").includes(b.ask)) return
-  b.settled = true
+  const ask = back
+  if (!ask || !String(answer).split(" ").includes(ask)) return
   // After the frame's mirrors have recorded what it committed.
-  queueMicrotask(() => {
-    if (back !== b) return
-    endBack(
-      [...wanted].every(
-        ([key, w]) => !w.history || w.value === (b.dest.searchParams.get(key) ?? ""),
-      ),
-    )
-  })
+  queueMicrotask(() => back === ask && endBack())
 }
 
 document.addEventListener("datastar-fetch", (e: Event) => {
   const detail = (e as CustomEvent).detail
   if (
-    !back ||
-    back.settled ||
-    (detail?.type !== "error" && detail?.type !== "retries-failed") ||
-    !detail?.el?.hasAttribute?.("data-on:fh-back__window")
+    back &&
+    (detail?.type === "error" || detail?.type === "retries-failed") &&
+    detail?.el?.hasAttribute?.("data-on:fh-back__window")
   )
-    return
-  endBack(false)
+    endBack()
 })
 
 /** The dashboard whose entries `settle` writes. */
@@ -324,10 +250,8 @@ window.fhUrlReset = (url, push) => {
   away = true
   mirrors.clear()
   wanted.clear()
-  endJump()
-  const left = back
+  jump = null
   back = null
-  left?.done?.(false)
   if (push) history.pushState(null, "", url)
   syncQuery()
 }

@@ -150,16 +150,16 @@ private[runtime] object PageWire {
     */
   val QuerySignal: SignalId = SignalId.derived("_query")
 
-  /** A held Back's token (`datastar.ts`): its post sends it as [[BackHeader]],
-    * and a reconnect carries it.
+  /** A Back's token (`datastar.ts`): its post sends it as [[BackHeader]], and a
+    * reconnect carries it.
     */
   val BackAskSignal: SignalId = SignalId.derived("_backAsk")
 
   /** The Back the server last answered: its history commit echoes the post's
     * token, and an opening the reconnect's, which answers a Back whose post was
     * lost, beside the last one committed, whose commit may have found no stream
-    * (space-separated). The page lets the Back land only if what it then shows
-    * is the Back's entry (ADR 0005).
+    * (space-separated). Until then the page writes nothing to its history (ADR
+    * 0005).
     */
   val BackSignal: SignalId = SignalId.derived("_back")
 
@@ -280,7 +280,7 @@ private[runtime] object PageWire {
       .orElse(req.uri.query.params.get(ConnSignal))
       .filter(_.nonEmpty)
 
-  /** A held Back's post's token ([[BackHeader]]). */
+  /** A Back's post's token ([[BackHeader]]). */
   def backOf(req: Request[IO]): Option[String] =
     req.headers.get(BackHeader).map(_.head.value)
 
@@ -321,9 +321,9 @@ private[runtime] object PageWire {
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — HA's health, and the node variables, total so a choice this
     * session does not hold resets to the declared value — and every ask ended,
-    * the held Backs' in `backs` included ([[BackSignal]]). What a connect does
-    * not commit never will: a dead stream leaves an ask standing, and its
-    * commit is in this event or was lost with a forgotten session.
+    * the Backs' in `backs` included ([[BackSignal]]). What a connect does not
+    * commit never will: a dead stream leaves an ask standing, and its commit is
+    * in this event or was lost with a forgotten session.
     */
   def openingSignals(
       renderer: Renderer,

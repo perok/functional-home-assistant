@@ -263,19 +263,10 @@ let reloaded = false
 // The tab's session history: every entry, those above the current one kept for
 // Forward until a push drops them. A page a reload replaces hands its own on.
 const kept = g.__history ? JSON.parse(g.__history) : null
-const kind = kept?.kind ?? g.__kind ?? "holds"
+const kind = kept?.kind ?? g.__kind ?? "nav"
 const entries = kept?.entries ?? [{ key: 1, state: null, href }]
 let at = kept?.at ?? 0
 let lastKey = Math.max(...entries.map((e) => e.key))
-// A traversal a `navigate` listener holds with a `precommitHandler`, as
-// Chromium does: the URL stays until the handler's promise settles, and a
-// history write or another traversal cancels it.
-let traversal = null
-const cancelTraversal = () => {
-  const t = traversal
-  traversal = null
-  t?.abort.abort()
-}
 const land = (to) => {
   at = to
   href = entries[at].href
@@ -283,55 +274,23 @@ const land = (to) => {
   e.state = history.state
   g.dispatchEvent(e)
 }
-const navigateListeners = []
 const traverse = (target) => {
-  if (target < 0 || target >= entries.length || target === at) return
-  cancelTraversal()
-  if (kind === "none") return land(target)
-  const abort = new g.AbortController()
-  let taken = null
-  const e = {
-    navigationType: "traverse",
-    destination: { key: String(entries[target].key), url: entries[target].href, sameDocument: true },
-    canIntercept: true,
-    cancelable: true,
-    signal: abort.signal,
-    intercept(opts) {
-      taken = opts
-    },
-  }
-  for (const f of navigateListeners.slice()) f(e)
-  if (!taken) return land(target)
-  if (kind !== "holds" || !taken.precommitHandler) {
-    land(target)
-    return void taken.handler?.()
-  }
-  const t = { abort }
-  traversal = t
-  Promise.resolve(taken.precommitHandler()).then(
-    () => {
-      if (traversal !== t) return
-      traversal = null
-      land(target)
-      taken.handler?.()
-    },
-    () => {
-      if (traversal === t) cancelTraversal()
-    },
-  )
+  if (target >= 0 && target < entries.length && target !== at) land(target)
 }
 const entryOf = (e, index) => ({ key: String(e.key), index, url: e.href })
 const navigation = {
-  addEventListener(type, f) {
-    if (type === "navigate") navigateListeners.push(f)
-  },
   get currentEntry() {
     return entryOf(entries[at], at)
   },
   entries: () => entries.map(entryOf),
   traverseTo(key) {
-    g.setTimeout(() => traverse(entries.findIndex((e) => String(e.key) === key)))
-    return { committed: Promise.resolve(), finished: Promise.resolve() }
+    const finished = new Promise((ok) =>
+      g.setTimeout(() => {
+        traverse(entries.findIndex((e) => String(e.key) === key))
+        ok()
+      }),
+    )
+    return { committed: finished, finished }
   },
 }
 const history = {
@@ -342,12 +301,10 @@ const history = {
     return entries.length
   },
   replaceState(state, _, u) {
-    cancelTraversal()
     href = new URL(String(u), href).href
     entries[at] = { key: entries[at].key, state: structured(state), href }
   },
   pushState(state, _, u) {
-    cancelTraversal()
     href = new URL(String(u), href).href
     entries.length = at + 1
     entries.push({ key: ++lastKey, state: structured(state), href })
@@ -397,7 +354,6 @@ Object.assign(g, {
   document,
   history,
   ...(kind === "none" ? {} : { navigation }),
-  ...(kind === "holds" ? { NavigationPrecommitController: class {} } : {}),
   location,
   sessionStorage: storage(),
   localStorage: storage(),

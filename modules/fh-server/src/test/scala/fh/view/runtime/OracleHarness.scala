@@ -34,7 +34,7 @@ abstract class OracleHarness extends HedgehogSuite {
       d: Dashboard,
       entry: FixtureEntries.Entry,
       n: Int,
-      kind: FakePage.Kind = FakePage.Kind.Holds
+      kind: FakePage.Kind = FakePage.Kind.Named
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
@@ -111,7 +111,7 @@ abstract class OracleHarness extends HedgehogSuite {
   protected val genViewer = Gen.int(Range.constant(0, 1))
 
   protected val genKind =
-    Gen.element1(FakePage.Kind.Holds, FakePage.Kind.Named, FakePage.Kind.Plain)
+    Gen.element1(FakePage.Kind.Named, FakePage.Kind.Plain)
 
   protected def genStep(entities: Int): Gen[Step] = {
     val entity = Gen.int(Range.constant(0, entities - 1))
@@ -154,7 +154,7 @@ abstract class OracleHarness extends HedgehogSuite {
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
       steps: List[Step],
-      kind: FakePage.Kind = FakePage.Kind.Holds
+      kind: FakePage.Kind = FakePage.Kind.Named
   ): Result =
     served(variants._1, entry, 2, kind)
       .use { (ts, viewers) =>

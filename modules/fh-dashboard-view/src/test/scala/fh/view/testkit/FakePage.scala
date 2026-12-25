@@ -230,7 +230,7 @@ final class FakePage private (context: Context, page: Value)
 
 object FakePage {
 
-  /** `back`: a held Back's token, its post's one header the server reads. */
+  /** `back`: a Back's token, its post's one header the server reads. */
   case class Request(
       id: Int,
       method: String,
@@ -239,11 +239,8 @@ object FakePage {
       back: Option[String]
   )
 
-  /** What a browser can do with a Back: hold it until the server answers, only
-    * name its entries (the Navigation API), or neither.
-    */
+  /** Whether a browser can name its history's entries (the Navigation API). */
   enum Kind(val name: String) {
-    case Holds extends Kind("holds")
     case Named extends Kind("nav")
     case Plain extends Kind("none")
   }
@@ -260,7 +257,7 @@ object FakePage {
     def load(
         html: String,
         url: String,
-        kind: Kind = Kind.Holds,
+        kind: Kind = Kind.Named,
         history: Option[String] = None
     ): FakePage = {
       val context = Context

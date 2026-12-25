@@ -31,7 +31,8 @@ import scala.concurrent.duration.*
 final class FakeBrowser private (
     ts: TestServer,
     js: FakePage.Loader,
-    private var current: FakePage
+    private var current: FakePage,
+    kind: FakePage.Kind
 ) {
 
   /** The outlet standing in for the stream while [[up]]. */
@@ -233,9 +234,14 @@ final class FakeBrowser private (
             .assert(placedAfterLoss.result().isEmpty)
             .log(s"placed after a lost send: ${placedAfterLoss.result()}")
         ).and(
-          // A view chosen again goes back to its entry.
+          // A view chosen again goes back to its entry where the browser can
+          // name it; an entry is a change of view in any.
           hedgehog.Result
-            .assert(current.views.distinct == current.views)
+            .assert(kind match
+              case FakePage.Kind.Named =>
+                current.views.distinct == current.views
+              case FakePage.Kind.Plain =>
+                current.views.zip(current.views.drop(1)).forall(_ != _))
             .log(s"an entry per view: ${current.views}")
         ).log(s"conn $conn at ${current.query}")
       )
@@ -252,12 +258,14 @@ object FakeBrowser {
       ts: TestServer,
       js: FakePage.Loader,
       query: String = "",
-      kind: FakePage.Kind = FakePage.Kind.Holds
+      kind: FakePage.Kind = FakePage.Kind.Named
   ): Resource[IO, FakeBrowser] =
     Resource
       .make(
         ts.page(query)
-          .map(html => new FakeBrowser(ts, js, load(ts, js, html, query, kind)))
+          .map(html =>
+            new FakeBrowser(ts, js, load(ts, js, html, query, kind), kind)
+          )
       )(_.close)
       .evalTap(_.connect)
 
@@ -266,7 +274,7 @@ object FakeBrowser {
       js: FakePage.Loader,
       html: String,
       query: String,
-      kind: FakePage.Kind = FakePage.Kind.Holds,
+      kind: FakePage.Kind = FakePage.Kind.Named,
       history: Option[String] = None
   ): FakePage =
     js.load(html, s"http://fake.test/d/${ts.slug}$query", kind, history)
