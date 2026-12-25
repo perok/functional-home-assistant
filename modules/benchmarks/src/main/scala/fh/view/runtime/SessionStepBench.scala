@@ -110,7 +110,11 @@ object SessionStepBench {
     val (session, outlet) = so
     session.run(s =>
       IO.pure(
-        Session.Step(s.copy(position = s.position + 1), List(frame), ())
+        Session.Step(
+          s.put(s.innermost.copy(position = s.innermost.position + 1)),
+          List(frame),
+          ()
+        )
       )
     ) *> outlet.takeAll
   }

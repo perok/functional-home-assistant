@@ -4,7 +4,7 @@ import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.{Addressed, Datastar, Patch, Patches, Renderer}
-import fh.view.runtime.session.Reached
+import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -1077,7 +1077,7 @@ class SignalSlotSuite extends ServerHarness {
         _ <- ts.record(fixture(both("21.6", "44"))("sensor.a"))
         _ <- ts.record(fixture(both("21.6", "48"))("sensor.b"))
         first <- v.pull
-        sent <- v.session.state.map(_.sent)
+        sent <- v.session.state.map(_.innermost.sent)
         again <- v.pull
       } yield {
         // `sensor.a` appears once despite moving twice.
@@ -1085,7 +1085,7 @@ class SignalSlotSuite extends ServerHarness {
           first.map(_.data),
           List(
             Some(
-              s"""signals {"_cursor":{"send":${sent.store},"own":${sent.own}},"_e":{"sensor":""" +
+              s"""signals {"_cursor":{"p0":{"send":${sent.store},"own":${sent.own}}},"_e":{"sensor":""" +
                 """{"a":{"state":"21.6"},"b":{"state":"48"}}}}"""
             )
           ),
@@ -1120,12 +1120,13 @@ class SignalSlotSuite extends ServerHarness {
     // `encode` merges adjacent signal patches, and the cursor rides as a patch,
     // so a value tick is one event.
     val values = frame(sig("sensor.a") -> "21.5")
-    val cursor = PageWire.cursorPatch(Reached(4L, 1L))
+    val cursor =
+      PageWire.cursorPatch(PagePart.on("d").copy(sent = Reached(4L, 1L)))
     assertEquals(
       Patches.encode(List(Addressed(values), Addressed(cursor))).map(_.data),
       List(
         Some(
-          """signals {"_cursor":{"send":4,"own":1},""" +
+          """signals {"_cursor":{"p0":{"send":4,"own":1}},""" +
             """"_e":{"sensor":{"a":{"state":"21.5"}}}}"""
         )
       )

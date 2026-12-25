@@ -11,6 +11,7 @@ import fh.view.runtime.session.{
   LiveSlug,
   RendererState,
   Session,
+  PagePart,
   SessionState,
   SessionSteps,
   Sessions,
@@ -119,7 +120,7 @@ private[runtime] final class Pages(
       snap: Shared
   ): IO[Response[IO]] = {
     // The document is the first send, a painting at its own first number.
-    val opened = SessionState
+    val opened = PagePart
       .on(slug)
       .copy(
         vars = choices,
@@ -143,7 +144,11 @@ private[runtime] final class Pages(
       )
       (reads, shared) = decidedPage
       session <- Session
-        .create(opened.decided(viewer), supervisor, logger)
+        .create(
+          SessionState.of(opened.decided(viewer)),
+          supervisor,
+          logger
+        )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- sessions.reapAfter(
@@ -160,7 +165,11 @@ private[runtime] final class Pages(
       restore = PageWire.Restore(
         conn,
         Some(
-          PageWire.Cursor(renderer.reloadHash, renderer.patchHash, opened.sent)
+          PageWire.Cursor(
+            renderer.reloadHash,
+            renderer.patchHash,
+            List(opened.sent)
+          )
         )
       )
       // Answered while the head goes out, so a cold chart's fetch overlaps

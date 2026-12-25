@@ -209,7 +209,7 @@ class StatePickSuite extends ServerHarness {
         _ <- step(v, es("alarm.h", "disarmed")).map(p =>
           assertEquals(p.size, 1)
         )
-        opening <- v.reconnectAt(applied.send)
+        opening <- v.reconnectAt(applied.sends.head)
       } yield {
         // Without it the host is left empty.
         assert(opening.contains("mode inner"), clue = opening)

@@ -70,10 +70,10 @@ class PopupVariableSuite extends DumpOnTimeout {
         v <- ts.viewer()
         opened <- ts.choose(v.document.conn, popups, Some("help"))
         afterOpen <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
-        held <- v.session.state.map(_.vars.get(popups))
+        held <- v.session.state.map(_.innermost.vars.get(popups))
         closed <- back(ts, v.document.conn)
         afterClose <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
-        gone <- v.session.state.map(_.vars.get(popups))
+        gone <- v.session.state.map(_.innermost.vars.get(popups))
       } yield {
         assertEquals(opened._1, Status.NoContent, clue = opened)
         assert(afterOpen.contains("selector #popups"), clue = afterOpen)
@@ -101,7 +101,7 @@ class PopupVariableSuite extends DumpOnTimeout {
       for {
         v <- ts.viewer()
         forward <- back(ts, v.document.conn, "?v.popups=help")
-        state <- v.session.state.map(_.vars.get(popups))
+        state <- v.session.state.map(_.innermost.vars.get(popups))
         refused <- ts
           .choose(v.document.conn, popups, Some("help"))
           .flatMap(_ =>
@@ -110,7 +110,7 @@ class PopupVariableSuite extends DumpOnTimeout {
               body = s"""{"${PageWire.ConnSignal}":"${v.document.conn}"}"""
             )
           )
-        after <- v.session.state.map(_.vars.get(popups))
+        after <- v.session.state.map(_.innermost.vars.get(popups))
       } yield {
         assertEquals(forward._1, Status.NoContent, clue = forward)
         assertEquals(state, Some("help"))

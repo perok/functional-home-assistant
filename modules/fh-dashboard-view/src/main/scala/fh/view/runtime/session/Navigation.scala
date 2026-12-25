@@ -65,7 +65,7 @@ private[runtime] final case class Navigated(
   /** The other signals a page load seeds; the ask ended, since the path is
     * committed.
     */
-  def landingSignals(renderer: Renderer, s: SessionState): SseFrame =
+  def landingSignals(renderer: Renderer, s: PagePart): SseFrame =
     Datastar.patchSignals(
       Map(
         PageWire.PathAskSignal -> Json.fromString(""),

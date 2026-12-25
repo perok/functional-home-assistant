@@ -1,6 +1,6 @@
 package fh.view.runtime.session
 
-import cats.data.OptionT
+import cats.data.{NonEmptyList, OptionT}
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey, Viewer, Viewing}
@@ -51,13 +51,17 @@ private[runtime] final class SessionSteps(
       session: Session
   ): IO[List[SseFrame]] =
     session.run { was =>
-      if (was.slug != live.slug) IO.pure(Session.Step(was, Nil, Nil))
-      else
-        live.renderer.get.flatMap(installed =>
-          swapAnswer(installed, was) match
-            case Some(swap) =>
-              swap.map(st => Session.Step(st.next, st.frames, st.frames))
-            case None => owed(live, installed, was)
+      was
+        .showing(live.slug)
+        .fold(IO.pure(Session.Step(was, Nil, List.empty[SseFrame])))(part =>
+          live.renderer.get
+            .flatMap(installed =>
+              swapAnswer(installed, part) match
+                case Some(swap) =>
+                  swap.map(st => Session.Step(st.next, st.frames, st.frames))
+                case None => owed(live, installed, part)
+            )
+            .map(_.in(was))
         )
     }
 
@@ -67,8 +71,8 @@ private[runtime] final class SessionSteps(
   private def owed(
       live: LiveSlug,
       installed: RendererState,
-      was: SessionState
-  ): IO[Session.Step[List[SseFrame]]] =
+      was: PagePart
+  ): IO[Session.PartStep[List[SseFrame]]] =
     (for
       renderer <- OptionT.fromOption[IO](installed.rendererOf)
       at <- OptionT.liftF(snapshots.snapshot(live, renderer))
@@ -86,7 +90,7 @@ private[runtime] final class SessionSteps(
                 // merges with a trailing signal frame and stays a separate
                 // event after an element one.
                 val frames = Patches.encode(
-                  patches :+ Addressed(PageWire.cursorPatch(next.sent))
+                  patches :+ Addressed(PageWire.cursorPatch(next))
                 )
                 Session.Step(next, frames, frames)
             }
@@ -104,11 +108,11 @@ private[runtime] final class SessionSteps(
   private def changed(
       live: LiveSlug,
       renderer: Renderer,
-      s: SessionState,
+      s: PagePart,
       at: Shared,
       from: Reached,
       lost: Boolean = false
-  ): IO[(List[Addressed], SessionState)] = {
+  ): IO[(List[Addressed], PagePart)] = {
     val keys = at.log.since(from.store + 1) :::
       at.derived.since(from.store + 1) ::: s.log.since(from.own + 1)
     val viewer = renderer.viewer(s, at)
@@ -135,7 +139,7 @@ private[runtime] final class SessionSteps(
     }
   }
 
-  /** Runs [[Opening.of]]. A stale theme or title is patched in front of a
+  /** Runs [[Opening.ofPage]]. A stale theme or title is patched in front of a
     * resume or a repaint ([[PageShell.headPatches]]); a navigation, which
     * always repaints (its request has no cursor), carries its head in its
     * landing ([[Patches.landing]]). Either ends with the number of the snapshot
@@ -148,33 +152,43 @@ private[runtime] final class SessionSteps(
       session: Session,
       req: Request[IO],
       navigated: Option[Navigated],
-      s: SessionState
-  ): IO[Session.Step[SessionSteps.Opened]] =
+      back: Option[String],
+      s: PagePart
+  ): IO[Session.PartStep[SessionSteps.Opened]] =
     (
       live.renderer.get,
       healthy.get,
       live.marked.get,
       stateStore.version
-    ).flatMapN { (installed, up, marked, head) =>
+    ).flatMapN { (installed, up, marked, newest) =>
       val cursor = PageWire.cursorOf(req)
-      val serving = installed.rendererOf.map(_.generation)
-      val opening = Opening.of(
-        serving = serving,
-        cursor = cursor,
-        s = s,
-        marked = marked.collect { case (r, m) if serving.exists(_ eq r) => m },
-        head = head
-      )
+      // A failed slug: the error page is a reload away.
+      val opening = installed.rendererOf.fold(Opening.Reload) { r =>
+        Opening
+          .ofPage(
+            r.reloadHash,
+            cursor,
+            NonEmptyList.one(
+              Opening.Found(
+                s,
+                r.generation,
+                marked.collect { case (by, m) if by eq r.generation => m }
+              )
+            ),
+            newest
+          )
+          .head
+      }
       def staleHead(renderer: Renderer): List[SseFrame] =
         if (cursor.exists(_.patchHash != renderer.patchHash))
           PageShell.headPatches(renderer, slug, assets.rewrite)
         else Nil
       def opened(
           renderer: Renderer,
-          next: SessionState,
+          next: PagePart,
           head: List[SseFrame],
           frames: List[SseFrame]
-      ): IO[Session.Step[Unit]] =
+      ): IO[Session.PartStep[Unit]] =
         session.haDown
           .set(Some(!up))
           .as(
@@ -185,19 +199,18 @@ private[runtime] final class SessionSteps(
                 // patch and its commit left them disagreeing.
                 PageWire.openingSignals(
                   renderer,
-                  next.values,
-                  next.sent,
+                  next,
                   haDown = !up,
                   // The request's own can predate a Back committed since.
-                  next.back.toList :+ PageWire.backAskOf(req)
+                  back.toList :+ PageWire.backAskOf(req)
                 ) :: navigated.toList.map(_.landingSignals(renderer, next))
               ),
               ()
             )
           )
       // A forgotten session's own numbers start above the ones its page holds.
-      val base = (s.painter, cursor) match
-        case (Painter.Unpainted, Some(c)) => s.copy(own = s.own max c.send.own)
+      val base = (s.painter, cursor.flatMap(_.sendOf(s.place))) match
+        case (Painter.Unpainted, Some(e)) => s.copy(own = s.own max e.own)
         case _                            => s
       ((installed.rendererOf, opening) match
         case (Some(renderer), Opening.Resume(lost)) =>
@@ -266,7 +279,6 @@ private[runtime] final class SessionSteps(
               frames
             )
           } yield step
-        // A failed slug: the error page is a reload away.
         case _ =>
           IO.pure(
             SessionSteps.reloaded(
@@ -275,9 +287,7 @@ private[runtime] final class SessionSteps(
             )
           )
       ).map(
-        SessionSteps.Opened.of(
-          if (installed.rendererOf.isDefined) opening else Opening.Reload
-        )
+        SessionSteps.Opened.of(opening)
       )
     }
 
@@ -294,14 +304,20 @@ private[runtime] final class SessionSteps(
       served: Option[Renderer],
       navigated: Option[Navigated] = None
   )(was: SessionState): IO[Session.Step[SessionSteps.Opened]] =
-    val s = if (was.slug == slug) was else was.startingOn(slug)
+    val page =
+      if (was.innermost.slug == slug) was else was.startingOn(slug)
     served
-      .fold(IO.pure(s)) { r =>
-        checked(r, s).flatMap(adoptCarriedVars(_, r, req)).flatMap { adopted =>
-          warnAnomalies(r, r.vars.env(adopted.values)).as(adopted)
-        }
+      .fold(IO.pure(page.innermost)) { r =>
+        checked(r, page.innermost)
+          .flatMap(adoptCarriedVars(_, r, req))
+          .flatMap { adopted =>
+            warnAnomalies(r, r.vars.env(adopted.values)).as(adopted)
+          }
       }
-      .flatMap(openingPatches(slug, live, session, req, navigated, _))
+      .flatMap(
+        openingPatches(slug, live, session, req, navigated, page.back, _)
+      )
+      .map(_.in(page))
 
   /** The page goes to `to`: what it leaves saved, and `target`'s opening. One
     * step, so nothing of the dashboard left is sent after it, and a page that
@@ -316,10 +332,11 @@ private[runtime] final class SessionSteps(
       from: Renderer,
       target: Renderer
   )(s: SessionState): IO[Session.Step[Unit]] = {
-    val leaving = s.painter match
+    val leaving = s.innermost.painter match
       case Painter.By(stamp, _) if stamp.patchHash == from.patchHash =>
         Some(from)
       case _ => None
+    val page = s.startingOn(to.slug)
     for {
       // Where a page load would open its variables, before the URL's choices.
       snap <- snapshots.snapshot(live, target)
@@ -334,8 +351,10 @@ private[runtime] final class SessionSteps(
         Some(target),
         Some(Navigated(leaving, to, nav))
       )(
-        s.startingOn(to.slug)
-          .copy(initialValues = target.initialValuesFor(snap.states))
+        page.put(
+          page.innermost
+            .copy(initialValues = target.initialValuesFor(snap.states))
+        )
       )
     } yield Session.Step(
       opened.next,
@@ -352,8 +371,8 @@ private[runtime] final class SessionSteps(
     */
   def swapAnswer(
       installed: RendererState,
-      s: SessionState
-  ): Option[IO[Session.Step[Unit]]] =
+      s: PagePart
+  ): Option[IO[Session.PartStep[Unit]]] =
     val stamp: AnyRef = installed.rendererOf.fold(installed)(_.generation)
     (s.painter, installed.rendererOf) match
       case (Painter.Unpainted, _)                  => None
@@ -367,7 +386,7 @@ private[runtime] final class SessionSteps(
   private def repaint(
       prev: Renderer.Stamp,
       r: Renderer
-  )(was: SessionState): IO[Session.Step[Unit]] = checked(r, was).flatMap { s =>
+  )(was: PagePart): IO[Session.PartStep[Unit]] = checked(r, was).flatMap { s =>
     // What is chosen NOW, not what this stream connected with: presses since
     // have moved the session's variables.
     snapshots
@@ -397,7 +416,7 @@ private[runtime] final class SessionSteps(
                 )
                 .toList :+
               // The hashes as well: a swap can move them.
-              PageWire.cursorSignals(r, next.sent),
+              PageWire.cursorSignals(r, next),
             ()
           )
         }
@@ -430,7 +449,7 @@ private[runtime] final class SessionSteps(
       renderer: Renderer,
       key: VarKey,
       chosen: Option[String]
-  )(s: SessionState): IO[Session.Step[Unit]] = {
+  )(s: PagePart): IO[Session.PartStep[Unit]] = {
     val proposed = chosen.fold(s.vars - key)(v => s.vars + (key -> v))
     for {
       snap <- snapshots.snapshotOf(s.slug, renderer)
@@ -465,7 +484,7 @@ private[runtime] final class SessionSteps(
       renderer: Renderer,
       url: Map[VarKey, String],
       back: Option[String]
-  )(s: SessionState): IO[Session.Step[Unit]] = {
+  )(s: PagePart): IO[Session.PartStep[Unit]] = {
     val inHistory = renderer.vars.inHistory
     val (entry, refused) = renderer.adopt(
       s.initialValues,
@@ -502,7 +521,7 @@ private[runtime] final class SessionSteps(
             (PageWire.BackSignal -> Json.fromString(b))
         )
       )
-    } yield step.copy(next = step.next.copy(back = back.orElse(s.back)))
+    } yield step
   }
 
   /** Which of `keys` `viewer` is shown the declarer of. */
@@ -526,11 +545,11 @@ private[runtime] final class SessionSteps(
     */
   private def commitVars(
       renderer: Renderer,
-      s: SessionState,
+      s: PagePart,
       proposed: Map[VarKey, String],
       keys: List[VarKey],
       answer: Map[SignalId, Json] = Map.empty
-  ): IO[Session.Step[Unit]] = {
+  ): IO[Session.PartStep[Unit]] = {
     val before = renderer.vars.committed(s.values)
     val after = renderer.vars.committed(s.initialValues ++ proposed)
     val moved = keys.filter(k => before.get(k) != after.get(k))
@@ -556,7 +575,7 @@ private[runtime] final class SessionSteps(
       next,
       PageWire.commitFrames(
         patches,
-        next.sent,
+        next,
         after.view.filterKeys(keys.toSet).toMap,
         answer
       ),
@@ -570,8 +589,8 @@ private[runtime] final class SessionSteps(
     */
   def checked(
       renderer: Renderer,
-      s: SessionState
-  ): IO[SessionState] = {
+      s: PagePart
+  ): IO[PagePart] = {
     val (ok, refused) = renderer.recheck(s)
     IO.whenA(refused.nonEmpty)(
       logger.warn(
@@ -592,10 +611,10 @@ private[runtime] final class SessionSteps(
     * carries (OracleSuite: Press, Drop, Back reopened the popup).
     */
   private def adoptCarriedVars(
-      s: SessionState,
+      s: PagePart,
       renderer: Renderer,
       req: Request[IO]
-  ): IO[SessionState] =
+  ): IO[PagePart] =
     s.painter match
       case Painter.Unpainted =>
         val (opened, early) = renderer.adopt(
@@ -627,9 +646,9 @@ private[runtime] object SessionSteps {
 
   /** `s` told to reload while `installed` is. */
   def reloaded(
-      s: SessionState,
+      s: PagePart,
       installed: AnyRef
-  ): Session.Step[Unit] =
+  ): Session.PartStep[Unit] =
     Session.Step(
       s.copy(painter = Painter.Reloading(installed)),
       List(reloadPatch),
@@ -661,7 +680,9 @@ private[runtime] object SessionSteps {
   }
 
   object Opened {
-    def of(sent: Opening)(step: Session.Step[Unit]): Session.Step[Opened] =
+    def of(sent: Opening)(
+        step: Session.PartStep[Unit]
+    ): Session.PartStep[Opened] =
       step.copy(answer =
         Opened(
           sent,

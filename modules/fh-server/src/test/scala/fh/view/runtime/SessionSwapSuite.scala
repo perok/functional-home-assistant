@@ -90,13 +90,16 @@ class SessionSwapSuite extends DumpOnTimeout {
         assert(sent.contains("tab A") && !sent.contains("tab B"), sent)
         // The page's committed signal follows the fallback.
         assert(sent.contains(key.committedSignal), sent)
-        assertEquals(state.vars, Map.empty)
-        assert(state.checkedBy.exists(_ eq after.generation), state.checkedBy)
+        assertEquals(state.innermost.vars, Map.empty)
         assert(
-          state.painter match {
+          state.innermost.checkedBy.exists(_ eq after.generation),
+          state.innermost.checkedBy
+        )
+        assert(
+          state.innermost.painter match {
             case Painter.By(p, _) => p eq after.generation; case _ => false
           },
-          state.painter
+          state.innermost.painter
         )
         assertEquals(again, Nil)
       }

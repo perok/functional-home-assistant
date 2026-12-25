@@ -101,7 +101,7 @@ class SessionActionSuite extends ServerHarness {
             result <- act(ts, "shared")
             untouched <- ts.sessions
               .get("shared")
-              .flatMap(_.existsM(_.state.map(_.slug == "other")))
+              .flatMap(_.existsM(_.state.map(_.innermost.slug == "other")))
           } yield {
             val (status, body) = result
             assertEquals(status, Status.Ok)

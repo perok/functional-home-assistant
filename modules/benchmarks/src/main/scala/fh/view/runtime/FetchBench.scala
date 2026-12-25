@@ -10,7 +10,7 @@ import fh.view.runtime.render.{
   Sink,
   VarEnv
 }
-import fh.view.runtime.session.{Reached, SessionState}
+import fh.view.runtime.session.{Reached, PagePart}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
@@ -171,7 +171,7 @@ class FetchBench {
         .unsafeRunSync()
     )
 
-  private val session = SessionState.on("d")
+  private val session = PagePart.on("d")
   private val inTab = fetchOf("sensor.tab_0")
 
   @Benchmark

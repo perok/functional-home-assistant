@@ -86,7 +86,7 @@ class SelectSuite extends DumpOnTimeout {
           conn <- ts.load().map(_.conn)
           session <- ts.sessions.get(conn)
           result <- ts.choose(conn, shadeOfC, Some("7d"))
-          chose <- session.traverse(_.state.map(_.vars))
+          chose <- session.traverse(_.state.map(_.innermost.vars))
           queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
         } yield {
           assertEquals(result._1, Status.NoContent, clue = result)

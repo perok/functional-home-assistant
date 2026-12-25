@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.SessionState
+import fh.view.runtime.session.PagePart
 import fh.view.testkit.{Conds, Sets}
 
 import fh.view.testkit.Slots
@@ -194,7 +194,7 @@ class ChosenWindowSuite extends munit.FunSuite {
     )
     def key(name: String) =
       r.vars.defaults.keys.find(_.name == name).getOrElse(fail(name))
-    val s = SessionState
+    val s = PagePart
       .on("d")
       .copy(
         initialValues = Map(key("a") -> "x"),

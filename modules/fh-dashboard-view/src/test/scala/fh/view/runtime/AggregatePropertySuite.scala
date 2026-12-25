@@ -9,7 +9,7 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.SessionState
+import fh.view.runtime.session.PagePart
 import fh.view.model.*
 import fh.view.testkit.DashboardBuilders.declared
 import fh.view.testkit.{Conds, Slots, TestCard}
@@ -284,7 +284,7 @@ class AggregatePropertySuite extends HedgehogSuite {
     var log = SourceLog.empty
     var version = 1L
     var snap = mine.shared(StoreState(states, version, log))
-    var s = SessionState.on("d")
+    var s = PagePart.on("d")
 
     // The page's walk reads each; a pull works out only what the logs dirtied.
     def read(v: Viewer): Vector[Any] = {

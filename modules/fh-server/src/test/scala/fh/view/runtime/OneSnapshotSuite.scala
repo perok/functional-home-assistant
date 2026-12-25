@@ -25,11 +25,11 @@ class OneSnapshotSuite extends ServerHarness {
         // As if the step had not published A2's yet.
         _ <- live.published.set(first)
         behind <- v.pull
-        at <- v.session.state.map(_.position)
+        at <- v.session.state.map(_.innermost.position)
         _ <- ts.record(FixtureEntity("sensor.a", "A3"))
         caught <- v.pull
         newest <- ts.store.version
-        now <- v.session.state.map(_.position)
+        now <- v.session.state.map(_.innermost.position)
       } yield {
         assert(behind.exists(_.render.contains("A1")), clue = behind)
         assert(!behind.exists(_.render.contains("A2")), clue = behind)
