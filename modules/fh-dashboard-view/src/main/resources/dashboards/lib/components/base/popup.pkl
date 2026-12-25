@@ -8,22 +8,13 @@ import "../../core/slot.pkl" as slotMod
 import "../../core/tap.pkl" as tapMod
 import "text.pkl" as textMod
 
-/// Closing a popup is going back: each open popup has a history entry of its
-/// own, whose popstate clears or restores the variable (ADR 0005). Guarded by
-/// the popup's own root, so a close outside a popup cannot leave the page.
-const close: tapMod.Click = new {
-  onclick = "el.closest('[\(marker)]') && history.back()"
-  icon = "mdi:close"
-  label = "Close"
-}
-
-// The root's own closes, which no tap places.
-const local goBack: String = tapMod.felt("history.back()")
-
-// An attribute, not `fh-popup-backdrop`: a theme may replace an `fh-` class.
-const local marker = "data-fh-popup-marker"
+// The root's own closes, Escape and a tap beside the dialog, post the choice
+// the header's button does.
+const local closeCall: slotMod.CallSlot = new { name = "close" }
+const local closeIt: String = tapMod.post(closeCall, List())
 
 const local headSlot: slotMod.NodesSlot = slotMod.nodes("head")
+const local nameSlot: slotMod.Slot = slotMod.slot("name")
 
 /// A popup's header: a text, or a title with buttons of its own.
 typealias Title = String|textMod.SectionTitle
@@ -37,23 +28,32 @@ class Popup extends nodeMod.Node {
     // The backdrop is the root and holds the dialog, whose clicks bubble to it:
     // only one on the backdrop itself closes.
     classes = "fh-popup-backdrop"
-    attrs = #"\#(marker) data-on:click="evt.target === el && \#(goBack)" data-on:keydown__window="evt.key === 'Escape' && \#(goBack)""#
-    template = #"<dialog open class="fh-popup">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
+    attrs = #"data-fh-modal="'{{id}}'" data-on:click="evt.target === el && \#(closeIt)" data-on:keydown__window="evt.key === 'Escape' && \#(closeIt)""#
+    template = #"<dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="\#(nameSlot)">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
     // The frame is the theme's `<dialog>`. The close is in the header's flow, never
-    // over the body: floated in the corner, it covered the first row. The dialog is
-    // not modal, so the backdrop is what stops a tap beside it reaching the page.
+    // over the body: floated in the corner, it covered the first row. The
+    // backdrop stops a tap beside it reaching the page, and `data-fh-modal` a key
+    // (`src/js/modal.ts`), whose focus on the dialog itself is not worth a ring.
     css = """
       .fh-popup-backdrop{position:fixed;inset:0;z-index:100;background:var(--fh-scrim)}
       dialog.fh-popup{max-inline-size:min(90vw,32rem);z-index:101}
+      dialog.fh-popup:focus{outline:none}
       .fh-popup>.fh-head{margin-block-end:.75rem}
       """
   }
   /// The header before the close, which stands alone at its end without one.
   hidden title: Title? = null
+  /// What a screen reader calls the popup, unless [[title]] does.
+  hidden name: String
+  /// What closes it: a choice of no popup, whose ask writes nothing, so the
+  /// root's expressions can be one `&&`.
+  hidden close: tapMod.SetVar(value == null)
   local heading: textMod.SectionTitle =
     if (title is textMod.SectionTitle) title as textMod.SectionTitle
     else textMod.title((title as String?) ?? "")
   slots {
+    (closeCall) { declares = close.decl }
+    nameSlot.of(if (title == null) name else heading.text)
     headSlot.of(new Listing { (heading) { end = heading.end.add(close) } })
   }
 }

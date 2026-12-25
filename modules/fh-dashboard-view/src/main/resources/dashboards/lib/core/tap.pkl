@@ -144,7 +144,7 @@ open class SetVar extends Press {
 /// Sent once (`retryMaxCount: 0`): the bundle retries an unreachable server for
 /// minutes by default, holding the control busy, and a retry that lands posts a
 /// value the control has since let go of. One that cannot be sent fails at
-/// once ([[failedOn]]).
+/// once ([[followed]]).
 const function post(s: slotMod.CallSlot, posts: List<slotMod.PostedRead>): String =
   "\(s.pending)@post('sse/call/{{dashboardSlug}}/\(s.callId)?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {"
     + posts.map((p) -> "'\(p.key)': \(p.js)").join(", ")
@@ -204,32 +204,22 @@ const refusalGuard: String = whenRefusable(refused + " ? '' : ")
 
 const local function guardOn(sig: String): String = "$" + sig + " ? '' : "
 
-// The VALUE form, never the keyed `data-indicator:_{{id}}__busy`: the bundle
-// splits an attribute key on `__`, its modifier separator.
-const local function indicatorOn(sig: String): String =
-  #"data-indicator="\#(sig)""#
-
 /// A tap's own busy signal, and the slider's separate commit one
 /// ([[busyGuardChange]]).
 const busySig: String = "_{{id}}__busy"
 const busyChangeSig: String = "_{{id}}__busy_change"
 
 /// Why the last press on this control failed, as text; `''` when it did not.
-/// `data-indicator` clears on either outcome, so without it a refusal looks
-/// like a success once the global toast is gone. The server sets it on a
-/// refused call (keyed on `?node={{id}}`); [[failedOn]] covers a non-200, whose
-/// body the bundle never parses.
+/// Busy ends on either outcome, so without it a refusal looks like a success once
+/// the global toast is gone. The server sets it on a refused call (keyed on
+/// `?node={{id}}`), the page on an answer it cannot read ([[followed]]).
 const errorSig: String = "_{{id}}__error"
 
-/// Sets [[errorSig]] when this element's fetch fails and clears it when this
-/// element starts another, so a retry needs no separate clear.
-///
-/// The bundle dispatches `datastar-fetch` on `document` for EVERY fetch, the
-/// SSE stream included, hence the `evt.detail.el === el` filter. `finished` is
-/// not a clear: it also fires after `error`. A post that never reached the
-/// server is `retries-failed`, not `error`: [[post]] does not retry.
-const local function failedOn(sig: String): String =
-  #"data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($\#(sig) = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($\#(sig) = 'Could not be sent') : evt.detail.type === 'started' && ($\#(sig) = ''))""#
+/// The page's half, on the element that ISSUES the action: `data-fh-tap`
+/// (`src/js/tap.ts`) keeps [[busySig]] and [[errorSig]] from that element's own
+/// posts, and the shell finds a pressed control by it. `which` names a node's
+/// second one ([[busyChangeSig]]).
+const local function followed(which: String): String = #"data-fh-tap="{{id}}\#(which)""#
 
 /// `fh-error` is the base stylesheet's to paint (`core/css.pkl`).
 const local function failedClass(sig: String): String =
@@ -239,10 +229,8 @@ const local function failedClass(sig: String): String =
 /// leading spaces sit inside the sections, so an unguarded tap emits nothing.
 const guard: String = guardMechanism + guardLook
 
-/// Must sit on the element that ISSUES the action: [[failedOn]] filters on it,
-/// and the shell finds the pressed control by its `data-fh-node`.
-const guardMechanism: String =
-  busy.ifSet(" " + indicatorOn(busySig) + " " + failedOn(errorSig) + #" data-fh-node="{{id}}""#)
+/// Must sit on the element that ISSUES the action ([[followed]]).
+const guardMechanism: String = busy.ifSet(" " + followed(""))
 
 /// Separate from [[guardMechanism]] for a card whose acting element is not its
 /// visible one: a BeerCSS switch hides its `<input>`, so an outline there is
@@ -261,27 +249,16 @@ const function restoreOnRefusal(restore: String): String =
 /// raw, so a `{{id}}` in it would never be filled.
 const guardClick: String = busy.ifSet(guardOn(busySig))
 
-/// How long an action may take before the spinner says it is taking a while.
-const busyDelayMs: Int = 300
-
-/// A copy of `sig` that follows it [[busyDelayMs]] late, so a fast action never
-/// shows a spinner. A derived signal rather than `animation-delay`, because a
-/// theme's spinner classes may change the element's box, which no delay can
-/// hold back, and must then be absent at rest (BeerCSS's `shape` does both:
-/// its `.shape>i{filter:invert(1)}` is unconditional).
-///
-/// The `-filter` keeps every other signal patch from arming a timer.
-/// `__ifmissing`, because a plain seed would reset the copy on every morph the
-/// action itself provokes.
-const local function slowCopy(sig: String): String = #"""
-  data-signals__ifmissing="{\#(sig)_slow:false}" data-on-signal-patch-filter="{include:/^\#(sig)$/}" data-on-signal-patch__delay.\#(busyDelayMs)ms="$\#(sig)_slow = $\#(sig)"
-  """#
-
 // A theme swaps the class through `Theme.classes`, so a card's CSS tells a
 // spinning glyph by `aria-busy`, which no theme rule reaches. `cond` reads
-// `$<sig>` and its slow copy, `$<sig>_slow`.
+// `$<sig>` and its slow copy, `$<sig>_slow`. The word, since `data-attr` writes a
+// bare `true` as `aria-busy=""`, which says not busy.
 const local function busySpinnerWhen(sig: String, cond: String): String =
-  slowCopy(sig) + #" data-class:fh-busy-spin="\#(cond)" data-attr:aria-busy="\#(cond)""#
+  slowCopy(sig) + #" data-class:fh-busy-spin="\#(cond)" data-attr:aria-busy="\#(cond) && 'true'""#
+
+/// `<sig>_slow`, a copy a moment late, so a fast action never shows a spinner
+/// (`src/js/tap.ts`). Before the attributes that read it.
+const local function slowCopy(sig: String): String = #"data-fh-slow="\#(sig)""#
 
 const local function busySpinner(sig: String): String = busySpinnerWhen(sig, "$\(sig)_slow")
 
@@ -306,9 +283,8 @@ const busyTextClass: String =
 const busyGuardChange: String = guardOn(busyChangeSig)
 // The error stays on [[errorSig]]: a refusal is a fact about the node.
 const busyAttrsChange: String =
-  indicatorOn(busyChangeSig) + refusedNow(" disabled")
-    + #" data-attr:disabled="$\#(busyChangeSig)"# + whenRefusable(" || " + refused) + "\" "
-    + failedOn(errorSig) + #" data-fh-node="{{id}}""#
+  followed(" change") + refusedNow(" disabled")
+    + #" data-attr:disabled="$\#(busyChangeSig)"# + whenRefusable(" || " + refused) + "\""
 const busyClassChange: String =
   inFlightOrRefused(busyChangeSig) + " " + failedClass(errorSig)
 /// For the slider's head badge, which spins for the whole commit.
@@ -534,7 +510,7 @@ const currentLive: String =
   navPath.ifSet(#" data-class:fh-current-dashboard="\#(navAsk) ? \#(navAsk) === \#(navPath.jsValue) : \#(current.ifTrueElse("true", "false"))""#)
 
 /// The spinner on the glyph of the dashboard asked for, once the ask has been
-/// out [[busyDelayMs]]: a tap's, on the page-wide ask. Both halves, so it stops
+/// out a moment ([[slowCopy]]): a tap's, on the page-wide ask. Both halves, so it stops
 /// the moment the ask ends.
 const navSpinner: String =
   navPath.ifSet(busySpinnerWhen(navAskSig, "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)"))

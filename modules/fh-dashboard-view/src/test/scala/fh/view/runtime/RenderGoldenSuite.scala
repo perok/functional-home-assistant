@@ -135,13 +135,13 @@ class RenderGoldenSuite extends munit.FunSuite {
 
   test("normaliseIds numbers every derived node id by first appearance") {
     val page =
-      """<div id="c_0" data-fh-node="c_0_light_kitchen"></div>""" +
+      """<div id="c_0" data-fh-tap="c_0_light_kitchen"></div>""" +
         """<div id="c_0_light_kitchen" data-signals="{_c_0__x: 1, _var_c_0__tab: 'a'}">""" +
         """<span data-text="$_c_1_0__busy $v.c_0.tab"></span>""" +
         """<div id="c_1_0_0"></div>patch c_1 #c_1 fh-cell"""
     assertEquals(
       RenderGoldenSuite.normaliseIds(page),
-      """<div id="n#1" data-fh-node="n#2"></div>""" +
+      """<div id="n#1" data-fh-tap="n#2"></div>""" +
         """<div id="n#2" data-signals="{_n#1__x: 1, _var_n#1__tab: 'a'}">""" +
         """<span data-text="$_n#3__busy $v.n#1.tab"></span>""" +
         """<div id="n#4"></div>patch n#5 #n#5 fh-cell"""

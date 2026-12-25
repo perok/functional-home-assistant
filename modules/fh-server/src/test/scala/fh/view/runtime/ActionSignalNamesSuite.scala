@@ -61,7 +61,7 @@ class ActionSignalNamesSuite extends DumpOnTimeout {
             // follow.
             val nodeId =
               firstMatch(
-                """data-fh-node="([A-Za-z0-9_]+)"""".r,
+                """data-fh-tap="([A-Za-z0-9_]+)"""".r,
                 html,
                 "node id"
               )

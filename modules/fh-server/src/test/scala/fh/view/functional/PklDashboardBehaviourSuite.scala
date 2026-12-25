@@ -128,11 +128,11 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
     "a guarded tap renders its busy guard, indicator and class; unguarded taps do not"
   ) {
     withServer(_.page()).map { html =>
-      // The default service tap is guarded (ADR 0016; `tap.pkl`'s `busyGuard`,
-      // `busyAttrs`, `busyClass`): a no-op click while in flight, an indicator
-      // on `_<id>__busy`, and `fh-disabled` plus `fh-loading` on the same
+      // The default service tap is guarded (ADR 0016; `tap.pkl`'s
+      // `pressAttrs`): a no-op click while in flight, `data-fh-tap` keeping
+      // `_<id>__busy`, and `fh-disabled` plus `fh-loading` on the same
       // signal.
-      assert(html.contains("data-indicator=\"_c_2__busy\""), clue = html)
+      assert(html.contains("data-fh-tap=\"c_2\""), clue = html)
       assert(
         html.contains(
           "data-class:fh-disabled=\"$_c_2__busy || $_e.light.kitchen."
@@ -157,7 +157,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           .isDefined,
         clue = html
       )
-      // The busy signal is created client-side by the indicator, so only a
+      // The busy signal is created client-side by `data-fh-tap`, so only a
       // payload, which the bundle sends in place of the signals, keeps it out
       // of the request body. Sent once: no retry posts a stale press.
       assert(
@@ -168,10 +168,10 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       )
       // A more-info tap is guarded too: the choice answers once the popup's
       // fetches have resolved, and a chart's fetch is a wait (issue #412).
-      assert(html.contains("data-indicator=\"_c_1__busy\""), clue = html)
+      assert(html.contains("data-fh-tap=\"c_1\""), clue = html)
       assert(html.contains("data-on:click=\"$_c_1__busy"), clue = html)
       // A navigate repaints or loads the page: nothing to guard.
-      assert(!html.contains("data-indicator=\"_c_3__busy\""), clue = html)
+      assert(!html.contains("data-fh-tap=\"c_3\""), clue = html)
     }
   }
 
@@ -187,7 +187,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           // ORed with the refusal: the signal reading whether the light is
           // unavailable, named by what it reads (hash elided).
           assert(
-            html.contains("data-indicator=\"_c_0_head_0__busy_change\""),
+            html.contains("data-fh-tap=\"c_0_head_0 change\""),
             clue = html
           )
           assert(
@@ -225,8 +225,9 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           // The power button is its own node (#151), so it cannot share the
           // commit's signal: a shared name would let one element's `finished`
           // clear the other's busy.
-          val button = "_c_0_head_0_actions_0__busy"
-          assert(html.contains(s"""data-indicator="$button""""), clue = html)
+          val node = "c_0_head_0_actions_0"
+          val button = s"_${node}__busy"
+          assert(html.contains(s"""data-fh-tap="$node""""), clue = html)
           assert(
             html.contains(s"""data-on:click="$$$button ? '' : """),
             clue = html
@@ -286,7 +287,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .fromWorkspace("fixture-quiet-button", buttonEntry, entities)
         .use { ts =>
           ts.page().map { html =>
-            assert(html.contains("data-indicator=\"_c_0__busy\""), clue = html)
+            assert(html.contains("data-fh-tap=\"c_0\""), clue = html)
             assert(
               html.contains("data-on:click=\"$_c_0__busy ? '' : "),
               clue = html
@@ -304,7 +305,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .use { ts =>
           ts.page().map { html =>
             assert(
-              html.contains("data-indicator=\"_c_0_head_0__busy_change\""),
+              html.contains("data-fh-tap=\"c_0_head_0 change\""),
               clue = html
             )
             assert(
@@ -478,9 +479,11 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       // One signal per tab (ADR 0019): a shared one would let one tab's
       // answer clear another's guard.
       val signals = tabs.map { a =>
-        val sig = """data-indicator="(_[A-Za-z0-9_]+__busy)"""".r
+        val sig = """data-fh-tap="([A-Za-z0-9_]+)"""".r
           .findFirstMatchIn(a)
-          .fold(fail("an unguarded tab", clues(a)))(_.group(1))
+          .fold(fail("an unguarded tab", clues(a)))(m =>
+            s"_${m.group(1)}__busy"
+          )
         assert(a.contains(s"data-on:click=\"$$$sig ? '' : "), clue = a)
         assert(a.contains(s"data-class:fh-busy-after=\"$$${sig}_slow\""), a)
         sig
@@ -1016,13 +1019,15 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
             assert(
               """@post\('sse/call/fixture-window-guards/[0-9a-f]{16}\?node=([A-Za-z0-9_]+)'""".r
                 .findFirstMatchIn(a)
-                .exists(m => a.contains(s"""data-fh-node="${m.group(1)}"""")),
+                .exists(m => a.contains(s"""data-fh-tap="${m.group(1)}"""")),
               a
             )
             assert(a.contains(s"$$_var_${chooser}__window__pending = '"), a)
-            val sig = """data-indicator="(_[A-Za-z0-9_]+__busy)"""".r
+            val sig = """data-fh-tap="([A-Za-z0-9_]+)"""".r
               .findFirstMatchIn(a)
-              .fold(fail("an unguarded window", clues(a)))(_.group(1))
+              .fold(fail("an unguarded window", clues(a)))(m =>
+                s"_${m.group(1)}__busy"
+              )
             assert(a.contains(s"data-on:click=\"$$$sig ? '' : "), clue = a)
             assert(a.contains(s"data-class:fh-busy-after=\"$$${sig}_slow\""), a)
             sig

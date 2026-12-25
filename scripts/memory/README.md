@@ -47,6 +47,21 @@ stdout; a class histogram in `target/memory/histo-<tag>.txt`.
 | `scenario.sh <tag> [flags]` | the whole controlled run above |
 | `minify-check.py` | warm vs cold minifier batch, sampling the whole process tree |
 
+## What pkl keeps
+
+`pkl-live.java` prints the live heap after each of six evaluations. `plain` leaves `unpin.pkl` out,
+so it shows whether pkl still needs it: 103, 177, 248 MB and then ~31 on pkl 0.33.2, against ~29 every
+time with it. Run it on a pkl upgrade. It appends to `site.pkl`, so give it a workspace the harness has
+already copied and served:
+
+```sh
+FH_PKL_CACHE_DIR=$PWD/target/memory/pkl-cache FH_INSTANCE_URL=http://127.0.0.1:8090 \
+  java -Xmx512M -XX:+UseSerialGC -cp target/addon/fh-dashboard.jar \
+  scripts/memory/pkl-live.java target/memory/<tag>/ws [plain] | grep RESULT
+```
+
+When it grows, a heap dump's dominator tree (Eclipse MAT, VisualVM) names the node that holds the site.
+
 ## The collector question
 
 `heap-return.java` is independent of the add-on: it answers whether a collector gives a build's

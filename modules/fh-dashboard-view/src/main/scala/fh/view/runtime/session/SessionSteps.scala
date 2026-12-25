@@ -186,7 +186,8 @@ private[runtime] final class SessionSteps(
                   next.values,
                   next.sent,
                   haDown = !up,
-                  PageWire.backAskOf(req)
+                  // The request's own can predate a Back committed since.
+                  next.back.toList :+ PageWire.backAskOf(req)
                 ) :: navigated.toList.map(_.landingSignals(renderer, next))
               ),
               ()
@@ -412,11 +413,11 @@ private[runtime] final class SessionSteps(
     } yield step
   }
 
-  /** Back or Forward moved the URL to `url`'s variables (`.inHistory()`, ADR
-    * 0005): each one in the URL is read again as a page load reads it, a
-    * refused value dropped, and whatever moved is re-rendered as a press would.
-    * One kept out of the URL is left alone, since its absent parameter would
-    * read as its default.
+  /** Back or Forward moved to `url`'s variables: each `.inHistory()` one (ADR
+    * 0005) is read again as a page load reads it, a refused value dropped, and
+    * whatever moved is re-rendered as a press would. One the entry does not
+    * show has no parameter there to read, so it keeps its value: a popup
+    * reopens as it was left.
     */
   def fromHistory(
       session: Session,
@@ -424,39 +425,47 @@ private[runtime] final class SessionSteps(
       url: Map[VarKey, String],
       back: Option[String]
   )(s: SessionState): IO[Session.Step[Unit]] = {
-    val inUrl = renderer.vars.inUrl
-    val (proposed, refused) = renderer.adopt(
+    val inHistory = renderer.vars.inHistory
+    val (entry, refused) = renderer.adopt(
       s.initialValues,
-      s.vars.filterNot((k, _) => inUrl(k)),
-      url.view.filterKeys(inUrl).toMap
+      s.vars.filterNot((k, _) => inHistory(k)),
+      url.view.filterKeys(inHistory).toMap
     )
-    val before = renderer.vars.committed(s.values)
-    val after = renderer.vars.committed(s.initialValues ++ proposed)
-    val moved = after.keys.filter(k => before.get(k) != after.get(k)).toList
+    val absent =
+      s.vars.filter((k, _) => inHistory(k) && !entry.contains(k))
     for {
       _ <- IO.whenA(refused.nonEmpty)(
         logger.warn(
           s"a history entry carried choices no reader takes, ignored: ${refused.mkString("; ")}"
         )
       )
+      snap <- snapshots.snapshotOf(session.slug, renderer)
+      shown <- declarersShown(
+        renderer,
+        snap,
+        renderer.viewer(s.copy(vars = entry), snap),
+        absent.keys.toList
+      )
+      proposed = entry ++ absent.filterNot((k, _) => shown(k))
+      before = renderer.vars.committed(s.values)
+      after = renderer.vars.committed(s.initialValues ++ proposed)
       step <- commitVars(
         session,
         renderer,
         s,
         proposed,
-        moved,
-        // Every URL value with the token: the page compares them with the entry.
+        after.keys.filter(k => before.get(k) != after.get(k)).toList,
+        // Every history value with the token: the page compares them with the
+        // entry.
         back.fold(Map.empty)(b =>
-          VarKey.committedSignals(after.view.filterKeys(inUrl).toMap) +
+          VarKey.committedSignals(after.view.filterKeys(inHistory).toMap) +
             (PageWire.BackSignal -> Json.fromString(b))
         )
       )
-    } yield step
+    } yield step.copy(next = step.next.copy(back = back.orElse(s.back)))
   }
 
-  /** Which of `keys` this viewer is shown the declarer of, at its values before
-    * the write.
-    */
+  /** Which of `keys` `viewer` is shown the declarer of. */
   private def declarersShown(
       renderer: Renderer,
       snap: Shared,

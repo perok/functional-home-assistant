@@ -13,7 +13,7 @@ val otelJavaVersion = "1.68.0"
 val otelMiddlewareVersion = "0.19.0"
 // GraalJS, which only tests run: `pkl-core`'s own Truffle version, so they
 // evaluate Pkl on what production does.
-val graalVmVersion = "25.2.4"
+val graalVmVersion = "25.6.5.1"
 // Also in `project/plugins.sbt`: the classes and what runs them go together.
 val endiveVersion = "1.3.1"
 
@@ -202,7 +202,7 @@ lazy val `ha-api` = project // todo add api layer here as well
       // "Failed to load class ... StaticLoggerBinder" lines at the top of
       // every run of this module's suites. The app's binding is not visible
       // here, because a library must not impose one.
-      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
+      "ch.qos.logback" % "logback-classic" % "1.6.10" % Test
     )
   )
 
@@ -260,7 +260,7 @@ lazy val `fh-ha` = project
       // browser would, to compare with a fresh render.
       "org.jsoup" % "jsoup" % "1.24.1" % Test,
       // A binding for the suites alone: the application brings its own.
-      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
+      "ch.qos.logback" % "logback-classic" % "1.6.10" % Test
     )
   )
 
@@ -282,7 +282,7 @@ lazy val `fh-pkl` = project
       "org.pkl-lang" % "pkl-core" % "0.33.2",
       // already a runtime dep of pkl-core; explicit so PklDump can compile
       // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
-      "org.pkl-lang" % "pkl-parser" % "0.33.1",
+      "org.pkl-lang" % "pkl-parser" % "0.33.2",
       "org.scalameta" %% "munit" % "1.3.7" % Test,
       "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test
     )
@@ -330,7 +330,7 @@ lazy val `fh-dashboard-view` = project
       "org.graalvm.polyglot" % "js" % graalVmVersion % Test,
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
       // A binding for the suites alone: `fh-server` brings the application's.
-      "ch.qos.logback" % "logback-classic" % "1.6.8" % Test,
+      "ch.qos.logback" % "logback-classic" % "1.6.10" % Test,
       "org.http4s" %% "http4s-server" % http4sVersion,
       "org.http4s" %% "http4s-client" % http4sVersion,
       // Drives a real Chromium in-JVM: the Datastar contract suite here, the
@@ -435,7 +435,7 @@ lazy val `fh-server` = project
       // Kept in this module because it assembles the add-on jar — a binding
       // belongs to the application, not to a library.
       "org.typelevel" %% "log4cats-slf4j" % log4catsVersion,
-      "ch.qos.logback" % "logback-classic" % "1.6.8",
+      "ch.qos.logback" % "logback-classic" % "1.6.10",
       "org.http4s" %% "http4s-otel4s-middleware-trace-server" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-trace-client" % otelMiddlewareVersion,
       "org.http4s" %% "http4s-otel4s-middleware-metrics" % otelMiddlewareVersion,

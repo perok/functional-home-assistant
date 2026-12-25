@@ -479,9 +479,9 @@ Each is a *variable*:
   A link that names it still works.
 - **A choice can be a step for Back**, `view.defaultingTo("simple").inHistory()`:
   each choice is a browser history entry, so Back returns to the previous one and
-  then leaves the dashboard. Back returns the whole previous address, so another
-  choice made since then in the address goes back with it. A choice kept out of
-  the address cannot be in history; the build says so.
+  then leaves the dashboard. Choosing one the viewer came from goes back to it
+  rather than adding a step. Back leaves every other choice as it is. A choice
+  kept out of the address cannot be in history; the build says so.
 - **A choice can start empty**, `vars { view.startingEmpty() }`: until a viewer
   chooses, `view.value` reads nothing and a `match` over it shows its otherwise,
   or nothing.
@@ -503,7 +503,8 @@ c.button("Help", c.view.popup("help", new c.Column { children {
 - **Its header holds the close button**, after a title if you give it one:
   `(c.view.popup("help", body)) { title = "How this board works" }`. The
   title can be a section title with buttons of its own:
-  `title = (c.title("Etasjer")) { end = List(…) }`.
+  `title = (c.title("Etasjer")) { end = List(…) }`. A screen reader announces
+  the popup by its title, so give one of your own a title.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error
   that names it. A button inside a popup can open another.
@@ -511,6 +512,10 @@ c.button("Help", c.view.popup("help", new c.Column { children {
   sensor's card, among others, opens when tapped.
 - **It is a choice like a tab's** (above): the open popup is kept in the
   address as `?v.popups=help`, so a link or a bookmark opens it, and each open
-  is a step for Back, so Back closes it. `c.view.closePopup()` does the same.
+  is a step for Back.
+- **Closing it goes to the dashboard**, also from a popup opened in another:
+  the ✕, Escape, a tap beside it and `c.view.closePopup()`. Back returns to the
+  first popup instead. Either way it reopens as it was left. After a close, Back
+  leaves for what was before the popup, and Forward opens it again.
 - **`popups` is taken.** The page declares that variable, so a card of yours
   cannot declare one by that name; the build says so.

@@ -278,8 +278,10 @@ class WindowChooserSmokeSuite extends SmokeSuite {
         day <- chart(page)
         _ <- press(page, "1h")
         _ <- IO.blocking(assertThat(button(page, "1h")).hasClass(active))
-        url <- href(page)
-        _ = assert(url.matches(""".*[?&]v\.[^=&]+\.window=1h.*"""), clue = url)
+        // The highlight moves on the press, the URL once the answer is read.
+        _ <- eventually(href(page))(
+          _.matches(""".*[?&]v\.[^=&]+\.window=1h.*""")
+        )
         _ <- IO.blocking(page.reload())
         _ <- IO.blocking(assertThat(button(page, "1h")).hasClass(active))
         reloaded <- chart(page)

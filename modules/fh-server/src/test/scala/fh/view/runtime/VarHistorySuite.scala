@@ -72,12 +72,12 @@ class VarHistorySuite extends DumpOnTimeout {
     served(_.page().map { page =>
       assert(page.contains("data-fh-url:tab__history="), page)
       assert(page.contains("data-fh-url:window="), page)
-      assert(page.contains("@post('sse/history' + location.search"), page)
+      assert(page.contains("@post('sse/history' + evt.detail"), page)
     })
   }
 
   test(
-    "Back reads every URL variable again, a parameter gone being the default, and leaves one kept out of the URL"
+    "Back reads the history variables again, a parameter gone being the default, and leaves every other choice"
   ) {
     served(ts =>
       for {
@@ -88,20 +88,21 @@ class VarHistorySuite extends DumpOnTimeout {
         )
         before <- v.session.state
         _ <- v.session.takeSent
-        (status, _) <- back(ts, conn, s"?${pick.urlParam}=x")
+        (status, _) <- back(
+          ts,
+          conn,
+          s"?${pick.urlParam}=x&${window.urlParam}=24h"
+        )
         frames <- v.session.takeSent.map(_.map(_.render).mkString("\n"))
         state <- v.session.state
       } yield {
         assertEquals(pressed.map(_._1), List.fill(3)(Status.NoContent))
         assertEquals(before.vars, Map(tab -> "b", window -> "7d", pick -> "y"))
         assertEquals(status, Status.NoContent)
-        assertEquals(state.vars, Map(pick -> "y"))
+        assertEquals(state.vars, Map(window -> "7d", pick -> "y"))
         assert(frames.contains("shown a"), frames)
         assert(frames.contains(s""""${tab.committedSignal}":"a""""), frames)
-        assert(
-          frames.contains(s""""${window.committedSignal}":"24h""""),
-          frames
-        )
+        assert(!frames.contains(window.committedSignal), frames)
         assert(!frames.contains(pick.committedSignal), frames)
       }
     )

@@ -66,20 +66,17 @@ private[runtime] object PageShell {
         .getOrElse("")
     }.toMap
 
-  /** Back and Forward once the URL has moved: within the dashboard the URL's
-    * query is posted, unless the page held the Back and posted it already
-    * ([[heldBackCall]]); to another dashboard's URL, a navigation there that
-    * pushes nothing.
+  /** Back and Forward to another dashboard's URL, once it has moved: a
+    * navigation there that pushes nothing. Within the dashboard, [[backCall]].
+    */
+  val backAcrossCall: String =
+    s"fhPath() === $$$PathSignal || " +
+      s"fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
+
+  /** Back and Forward within the dashboard, which `datastar.ts` calls: the
+    * entry's query is posted with the token the answer echoes.
     */
   val backCall: String =
-    s"fhPath() === $$$PathSignal " +
-      s"? fhHolds || @post('sse/history' + location.search, {retryMaxCount: 0}) " +
-      s": fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
-
-  /** A Back `datastar.ts` holds: the entry's query is posted before the URL
-    * moves, with the token the answer echoes.
-    */
-  val heldBackCall: String =
     s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal}})"
 
   /** `shell.ts`, inlined as a classic script: `fhConn` runs mid-body, so a
@@ -348,15 +345,10 @@ private[runtime] object PageShell {
     // not flash "Reconnecting…". The pinned parser wants `__debounce.600ms`;
     // the docs' `.debounce_600ms` silently becomes part of the event name.
     val sseEvent = s"${PageWire.StreamEvent}__document__debounce.600ms"
-    // Back and Forward post the entry's whole query string (ADR 0005): held
-    // until the server answers where the browser can, after the URL moved
-    // where it cannot. Every popup close is a `history.back()`, so this is
-    // also where a popup is closed from. Back to another dashboard's URL
-    // navigates there.
     val fromHistory =
       s"""
-         |     data-on:popstate__window="${PageShell.backCall}"
-         |     data-on:fh-back__window="${PageShell.heldBackCall}"""".stripMargin
+         |     data-on:popstate__window="${PageShell.backAcrossCall}"
+         |     data-on:fh-back__window="${PageShell.backCall}"""".stripMargin
     val varSeed = committed.toList
       .sortBy(_._1.committedSignal)
       .map { (key, v) =>

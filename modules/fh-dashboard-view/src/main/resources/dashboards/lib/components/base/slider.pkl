@@ -135,7 +135,7 @@ const local toggleButton: String = """
 /// does not roll back: it shows the banner, and the reconnect brings the truth.
 ///
 /// On the track, not the input: merged into the input's one
-/// `data-on-signal-patch`, it would run when `failedOn` clears the error at the
+/// `data-on-signal-patch`, it would run when `data-fh-tap` clears the error at the
 /// NEXT commit's start, and snap the thumb back under the finger.
 const local restoreOnRefusal: String =
   #"data-on-signal-patch-filter="{include:/^\#(tapMod.errorSig)$/}" data-on-signal-patch="$\#(tapMod.errorSig) && (\#(rollbackToCommitted))""#

@@ -64,8 +64,12 @@ private[runtime] final class VarGraph(
   val mirroredInitials: Set[VarKey] =
     initialTransforms.keySet.filter(declarations(_).inUrl)
 
-  /** The declarations a URL names, which Back and Forward move. */
+  /** The declarations a URL names. */
   val inUrl: Set[VarKey] = declarations.keySet.filter(declarations(_).inUrl)
+
+  /** Those whose choices are history entries, which Back and Forward move. */
+  val inHistory: Set[VarKey] =
+    declarations.keySet.filter(declarations(_).inHistory)
 
   /** Total over declarations, so a control never shows the declared value over
     * a choice. No value is `''`, which no value a viewer can choose spells.

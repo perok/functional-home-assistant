@@ -62,6 +62,8 @@ enum Tenure derives CanEqual {
   *     ([[Painter]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
+  *   - `back`: the token of the last Back committed, which the next opening
+  *     answers again: its commit may have had no stream to ride.
   */
 final case class SessionState(
     vars: Map[VarKey, String],
@@ -72,7 +74,8 @@ final case class SessionState(
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
-    decisions: SessionDecisions = SessionDecisions.none
+    decisions: SessionDecisions = SessionDecisions.none,
+    back: Option[String] = None
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:

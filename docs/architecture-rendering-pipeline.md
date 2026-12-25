@@ -397,8 +397,8 @@ answer: 204, and the new state arrives over the stream
 An ask also ends on a response the page cannot read (`PageShell.PendingSweep`, one rule in the shell)
 and on a connect, whose opening restates every committed choice. `shell.ts` re-dispatches the
 persistent stream's fetch events as `fh-stream`, so an action's fetch cannot move the connection
-banner, nor the stream's an action's toast. Back and Forward are `POST /sse/history` with the page's
-query (ADR 0005).
+banner, nor the stream's an action's toast. Back and Forward are `POST /sse/history` with the
+entry's query and a token its answer echoes; they move the history variables only (ADR 0005).
 
 ### A state change arrives — once, globally
 
@@ -796,6 +796,7 @@ running server.
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/http/PageShell.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/render/Renderer.scala` · `themeColorTags`; `resources/pwa/manifest.webmanifest` for a cold launch |
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |
+| a tap made before Datastar has run | `src/js/shell.ts` · `early`, made again on `datastar-ready` |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so the page being left cannot show an outage |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets`; `runtime/http/PageShell.scala` · `pageInto`'s `rel=preload` + `<noscript>` pair |
 | the actual rendering | `runtime/render/Renderer.scala` · `renderHost` |

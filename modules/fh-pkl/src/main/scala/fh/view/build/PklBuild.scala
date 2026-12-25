@@ -8,6 +8,7 @@ import org.pkl.core.packages.PackageResolver
 import org.pkl.core.project.{Project, ProjectDependenciesResolver}
 import org.pkl.core.{
   Analyzer,
+  Evaluator,
   EvaluatorBuilder,
   ModuleSource,
   OutputFormat,
@@ -42,11 +43,30 @@ object PklBuild {
   def serialized[A](thunk: => A): A =
     blocking(Truffle.synchronized(thunk))
 
+  private[build] val UnpinModule = "/fh/view/build/unpin.pkl"
+
+  /** Run before the first evaluation, so that none is kept once it is done:
+    * without it pkl's standard library holds up to three whole sites, and the
+    * heap has to be sized for them (ADR 0036). Four times, since a call site
+    * remembers three functions and each evaluation brings new ones.
+    */
+  private lazy val unpinned: Unit =
+    val module = ModuleSource.text(
+      new String(
+        getClass.getResourceAsStream(UnpinModule).nn.readAllBytes(),
+        java.nio.charset.StandardCharsets.UTF_8
+      )
+    )
+    (1 to 4).foreach(_ =>
+      val evaluator = Evaluator.preconfigured()
+      try evaluator.evaluateOutputText(module)
+      finally evaluator.close()
+    )
+
   /** Pkl errors carry their own carets and pass through verbatim.
     *
     * In process, always: evaluating in a worker process was built and measured
-    * and did not pay for itself — the pinned site moves into the child instead
-    * of disappearing, the peak is higher, and edits are slower
+    * and did not pay for itself: the peak is higher and edits are slower
     * (docs/experiments.md, "An evaluation worker").
     */
   def eval(
@@ -79,6 +99,7 @@ object PklBuild {
             )
           )
         case None =>
+          unpinned
           val evaluator = builder.setOutputFormat(OutputFormat.JSON).build()
           val text =
             try evaluator.evaluateOutputText(ModuleSource.path(entry.toNIO))
