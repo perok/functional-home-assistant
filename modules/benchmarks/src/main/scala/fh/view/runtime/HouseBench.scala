@@ -80,7 +80,9 @@ class HouseBench {
   }
 
   private def repaintFrames() =
-    Patches.repaint(renderer, shared, viewing)
+    Patches.repaint(
+      cats.data.NonEmptyList.one(Patches.Painting(renderer, shared, viewing))
+    )
 
   @Benchmark
   def pageWalk(bh: Blackhole): Unit = bh.consume(walk())

@@ -425,15 +425,16 @@ class FailedDashboardSuite extends ServerHarness {
     // checked through the store's subscriber count.
     booted(kitchenSite()).use { case (ws, ts) =>
       for {
-        _ <- awaitSubscribers(ts.store, 1)
+        // The dashboard's, and the site's frame's.
+        _ <- awaitSubscribers(ts.store, 2)
         _ <- ts.edit(ws / Site.EntryFile, kitchenSite(secondKey))
         _ <- awaitSlugs(ts.site)(_ == List("dash", "second"))
         added <- ts.get(uri"/d/second")
-        _ <- awaitSubscribers(ts.store, 2)
+        _ <- awaitSubscribers(ts.store, 3)
         _ <- ts.edit(ws / Site.EntryFile, kitchenSite())
         _ <- awaitSlugs(ts.site)(_ == List("dash"))
         gone <- ts.get(uri"/d/second")
-        _ <- awaitSubscribers(ts.store, 1)
+        _ <- awaitSubscribers(ts.store, 2)
       } yield {
         assertEquals(added.status, Status.Ok)
         assertEquals(gone.status, Status.NotFound)
@@ -597,8 +598,9 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- ServerApp.reloadSite(ws, site, imports)
         after <- site.permissionFor(Some("dash"))
       } yield {
-        assertEquals(before.access, Access.Admin)
-        assertEquals(after.access, Access.Public)
+        // Its frame's rule, which asks nothing, and its own.
+        assertEquals(before.access.rules, List(Access.Public, Access.Admin))
+        assertEquals(after.access.rules, List(Access.Public))
       }
     }
   }

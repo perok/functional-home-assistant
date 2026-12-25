@@ -168,9 +168,11 @@ final class FakeBrowser private (
   private def inFlight: IO[Vector[SseFrame]] = IO.defer {
     outlet.fold(IO.pure(Vector.empty[SseFrame])) { o =>
       session.flatMap(_.traverse_ { s =>
-        ts.server
-          .liveSlug(ts.slug)
-          .flatMap(live => ts.server.pull(live, s))
+        ts.site
+          .pageOf(ts.slug)
+          .flatMap(
+            _.traverse_(_.parts.traverse_(live => ts.server.pull(live, s)))
+          )
       }) *> o.takeAll
     }
   }

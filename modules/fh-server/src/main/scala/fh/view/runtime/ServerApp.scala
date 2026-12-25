@@ -225,7 +225,7 @@ object ServerApp extends IOApp {
       _ <- log
         .info(
           s"Dashboards serving on http://${config.bindHost}:${config.bindPort} " +
-            s"(default '/$defaultSlug', all: ${assembled.prepared.states.keys.toList.sorted.mkString(", ")})"
+            s"(default '/$defaultSlug', all: ${assembled.prepared.slugs.sorted.mkString(", ")})"
         )
         .toResource
     } yield ()).useForever.as(ExitCode.Success)
@@ -383,7 +383,7 @@ object ServerApp extends IOApp {
         .of(
           rendererRefs,
           prepared.content,
-          defaultSlugFrom(prepared.default, prepared.states.keys.toList),
+          defaultSlugFrom(prepared.default, prepared.slugs),
           prepared.defaults
         )
         .toResource
@@ -549,6 +549,10 @@ object ServerApp extends IOApp {
     def content: Map[String, Either[String, LiveSite.Content]] =
       dashboards.view.mapValues(_.map(LiveSite.Content.of)).toMap
 
+    /** The dashboards', without the frames they are shown in. */
+    def slugs: List[String] =
+      states.keys.toList.filterNot(Dashboard.isFrameSlug)
+
     def built: List[(String, Renderer)] = states.toList.collect {
       case (slug, RendererState.Ready(r)) => slug -> r
     }
@@ -590,7 +594,7 @@ object ServerApp extends IOApp {
             case Right((site, imports)) =>
               IO.pure(
                 Prepared(
-                  site.dashboards.toMap,
+                  site.served.toMap,
                   site.default,
                   imports,
                   Some(site.defaults)
@@ -818,7 +822,7 @@ object ServerApp extends IOApp {
           for {
             // Held or not: the fix may be in a file only the edit imports.
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
-            applied <- site.applySite(decoded.dashboards, decoded.default)
+            applied <- site.applySite(decoded.served, decoded.default)
             _ <- applied.fold(logHeld(site, log))(_ =>
               site.settle(decoded.defaults, minifier)
             )

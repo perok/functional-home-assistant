@@ -3,7 +3,7 @@ package fh.view.auth
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.Access
+import fh.view.model.{Access, Admits}
 import com.comcast.ip4s.Ipv4Address
 import fs2.Stream
 import org.http4s.headers.{Authorization, Location}
@@ -45,7 +45,7 @@ object Requirement:
 open class AuthGate(
     sessions: AuthSessions,
     identifyToken: String => IO[HaUser],
-    accessOf: Option[String] => IO[Access],
+    accessOf: Option[String] => IO[Admits],
     // The default trusts nobody, so saying nothing about ingress grants none.
     ingressUsers: IngressUsers = _ => IO.pure(None),
     trustedProxy: Option[Ipv4Address] = None
@@ -86,7 +86,7 @@ open class AuthGate(
       else IO.pure(onInvalid.tupled(denial(access, user)))
     }
 
-  private def accessFor(requirement: Requirement): IO[Access] =
+  private def accessFor(requirement: Requirement): IO[Admits] =
     requirement match {
       case Requirement.FromAccess(access)  => IO.pure(access)
       case Requirement.FromDashboard(slug) => accessOf(slug)
@@ -94,14 +94,14 @@ open class AuthGate(
 
   /** 401 and 403 apart: only the first is worth a login page. */
   private def denial(
-      access: Access,
+      access: Admits,
       user: Option[HaUser]
   ): (Status, String) =
     user.fold(Status.Unauthorized -> "Not logged in.") { _ =>
-      Status.Forbidden -> (access match {
-        case Access.Admin => "This needs a Home Assistant admin."
-        case _            => "You do not have access to this dashboard."
-      })
+      Status.Forbidden ->
+        (if (access.rules.contains(Access.Admin))
+           "This needs a Home Assistant admin."
+         else "You do not have access to this dashboard.")
     }
 
   /** The handler gets "does the rule still hold" over the same `permits` the
@@ -140,7 +140,7 @@ open class AuthGate(
     */
   private def revocationOf(
       req: Request[IO],
-      access: Access
+      access: Admits
   ): IO[Stream[IO, Boolean]] =
     ingressUser(req).flatMap {
       case Some(_) => IO.pure(Stream.never[IO])

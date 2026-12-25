@@ -4,8 +4,8 @@ A site declares one frame (header, nav, `<main>`), and a dashboard is what `<mai
 another dashboard changes `<main>` and leaves the bars alone: they are not sent again, they stay
 live, and a popup or a drag in them survives.
 
-**State:** step 1 is built (`page-session`), step 2 is built (`page-parts`). All of it is
-wanted, nesting included. Step 3 waits for the question at the end.
+**State:** steps 1–3 are built (`page-session`, `page-parts`, `site-frame-part`); what they decided
+is in ADRs 0002, 0018, 0021 and 0023. All of it is wanted, nesting included. Next is step 4.
 
 ## What it buys, and what it does not
 
@@ -89,11 +89,9 @@ change at run time, and the answer also depends on access and the target's scrip
 `dashboard_slug == '…'` reading behind `fh-current-dashboard` goes for links in the frame. A link
 inside a dashboard keeps it, since there it is a constant.
 
-**Access.** The frame has its own rule, `frame { access = … }`, else the site's. A viewer it refuses
-gets the library's plain frame, with no bars, around a dashboard they may see. So a public
-dashboard never shows a header reading the house to someone not logged in. A call from a bar is
-checked against the frame's own declared calls, at `sse/call/_site/<id>`; `_site` is refused as a
-dashboard's key, so it is never a page.
+**Access.** Every part on the path must admit the viewer (ADR 0023). A frame that sets no rule adds
+none, so a public dashboard stays public. A plain frame for a viewer the frame refuses can be added
+later. `_site` is refused as a dashboard's key, so it is never a page.
 
 **Themes.** Class names are swapped for the theme's at compile, so the frame is compiled once per
 distinct theme in use, usually one. Two dashboards share a frame part when they wear one theme.
@@ -161,17 +159,9 @@ cursor carries numbers per part, and `Opening.ofPage` answers for the whole list
 pages stay the same apart from the cursor's shape; a page open across the upgrade repaints. The one
 head for several renderers moved to step 3: with one renderer there is nothing to merge.
 
-**3. The site's frame.** `frame` in `site.pkl`, on the wire once; `entry.pkl` stops wrapping; the
-frame's renderer per theme, its step, access and calls; the one head of the list (hashes, title,
-each card's CSS and script once); its `<main>` hole, which writes the next
-part; the `site_` prefix. A page now has two parts, pulls for both, and a navigation still replaces
-everything.
-*Tests:* the oracle gets a site with a frame that has live cards, a popup and a variable, plus edits
-to either part. Access: a public dashboard under a frame that needs login. A failed frame.
-*Goldens:* only the frame's wrapper moves out of each dashboard; checked with
-`dashboardGoldensVs`.
-*Docs:* ADRs 0002, 0018, 0021, 0023, `terminology.md` (**part**; **frame card** changes),
-`writing-dashboards.md`.
+**3. The site's frame. Built.** `frame` in `site.pkl`, its own part of every page, compiled per theme;
+one head for the list. A navigation still replaces both parts. Until step 4 a link in a bar is lit
+only while it is pressed: `dashboard_slug` is the frame's own there, and `path` is that step's.
 
 **4. A navigation keeps the frame.** The comparison above, the landing replacing only what `<main>`
 holds, and `path` as the frame's variable.
@@ -197,13 +187,6 @@ close #732 and open an issue for nesting.
   two sends, and for a moment they differ. Accepted: both end on the latest value.
 - **Back on a page with two parts** posts one query, and one step takes both parts' `v.` params from it,
   so the Back is answered once.
-
-## Question, before step 3
-
-**Whose access rule decides?** *Leaning: every part on the path must admit the viewer, the call
-route included.* Not "the strongest rule": `admin` and `users(…)` have no order. A frame that sets
-no rule adds none, so a public dashboard stays public. It replaces the plain frame for a refused
-viewer under **Access** above; a fallback for one can be added later.
 
 ## Out of scope
 

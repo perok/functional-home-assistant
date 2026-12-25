@@ -3,7 +3,7 @@ package fh.view.runtime.http
 import cats.effect.IO
 import fh.view.model.ClientModule
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.render.{Datastar, Renderer, Sink, SseFrame}
+import fh.view.runtime.render.{Datastar, PageHead, Renderer, Sink, SseFrame}
 import fh.view.build.Site
 import io.circe.Json
 import org.http4s.*
@@ -54,7 +54,7 @@ private[runtime] object PageShell {
     s"""<div id="$VarShellId" style="display:none"$effect$onInit></div>"""
   }
 
-  /** Where the page opened each variable a URL mirror compares to. */
+  /** Where one part opened each variable a URL mirror compares to. */
   def initialSeeds(
       renderer: Renderer,
       initialValues: Map[VarKey, String]
@@ -127,23 +127,24 @@ private[runtime] object PageShell {
     * that differ; all of them where it is unknown.
     */
   def head(
-      renderer: Renderer,
+      page: PageHead,
       slug: String,
       rewrite: String => String,
-      leaving: Option[Renderer] = None
+      leaving: Option[PageHead] = None
   ): Head = {
-    def moved[A](part: Renderer => A): Boolean =
-      leaving.forall(part(_) != part(renderer))
+    val renderer = page.inner
+    def moved[A](part: PageHead => A): Boolean =
+      leaving.forall(part(_) != part(page))
     Head(
-      Option.when(moved(headCall(_, rewrite)))(
+      Option.when(moved(p => headCall(p.inner, rewrite)))(
         Datastar.script(headCall(renderer, rewrite))
       ),
-      renderer.styleTags.zipWithIndex.collect {
+      page.styleTags.zipWithIndex.collect {
         case (tag, i) if moved(_.styleTags(i)) => tag
       }.mkString + titleTag(renderer.title, slug) +
-        (if (moved(_.bannersTag)) renderer.bannersTag else ""),
+        (if (moved(_.inner.bannersTag)) renderer.bannersTag else ""),
       Option.when(moved(_.scriptSet) || moved(_.modules))(
-        Datastar.script(importCalls(renderer.modules) + renderer.scriptSet)
+        Datastar.script(importCalls(page.modules) + page.scriptSet)
       )
     )
   }
@@ -152,11 +153,11 @@ private[runtime] object PageShell {
     * the scroll position survive.
     */
   def headPatches(
-      renderer: Renderer,
+      page: PageHead,
       slug: String,
       rewrite: String => String
   ): List[SseFrame] = {
-    val h = head(renderer, slug, rewrite)
+    val h = head(page, slug, rewrite)
     h.sheets.toList ++ (Datastar.patchElements(h.elements) :: h.scripts.toList)
   }
 

@@ -1,35 +1,57 @@
-/// The frame: a column at least the screen's height, a dashboard's card in its
-/// `<main>`, a header above and a nav below it, outside `<main>`'s padding and
-/// stuck to the screen's edges whether the page scrolls or not (ADR 0002). The
-/// top of a dashboard's tree; `entry.pkl` puts a plain one around a card that
-/// is not one.
+/// The site's frame (ADR 0002): a column at least the screen's height, the
+/// dashboard shown in its `<main>`, a header above and a nav below it, outside
+/// `<main>`'s padding and stuck to the screen's edges whether the page scrolls
+/// or not. `site.pkl`'s `frame` is one, and the server puts every dashboard in
+/// it.
 module components.base.frame
 
+import "../../core/access.pkl" as accessMod
 import "../../core/node.pkl" as nodeMod
+import "../../core/page.pkl" as pageMod
 import "../../core/slot.pkl" as slotMod
+import "../popup.pkl" as popupMod
 
 const local headerSlot: slotMod.NodesSlot = slotMod.nodes("header")
-const local mainSlot: slotMod.NodesSlot = slotMod.nodes("main")
 const local navSlot: slotMod.NodesSlot = slotMod.nodes("nav")
 const local navLabelSlot: slotMod.Slot = slotMod.slot("navLabel")
 
-/// `c.frame(card).header(top).nav(bar)`. Its ids are fixed, so wrapping a
-/// dashboard in one moves no id: the frame `frame`, the card `c`, the bars `h`
-/// and `n`, each unless it names its own.
-class Frame extends nodeMod.Node {
-  id = "frame"
-  card = "frame"
-  hidden body: nodeMod.Node
+/// What an author sets as `site.pkl`'s `frame`:
+///
+///     frame { header = c.title("Home"); nav = floors }
+///
+/// Its cards and popups are its own, as a dashboard's are, and it wears the
+/// theme of the dashboard in it.
+class Frame {
+  /// A bar above the dashboard that stays at the top of the screen.
   hidden header: nodeMod.Node? = null
+  /// A bar below the dashboard that stays at the bottom of the screen: a row of
+  /// `c.view.navigate` buttons.
   hidden nav: nodeMod.Node? = null
   /// What a screen reader calls [[nav]].
   hidden navLabel: String = "Pages"
+  /// Who may see the bars, and so any dashboard, which has to admit them too
+  /// (#89). None by default: each dashboard's rule decides alone.
+  access: accessMod.Access? = null
+  fixed cards: Mapping<String, nodeMod.WireCard> = nodeMod.cardsIn(List(root))
+  fixed root: pageMod.Page =
+    let (f = this) popupMod.page(new FrameCard { header = f.header; nav = f.nav; navLabel = f.navLabel })
+}
+
+/// The card a [[Frame]] draws: the frame `frame`, its bars `h` and `n` unless
+/// they name themselves.
+class FrameCard extends nodeMod.Node {
+  id = "frame"
+  card = "frame"
+  hidden header: nodeMod.Node?
+  hidden nav: nodeMod.Node?
+  hidden navLabel: String
   cardDef = new nodeMod.CardDef {
     classes = "fh-frame"
-    // An open popup makes this `inert` (`src/js/modal.ts`), which a repaint must keep.
-    attrs = #"data-preserve-attr="inert""#
     layoutCell = false
-    template = #"<header class="fh-frame-top">\#(headerSlot)</header><main class="fh-main">\#(mainSlot)</main><nav class="fh-frame-bottom" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
+    // A dashboard's open popup makes the bars `inert` (`src/js/modal.ts`),
+    // which a repaint must keep.
+    // `inner` is the server's: the page of the dashboard shown.
+    template = #"<header class="fh-frame-top" data-preserve-attr="inert">\#(headerSlot)</header><main class="fh-main">{{{inner}}}</main><nav class="fh-frame-bottom" data-preserve-attr="inert" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
     // `body` has no margin, or a bar would stop 8 px short of the edge; `main`
     // pads instead, under any theme's own rule. A bar states its own layout, a
     // column whose card spans it as `main` is, whatever a theme makes of
@@ -48,18 +70,10 @@ class Frame extends nodeMod.Node {
   }
   slots {
     headerSlot.of(withId(header, "h"))
-    mainSlot.of(withId(body, "c"))
     navSlot.of(withId(nav, "n"))
     navLabelSlot.of(navLabel)
   }
-  /// A bar above the card that stays at the top of the screen.
-  function header(n: nodeMod.Node): this = (this) { header = n }
-  /// A bar below the card that stays at the bottom of the screen: a row of
-  /// `c.view.navigate` buttons.
-  function nav(n: nodeMod.Node): this = (this) { nav = n }
 }
-
-const function frame(content: nodeMod.Node): Frame = new { body = content }
 
 const local function withId(node: nodeMod.Node?, fallback: String): Listing<nodeMod.LayoutNode> =
   new Listing {

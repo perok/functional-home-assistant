@@ -99,8 +99,8 @@
 ///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`
 ///      (else none), `--fh-chart-grid` (else `--fh-border`) and
 ///      `--fh-chart-label` (else `--fh-text-dim`).
-///   5. `classes`: see above. The frame round a dashboard is a
-///      card (`components/base/frame.pkl`); its `<main>` is `fh-main`, its bars `fh-frame-top`
+///   5. `classes`: see above. The site's frame is a card too
+///      (`components/base/frame.pkl`); its `<main>` is `fh-main`, its bars `fh-frame-top`
 ///      and `fh-frame-bottom`, so a framework's container class goes on with
 ///      `["fh-main"] = "fh-main container"`.
 ///   6. `offlineBanners`: the "connection lost" and "Home Assistant

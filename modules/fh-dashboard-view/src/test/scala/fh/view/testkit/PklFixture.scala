@@ -19,8 +19,7 @@ object PklFixture {
     */
   case class Built(value: Json, imports: Set[os.Path])
 
-  /** Every [[fh.view.model.Theme]] field empty, the page card's frame the
-    * default. Use as `theme = <this>` after
+  /** Every [[fh.view.model.Theme]] field empty. Use as `theme = <this>` after
     * `import "@fh-dashboard/theme.pkl" as th`: the alias keeps `th.Theme` the
     * module identity the base expects, where a file import would be a distinct
     * URI.
@@ -72,7 +71,14 @@ object PklFixture {
       slug: String,
       entrySource: String,
       dump: Json = HouseFixture.transformedDump
-  ): Dashboard = {
+  ): Dashboard = buildSite(slug, entrySource, dump)._1
+
+  /** With the frame it is shown in. */
+  def buildSite(
+      slug: String,
+      entrySource: String,
+      dump: Json = HouseFixture.transformedDump
+  ): (Dashboard, Dashboard) = {
     val built = eval(Site.EntryFile.stripSuffix(".pkl"), entrySource, dump)
     decodeDashboard(
       slug,
@@ -82,14 +88,29 @@ object PklFixture {
         .focus
         .getOrElse(sys.error(s"the site names no dashboard '$slug'")),
       themeOf(built.value)
-    )
+    ) -> frameOf(built.value)
   }
+
+  /** The wire of a site that sets nothing. */
+  lazy val defaultSite: Json =
+    eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value
 
   /** The theme a site that sets none gives its dashboards, which a dashboard
     * built on its own wears, as it would in any site.
     */
-  lazy val defaultSiteTheme: Theme =
-    themeOf(eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value)
+  lazy val defaultSiteTheme: Theme = themeOf(defaultSite)
+
+  /** The frame such a site shows them in. */
+  lazy val defaultSiteFrame: Dashboard = frameOf(defaultSite)
+
+  private def frameOf(site: Json): Dashboard =
+    site.hcursor
+      .downField("frame")
+      .as[Dashboard]
+      .fold(
+        err => sys.error(s"the site's frame does not decode: $err"),
+        Dashboard.framed
+      )
 
   private def themeOf(site: Json): Theme =
     site.hcursor
@@ -187,16 +208,12 @@ object PklFixture {
         if b.id.contains("c") then b.copy(id = None) else b
       )
 
-  /** A dashboard's own card: in the page's frame card's `<main>`
-    * (`core/page.pkl`, `components/base/frame.pkl`).
-    */
-  def body(d: Dashboard): LayoutNode.Component =
-    only(only(d.card, "body"), "main")
+  /** A dashboard's own card, in the page card (`core/page.pkl`). */
+  def body(d: Dashboard): LayoutNode.Component = only(d.card, "body")
 
   /** `d` with its own card replaced. */
   def withBody(d: Dashboard, node: LayoutNode): Dashboard =
-    val frame = only(d.card, "body")
-    d.copy(card = replaced(d.card, "body", replaced(frame, "main", node)))
+    d.copy(card = replaced(d.card, "body", node))
 
   private def only(n: LayoutNode, slot: String): LayoutNode.Component =
     n match

@@ -140,7 +140,17 @@ private[runtime] final class AdminRoutes(
                   serving = serving.values
                 )
               )
-              .flatMap(v => push(v).as(v))
+              .flatTap(v =>
+                // Its frame first, or its page opens without one.
+                (site.defaults.get, site.serving).flatMapN(
+                  (defaults, serving) =>
+                    defaults.traverse_(
+                      DashboardBuild
+                        .frameOf(v, _, minifier, serving.values)
+                        .flatMap(_.traverse_(push))
+                    )
+                ) *> push(v)
+              )
               .flatMap(v =>
                 Ok(
                   s"pushed ${v.dashboard.slug} (${v.dashboard.cards.size} cards)"
@@ -160,7 +170,8 @@ private[runtime] final class AdminRoutes(
             val ready = site.dashboards.collect { case (slug, Right(v)) =>
               slug -> v
             }
-            ready.traverse_ { case (_, v) => push(v) } *>
+            site.frames.traverse_(push) *>
+              ready.traverse_ { case (_, v) => push(v) } *>
               this.site.setPreferred(site.default) *>
               this.site.settle(site.defaults, minifier) *>
               Ok(

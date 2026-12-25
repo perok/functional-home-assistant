@@ -6,10 +6,10 @@ import api.homeassistant.ws.domain.HaUser
   * #89, ADR 0023), as one value so [[callOf]] cannot skip [[mayView]]. `calls`
   * is a function so `Dashboard.calls` is not copied per request. Only the call
   * route needs one; a route that only asks who may see a slug reads its
-  * [[Access]].
+  * [[Admits]].
   */
 final case class Permission(
-    access: Access,
+    access: Admits,
     calls: CallId => Option[Ready.Call]
 ) {
 

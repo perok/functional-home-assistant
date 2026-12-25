@@ -29,17 +29,21 @@ abstract class OracleHarness extends HedgehogSuite {
   // history bucket their time axes differ.
   protected val stopped = IO.pure(java.time.Instant.now())
 
-  /** A server for `d` and `n` browsers on it, opened in order. */
+  /** A server for `d`, in the site's `frame` where given one, and `n` browsers
+    * on it, opened in order.
+    */
   protected def served(
       d: Dashboard,
       entry: FixtureEntries.Entry,
-      n: Int
+      n: Int,
+      frame: Option[Dashboard] = None
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
         d,
         entry.entities,
-        historyClock = stopped
+        historyClock = stopped,
+        frame = frame
       )
       .flatMap(ts =>
         Vector
@@ -134,43 +138,57 @@ abstract class OracleHarness extends HedgehogSuite {
     )
   }
 
-  protected val CallPress = """sse/call/[^/]+/([^?/]+)""".r.unanchored
+  protected val CallPress = """sse/call/([^/]+)/([^?/]+)""".r.unanchored
 
   /** What a viewer may press that the oracle drives: a variable's choice, a
     * popup's open among them.
     */
-  protected def drivable(b: FakeBrowser, r: Renderer): List[String] =
+  protected def drivable(
+      b: FakeBrowser,
+      page: List[Renderer]
+  ): List[String] =
     b.page.presses.filter {
-      case CallPress(id) =>
-        r.callOf(CallId.parse(id)).exists(_.decl.isInstanceOf[CallDecl.SetVar])
+      case CallPress(slug, id) =>
+        page
+          .find(_.validated.dashboard.slug == slug)
+          .flatMap(_.callOf(CallId.parse(id)))
+          .exists(_.decl.isInstanceOf[CallDecl.SetVar])
       case _ => false
     }
 
   protected def run(
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
-      steps: List[Step]
+      steps: List[Step],
+      // The site's, which a reload moves on its own, with the dashboard, or not
+      // at all, by turns.
+      frames: Option[(Dashboard, Dashboard)] = None
   ): Result =
-    served(variants._1, entry, 2)
+    served(variants._1, entry, 2, frames.map(_._1))
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
-        val renderer = ts.server
-          .liveSlug(ts.slug)
-          .flatMap(_.renderer.get)
-          .map(_.rendererOf.get)
+        val page = ts.site
+          .pageOf(ts.slug)
+          .flatMap(_.flatTraverse(_.served))
+          .map(_.toList.flatMap(_.toList.map(_.renderer)))
+        def install(d: Dashboard): IO[Unit] = ts.server
+          .liveSlug(d.slug)
+          .flatMap(_.install(RendererState.Ready(TestRenderer(d))))
+        def either(vs: (Dashboard, Dashboard), first: Boolean) =
+          if (first) vs._1 else vs._2
         for {
-          first <- renderer
+          first <- page
           // A refresh, the reference, opens a start again, which the live
           // page never follows: an entity only a start reads stays still.
-          startOnly = first.vars.initialTransforms.values
-            .map(_.entityId)
-            .filterNot(first.references)
+          startOnly = first
+            .flatMap(_.vars.initialTransforms.values.map(_.entityId))
+            .filterNot(id => first.exists(_.references(id)))
             .toSet
           ids = byId.keys
-            .filter(id => first.watchedEntities(id) && !startOnly(id))
+            .filter(id => first.exists(_.watchedEntities(id)) && !startOnly(id))
             .toVector
             .sorted
-          onFirst <- IO.ref(true)
+          reloads <- IO.ref(0)
           current <- IO.ref(
             byId.view.mapValues(e => Option(e.state)).toMap
           )
@@ -196,8 +214,8 @@ abstract class OracleHarness extends HedgehogSuite {
                   )
                 )
               case Step.Press(v, p) =>
-                renderer.flatMap { r =>
-                  val options = drivable(viewers(v), r)
+                page.flatMap { rs =>
+                  val options = drivable(viewers(v), rs)
                   IO.whenA(options.nonEmpty)(
                     viewers(v).post(options(p % options.size))
                   )
@@ -209,17 +227,15 @@ abstract class OracleHarness extends HedgehogSuite {
               case Step.Forget =>
                 FakeBrowser.forgetAll(ts, viewers.toList)
               case Step.Reload =>
-                onFirst.getAndUpdate(!_).flatMap { was =>
-                  val next = if (was) variants._2 else variants._1
-                  ts.server
-                    .liveSlug(ts.slug)
-                    .flatMap(
-                      _.install(
-                        RendererState.Ready(
-                          TestRenderer(next)
-                        )
-                      )
-                    )
+                reloads.updateAndGet(_ + 1).flatMap { n =>
+                  frames match
+                    case None     => install(either(variants, n % 2 == 0))
+                    case Some(fs) =>
+                      val d = either(variants, n % 4 < 2)
+                      val f = either(fs, n % 2 == 0)
+                      install(
+                        f.copy(slug = d.frameSlug, theme = d.theme)
+                      ) *> install(d)
                 }
               case Step.Back(v)    => viewers(v).back
               case Step.Forward(v) => viewers(v).forward

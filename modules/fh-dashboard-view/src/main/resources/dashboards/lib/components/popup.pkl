@@ -6,6 +6,7 @@ module components.popup
 
 import "../core/choice.pkl" as choiceMod
 import "../core/node.pkl" as nodeMod
+import "../core/page.pkl" as pageMod
 import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
 import "../core/variable.pkl" as varMod
@@ -63,6 +64,14 @@ const function cases(root: nodeMod.Node): choiceMod.Match|Listing<nodeMod.Layout
 /// The popups a tap on `n` itself opens.
 const function carried(n: nodeMod.Node): List<nodeMod.Node> =
   n.valueSlots.filter((s) -> s is slotMod.CallSlot).flatMap((s) -> (s as slotMod.CallSlot).carries)
+
+/// The page around `content`: it declares `popups` and holds every popup a tap
+/// can open. The author's card is `c` unless it names itself.
+const function page(content: nodeMod.Node): pageMod.Page = new {
+  body = if (content.id == null) (content) { id = "c" } else content
+  vars { declaration }
+  popupsFill = cases(content)
+}
 
 const local function opened(n: nodeMod.Node): List<nodeMod.Node> =
   nodeMod.nodesUnder(n).flatMap((k) -> carried(k))

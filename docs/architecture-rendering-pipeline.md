@@ -163,7 +163,7 @@ flowchart TB
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
   VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source: logged in its own log at the next number,<br/>then an unpaced pull, the HA changes waiting included; commits LAST"]
-  SESS["Sessions registry<br/>conn maps to one SessionState its owner moves, a PagePart per dashboard shown (one today):<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
+  SESS["Sessions registry<br/>conn maps to one SessionState its owner moves, a PagePart per part of the page,<br/>the site's frame then the dashboard in it:<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
   HA --> PUMP --> STORE --> CH --> SYNC --> BELL
@@ -215,8 +215,13 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 | Scope | One per | What lives there |
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
-| Per slug | dashboard | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
-| Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart` holds, for the dashboard shown: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
+| Per slug | dashboard, and the site's frame in each theme worn | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
+| Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the site's frame, then the dashboard in its `<main>`; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
+
+**A page is two of the per-slug scope.** Each part pulls at its own doorbell, one paced pull per part
+in one stream (`Server`), and a send ends with that part's numbers (`_cursor.p0`, `_cursor.p1`). A
+reconnect asks each part, outermost first, whether it can go on (`Opening.ofPage`); the first that
+cannot repaints with everything inside it. A change only the dashboard reads rings no other bell.
 
 There is exactly ONE store and ONE upstream subscription. Dashboards are views over one shared
 state, never separate feeds.
@@ -726,7 +731,8 @@ Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
   IO.blocking          BufferedWriter(8 kB) over OutputStreamWriter -> Sink.Streaming
     PageShell.pageInto    head + banners         // the page's fetches were started before the
                                                 // response and are awaited after this flush
-      Renderer.renderPageInto  the page card, an open popup walked in as its case
+      Renderer.renderPageInto  the frame's page card, an open popup walked in as its case;
+                               at its {{{inner}}} hole, the dashboard's the same way
     PageShell.pageInto    scripts, the initial values, fhScroll
 ```
 
@@ -783,6 +789,7 @@ running server.
 | per-slug live state | `runtime/session/LiveSite.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
 | which slugs exist, where each came from, and which is `/` | `runtime/session/LiveSite.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/session/LiveSite.scala` · `LiveSlug.doorbell` |
+| a page's parts, and its one head | `runtime/session/LiveSite.scala` · `pageOf`, `LivePage`; `runtime/render/PageHead.scala`; the frame compiled per theme, `build/Site.scala` · `frameOf`, `model/Dashboard.scala` · `framed` |
 | a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`, `encode`; `runtime/decide/MemberGraph.scala` · `steps` |
 | how far a client has come | `runtime/session/Sessions.scala` · `PagePart.position` / `sent` |
 | what a reconnect lost | `runtime/session/Opening.scala` · `of`; `runtime/render/Patches.scala` · `resume`'s `lost` |

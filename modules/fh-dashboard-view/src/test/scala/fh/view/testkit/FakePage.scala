@@ -203,26 +203,28 @@ final class FakePage private (context: Context, page: Value)
     */
   def view: String = {
     val d = doc
-    // The page card's root holds both; a fixture built in Scala roots at `c`.
-    (if d.getElementById("root") != null then List("root")
-     else List("c", "popups"))
-      .flatMap(id => Option(d.getElementById(id)).map(id -> _))
-      .map { (id, e) =>
-        val c = e.clone()
-        c.select("*").asScala.foreach { el =>
-          el.attributes.asScala.toList
-            .map(_.getKey)
-            .filter(_.startsWith("data-signals"))
-            .foreach(k => { val _ = el.removeAttr(k) })
-          if (el.hasAttr("data-bind")) {
-            val _ = el.removeAttr("value").removeAttr("checked")
-          }
-          val _ = el.removeClass("fh-error")
-          if (el.attr("class").isEmpty) { val _ = el.removeAttr("class") }
+    // The outermost page card's root holds it all; a fixture built in Scala roots at `c`.
+    (if d.getElementById("site_root") != null then List("site_root")
+     else if d.getElementById("root") != null then List("root")
+     else List("c", "popups")) .flatMap(id =>
+      Option(d.getElementById(id)).map(id -> _)
+    )
+    .map { (id, e) =>
+      val c = e.clone()
+      c.select("*").asScala.foreach { el =>
+        el.attributes.asScala.toList
+          .map(_.getKey)
+          .filter(_.startsWith("data-signals"))
+          .foreach(k => { val _ = el.removeAttr(k) })
+        if (el.hasAttr("data-bind")) {
+          val _ = el.removeAttr("value").removeAttr("checked")
         }
-        s"#$id\n" + FakePage.canonical(c)
+        val _ = el.removeClass("fh-error")
+        if (el.attr("class").isEmpty) { val _ = el.removeAttr("class") }
       }
-      .mkString("\n")
+      s"#$id\n" + FakePage.canonical(c)
+    }
+    .mkString("\n")
   }
 
   def close(): Unit = context.close()

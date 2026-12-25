@@ -19,6 +19,7 @@ import "core/access.pkl" as accessMod
 import "core/node.pkl" as nodeMod
 import "theme.pkl" as themeMod
 import "theme-beer.pkl" as beerMod
+import "components/base/frame.pkl" as frameMod
 
 /// Every dashboard, keyed by slug — the key is the route (`/d/<slug>`). Amend
 /// a key into existence (`["home"] { card = ... }`), or assign a module that
@@ -43,5 +44,12 @@ access: accessMod.Access = accessMod.authenticated
 /// replaces it whole, so to share part of one, keep it in a module both
 /// import.
 theme: themeMod.Theme = beerMod.theme
+
+/// What every dashboard is shown in: a column the screen's height with the
+/// dashboard in its `<main>`, and bars at the screen's edges where you give it
+/// some.
+///
+///     frame { nav = floors }   // a row of c.view.navigate buttons
+frame: frameMod.Frame = new {}
 
 output { renderer = nodeMod.wireRenderer }

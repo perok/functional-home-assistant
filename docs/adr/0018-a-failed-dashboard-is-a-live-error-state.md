@@ -12,7 +12,7 @@ error.
 
 **An edit is taken whole or not at all.** The site is one entrypoint (ADR 0021), so it compiles or
 it does not: one that does not evaluate, or holds one dashboard that does not compile, changes
-nothing that is served, membership, theme and access included (`LiveSite.applySite`, `hold`). One
+nothing that is served, membership, theme, frame and access included (`LiveSite.applySite`, `hold`). One
 broken dashboard therefore holds back edits to the others until it is fixed, and what is open is
 always one version of the site.
 
@@ -28,8 +28,9 @@ handful of seams, so everything else keeps taking a concrete renderer. The same 
 until something of the site has compiled.
 
 - **Boot tolerates any failure, including all of them**, so a workspace that has never built still
-  boots — to the editor and an error page. An entrypoint that will not evaluate at all registers one
-  failed slug, `dashboard`, which is also what `/` resolves to. The last version is not kept on disk,
+  boots — to the editor and an error page. An entrypoint that will not evaluate at all, or
+  whose frame does not compile, since every page needs it, registers one failed slug, `dashboard`,
+  which is also what `/` resolves to. The last version is not kept on disk,
   so a restart with a broken site shows the error pages.
 - **The error page is the fix path**: a self-contained document naming the slug and the escaped
   error, linking the editor to the entrypoint. Non-HTML consumers see a failed slug as absent. A

@@ -68,13 +68,21 @@ site default on `site.pkl`. `public` is what a wall tablet needs. `users` is lit
 listed is refused. Precedence is resolved once, at build, so the validated dashboard carries its
 rule.
 
+**Every part of a page must let the viewer in** (`Admission`): the site's frame and the dashboard in
+it, for the page, its stream and every call. Not "the strictest rule": `admin` and `users(…)` have no
+order. A frame that sets no rule adds none, the site's default included, so a public dashboard stays
+public with its bars; one that sets a rule asks it of every dashboard. A call in a bar is the
+frame's, `sse/call/_site/<id>`: it is admitted to whoever may open one of the dashboards the frame
+is round, so a site with no public dashboard has no bar to press from outside. A plain frame for a
+viewer the frame's own rule refuses could be added; today they are refused the page.
+
 **Admission is not a one-time event.** A stream runs for hours, so it is interrupted by the *same*
 predicate the door used: logging out, revocation in HA or losing a role reaches an open dashboard.
 A revoked stream says goodbye with the page's reload signal, so the tab is sent to login rather
 than left showing the house. Only a cookie session can be withdrawn, so only a cookie-admitted
 stream watches the store (watching for an ingress or bearer request looped the page forever).
-The rule itself moves too: when a dashboard's `access` changes, or it leaves the site, every page
-open on it reloads and meets the gate again (`Server.ruleMoved`). A page that reconnects to a
+The rule itself moves too: when the `access` of a dashboard or of the frame changes, or a dashboard
+leaves the site, every page open on it reloads and meets the gate again (`Server.ruleMoved`). A page that reconnects to a
 stream it is refused is told to reload as well, not left retrying.
 
 **Revalidation is one background sweep**: a session older than HA's access-token life is refreshed
