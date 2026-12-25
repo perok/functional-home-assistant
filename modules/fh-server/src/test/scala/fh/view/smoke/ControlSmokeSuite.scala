@@ -139,7 +139,7 @@ class ControlSmokeSuite extends SmokeSuite {
                   """() => {
                     |  window.spun = false;
                     |  new MutationObserver(() => {
-                    |    if (document.querySelector('.fh-slider-icon[aria-busy]')) window.spun = true;
+                    |    if (document.querySelector('.fh-slider-icon[aria-busy=true]')) window.spun = true;
                     |  }).observe(document.body, { subtree: true, attributes: true });
                     |}""".stripMargin
                 )

@@ -14,7 +14,7 @@
   data-class:fh-error="$_c_0__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_0__busy"
   data-class:fh-busy-spin="$_c_0__busy_slow"
-  data-attr:aria-busy="$_c_0__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug fh-active" id="c_1"
+  data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug fh-active" id="c_1"
   data-signals="{_e: {light: {kitchen: {t#3: false, t#4: true}}}}"
   data-class:fh-active="$_e.light.kitchen.t#4"
   data-on:click="$_c_1__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/readings/call_1?node=c_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -25,7 +25,7 @@
   data-class:fh-error="$_c_1__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1__busy"
   data-class:fh-busy-spin="$_c_1__busy_slow"
-  data-attr:aria-busy="$_c_1__busy_slow"><i class="mdi mdi-power"></i></button><button class="fh-cell fh-press fh-size-large " id="c_2"
+  data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-power"></i></button><button class="fh-cell fh-press fh-size-large " id="c_2"
   data-signals="{_e: {_x: {t#5: false, t#6: '1 on'}}}"
   data-on:click="$_c_2__busy ? '' : $_e._x.t#5 ? '' : @post('sse/call/readings/call_2?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e._x.t#5"
@@ -42,7 +42,7 @@
   data-class:fh-error="$_c_3__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_3__busy"
   data-class:fh-busy-spin="$_c_3__busy_slow"
-  data-attr:aria-busy="$_c_3__busy_slow"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
+  data-attr:aria-busy="$_c_3__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#7">12.4 °C</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#8">temperature</span></span></span></div></article>
@@ -55,7 +55,7 @@
   data-class:fh-error="$_c_4__error"><span class="fh-badge fh-icon-shape fh-onoff"
   data-fh-slow="_c_4__busy"
   data-class:fh-busy-spin="$_c_4__busy_slow"
-  data-attr:aria-busy="$_c_4__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run"
+  data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run"
   data-text="$_e.light.living_room.t#10">off</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.light.kitchen.t#11">on</span></span></span></div></article></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
@@ -72,7 +72,7 @@
   data-class:fh-error="$_moreinfo_sensor_outside_temp_head_0_end_0__error" title="Close" aria-label="Close"
   data-fh-slow="_moreinfo_sensor_outside_temp_head_0_end_0__busy"
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow"
-  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button></div></div>
+  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow && 'true'"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_outside_temp_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_outside_temp_0_0"
   data-signals="{_e: {sensor: {outside_temp: {t#12: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_outside_temp_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/readings/call_3?node=moreinfo_sensor_outside_temp_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -82,7 +82,7 @@
   data-class:fh-error="$_moreinfo_sensor_outside_temp_0_0__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_moreinfo_sensor_outside_temp_0_0__busy"
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_0_0__busy_slow"
-  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_0_0__busy_slow"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
+  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_0_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#12">12.4 °C</span></span></span></div></article>
 <div class="fh-cell fh-col fh-cols-full" id="moreinfo_sensor_outside_temp_0_1"
@@ -139,7 +139,7 @@
   data-class:fh-error="$_c_0__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_0__busy"
   data-class:fh-busy-spin="$_c_0__busy_slow"
-  data-attr:aria-busy="$_c_0__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button>
+  data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button>
 <!-- ==== as fixtured · patch c_1 ==== -->
 <button class="fh-cell fh-chip fh-circle fh-hug" id="c_1"
   data-class:fh-active="$_e.light.kitchen.t#4"
@@ -151,7 +151,7 @@
   data-class:fh-error="$_c_1__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1__busy"
   data-class:fh-busy-spin="$_c_1__busy_slow"
-  data-attr:aria-busy="$_c_1__busy_slow"><i class="mdi mdi-power"></i></button>
+  data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-power"></i></button>
 <!-- ==== as fixtured · patch c_2 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="c_2"
   data-on:click="$_c_2__busy ? '' : $_e._x.t#5 ? '' : @post('sse/call/readings/call_2?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -221,7 +221,7 @@
   data-class:fh-error="$_moreinfo_sensor_outside_temp_head_0_end_0__error" title="Close" aria-label="Close"
   data-fh-slow="_moreinfo_sensor_outside_temp_head_0_end_0__busy"
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow"
-  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button>
+  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow && 'true'"><i class="mdi mdi-close"></i></button>
 <!-- ==== flipped · body ==== -->
 <div class="" id="root"
   data-fh-url:popups__history="['v.popups', $_var_root__popups, '']"><div class="fh-frame" id="frame"
@@ -238,7 +238,7 @@
   data-class:fh-error="$_c_0__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_0__busy"
   data-class:fh-busy-spin="$_c_0__busy_slow"
-  data-attr:aria-busy="$_c_0__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1"
+  data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1"
   data-signals="{_e: {light: {kitchen: {t#3: false, t#4: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#4"
   data-on:click="$_c_1__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/readings/call_1?node=c_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -249,7 +249,7 @@
   data-class:fh-error="$_c_1__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1__busy"
   data-class:fh-busy-spin="$_c_1__busy_slow"
-  data-attr:aria-busy="$_c_1__busy_slow"><i class="mdi mdi-power"></i></button><button class="fh-cell fh-press fh-size-large " id="c_2"
+  data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-power"></i></button><button class="fh-cell fh-press fh-size-large " id="c_2"
   data-signals="{_e: {_x: {t#5: false, t#6: '1 on'}}}"
   data-on:click="$_c_2__busy ? '' : $_e._x.t#5 ? '' : @post('sse/call/readings/call_2?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e._x.t#5"
@@ -266,7 +266,7 @@
   data-class:fh-error="$_c_3__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_3__busy"
   data-class:fh-busy-spin="$_c_3__busy_slow"
-  data-attr:aria-busy="$_c_3__busy_slow"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
+  data-attr:aria-busy="$_c_3__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#7">12.4 °C</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#8">temperature</span></span></span></div></article>
@@ -279,7 +279,7 @@
   data-class:fh-error="$_c_4__error"><span class="fh-badge fh-icon-shape fh-onoff"
   data-fh-slow="_c_4__busy"
   data-class:fh-busy-spin="$_c_4__busy_slow"
-  data-attr:aria-busy="$_c_4__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run"
+  data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run"
   data-text="$_e.light.living_room.t#10">on</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.light.kitchen.t#11">off</span></span></span></div></article></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
@@ -310,7 +310,7 @@
   data-class:fh-error="$_c_0__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_0__busy"
   data-class:fh-busy-spin="$_c_0__busy_slow"
-  data-attr:aria-busy="$_c_0__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1"
+  data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-text"><span class="fh-text-run">Kitchen</span></span></button><button class="fh-cell fh-chip fh-circle fh-hug" id="c_1"
   data-signals="{_e: {light: {kitchen: {t#3: true, t#4: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#4"
   data-on:click="$_c_1__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/readings/call_1?node=c_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.kitchen.t#3"
@@ -320,7 +320,7 @@
   data-class:fh-error="$_c_1__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1__busy"
   data-class:fh-busy-spin="$_c_1__busy_slow"
-  data-attr:aria-busy="$_c_1__busy_slow"><i class="mdi mdi-power"></i></button><button class="fh-cell fh-press fh-size-large " id="c_2"
+  data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-power"></i></button><button class="fh-cell fh-press fh-size-large " id="c_2"
   data-signals="{_e: {_x: {t#5: true, t#6: '0 on'}}}"
   data-on:click="$_c_2__busy ? '' : $_e._x.t#5 ? '' : @post('sse/call/readings/call_2?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e._x.t#5"
   data-fh-tap="c_2"
@@ -336,7 +336,7 @@
   data-class:fh-error="$_c_3__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_c_3__busy"
   data-class:fh-busy-spin="$_c_3__busy_slow"
-  data-attr:aria-busy="$_c_3__busy_slow"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
+  data-attr:aria-busy="$_c_3__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#7">unavailable</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#8">temperature</span></span></span></div></article>
@@ -349,7 +349,7 @@
   data-class:fh-error="$_c_4__error"><span class="fh-badge fh-icon-shape fh-onoff"
   data-fh-slow="_c_4__busy"
   data-class:fh-busy-spin="$_c_4__busy_slow"
-  data-attr:aria-busy="$_c_4__busy_slow"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run"
+  data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run"
   data-text="$_e.light.living_room.t#10">unavailable</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.light.kitchen.t#11">unavailable</span></span></span></div></article></div></main><nav class="fh-frame-bottom" aria-label="Pages"></nav></div><div class="" id="popups"></div></div>
@@ -366,7 +366,7 @@
   data-class:fh-error="$_moreinfo_sensor_outside_temp_head_0_end_0__error" title="Close" aria-label="Close"
   data-fh-slow="_moreinfo_sensor_outside_temp_head_0_end_0__busy"
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow"
-  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button></div></div>
+  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_head_0_end_0__busy_slow && 'true'"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-col" id="moreinfo_sensor_outside_temp_0">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_sensor_outside_temp_0_0"
   data-signals="{_e: {sensor: {outside_temp: {t#12: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_sensor_outside_temp_0_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/readings/call_3?node=moreinfo_sensor_outside_temp_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -376,7 +376,7 @@
   data-class:fh-error="$_moreinfo_sensor_outside_temp_0_0__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_moreinfo_sensor_outside_temp_0_0__busy"
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_0_0__busy_slow"
-  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_0_0__busy_slow"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
+  data-attr:aria-busy="$_moreinfo_sensor_outside_temp_0_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
   data-text="$_e.sensor.outside_temp.t#12">unavailable</span></span></span></div></article>
 <div class="fh-cell fh-col fh-cols-full" id="moreinfo_sensor_outside_temp_0_1"

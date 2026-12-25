@@ -251,9 +251,10 @@ const guardClick: String = busy.ifSet(guardOn(busySig))
 
 // A theme swaps the class through `Theme.classes`, so a card's CSS tells a
 // spinning glyph by `aria-busy`, which no theme rule reaches. `cond` reads
-// `$<sig>` and its slow copy, `$<sig>_slow`.
+// `$<sig>` and its slow copy, `$<sig>_slow`. The word, since `data-attr` writes a
+// bare `true` as `aria-busy=""`, which says not busy.
 const local function busySpinnerWhen(sig: String, cond: String): String =
-  slowCopy(sig) + #" data-class:fh-busy-spin="\#(cond)" data-attr:aria-busy="\#(cond)""#
+  slowCopy(sig) + #" data-class:fh-busy-spin="\#(cond)" data-attr:aria-busy="\#(cond) && 'true'""#
 
 /// `<sig>_slow`, a copy a moment late, so a fast action never shows a spinner
 /// (`src/js/tap.ts`). Before the attributes that read it.
