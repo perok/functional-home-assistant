@@ -1,0 +1,193 @@
+package fh.view.smoke
+
+import cats.effect.IO
+import cats.syntax.all.*
+import com.microsoft.playwright.Page
+import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
+import fh.view.runtime.TestServer
+import fh.view.smoke.BrowserSuite.asJsBoolean
+import fh.view.testkit.HouseFixture
+
+/** Only an open popup can be reached (`src/js/modal.ts`, ADR 0002): the focus
+  * goes in, stays in and comes back out, whatever patches the page behind it.
+  */
+class PopupFocusSmokeSuite extends SmokeSuite {
+
+  private val served = TestServer.servedWorkspace(
+    "popup-focus",
+    s"""amends "@fh-dashboard/entry.pkl"
+       |
+       |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-home/dump.pkl" as dump
+       |
+       |access = c.access.public
+       |
+       |local second = c.title("Second popup")
+       |local first = new c.Column {
+       |  children {
+       |    c.title("First popup")
+       |    c.button("Open second", c.view.popup("second", second))
+       |  }
+       |}
+       |
+       |card = (c.column) {
+       |  children {
+       |    c.button("Before", c.view.popup("second", second))
+       |    c.button("Open first", (c.view.popup("first", first)) { title = "Named" })
+       |    c.button("Details", c.view.moreInfo(dump.entities.${HouseFixture.kitchenLight.dumpKey}))
+       |    c.button("After", c.view.popup("second", second))
+       |  }
+       |}
+       |""".stripMargin,
+    List(HouseFixture.kitchenLight)
+  )
+
+  private def dialog(page: Page) = page.locator("dialog.fh-popup")
+
+  private def button(page: Page, text: String) =
+    page.locator("button", new Page.LocatorOptions().setHasText(text)).first()
+
+  private def press(page: Page, key: String): IO[Unit] =
+    IO.blocking(page.keyboard().press(key))
+
+  /** Opened from the keyboard, so the opener has the focus in any browser. */
+  private def openWithKey(page: Page, text: String, shows: String): IO[Unit] =
+    IO.blocking(button(page, text).focus()) *> press(page, "Enter") *>
+      IO.blocking(assertThat(dialog(page)).containsText(shows)) *>
+      eventually(focusIn(page))(_ == "popup").void
+
+  /** Where the focus is: the popup, the dashboard behind it, or neither. */
+  private def focusIn(page: Page): IO[String] =
+    IO.blocking(
+      page
+        .evaluate(
+          """() => {
+            |  const a = document.activeElement
+            |  return a.closest('dialog.fh-popup') ? 'popup'
+            |    : a.closest('#frame') ? 'dashboard: ' + a.textContent.trim() : 'neither'
+            |}""".stripMargin
+        )
+        .toString
+    )
+
+  private def closed(page: Page): IO[Unit] =
+    IO.blocking(assertThat(dialog(page)).hasCount(0))
+
+  test("Tab stays off the dashboard behind a popup, and closing goes back") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- openWithKey(page, "Open first", "First popup")
+        seen <- (press(page, "Tab") *> focusIn(page)).replicateA(8)
+        _ <- press(page, "Escape")
+        _ <- closed(page)
+        _ <- eventually(focusIn(page))(_ == "dashboard: Open first")
+      } yield {
+        assert(!seen.exists(_.startsWith("dashboard")), seen)
+        assert(seen.contains("popup"), seen)
+      }
+    }
+  }
+
+  test(
+    "a popup opened from a popup takes the focus, and the first opener gets it"
+  ) {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- openWithKey(page, "Open first", "First popup")
+        _ <- openWithKey(page, "Open second", "Second popup")
+        inert <- behindIsInert(page)
+        _ <- IO.blocking(page.goBack())
+        _ <- IO.blocking(assertThat(dialog(page)).containsText("First popup"))
+        _ <- eventually(focusIn(page))(_ == "popup")
+        _ <- press(page, "Escape")
+        _ <- closed(page)
+        _ <- eventually(focusIn(page))(_ == "dashboard: Open first")
+      } yield assert(inert)
+    }
+  }
+
+  private def behindIsInert(page: Page): IO[Boolean] =
+    IO.blocking(
+      page.evaluate("() => document.getElementById('frame').inert").asJsBoolean
+    )
+
+  test("a repaint leaves the dashboard blocked") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- openWithKey(page, "Open first", "First popup")
+        // The page as the server writes it, morphed over this one: a repaint.
+        marked <- IO.blocking(
+          page
+            .evaluate(
+              """async () => {
+                |  const frame = document.getElementById('frame')
+                |  frame.dataset.mark = 'old'
+                |  const html = await (await fetch(location.href)).text()
+                |  const root = new DOMParser().parseFromString(html, 'text/html')
+                |    .getElementById('root').outerHTML
+                |  document.dispatchEvent(new CustomEvent('datastar-fetch', { detail: {
+                |    type: 'datastar-patch-elements',
+                |    el: document.body,
+                |    argsRaw: { selector: '#root', elements: root },
+                |  }}))
+                |  return 'mark' in document.getElementById('frame').dataset
+                |}""".stripMargin
+            )
+            .asJsBoolean
+        )
+        _ = assert(!marked, "control: the repaint reached the frame")
+        inert <- behindIsInert(page)
+        _ <- press(page, "Escape")
+        _ <- closed(page)
+        after <- eventually(behindIsInert(page))(!_)
+      } yield {
+        assert(inert, "the repaint lifted `inert`")
+        assert(!after)
+      }
+    }
+  }
+
+  test("a message is reachable while a popup is open") {
+    withPageOn(served) { (page, _) =>
+      for {
+        _ <- openWithKey(page, "Open first", "First popup")
+        _ <- IO.blocking(page.evaluate("() => fhToast('Did not work')"))
+        _ <- IO.blocking(page.locator(".fh-toast").click())
+        _ <- IO.blocking(assertThat(page.locator(".fh-toast")).hasCount(0))
+        _ <- IO.blocking(assertThat(dialog(page)).hasCount(1))
+      } yield ()
+    }
+  }
+
+  test("a page opened on a popup blocks the dashboard, and closing frees it") {
+    withPageOn(served) { (page, _) =>
+      for {
+        start <- IO.blocking(page.url())
+        sep = if (start.contains("?")) "&" else "?"
+        _ <- IO.blocking(page.navigate(s"$start${sep}v.popups=first"))
+        _ <- eventually(focusIn(page))(_ == "popup")
+        inert <- behindIsInert(page)
+        _ <- press(page, "Escape")
+        _ <- closed(page)
+        _ <- eventually(behindIsInert(page))(!_)
+      } yield assert(inert)
+    }
+  }
+
+  test("a popup is named by its title, its entity, or its id") {
+    def named(page: Page, opener: String, name: String): IO[Unit] =
+      IO.blocking {
+        button(page, opener).click()
+        assertThat(dialog(page)).hasAttribute("aria-label", name)
+        page.keyboard().press("Escape")
+        assertThat(dialog(page)).hasCount(0)
+      }
+    withPageOn(served) { (page, _) =>
+      List(
+        "Open first" -> "Named",
+        "Details" -> "Kitchen",
+        "After" -> "second"
+      ).traverse_((opener, name) => named(page, opener, name))
+    }
+  }
+}

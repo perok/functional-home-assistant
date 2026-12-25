@@ -103,12 +103,21 @@ final class FakePage private (context: Context, page: Value)
     settle()
   }
 
-  /** Back, if the tab has an entry below this one; whether it had. */
-  def back(): Boolean = {
-    val went = call("back").asBoolean
+  /** Back (-1) or Forward (1), if the tab has that entry; whether it had. */
+  def go(by: Int): Boolean = {
+    val went = call("go", Int.box(by)).asBoolean
     settle()
     went
   }
+
+  /** The views from the dashboard's first entry up to the current one. */
+  def views: List[String] =
+    io.circe.parser
+      .decode[List[String]](call("views").asString)
+      .fold(throw _, identity)
+
+  /** The tab's entries, which a page loaded in this one's place takes on. */
+  def history: String = call("history").asString
 
   /** The requests the page made that wait for an answer. */
   def requests: List[FakePage.Request] =
@@ -221,7 +230,7 @@ final class FakePage private (context: Context, page: Value)
 
 object FakePage {
 
-  /** `back`: a held Back's token, its post's one header the server reads. */
+  /** `back`: a Back's token, its post's one header the server reads. */
   case class Request(
       id: Int,
       method: String,
@@ -236,8 +245,14 @@ object FakePage {
     */
   final class Loader private[FakePage] (engine: Engine, source: Source) {
 
-    /** The page `html`, as served at `url` (absolute), settled. */
-    def load(html: String, url: String): FakePage = {
+    /** The page `html`, as served at `url` (absolute), settled: in a new tab of
+      * a browser of `kind`, or in the tab whose [[FakePage.history]] is given.
+      */
+    def load(
+        html: String,
+        url: String,
+        history: Option[String] = None
+    ): FakePage = {
       val context = Context
         .newBuilder("js")
         .engine(engine)
@@ -247,6 +262,7 @@ object FakePage {
         val bindings = context.getBindings("js")
         bindings.putMember("__html", html)
         bindings.putMember("__url", url)
+        history.foreach(bindings.putMember("__history", _))
         context.eval(source)
         val page = new FakePage(context, bindings.getMember("__page"))
         page.settle()

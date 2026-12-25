@@ -678,7 +678,8 @@ Serial 136 / 136, G1 250 / 252, G1 with `G1PeriodicGCInterval=10s` 250 / 252, Sh
 190 / 191, generational 189 / 191 MiB. G1's periodic GC collects the garbage (used 248 → 127) but
 does not uncommit. Shenandoah's worst pause was 0.3 ms against Serial's 10 ms, at ~40 MiB more RSS.
 
-**Verdict.** A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
+**Verdict.** The retention itself has since been removed without a loader (`PklBuild.unpinned`, ADR 0036).
+A disposable classloader cannot isolate pkl: Truffle registers something JVM-global
 when the engine is created, before any guest code runs, and `LogManager.reset()` does not release
 it. And no collector uncommits on its own at this heap size, so the only ways to a smaller resting
 figure are a smaller `-Xmx` or the explicit GC — the first is [ADR 0036](adr/0036-memory-is-a-size-not-a-sweep.md)'s answer. Serial stays.
@@ -704,7 +705,8 @@ edits on the live house with `scripts/memory/scenario.sh`, which reports the who
 trim: boot 748, peak 939, idle 562 once it had exited. Edits 2269/2765 ms against 1549/1719, and
 1053 against 502 once warm (the worker is C1-only to keep its start cheap).
 
-**Verdict.** The pin moves rather than disappearing: the worker evaluates in process too, so it
+**Verdict.** (The pin has since been removed in process, `PklBuild.unpinned`, ADR 0036, so a worker
+has nothing left to save.) The pin moves rather than disappearing: the worker evaluates in process too, so it
 carries the same ~three pinned evaluations plus a second JVM's metaspace, code and threads. 1.5
 points of idle for +279 MiB through an edit and half the speed is not a trade on a Pi, so the code
 was removed rather than kept behind an off-by-default flag.
@@ -910,3 +912,49 @@ exit that writes it, and an error line per boot, since the archive refuses
 faster, on a build that forced full collections itself.
 
 **Reopen if** boot time matters more than memory: measure more boots than two.
+
+## Other ways to stop pkl keeping a site
+
+2026-12-25, `pkl-unpinned` (#899), pkl 0.33.2. **None built; `unpin.pkl` stays.**
+
+**Question.** `PklBuild.unpinned` works around pkl from outside: it evaluates a module that calls every
+standard library method taking a function, four times. Is there a cleaner way, and does it slow a boot?
+
+**What pkl does.** Its standard library is loaded once per JVM, on purpose (`StdLibModule`: "statically
+shared singletons when running on JVM"). Each call of a passed function there goes through an
+`ApplyVmFunction*Node`, whose `evalDirect` remembers the function's call target, three of them being
+Truffle's default limit; the fourth replaces them all with `eval`, which remembers nothing. A call
+target leads to the function's code, from there to the classes it used, and so to the whole evaluated
+site. `Evaluator.close()` does not reach the shared part. pkl's main branch is the same, and five
+searches of its issues found no report.
+
+**How.** The reference house on a 22-core laptop, JVMs with `-XX:ActiveProcessorCount=4`.
+`scripts/memory/pkl-live.java` for the live set; the holder was found in a heap dump's dominator tree.
+The native binary is pkl's own release for linux-amd64, run as `pkl eval -f json site.pkl`. The loader
+spike is one `URLClassLoader` per evaluation holding only `org.pkl`, with Truffle in its parent (the
+earlier classloader entry had Truffle inside). Startup: ten fresh JVMs, alternating.
+
+**Numbers.**
+
+| | a build | memory |
+|---|---|---|
+| nothing | 0.7–1.2 s once warm | live 103, 177, 248, 31, 32, 46 MB after each of six |
+| `unpin.pkl` | 0.9–1.0 s once warm | live 29–31 MB, once 45; server 502 MB at boot, 256M heap |
+| native binary per build | 1.3 s, 3.6 s of CPU, same JSON | server 384 MB at boot, 128M heap, the site read from the eval cache; the child peaks at ~445 MB |
+| a loader per build | 1.2–1.9 s | live 100 to 407 MB over five, every loader still alive |
+
+First evaluation in a fresh process, mean of five: 1.92 s without `unpin.pkl`; 1.95 s with it, 0.57 of
+that being the unpinning. The difference is inside the spread. Not timed on the Pi.
+
+**Verdict.** The native binary is the cleanest shape, but its command line refuses a heap limit, so
+every build adds ~445 MB beside the server, and it adds 88 MB to the image; its arm64 build was not
+tried. A loader cannot work: Truffle keeps each loader it found a language through in a static map
+(`LanguageCache.runtimeCaches`). Not tried: resetting the library's nodes by reflection, or a patched
+pkl-core, both of which lean harder on pkl's insides than calling its public methods does.
+
+If the workaround stops working the output stays right and the memory comes back, which at 256M can
+run out. `PklUnpinnedSuite` fails first: when a finished evaluation is still held, and when pkl has a
+method taking a function that `unpin.pkl` does not call.
+
+**Worth asking again if** pkl clears or scopes its shared library (then delete `unpin.pkl`), or its
+native binary takes a heap limit.

@@ -104,9 +104,8 @@ class Declaration {
   function notInUrl(): this = (this) { inUrl = false }
 
   /// Each choice is a browser history entry, so Back returns to the previous
-  /// one and then leaves the dashboard. Back returns the whole previous URL:
-  /// a choice made since then to a variable in the URL but not in history (a
-  /// window chooser) goes back too. One kept out of the URL is left alone.
+  /// one and then leaves the dashboard. One the viewer came from is gone back
+  /// to, not added again. Back leaves every other choice as it is.
   function inHistory(): this = (this) { inHistory = true }
 
   /// Opened by CEL over `e`'s state, run once as a session opens; it does not

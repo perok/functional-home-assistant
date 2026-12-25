@@ -27,6 +27,7 @@ g.setInterval = () => 0
 g.clearInterval = () => {}
 g.requestAnimationFrame = (fn) => g.setTimeout(() => fn(now), 16)
 g.cancelAnimationFrame = (id) => g.clearTimeout(id)
+g.queueMicrotask = (fn) => void Promise.resolve().then(fn)
 g.performance ??= { now: () => now }
 
 /** Runs the earliest timer, ties by creation; false when none is left. */
@@ -259,82 +260,44 @@ g.DOMParser.prototype.parseFromString = function (...args) {
 
 let href = g.__url
 let reloaded = false
-const entries = [{ state: null, href }]
-// A traversal a `navigate` listener holds with a `precommitHandler`, as
-// Chromium does: the URL stays until the handler's promise settles, and a
-// history write or another traversal cancels it.
-let traversal = null
-const cancelTraversal = () => {
-  const t = traversal
-  traversal = null
-  t?.abort.abort()
-}
-const traverse = () => {
-  entries.pop()
-  href = entries[entries.length - 1].href
+// The tab's session history: every entry, those above the current one kept for
+// Forward until a push drops them. A page a reload replaces hands its own on.
+const kept = g.__history ? JSON.parse(g.__history) : null
+const entries = kept?.entries ?? [{ key: 1, state: null, href }]
+let at = kept?.at ?? 0
+let lastKey = Math.max(...entries.map((e) => e.key))
+const land = (to) => {
+  at = to
+  href = entries[at].href
   const e = new g.Event("popstate")
   e.state = history.state
   g.dispatchEvent(e)
 }
-const navigateListeners = []
-const navigation = {
-  addEventListener(type, f) {
-    if (type === "navigate") navigateListeners.push(f)
-  },
+const traverse = (target) => {
+  if (target >= 0 && target < entries.length && target !== at) land(target)
 }
 const history = {
   get state() {
-    return entries[entries.length - 1].state
+    return entries[at].state
   },
   get length() {
     return entries.length
   },
   replaceState(state, _, u) {
-    cancelTraversal()
     href = new URL(String(u), href).href
-    entries[entries.length - 1] = { state, href }
+    entries[at] = { key: entries[at].key, state: structured(state), href }
   },
   pushState(state, _, u) {
-    cancelTraversal()
     href = new URL(String(u), href).href
-    entries.push({ state, href })
+    entries.length = at + 1
+    entries.push({ key: ++lastKey, state: structured(state), href })
+    at++
   },
-  // The entry above is dropped rather than kept for a Forward nobody steps.
-  back() {
-    if (entries.length < 2) return
-    cancelTraversal()
-    const abort = new g.AbortController()
-    const t = { abort }
-    let held = null
-    const e = {
-      navigationType: "traverse",
-      destination: { url: entries[entries.length - 2].href, sameDocument: true },
-      canIntercept: true,
-      cancelable: true,
-      signal: abort.signal,
-      intercept(opts) {
-        held = opts
-      },
-    }
-    for (const f of navigateListeners.slice()) f(e)
-    if (!held?.precommitHandler) return void g.setTimeout(traverse)
-    traversal = t
-    g.setTimeout(() =>
-      Promise.resolve(held.precommitHandler()).then(
-        () => {
-          if (traversal !== t) return
-          traversal = null
-          traverse()
-          held.handler?.()
-        },
-        () => {
-          if (traversal === t) cancelTraversal()
-        },
-      ),
-    )
-  },
-  forward() {},
+  go: (n) => void g.setTimeout(() => traverse(at + n)),
+  back: () => history.go(-1),
+  forward: () => history.go(1),
 }
+const structured = (x) => (x == null ? null : JSON.parse(JSON.stringify(x)))
 const location = {
   get href() {
     return href
@@ -373,8 +336,6 @@ Object.assign(g, {
   self: g,
   document,
   history,
-  navigation,
-  NavigationPrecommitController: class {},
   location,
   sessionStorage: storage(),
   localStorage: storage(),
@@ -390,7 +351,7 @@ Object.defineProperty(g.HTMLInputElement.prototype, "validity", { configurable: 
 g.MathMLElement ??= class {}
 g.HTMLSelectElement ??= class {}
 g.HTMLTextAreaElement ??= class {}
-// The window hears only what `history.back` dispatches: pagehide and the
+// The window hears only what the page and a traversal dispatch: pagehide and the
 // gesture guards listen and never hear anything.
 const windowListeners = []
 g.addEventListener = (type, f) => {
@@ -466,7 +427,10 @@ g.__oracle = {
   step,
   problems,
   reloaded: () => reloaded,
-  entries: () => entries.map(({ state, href }) => ({ pushed: state?.fhPushed === true, query: new URL(href).search })),
+  // `pushed`: an entry above the dashboard's first.
+  entries: () => entries.map(({ state, href }) => ({ pushed: state?.fhViews?.length > 1, query: new URL(href).search })),
+  history: () => JSON.stringify({ entries, at }),
+  canGo: (n) => entries[at + n] !== undefined,
   streams,
   pending,
   response,

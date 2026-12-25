@@ -57,11 +57,11 @@ after every edit — is the burst, and the heap keeps the size it grew to: the
 collector does not hand it back on its own, so `max_heap` decides the resting
 figure and not only the ceiling.
 
-That makes it a memory choice as well as a safety limit. On a house of the
-size the bundled starter renders, 512 MB settled at 916 MB of RSS, 320 MB at
-622 MB, and 256 MB ran out of heap on the second edit
-(`docs/adr/0036-memory-is-a-size-not-a-sweep.md`). Lower it until the add-on no longer has room
-to build; raise it if the log shows an OutOfMemoryError. The add-on also hands
+That makes it a memory choice as well as a safety limit. On a house with ten
+dashboards, five edits in a row settled at 678 MB with 384 MB of heap, 550 MB
+with 256 MB and 518 MB with 224 MB. `"256M"` is a good first try for a house
+like that; raise it again if the log shows an OutOfMemoryError, or if the
+`MarkSweepCompact` count in the reading below climbs while nobody edits. The add-on also hands
 unused native memory back to the operating system every 30 seconds, which is
 worth ~80 MB of the figure and is not affected by `max_heap`.
 

@@ -201,7 +201,7 @@ close #732 and open an issue for nesting.
 - **Two parts, two sends.** Each part pulls on its own doorbell, so a value both show can arrive in
   two sends, and for a moment they differ. Accepted: both end on the latest value.
 - **Back on a page with two parts** posts one query, and one step takes both parts' `v.` params from it,
-  so the held Back is answered once.
+  so the Back is answered once.
 
 ## Questions
 

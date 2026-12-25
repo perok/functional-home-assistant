@@ -57,8 +57,12 @@ globalThis.__page = {
         }
     return false
   },
-  /** The browser's Back, inside the dashboard only: false on its first entry. */
-  back: () => history.length > 1 && (history.back(), true),
+  /** The browser's Back or Forward: false where there is no such entry. */
+  go: (n) => o.canGo(n) && (history.go(n), true),
+  /** The views the current entry lists, the dashboard's first entry's first. */
+  views: () => JSON.stringify(history.state?.fhViews ?? []),
+  /** The tab's history, for the page a reload loads in its place. */
+  history: () => o.history(),
   /** The requests waiting for an answer, as JSON. */
   requests: () =>
     JSON.stringify(o.pending.map(({ id, method, path, body, back }) => ({ id, method, path, body, back }))),

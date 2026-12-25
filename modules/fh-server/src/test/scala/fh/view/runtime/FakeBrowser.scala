@@ -122,8 +122,10 @@ final class FakeBrowser private (
     ts.page(query)
       .flatMap(html =>
         IO {
+          val history = current.history
           current.close()
-          current = FakeBrowser.load(ts, js, html, query)
+          current =
+            FakeBrowser.load(ts, js, html, query, history = Some(history))
         }
       ) *> connect
   }
@@ -180,7 +182,12 @@ final class FakeBrowser private (
     IO(current.press(path)) *> answerRequests
 
   /** Back, within the dashboard's own entries: the page posts its query. */
-  def back: IO[Unit] = IO(current.back()).ifM(answerRequests, IO.unit)
+  def back: IO[Unit] = go(-1)
+
+  def forward: IO[Unit] = go(1)
+
+  private def go(by: Int): IO[Unit] =
+    IO(current.go(by)).ifM(answerRequests, IO.unit)
 
   private def answerRequests: IO[Unit] = IO.defer {
     current.requests match
@@ -225,8 +232,12 @@ final class FakeBrowser private (
           hedgehog.Result
             .assert(placedAfterLoss.result().isEmpty)
             .log(s"placed after a lost send: ${placedAfterLoss.result()}")
-        )
-          .log(s"conn $conn at ${current.query}")
+        ).and(
+          // A view chosen again goes back to its entry.
+          hedgehog.Result
+            .assert(current.views.distinct == current.views)
+            .log(s"an entry per view: ${current.views}")
+        ).log(s"conn $conn at ${current.query}")
       )
 
   /** The page this browser shows goes with it. */
@@ -236,7 +247,7 @@ final class FakeBrowser private (
 
 object FakeBrowser {
 
-  /** A page load, then its stream, as a browser opening `query`. */
+  /** A page load, then its stream, as a browser of `kind` opening `query`. */
   def open(
       ts: TestServer,
       js: FakePage.Loader,
@@ -253,9 +264,10 @@ object FakeBrowser {
       ts: TestServer,
       js: FakePage.Loader,
       html: String,
-      query: String
+      query: String,
+      history: Option[String] = None
   ): FakePage =
-    js.load(html, s"http://fake.test/d/${ts.slug}$query")
+    js.load(html, s"http://fake.test/d/${ts.slug}$query", history)
 
   /** Every session reaped, every stream cut. */
   def forgetAll(ts: TestServer, browsers: List[FakeBrowser]): IO[Unit] =

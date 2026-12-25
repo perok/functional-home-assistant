@@ -224,7 +224,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   `DashboardBuild.decode` BEFORE validation, so a `Validated` is final and a `fh push --slug`
   rename cannot leave a compiled tap URL naming the old dashboard.
   Back/Forward's `POST /sse/history` + the page's query (ADR 0005) is gated on the dashboard of
-  the session its `conn` names; a popup's close is `history.back()`, so it is that post. A tap under a `conn` this process has forgotten (an
+  the session its `conn` names; a popup's close is a choice (`c.view.closePopup`), not that post. A tap under a `conn` this process has forgotten (an
   idle page outliving its session's linger, a restart) is REFUSED with a toast, never minted: a
   tap carries too little of the page to rebuild its session, and the reconnecting stream, which
   carries the viewer's choices and its cursor, rebuilds it (ADR 0024). Standing principle from the same ADR, aspirational and
@@ -249,10 +249,10 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   clearing a refused choice's pending ask (the server's own lookup of its declaration), and
   setting `_toast` to HA's own message. A call still running after 10 s is answered without an
   error, and its later failure comes over the stream with `_toastAt` (ADR 0019). The node rides in the action's query string (`?node=`),
-  written into the URL when the page is rendered; `data-fh-node` is how `shell.ts` finds the
+  written into the URL when the page is rendered; `data-fh-tap` is how `shell.ts` finds the
   pressed control. The bundle parses
   a response body only on exactly 200, so a 4xx could never carry any of it; the client-side
-  `failedOn` handler remains for the genuine non-200 remainder. The other way an ask ends — a
+  `data-fh-tap` (`src/js/tap.ts`) sets the same signal for the genuine non-200 remainder. The other way an ask ends — a
   non-200 whose body is dropped unread — is a page-wide fact and lives as ONE rule on the shell (`PageShell.PendingSweep`, an `@setAll` over `/__pending$/`), not as a copy on
   every tab bar.
 - Cards (`lib/components/`, re-exported by `lib/components.pkl` — ADR 0015): `fhgrid`/`fhrow`/`fhcol` containers, `sectionTitle`, `tile`, `switch`,

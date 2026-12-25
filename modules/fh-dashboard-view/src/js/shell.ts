@@ -38,7 +38,7 @@ declare global {
       colors: [string, string][],
     ) => void
     fhUrlReset?: (url: URL, push: boolean) => void
-    fhHolds?: boolean
+    fhUrlLanded?: () => void
     fhBackAnswered?: (answer: unknown) => void
   }
 }
@@ -267,6 +267,7 @@ window.fhLeave = (path, push) => {
 
 /** Its last: the new root is in. */
 window.fhLanded = (slug) => {
+  window.fhUrlLanded?.()
   restoreScroll(slug, true)
   const done = landing
   landing = null
@@ -541,10 +542,37 @@ const haptic = (dragged = false) => {
   navigator.vibrate?.(50)
 }
 
+/**
+ * A tap on a page painted before Datastar's module has run would be lost, so it
+ * is held and made again once every handler is there. Only the last: more taps
+ * are the same one repeated by someone who saw nothing happen. A link is let
+ * through, since it works without a handler.
+ */
+let live = false
+let early: MouseEvent | null = null
+document.addEventListener(
+  "click",
+  (e: MouseEvent) => {
+    if (live) return
+    const on = (e.target as Element).closest?.("[data-on\\:click],a[href]")
+    if (!on || on.matches("a[href]")) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    early = e
+  },
+  { capture: true },
+)
+document.addEventListener("datastar-ready", () => {
+  live = true
+  const at = early?.target as Element | undefined
+  if (early && at?.isConnected) at.dispatchEvent(new MouseEvent("click", early))
+  early = null
+})
+
 /** A card's own gesture: a slider's drag starting (`base/slider.pkl`). */
 window.fhDragged = () => haptic(true)
 
-/** A press that makes no Datastar action, a popup's close: the tap places it
+/** A press that makes no Datastar action: the tap places it
  * (`felt`, `core/tap.pkl`). */
 window.fhPressed = () => haptic()
 
@@ -578,7 +606,7 @@ document.addEventListener("datastar-fetch", (e: Event) => {
  * The filter is the whole point. The persistent SSE stream is ALSO a Datastar
  * fetch (the `@get` on `<body>`), and ITS errors are already the `_sse` /
  * `haDown` banners' job — they arrive with `el` = `<body>`, which sits under no
- * `[data-on:click]` and carries no `data-fh-node` (what a slider's commit, on
+ * `[data-on:click]` and carries no `data-fh-tap` (what a slider's commit, on
  * `change`, has), so this listener toasts only action failures. Without the
  * filter a stream outage would toast "Command failed" over the banner.
  */
@@ -591,7 +619,7 @@ document.addEventListener("datastar-fetch", (e: Event) => {
   // The escaped colon is load-bearing: `data-on:click` is not a valid CSS
   // selector as written, and `closest` throws a SyntaxError on it — which
   // killed this listener (and the toast with it) before it ever ran.
-  if (!el || !el.closest("[data-on\\:click],[data-fh-node]")) return
+  if (!el || !el.closest("[data-on\\:click],[data-fh-tap]")) return
   showToast(
     detail.type === "error"
       ? "Command failed (" + detail.argsRaw.status + ")"

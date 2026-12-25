@@ -161,7 +161,7 @@ class VarSignalNamesSuite extends DumpOnTimeout {
       .use(_.page("?v.popups=help"))
       .timeout(60.seconds)
       .map { html =>
-        assert(html.contains("""<dialog open class="fh-popup">"""), html)
+        assert(html.contains("""<dialog open class="fh-popup""""), html)
         val written = Set(
           popups.committedSignal,
           popups.pendingSignal,
