@@ -28,7 +28,7 @@
         "main",
         "nav"
       ],
-      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}}><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
+      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}} data-preserve-attr=\"inert\"><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
     },
     "group_div__false" : {
       "layoutCell" : false,
@@ -50,7 +50,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\">{{{head}}}{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
     },
     "sectionHead" : {
       "regions" : [
@@ -1664,6 +1664,10 @@
                                     "kind" : "Nodes"
                                   },
                                   "kind" : "Nodes"
+                                },
+                                "name" : {
+                                  "kind" : "Value",
+                                  "source" : "Kitchen"
                                 }
                               }
                             }
@@ -1813,6 +1817,10 @@
                                     "kind" : "Nodes"
                                   },
                                   "kind" : "Nodes"
+                                },
+                                "name" : {
+                                  "kind" : "Value",
+                                  "source" : "detail"
                                 }
                               }
                             }
@@ -1962,6 +1970,10 @@
                                     "kind" : "Nodes"
                                   },
                                   "kind" : "Nodes"
+                                },
+                                "name" : {
+                                  "kind" : "Value",
+                                  "source" : "inline"
                                 }
                               }
                             }
@@ -2472,6 +2484,10 @@
                                     "kind" : "Nodes"
                                   },
                                   "kind" : "Nodes"
+                                },
+                                "name" : {
+                                  "kind" : "Value",
+                                  "source" : "Front Door Lock"
                                 }
                               }
                             }
@@ -2829,6 +2845,10 @@
                                     "kind" : "Nodes"
                                   },
                                   "kind" : "Nodes"
+                                },
+                                "name" : {
+                                  "kind" : "Value",
+                                  "source" : "Open the door?"
                                 }
                               }
                             }

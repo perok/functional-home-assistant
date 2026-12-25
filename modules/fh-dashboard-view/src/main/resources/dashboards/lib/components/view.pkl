@@ -40,6 +40,7 @@ function colourWheel(colour: hass.Colour): core.SetVar =
   (popupMod.popup(popupMod.idFor("wheel", colour.owner), wheelMod.colourWheel(colour.owner))) {
     icon = "mdi:palette-swatch"
     label = "Colour"
+    name = colour.owner.friendly_name ?? colour.owner.entity_id
   }
 
 /// Close the open popup.

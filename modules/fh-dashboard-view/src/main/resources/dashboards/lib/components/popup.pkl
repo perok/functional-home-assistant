@@ -28,7 +28,9 @@ class OpenPopup extends tapMod.SetVar {
   /// The popup's header, before its close: a text, or a title with buttons of
   /// its own (`(c.title("Etasjer")) { end = List(…) }`).
   hidden title: popupBase.Title? = null
-  carries = let (t = this) List(new popupBase.Popup { id = t.value; title = t.title; children { t.body } })
+  /// What a screen reader calls the popup where [[title]] is null.
+  hidden name: String = value!!
+  carries = let (t = this) List(new popupBase.Popup { id = t.value; title = t.title; name = t.name; children { t.body } })
 }
 
 /// Open the popup `popupId`, holding `content`. Every opener of one id must

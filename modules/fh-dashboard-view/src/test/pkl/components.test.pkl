@@ -336,6 +336,13 @@ facts {
     t.carries.first.card == "popup"
   }
 
+  ["a popup is named by its title, its entity, or its id"] {
+    local name = (t) -> (t.carries.first as nodeMod.Node).slotsByName["name"].value
+    name.apply((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"
+    name.apply(c.view.popup("floors", c.title("x"))) == "floors"
+    name.apply(c.view.moreInfo(kitchen)) == (kitchen.friendly_name ?? kitchen.entity_id)
+  }
+
   ["a popup's close sits in its header, after a title when it has one"] {
     local titled = ((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }).carries.first
     local head = (p: nodeMod.Node) -> p.regions["head"].toList().single as nodeMod.Node
@@ -845,7 +852,7 @@ facts {
     local popup = c.cards["popup"]
     popup.classes == "fh-popup-backdrop"
     popup.attrs.contains(#"data-on:click="evt.target === el && (fhPressed(), history.back())""#)
-    popup.template.startsWith("<dialog open class=\"fh-popup\">")
+    popup.template.startsWith("<dialog open class=\"fh-popup\"")
   }
 
   ["a close acts only inside an element the popup's root marks"] {
