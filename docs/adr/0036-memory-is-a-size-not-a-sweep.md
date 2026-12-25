@@ -37,6 +37,8 @@ Three things were measured rather than assumed.
   `docs/experiments.md` ("Other ways to stop pkl keeping a site"). It costs no measurable time: 0.57 s
   before the first evaluation, which is then as much faster, since the classes are loaded; a boot
   answered by the eval cache does not run it. After it the live set is 28 MiB after every evaluation.
+  It covers `pkl:base` only: `pkl:syntax`, which parses Pkl source, keeps a site the same way, and a
+  dashboard has no use for it.
   `PklUnpinnedSuite` holds both halves: that a finished evaluation is garbage, and, by reflection
   over `pkl:base`, that a pkl upgrade has not added a method the module misses.
 - `-Xmx` is chosen from the peak live set of a real build on the deployment's own workspace. On
