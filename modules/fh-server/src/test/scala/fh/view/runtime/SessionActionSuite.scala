@@ -37,7 +37,7 @@ class SessionActionSuite extends ServerHarness {
       ("a tap", (ts, conn) => ts.choose(conn, tab, Some("1")), ""),
       (
         "Back",
-        (ts, conn) => ts.postResult(s"sse/history/${ts.slug}", body = as(conn)),
+        (ts, conn) => ts.postResult("sse/history", body = as(conn)),
         PageActions.BackReloadedNotice
       )
     )

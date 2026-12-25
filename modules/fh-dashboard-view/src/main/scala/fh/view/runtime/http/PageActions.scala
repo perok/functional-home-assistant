@@ -233,8 +233,7 @@ private[runtime] final class PageActions(
     */
   def withSession(
       req: Request[IO],
-      path: Option[String] = None,
-      asked: Option[String] = None
+      asked: Option[String]
   )(
       f: Renderer => SessionState => IO[Session.Step[Unit]]
   ): IO[Response[IO]] = {
@@ -250,9 +249,9 @@ private[runtime] final class PageActions(
     req.bodyText.compile.string
       .map(io.circe.parser.parse(_).toOption.flatMap(connOf))
       .flatMap {
-        case None       => lost(path.getOrElse("a page"))("missing conn")
+        case None       => lost(asked.getOrElse("a page"))("missing conn")
         case Some(conn) =>
-          // The session's dashboard; with none, the one the URL names, else
+          // The session's dashboard; with none, the one Back was pressed on, else
           // the default, so a stranger is still asked to log in first.
           sessions.get(conn).flatMap {
             case Some(session) =>
@@ -261,7 +260,7 @@ private[runtime] final class PageActions(
                 historyIn(req, slug, conn, lost(slug))(f)
               )
             case None =>
-              gate.handleRequirement(req, Requirement.FromDashboard(path))(
+              gate.handleRequirement(req, Requirement.FromDashboard(asked))(
                 NoContent()
               )
           }

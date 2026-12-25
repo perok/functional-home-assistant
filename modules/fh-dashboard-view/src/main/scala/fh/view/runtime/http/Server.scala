@@ -194,7 +194,7 @@ class Server(
         .pathOfPost(req)
         .flatTraverse(slugAt)
         .flatMap(asked =>
-          taps.withSession(req, asked = asked)(renderer =>
+          taps.withSession(req, asked)(renderer =>
             steps.fromHistory(
               renderer,
               PageWire.varChoicesOf(req),
@@ -202,15 +202,6 @@ class Server(
             )
           )
         )
-
-    case req @ POST -> Root / "sse" / "history" / path =>
-      taps.withSession(req, Some(path))(renderer =>
-        steps.fromHistory(
-          renderer,
-          PageWire.varChoicesOf(req),
-          PageWire.backOf(req)
-        )
-      )
   }
 
   /** Test seam: a doorbell pull with no stream waiting on one. */
