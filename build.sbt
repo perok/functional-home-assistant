@@ -225,7 +225,7 @@ lazy val `fh-ha` = project
       // CEL for per-slot value transforms (compile-once/eval-many planner
       // runtime; bundles the extension libraries — string/list/math/bindings/
       // comprehensions — in the same jar).
-      "dev.cel" % "cel" % "0.15.0",
+      "dev.cel" % "cel" % "0.16.0",
       // cel-java's own API takes and returns Guava collections, which Cel.scala
       // builds (`StructType.create`, `CelTypeProvider.types`). cel 0.15 asks
       // for 33.7.2-jre; this pin wins.
@@ -476,7 +476,7 @@ lazy val benchmarks = project
       // Dev-tooling only: the shipped runtime is `fh-dashboard-view`.
       // Bundles the extension libraries (strings/lists/math/
       // bindings/comprehensions) in the same jar.
-      "dev.cel" % "cel" % "0.15.0"
+      "dev.cel" % "cel" % "0.16.0"
     )
   )
 
