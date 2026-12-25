@@ -1392,7 +1392,7 @@ facts {
     acts.toList().every((a) -> a.slotsByName["round"].value == true)
     // Each declares the guard, and the template names the node's own id — the
     // renderer fills `{{id}}` per node, which is what makes the two distinct.
-    c.cards["button"].attrs.contains(#"data-indicator="_{{id}}__busy""#)
+    c.cards["button"].attrs.contains(#"data-fh-tap="{{id}}""#)
     // A toggle's pill is lit by its entity; a view tap's binds no class signal.
     liveOn.apply(acts[0], "fh-active")
     !liveOn.apply(acts[1], "fh-active")
@@ -1454,7 +1454,7 @@ facts {
     // The look rides the card element, the mechanism the input.
     c.cards["switch"].tag == "article"
     c.cards["switch"].attrs.contains("data-class:fh-error")
-    t.split("<label").last.contains("data-on:datastar-fetch__document")
+    t.split("<label").last.contains("data-fh-tap=")
     // Truth lives on a SECOND signal the press cannot reach: same reading,
     // shared rather than node-scoped.
     sw.slotsByName["switched"].value.steps == sw.slotsByName["checked"].value.steps

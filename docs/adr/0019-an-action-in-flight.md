@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-17
-- **Scope:** `lib/core/tap.pkl`, the theme's busy look, `src/js/shell.ts`
+- **Scope:** `lib/core/tap.pkl`, `src/js/tap.ts`, the theme's busy look
 - **Refines:** ADR 0016, which decided *what* a tap does; this decides what happens between the
   tap and the answer.
 
@@ -14,8 +14,8 @@ taps cancel out — and a slow call looked broken rather than busy.
 
 ## Decision
 
-**A guarded tap owns a per-element busy signal, and the guard is what matters.** A Datastar
-indicator on the tapped element is true exactly while its POST is in flight, and the click
+**A guarded tap owns a per-element busy signal, and the guard is what matters.** `data-fh-tap` on the
+tapped element (`src/js/tap.ts`) keeps it true exactly while that element's POST is in flight, and the click
 expression does nothing while it is. That is the whole anti-spam mechanism; the rest is
 presentation.
 
@@ -27,18 +27,21 @@ silently reopening the window it exists to close.
 disabled look binds straight to the busy signal. "This is taking a while" is gated at 300 ms, below
 which nothing appears. **The gate is a derived signal, not CSS**: delaying a class with an animation
 delay cannot work, since a class changes layout the instant it lands and only opacity can be
-delayed — which blinked a fast action's own icon. A signal-patch handler copies the busy signal into
-a slow one after the threshold, so a fast action never gets the class. (Two pinned-bundle facts
-make it safe: the signal-patch event fires on local writes, and its filter is mandatory, or every
-state patch would arm a timer.)
+delayed — which blinked a fast action's own icon. `data-fh-slow` copies the busy signal into a slow one after
+the threshold, so a fast action never gets the class.
+
+**What every control does alike is the page's script, what a theme or a card varies is markup.** The two
+attributes name a node or a signal and hold no logic; spelled out in Datastar's own attributes, the same
+was most of a button's bytes, on every button. The class bindings stay in the markup, where the
+server swaps in a theme's classes (ADR 0020).
 
 **The guard is ONE splice, and it carries its own condition.** A component sets `busy = true` on the
 tap and places two splices — the click guard and the guard attributes — unconditionally; each wraps
 itself in the tap's flag, so an unguarded tap emits nothing of them. Third parties write components,
 and a section nobody writes is a section nobody gets wrong. Both are Pkl strings in `tap.pkl` beside
 the signal names, filled per node by Mustache like any template text, so there is no second
-language to read. The attributes sit on the CONTROL, not the cell: an indicator keys on the element
-that made the fetch.
+language to read. `data-fh-tap` sits on the CONTROL, not the cell: it keys on the element that
+made the fetch.
 
 **The guard belongs to the kind of tap, never to the card**: every call is guarded, a node
 variable's choice included (a tab, a select's option, a popup's close, and its open, which answers
@@ -48,7 +51,7 @@ only once the popup's fetches resolve). A navigation is not: it repaints the pag
 which made a refused action look exactly like a successful one, so the node keeps an error signal,
 set on refusal and cleared by the next action: "not busy and not error" is an assertable outcome of
 the thing pressed. The server is its main writer, naming the node from the tap's own query (ADR
-0024); the shell's handler covers a non-200 a signal patch cannot reach.
+0024); `data-fh-tap` covers a non-200 a signal patch cannot reach.
 
 ## Consequences
 

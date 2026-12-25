@@ -137,7 +137,7 @@ abstract class SmokeSuite extends BrowserSuite {
           IO.blocking(
             control.evaluate(
               """el => el.classList.contains('fh-error')
-                |  ? ((el.dataset.fhNode || '?') + ': ' +
+                |  ? ((el.dataset.fhTap || '?') + ': ' +
                 |     (document.querySelector('.fh-toast')?.textContent || 'no message'))
                 |  : null""".stripMargin
             )
