@@ -282,7 +282,7 @@ lazy val `fh-pkl` = project
       "org.pkl-lang" % "pkl-core" % "0.33.2",
       // already a runtime dep of pkl-core; explicit so PklDump can compile
       // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
-      "org.pkl-lang" % "pkl-parser" % "0.33.1",
+      "org.pkl-lang" % "pkl-parser" % "0.33.2",
       "org.scalameta" %% "munit" % "1.3.7" % Test,
       "org.typelevel" %% "munit-cats-effect" % "2.2.1" % Test
     )
