@@ -62,8 +62,8 @@ enum Tenure derives CanEqual {
   *     ([[Painter]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
-  *   - `back`: the token of the last held Back committed, which the next
-  *     opening answers again: its commit may have had no stream to ride.
+  *   - `back`: the token of the last Back committed, which the next opening
+  *     answers again: its commit may have had no stream to ride.
   */
 final case class SessionState(
     vars: Map[VarKey, String],

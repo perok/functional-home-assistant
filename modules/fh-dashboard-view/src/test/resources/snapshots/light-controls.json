@@ -63,7 +63,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-popup-marker data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && (fhPressed(), history.back())\" data-on:keydown__window=\"evt.key === 'Escape' && (fhPressed(), history.back())\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\" data-on:keydown__window=\"evt.key === 'Escape' && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
     },
     "sectionHead" : {
       "regions" : [
@@ -2376,6 +2376,12 @@
                           "is" : "wheel_light_lamp",
                           "value" : [
                             {
+                              "calls" : {
+                                "close" : {
+                                  "kind" : "SetVar",
+                                  "variable" : "popups"
+                                }
+                              },
                               "card" : "popup",
                               "id" : "wheel_light_lamp",
                               "kind" : "Component",
@@ -2527,6 +2533,12 @@
                                             "fill" : {
                                               "choice" : [
                                                 {
+                                                  "calls" : {
+                                                    "tap" : {
+                                                      "kind" : "SetVar",
+                                                      "variable" : "popups"
+                                                    }
+                                                  },
                                                   "card" : "button",
                                                   "cell" : {
                                                     "layout" : [
@@ -2537,6 +2549,16 @@
                                                   "vars" : [
                                                   ],
                                                   "wireSlots" : {
+                                                    "busy" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    },
+                                                    "busyVisual" : {
+                                                      "kind" : "Value",
+                                                      "source" : true,
+                                                      "type" : "bool"
+                                                    },
                                                     "chip" : {
                                                       "kind" : "Value",
                                                       "source" : true,
@@ -2558,11 +2580,6 @@
                                                     "name" : {
                                                       "kind" : "Value",
                                                       "source" : "Close"
-                                                    },
-                                                    "onclick" : {
-                                                      "kind" : "Value",
-                                                      "source" : "(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())",
-                                                      "type" : "textRaw"
                                                     },
                                                     "round" : {
                                                       "kind" : "Value",

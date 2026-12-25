@@ -33,8 +33,7 @@ abstract class OracleHarness extends HedgehogSuite {
   protected def served(
       d: Dashboard,
       entry: FixtureEntries.Entry,
-      n: Int,
-      kind: FakePage.Kind = FakePage.Kind.Holds
+      n: Int
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
@@ -44,7 +43,7 @@ abstract class OracleHarness extends HedgehogSuite {
       )
       .flatMap(ts =>
         Vector
-          .fill(n)(FakeBrowser.open(ts, js, kind = kind))
+          .fill(n)(FakeBrowser.open(ts, js))
           .sequence
           .map(ts -> _)
       )
@@ -110,9 +109,6 @@ abstract class OracleHarness extends HedgehogSuite {
 
   protected val genViewer = Gen.int(Range.constant(0, 1))
 
-  protected val genKind =
-    Gen.element1(FakePage.Kind.Holds, FakePage.Kind.Named, FakePage.Kind.Plain)
-
   protected def genStep(entities: Int): Gen[Step] = {
     val entity = Gen.int(Range.constant(0, entities - 1))
     Gen.frequency1(
@@ -153,10 +149,9 @@ abstract class OracleHarness extends HedgehogSuite {
   protected def run(
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
-      steps: List[Step],
-      kind: FakePage.Kind = FakePage.Kind.Holds
+      steps: List[Step]
   ): Result =
-    served(variants._1, entry, 2, kind)
+    served(variants._1, entry, 2)
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
         val renderer = ts.server

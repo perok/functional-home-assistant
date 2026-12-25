@@ -74,8 +74,7 @@ private[runtime] object PageShell {
       s"fhNavigate(fhPath(), null, $$$ConnSignal, $$$NavSignal, true)"
 
   /** Back and Forward within the dashboard, which `datastar.ts` calls: the
-    * entry's query is posted, before the URL moves where the browser can hold
-    * it, with the token the answer echoes.
+    * entry's query is posted with the token the answer echoes.
     */
   val backCall: String =
     s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal}})"

@@ -24,7 +24,6 @@ import "../../main/resources/dashboards/lib/components/base/tile.pkl" as tileMod
 import "../../main/resources/dashboards/lib/components/base/bar.pkl" as barBaseMod
 import "../../main/resources/dashboards/lib/components/base/tabs.pkl" as tabsMod
 import "../../main/resources/dashboards/lib/components/base/iff.pkl" as iffMod
-import "../../main/resources/dashboards/lib/components/base/popup.pkl" as popupBaseMod
 import "../../main/resources/dashboards/lib/components/popup.pkl" as popupMod
 import "../../main/resources/dashboards/lib/core/text.pkl" as textMod
 import "../../main/resources/dashboards/lib/theme-beer.pkl" as beerMod
@@ -637,12 +636,12 @@ facts {
     cssMod.baseCss.contains(".fh-ifhost:empty{display:none}")
   }
 
-  ["the guard is the tap's: every popup open is guarded, navigate and close are not"] {
+  ["the guard is the tap's: every popup open and close is guarded, a navigate is not"] {
     c.view.popup("p", c.title("x")).busy
     new varMod.Variable { name = "tab" }.choose("0").busy
     c.view.moreInfo(outside).busy
     !tapMod.navigate("home").busy
-    !c.view.closePopup().busy
+    c.view.closePopup().busy
     // The tab card takes its guard from its tap, like every other card.
     local tab = ((c.tabs) { tabs { ["A"] { c.title("a") } } }).children.toList().first as nodeMod.Node
     tab.slotsByName["busy"].value == true
@@ -851,22 +850,19 @@ facts {
     // the target test any tap inside the popup would close it.
     local popup = c.cards["popup"]
     popup.classes == "fh-popup-backdrop"
-    popup.attrs.contains(#"data-on:click="evt.target === el && (fhPressed(), history.back())""#)
+    popup.attrs.contains(#"data-on:click="evt.target === el && "#)
     popup.template.startsWith("<dialog open class=\"fh-popup\"")
   }
 
-  ["a close acts only inside an element the popup's root marks"] {
-    // `el.closest('[attr]')`: the attribute it looks for is one the root carries,
-    // since a close outside every popup must not go back off the page.
-    local selector = Regex(#"el\.closest\('\[([\w-]+)\]'\)"#).findMatchesIn(popupBaseMod.close.onclick)
-    selector.length == 1
-    c.cards["popup"].attrs.split(" ").contains(selector.first.groups[1]!!.value)
+  ["a close is the choice of no popup, so one outside every popup cannot leave the page"] {
+    c.view.closePopup().variable == "popups"
+    c.view.closePopup().value == null
+    !c.cards["popup"].attrs.contains("history")
   }
 
   ["a tap the browser runs alone vibrates; a navigate does it itself"] {
     local onclick = (t: tapMod.TapAction) -> c.button("b", t).slotsByName["onclick"].value
     onclick.apply(new tapMod.Click { onclick = "print()" }) == "(fhPressed(), print())"
-    onclick.apply(c.view.closePopup()) == "(fhPressed(), \(popupBaseMod.close.onclick))"
     local tile = new tileMod.Tile { tapAction = tapMod.navigate("home") }
     !(tile.slotsByName["onclick"].value as String).contains("fhPressed")
   }

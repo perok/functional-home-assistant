@@ -1,14 +1,13 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.Page
+import com.microsoft.playwright.{Locator, Page}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
-import fh.view.testkit.{FakePage, HouseFixture}
+import fh.view.testkit.HouseFixture
 
 /** An entry in the browser's history is a VIEW, the values of the history
-  * variables shown (ADR 0005), in each kind of browser: Chromium as it is, and
-  * with what the others lack taken away before the page runs.
+  * variables shown (ADR 0005).
   */
 class ViewHistorySmokeSuite extends SmokeSuite {
 
@@ -102,83 +101,141 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       page.evaluate("() => history.state.fhViews.length - 1").toString.toInt
     )
 
-  private val lacking = Map(
-    FakePage.Kind.Holds -> "",
-    FakePage.Kind.Named -> "delete window.NavigationPrecommitController",
-    FakePage.Kind.Plain -> "delete window.NavigationPrecommitController; delete window.navigation"
-  )
+  /** Our going back starts only once a tab pressed meanwhile is on screen. */
+  private val slowJump =
+    """(() => {
+      |  const meanwhile = (go) => {
+      |    const named = (t) => [...document.querySelectorAll('body *')]
+      |      .find(e => !e.children.length && e.textContent.trim() === t);
+      |    named('b').click();
+      |    const wait = () => named('shown b') ? go() : setTimeout(wait, 5);
+      |    wait();
+      |  };
+      |  const go = history.go.bind(history);
+      |  history.go = (n) => meanwhile(() => go(n));
+      |})()""".stripMargin
 
   private val Wizard = "v.popups=wizard"
   private val Second = "v.steps.page=p2"
 
-  for (kind <- FakePage.Kind.values) {
-    def on(name: String)(f: Page => IO[Unit]) =
-      test(s"${kind.name}: $name") {
-        withPageOn(served) { (page, _) =>
-          IO.blocking {
-            page.addInitScript(lacking(kind))
-            val _ = page.reload()
-          } *> f(page)
-        }
-      }
+  private def on(name: String)(f: Page => IO[Unit]): Unit =
+    test(name)(withPageOn(served)((page, _) => f(page)))
 
-    on("choosing a view again goes back to its entry, the later one ahead") {
-      page =>
-        for {
-          _ <- click(page, "b") *> shows(page, "shown b")
-          _ <- at(page, "v.c.tab=b")
-          _ <- click(page, "a") *> shows(page, "shown a")
-          _ <- at(page)
-          left <- beneath(page)
-          _ = assertEquals(left, 0)
-          _ <- forward(page) *> shows(page, "shown b")
-          _ <- at(page, "v.c.tab=b")
-        } yield ()
-    }
+  on(
+    "choosing a view again goes back to its entry, the later one ahead"
+  ) { page =>
+    for {
+      _ <- click(page, "b") *> shows(page, "shown b")
+      _ <- at(page, "v.c.tab=b")
+      _ <- click(page, "a") *> shows(page, "shown a")
+      _ <- at(page)
+      left <- beneath(page)
+      _ = assertEquals(left, 0)
+      _ <- forward(page) *> shows(page, "shown b")
+      _ <- at(page, "v.c.tab=b")
+    } yield ()
+  }
 
-    on("Back keeps a choice that is no view, and the entry says so") { page =>
-      for {
-        _ <- click(page, "b") *> at(page, "v.c.tab=b")
-        _ <- click(page, "large") *> shows(page, "is large")
-        _ <- at(page, "v.c.tab=b", "v.c.size=large")
-        _ <- back(page) *> shows(page, "shown a")
-        _ <- at(page, "v.c.size=large")
-        _ <- shows(page, "is large")
-      } yield ()
-    }
+  on("Back keeps a choice that is no view, and the entry says so") { page =>
+    for {
+      _ <- click(page, "b") *> at(page, "v.c.tab=b")
+      _ <- click(page, "large") *> shows(page, "is large")
+      _ <- at(page, "v.c.tab=b", "v.c.size=large")
+      _ <- back(page) *> shows(page, "shown a")
+      _ <- at(page, "v.c.size=large")
+      _ <- shows(page, "is large")
+    } yield ()
+  }
 
-    on("a popup Back closed reopens as it was left, in one entry") { page =>
+  on("a popup Back closed reopens as it was left, in one entry") { page =>
+    for {
+      _ <- click(page, "Open wizard") *> at(page, Wizard)
+      _ <- click(page, "p2") *> shows(page, "step two")
+      _ <- at(page, Wizard, Second)
+      _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
+      _ <- click(page, "p2") *> at(page, Wizard, Second)
+      _ <- IO.blocking(page.evaluate("() => history.go(-2)"))
+      _ <- closed(page) *> at(page)
+      _ <- click(page, "Open wizard") *> shows(page, "step two")
+      _ <- at(page, Wizard, Second)
+      left <- beneath(page)
+    } yield assertEquals(left, 1)
+  }
+
+  on("a close leaves at once from a popup's own steps, and it is kept") {
+    page =>
       for {
         _ <- click(page, "Open wizard") *> at(page, Wizard)
-        _ <- click(page, "p2") *> shows(page, "step two")
-        _ <- at(page, Wizard, Second)
-        _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
         _ <- click(page, "p2") *> at(page, Wizard, Second)
-        _ <- IO.blocking(page.evaluate("() => history.go(-2)"))
+        _ <- IO.blocking(page.getByLabel("Close").click())
         _ <- closed(page) *> at(page)
+        left <- beneath(page)
+        _ = assertEquals(left, 0)
         _ <- click(page, "Open wizard") *> shows(page, "step two")
         _ <- at(page, Wizard, Second)
-        left <- beneath(page)
-      } yield assertEquals(left, 1)
-    }
+      } yield ()
+  }
 
-    on(
-      "Back and Forward cross to a dashboard's popup, and on through its own"
-    ) { page =>
+  private val beside = new Locator.ClickOptions().setPosition(4, 4)
+  List[(String, Page => Unit)](
+    "Escape" -> (_.keyboard().press("Escape")),
+    "a tap beside it" -> (_.locator(".fh-popup-backdrop").click(beside))
+  ).foreach { (how, close) =>
+    on(s"$how leaves at once from a popup's own steps") { page =>
       for {
         _ <- click(page, "Open wizard") *> at(page, Wizard)
         _ <- click(page, "p2") *> at(page, Wizard, Second)
-        _ <- click(page, "Leave") *> shows(page, "Return")
-        _ <- at(page)
-        _ <- back(page) *> shows(page, "step two")
-        _ <- at(page, Wizard, Second)
-        _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
-        _ <- back(page) *> closed(page) *> at(page)
+        _ <- IO.blocking(close(page))
+        _ <- closed(page) *> at(page)
+        left <- beneath(page)
+        _ = assertEquals(left, 0)
         _ <- forward(page) *> shows(page, "step one") *> at(page, Wizard)
-        _ <- forward(page) *> shows(page, "step two")
-        _ <- at(page, Wizard, Second)
-        _ <- forward(page) *> shows(page, "Return") *> at(page)
       } yield ()
     }
+  }
+
+  on("a tab the server commits while a close goes back is kept") { page =>
+    for {
+      _ <- click(page, "Open wizard") *> at(page, Wizard)
+      _ <- click(page, "p2") *> at(page, Wizard, Second)
+      _ <- IO.blocking(page.evaluate(slowJump))
+      _ <- IO.blocking(page.getByLabel("Close").click())
+      _ <- closed(page) *> shows(page, "shown b")
+      _ <- at(page, "v.c.tab=b")
+      left <- beneath(page)
+      _ = assertEquals(left, 1)
+      _ <- back(page) *> shows(page, "shown a") *> at(page)
+    } yield ()
+  }
+
+  on("a close whose going back does nothing gets an entry of its own") { page =>
+    for {
+      _ <- click(page, "Open wizard") *> at(page, Wizard)
+      _ <- IO.blocking(page.evaluate("() => { history.go = () => {} }"))
+      _ <- IO.blocking(page.getByLabel("Close").click())
+      _ <- closed(page) *> at(page)
+      left <- beneath(page)
+      _ = assertEquals(left, 2)
+      _ <- click(page, "b") *> at(page, "v.c.tab=b")
+    } yield ()
+  }
+
+  on(
+    "Back and Forward cross to a dashboard's popup, and on through its own"
+  ) { page =>
+    for {
+      _ <- click(page, "Open wizard") *> at(page, Wizard)
+      _ <- click(page, "p2") *> at(page, Wizard, Second)
+      _ <- click(page, "Leave") *> shows(page, "Return")
+      _ <- at(page)
+      _ <- back(page) *> shows(page, "step two")
+      _ <- at(page, Wizard, Second)
+      _ <- back(page) *> shows(page, "step one") *> at(page, Wizard)
+      _ <- back(page) *> closed(page) *> at(page)
+      _ <- forward(page) *> shows(page, "step one") *> at(page, Wizard)
+      _ <- forward(page) *> shows(page, "step two")
+      _ <- at(page, Wizard, Second)
+      _ <- forward(page) *> shows(page, "Return") *> at(page)
+    } yield ()
   }
 }

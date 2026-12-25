@@ -13,7 +13,8 @@ import "../hass.pkl"
 import "base/popup.pkl" as popupBase
 
 /// The id of the open popup, none while closed. Each choice is a history entry,
-/// so Back closes a popup and Forward opens it again.
+/// so Back returns to the popup or the dashboard it was opened from, and Forward
+/// opens it again.
 const popupsVar: varMod.Variable = new { name = "popups" }
 
 /// What the page node declares. Not shadowed, so a card cannot hide it from the
@@ -30,7 +31,7 @@ class OpenPopup extends tapMod.SetVar {
   hidden title: popupBase.Title? = null
   /// What a screen reader calls the popup where [[title]] is null.
   hidden name: String = value!!
-  carries = let (t = this) List(new popupBase.Popup { id = t.value; title = t.title; name = t.name; children { t.body } })
+  carries = let (t = this) List(new popupBase.Popup { id = t.value; title = t.title; name = t.name; close = closePopup(); children { t.body } })
 }
 
 /// Open the popup `popupId`, holding `content`. Every opener of one id must
@@ -43,8 +44,12 @@ const function popup(popupId: varMod.Value, content: nodeMod.LayoutNode): OpenPo
 const function idFor(kind: String, e: hass.Entity): varMod.Value =
   "\(kind)_\(e.entity_id.replaceAll(".", "_"))"
 
-/// Close the open popup, as its ✕ does.
-const function closePopup(): tapMod.Click = popupBase.close
+/// Close the open popup, as its ✕ does: a choice of none, which changes nothing
+/// else (ADR 0002).
+const function closePopup(): tapMod.SetVar = (popupsVar.choose(null)) {
+  icon = "mdi:close"
+  label = "Close"
+}
 
 /// What fills the page's `popups`: a case per popup a tap under `root` opens,
 /// looking inside each popup for the ones it opens in turn. Since Pkl is lazy, a

@@ -41,9 +41,8 @@ language to read. The attributes sit on the CONTROL, not the cell: an indicator 
 that made the fetch.
 
 **The guard belongs to the kind of tap, never to the card**: every call is guarded, a node
-variable's choice included (a tab, a select's option, a popup's open, which answers only once the
-popup's fetches resolve). A close is `history.back()` and a navigation a document load, so neither
-sends a request of its own.
+variable's choice included (a tab, a select's option, a popup's close, and its open, which answers
+only once the popup's fetches resolve). A navigation is not: it repaints the page or loads another.
 
 **A rejection clears the guard and says so on the control.** The guard clears on a failed fetch too,
 which made a refused action look exactly like a successful one, so the node keeps an error signal,

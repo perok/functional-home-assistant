@@ -230,7 +230,7 @@ final class FakePage private (context: Context, page: Value)
 
 object FakePage {
 
-  /** `back`: a held Back's token, its post's one header the server reads. */
+  /** `back`: a Back's token, its post's one header the server reads. */
   case class Request(
       id: Int,
       method: String,
@@ -238,15 +238,6 @@ object FakePage {
       body: String,
       back: Option[String]
   )
-
-  /** What a browser can do with a Back: hold it until the server answers, only
-    * name its entries (the Navigation API), or neither.
-    */
-  enum Kind(val name: String) {
-    case Holds extends Kind("holds")
-    case Named extends Kind("nav")
-    case Plain extends Kind("none")
-  }
 
   /** One engine and the parsed page script, for every page a suite loads. A
     * context per page keeps no state between pages; against a shared engine it
@@ -260,7 +251,6 @@ object FakePage {
     def load(
         html: String,
         url: String,
-        kind: Kind = Kind.Holds,
         history: Option[String] = None
     ): FakePage = {
       val context = Context
@@ -272,7 +262,6 @@ object FakePage {
         val bindings = context.getBindings("js")
         bindings.putMember("__html", html)
         bindings.putMember("__url", url)
-        bindings.putMember("__kind", kind.name)
         history.foreach(bindings.putMember("__history", _))
         context.eval(source)
         val page = new FakePage(context, bindings.getMember("__page"))

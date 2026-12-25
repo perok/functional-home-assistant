@@ -303,8 +303,8 @@ class OracleSuite extends OracleHarness {
       case failure        => throw AssertionError(failure.toString)
   }
 
-  /** A held Back lands only on its post's answer, which names the post's token:
-    * a fake browser that dropped the header left the URL on the closed popup.
+  /** Nothing is settled until Back's answer, which names its post's token: a
+    * fake browser that dropped the header left the URL on the closed popup.
     */
   test("taps: Back from an open popup moves the URL with it") {
     val e = FixtureEntries.taps

@@ -429,18 +429,29 @@
 </div></div>
 <!-- ==== as fixtured · case wheel_light_lamp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="wheel_light_lamp"
-  data-fh-popup-marker data-fh-modal="'wheel_light_lamp'"
-  data-on:click="evt.target === el && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Lamp">
+  data-fh-modal="'wheel_light_lamp'"
+  data-on:click="evt.target === el && @post('sse/call/light-controls/call_9?node=wheel_light_lamp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/light-controls/call_9?node=wheel_light_lamp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Lamp">
 <div class="fh-cell fh-head" id="wheel_light_lamp_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="wheel_light_lamp_head_0_end_0"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
+  data-on:click="$_wheel_light_lamp_head_0_end_0__busy ? '' : @post('sse/call/light-controls/call_9?node=wheel_light_lamp_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_wheel_light_lamp_head_0_end_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_wheel_light_lamp_head_0_end_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_wheel_light_lamp_head_0_end_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_wheel_light_lamp_head_0_end_0__error = ''))"
+  data-fh-node="wheel_light_lamp_head_0_end_0"
+  data-class:fh-disabled="$_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-loading="$_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-error="$_wheel_light_lamp_head_0_end_0__error" title="Close" aria-label="Close"
+  data-signals__ifmissing="{_wheel_light_lamp_head_0_end_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_wheel_light_lamp_head_0_end_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_wheel_light_lamp_head_0_end_0__busy_slow = $_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-busy-spin="$_wheel_light_lamp_head_0_end_0__busy_slow"
+  data-attr:aria-busy="$_wheel_light_lamp_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-wheel" id="wheel_light_lamp_0"
   data-signals="{_e: {light: {lamp: {t#4: false, t#12: '30deg', t#13: '0.6', t#14: 'hsl(30,60%,50%)'}}}}"    data-signals__ifmissing="{ _wheel_light_lamp_0__drag: false, _wheel_light_lamp_0__hs: [], _wheel_light_lamp_0__h: $_e.light.lamp.t#12, _wheel_light_lamp_0__s: $_e.light.lamp.t#13, _wheel_light_lamp_0__p: $_e.light.lamp.t#14 }"
   data-on-signal-patch-filter="{include:/^(_e.light.lamp.t#12|_e.light.lamp.t#13|_e.light.lamp.t#14)$/}"
   data-on-signal-patch="$_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14"
   data-on:pointerdown="el.setPointerCapture(evt.pointerId); $_wheel_light_lamp_0__drag = true; $_wheel_light_lamp_0__hs = fhWheel(evt, el), $_wheel_light_lamp_0__h = $_wheel_light_lamp_0__hs[0] + 'deg', $_wheel_light_lamp_0__s = $_wheel_light_lamp_0__hs[1] / 100, $_wheel_light_lamp_0__p = 'hsl(' + $_wheel_light_lamp_0__hs[0] + ',' + $_wheel_light_lamp_0__hs[1] + '%,50%)'"
   data-on:pointermove="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__hs = fhWheel(evt, el), $_wheel_light_lamp_0__h = $_wheel_light_lamp_0__hs[0] + 'deg', $_wheel_light_lamp_0__s = $_wheel_light_lamp_0__hs[1] / 100, $_wheel_light_lamp_0__p = 'hsl(' + $_wheel_light_lamp_0__hs[0] + ',' + $_wheel_light_lamp_0__hs[1] + '%,50%)')"
-  data-on:pointerup="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_e.light.lamp.t#4 ? '' : @post('sse/call/light-controls/call_9?node=wheel_light_lamp_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'hs': $_wheel_light_lamp_0__hs}, seen: {} } }))"
+  data-on:pointerup="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_e.light.lamp.t#4 ? '' : @post('sse/call/light-controls/call_10?node=wheel_light_lamp_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'hs': $_wheel_light_lamp_0__hs}, seen: {} } }))"
   data-on:pointercancel="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14)"
   data-indicator="_wheel_light_lamp_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_wheel_light_lamp_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_wheel_light_lamp_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_wheel_light_lamp_0__error = ''))"
@@ -565,7 +576,7 @@
   data-on-signal-patch="$_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14"
   data-on:pointerdown="el.setPointerCapture(evt.pointerId); $_wheel_light_lamp_0__drag = true; $_wheel_light_lamp_0__hs = fhWheel(evt, el), $_wheel_light_lamp_0__h = $_wheel_light_lamp_0__hs[0] + 'deg', $_wheel_light_lamp_0__s = $_wheel_light_lamp_0__hs[1] / 100, $_wheel_light_lamp_0__p = 'hsl(' + $_wheel_light_lamp_0__hs[0] + ',' + $_wheel_light_lamp_0__hs[1] + '%,50%)'"
   data-on:pointermove="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__hs = fhWheel(evt, el), $_wheel_light_lamp_0__h = $_wheel_light_lamp_0__hs[0] + 'deg', $_wheel_light_lamp_0__s = $_wheel_light_lamp_0__hs[1] / 100, $_wheel_light_lamp_0__p = 'hsl(' + $_wheel_light_lamp_0__hs[0] + ',' + $_wheel_light_lamp_0__hs[1] + '%,50%)')"
-  data-on:pointerup="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_e.light.lamp.t#4 ? '' : @post('sse/call/light-controls/call_9?node=wheel_light_lamp_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'hs': $_wheel_light_lamp_0__hs}, seen: {} } }))"
+  data-on:pointerup="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_e.light.lamp.t#4 ? '' : @post('sse/call/light-controls/call_10?node=wheel_light_lamp_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'hs': $_wheel_light_lamp_0__hs}, seen: {} } }))"
   data-on:pointercancel="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14)"
   data-indicator="_wheel_light_lamp_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_wheel_light_lamp_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_wheel_light_lamp_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_wheel_light_lamp_0__error = ''))"
@@ -578,7 +589,18 @@
   data-on-signal-patch="$_wheel_light_lamp_0__error && ($_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14)"></span></div>
 <!-- ==== as fixtured · patch wheel_light_lamp_head_0_end_0 ==== -->
 <button class="fh-cell fh-chip fh-circle fh-hug" id="wheel_light_lamp_head_0_end_0"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button>
+  data-on:click="$_wheel_light_lamp_head_0_end_0__busy ? '' : @post('sse/call/light-controls/call_9?node=wheel_light_lamp_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_wheel_light_lamp_head_0_end_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_wheel_light_lamp_head_0_end_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_wheel_light_lamp_head_0_end_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_wheel_light_lamp_head_0_end_0__error = ''))"
+  data-fh-node="wheel_light_lamp_head_0_end_0"
+  data-class:fh-disabled="$_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-loading="$_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-error="$_wheel_light_lamp_head_0_end_0__error" title="Close" aria-label="Close"
+  data-signals__ifmissing="{_wheel_light_lamp_head_0_end_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_wheel_light_lamp_head_0_end_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_wheel_light_lamp_head_0_end_0__busy_slow = $_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-busy-spin="$_wheel_light_lamp_head_0_end_0__busy_slow"
+  data-attr:aria-busy="$_wheel_light_lamp_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button>
 <!-- ==== flipped · body ==== -->
 <div class="" id="root"
   data-fh-url:popups__history="['v.popups', $_var_root__popups, '']"><div class="fh-frame" id="frame"
@@ -1414,18 +1436,29 @@
 </div></div>
 <!-- ==== unavailable · case wheel_light_lamp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="wheel_light_lamp"
-  data-fh-popup-marker data-fh-modal="'wheel_light_lamp'"
-  data-on:click="evt.target === el && (fhPressed(), history.back())"
-  data-on:keydown__window="evt.key === 'Escape' && (fhPressed(), history.back())"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Lamp">
+  data-fh-modal="'wheel_light_lamp'"
+  data-on:click="evt.target === el && @post('sse/call/light-controls/call_9?node=wheel_light_lamp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/light-controls/call_9?node=wheel_light_lamp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Lamp">
 <div class="fh-cell fh-head" id="wheel_light_lamp_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="wheel_light_lamp_head_0_end_0"
-  data-on:click="(fhPressed(), el.closest('[data-fh-popup-marker]') && history.back())" title="Close" aria-label="Close"><i class="mdi mdi-close"></i></button></div></div>
+  data-on:click="$_wheel_light_lamp_head_0_end_0__busy ? '' : @post('sse/call/light-controls/call_9?node=wheel_light_lamp_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-indicator="_wheel_light_lamp_head_0_end_0__busy"
+  data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_wheel_light_lamp_head_0_end_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_wheel_light_lamp_head_0_end_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_wheel_light_lamp_head_0_end_0__error = ''))"
+  data-fh-node="wheel_light_lamp_head_0_end_0"
+  data-class:fh-disabled="$_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-loading="$_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-error="$_wheel_light_lamp_head_0_end_0__error" title="Close" aria-label="Close"
+  data-signals__ifmissing="{_wheel_light_lamp_head_0_end_0__busy_slow:false}"
+  data-on-signal-patch-filter="{include:/^_wheel_light_lamp_head_0_end_0__busy$/}"
+  data-on-signal-patch__delay.300ms="$_wheel_light_lamp_head_0_end_0__busy_slow = $_wheel_light_lamp_head_0_end_0__busy"
+  data-class:fh-busy-spin="$_wheel_light_lamp_head_0_end_0__busy_slow"
+  data-attr:aria-busy="$_wheel_light_lamp_head_0_end_0__busy_slow"><i class="mdi mdi-close"></i></button></div></div>
 <div class="fh-cell fh-wheel" id="wheel_light_lamp_0"
   data-signals="{_e: {light: {lamp: {t#4: true, t#12: '0deg', t#13: '0', t#14: '#fff'}}}}"    data-signals__ifmissing="{ _wheel_light_lamp_0__drag: false, _wheel_light_lamp_0__hs: [], _wheel_light_lamp_0__h: $_e.light.lamp.t#12, _wheel_light_lamp_0__s: $_e.light.lamp.t#13, _wheel_light_lamp_0__p: $_e.light.lamp.t#14 }"
   data-on-signal-patch-filter="{include:/^(_e.light.lamp.t#12|_e.light.lamp.t#13|_e.light.lamp.t#14)$/}"
   data-on-signal-patch="$_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14"
   data-on:pointerdown="el.setPointerCapture(evt.pointerId); $_wheel_light_lamp_0__drag = true; $_wheel_light_lamp_0__hs = fhWheel(evt, el), $_wheel_light_lamp_0__h = $_wheel_light_lamp_0__hs[0] + 'deg', $_wheel_light_lamp_0__s = $_wheel_light_lamp_0__hs[1] / 100, $_wheel_light_lamp_0__p = 'hsl(' + $_wheel_light_lamp_0__hs[0] + ',' + $_wheel_light_lamp_0__hs[1] + '%,50%)'"
   data-on:pointermove="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__hs = fhWheel(evt, el), $_wheel_light_lamp_0__h = $_wheel_light_lamp_0__hs[0] + 'deg', $_wheel_light_lamp_0__s = $_wheel_light_lamp_0__hs[1] / 100, $_wheel_light_lamp_0__p = 'hsl(' + $_wheel_light_lamp_0__hs[0] + ',' + $_wheel_light_lamp_0__hs[1] + '%,50%)')"
-  data-on:pointerup="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_e.light.lamp.t#4 ? '' : @post('sse/call/light-controls/call_9?node=wheel_light_lamp_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'hs': $_wheel_light_lamp_0__hs}, seen: {} } }))"
+  data-on:pointerup="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_e.light.lamp.t#4 ? '' : @post('sse/call/light-controls/call_10?node=wheel_light_lamp_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'hs': $_wheel_light_lamp_0__hs}, seen: {} } }))"
   data-on:pointercancel="$_wheel_light_lamp_0__drag && ($_wheel_light_lamp_0__drag = false, $_wheel_light_lamp_0__h = $_e.light.lamp.t#12, $_wheel_light_lamp_0__s = $_e.light.lamp.t#13, $_wheel_light_lamp_0__p = $_e.light.lamp.t#14)"
   data-indicator="_wheel_light_lamp_0__busy"
   data-on:datastar-fetch__document="evt.detail.el === el && (evt.detail.type === 'error' ? ($_wheel_light_lamp_0__error = 'Command failed (' + evt.detail.argsRaw.status + ')') : evt.detail.type === 'retries-failed' ? ($_wheel_light_lamp_0__error = 'Could not be sent') : evt.detail.type === 'started' && ($_wheel_light_lamp_0__error = ''))"

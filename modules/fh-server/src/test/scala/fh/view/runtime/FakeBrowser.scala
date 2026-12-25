@@ -251,13 +251,12 @@ object FakeBrowser {
   def open(
       ts: TestServer,
       js: FakePage.Loader,
-      query: String = "",
-      kind: FakePage.Kind = FakePage.Kind.Holds
+      query: String = ""
   ): Resource[IO, FakeBrowser] =
     Resource
       .make(
         ts.page(query)
-          .map(html => new FakeBrowser(ts, js, load(ts, js, html, query, kind)))
+          .map(html => new FakeBrowser(ts, js, load(ts, js, html, query)))
       )(_.close)
       .evalTap(_.connect)
 
@@ -266,10 +265,9 @@ object FakeBrowser {
       js: FakePage.Loader,
       html: String,
       query: String,
-      kind: FakePage.Kind = FakePage.Kind.Holds,
       history: Option[String] = None
   ): FakePage =
-    js.load(html, s"http://fake.test/d/${ts.slug}$query", kind, history)
+    js.load(html, s"http://fake.test/d/${ts.slug}$query", history)
 
   /** Every session reaped, every stream cut. */
   def forgetAll(ts: TestServer, browsers: List[FakeBrowser]): IO[Unit] =

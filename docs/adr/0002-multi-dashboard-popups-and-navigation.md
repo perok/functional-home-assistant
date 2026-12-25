@@ -31,9 +31,10 @@ says "popup":
   (`moreinfo_<domain>_<object id>`). The tap is a choice of that id.
 - **`entry.pkl` collects every popup a tap can open** into one match over the variable, a case per
   id; equal content under one id is one case, different content a Pkl error.
-- **The dialog is a card**, and **a close is going back**: every choice is a history entry, so the
-  ✕ is the last button of the popup's header, a section title: a pill whose tap is `history.back()`, guarded by the popup itself so a close outside
-  every popup does nothing. Escape and a tap on the backdrop are the root's own.
+- **The dialog is a card**, and **a close is a choice of none**, which changes nothing else (`closePopup`): the
+  ✕ is the last button of the popup's header, a section title, a pill with that
+  tap; Escape and a tap on the backdrop are the root's own, posting the same call. It goes to the
+  dashboard also from a popup opened in another; Back is the way to the first (ADR 0005).
 - **Only the open popup can be reached.** `data-fh-modal` on its root (`src/js/modal.ts`) makes the rest
   of the page card `inert` and holds the focus while the element is on the page; closing gives the focus
   back to what opened it. By presence, not by the variable's value, so a name no popup has cannot lock
