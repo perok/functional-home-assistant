@@ -431,7 +431,8 @@ private[runtime] final class SessionSteps(
       s.vars.filterNot((k, _) => inHistory(k)),
       url.view.filterKeys(inHistory).toMap
     )
-    val absent = s.vars.keys.filter(k => inHistory(k) && !entry.contains(k))
+    val absent =
+      s.vars.filter((k, _) => inHistory(k) && !entry.contains(k))
     for {
       _ <- IO.whenA(refused.nonEmpty)(
         logger.warn(
@@ -443,11 +444,9 @@ private[runtime] final class SessionSteps(
         renderer,
         snap,
         renderer.viewer(s.copy(vars = entry), snap),
-        absent.toList
+        absent.keys.toList
       )
-      proposed = entry ++ s.vars.view.filterKeys(k =>
-        absent.exists(_ == k) && !shown(k)
-      )
+      proposed = entry ++ absent.filterNot((k, _) => shown(k))
       before = renderer.vars.committed(s.values)
       after = renderer.vars.committed(s.initialValues ++ proposed)
       step <- commitVars(

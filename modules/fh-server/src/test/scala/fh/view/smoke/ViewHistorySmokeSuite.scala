@@ -1,7 +1,7 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.Page
+import com.microsoft.playwright.{Locator, Page}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.{FakePage, HouseFixture}
@@ -174,6 +174,22 @@ class ViewHistorySmokeSuite extends SmokeSuite {
           _ <- click(page, "Open wizard") *> shows(page, "step two")
           _ <- at(page, Wizard, Second)
         } yield ()
+    }
+
+    val beside = new Locator.ClickOptions().setPosition(4, 4)
+    List[(String, Page => Unit)](
+      "Escape" -> (_.keyboard().press("Escape")),
+      "a tap beside it" -> (_.locator(".fh-popup-backdrop").click(beside))
+    ).foreach { (how, close) =>
+      on(s"$how leaves at once from a popup's own steps") { page =>
+        for {
+          _ <- click(page, "Open wizard") *> at(page, Wizard)
+          _ <- click(page, "p2") *> at(page, Wizard, Second)
+          _ <- IO.blocking(close(page))
+          _ <- closed(page) *> at(page)
+          left <- beneath(page)
+        } yield assertEquals(left, 0)
+      }
     }
 
     on(
