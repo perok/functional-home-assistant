@@ -55,9 +55,12 @@ class SiteFrameSuite extends ServerHarness {
 
   /** The press the frame's bar places, off the page as the admin sees it. */
   private def pressOfFrame(ts: TestServer): IO[String] =
-    ts.page().map(html =>
-      framePress.findFirstIn(html).getOrElse(fail("no call in the bar", clues(html)))
-    )
+    ts.page()
+      .map(html =>
+        framePress
+          .findFirstIn(html)
+          .getOrElse(fail("no call in the bar", clues(html)))
+      )
 
   test("a frame that sets a rule asks it of every dashboard, public ones too") {
     val source = site(
@@ -128,15 +131,19 @@ class SiteFrameSuite extends ServerHarness {
         assertEquals(page, Status.NotFound)
         assertEquals(names, List("home"))
       }
-    } *> IO.blocking {
-      val dir = os.temp.dir()
-      val _ = PklWorkspace.bootstrap(dir)
-      os.write.over(
-        dir / Site.EntryFile,
-        site("", home.replace("home", Dashboard.FrameSlug))
-      )
-      SourceEval.eval(dir, Site.EntryFile).fold(e => fail(e.toString), _.value)
-    }.flatMap(Site.decode(_).attempt)
+    } *> IO
+      .blocking {
+        val dir = os.temp.dir()
+        val _ = PklWorkspace.bootstrap(dir)
+        os.write.over(
+          dir / Site.EntryFile,
+          site("", home.replace("home", Dashboard.FrameSlug))
+        )
+        SourceEval
+          .eval(dir, Site.EntryFile)
+          .fold(e => fail(e.toString), _.value)
+      }
+      .flatMap(Site.decode(_).attempt)
       .map(r =>
         assert(
           r.left.exists(_.getMessage.contains(Dashboard.FrameSlug)),
@@ -218,9 +225,7 @@ class SiteFrameSuite extends ServerHarness {
         )
       )(e => reloadEvent(e) || e.data.exists(_.contains("_site.home/"))) *> ts
         .page()
-        .map(html =>
-          assert(html.contains("sse/call/_site.home/"), clue = html)
-        )
+        .map(html => assert(html.contains("sse/call/_site.home/"), clue = html))
     }
   }
 
