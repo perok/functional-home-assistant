@@ -78,6 +78,25 @@ class FakeBrowserSuite extends DumpOnTimeout {
     }
   }
 
+  test("a tap answered with no 200 is no longer busy, and says so") {
+    browser.use { (_, a) =>
+      IO {
+        val path = a.page.presses.find(_.contains("sse/call/")).get
+        val node = path.split("node=")(1)
+        a.page.press(path)
+        val busy = s"_${node}__busy"
+        assertEquals(a.page.signal(busy).flatMap(_.asBoolean), Some(true))
+        val List(r) = a.page.requests: @unchecked
+        a.page.answer(r.id, 401, "text/plain", "")
+        assertEquals(
+          a.page.signal(s"_${node}__error").flatMap(_.asString),
+          Some("Command failed (401)")
+        )
+        assertEquals(a.page.signal(busy).flatMap(_.asBoolean), Some(false))
+      }
+    }
+  }
+
   test("a page that missed a frame does not") {
     browser.use { (ts, a) =>
       for {

@@ -18,6 +18,7 @@ import {
   stopPeeking,
 } from "./vendor/datastar/datastar.js"
 import "./chart"
+import "./tap"
 import "./modal"
 
 /**

@@ -611,7 +611,7 @@ document.addEventListener("datastar-fetch", (e: Event) => {
  * The filter is the whole point. The persistent SSE stream is ALSO a Datastar
  * fetch (the `@get` on `<body>`), and ITS errors are already the `_sse` /
  * `haDown` banners' job — they arrive with `el` = `<body>`, which sits under no
- * `[data-on:click]` and carries no `data-fh-node` (what a slider's commit, on
+ * `[data-on:click]` and carries no `data-fh-tap` (what a slider's commit, on
  * `change`, has), so this listener toasts only action failures. Without the
  * filter a stream outage would toast "Command failed" over the banner.
  */
@@ -624,7 +624,7 @@ document.addEventListener("datastar-fetch", (e: Event) => {
   // The escaped colon is load-bearing: `data-on:click` is not a valid CSS
   // selector as written, and `closest` throws a SyntaxError on it — which
   // killed this listener (and the toast with it) before it ever ran.
-  if (!el || !el.closest("[data-on\\:click],[data-fh-node]")) return
+  if (!el || !el.closest("[data-on\\:click],[data-fh-tap]")) return
   showToast(
     detail.type === "error"
       ? "Command failed (" + detail.argsRaw.status + ")"

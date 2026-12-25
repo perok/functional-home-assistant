@@ -3,7 +3,7 @@ package fh.view.smoke
 import fh.view.runtime.http.Server
 import fh.view.smoke.BrowserSuite.asJsBoolean
 
-import cats.effect.IO
+import cats.effect.{IO, Ref}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.{
@@ -125,6 +125,45 @@ class ControlSmokeSuite extends SmokeSuite {
     }
   }
 
+  test(
+    "a slider's badge spins while its commit is slow, never for a fast one"
+  ) {
+    def spun(callDelay: FiniteDuration): IO[Boolean] =
+      Ref[IO].of(false).flatMap { seen =>
+        withPage(scene, fakeConfig = FakeConfig(callDelay = callDelay)) {
+          (page, ts) =>
+            for {
+              _ <- ts.awaitLive()
+              _ <- IO.blocking(
+                page.evaluate(
+                  """() => {
+                    |  window.spun = false;
+                    |  new MutationObserver(() => {
+                    |    if (document.querySelector('.fh-slider-icon[aria-busy=true]')) window.spun = true;
+                    |  }).observe(document.body, { subtree: true, attributes: true });
+                    |}""".stripMargin
+                )
+              )
+              _ <- IO.blocking(
+                page.locator("input[type=range]").first().press("ArrowRight")
+              )
+              _ <- eventually(ts.fake.recordedCalls)(_.nonEmpty)
+              // Well past the 300 ms a spinner waits.
+              _ <- IO.sleep(1.second)
+              s <- IO.blocking(page.evaluate("() => window.spun").asJsBoolean)
+              _ <- seen.set(s)
+            } yield ()
+        } *> seen.get
+      }
+    for {
+      slow <- spun(800.millis)
+      fast <- spun(Duration.Zero)
+    } yield {
+      assert(slow, "a slow commit never spun")
+      assert(!fast, "a fast commit spun")
+    }
+  }
+
   test("a refusal ENDS the wait, instead of burning the timeout") {
     // Without the error state, a test waiting on a consequence that never comes
     // waits out its deadline and reports "never saw X", pointing nowhere near
@@ -153,10 +192,10 @@ class ControlSmokeSuite extends SmokeSuite {
   }
 
   test("a REFUSED call leaves the error state on the control that asked") {
-    // `data-indicator` clears on either outcome, so a refusal looked like
+    // busy clears on either outcome, so a refusal looked like
     // success, and the global toast is gone in 4s. The error state makes an
     // outcome something to wait on. A refused action answers 200, so Datastar
-    // dispatches no `error` and `failedOn` never runs: this can only pass on
+    // dispatches no `error` and `data-fh-tap` never hears one: this can only pass on
     // the server's signal patch, keyed on the node id the tap sent.
     withPage(scene, fakeConfig = FakeConfig(failCalls = true)) { (page, ts) =>
       val toggle = page.locator(
