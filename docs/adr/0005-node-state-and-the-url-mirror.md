@@ -71,8 +71,10 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   (ADR 0024).
 - **Back waits for the server, as a tap does** (a *held Back*): where the browser can hold a
   traversal (the Navigation API's `precommitHandler`), the URL stays until the server answers the
-  post. The answer is `_back` echoing the post's token, in the history commit or in a reconnect's
-  opening, which answers a Back whose post or commit the dropped stream lost. The Back lands if the
+  post. The answer is `_back` echoing the post's token, in the history commit or in an
+  opening, which answers a Back whose post or commit no stream carried: it echoes both the token its
+  request brought and the last one the session committed, since a Back made while the stream was
+  still connecting is in only one of them. The Back lands if the
   page then shows what the entry names, and is cancelled if not, as when a press overtook it
   while the stream was down. So the URL only ever moves to what the server committed: the browser
   is no longer a second writer that can leave it behind (#806). A browser without the API moves

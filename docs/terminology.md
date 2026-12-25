@@ -271,7 +271,7 @@ the landing ends the ask (ADR 0002).
 **Held Back** — Back or Forward within a dashboard, kept from moving the URL until the server
 answers the entry's post (the Navigation API's `precommitHandler`), so it waits as a tap's pending
 choice does. The answer is `_back` echoing the post's token, from the history commit or a
-reconnect's opening; the Back lands if the page then shows what the entry names, and is cancelled
+stream's opening; the Back lands if the page then shows what the entry names, and is cancelled
 otherwise. A browser that cannot hold one moves the URL first. ADR 0005.
 
 **Candidate set** — a card position that stands for "whichever entities currently match", with the

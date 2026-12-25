@@ -106,8 +106,7 @@ function writeAll() {
  * (the Navigation API's `precommitHandler`): the URL stays until the server
  * answers the entry's post, as a tap's choice waits for its commit (ADR 0005).
  * The answer is `_back` echoing the post's token: the history commit's, or a
- * reconnect's, which answers a Back whose post or commit the dropped stream
- * lost. The Back lands if the page then shows what the entry names, and is
+ * opening's, which answers a Back whose post or commit no stream carried. The Back lands if the page then shows what the entry names, and is
  * cancelled if not, as when a press overtook it. A failed post cancels it.
  *
  * Elsewhere Back moves the URL first and `PageShell.backCall` posts after it; a
@@ -164,7 +163,7 @@ if (window.fhHolds)
 
 window.fhBackAnswered = (answer) => {
   const b = back
-  if (!b || b.settled || answer !== b.ask) return
+  if (!b || b.settled || !String(answer).split(" ").includes(b.ask)) return
   b.settled = true
   // After the frame's mirrors have recorded what it committed.
   void Promise.resolve().then(() => {

@@ -1,7 +1,7 @@
 package fh.view.smoke
 
 import cats.effect.IO
-import com.microsoft.playwright.Page
+import com.microsoft.playwright.{options, Page, Response, Route}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.HouseFixture
@@ -255,6 +255,64 @@ class PopupHistorySmokeSuite extends SmokeSuite {
           assertThat(page.getByText("Popup history")).isVisible()
         )
       } yield assertEquals(after, start)
+    }
+  }
+
+  test("a close tapped before the page's script has run is not lost") {
+    withPageOn(served) { (page, _) =>
+      for {
+        start <- href(page)
+        held <- IO(new java.util.concurrent.LinkedBlockingQueue[Route]())
+        _ <- IO.blocking {
+          page.route("**/web/datastar-*", route => { val _ = held.add(route) })
+          page.navigate(
+            s"$start?v.popups=first",
+            new Page.NavigateOptions()
+              .setWaitUntil(options.WaitUntilState.COMMIT)
+          )
+        }
+        _ <- showing(page, "First popup")
+        _ <- IO.blocking {
+          // Twice, as someone who saw nothing happen: one close, or the second
+          // would leave the dashboard.
+          dialog(page).getByLabel("Close").click()
+          dialog(page).getByLabel("Close").click()
+        }
+        _ <- IO.blocking(held.take().resume())
+        _ <- closed(page)
+        _ <- eventually(href(page))(_ == start)
+      } yield ()
+    }
+  }
+
+  test("a popup closed while the stream is still opening leaves the URL too") {
+    withPageOn(served) { (page, _) =>
+      for {
+        start <- href(page)
+        // The stream's request, made before the tap, reaches the server after
+        // the close is committed.
+        held <- IO(new java.util.concurrent.LinkedBlockingQueue[Route]())
+        _ <- IO.blocking(
+          page.route("**/patch?*", route => { val _ = held.add(route) })
+        )
+        _ <- IO.blocking(page.navigate(s"$start?v.popups=first"))
+        _ <- showing(page, "First popup")
+        stream <- eventually(
+          IO.blocking {
+            page.waitForTimeout(20)
+            Option(held.poll())
+          }
+        )(_.isDefined)
+        _ <- IO.blocking(
+          page.waitForResponse(
+            (r: Response) => r.url().contains("/sse/history"),
+            () => dialog(page).getByLabel("Close").click()
+          )
+        )
+        _ <- IO.blocking(stream.foreach(_.resume()))
+        _ <- closed(page)
+        _ <- eventually(href(page))(_ == start)
+      } yield ()
     }
   }
 }
