@@ -81,7 +81,7 @@ private[runtime] object PageWire {
             renderer.vars.inUrl
               .filter(k => renderer.vars.inHistory(k) || !page.contains(k))
           committed.filterNot((k, _) => fromUrl(k)) ++
-            varChoicesOf(Query.unsafeFromString(q.stripPrefix("?"))).view
+            varChoicesOf(q).view
               .filterKeys(fromUrl)
         }
     }
@@ -119,6 +119,9 @@ private[runtime] object PageWire {
   /** Untrusted and not narrowed; the caller narrows to declarations. */
   def varChoicesOf(req: Request[IO]): Map[VarKey, String] =
     varChoicesOf(req.uri.query)
+
+  def varChoicesOf(query: String): Map[VarKey, String] =
+    varChoicesOf(Query.unsafeFromString(query.stripPrefix("?")))
 
   private def varChoicesOf(query: Query): Map[VarKey, String] =
     query.params.toList

@@ -403,7 +403,10 @@ private[model] object Validate:
             s"$nodeId: input '$name' is not a name an expression " +
               "can read — letters, digits and '_', not starting with a digit"
           )
-        else if (Cel.fixedNames.contains(name))
+        else if (
+          Cel.fixedNames.contains(name) &&
+          !(isFrame && name == Cel.DashboardSlug)
+        )
           List(
             s"$nodeId: input '$name' would hide the '$name' every " +
               "expression already reads — rename it"

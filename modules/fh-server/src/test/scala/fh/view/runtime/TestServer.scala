@@ -751,10 +751,12 @@ object TestServer {
       entities: List[FixtureEntity],
       config: FakeConfig = FakeConfig(),
       // More dashboards on the same site, by slug; the first is the default.
-      others: List[(String, String)] = Nil
+      others: List[(String, String)] = Nil,
+      // What `site.pkl` sets beside its dashboards, `c` and `dump` imported.
+      settings: String = ""
   ): Resource[IO, (TestServer, Uri)] =
     for {
-      tmp <- stageWorkspace(slug, entrySource, entities, others)
+      tmp <- stageWorkspace(slug, entrySource, entities, others, settings)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       client <- cdnClient
       // What a browser is shown is what production serves: minified.
@@ -797,7 +799,8 @@ object TestServer {
       slug: String,
       entrySource: String,
       entities: List[FixtureEntity],
-      others: List[(String, String)] = Nil
+      others: List[(String, String)] = Nil,
+      settings: String = ""
   ): Resource[IO, os.Path] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-workspace")).toResource
@@ -817,7 +820,14 @@ object TestServer {
             .map((s, _) => s"""  ["$s"] = import("$s-entry.pkl")""")
             .mkString(
               // Named: unnamed, the default is the first slug by NAME.
-              s"amends \"@fh-dashboard/site.pkl\"\n\ndefault = \"$slug\"\n\ndashboards {\n",
+              s"""amends "@fh-dashboard/site.pkl"
+                 |import "@fh-dashboard/components.pkl" as c
+                 |import "@fh-home/dump.pkl" as dump
+                 |
+                 |default = "$slug"
+                 |$settings
+                 |dashboards {
+                 |""".stripMargin,
               "\n",
               "\n}\n"
             )
