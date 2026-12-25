@@ -33,8 +33,10 @@ Three things were measured rather than assumed.
 
 - **The call sites are filled before the first evaluation** (`PklBuild.unpinned`): `unpin.pkl` calls
   every `pkl:base` method that takes a function, and is evaluated four times, each bringing new
-  functions. That costs 0.6 s once per process, of which the first real evaluation wins most back,
-  since the classes are loaded. After it the live set is 28 MiB after every evaluation.
+  functions. It is a workaround for something only pkl can fix, chosen over the alternatives in
+  `docs/experiments.md` ("Other ways to stop pkl keeping a site"). It costs no measurable time: 0.57 s
+  before the first evaluation, which is then as much faster, since the classes are loaded; a boot
+  answered by the eval cache does not run it. After it the live set is 28 MiB after every evaluation.
   `PklUnpinnedSuite` holds both halves: that a finished evaluation is garbage, and, by reflection
   over `pkl:base`, that a pkl upgrade has not added a method the module misses.
 - `-Xmx` is chosen from the peak live set of a real build on the deployment's own workspace. On
@@ -92,6 +94,8 @@ the add-on uses at 224M, more than half is outside the heap.
 
 - **A disposable classloader for pkl** — a bare `polyglot.Engine.create()` pins its own loader
   before any guest code runs, with no pkl and no languages on it.
+- **pkl's native binary once per build** — the server fits in less, but each build is a second
+  process of ~445 MB that takes no heap limit.
 - **G1 and Shenandoah as the fix** — no collector uncommits by itself; measured above.
 - **A child JVM per edit (#710) and a keep-alive worker** — latency and total footprint,
   measured above.
@@ -100,7 +104,8 @@ the add-on uses at 224M, more than half is outside the heap.
 
 ## Revisit if
 
-- Pkl stops remembering functions across evaluators: then `unpin.pkl` goes.
+- Pkl stops remembering functions across evaluators: then `unpin.pkl` goes. On a pkl upgrade, run
+  `scripts/memory/pkl-live.java` with `plain`: if the live set is flat, it has.
 - A collector gains true idle uncommit, which would replace the sizing trade.
 - The class footprint becomes the target: then it is a native-image or dependency-stack decision,
   and the deciding measurement is a headless native-image build of the pkl evaluation, timed
