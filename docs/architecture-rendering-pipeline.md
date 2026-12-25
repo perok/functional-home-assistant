@@ -333,7 +333,8 @@ flowchart LR
 
 ```
 GET /d/:slug
-  a Failed slug serves the error page, whose recover stream reloads it on a fix (ADR 0018)
+  a Failed slug serves the error page, whose recover stream reloads it on a fix (ADR 0018);
+    only a boot makes one, since an edit that does not compile changes nothing served
   read each variable's start from the store, once, under the URL's `v.` choices (ADR 0033)
   render the WHOLE page from the current snapshot (§6a)
   mint conn; create the Session, position = sent = the snapshot's version

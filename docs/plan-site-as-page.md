@@ -5,7 +5,7 @@ another dashboard changes `<main>` and leaves the bars alone: they are not sent 
 live, and a popup or a drag in them survives.
 
 **State:** step 1 is built (`page-session`), step 2 is built (`page-parts`). All of it is
-wanted, nesting included. Step 3 waits for the two questions at the end.
+wanted, nesting included. Step 3 waits for the question at the end.
 
 ## What it buys, and what it does not
 
@@ -49,7 +49,7 @@ are the same from the outside in, and replace everything from the first that dif
 
 It is the other option #732 names. It loses what the per-dashboard split gives:
 
-- one dashboard that does not build would take the others with it (ADR 0018, ADR 0021);
+- at a boot, one dashboard that does not build would take the others with it (ADR 0018);
 - any edit would swap the renderer, and so repaint every open page;
 - access and the declared calls are per dashboard (ADR 0023), and would have to be checked per
   region inside one renderer;
@@ -118,8 +118,9 @@ finds the first part that differs, and when it moved the page loads again, the f
 if only the dashboard inside changed.
 
 **A dashboard that failed to build** keeps today's error page, a document of its own, reached by a
-page load. A frame that failed to build is treated as `site.pkl` failing to evaluate: every
-dashboard using it shows the error.
+page load. Only a boot shows one: an edit that does not compile, a frame's included,
+changes nothing (ADR 0018). A frame that fails at boot is `site.pkl` failing: every dashboard shows
+the error.
 
 **A dashboard with its own `c.frame`** is refused at build, as the issue says: one shape fewer.
 Keeping it would only have spared workspaces a change on upgrade, which is no concern yet.
@@ -197,17 +198,12 @@ close #732 and open an issue for nesting.
 - **Back on a page with two parts** posts one query, and one step takes both parts' `v.` params from it,
   so the Back is answered once.
 
-## Questions, before step 3
+## Question, before step 3
 
-1. **Whose access rule decides?** *Leaning: every part on the path must admit the viewer, the call
-   route included.* Not "the strongest rule": `admin` and `users(…)` have no order. A frame that
-   sets no rule adds none, so a public dashboard stays public. It replaces the plain frame for a
-   refused viewer under **Access** above; a fallback for one can be added later.
-2. **What does an edit that does not compile do?** Today it goes live as an error page (ADR 0018,
-   ADR 0021). *Proposed: the site compiles whole or nothing swaps, and open pages say that the last
-   edit failed; the error page is left for a boot with nothing that compiles.* One broken dashboard
-   then holds back edits to the others. A branch of its own before step 3, which loses its
-   failed-frame case by it.
+**Whose access rule decides?** *Leaning: every part on the path must admit the viewer, the call
+route included.* Not "the strongest rule": `admin` and `users(…)` have no order. A frame that sets
+no rule adds none, so a public dashboard stays public. It replaces the plain frame for a refused
+viewer under **Access** above; a fallback for one can be added later.
 
 ## Out of scope
 
