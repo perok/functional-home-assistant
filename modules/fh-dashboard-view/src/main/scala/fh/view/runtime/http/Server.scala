@@ -474,7 +474,9 @@ class Server(
     */
   private def heldOf(req: Request[IO]): Stream[IO, SseFrame] =
     Stream
-      .eval(gate.of(req))
+      // The page was admitted already: not knowing who it is costs the notice,
+      // never the stream.
+      .eval(gate.of(req).handleError(_ => None))
       .filter(Access.Admin.permits)
       .flatMap(_ => site.held.discrete.unNone)
       .map(why =>

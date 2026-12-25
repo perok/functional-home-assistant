@@ -32,7 +32,7 @@ case class EntityState(
   /** What CEL reads as `value.attr`: each attribute converted when first read,
     * so a light's `effect_list` costs nothing to a card reading `brightness`.
     *
-    * A CEL value, because cel-java (0.15 too) converts a plain `java.util.Map`
+    * A CEL value, because cel-java (0.16 too) converts a plain `java.util.Map`
     * by walking every attribute whenever `value.attr` is read: as a plain map,
     * lazy or eager, `RenderBench.cel` measured 632 -> 1,000+ µs and
     * `resumeSignalsLight` 57 -> 94+ µs. `CelValue` is `@Internal`; should an
