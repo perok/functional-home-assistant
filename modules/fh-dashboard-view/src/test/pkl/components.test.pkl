@@ -1121,7 +1121,7 @@ facts {
     glyphOnly.cell == null
     c.entityButton(kitchen).cell == null
     liveOn.apply(c.entityButton(kitchen).active(c.isOn(kitchen)), "fh-active")
-    c.cards["button"].css.contains(".fh-cell.fh-active:is(.fh-button,button){")
+    c.cards["button"].css.contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){")
   }
 
   ["a toggle and an entity card are their base built by hand, and nothing more"] {
@@ -1244,8 +1244,9 @@ facts {
     // A slug is a key the author wrote, so a quote in it stays in the string.
     (c.button("x", c.view.navigate("it's")).slotsByName["current"].value as slotMod.Reading).source.src
       == #"page_path == 'it\'s' || page_path.startsWith('it\'s/')"#
-    // Ringed, not filled: a fill already means on.
-    cssMod.baseCss.contains(".fh-cell.fh-current-dashboard{outline:")
+    // Filled as a button that is on.
+    c.cards["buttonLink"].css
+      .contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){background:var(--fh-accent)")
   }
 
   ["an entity button wears its entity's icon, live where the domain's follows its state"] {

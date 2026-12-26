@@ -353,6 +353,66 @@ site's pages: a column at least the screen's height holding a `header`, `<main>`
 the site's `c.islands`, and a `nav`, the bars outside `<main>`'s padding. An ordinary card. Always "the
 frame card": a bare *frame* is a store's or a stream's batch (below). ADR 0002.
 
+**Nodes slot** — a slot whose value is nodes, where a value slot's is a reading or a literal. A card
+module declares the handle (`const local features = slotMod.nodes("features")`), its template
+places it as a raw hole, `\(features)` printing `{{{features}}}`, once and outside every section,
+and each node fills it (`slots { features.of(nodes) }`). The handle is a `NodesSlot`, which has
+only what its kind needs, so `features.bind` is a Pkl error at the line. A value slot and a nodes
+slot share one namespace, as a template's names do, and one wire map, `slots`, each entry
+carrying its `kind`.
+
+**Fill** — what a nodes slot holds on one node: nodes written down (`Fill.Nodes` with a fixed
+choice), a choice (`Fill.Nodes` with a `Chosen`, decided by a **pick**) or a set (`Fill.Set`). A
+node's fills are the nodes slots it sets, and the card's own list of them is `WireCard.regions`.
+
+**Region** — a nodes slot, in the words the runtime and the ids still use (`c_1_head_0`, the
+`regions` of a wire card, which lists each nodes slot's name).
+
+`children` is the default nodes slot (`slotMod.childrenSlot`). `Grid { children { … } }` is the
+sugar for filling it, and a card whose template places `{{{children}}}` needs nothing in its
+`slots` for it. Every other nodes slot is named in the card's `slots` and filled there.
+
+**Leaf card** — a card with no nodes slot. Its template *is* what a live patch renders, so a leaf is
+the only kind of node a patch ever targets.
+
+**Structural card** — a card with a nodes slot. Its element contains what it holds, so a patch aimed at
+it would carry that content back with it — which is why **structure is never a patch target**. A
+structural card therefore has only what it holds to show: a live slot on one is a build error
+*unless the value travels as a signal*, which never becomes bytes in the element. ADR 0012, ADR
+0017.
+
+A card wanting its OWN markup to move puts that markup in a nodes slot, as a node — a slider's head is
+a leaf card beside the rows for exactly this reason. So the guarantee needs no rule to police it:
+every hole in a template is filled by a node with an id of its own, and a patch at one node can
+never reach another's content.
+
+**Host** — the element a choice's case or a set's members are filled through: the root of the node
+whose nodes slot the live fill is, that slot being its card's whole template (`Renderer.hostId`).
+The word the runtime uses, not the author's; not to be confused with a **region**, which is the
+declaration.
+
+**Pick** — deciding a nodes slot's choice: its `by` is read once and its case looked up, else the
+otherwise, else nothing (`Ready.Pick`, `PickGraph`). A `by` that is a node variable (a tab bar,
+a `c.select`, an If over a variable, the page's `popups`, ADR 0033) is decided per viewer, a lookup of the
+viewer's value (`Shared.viewing`, `PickGraph.decide`) that nothing keeps; one that
+computes over a variable, alone or with state (an If chain mixing `valueIs` and a light), is a
+**viewer pick**, the session's decision, kept in its `SessionDecisions`; any
+other reads state alone and is the dashboard's, worked out by the slug's step for each frame that
+dirties it, before the snapshot is published (`PickGraph.derive`; `validate` refuses one chosen
+by a fetch). A kept pick holds its case (`Shared.Picked`), and its owner logs the pick's key
+(`SourceKey.Pick`) only when the case comes out different, so a session fills its host only when
+that key is logged after the session's numbers. Each case is a node
+with the id a fixed node at its index of the slot would have, the otherwise after the cases, and
+the index records which case holds each node below it. Inside a candidate set's clause, a pick is
+that clause's: every clause of a member shares its nodes' ids, so the clause is part of the pick's
+id (`<host>_k<clause>`), not of the cases'.
+
+**Flip** — a pick changing which case is shown because *entity state* moved, not because a user
+clicked. Over state alone it is server truth, so every viewer gets it; a viewer pick flips per
+values, for the viewers whose case the change moves and no others. Only a pick shown before
+and after flips: one inside a set member whose arrival or clause switch places it, or below
+another pick that flips, is in that placement instead. ADR 0007.
+
 **Page** — everything one path shows, from the root island in: never one island. **Page path**
 (`PagePath`) — the keys under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an
 expression is the path of the page an island is on, defaults filled in. ADR 0002.

@@ -1,6 +1,6 @@
 package fh.view.smoke
 
-import cats.effect.{IO, Ref, Resource}
+import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
 import com.comcast.ip4s.{Port, port}
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
@@ -332,6 +332,18 @@ class OfflineSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a silent server and a page never stored: three seconds, not twice") {
+    onSite { (site, ctx) =>
+      for {
+        page <- ready(site, ctx, "/d/home")
+        _ <- site.behind(slowLoads(20.seconds))
+        took <- go(page, s"${site.url}/d/away").timed.map(_._1)
+        _ = assert(took > 2.seconds && took < 5500.millis, clue = took)
+        _ <- IO.blocking(assertEquals(page.url(), s"${site.url}/d/home"))
+      } yield ()
+    }
+  }
+
   test("the banner stays while nothing answers at all") {
     onSite { (site, ctx) =>
       for {
@@ -402,6 +414,39 @@ class OfflineSmokeSuite extends SmokeSuite {
           )
         )
         _ <- eventually(copies(page))(_.isEmpty)
+      } yield ()
+    }
+  }
+
+  test("a page asked for before the logout is not stored after it") {
+    onSite { (site, ctx) =>
+      for {
+        page <- ready(site, ctx, "/d/home")
+        other <- open(ctx, s"${site.url}/d/home")
+        asked <- Deferred[IO, Unit]
+        answer <- Deferred[IO, Unit]
+        _ <- site.behind(app =>
+          HttpApp[IO](req =>
+            (asked.complete(()) *> answer.get).whenA(isLoad(req)) *>
+              app.run(req)
+          )
+        )
+        load <- go(other, s"${site.url}/d/away").start
+        _ <- asked.get
+        _ <- IO.blocking(
+          page.evaluate(
+            """() => fetch("/auth/logout", { method: "POST", redirect: "manual" }).then(() => 0)"""
+          )
+        )
+        _ <- answer.complete(())
+        _ <- load.joinWithNever
+        _ <- shows(other, "Away page")
+        // Nothing says that a store did NOT happen.
+        _ <- IO.sleep(1.second)
+        left <- copies(page)
+        // Home is: the page left asked for it anew, and this server has no
+        // login to refuse it.
+        _ = assert(!left.contains("/d/away"), clue = left)
       } yield ()
     }
   }

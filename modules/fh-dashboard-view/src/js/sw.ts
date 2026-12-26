@@ -70,13 +70,20 @@ const sweepStatic = async () => {
   }
 }
 
+/** Counts the times the copies were deleted, so that a page asked for before a
+ * logout is not stored after it. */
+let cleared = 0
+
 /** One copy per path, the newest; the last key is the page stored last. */
-const store = async (url: string, resp: Response) => {
+const store = async (url: string, server: Promise<Response>) => {
+  const before = cleared
+  const resp = await server
   if (resp.status !== 200 || resp.redirected || new URL(url).searchParams.has("edit")) return
   const html = await resp.text()
   if (!ConnCall.test(html)) return
   const pages = await caches.open(Pages)
   await pages.delete(url, { ignoreSearch: true })
+  if (cleared !== before) return
   await pages.put(
     url,
     new Response(html, {
@@ -91,7 +98,7 @@ const store = async (url: string, resp: Response) => {
 const refresh = async (url: string) => {
   const copy = await (await caches.open(Pages)).match(url)
   if (copy && Date.now() - storedAt(copy) < FreshMs) return
-  await store(url, await fetch(url))
+  await store(url, fetch(url))
 }
 
 /** `18:04`, with the date when that is not today. */
@@ -129,18 +136,18 @@ const copyFor = async (url: string): Promise<Response | undefined> => {
   if (copy) return revived(copy)
   const all = await pages.keys()
   const near = (await pages.keys(url, { ignoreSearch: true }))[0] ?? all[all.length - 1]
-  return (
-    near &&
-    new Response(null, {
-      status: 302,
-      headers: { Location: near.url, "Cache-Control": "no-store" },
-    })
-  )
+  if (!near) return
+  patience.set(near.url, 0)
+  return new Response(null, {
+    status: 302,
+    headers: { Location: near.url, "Cache-Control": "no-store" },
+  })
 }
 
-/** Loads the server itself ordered (`fhReload`). A copy would be told to reload
- * again, so these wait for the answer however long it takes. */
-const ordered = new Set<string>()
+/** The next load of a URL, where it is not to wait [[PatienceMs]]. One the server
+ * ordered (`fhReload`) waits however long it takes: a copy would be told to
+ * reload again. One [[copyFor]] redirected has waited already. */
+const patience = new Map<string, number>()
 
 const page = async (req: Request, server: Promise<Response>): Promise<Response> => {
   // 502 and 504 are a proxy's, with nothing behind it. Our own 503 is an answer.
@@ -149,7 +156,9 @@ const page = async (req: Request, server: Promise<Response>): Promise<Response> 
     () => true,
   )
   const late = new Promise<boolean>((done) => {
-    if (!ordered.delete(req.url)) setTimeout(() => done(true), PatienceMs)
+    const ms = patience.get(req.url) ?? PatienceMs
+    patience.delete(req.url)
+    if (ms !== Infinity) setTimeout(() => done(true), ms)
   })
   if (!(await Promise.race([unreachable, late]))) return server
   // A browser may refuse the storage; the server's answer is then still to come.
@@ -163,15 +172,18 @@ self.addEventListener("fetch", (event) => {
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length)
   // A copy holds the home's state, so it goes with the login.
   if (path === "auth/logout" || path === "auth/login") {
+    cleared++
     event.waitUntil(caches.delete(Pages))
     return
   }
   if (req.method !== "GET" || /^(edit|auth)(\/|$)/.test(path)) return
   if (req.mode === "navigate") {
     const server = fetch(req)
-    const kept = server.then(async (r) => {
-      await store(req.url, r.clone())
-      if (r.ok) await sweepStatic()
+    const kept = store(
+      req.url,
+      server.then((r) => r.clone()),
+    ).then(async () => {
+      if ((await server).ok) await sweepStatic()
     })
     event.waitUntil(kept.catch(() => {}))
     event.respondWith(page(req, server))
@@ -180,7 +192,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("message", (event) => {
   const { type, url } = event.data as { type: string; url: string }
-  if (type === "reload") ordered.add(url)
+  if (type === "reload") patience.set(url, Infinity)
   if (type === "store") event.waitUntil(refresh(url).catch(() => {}))
 })
 
