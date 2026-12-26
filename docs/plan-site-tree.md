@@ -56,11 +56,17 @@ An island inside another is written the same way, with a `c.islands` somewhere i
 
 ## How
 
-**1. The site as the root island.** `entry.pkl` becomes open and `site.pkl` extends it. The card that places
-`c.islands` by itself today (`base/frame.pkl`) stops doing so, and the site's is found as any island's is
-(`entry.pkl`'s `inner`). The wire keeps its shape: the root's tree where `frame` is, `outermost` read from its
-`c.islands`, `inside` and the flat `islands` as now. The server keeps compiling the root under `_site`, with
-its ids prefixed and a copy per theme worn. New: a site with no `c.islands` is one page at `/`.
+**1. The site as the root island.** `entry.pkl` becomes open and the library's `site.pkl` extends it; a
+workspace's still amends it, so the old `frame`, `islands` and `default` are an error that names them. The
+site's `c.islands` is found as any island's is (`entry.pkl`'s `inner`).
+- *Wire*: the root is one of the flat `islands`, and its hole one of `inside`; `frame` and `outermost` go.
+- *Paths*: the root is the first island of every page, so a site without a `c.islands` is one page, at `/`,
+  and nothing has to put the frame in front of a page (`LiveSite`).
+- *What goes*, since all of it treats the frame as something other than an island: `class Frame` in
+  `base/frame.pkl`, which builds a page as `entry.pkl` does; `Site.scala`'s `frameOf` and its compiling of
+  frames; `Dashboard.framed` and `isFrame`; the split in `LiveSite.rulesOf`; `SitePaths.framed`; the frame
+  pushed ahead of an island pushed alone (`AdminRoutes`). The root's `access` is the site's default.
+- *What stays*: `_site` as the root's reserved name, and its ids' prefix, as every holder has one.
 
 **2. Links are checked** in `PlacedIslands`, which asks each island what it owes where it stands: on every
 decode of the site, also of an island that has not changed, since removing a page breaks a link elsewhere.
@@ -72,9 +78,22 @@ that is not an anchor has it only inside its click script, so `tapRoute` declare
   declaration rebuilds what sees it. `Dashboard.varScopes` starts from that scope, where it starts from
   `page_path` alone today. Every page root declares `popups`, which so stays each island's own;
   `notShadowed()` stays a rule within one island.
-- *Run time*: `PageActions.inSession` already runs a step on several parts, for Back. A choice passes every
-  part that sees the variable, where it passes one today. A part opened by a navigation takes the values of
-  those around it. The declaring part alone writes the URL parameter and commits the signal.
+- *Who holds a value*: the part that declares the variable, alone. The parts inside get it laid over their
+  own, as `page_path` is today (`PagePart.values`), so two islands cannot disagree, and one opened by a
+  navigation has it at once. The declaring part alone writes the URL parameter and commits the signal.
+- *A value is checked first, then set*: a press, a URL and a reconnect ask every island that sees the
+  variable (`Renderer.refusals`), which `PlacedIslands` knows from handing out the scopes. One refusal and
+  nothing is changed. Only a choice pays for it, not a render.
+- *A choice* is one step of the session over every part that sees the variable (`PageActions.inSession`
+  already runs one over several, for Back); `choose` passes one part today. A part where nothing reads it is
+  no error, as long as some part does.
+
+## Open
+
+- **May an island set its own theme?** Today the outermost island of a page may, so the frame is compiled
+  once per theme in use, and islands standing under two themes are refused. Proposal: only the site sets a
+  theme. One root, compiled once; `PlacedIslands.dressed`, the frame's copies and their names go. What is
+  lost is a page with another look than the rest, a wall tablet say.
 
 ## Steps
 
