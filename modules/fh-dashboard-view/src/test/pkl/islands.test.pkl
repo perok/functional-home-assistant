@@ -80,5 +80,9 @@ facts {
       .contains("containsKey")
     module.catch(() -> (c.islands) { islands { ["a/b"] = room("x") } }.islands).contains("contains(\"/\")")
     module.catch(() -> (siteMod) { islands { [""] = room("x") } }.islands).contains("isEmpty")
+    List(".", "..", "a?b", "a#b", "50%").every((k) ->
+      module.catch(() -> (siteMod) { islands { [k] = room("x") } }.islands).contains("matches"))
+    List("første etasje", "v1.2", "...", "a-b_c").every((k) ->
+      (siteMod) { islands { [k] = room("x") } }.every.keys == Set(k))
   }
 }

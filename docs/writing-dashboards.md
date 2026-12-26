@@ -160,6 +160,8 @@ brings the new one without touching your files.
   log has the whole error.
 - After a restart there is no earlier version to show, so an island that does
   not compile serves an error page naming the problem, and recovers when you fix it.
+  Where Pkl itself stops at the mistake, a missing `card` or a wrong type, no page
+  can be served until it is fixed, and `/` shows the error.
 
 ## Your components
 

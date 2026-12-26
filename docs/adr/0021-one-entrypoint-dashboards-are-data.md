@@ -57,7 +57,7 @@ the ones those hold, as `components/popup.pkl` collects popups from the taps tha
   differ under one name are a Pkl error asking for a `name` on one of them, and the keys stay.
 - **What an island owes where it stands is checked per island** (`PlacedIslands`): that no id of it
   reads as one of another on its page, and that the pages it is on wear one theme. So a boot loses the
-  one at fault, not the site.
+  one at fault, not the site, as with any other rule the server checks.
 
 ### Membership is live, and it had to be
 
@@ -75,7 +75,9 @@ boot, with no version to fall back on, takes what it can:
 
 - **One island fails to decode or validate** → only the pages it is on show the error. The site is
   decoded per island for this, and so that the message can name every one at fault.
-- **The entrypoint will not evaluate, or its frame does not compile** → the failure goes under `dashboard`, which `/` resolves to.
+- **The entrypoint will not evaluate, or its frame does not compile** → nothing else can be served:
+  the failure goes under `dashboard`, which `/` resolves to. Evaluating is one run for the whole site,
+  so a mistake Pkl itself finds is here, in whichever island it is: a missing `card`, a type error.
 
 The default is resolved per REQUEST against live membership, so deleting the default
 island does not make `/` a 404. The add-on's `default_dashboard` option is gone: two ways to name

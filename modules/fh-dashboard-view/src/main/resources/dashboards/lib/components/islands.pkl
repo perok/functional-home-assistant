@@ -6,8 +6,10 @@ import "../core/node.pkl" as nodeMod
 import "../entry.pkl"
 import "base/islands.pkl" as islandsBase
 
-/// An island's key where it stands, one part of the URL.
-typealias Key = String(!isEmpty && !contains("/"))
+/// An island's key where it stands, one part of the URL as it is written there:
+/// a browser takes `.` and `..` for steps in the path, and `?`, `#` and `%` for
+/// something other than a name.
+typealias Key = String(!isEmpty && !contains("/") && !matches(Regex(#"\.\.?|.*[?#%].*"#)))
 
 /// Shows the one of [[islands]] the page's path names here:
 ///

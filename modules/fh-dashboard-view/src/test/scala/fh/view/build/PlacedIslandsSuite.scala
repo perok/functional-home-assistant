@@ -18,6 +18,8 @@ class PlacedIslandsSuite extends DumpOnTimeout {
              |import "@fh-dashboard/components.pkl" as c
              |import "@fh-dashboard/entry.pkl"
              |import "@fh-dashboard/theme-beer.pkl" as beer
+             |import "@fh-dashboard/query.pkl" as q
+             |import "@fh-home/dump.pkl"
              |
              |local dusk = (beer.theme) { palette = "dusk" }
              |local room: entry = (entry) { card = c.title("Room") }
@@ -76,6 +78,16 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         |  }""".stripMargin
     ) *> checkOnly("up", "can be hidden")(
       """  ["up"] { card = c.button("Open", c.view.popup("p", (c.islands) { islands { ["room"] = room } })) }"""
+    ) *> checkOnly("up", "can be hidden")(
+      """  ["up"] {
+        |    card = c.iff(q.from(dump.lights.all).where(q.eq(q.stateProp, "on")).any())
+        |      .then((c.islands) { islands { ["room"] = room } })
+        |  }""".stripMargin
+    ) *> checkOnly("up", "can be hidden")(
+      """  ["up"] {
+        |    card = q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))
+        |      .render((_) -> (c.islands) { islands { ["room"] = room } }).build()
+        |  }""".stripMargin
     ) *> checkOnly("up", "one `c.islands` at most")(
       """  ["up"] {
         |    card = (c.column) {
