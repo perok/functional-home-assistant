@@ -1,6 +1,6 @@
 # Plan: the last page you saw, while there is no connection
 
-Status: for review, nothing built. Builds on ADR 0014, "Deferred: HTML caching, for an offline
+Status: questions answered 2026-12-26, nothing built. Builds on ADR 0014, "Deferred: HTML caching, for an offline
 view"; the issue is #98.
 
 ## What the user gets
@@ -24,9 +24,15 @@ stored copy when:
   also our own answer (`FHError.unavailable`), and it says something true;
 - nothing has answered after 3 seconds and there is a copy. Without a copy it keeps waiting.
 
+Only a page load (`request.mode === "navigate"`) is timed or answered from a copy. The stream and
+every post pass through untouched, as today, however long they take.
+
 **Which copy:** the one for that path. If its query differs (another tab chosen), the worker
 redirects to the stored address, so the address bar, `path` and the content agree. With no copy of
-that path it redirects to the page stored last. `/edit` and `/auth` never fall back.
+that path it redirects to the page stored last, and that page is then simply the open one: it is not
+swapped for the page first asked for when the connection returns. The redirect is the worker's own
+answer, temporary and `no-store`, so the next load of that address asks the server again.
+`/edit` and `/auth` never fall back.
 
 **What is stored:** one copy per path, the newest. Only a 200 that was not redirected and holds a
 `fhConn('…')` call, which leaves out the login, the "failed to build" page (also a 200) and the
@@ -47,12 +53,18 @@ stored less than a minute ago is not fetched again.
 address, `fhConn`, the signal). Under an id the server does not know, the opening mints a session that
 has painted nothing, and repaints (`Server.adoptOrMint`). No server change.
 
+**Coming back is the reconnect every page already has.** The copy opens its stream as any document
+does; the bundle retries a first connect that fails like a dropped one (1 s, doubling to 30 s, and at
+once when the page is shown again). The opening then repaints, or orders a reload if the head is out
+of date. Nothing in the worker or the page watches for the connection. If the tests show this is not
+enough by itself, the fallback to another page is dropped rather than patched.
+
 **The age.** The document carries an empty `_storedAt` signal, which the worker fills in a copy. The
 default connection banner adds "showing 18:04" while it is set. A theme with its own
 `offlineBanners` can read the same signal.
 
-**Taps stay as they are.** With no connection a tap already answers "Could not be sent". Greying out
-every control as well would be a second way to say it, with a rule needed in every card.
+**The banner is the only sign.** Controls look and behave as always; a tap with no connection already
+answers "Could not be sent".
 
 ## Two traps
 
@@ -88,6 +100,8 @@ effect on a worker's own requests is unverified:
 
 - load, stop, reload: the copy and its age are shown;
 - start again: live values, and the banner is gone;
+- a page never stored, after a stop: the last stored page under its own address; after a start it is
+  live without a reload by hand, and the address first asked for loads its own page;
 - a page reached only through a link is there after a stop;
 - two tabs on the same copy do not share a session;
 - a copy with an outdated head reloads once, not in a loop;
@@ -101,13 +115,3 @@ not, the copy is as old as the last load or navigation, and still correct about 
 - Letting the stream skip the worker (`addRoutes`: Chrome 123, Safari 27, not Firefox). Needs a
   measured cost first.
 - Caching pages for speed, sending taps later, push notifications.
-
-## Questions
-
-1. **Is a tap answering "Could not be sent" enough**, or should controls also look disabled? Enough
-   means no change to any card. Disabled is clearer at a glance, but is a rule each card and theme
-   must follow.
-2. **With no copy of the page asked for, show the last page stored?** Yes means there is nearly always
-   something to look at, though not what was asked for. No means a plain "not connected" page.
-3. **Is 3 seconds right?** Shorter shows a copy sooner away from home; longer avoids showing one when
-   the server is only slow, such as just after a restart.
