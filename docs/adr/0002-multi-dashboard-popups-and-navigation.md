@@ -87,8 +87,7 @@ differs. Their elements are not sent, their popup, choices and drag survive, and
 so no change to a bar is lost behind the landing. What is inside the last of them is replaced: by
 the islands the path goes on to, or by nothing. Where the path only spells out what a default already
 showed, nothing is painted and the URL moves. A Back moves the history variables of the parts that
-stay to the entry's, a tap leaves them. An island with a theme of its own has a frame of its own, so
-going there replaces both.
+stay to the entry's, a tap leaves them.
 
 **Where the page is, any island can read**: `page_path`, `upstairs/bedroom`, with the defaults
 filled in. It is one variable, the page's, which the session sets and no viewer can. That is how a
@@ -100,13 +99,12 @@ can still be lost with its stream, and then the page and its session are on diff
 **The page decides**: its path moves in the landing's own event, a reconnect names it, and the
 opening starts the session over on that dashboard.
 
-It is decided per click, on the page: a target whose theme loads the same module `scripts` (`reloadHash`,
-listed in `_nav`) is repainted, and its head patch carries only what differs from the page's (the
-site's theme is the same, so usually the css and the title). Its stylesheets are not fetched
-before the post: a new one is added beside the old ones, which go once it loads, so the first
-visit to a dashboard with sheets of its own may paint in the old ones for a moment, and later
-visits find them cached;
-anything else — a theme with other module scripts, a dashboard not served, a refusal, a new tab, a
+It is decided per click, on the page: a target listed in `_nav` is repainted, and its head patch
+carries only what differs from the page's (one theme is the whole site's, so usually the css and the
+title). What is listed shares the page's module `scripts` (`reloadHash`), which only an edit of the
+site's theme since the page loaded can change. A stylesheet such an edit adds goes in beside the old
+ones, which go once it loads;
+anything else — other module scripts, a dashboard not served, a refusal, a new tab, a
 modifier click, no JS — is a document load of `d/<path>`. A navigate's `.pageLoad()` always
 loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
@@ -129,11 +127,11 @@ backend** — the runtime reads only structural fills and variables, never a car
 
 ### A page is a chain of islands
 
-A site declares one frame (`site.pkl`'s `frame`: a `header`, a `nav`, their label), and an **island**
-is what its `<main>` shows. An island can hold others the same way, and the path names one per level:
-`/d/upstairs/bedroom` is the frame, `upstairs` in it and `bedroom` in that. They are the **parts** of
-one page, outermost first, each compiled on its own: renderer, step, doorbell, state, calls and access
-rule. The frame goes under the name `_site`, which is no page. One renderer for the whole site was the
+The site is an **island**, the root, and an island can hold others: its `c.islands` shows one of them,
+and the path names one per level. `/d/upstairs/bedroom` is the root, `upstairs` in it and `bedroom` in
+that. They are the **parts** of one page, outermost first, each compiled on its own: renderer, step,
+doorbell, state, calls and access rule. The root is on every page, so no key names it; it goes under
+the name `_site`. One renderer for the whole site was the
 alternative: any edit would then repaint every open page, one island that does not compile would take
 the others with it at a boot (ADR 0018), and access and calls (ADR 0023) would need checking per
 region. No page is compiled as a page either: an island is compiled once, wherever it is shown.
@@ -146,40 +144,39 @@ region. No page is compiled as a page either: an island is compiled once, wherev
   an island has one at most, as the path names one island per step, and it is always on the page, not
   under a tab, an If, a set or a popup: what stands in it is sent on its own, into an element that has
   to be there.
-- **Which island stands in which is the site's, not theirs** (`SitePaths`): one more island among the
-  frame's repaints no open page. A page whose path comes to name other islands, or that one is gone
+- **Which island stands in which is the site's, not theirs** (`SitePaths`): one more island in the
+  root repaints no open page. A page whose path comes to name other islands, or that one is gone
   from, reloads (`LiveSite.moved`), since none of its islands changed.
 
 - **The session holds the parts and one queue** (ADR 0012). What the page receives is ordered by the
   order the steps ran in; a queue per part would need a second rule for that, and a Back is answered
   once, after every part took its variables.
 - **A part is painted into the hole of the one outside it**, a card of its own (`base/islands.pkl`)
-  whose one nodes slot the server fills: the author's `c.islands`, and the one in the frame's `<main>`.
+  whose one nodes slot the server fills: the author's `c.islands`.
   It writes a plain element with an id (`<node>-in`) around what it puts there, on a page load and on
   a landing alike, so a navigation replaces that element and needs nothing rendered of the part around it. A repaint morphs the same
   element, not the part's root, whose id an edit moves when it gives an island its first `c.islands`.
   From the first part that cannot go on, everything within it repaints.
 - **Ids.** The innermost island's are its own (`root`, `c`, `popups`): it is always the last of a
   page, so there is never a second one. One that holds others has all its ids start with its name, the
-  frame's with `site_` (`Dashboard.holder`), so no two parts of a page meet, nor do their variables in
+  root's with `site_` (`Dashboard.holder`), so no two parts of a page meet, nor do their variables in
   the URL. An island with an id that reads as another's on its page is refused, `site_` included.
 - **The head is worked out from the whole list** (`PageHead`), each card's CSS and script once, with
-  the title of the innermost island. All of them wear the outermost island's theme, since class names
-  are swapped for a theme's at compile (ADR 0021). The frame is compiled once per theme in use, `_site`
-  in the site's and `_site.<name>` for an island with its own.
+  the title of the innermost island. All of them wear the site's theme (ADR 0021): class names are
+  swapped for a theme's at compile, so an island in two would be compiled twice.
 
 Every part hangs from a **page card** (`core/page.pkl`), with the nodes slots `body` and `popups`, so
 each collects and hosts its own popups. An island's popup is then inside `<main>`, and inside the
 islands around it, so what an open one blocks is found level by level, from the popup up to the page
 (`modal.ts`): at each, the siblings that carry `data-preserve-attr="inert"`, which is also what keeps
-a repaint from lifting it. The page card and the frame's bars carry it always; in an island that holds
+a repaint from lifting it. The page card and the frame card's bars carry it always; in an island that holds
 others, so do the cells beside the way to its hole (`Renderer.besideHole`).
 
-The frame's card is a column at least the screen's height: a `<header>`, `<main>` and a labelled
-`<nav>`. The bars are siblings of `<main>`, sticky at the screen's edges, so the theme's padding on
-`<main>` never moves them, whether the page scrolls or not (#794). A site that sets no bars has the
-same frame without them, so there is one path and one `<main>`. The bars are not the theme's: a
-theme reaches the frame only through `classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`), since
+The bars round a site's pages are an ordinary card, `c.frame`, which the author makes the site's, with
+the islands in its `main`: nothing in the server knows it. It is a column at least the screen's height:
+a `<header>`, `<main>` and a labelled `<nav>`. The bars are siblings of `<main>`, sticky at the screen's
+edges, so the theme's padding on `<main>` never moves them, whether the page scrolls or not (#794). The bars are not the theme's: a
+theme reaches the frame card only through `classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`), since
 a frame a theme could rewrite was one a theme could break by dropping a hole. Because the popup host
 is a node, a restored popup is flash-free. The document shell around the page (head, Datastar, per-request wiring) and the element in a hole are
 all the markup that is Scala's.
@@ -191,6 +188,9 @@ what should stay below the header is placed in it, and the header grows to hold 
 
 ## Rejected
 
+- **The site's frame as a thing of its own** (`site.pkl`'s `frame`, built and compiled beside the
+  islands) — built first. It was an island in all but name, with its own wire field, its own theme
+  copies and its own case at every seam, and an author learned two ways to put a card round another.
 - **A new session per dashboard, handed the page's stream** — built first. It needed a lock against
   the stream's teardown, a detach and a wait before the new session's first frame, a new `conn` the
   page had to receive before anything else, and two registry entries moved mid-stream. The session's
@@ -213,7 +213,6 @@ what should stay below the header is placed in it, and the header grows to hold 
   having navigated in place, so removing the navigate's click leaves every link a plain load. A
   per-device opt-out back to page loads is deferred (#907).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
-- A bar of links between dashboards is the site's `frame { nav = … }`. A navigation replaces both
-  parts only where their themes differ.
+- A bar of links between islands is the `nav` of the site's `c.frame`, and no navigation replaces it.
 - A pull is the page's: it waits for the slowest of its parts' steps, so a change two of them show
   arrives in both at once. A press sends its own part first, and the pull after it the others.

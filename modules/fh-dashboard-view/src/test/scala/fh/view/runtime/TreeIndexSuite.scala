@@ -46,7 +46,7 @@ class TreeIndexSuite extends munit.FunSuite {
       FixtureEntries.all.map(e =>
         (
           e.slug,
-          () => PklFixture.buildDashboard(e.slug, e.source, e.dump),
+          () => e.dashboard,
           e.entities.map(x => x.entityId -> x.toEntityState).toMap
         )
       )

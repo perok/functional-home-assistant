@@ -798,8 +798,8 @@ case class Theme(
   *   - `card`: the tree's root, a built dashboard's page card (`core/page.pkl`,
   *     the node `root`). A dashboard a test writes in Scala may root at any
   *     card, rendered with no frame.
-  *   - `theme`: the author's; `None` wears the site's, which [[validated]]
-  *     resolves (ADR 0021).
+  *   - `theme`: the site's, which only the root sets and every island wears
+  *     (ADR 0021).
   *   - `slug`: the site's `islands` key, applied by `DashboardBuild.decode`
   *     before validation.
   *   - `css`: the base every dashboard gets, here rather than on [[Theme]] so a
@@ -820,7 +820,7 @@ case class Dashboard(
     access: Option[Access] = None
 ):
 
-  def isFrame: Boolean = Dashboard.isFrameSlug(slug)
+  def isRoot: Boolean = slug == Dashboard.RootSlug
 
   /** Whether islands stand in it. */
   lazy val holdsIslands: Boolean =
@@ -830,19 +830,12 @@ case class Dashboard(
     holds(card)
 
   /** What its ids start with when it holds others ([[Dashboard.holder]]): its
-    * name, as an id can spell it. Two that come out alike are refused where
-    * they meet (`PlacedIslands`).
+    * name, as an id can spell it, but for a leading `_`: a signal's name takes
+    * `__` for the end of an id. Two that come out alike are refused where they
+    * meet (`PlacedIslands`).
     */
   def idPrefix: String =
-    if (isFrame) Dashboard.FrameIdPrefix
-    else slug.replaceAll("[^A-Za-z0-9_]", "_") + "_"
-
-  /** The site's frame as this dashboard is shown in it: one frame for all that
-    * wear the site's theme, else one in this dashboard's own, since class names
-    * are the theme's at compile.
-    */
-  def frameSlug: String =
-    if (theme.isEmpty) Dashboard.FrameSlug else s"${Dashboard.FrameSlug}.$slug"
+    slug.replaceAll("[^A-Za-z0-9_]", "_").replaceAll("^_+", "") + "_"
 
   /** Every registered card, not only those used: pruning would have to account
     * for unshown cases and set clauses (ADR 0020's open work). Distinct, since
@@ -949,7 +942,7 @@ case class Dashboard(
     Validate(this, locateTransform, cardsIn(None), failedLabelIn(None)).left
       .getOrElse(Nil)
 
-  /** The theme this dashboard is served in: its own, else the site's. */
+  /** The theme this dashboard is served in. */
   def wearing(siteTheme: Theme): Theme = theme.getOrElse(siteTheme)
 
   // Each template once, `theme`'s classes applied, so what a build checks is
@@ -1308,16 +1301,12 @@ object Dashboard:
   val IslandsCard: String = "islands"
   val InnerSlot: String = "inner"
 
-  /** The site's frame among the dashboards served, which no path names. */
-  val FrameSlug: String = "_site"
+  /** The site's own island, round every page, which no path names. */
+  val RootSlug: String = "_site"
 
-  def isFrameSlug(slug: String): Boolean =
-    slug == FrameSlug || slug.startsWith(s"$FrameSlug.")
-
-  /** What every id in the site's frame starts with, so none is a dashboard's:
-    * both are in one document.
-    */
-  val FrameIdPrefix: String = "site_"
+  /** `slug` in a message to its author. */
+  def called(slug: String): String =
+    if (slug == RootSlug) "the site's own card" else s"island '$slug'"
 
   /** What [[PagePath.Name]] reads: a variable no node declares, so it is one
     * key, and one signal, on every island of a page. The session sets it, and
@@ -1331,14 +1320,6 @@ object Dashboard:
     PathKey.declarer,
     Declaration(PathKey.name, default = None, inUrl = false)
   )
-
-  /** `d`, decoded from the site's `frame`, as the part of a page it is. With no
-    * rule of its own it asks nothing more than the dashboard in it does.
-    */
-  def framed(d: Dashboard): Dashboard =
-    holder(
-      d.copy(slug = FrameSlug, access = d.access.orElse(Some(Access.Public)))
-    )
 
   /** `d`, and where it holds others, with every id starting with its name:
     * several islands are in one document, and only the innermost, which holds

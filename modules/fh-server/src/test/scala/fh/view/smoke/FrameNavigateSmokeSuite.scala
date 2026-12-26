@@ -9,9 +9,9 @@ import fh.view.testkit.HouseFixture
 
 import scala.concurrent.duration.*
 
-/** Going between dashboards leaves the site's frame alone: its bars are the
-  * same elements, live and lit for the dashboard shown, and a popup of theirs
-  * stays open.
+/** Going between dashboards leaves the site's root alone: its bars are the same
+  * elements, live and lit for the dashboard shown, and a popup of theirs stays
+  * open.
   */
 class FrameNavigateSmokeSuite extends SmokeSuite {
 
@@ -34,8 +34,7 @@ class FrameNavigateSmokeSuite extends SmokeSuite {
         """c.button("Open info", c.view.popup("info", c.title("Info popup")))"""
       )
     ),
-    settings = s"""frame {
-         |  header = (c.button("Lamp", c.tap.toggle($light))) {
+    bars = s"""  header = (c.button("Lamp", c.tap.toggle($light))) {
          |    secondary = c.exprOf($light, "'light ' + value.state")
          |  }
          |  nav = (c.row) {
@@ -46,8 +45,7 @@ class FrameNavigateSmokeSuite extends SmokeSuite {
          |        children { c.title("Of the bar"); c.button("Go away", c.view.navigate("away")) }
          |      }))
          |    }
-         |  }
-         |}""".stripMargin
+         |  }""".stripMargin
   )
 
   private def onHome[A](f: (Page, TestServer) => IO[A]): IO[A] =

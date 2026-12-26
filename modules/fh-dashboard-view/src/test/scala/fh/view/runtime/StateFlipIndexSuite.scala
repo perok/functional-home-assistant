@@ -44,10 +44,7 @@ class StateFlipIndexSuite extends munit.FunSuite {
        |
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-dashboard/query.pkl" as q
-       |import "@fh-dashboard/theme.pkl" as th
        |import "@fh-home/dump.pkl" as dump
-       |
-       |theme = ${PklFixture.dummyTheme}
        |
        |card = (c.column) {
        |  children {

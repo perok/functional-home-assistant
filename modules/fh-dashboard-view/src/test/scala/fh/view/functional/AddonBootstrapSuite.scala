@@ -9,7 +9,7 @@ import fh.view.build.{
   Site,
   SourceEval
 }
-import fh.view.testkit.{HouseFixture, PklFixture, PklWorkspace}
+import fh.view.testkit.{HouseFixture, PklWorkspace}
 
 /** The add-on boot contract (ADR 0010): the bundled library reaches evaluation
   * as a pre-cached package, never as workspace files, and upgrades reconcile
@@ -137,9 +137,6 @@ class AddonBootstrapSuite extends munit.FunSuite {
          |
          |import "@fh-dashboard/components.pkl" as c
          |import "@fh-home/dump.pkl" as dump
-         |import "@fh-dashboard/theme.pkl" as th
-         |
-         |theme = ${PklFixture.dummyTheme}
          |
          |card = (c.column) {
          |  children {

@@ -7,7 +7,7 @@ import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
+import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity}
 
 /** What a tab switch costs: the stream drops and the page reconnects with its
   * cursor, within the linger. What was lost in flight, or never sent because no
@@ -23,7 +23,7 @@ class ReconnectSuite extends DumpOnTimeout {
   private def served(e: FixtureEntries.Entry) =
     TestServer
       .resource(
-        PklFixture.buildDashboard(e.slug, e.source, e.dump),
+        e.dashboard,
         e.entities
       )
       .flatMap(ts => FakeBrowser.open(ts, js()).map(ts -> _))

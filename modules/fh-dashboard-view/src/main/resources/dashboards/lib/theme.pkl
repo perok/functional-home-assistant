@@ -2,7 +2,7 @@
 /// `theme-beer.pkl` (BeerCSS, Material 3) is the default.
 ///
 /// A theme is any module exporting `theme: Theme`, for instance one in your
-/// workspace beside `site.pkl`. An entry picks it with
+/// workspace beside `site.pkl`. `site.pkl` picks it with
 /// `theme = import("theme-mine.pkl").theme` — the call form, since
 /// `(import "x").theme` does not parse — and may amend it. Every property has a
 /// working default, so `new Theme {}` is a whole theme: the HA tokens, no
@@ -99,7 +99,7 @@
 ///      through `--fh-chart-line` (else `--fh-accent`), `--fh-chart-fill`
 ///      (else none), `--fh-chart-grid` (else `--fh-border`) and
 ///      `--fh-chart-label` (else `--fh-text-dim`).
-///   5. `classes`: see above. The site's frame is a card too
+///   5. `classes`: see above. The frame round a site's pages is a card too
 ///      (`components/base/frame.pkl`); its `<main>` is `fh-main`, its bars `fh-frame-top`
 ///      and `fh-frame-bottom`, so a framework's container class goes on with
 ///      `["fh-main"] = "fh-main container"`.

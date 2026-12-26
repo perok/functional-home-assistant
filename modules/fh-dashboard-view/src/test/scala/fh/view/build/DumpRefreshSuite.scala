@@ -21,7 +21,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
-       |islands {
+       |card = (c.islands) { islands {
        |  ["dash"] {
        |    title = "Kitchen"
        |    card = (c.grid) {
@@ -31,7 +31,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
        |    }
        |  }
        |$extra
-       |}
+       |} }
        |""".stripMargin
 
   private def dumpText(entities: List[FixtureEntity]): String =

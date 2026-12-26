@@ -156,9 +156,9 @@ object FhScriptSuite extends SimpleIOSuite:
     expect.same(
       Some(List("home", "upstairs")),
       fh.sitePages(
-        """{"islands":{"upstairs":{},"home":{},"bedroom":{}},
-          |"outermost":{"islands":{"upstairs":"upstairs","home":"home"}},
-          |"inside":{"upstairs":{"islands":{"bedroom":"bedroom"}}}}""".stripMargin
+        """{"islands":{"_site":{},"upstairs":{},"home":{},"bedroom":{}},
+          |"inside":{"_site":{"islands":{"upstairs":"upstairs","home":"home"}},
+          |"upstairs":{"islands":{"bedroom":"bedroom"}}}}""".stripMargin
       )
     ) and expect.same(None, fh.sitePages("""{"cards":{},"root":{}}""")) and
       expect.same(None, fh.sitePages("not json"))

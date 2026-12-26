@@ -211,7 +211,7 @@ class IslandChainSuite extends ServerHarness {
       } yield {
         assertEquals(
           at,
-          "upstairs/bath" -> List(Dashboard.FrameSlug, "upstairs", "bath")
+          "upstairs/bath" -> List(Dashboard.RootSlug, "upstairs", "bath")
         )
         assert(
           bath.contains(
@@ -567,8 +567,7 @@ object IslandChainSuite {
        |// In two islands, under one name.
        |local bath: entry = (room("bath")) { ${access("bath")} }
        |
-       |default = "home"
-       |islands {
+       |card = (c.frame) { main = (c.islands) { id = "islands"; default = "home"; islands {
        |  ["home"] = room("home")
        |  ["upstairs"] {
        |    ${access("upstairs")}
@@ -620,7 +619,7 @@ object IslandChainSuite {
        |      islands { ["bath"] = bath; ["shed"] = room("shed") }
        |    }
        |  }
-       |}
+       |} } }
        |""".stripMargin
   }
 }

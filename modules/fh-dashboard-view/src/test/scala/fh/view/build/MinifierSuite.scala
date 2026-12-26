@@ -38,18 +38,18 @@ class MinifierSuite extends DumpOnTimeout {
   private val noTool: IO[Minifier.Tool] =
     IO.raiseError(new AssertionError("the minifier was started"))
 
-  private def ofDefaultSite(key: String): Json =
+  private lazy val defaultRoot: Json =
     PklFixture.defaultSite.hcursor
-      .downField(key)
+      .downField(Site.IslandsKey)
+      .downField(Dashboard.RootSlug)
       .focus
-      .getOrElse(fail(s"the default site sets no $key"))
+      .getOrElse(fail("the default site has no root"))
 
   private lazy val siteDefaults =
     Some(
       Site.Defaults(
         PklFixture.defaultSiteTheme,
-        Access.default,
-        PklFixture.defaultSiteFrame
+        Access.default
       )
     )
 
@@ -130,15 +130,18 @@ class MinifierSuite extends DumpOnTimeout {
 
   private def siteOf(theme: Json, islands: (String, Json)*): Json =
     Json.obj(
-      "theme" -> theme,
-      "frame" -> ofDefaultSite("frame"),
-      "islands" -> Json.obj(islands*),
-      "outermost" -> Json.obj(
-        "islands" -> Json.fromFields(
-          islands.map((name, _) => name -> Json.fromString(name))
-        )
+      "islands" -> Json.fromFields(
+        (Dashboard.RootSlug -> defaultRoot.deepMerge(
+          Json.obj("theme" -> theme)
+        )) :: islands.toList
       ),
-      "inside" -> Json.obj()
+      "inside" -> Json.obj(
+        Dashboard.RootSlug -> Json.obj(
+          "islands" -> Json.fromFields(
+            islands.map((name, _) => name -> Json.fromString(name))
+          )
+        )
+      )
     )
 
   test("a script that does not parse fails the dashboard, naming the card") {
@@ -169,7 +172,7 @@ class MinifierSuite extends DumpOnTimeout {
   test(
     "a site is minified in one batch, its theme once for every dashboard"
   ) {
-    val site = siteOf(ofDefaultSite("theme"), "a" -> wire, "b" -> wire)
+    val site = siteOf(Json.obj(), "a" -> wire, "b" -> wire)
     for {
       starts <- Ref.of[IO, Int](0)
       counted = starts.update(_ + 1) *> IO.blocking(WasmTool())

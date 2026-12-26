@@ -153,19 +153,7 @@ private[runtime] final class AdminRoutes(
                     ).alone(slug)
                 )
               )
-              .flatTap(v =>
-                // Its frame first, or its page opens without one.
-                (site.defaults.get, site.serving, site.places).flatMapN(
-                  (defaults, serving, places) =>
-                    defaults
-                      .filter(_ => places.framed(slug))
-                      .traverse_(
-                        DashboardBuild
-                          .frameOf(v, _, minifier, serving.values)
-                          .flatMap(_.traverse_(push))
-                      )
-                ) *> push(v)
-              )
+              .flatTap(push)
               .flatMap(v =>
                 Ok(
                   s"pushed ${v.dashboard.slug} (${v.dashboard.cards.size} cards)"
@@ -179,18 +167,18 @@ private[runtime] final class AdminRoutes(
       .flatMap(live => Site.decode(json, minifier = minifier, live = live))
       .flatMap { site =>
         site.islands.collect { case (slug, Left(err)) =>
-          s"'$slug': $err"
+          s"${Dashboard.called(slug)}: $err"
         } match {
           case Nil =>
             val ready = site.islands.collect { case (slug, Right(v)) =>
               slug -> v
             }
-            site.frames.traverse_(push) *>
-              ready.traverse_ { case (_, v) => push(v) } *>
+            ready.traverse_ { case (_, v) => push(v) } *>
               this.site.place(site.paths) *>
               this.site.settle(site.defaults, minifier) *>
               Ok(
-                s"pushed ${ready.size} island(s): ${site.slugs.mkString(", ")}"
+                s"pushed the site and ${ready.size - 1} island(s): " +
+                  site.slugs.tail.mkString(", ")
               )
           case errors =>
             BadRequest(

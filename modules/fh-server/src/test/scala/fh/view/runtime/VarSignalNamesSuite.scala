@@ -141,10 +141,10 @@ class VarSignalNamesSuite extends DumpOnTimeout {
     * writes.
     */
   test("an open popup reads only the signals the server writes") {
-    // The dashboard's, and the site's frame's.
+    // The dashboard's, and the site's root's.
     val popups = List(
       Dashboard.PageRootId,
-      NodeId.derived(Dashboard.FrameIdPrefix + Dashboard.PageRootId)
+      NodeId.derived("site_" + Dashboard.PageRootId)
     ).map(VarKey(_, "popups")) :+ Dashboard.PathKey
     val withPopup =
       s"""amends "@fh-dashboard/entry.pkl"

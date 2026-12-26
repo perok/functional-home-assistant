@@ -10,7 +10,7 @@ import fh.view.runtime.homeassistant.{
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.PagePart
 import fh.view.model.Ready
-import fh.view.testkit.{FixtureEntries, PklFixture}
+import fh.view.testkit.FixtureEntries
 import hedgehog.*
 import hedgehog.core.SuccessCount
 import hedgehog.munit.HedgehogSuite
@@ -52,7 +52,7 @@ class DecisionNumbersPropertySuite extends HedgehogSuite {
       choices: List[String]
   )(decisions: Renderer => List[Decision]): Fixture = {
     val r =
-      TestRenderer(PklFixture.buildDashboard(e.slug, e.source, e.dump))
+      TestRenderer(e.dashboard)
     val base = e.entities.map(x => x.entityId -> x.toEntityState).toMap
     Fixture(
       r,

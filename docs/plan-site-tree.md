@@ -57,18 +57,7 @@ An island inside another is written the same way, with a `c.islands` somewhere i
 
 ## How
 
-**1. The site as the root island.** `entry.pkl` becomes open and the library's `site.pkl` extends it; a
-workspace's still amends it, so the old `frame`, `islands` and `default` are an error that names them. The
-site's `c.islands` is found as any island's is (`entry.pkl`'s `inner`).
-- *Wire*: the root is one of the flat `islands`, and its hole one of `inside`; `frame` and `outermost` go.
-- *Paths*: the root is the first island of every page, so a site without a `c.islands` is one page, at `/`,
-  and nothing has to put the frame in front of a page (`LiveSite`).
-- *What goes*, since all of it treats the frame as something other than an island: `class Frame` in
-  `base/frame.pkl`, which builds a page as `entry.pkl` does; `Site.scala`'s `frameOf` and its compiling of
-  frames; `Dashboard.framed` and `isFrame`; the split in `LiveSite.rulesOf`; `SitePaths.framed`; the frame
-  pushed ahead of an island pushed alone (`AdminRoutes`); and with an island's own theme, the frame's copies
-  and their names (`frameSlug`), `PlacedIslands.dressed` and the error about two themes. The root's `access` is the site's default.
-- *What stays*: `_site` as the root's reserved name, and its ids' prefix, as every holder has one.
+**1. The site as the root island** is built: ADRs 0002, 0018, 0021 and 0023 have it.
 
 **2. Links are checked** in `PlacedIslands`, which asks each island what it owes where it stands: on every
 decode of the site, also of an island that has not changed, since removing a page breaks a link elsewhere.
@@ -94,13 +83,13 @@ that is not an anchor has it only inside its click script, so `tapRoute` declare
 
 Each a branch, stacked, green at its end, with its docs and ADRs (0002, 0021, 0033, the guides).
 
-1. The site as the root island. The existing suites, with their sites rewritten, are the check: what a page
-   renders stays the same but for ids. First, the examples above are run on the pinned Pkl.
+1. The site as the root island. Built.
 2. Links checked.
 3. Variables seen down through the islands. The property tests get one read on every part. Then the ideas
    below move to an issue, and this plan is deleted.
 
-`HouseBench` before and after 1 and 3; no difference expected.
+`HouseBench` before and after 3; no difference expected. Step 1 made none: a page 719–821 µs before and
+733 µs after, a repaint 1459–1481 µs and 1433 µs.
 
 ## Later ideas, not in this plan
 

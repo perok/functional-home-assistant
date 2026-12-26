@@ -1,6 +1,6 @@
 package fh.view.testkit
 
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, Theme}
 import io.circe.Json
 
 /** The dashboard the browser suites drive: the real `theme-beer.pkl`, since
@@ -24,6 +24,27 @@ object SmokeDashboard {
       |  }
       |}""".stripMargin
 
+  private lazy val fontPinned: Theme =
+    PklFixture.themeOf(
+      PklFixture
+        .eval(
+          "font-pinned",
+          s"""amends "@fh-dashboard/site.pkl"
+             |import "@fh-dashboard/components.pkl" as c
+             |$fontPinnedTheme
+             |card = c.islands
+             |""".stripMargin
+        )
+        .value
+    )
+
+  private def build(
+      slug: String,
+      entrySource: String,
+      dump: Json = HouseFixture.transformedDump
+  ): Dashboard =
+    PklFixture.buildDashboard(slug, entrySource, dump, fontPinned)
+
   private val entrySource =
     s"""amends "@fh-dashboard/entry.pkl"
        |
@@ -31,8 +52,6 @@ object SmokeDashboard {
        |import "@fh-home/dump.pkl" as dump
        |
        |title = "Smoke House"
-       |
-       |$fontPinnedTheme
        |
        |local detail = new c.Column {
        |  children {
@@ -60,13 +79,13 @@ object SmokeDashboard {
        |""".stripMargin
 
   val dashboard: Dashboard =
-    PklFixture.buildDashboard("smoke-house", entrySource)
+    build("smoke-house", entrySource)
 
   /** Its own dashboard so photographing it does not move `full-dashboard.png`
     * too.
     */
   val appliance: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-appliance",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -74,8 +93,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Appliance"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -93,7 +110,7 @@ object SmokeDashboard {
     * behavioural test.
     */
   val percentSlider: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-percent",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -102,8 +119,6 @@ object SmokeDashboard {
          |
          |title = "Smoke Percent"
          |
-          |$fontPinnedTheme
-          |
           |card = (c.column) {
           |  children {
           |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey}).readout("percent")
@@ -116,7 +131,7 @@ object SmokeDashboard {
     * icon-turns-spinner case. Its own dashboard for the baseline reason.
     */
   val busyIcon: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-busy-icon",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -124,8 +139,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Busy Icon"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -143,7 +156,7 @@ object SmokeDashboard {
     * long label proves nothing about the others.
     */
   val longLabelRows: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-long-label",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -151,8 +164,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Long Label"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -200,7 +211,7 @@ object SmokeDashboard {
     * fit a phone.
     */
   val switchCards: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-switch-cards",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -208,8 +219,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Switch Cards"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -249,7 +258,7 @@ object SmokeDashboard {
 
   /** `c.entitySlider(l)` with modes in a grid cell, its usual home. */
   val lightSlider: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-light-slider",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -258,8 +267,6 @@ object SmokeDashboard {
          |
          |title = "Smoke Light Slider"
          |
-         |$fontPinnedTheme
-         |
          |card = (c.grid) { children { c.entitySlider(dump.entities.${colourLamp.dumpKey}) } }
          |""".stripMargin,
       HouseFixture.dumpWith(colourLamp)
@@ -267,7 +274,7 @@ object SmokeDashboard {
 
   /** [[lightSlider]] opening on the mode the light is in. */
   val lightSliderByMode: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-light-slider-by-mode",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -275,8 +282,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Light Slider"
-         |
-         |$fontPinnedTheme
          |
          |local l = dump.entities.${colourLamp.dumpKey}
          |card = (c.grid) { children { c.entitySlider(l).opensOn(List(l.colourTemp, l.colour)) } }
@@ -288,7 +293,7 @@ object SmokeDashboard {
     * power pill and the colour wheel's.
     */
   val lightSliderDropdown: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-light-slider-dropdown",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -296,8 +301,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Light Slider Dropdown"
-         |
-         |$fontPinnedTheme
          |
          |local l = dump.entities.${colourLamp.dumpKey}
          |
@@ -332,7 +335,7 @@ object SmokeDashboard {
     * house's light groups take.
     */
   val lightSliderGroup: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-light-slider-group",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -340,8 +343,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Light Slider Group"
-         |
-         |$fontPinnedTheme
          |
          |local head = dump.entities.${colourLamp.dumpKey}
          |card = (c.grid) {
@@ -360,7 +361,7 @@ object SmokeDashboard {
     * pill of its own: a kitchen's shape, where the head has no modes.
     */
   val lightSliderRows: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-light-slider-rows",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -368,8 +369,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Light Slider Rows"
-         |
-         |$fontPinnedTheme
          |
          |local head = dump.entities.${groupDimmer.dumpKey}
          |card = (c.column) {
@@ -388,7 +387,7 @@ object SmokeDashboard {
     * leaked through, stacking the pills.
     */
   val pillRowInColumn: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-pill-row",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -396,8 +395,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Pill Row"
-         |
-         |$fontPinnedTheme
          |
          |local k = dump.entities.${HouseFixture.kitchenLight.dumpKey}
          |
@@ -422,7 +419,7 @@ object SmokeDashboard {
   val badgeLooks: Dashboard = {
     val on = HouseFixture.kitchenLight.dumpKey
     val off = HouseFixture.livingRoomLight.dumpKey
-    PklFixture.buildDashboard(
+    build(
       "smoke-badge-looks",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -430,8 +427,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Badge Looks"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -453,7 +448,7 @@ object SmokeDashboard {
     * card taller than a button, the difference that made the target miss.
     */
   val switchSlider: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-switch",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -461,8 +456,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Switch"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -487,7 +480,7 @@ object SmokeDashboard {
     * [[longNameLight]]: the tile, and a button with a second line.
     */
   val longTitleCards: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-long-title",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -495,8 +488,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Long Title"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -532,7 +523,7 @@ object SmokeDashboard {
 
   /** [[alpha]] and [[beta]], brightest first, each showing its brightness. */
   val brightestFirst: Dashboard =
-    PklFixture.buildDashboard(
+    build(
       "smoke-brightest-first",
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -541,8 +532,6 @@ object SmokeDashboard {
          |import "@fh-home/dump.pkl" as dump
          |
          |title = "Smoke Brightest First"
-         |
-         |$fontPinnedTheme
          |
          |card = (c.column) {
          |  children {
@@ -556,7 +545,7 @@ object SmokeDashboard {
       HouseFixture.dumpWith(alpha, beta)
     )
 
-  /** A dashboard and the site's frame with both its bars. */
+  /** A dashboard and the site's root, a frame with both bars. */
   def layoutFill(rows: Int): (Dashboard, Dashboard) =
     PklFixture.buildSite(
       s"smoke-layout-fill-$rows",
@@ -566,7 +555,7 @@ object SmokeDashboard {
          |
          |$fontPinnedTheme
          |
-         |frame {
+         |card = (c.frame) {
          |  header = (c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap()
          |  nav = (c.row) {
          |    children {
@@ -575,9 +564,7 @@ object SmokeDashboard {
          |      }
          |    }
          |  }.justify("center")
-         |}
-         |
-         |islands {
+         |  main = (c.islands) { islands {
          |  ["smoke-layout-fill-$rows"] {
          |    title = "Smoke Layout Fill"
          |    card = (c.column) {
@@ -596,6 +583,7 @@ object SmokeDashboard {
          |      }
          |    }.grow()
          |  }
+         |} }
          |}
          |""".stripMargin
     )

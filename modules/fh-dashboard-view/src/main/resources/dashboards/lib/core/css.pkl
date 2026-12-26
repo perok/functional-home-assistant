@@ -56,7 +56,7 @@ const local paletteVars: String = """
 ///     downward, off the screen.
 ///   - `.fh-stretch`: the cell takes its box's other axis, a row's card as
 ///     tall as the row (a column's cells already fill its width). A
-///     dashboard's `.grow()` card fills what its frame's bars leave
+///     dashboard's `.grow()` card fills what the frame card's bars leave
 ///     (`components/base/frame.pkl`).
 ///   - `.fh-wrap` on a row: cells keep their own width and wrap, where the
 ///     default `1 1 0` with `min-width:0` shrinks them all onto one line.

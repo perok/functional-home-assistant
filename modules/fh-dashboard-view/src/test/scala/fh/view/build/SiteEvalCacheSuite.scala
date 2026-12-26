@@ -17,9 +17,9 @@ class SiteEvalCacheSuite extends munit.FunSuite {
         |import "@fh-dashboard/components.pkl" as c
         |import "label.pkl"
         |
-        |islands {
+        |card = (c.islands) { islands {
         |  ["d"] { card = (c.grid) { children { c.title(label.text) } } }
-        |}
+        |} }
         |""".stripMargin
     )
     tmp

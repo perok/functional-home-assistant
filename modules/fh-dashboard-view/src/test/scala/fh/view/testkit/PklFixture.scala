@@ -9,8 +9,7 @@ import org.pkl.core.project.Project
 /** A real [[Dashboard]] from an inline Pkl entry through the Tier-A path (ADR
   * 0009): `.pkl` -> `SourceEval.eval` -> decode, over a staged package-form
   * workspace with the caller's dump (typically
-  * [[HouseFixture.transformedDump]]) seeded as `@fh-home`. Entries usually set
-  * [[dummyTheme]], leaving CSS to the browser suites.
+  * [[HouseFixture.transformedDump]]) seeded as `@fh-home`.
   */
 object PklFixture {
 
@@ -18,20 +17,6 @@ object PklFixture {
     * `Dashboard.validate`'s literal locator needs.
     */
   case class Built(value: Json, imports: Set[os.Path])
-
-  /** Every [[fh.view.model.Theme]] field empty. Use as `theme = <this>` after
-    * `import "@fh-dashboard/theme.pkl" as th`: the alias keeps `th.Theme` the
-    * module identity the base expects, where a file import would be a distinct
-    * URI.
-    */
-  val dummyTheme: String =
-    """new th.Theme {
-      |  tokens = new {}
-      |  tokensDark = new {}
-      |  stylesheets = new {}
-      |  scripts = new {}
-      |  styles = ""
-      |}""".stripMargin
 
   /** Resolves `@fh-dashboard`/`@fh-home` from the cache as the live server
     * does, and throws with the pipeline's error, so a broken fixture fails at
@@ -60,11 +45,10 @@ object PklFixture {
   def buildDashboard(
       slug: String,
       entrySource: String,
-      dump: Json = HouseFixture.transformedDump
-  ): Dashboard = {
-    val built = eval(slug, entrySource, dump)
-    decodeDashboard(slug, built.value, defaultSiteTheme)
-  }
+      dump: Json = HouseFixture.transformedDump,
+      theme: => Theme = defaultSiteTheme
+  ): Dashboard =
+    decodeDashboard(slug, eval(slug, entrySource, dump).value, theme)
 
   /** For a fixture that is a site (ADR 0021), the shipped starter above all. */
   def buildSiteDashboard(
@@ -73,49 +57,54 @@ object PklFixture {
       dump: Json = HouseFixture.transformedDump
   ): Dashboard = buildSite(slug, entrySource, dump)._1
 
-  /** With the frame it is shown in. */
+  /** With the site's own island, the root it is shown in. */
   def buildSite(
       slug: String,
       entrySource: String,
       dump: Json = HouseFixture.transformedDump
   ): (Dashboard, Dashboard) = {
-    val built = eval(Site.EntryFile.stripSuffix(".pkl"), entrySource, dump)
-    decodeDashboard(
-      slug,
-      built.value.hcursor
-        .downField(Site.IslandsKey)
-        .downField(slug)
-        .focus
-        .getOrElse(sys.error(s"the site names no dashboard '$slug'")),
-      themeOf(built.value)
-    ) -> frameOf(built.value)
+    val site =
+      eval(Site.EntryFile.stripSuffix(".pkl"), entrySource, dump).value
+    val theme = themeOf(site)
+    decodeDashboard(slug, islandOf(site, slug), theme) ->
+      rootOf(site, theme)
   }
 
-  /** The wire of a site that sets nothing. */
+  /** The wire of a site that sets nothing but where its islands go. */
   lazy val defaultSite: Json =
-    eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n").value
+    eval(
+      "fixture-site",
+      """amends "@fh-dashboard/site.pkl"
+        |import "@fh-dashboard/components.pkl" as c
+        |card = (c.frame) { main = c.islands }
+        |""".stripMargin
+    ).value
 
-  /** The theme a site that sets none gives its dashboards, which a dashboard
-    * built on its own wears, as it would in any site.
-    */
+  /** The theme a site that sets none gives its islands. */
   lazy val defaultSiteTheme: Theme = themeOf(defaultSite)
 
-  /** The frame such a site shows them in. */
-  lazy val defaultSiteFrame: Dashboard = frameOf(defaultSite)
+  /** The root such a site shows them in. */
+  lazy val defaultSiteRoot: Dashboard = rootOf(defaultSite, defaultSiteTheme)
 
-  private def frameOf(site: Json): Dashboard =
-    site.hcursor
-      .downField("frame")
-      .as[Dashboard]
-      .fold(
-        err => sys.error(s"the site's frame does not decode: $err"),
-        Dashboard.framed
+  private def rootOf(site: Json, theme: Theme): Dashboard =
+    Dashboard.holder(
+      decodeDashboard(
+        Dashboard.RootSlug,
+        islandOf(site, Dashboard.RootSlug),
+        theme
       )
+    )
 
-  private def themeOf(site: Json): Theme =
+  private def islandOf(site: Json, slug: String): Json =
     site.hcursor
-      .downField("theme")
-      .as[Theme]
+      .downField(Site.IslandsKey)
+      .downField(slug)
+      .focus
+      .getOrElse(sys.error(s"the site names no island '$slug'"))
+
+  def themeOf(site: Json): Theme =
+    islandOf(site, Dashboard.RootSlug).hcursor
+      .get[Theme]("theme")
       .fold(
         err => sys.error(s"the site's theme does not decode: $err"),
         identity
@@ -136,7 +125,6 @@ object PklFixture {
        |import "@fh-home/dump.pkl" as dump
        |import "fixture-leaves.pkl" as t
        |
-       |theme = $dummyTheme
        |""".stripMargin
 
   /** A library shape as the build makes it, for a test that would otherwise
@@ -153,7 +141,7 @@ object PklFixture {
         decodeDashboard(
           "fixture",
           ws.eval(SnippetHeader + body),
-          defaultSiteTheme
+          Theme()
         )
       }
     )
@@ -288,18 +276,18 @@ object PklFixture {
     }
   }
 
-  /** Built alone, a dashboard has no site: it is handed the theme it would wear
-    * in one as its own, so whatever validates it serves it in that.
+  /** Handed the theme it would wear in a site as its own, so whatever validates
+    * it serves it in that.
     */
   private def decodeDashboard(
       slug: String,
       value: Json,
-      siteTheme: => Theme
+      theme: => Theme
   ): Dashboard =
     value
       .as[Dashboard]
       .fold(
         err => sys.error(s"decoding $slug as Dashboard failed: $err"),
-        d => d.copy(slug = slug, theme = d.theme.orElse(Some(siteTheme)))
+        d => d.copy(slug = slug, theme = Some(theme))
       )
 }

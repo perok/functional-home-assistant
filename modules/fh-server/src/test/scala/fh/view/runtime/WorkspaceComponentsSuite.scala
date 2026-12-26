@@ -49,11 +49,10 @@ class WorkspaceComponentsSuite extends DumpOnTimeout {
        |import "components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
        |
-       |default = "kitchen"
-       |islands {
+       |card = (c.islands) { default = "kitchen"; islands {
        |  ["home"] { card = (c.column) { children { c.entitySlider(dump.entities.${lamp.dumpKey}) } } }
        |  ["kitchen"] = import("kitchen.pkl")
-       |}
+       |} }
        |""".stripMargin
 
   private val kitchen =

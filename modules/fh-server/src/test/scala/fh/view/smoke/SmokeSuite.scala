@@ -45,7 +45,7 @@ abstract class SmokeSuite extends BrowserSuite {
         scene.dashboard,
         scene.entities,
         fakeConfig,
-        frame = scene.frame
+        root = scene.frame
       ),
       viewport,
       touch
