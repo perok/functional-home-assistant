@@ -5,8 +5,8 @@ import cats.data.NonEmptyList
 /** Which islands stand in which, so what each path shows.
   *
   * @param holes
-  *   what an island's `c.islands` can show, by the island's name; the site's own
-  *   under [[SitePaths.Site]]. An island without one holds none.
+  *   what an island's `c.islands` can show, by the island's name; the site's
+  *   own under [[SitePaths.Site]]. An island without one holds none.
   */
 final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
   import SitePaths.*
@@ -35,9 +35,14 @@ final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
     */
   lazy val all: List[(PagePath, Place)] =
     def below(in: String, keys: List[String]): List[PagePath] =
-      PagePath(keys) :: holes.get(in).toList.flatMap(
-        _.islands.toList.sortBy(_._1).flatMap((k, name) => below(name, keys :+ k))
-      )
+      PagePath(keys) :: holes
+        .get(in)
+        .toList
+        .flatMap(
+          _.islands.toList
+            .sortBy(_._1)
+            .flatMap((k, name) => below(name, keys :+ k))
+        )
     below(Site, Nil).flatMap(p => at(p).map(p -> _))
 
   /** Every page, once. */

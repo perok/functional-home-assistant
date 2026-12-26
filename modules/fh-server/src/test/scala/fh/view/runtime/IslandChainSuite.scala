@@ -92,8 +92,7 @@ class IslandChainSuite extends ServerHarness {
     page.sent(
       ts.post(
         "sse/navigate",
-        body =
-          s"""{"${PageWire.ConnSignal}":"${page.conn}","path":"$path"}"""
+        body = s"""{"${PageWire.ConnSignal}":"${page.conn}","path":"$path"}"""
       ).map(assertEquals(_, Status.NoContent, clue = path))
     )(s""""${PageWire.NavSignal}"""")
 
@@ -102,7 +101,6 @@ class IslandChainSuite extends ServerHarness {
       .get(page.conn)
       .flatMap(_.get.state)
       .map(s => s.path.text -> s.slugs.toList)
-
 
   test("a path shows its islands, one in the other, and the defaults below") {
     server() { ts =>
@@ -133,7 +131,9 @@ class IslandChainSuite extends ServerHarness {
         }
         assert(bath.contains("In the bath") && !bath.contains("In the bedroom"))
         assert(
-          empty.contains("""<div id="wing_islands-in" class="fh-inner"></div>"""),
+          empty.contains(
+            """<div id="wing_islands-in" class="fh-inner"></div>"""
+          ),
           clue = empty
         )
         assert(attic.contains("In the attic"), clue = attic)
@@ -198,7 +198,9 @@ class IslandChainSuite extends ServerHarness {
           "upstairs/bath" -> List(Dashboard.FrameSlug, "upstairs", "bath")
         )
         assert(
-          bath.contains("""fhLeave("d/upstairs/bath", true, ["v.site_","v.upstairs_"])"""),
+          bath.contains(
+            """fhLeave("d/upstairs/bath", true, ["v.site_","v.upstairs_"])"""
+          ),
           clue = bath
         )
         assert(bath.contains("""<div id="upstairs_islands-in""""), clue = bath)
@@ -257,7 +259,10 @@ class IslandChainSuite extends ServerHarness {
           TestServer.pressIn(b, "upstairs_hall_1").getOrElse(fail(b))
         )
         chosen <- page.sent(
-          ts.post(press, body = s"""{"${PageWire.ConnSignal}":"${page.conn}"}""")
+          ts.post(
+            press,
+            body = s"""{"${PageWire.ConnSignal}":"${page.conn}"}"""
+          )
         )("In the second tab")
         away <- goTo(ts, page, "d/upstairs/bath")
         choices <- ts.sessions
@@ -271,7 +276,9 @@ class IslandChainSuite extends ServerHarness {
     }
   }
 
-  test("a page asks each rule on its path; one island's press, any of its pages") {
+  test(
+    "a page asks each rule on its path; one island's press, any of its pages"
+  ) {
     val islands = List(
       home,
       upstairs.copy(access = Some(Access.Admin)),
@@ -347,7 +354,9 @@ class IslandChainSuite extends ServerHarness {
 
   test("a page whose path comes to name other islands reloads, no other does") {
     def reloads(page: Open) = page.seen.get.map(
-      _.exists(_.data.exists(_.contains(s""""${PageWire.ReloadSignal}":true""")))
+      _.exists(
+        _.data.exists(_.contains(s""""${PageWire.ReloadSignal}":true"""))
+      )
     )
     server() { ts =>
       for {
@@ -395,12 +404,12 @@ class IslandChainSuite extends ServerHarness {
 
 object IslandChainSuite {
 
-
   private def island(slug: String, body: String): Dashboard =
     Dashboard.holder(
-      PklFixture.buildDashboard(
-        slug,
-        s"""amends "@fh-dashboard/entry.pkl"
+      PklFixture
+        .buildDashboard(
+          slug,
+          s"""amends "@fh-dashboard/entry.pkl"
            |import "@fh-dashboard/components.pkl" as c
            |import "@fh-dashboard/components/base/islands.pkl" as islandsMod
            |import "@fh-home/dump.pkl" as dump
@@ -415,7 +424,8 @@ object IslandChainSuite {
            |  }
            |}
            |""".stripMargin
-      ).copy(theme = None)
+        )
+        .copy(theme = None)
     )
 
   private def room(slug: String): Dashboard =
@@ -425,9 +435,12 @@ object IslandChainSuite {
   private val bedroom = room("bedroom")
   private val bath = room("bath")
   private val attic =
-    island("attic", """    c.title("In the attic")
+    island(
+      "attic",
+      """    c.title("In the attic")
       |    light
-      |    here""".stripMargin)
+      |    here""".stripMargin
+    )
   private val shed = room("shed")
   private val garden = island("garden", "    inner")
   private val wing = island("wing", "    light\n    here\n    inner")
