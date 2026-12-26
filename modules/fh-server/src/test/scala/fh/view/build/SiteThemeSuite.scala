@@ -8,9 +8,8 @@ import io.circe.Json
 import org.http4s.{Method, Request, Status, Uri}
 import org.http4s.syntax.literals.*
 
-/** Where a dashboard's theme comes from: its own, else the site's, which the
-  * wire carries once and compiling gives the rest. A dashboard pushed alone
-  * wears the site the instance serves.
+/** Every island wears the site's theme, which the wire carries once. One pushed
+  * alone wears that of the site the instance serves.
   */
 class SiteThemeSuite extends munit.CatsEffectSuite {
 
@@ -23,7 +22,6 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       tmp / Site.EntryFile,
       s"""amends "@fh-dashboard/site.pkl"
          |import "@fh-dashboard/components.pkl" as c
-         |import "@fh-dashboard/theme.pkl" as th
          |
          |$siteBody
          |""".stripMargin
@@ -36,42 +34,33 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
   private def primary(t: Json): Option[String] =
     t.hcursor.downField("tokens").get[String]("primary-color").toOption
 
-  test(
-    "a dashboard that sets no theme wears the site's; the wire holds it once"
-  ) {
+  test("every island wears the site's theme; the wire holds it once") {
     val result = evalSite(
       s"""theme { palette = "dusk" }
-         |islands {
-         |  ["home"] { $oneCard }
-         |  ["own"] { theme = new th.Theme { tokens { ["primary-color"] = "#123456" } }; $oneCard }
-         |}""".stripMargin
+         |card = (c.islands) { islands { ["home"] { $oneCard } } }""".stripMargin
     )
-    val wire = result.value.hcursor
-    val sitePrimary = wire.downField("theme").focus.flatMap(primary)
-    assert(sitePrimary.isDefined, clue = wire.downField("theme").focus)
-    assertEquals(
-      wire
-        .downField(Site.IslandsKey)
-        .downField("home")
-        .downField("theme")
-        .focus,
-      None
-    )
+    val islands = result.value.hcursor.downField(Site.IslandsKey)
+    def themeOf(slug: String) = islands.downField(slug).downField("theme").focus
+    val sitePrimary = themeOf(Dashboard.RootSlug).flatMap(primary)
+    assert(sitePrimary.isDefined, clue = themeOf(Dashboard.RootSlug))
+    assertEquals(themeOf("home"), None)
     Site.decode(result.value, result.imports).map { site =>
-      val theme = site.islands.collect { case (slug, Right(v)) =>
-        slug -> v.worn.tokens.get("primary-color")
-      }.toMap
-      assertEquals(theme.get("home"), Some(sitePrimary))
-      assertEquals(theme.get("own"), Some(Some("#123456")))
+      assertEquals(
+        site.islands.collect { case (slug, Right(v)) =>
+          slug -> v.worn.tokens.get("primary-color")
+        }.toMap,
+        Map(Dashboard.RootSlug -> sitePrimary, "home" -> sitePrimary)
+      )
     }
   }
 
   test("a reload that changes one dashboard keeps the site's compiled theme") {
     def site(title: String) = evalSite(
-      s"""islands {
-         |  ["edited"] { card = c.title("$title") }
-         |  ["same"] { $oneCard }
-         |  ["own"] { theme = new th.Theme { styles = ".x{}" }; $oneCard }
+      s"""card = (c.islands) {
+         |  islands {
+         |    ["edited"] { card = c.title("$title") }
+         |    ["same"] { $oneCard }
+         |  }
          |}""".stripMargin
     ).value
     def built(d: Site.Decoded) = d.islands.map { (slug, r) =>
@@ -84,7 +73,6 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       assert(after("same").ready eq before("same").ready)
       assert(!(after("edited").ready eq before("edited").ready))
       assert(after("edited").ready.theme eq before("same").ready.theme)
-      assert(!(after("own").ready.theme eq after("same").ready.theme))
     }
   }
 
@@ -130,43 +118,37 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
       }
   }
 
-  test(
-    "before the site has evaluated, only a dashboard with a theme installs"
-  ) {
-    def alone(theme: String) = PklFixture
+  test("before the site has evaluated, no dashboard installs") {
+    val alone = PklFixture
       .eval(
         "alone",
         s"""amends "@fh-dashboard/entry.pkl"
            |import "@fh-dashboard/components.pkl" as c
-           |import "@fh-dashboard/theme.pkl" as th
            |access = c.access.public
-           |$theme
            |$oneCard
            |""".stripMargin
       )
       .value
     TestServer.fromWorkspace("home", "card = nope", Nil).use { ts =>
-      def push(body: Json) = ts.gatedApp
-        .run(
-          Request[IO](Method.POST, uri"/system/push/alone")
-            .withEntity(body.noSpaces)
-        )
-        .flatMap(r =>
-          r.body.through(fs2.text.utf8.decode).compile.string.map(r.status -> _)
-        )
       for {
-        refused <- push(alone(""))
-        own <- push(alone("theme = new th.Theme {}"))
+        r <- ts.gatedApp.run(
+          Request[IO](Method.POST, uri"/system/push/alone")
+            .withEntity(alone.noSpaces)
+        )
+        why <- r.body.through(fs2.text.utf8.decode).compile.string
       } yield {
-        assertEquals(refused._1, Status.BadRequest, clue = refused)
-        assert(refused._2.contains("sets no theme"), clue = refused)
-        assertEquals(own._1, Status.Ok, clue = own)
+        assertEquals(r.status, Status.BadRequest, clue = why)
+        assert(why.contains("the site's theme is not known"), clue = why)
       }
     }
   }
 
   test("a site with no theme is refused") {
-    Site.decode(Json.obj(Site.IslandsKey -> Json.obj())).attempt.map {
+    val site = Json.obj(
+      Site.IslandsKey -> Json.obj(Dashboard.RootSlug -> Json.obj()),
+      "inside" -> Json.obj()
+    )
+    Site.decode(site).attempt.map {
       case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
       case ok      => fail(s"expected a refusal, got $ok")
     }

@@ -20,37 +20,44 @@ brings the new one without touching your files.
 
 ## Islands and pages
 
-- **`site.pkl` is the one entrypoint.** It names your **islands**. An island is
+- **`site.pkl` is the one entrypoint.** Its `card` is what is on every page, and
+  a `c.islands` in it is where your **islands** go. An island is
   a card with everything in it, under a key, and the key is its address:
   `["kitchen"]` is at `/d/kitchen`. Any other `*.pkl` beside `site.pkl` is an
   ordinary module — it becomes an island only when a key points at it:
 
   ```pkl
-  islands {
-    ["home"] { title = "Home"; card = ... }        // inline
-    ["kitchen"] = import("kitchen.pkl")            // its own file
+  card = (c.frame) {
+    main = (c.islands) {
+      default = "home"                             // what `/` shows
+      islands {
+        ["home"] { title = "Home"; card = ... }    // inline
+        ["kitchen"] = import("kitchen.pkl")        // its own file
+      }
+    }
   }
   ```
 
   Being data, they can also be generated — a `for` over your floors gives you
   an island per floor.
-- `default = "<key>"` in `site.pkl` picks what `/` shows; with none, the
-  island keyed `dashboard`, else the first one.
+  With no `default`, `/` shows the island keyed `dashboard`, else the first.
+
+  `c.frame` puts bars at the screen's edges, if you want some (below). Any other
+  card works too, and a site with a single page needs no islands:
+  `card = (c.grid) { children { ... } }`.
 - **An island can hold islands of its own.** Put a `c.islands` among its cards,
   and what the address names next is shown there:
 
   ```pkl
-  islands {
-    ["upstairs"] {
-      card = (c.column) {
-        children {
-          c.title("Upstairs")                      // on all the pages below
-          (c.islands) {
-            default = "bedroom"
-            islands {
-              ["bedroom"] { card = ... }           // /d/upstairs/bedroom
-              ["office"] = import("office.pkl")    // /d/upstairs/office
-            }
+  ["upstairs"] {
+    card = (c.column) {
+      children {
+        c.title("Upstairs")                        // on all the pages below
+        (c.islands) {
+          default = "bedroom"
+          islands {
+            ["bedroom"] { card = ... }             // /d/upstairs/bedroom
+            ["office"] = import("office.pkl")      // /d/upstairs/office
           }
         }
       }
@@ -78,16 +85,9 @@ brings the new one without touching your files.
   theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
   ```
 
-  An island named in `site.pkl` can set a `theme` of its own, for itself and
-  what is inside it; the ones inside it cannot, since a page has one theme. It
-  wears only that, so start it from a theme: with
-  `import "@fh-dashboard/theme-beer.pkl" as beer`,
-  `theme = (beer.theme) { palette = "sage" }`. To share more than the
-  default between the site and an island, put the theme in a module of your
-  own and point both at it: `theme = import("my-theme.pkl").theme`.
-
-  The palettes belong to the default theme. A theme of your own, `theme =
-  import("theme-mine.pkl").theme`, replaces it and them, also in either place.
+  Only `site.pkl` sets a theme; every island wears it. The palettes belong to
+  the default one. A theme of your own, `theme =
+  import("theme-mine.pkl").theme`, replaces it and them.
 
   Text on a slider's fill takes a dark or a light shade of the fill, whichever
   reads, so a label stays readable on a warm white lamp and on a deep blue one.
@@ -103,14 +103,12 @@ brings the new one without touching your files.
 - **`c.view.navigate("kitchen")` goes to another page**, and
   `c.view.navigate("upstairs/office")` to one further in. Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
-  and Forward move between them the same way. That holds across themes too,
-  as long as they load the same `scripts` (every theme built on the default
-  one): another palette, font or stylesheet is swapped in. A theme with other
-  `scripts`, and a new tab, load the page as any link does.
+  and Forward move between them the same way. A new tab loads the page as any
+  link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
 
-  For a bar of them at the bottom of every page, give the site's `frame` a
-  `nav`, in `site.pkl`: the bar stays at the screen's bottom edge whether the
+  For a bar of them at the bottom of every page, give the `c.frame` in
+  `site.pkl` a `nav`: the bar stays at the screen's bottom edge whether the
   page scrolls or not. Give each button an icon and `.vertical()`,
   which puts the icon above a smaller label, so four fit across a phone. The
   buttons share the bar's width equally; `.maxWidth("7rem")` on each stops
@@ -118,18 +116,20 @@ brings the new one without touching your files.
   centres the group:
 
   ```pkl
-  frame {
+  card = (c.frame) {
     nav = (c.row) {
       children {
         c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
         c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
       }
     }.justify("center")
-  }
 
-  islands {
-    for (path, dash in import*("*.dashboard.pkl")) {
-      [path.replaceAll(".dashboard.pkl", "")] = dash
+    main = (c.islands) {
+      islands {
+        for (path, dash in import*("*.dashboard.pkl")) {
+          [path.replaceAll(".dashboard.pkl", "")] = dash
+        }
+      }
     }
   }
   ```
@@ -138,12 +138,11 @@ brings the new one without touching your files.
   it: at `/d/upstairs/office`, the one to `upstairs`. A pressed one lights the moment it
   is pressed, its icon spinning if the page takes a while. The bars stay as
   they are while the page between them changes: a popup opened from a bar stays
-  open, unless the new page has a theme of its own. `header` is the same at the top of the screen, and
+  open. `header` is the same at the top of the screen, and
   `navLabel = "Floors"` is what a screen reader calls the bar (`"Pages"` by
   default). The bars take any card: live ones, a popup's button, a choice.
-  `frame { access = … }` asks a rule of everybody, on top of the islands'
-  own; without it, whoever may open a page sees the bars, a public one's
-  visitors too, so put nothing private in them then. To let an island fill
+  Whoever may open a page sees the bars, a public one's visitors too, so put
+  nothing private in them then. To let an island fill
   the height the bars leave, end its card with `.grow()`;
   `.justify("end")` on a column then puts its cards at the bottom.
 

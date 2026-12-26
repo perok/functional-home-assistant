@@ -68,15 +68,15 @@ site default on `site.pkl`. `public` is what a wall tablet needs. `users` is lit
 listed is refused. Precedence is resolved once, at build, so the validated dashboard carries its
 rule.
 
-**Every part of a page must let the viewer in** (`Admission`): the site's frame and each island on the
+**Every part of a page must let the viewer in** (`Admission`): the site's own island and each on the
 path, for the page and its stream. Not "the strictest rule": `admin` and `users(…)` have no order. A
-part that sets no rule adds none, so a public island stays public with the bars round it, and one that
-sets a rule asks it of everything inside it. The site's default is asked where no island on the path
-sets a rule (`LiveSite.rulesOf`).
+part that sets no rule adds none, and one that sets a rule asks it of everything inside it. The site's
+is a default and not such a rule: it is asked where no island on the path sets one, so an island can
+be public in a house that is not, with the bars round it (`LiveSite.rulesOf`).
 
 **A call is its island's, wherever that is shown**: `sse/call/bedroom/<id>` is admitted to whoever may
-open one of the pages the island is on. So a bar of the frame, which is on every page, is nobody's to
-press from outside on a site with no public page. A plain frame for a viewer an outer part's own rule
+open one of the pages the island is on. So a bar of the site's, which is on every page, is nobody's to
+press from outside on a site with no public page. Plain bars for a viewer an outer part's own rule
 refuses could be added; today they are refused the page.
 
 **Admission is not a one-time event.** A stream runs for hours, so it is interrupted by the *same*

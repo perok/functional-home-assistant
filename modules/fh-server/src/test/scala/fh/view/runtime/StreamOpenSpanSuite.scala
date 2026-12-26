@@ -4,7 +4,7 @@ import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
 import fh.view.telemetry.Telemetry
-import fh.view.testkit.{FixtureEntries, PklFixture}
+import fh.view.testkit.FixtureEntries
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
@@ -24,7 +24,7 @@ class StreamOpenSpanSuite extends DumpOnTimeout {
 
   private val entry = FixtureEntries.cards
   private val dash =
-    PklFixture.buildDashboard(entry.slug, entry.source, entry.dump)
+    entry.dashboard
 
   private def collecting: Resource[IO, (Telemetry.Otel, InMemorySpanExporter)] =
     Resource.eval(IO(InMemorySpanExporter.create())).flatMap { spans =>

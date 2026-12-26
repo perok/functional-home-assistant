@@ -43,19 +43,19 @@ class SiteAccessSuite extends DumpOnTimeout {
   test("a dashboard that names no rule inherits the site's") {
     decodeSite(
       s"""access = c.access.admin
-         |islands {
+         |card = (c.islands) { islands {
          |  ["home"] { $oneCard }
-         |}""".stripMargin
+         |} }""".stripMargin
     ).map(a => assertEquals(a.get("home"), Some(Access.Admin)))
   }
 
   test("a dashboard's own rule wins over the site's — the wall tablet") {
     decodeSite(
       s"""access = c.access.admin
-         |islands {
+         |card = (c.islands) { islands {
          |  ["home"] { $oneCard }
          |  ["wall"] { access = c.access.public; $oneCard }
-         |}""".stripMargin
+         |} }""".stripMargin
     ).map { a =>
       assertEquals(a.get("home"), Some(Access.Admin))
       assertEquals(a.get("wall"), Some(Access.Public))
@@ -63,7 +63,7 @@ class SiteAccessSuite extends DumpOnTimeout {
   }
 
   test("a site that names no rule falls back to the restrictive default") {
-    decodeSite(s"""islands { ["home"] { $oneCard } }""")
+    decodeSite(s"""card = (c.islands) { islands { ["home"] { $oneCard } } }""")
       .map(a => assertEquals(a.get("home"), Some(Access.default)))
   }
 
@@ -74,7 +74,7 @@ class SiteAccessSuite extends DumpOnTimeout {
   test("an unreadable site rule is treated as the default, not as public") {
     decodeSite(
       s"""access { kind = "not-a-rule" }
-         |islands { ["home"] { $oneCard } }""".stripMargin
+         |card = (c.islands) { islands { ["home"] { $oneCard } } }""".stripMargin
     ).map(a => assertEquals(a.get("home"), Some(Access.default)))
   }
 }

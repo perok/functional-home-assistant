@@ -26,7 +26,7 @@ static node parameters, never a live value (phase discipline, ADR 0001).
    validate, render, serve) is source-agnostic.
 2. **JSON rendering is the server's**, exactly as `pkl eval -f json` does, so the JSON the server
    decodes is the JSON the CLI prints; an entry needs no `output` block — it just *is* its data.
-3. **One entrypoint, `site.pkl`, names every dashboard** (ADR 0021); the library lives under `lib/`
+3. **One entrypoint, `site.pkl`, holds every island** (ADR 0021); the library lives under `lib/`
    and its layout is ADR 0015's.
 4. **The home is a typed dump**, generated (ADR 0013) and delivered as a package (ADR 0010).
 5. **The wire is a contract with two declarations**: Pkl components emit

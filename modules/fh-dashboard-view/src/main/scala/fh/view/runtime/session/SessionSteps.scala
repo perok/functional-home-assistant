@@ -458,8 +458,7 @@ private[runtime] final class SessionSteps(
       )
 
   /** The part at `place` painted anew, with those in it. A reload where the
-    * dashboard is no longer shown in the same frame: it took a theme of its
-    * own, or gave it up ([[Dashboard.frameSlug]]).
+    * path no longer shows the same islands.
     */
   private def repaintFrom(
       place: Int,

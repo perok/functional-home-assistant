@@ -128,7 +128,7 @@ abstract class LayoutNode {
   function hug(): this = addLayoutClass("fh-hug")
   /// Take the space the surrounding row or column leaves, along its direction:
   /// the rest of a wrapped row's line, or a dashboard's card as tall as the
-  /// site's frame leaves it between its `header` and `nav`.
+  /// frame card leaves it between its `header` and `nav`.
   function grow(): this = addLayoutClass("fh-grow")
   /// Take the surrounding box's other axis: a card in a row as tall as the
   /// row. A column's cells already fill its width.
@@ -139,7 +139,7 @@ abstract class LayoutNode {
   ///     (c.row) { children { for (…) { c.button(…).maxWidth("7rem") } } }.justify("center")
   function maxWidth(size: String): this = cellStyle("--fh-max-width", size)
   /// Stay on screen while the page scrolls, at that edge, for as long as the
-  /// surrounding box is. A bar on the screen's edge is the site's frame's `header`
+  /// surrounding box is. A bar on the screen's edge is the frame card's `header`
   /// or `nav` instead. A `"top"` card sticks at the screen's top, behind a
   /// header: what should stay below the header goes in the header.
   function stick(edge: Edge): this = addLayoutClass("fh-stick-\(edge)")

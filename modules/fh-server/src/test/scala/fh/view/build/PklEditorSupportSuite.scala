@@ -32,7 +32,6 @@ class PklEditorSupportSuite extends DumpOnTimeout {
        |import "@fh-dashboard/core/node.pkl" as nodeMod
        |import "@fh-dashboard/core/slot.pkl" as slotMod
        |import "@fh-dashboard/query.pkl" as q
-       |import "@fh-dashboard/theme.pkl" as th
        |import "@fh-home/dump.pkl" as dump
        |
        |local light = dump.entities.${HouseFixture.kitchenLight.dumpKey}
@@ -42,8 +41,6 @@ class PklEditorSupportSuite extends DumpOnTimeout {
        |  card = "probe"
        |  cardDef = new nodeMod.CardDef { template = "<b>\\(panel)</b>" }
        |}
-       |
-       |theme = ${PklFixture.dummyTheme}
        |
        |""".stripMargin
 

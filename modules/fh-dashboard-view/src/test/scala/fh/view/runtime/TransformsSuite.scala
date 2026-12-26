@@ -9,8 +9,9 @@ import fh.view.testkit.Slots
 import fh.view.testkit.TestCard
 import fh.view.testkit.Conds
 
-import fh.view.build.DashboardBuild
+import fh.view.build.{DashboardBuild, Site}
 import fh.view.model.{
+  Access,
   CardDef,
   Dashboard,
   LayoutNode,
@@ -18,6 +19,7 @@ import fh.view.model.{
   Part,
   Ready,
   Step,
+  Theme,
   Value,
   ValueExpr,
   TemplateSlot,
@@ -154,7 +156,7 @@ class TransformsSuite extends DumpOnTimeout {
         )
       )
     )
-    DashboardBuild.decode(simpleWire, None).map { validated =>
+    DashboardBuild.decode(simpleWire, site).map { validated =>
       validated.dashboard.card match {
         case c: LayoutNode.Component =>
           assertEquals(
@@ -349,18 +351,20 @@ class TransformsSuite extends DumpOnTimeout {
       )
     )
 
+  private val site = Some(Site.Defaults(Theme(), Access.default))
+
   /** Otherwise every tap posts to a name the dashboard no longer has, and is
     * refused with nothing in the URL to say why.
     */
   test("a pushed dashboard is validated under the slug it will be served as") {
     DashboardBuild
-      .decode(wire("as-authored"), None, slug = Some("renamed"))
+      .decode(wire("as-authored"), site, slug = Some("renamed"))
       .map(v => assertEquals(v.dashboard.slug, "renamed"))
   }
 
   test("decoding without a slug leaves the authored one alone") {
     DashboardBuild
-      .decode(wire("as-authored"), None)
+      .decode(wire("as-authored"), site)
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
   }
 

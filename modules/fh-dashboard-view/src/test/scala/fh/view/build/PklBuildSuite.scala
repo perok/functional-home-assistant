@@ -1027,17 +1027,23 @@ class PklBuildSuite extends munit.FunSuite {
     // what it changes. What the defaults must still give: a frame that passes
     // validation and hosts a popup without a warning, and the HA tokens every
     // `--fh-*` variable a card reads falls back to.
-    val dashboard = PklFixture.buildDashboard(
+    val dashboard = PklFixture.buildSiteDashboard(
       "bare",
-      """amends "@fh-dashboard/entry.pkl"
+      """amends "@fh-dashboard/site.pkl"
         |import "@fh-dashboard/components.pkl" as c
         |import "@fh-dashboard/theme.pkl" as th
         |import "@fh-home/dump.pkl" as dump
         |theme = new th.Theme {}
-        |card = (c.column) {
-        |  children {
-        |    c.button("Open", c.view.popup("x", c.title("x")))
-        |    c.entitySlider(dump.lights.all.first)
+        |card = (c.islands) {
+        |  islands {
+        |    ["bare"] {
+        |      card = (c.column) {
+        |        children {
+        |          c.button("Open", c.view.popup("x", c.title("x")))
+        |          c.entitySlider(dump.lights.all.first)
+        |        }
+        |      }
+        |    }
         |  }
         |}
         |""".stripMargin

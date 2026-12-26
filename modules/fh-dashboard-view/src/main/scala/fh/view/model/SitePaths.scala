@@ -9,8 +9,14 @@ import io.circe.derivation.ConfiguredDecoder
   * @param holes
   *   what an island's `c.islands` can show, by the island's name; the site's
   *   own under [[SitePaths.Site]]. An island without one holds none.
+  * @param rooted
+  *   whether the site's own island is round every page. Not while no site has
+  *   evaluated.
   */
-final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
+final case class SitePaths(
+    holes: Map[String, SitePaths.Hole],
+    rooted: Boolean = false
+) derives CanEqual:
   import SitePaths.*
 
   /** What `path` shows: the islands it names, and below them the ones shown by
@@ -28,9 +34,11 @@ final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
                 .get(key)
                 .flatMap(name => down(name, keys.drop(1)).map((key, name) :: _))
             )
-    down(Site, path.keys)
-      .flatMap(NonEmptyList.fromList)
-      .map(way => Place(PagePath(way.toList.map(_._1)), way.map(_._2)))
+    down(Site, path.keys).flatMap(way =>
+      NonEmptyList
+        .fromList(Option.when(rooted)(Site).toList ++ way.map(_._2))
+        .map(Place(PagePath(way.map(_._1)), _))
+    )
 
   /** Every path there is, the default page's first. One that stops where a hole
     * has a default shows what the longer path does.
@@ -50,21 +58,6 @@ final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
   /** Every page, once. */
   lazy val pages: List[Place] = all.map(_._2).distinct
 
-  /** The outermost island of each page an island is on, by its name: itself
-    * where it stands in the site's own hole.
-    */
-  lazy val outermost: Map[String, List[String]] =
-    pages
-      .flatMap(p => p.islands.toList.map(_ -> p.islands.head))
-      .distinct
-      .groupMap(_._1)(_._2)
-
-  /** Whether the frame is right around it: it stands in the site's own hole, as
-    * one pushed alone comes to.
-    */
-  def framed(name: String): Boolean =
-    outermost.get(name).forall(_.contains(name))
-
   /** With only what is `served`, and what of it stands nowhere (pushed alone)
     * among the site's own, by its name.
     */
@@ -78,13 +71,16 @@ final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
     val site = holes.getOrElse(Site, Hole.empty)
     val placed =
       (site.islands.values ++ inside.values.flatMap(_.islands.values)).toSet
-    val loose = (served -- placed).map(n => n -> n).toMap
-    SitePaths(inside.updated(Site, only(site, loose).defaulting))
+    val loose = (served -- placed - Site).map(n => n -> n).toMap
+    SitePaths(
+      inside.updated(Site, only(site, loose).defaulting),
+      rooted = served(Site)
+    )
 
 object SitePaths:
 
   /** The site itself among the [[SitePaths.holes]]. */
-  val Site: String = Dashboard.FrameSlug
+  val Site: String = Dashboard.RootSlug
 
   /** What can stand in one island: a name by its key, and the key shown where
     * the path names none; without one, nothing is.
@@ -110,22 +106,27 @@ object SitePaths:
   final case class Place(path: PagePath, islands: NonEmptyList[String])
       derives CanEqual
 
-  /** `site`: what stands in the site's own hole; `inside`: in each island's.
-    * Refused where an island is inside itself, whose pages would have no end.
+  /** `holes` by the island each is in. Refused where an island is inside
+    * itself, whose pages would have no end.
     */
-  def from(site: Hole, inside: Map[String, Hole]): Either[String, SitePaths] =
+  def from(holes: Map[String, Hole]): Either[String, SitePaths] =
     def again(name: String, around: List[String]): Option[String] =
       if (around.contains(name)) Some(name)
       else
-        inside
+        holes
           .get(name)
           .toList
           .flatMap(_.islands.values.toList.distinct)
           .collectFirstSome(again(_, name :: around))
-    inside.keys.toList.sorted
+    holes.keys.toList.sorted
       .collectFirstSome(again(_, Nil))
       .map(name => s"the island '$name' is inside itself")
-      .toLeft(SitePaths(inside.updated(Site, site)))
+      .toLeft(
+        SitePaths(
+          holes.updatedWith(Site)(_.map(_.defaulting)),
+          rooted = true
+        )
+      )
 
   /** Every island among the site's own, `default` shown at `/`. */
   def flat(default: Option[String]): SitePaths =

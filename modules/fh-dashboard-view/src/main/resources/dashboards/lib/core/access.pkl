@@ -6,9 +6,11 @@
 ///
 ///     // site.pkl
 ///     access = a.admin                       // everything is admin-only...
-///     islands {
-///       ["wall"] { access = a.public; ... }  // ...except the hallway tablet
-///       ["home"] { ... }                     // inherits: admin
+///     card = (c.islands) {
+///       islands {
+///         ["wall"] { access = a.public; ... }  // ...except the hallway tablet
+///         ["home"] { ... }                     // inherits: admin
+///       }
 ///     }
 ///
 /// Reached as `c.access`.

@@ -9,21 +9,19 @@ import fh.view.testkit.HouseFixture
 import scala.concurrent.duration.*
 
 /** Navigating by repaint (`c.view.navigate`): the page stays the same document
-  * across dashboards that share a head, Back and Forward follow it, and
-  * anything else is a page load.
+  * across the site, Back and Forward follow it, and anything else is a page
+  * load.
   */
 class NavigateSmokeSuite extends SmokeSuite {
 
-  private def entry(body: String, theme: String = "") =
+  private def entry(body: String) =
     s"""amends "@fh-dashboard/entry.pkl"
        |
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-dashboard/query.pkl" as q
-       |import "@fh-dashboard/theme.pkl" as themeMod
        |import "@fh-home/dump.pkl" as dump
        |
        |access = c.access.public
-       |$theme
        |card = (c.column) {
        |  children {
        |$body
@@ -34,8 +32,6 @@ class NavigateSmokeSuite extends SmokeSuite {
   private val home = entry(
     """    c.title("Home page")
       |    c.button("Away", c.view.navigate("away")).icon("mdi:home")
-      |    c.button("Themed", c.view.navigate("themed"))
-      |    c.button("Restyled", c.view.navigate("restyled"))
       |    c.button("Nowhere", c.view.navigate("nowhere"))
       |    c.button("Tall", c.view.navigate("tall"))
       |    c.button("Watching", c.view.navigate("watching"))""".stripMargin
@@ -47,11 +43,6 @@ class NavigateSmokeSuite extends SmokeSuite {
       |    c.button("Here", c.view.navigate("away")).icon("mdi:home")
       |    c.button("Open info", c.view.popup("info", c.title("Info popup")))
       |    c.entitySlider(dump.lights.all.first)""".stripMargin
-  )
-
-  private val themed = entry(
-    """    c.title("Themed page")""",
-    theme = "theme = new themeMod.Theme {}"
   )
 
   private val tall = entry(
@@ -69,22 +60,6 @@ class NavigateSmokeSuite extends SmokeSuite {
        |    q.from(dump.lights.all).where(q.eq(q.stateProp, "off")).render((l) -> c.title("Element off")).build()""".stripMargin
   )
 
-  // The same theme plus a sheet of its own: same scripts, so a repaint.
-  private val restyled = entry(
-    """    c.title("Restyled page")""",
-    theme =
-      """theme = (import("@fh-dashboard/theme-beer.pkl").theme) { stylesheets { "data:text/css,html%7B--fh-probe%3Arestyled%7D" } }"""
-  )
-
-  private def probe(page: Page): IO[String] =
-    IO.blocking(
-      page
-        .evaluate(
-          "() => getComputedStyle(document.documentElement).getPropertyValue('--fh-probe').trim()"
-        )
-        .toString
-    )
-
   private def served =
     TestServer.servedWorkspace(
       "home",
@@ -92,8 +67,6 @@ class NavigateSmokeSuite extends SmokeSuite {
       List(HouseFixture.kitchenLight),
       others = List(
         "away" -> away,
-        "themed" -> themed,
-        "restyled" -> restyled,
         "tall" -> tall,
         "watching" -> watching
       )
@@ -429,40 +402,6 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- back(page, start)
         same <- sameDocument(page)
       } yield assert(same, "the page was loaded again")
-    }
-  }
-
-  test("another theme is a page load") {
-    onHome { (page, _) =>
-      for {
-        _ <- mark(page)
-        _ <- IO.blocking(page.getByText("Themed", exactText).click())
-        _ <- at(page, "/d/themed", "Themed page")
-        same <- sameDocument(page)
-      } yield assert(!same, "another head was repainted in place")
-    }
-  }
-
-  test(
-    "a theme with its own stylesheet repaints, and the sheet comes and goes"
-  ) {
-    onHome { (page, _) =>
-      for {
-        start <- href(page)
-        _ <- mark(page)
-        _ <- navigate(page, "Restyled")
-        _ <- at(page, "/d/restyled", "Restyled page")
-        there <- probe(page)
-        _ <- IO.blocking(page.goBack())
-        _ <- back(page, start)
-        _ <- transitioned(page)
-        gone <- probe(page)
-        same <- sameDocument(page)
-      } yield {
-        assertEquals(there, "restyled")
-        assertEquals(gone, "")
-        assert(same, "the page was loaded again")
-      }
     }
   }
 

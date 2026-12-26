@@ -44,8 +44,8 @@ enum Tenure derives CanEqual {
   * rule for a per-client record''': written only where bytes are sent to this
   * client, never from what another client or a shared structure believes.
   *
-  *   - `slug`: that dashboard, or the site's frame. A navigation starts new
-  *     parts, but for the ones both pages are in ([[SessionState.goingTo]]).
+  *   - `slug`: that island. A navigation starts new parts, but for the ones
+  *     both pages are in ([[SessionState.goingTo]]).
   *   - `place`: where it is in [[SessionState.parts]], which names its numbers
   *     in the cursor. A part keeps its place for its life.
   *   - `vars`: the viewer's node-variable choices, here because a pull has no

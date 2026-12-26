@@ -52,13 +52,15 @@ class PopupFocusSmokeSuite extends SmokeSuite {
         |""".stripMargin
     ),
     Nil,
-    frame = PklFixture
+    root = PklFixture
       .buildSite(
         "home",
         """amends "@fh-dashboard/site.pkl"
           |import "@fh-dashboard/components.pkl" as c
-          |frame { nav = c.button("In the bar", c.view.popup("b", c.title("Of the bar"))) }
-          |islands { ["home"] { card = c.title("Home") } }
+          |card = (c.frame) {
+          |  nav = c.button("In the bar", c.view.popup("b", c.title("Of the bar")))
+          |  main = (c.islands) { islands { ["home"] { card = c.title("Home") } } }
+          |}
           |""".stripMargin
       )
       ._2
@@ -111,7 +113,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
           """() => {
             |  const a = document.activeElement
             |  return a.closest('dialog.fh-popup') ? 'popup'
-            |    : a.closest('#site_frame') ? 'dashboard: ' + a.textContent.trim() : 'neither'
+            |    : a.closest('#site_root') ? 'dashboard: ' + a.textContent.trim() : 'neither'
             |}""".stripMargin
         )
         .toString

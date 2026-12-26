@@ -1,5 +1,5 @@
-/// Islands inside an island (ADR 0002): the card that holds them, and how
-/// `site.pkl` finds every one there is.
+/// Islands inside an island, the site itself the outermost (ADR 0002): the card
+/// that holds them, and how `site.pkl` finds every one there is.
 module components.islands
 
 import "../core/node.pkl" as nodeMod
@@ -24,9 +24,14 @@ typealias Key = String(!isEmpty && !contains("/") && !matches(Regex(#"\.\.?|.*[?
 /// An island holds one at most, and not under anything that can hide it: a tab,
 /// an If, a set or a popup.
 class Islands extends islandsBase.Islands {
-  /// By key, as `site.pkl`'s own are.
+  /// By key, which is the URL's part here. Amend a key into existence, or
+  /// assign a module that amends `entry.pkl` with the CALL form,
+  /// `import("office.pkl")`; the declaration form does not parse here. A
+  /// comprehension works too:
+  /// `for (f in dump.floors.all) { [f.floor_id] { card = floorCard(f) } }`.
   hidden islands: Mapping<Key, entry> = new { default = (_) -> (entry) {} }
-  /// The key shown where the path stops at this island; null shows nothing.
+  /// The key shown where the path stops at this island; null shows nothing. In
+  /// the site itself, null is the key `dashboard`, else the first.
   hidden default: String(islands.containsKey(this))? = null
 }
 
@@ -38,17 +43,21 @@ class Hole {
 
 /// What stands in the hole of the island `e`; null where it has none.
 const function holeOf(e: entry): Hole? =
-  let (h = e.inner) if (h == null) null else hole(h.default, h.islands)
+  let (h = e.inner)
+    if (h == null) null
+    else new Hole {
+      default = h.default
+      islands { for (key, held in h.islands) { [key] = nameOf(key, held) } }
+    }
 
-const function hole(byDefault: String?, held: Mapping<String, entry>): Hole = new {
-  default = byDefault
-  islands { for (key, e in held) { [key] = nameOf(key, e) } }
-}
+/// The site among its islands. No key leads to it, being on every page
+/// (`Dashboard.RootSlug`).
+const rootName: String = "_site"
 
-/// `held` and every island inside one of them, by name, each once. Since Pkl is
-/// lazy, an island that leads back to itself is a reference, and the walk stops
-/// at a name it has; the server refuses it.
-const function every(held: Mapping<String, entry>): Map<String, entry> = gather(named(held), Map())
+/// `site` and every island inside it, by name, each once. Since Pkl is lazy, an
+/// island that leads back to itself is a reference, and the walk stops at a
+/// name it has; the server refuses it.
+const function every(site: entry): Map<String, entry> = gather(List(Pair(rootName, site)), Map())
 
 const local function nameOf(key: String, e: entry): String = e.name ?? key
 

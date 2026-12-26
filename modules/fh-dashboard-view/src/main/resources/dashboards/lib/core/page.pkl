@@ -1,4 +1,4 @@
-/// The page: the card every dashboard's tree hangs from, and the site's frame's
+/// The page: the card every island's tree hangs from, the site's own too
 /// (ADR 0002). `components/popup.pkl` builds it; an author never writes one.
 module core.page
 
@@ -9,9 +9,8 @@ import "slot.pkl" as slotMod
 const local bodySlot: slotMod.NodesSlot = slotMod.nodes("body")
 const local popupsSlot: slotMod.NodesSlot = slotMod.nodes("popups")
 
-/// The node `root`: the dashboard's tree and the element `popups` an open
-/// popup is shown in, nothing else. What frames it is the site's
-/// (`components/base/frame.pkl`).
+/// The node `root`: the island's tree and the element `popups` an open
+/// popup is shown in, nothing else.
 class Page extends nodeMod.Node {
   id = "root"
   card = "page"
