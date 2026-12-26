@@ -109,11 +109,17 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
             Request[IO](Method.GET, uri"/d/alone")
           )
           html <- page.body.through(fs2.text.utf8.decode).compile.string
+          url = "assets/site-[0-9a-f]+[.]css".r
+            .findFirstIn(html)
+            .getOrElse(fail("no stylesheet", clues(html.take(3000))))
+          css <- ts.gatedApp
+            .run(Request[IO](Method.GET, Uri.unsafeFromString(s"/$url")))
+            .flatMap(_.as[String])
         } yield {
           assertEquals(pushed.status, Status.Ok)
           assertEquals(page.status, Status.Ok)
           assert(sitePrimary.isDefined)
-          assert(sitePrimary.exists(html.contains), clue = html.take(3000))
+          assert(sitePrimary.exists(css.contains), clue = css.take(3000))
         }
       }
   }

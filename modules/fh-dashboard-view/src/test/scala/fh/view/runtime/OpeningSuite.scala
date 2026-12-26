@@ -13,8 +13,8 @@ import fh.view.runtime.session.{
 
 class OpeningSuite extends munit.FunSuite {
 
-  private val serving = Renderer.Stamp("h", "s")
-  private val other = Renderer.Stamp("h", "s")
+  private val serving = Renderer.Stamp("h")
+  private val other = Renderer.Stamp("h")
 
   private def at(store: Long, own: Long) = Reached(store, own)
 

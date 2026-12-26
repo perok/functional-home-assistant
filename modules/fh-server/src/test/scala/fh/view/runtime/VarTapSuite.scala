@@ -755,6 +755,7 @@ class VarTapSuite extends ServerHarness {
     val declared = Datastar.signalsJson(
       PageWire
         .openingSignals(
+          headOf(renderer),
           NonEmptyList.one(renderer -> PagePart.on("d")),
           haDown = false
         )
@@ -762,6 +763,7 @@ class VarTapSuite extends ServerHarness {
     val chosen = Datastar.signalsJson(
       PageWire
         .openingSignals(
+          headOf(renderer),
           NonEmptyList.one(
             renderer -> PagePart
               .on("d")

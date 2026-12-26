@@ -407,7 +407,7 @@ class PageStreamSuite extends ServerHarness {
         assert(!doc.html.contains("d/themed"), doc.html)
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
-        val head = sent.indexOf(s"""fhHead(["$restyledServed"], [], [])""")
+        val head = sent.indexOf(s"""fhHead(["$restyledServed"], [], """)
         assert(head >= 0 && head < sent.indexOf("mode replace"), sent)
       }
     }
@@ -423,12 +423,17 @@ class PageStreamSuite extends ServerHarness {
         events <- until(seen)(
           _.exists(mentions(s""""${PageWire.NavSignal}""""))
         )
+        sent = events.flatMap(_.data).mkString("\n")
+        file = "assets/(site-[0-9a-f]+[.]js)".r
+          .findFirstMatchIn(sent)
+          .fold(fail("no script file", clues(sent)))(_.group(1))
+        linked <- ts.site.file(file)
       } yield {
         assertEquals(status, Status.NoContent)
-        val sent = events.flatMap(_.data).mkString("\n")
         val root = sent.indexOf("mode replace")
-        val script = sent.indexOf("\"theme:0\"")
+        val script = sent.indexOf("fhHead(")
         assert(script >= 0 && script < root, sent)
+        assert(linked.exists(_.contains("\"theme:0\"")), clues(file, linked))
         // In the root's own event, so they swap in the same morph.
         val landing =
           events.flatMap(_.data).filter(_.contains("useViewTransition"))

@@ -393,12 +393,13 @@ private[runtime] object PageWire {
     * in this event or was lost with a forgotten session.
     */
   def openingSignals(
+      head: PageHead,
       page: NonEmptyList[(Renderer, PagePart)],
       haDown: Boolean,
       backs: List[String] = Nil
   ): Map[SignalId, Json] = {
     val values = committed(page)
-    cursorValues(PageHead(page.map(_._1)), page.map(_._2)) ++
+    cursorValues(head, page.map(_._2)) ++
       Map(
         HaDownSignal -> Json.fromBoolean(haDown),
         BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)

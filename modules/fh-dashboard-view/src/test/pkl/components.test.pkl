@@ -846,9 +846,6 @@ facts {
     // question and keep their own slot.
     staticOn.apply(c.entityCard(kitchen).columns(3).textOverflow("clip"))
       == List("fh-cols-3", "fh-text-clip")
-    // The default is what a dashboard emits at :root, so a node that says
-    // nothing inherits it rather than each card carrying a copy.
-    textMod.rootCss("scroll").startsWith(":root{--fh-text-lines:nowrap")
   }
 
   ["a popup's root is its backdrop, which closes only on a tap of its own"] {

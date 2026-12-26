@@ -1295,7 +1295,8 @@ private[model] object Validate:
       )
 
     // The page keys a script by its card, so a shared one would run twice.
-    val sharedScripts = cardScripts
+    val sharedScripts = Dashboard
+      .cardScriptsOf(cards.toList)
       .groupBy(_.body)
       .values
       .filter(_.size > 1)

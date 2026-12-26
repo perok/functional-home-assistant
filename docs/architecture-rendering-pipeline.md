@@ -121,6 +121,9 @@ passes the suites.
     know that a drag or a spinner left something behind.
 15. **An id means one thing on a page.** Every island's start with its name, and islands share only the
     hole they stand in, so the signals of a page on its way cannot reach the one it replaces.
+16. **What only an edit can change is a file**, named by its content and kept by the browser, never part
+    of the stream: the styles and scripts of every card on the site (`SiteFiles`, ADR 0020). A send names
+    them only to a page that has others.
 
 **Directions not taken**, so that no part of one slips back in:
 
@@ -305,7 +308,7 @@ create ONE StateStore
 evaluate the ONE entrypoint, site.pkl       // slug -> dashboard (ADR 0021), decoded per slug: a
                                             // broken dashboard registers as Failed, never
                                             // stops the boot
-  minify every inline CSS/JS piece          // content-addressed on disk; only an unseen piece
+  minify every authored CSS/JS piece         // content-addressed on disk; only an unseen piece
                                             // runs the minifier (modules/minify-wasm)
   compile each distinct theme once, and each slug in the theme it wears
 create the Sessions registry and the LiveSite holding every slug
@@ -399,7 +402,8 @@ parts up to the first that differs stay: they keep their state, and `page_path`,
 session sets (`Dashboard.PathKey`), changes as any variable does. The rest starts over on the
 target and opens as a page load would, never resumed (`Opening.ofNavigation`). It is one `Send`: the
 page's `_path` and the values its HTML reads, with what the change of `page_path` reaches in the parts that
-stay; the landing (the changed head elements and the hole of the last part that stays with what is now in
+stay; the landing (the title, and what else of the head differs from the one the page was last sent
+(`SessionState.head`), with the hole of the last part that stays with what is now in
 it, replaced by id, in one event; where no part stays, the root); the receipt, which commits the new
 part's variables and `page_path`. A page with nothing left to paint (up to where only a default stood, or
 the default's own path) lands without HTML. The browser takes `_path` for its address at the receipt
@@ -756,7 +760,7 @@ copy of the page exists on this machine.
 ```
 Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
   IO.blocking          BufferedWriter(8 kB) over OutputStreamWriter -> Sink.Streaming
-    PageShell.pageInto    head + banners         // the page's fetches were started before the
+    PageShell.pageInto    head (links only) + banners         // the page's fetches were started before the
                                                 // response and are awaited after this flush
       Renderer.renderPageInto  the root's page card, an open popup walked in as its case;
                                in its hole (`Renderer.inHole`), the next part's the same way
@@ -835,9 +839,10 @@ running server.
 | a document establishes a session | `runtime/http/Pages.scala` · `pageResponse`; `runtime/http/Server.scala` · `adoptOrMint`; `runtime/session/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/session/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`, `Sessions.reapAfter`; `runtime/http/Server.scala` · `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/http/PageWire.scala` · `prevConnOf`; `runtime/http/Server.scala` · `retire` |
-| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/http/PageShell.scala` · `headCall`, in every `patchHash` patch |
-| a navigation's head, only what changed | `runtime/http/PageShell.scala` · `head` over `Navigated.leaving`; its elements ride in the landing (`runtime/render/Patches.scala` · `landing`); `runtime/render/Renderer.scala` · `styleTags` |
-| a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo); `runtime/render/Renderer.scala` · `scriptSet`; `runtime/http/PageShell.scala` · `headPatches` |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta, the site's own last; a new sheet added before the old ones go); `runtime/http/PageShell.scala` · `headCall`, in every `patchHash` patch |
+| the site's one stylesheet and one script | `runtime/render/SiteFiles.scala` (every served island's cards, a pair per theme, the last versions kept); `runtime/session/LiveSite.scala` · `filesFor`, `file`; served at `/assets/site-<hash>.css` and `.js` |
+| a navigation's head, only what changed | `runtime/http/PageShell.scala` · `head` over `SessionState.head`; its elements ride in the landing (`runtime/render/Patches.scala` · `landing`); `runtime/render/PageHead.scala` |
+| a card's or a theme's script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo), called by the site's script file; `runtime/render/SiteFiles.scala` · `scriptSet` |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by the page's path), inlined via `runtime/http/PageShell.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/render/Renderer.scala` · `themeColorTags`; `resources/pwa/manifest.webmanifest` for a cold launch |
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |

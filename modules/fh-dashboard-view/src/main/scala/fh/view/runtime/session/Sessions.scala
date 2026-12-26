@@ -16,7 +16,7 @@ import fh.view.runtime.decide.{
   Viewer
 }
 import fh.view.runtime.http.Server
-import fh.view.runtime.render.{Renderer, Send, SseFrame}
+import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.FHError
 import fs2.concurrent.SignallingRef
 import org.http4s.Request
@@ -171,10 +171,12 @@ object PagePart {
   *   - `parts`: what it shows, outermost first ([[LivePage]]).
   *   - `back`: the token of the last Back committed, which the next opening
   *     answers again: its commit may have had no stream to ride.
+  *   - `head`: the document head it was last sent.
   */
 final case class SessionState(
     parts: NonEmptyList[PagePart],
-    back: Option[String] = None
+    back: Option[String] = None,
+    private[runtime] val head: Option[PageHead] = None
 ) {
 
   def slugs: NonEmptyList[String] = parts.map(_.slug)
@@ -204,12 +206,15 @@ final case class SessionState(
   private[runtime] def goingTo(page: LivePage, kept: Int): SessionState = {
     val own = parts.toList.map(_.own).max
     val on = SessionState.on(page)
-    on.copy(parts = on.parts.map { p =>
-      parts.toList
-        .lift(p.place)
-        .filter(_ => p.place < kept)
-        .fold(p.copy(own = own))(_.copy(path = p.path))
-    })
+    on.copy(
+      head = head,
+      parts = on.parts.map { p =>
+        parts.toList
+          .lift(p.place)
+          .filter(_ => p.place < kept)
+          .fold(p.copy(own = own))(_.copy(path = p.path))
+      }
+    )
   }
 }
 

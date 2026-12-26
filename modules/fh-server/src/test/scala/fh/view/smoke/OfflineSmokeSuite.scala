@@ -268,6 +268,39 @@ class OfflineSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a copy taken after an edit has its files, which no page asked for") {
+    onSite { (site, ctx) =>
+      for {
+        page <- open(ctx, s"${site.url}/d/home")
+        _ <- controlled(page)
+        // An island the open page does not show, so it is sent nothing.
+        _ <- site.ts.restyle("away")(_ + "\nbody{outline:3px solid red}")
+        _ <- hide(page)
+        _ <- stored(page, "/d/home")
+        _ <- eventually(
+          IO.blocking(
+            BrowserSuite.asJsStrings(
+              page.evaluate(
+                """async () => {
+                  |  const html = await (await (await caches.open("fh-pages")).match(location.href)).text();
+                  |  const named = html.match(/assets\/site-[^"]+/g);
+                  |  const files = await caches.open("fh-static");
+                  |  const kept = await Promise.all(named.map(f => files.match(new URL(f, document.baseURI))));
+                  |  return kept.map(r => r ? "kept" : "missing") }""".stripMargin
+              )
+            )
+          )
+        )(_ == List("kept", "kept"))
+        _ <- site.stop
+        _ <- go(page, s"${site.url}/d/home")
+        _ <- shows(page, Offline)
+        _ <- IO.blocking(
+          assertThat(page.locator("body")).hasCSS("outline-width", "3px")
+        )
+      } yield ()
+    }
+  }
+
   test("two pages on one copy have a session each") {
     onSite { (site, ctx) =>
       for {

@@ -74,7 +74,12 @@ const sweepStatic = async () => {
  * logout is not stored after it. */
 let cleared = 0
 
-/** One copy per path, the newest; the last key is the page stored last. */
+/** The files a page names in its own markup. */
+const Named = /(?:src|href)="((?:web|assets)\/[^"]+)"/g
+
+/** One copy per path, the newest; the last key is the page stored last. Its
+ * files with it: a page fetched here, or loaded before the worker had control,
+ * can name some this worker never saw. */
 const store = async (url: string, server: Promise<Response>) => {
   const before = cleared
   const resp = await server
@@ -92,6 +97,11 @@ const store = async (url: string, server: Promise<Response>) => {
         [StoredHeader]: `${Date.now()}`,
       },
     }),
+  )
+  await Promise.all(
+    Array.from(html.matchAll(Named), ([, path]) =>
+      staticFile(new Request(new URL(path, self.registration.scope))),
+    ),
   )
 }
 

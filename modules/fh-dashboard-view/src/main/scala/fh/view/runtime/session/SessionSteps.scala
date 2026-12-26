@@ -31,6 +31,10 @@ private[runtime] final class SessionSteps(
     logger: Logger[IO]
 ) {
 
+  /** The head of a page whose last part is `inner`, as it is served now. */
+  def headOf(inner: Renderer): IO[PageHead] =
+    site.filesFor(inner).map(PageHead(inner, _, assets.rewrite))
+
   /** What this client is owed on every part of `page` for the keys the logs
     * name after its position, as one send at one version
     * ([[Snapshots.together]]), so a value two parts show moves in both at once.
@@ -144,7 +148,7 @@ private[runtime] final class SessionSteps(
     * screen. So is a session's that went on to another page than this one: its
     * navigation never landed.
     *
-    * A stale theme or title is patched in front of what the parts are sent
+    * A stale head is patched in front of what the parts are sent
     * ([[PageShell.headPatches]]); a navigation carries its head in the landing
     * of the parts it repaints ([[Opening.ofNavigation]], [[Patches.landing]]).
     * Either ends with the numbers of the snapshots it read and the session-wide
@@ -218,9 +222,8 @@ private[runtime] final class SessionSteps(
       req: Request[IO],
       navigated: Option[Navigated]
   ): IO[Session.Step[Unit]] = {
-    val slug = was.innermost.slug
-    val page = PageHead(served.map(_.renderer))
     for {
+      page <- headOf(served.last.renderer)
       sent <- served.zip(was.parts).zip(openings).traverse {
         case ((on, s), opening) =>
           val echoed = cursor.flatMap(_.sendOf(s.place))
@@ -237,14 +240,14 @@ private[runtime] final class SessionSteps(
             // Asked above: a reload is the whole page's.
             case Opening.Reload => IO.pure(s -> Right(Send.empty))
       }
-      next = was.copy(parts = sent.map(_._1))
+      next = was.copy(parts = sent.map(_._1), head = Some(page))
       shown = served.map(_.renderer).zip(next.parts)
       painted = sent.toList.flatMap(_._2.left.toOption)
       hole = SessionSteps.holeOf(served.map(_.renderer), painted.size)
       (head, repainted) = navigated match
-        case Some(n) =>
-          val h = PageShell.head(page, slug, assets.rewrite, n.leaving)
-          Send(html = h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
+        case Some(_) =>
+          val h = PageShell.head(page, was.head)
+          Send(html = h.call.toList) -> Patches.landing(
             // None where the page goes up to an island that shows nothing by
             // default, whose hole is emptied.
             painted,
@@ -253,7 +256,7 @@ private[runtime] final class SessionSteps(
           )
         case None =>
           val stale = cursor.exists(_.patchHash != page.patchHash)
-          (if (stale) PageShell.headPatches(page, slug, assets.rewrite)
+          (if (stale) PageShell.headPatches(page)
            else Send.empty) -> NonEmptyList
             .fromList(painted)
             .foldMap(Patches.repaint(_, hole))
@@ -264,6 +267,7 @@ private[runtime] final class SessionSteps(
           // With the variables: a stream that died between a press's patch and
           // its commit left them disagreeing.
           PageWire.openingSignals(
+            page,
             shown,
             haDown = !up,
             // The request's own can predate a Back committed since.
@@ -329,23 +333,15 @@ private[runtime] final class SessionSteps(
     * path and, on a Back, moved to the entry's variables; that can be all of
     * them, going up or to what is shown by default. One step, so nothing of the
     * page left is sent after it, and a page that loses any of it still shows
-    * the other whole ([[opening]]). `from` is what served the one left, whose
-    * head the page has unless an edit's repaint never reached it.
+    * the other whole ([[opening]]).
     */
   def navigate(
       session: Session,
       to: Navigation,
       target: LivePage,
-      from: NonEmptyList[ServedPart],
       serving: NonEmptyList[ServedPart]
   )(s: SessionState): IO[Session.Step[Unit]] = {
     val left = s.parts.toList
-    val asPainted = s.slugs == from.map(_.live.slug) &&
-      s.parts.zip(from).forall { (part, on) =>
-        part.painter match
-          case Painter.By(stamp, _) => stamp.patchHash == on.renderer.patchHash
-          case _                    => false
-      }
     // Only what this page shows as it is served now, or its DOM is not the one
     // the target's part would start from.
     val kept = left
@@ -382,12 +378,7 @@ private[runtime] final class SessionSteps(
         target,
         session,
         to.openingRequest,
-        Some(
-          Navigated(
-            Option.when(asPainted)(PageHead(from.map(_.renderer))),
-            nav
-          )
-        )
+        Some(Navigated(nav))
       )(page.copy(parts = moved.map(_._1)))
     } yield Session.Step(
       opened.next,
@@ -454,13 +445,11 @@ private[runtime] final class SessionSteps(
             )((on, part, outer) =>
               checked(on.renderer, part.within(outer)).flatMap(painting(on, _))
             )
-            next = painted.map(_._1).foldLeft(was)(_.put(_))
-            page = PageHead(served.map(_.renderer))
-            stale = served.zip(was.parts).exists { (on, part) =>
-              part.painter match
-                case Painter.By(p, _) => p.patchHash != on.renderer.patchHash
-                case _                => false
-            }
+            page <- headOf(served.last.renderer)
+            next = painted
+              .map(_._1)
+              .foldLeft(was)(_.put(_))
+              .copy(head = Some(page))
             // Whatever moved them, the edit having refused a value or declared
             // another default, the page's committed signals and their URL
             // mirrors must follow.
@@ -471,9 +460,8 @@ private[runtime] final class SessionSteps(
               .map((on, part) => on.renderer.vars.committed(part.values))
           } yield Session.Step(
             next,
-            (if (stale)
-               PageShell.headPatches(page, was.innermost.slug, assets.rewrite)
-             else Send.empty) ++
+            (if (was.head.contains(page)) Send.empty
+             else PageShell.headPatches(page)) ++
               NonEmptyList
                 .fromList(painted.map(_._2))
                 .foldMap(

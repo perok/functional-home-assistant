@@ -54,7 +54,7 @@ Four things are going on:
   editor too. Give it a name none of the card's own properties has: inside the
   class, a property of the same name wins.
 - `card = "banner"` is the card's name. It has to be unique across every
-  component module the dashboard loads.
+  component module the site loads.
 - `cardDef` is the shared half: the HTML, shared by every banner. `\(message)`
   writes the hole, `{{message}}`.
 - `slots { message.of(text) }` is the per-copy half: what this particular
@@ -604,6 +604,10 @@ Three rules keep your card working under any theme:
 - Don't target a framework's own rules. If the default theme's framework breaks
   your card (a grey it paints, a height it pins), fix it in the theme's
   `styles`, where that framework is loaded, not in your card's CSS.
+
+All your cards' CSS is in one stylesheet for the whole site, whichever page they
+are on. So name your classes for the card (`banner-title`, not `title`): two
+cards that use one class name get each other's rules.
 
 A theme may rename the `fh-` classes your template writes. It sees a class
 written in the template text, and a class held in a slot made with

@@ -110,8 +110,8 @@ numbers in its cursor count only where the last receipt it applied was that page
 (`PageWire.cursorAt`), and otherwise the page is repainted.
 
 It is decided per click, on the page: a target listed in `_nav` is repainted, and its head patch
-carries only what differs from the page's (one theme is the whole site's, so usually the css and the
-title). What is listed shares the page's module `scripts` (`reloadHash`), which only an edit of the
+carries only what differs from the head the page was last sent, which is the title: the styles, the
+scripts and the banners are the site's (ADR 0020), so more goes only where an edit came between. What is listed shares the page's module `scripts` (`reloadHash`), which only an edit of the
 site's theme since the page loaded can change. A stylesheet such an edit adds goes in beside the old
 ones, which go once it loads;
 anything else — other module scripts, a dashboard not served, a refusal, a new tab, a

@@ -34,52 +34,42 @@ declare global {
     fhHead: (
       sheets: string[],
       deferred: string[],
+      site: string,
+      script: string,
       colors: [string, string][],
     ) => void
     fhBackAnswered?: (answer: unknown) => void
   }
 }
 
-type Installed = { version: string; undo?: () => void }
-const installed = new Map<string, Installed>()
-
-const undo = (name: string, entry: Installed) => {
-  try {
-    entry.undo?.()
-  } catch (e) {
-    console.error(`undoing script '${name}'`, e)
-  }
-}
+/** What runs, by name and version: its undo. */
+const installed = new Map<string, () => void>()
 
 /**
  * Make the page run exactly the scripts of `set`, each `[name, version,
  * setup]`: each card's, then the theme's inline ones as `theme:<n>`. A setup
- * runs once per version, and what it returns is its undo, called before a new
- * version runs and when its name leaves the set. The server
- * sends the whole set with every head patch (`Renderer.scriptSet`), so a
- * script edit or another dashboard never runs a second copy beside the first.
+ * runs once per version, and what it returns is its undo, called when it leaves
+ * the set, before anything new runs. The site's script file is one such call
+ * (`SiteFiles.scriptSet`), so an edit never runs a second copy beside the first.
  */
 window.fhScripts = (set) => {
-  const names = new Set(set.map(([name]) => name))
-  for (const [name, entry] of installed)
-    if (!names.has(name)) {
-      undo(name, entry)
-      installed.delete(name)
-    }
-  for (const [name, version, setup] of set) {
-    const was = installed.get(name)
-    if (was?.version === version) continue
-    if (was) undo(name, was)
-    let result: unknown
+  const attempt = (what: string, run: () => unknown) => {
     try {
-      result = setup()
+      return run()
     } catch (e) {
-      console.error(`script '${name}'`, e)
+      console.error(what, e)
     }
-    installed.set(name, {
-      version,
-      undo: typeof result === "function" ? (result as () => void) : undefined,
-    })
+  }
+  const all = set.map(([name, version, setup]) => ({ key: `${name}@${version}`, setup }))
+  for (const [key, undo] of installed)
+    if (!all.some((s) => s.key === key)) {
+      attempt(`undoing script '${key}'`, undo)
+      installed.delete(key)
+    }
+  for (const { key, setup } of all) {
+    if (installed.has(key)) continue
+    const undo = attempt(`script '${key}'`, setup)
+    installed.set(key, typeof undo === "function" ? (undo as () => void) : () => {})
   }
 }
 
@@ -314,10 +304,10 @@ document.addEventListener(
 )
 
 /**
- * The theme's links and theme-color, which `fhHead` owns: each carries
+ * The page's links, theme-color and script, which `fhHead` owns: each carries
  * `data-fh-head`, after the `fh-sheets`
- * anchor. A link already there is kept where it is, since moving one re-applies
- * it; a sheet in another order is added again.
+ * anchor, the site's own stylesheet last. A link already there is kept where it
+ * is, since moving one re-applies it; a sheet in another order is added again.
  */
 const headLinks = () =>
   Array.from(document.head.querySelectorAll<HTMLLinkElement>("link[data-fh-head]"))
@@ -360,8 +350,8 @@ const ensure = (hrefs: string[]) => {
   return { kept, added }
 }
 
-window.fhHead = (sheets, deferred, colors) => {
-  const { kept, added } = ensure([...sheets, ...deferred])
+window.fhHead = (sheets, deferred, site, script, colors) => {
+  const { kept, added } = ensure([...sheets, ...deferred, site])
   const stale = headLinks().filter((l) => !kept.has(l))
   // A new sheet is added in the old ones' styles, never in none: the first
   // visit to a dashboard with sheets of its own paints in the old ones until
@@ -382,6 +372,16 @@ window.fhHead = (sheets, deferred, colors) => {
     if (anchor) anchor.before(m)
     else document.head.append(m)
   }
+  const ran = document.head.querySelector("script[data-fh-head]")
+  if (ran?.getAttribute("src") === script) return
+  // A new element each time, or going back to a set that ran before does nothing.
+  const s = document.createElement("script")
+  s.src = script
+  // In the order asked for, where two edits come close together.
+  s.async = false
+  s.dataset.fhHead = ""
+  ran?.remove()
+  document.head.append(s)
 }
 
 /**

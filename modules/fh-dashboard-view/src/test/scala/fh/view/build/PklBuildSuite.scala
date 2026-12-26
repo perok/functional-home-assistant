@@ -1056,10 +1056,9 @@ class PklBuildSuite extends munit.FunSuite {
     // The slider card's CSS makes its range input inert on touch and relies on
     // its own gesture script to drive it, whatever the theme.
     assertEquals(theme.inlineScripts, Nil)
-    val page = fh.view.runtime.render.PageHead
-      .of(fh.view.runtime.TestRenderer(dashboard))
-      .inlineScripts
-    assert(page.exists(_.contains("pointerdown")), clue = page)
+    val script =
+      fh.view.runtime.linkedOf(fh.view.runtime.TestRenderer(dashboard))._2
+    assert(script.contains("pointerdown"), clue = script)
   }
 
   test(
@@ -1160,8 +1159,8 @@ class PklBuildSuite extends munit.FunSuite {
     )
     // The slider's structure CSS ships with a slider, not with every page.
     assert(
-      !dashboard.cardCss.contains(".fh-slider-head{"),
-      clue = dashboard.cardCss
+      !dashboard.cards.values.exists(_.css.contains(".fh-slider-head{")),
+      clue = dashboard.cards.keySet
     )
   }
 

@@ -16,7 +16,14 @@ import fh.view.runtime.homeassistant.{
   StateChange,
   StoreState
 }
-import fh.view.runtime.render.{ByteValues, Renderer, Sink, VarEnv}
+import fh.view.runtime.render.{
+  ByteValues,
+  PageHead,
+  Renderer,
+  Sink,
+  SiteFiles,
+  VarEnv
+}
 import fh.view.model.{Ix, NodeId, Ready}
 import fh.view.fetch.FetchSnapshot
 
@@ -24,6 +31,19 @@ import fh.view.fetch.FetchSnapshot
   * the type.
   */
 def sharedOf(states: Map[String, EntityState]) = Shared.of(states)
+
+/** The head of a page of `r` where nothing else is served. */
+private[view] def headOf(r: Renderer): PageHead =
+  PageHead(r, SiteFiles.empty.over(List(r)), identity)
+
+/** The stylesheet and the script that page links. */
+private[view] def linkedOf(r: Renderer): (String, String) = {
+  val files = SiteFiles.empty.over(List(r))
+  val pair = headOf(r).site
+  def of(url: String) =
+    files.content(url.stripPrefix("assets/")).getOrElse(sys.error(url))
+  (of(pair.css), of(pair.js))
+}
 
 /** The values of a viewer who has chosen `value` of `name` at the node
   * `declarer`, over the declared ones; for a suite outside the package.

@@ -423,6 +423,56 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("touch: an edited style and script are swapped in, and run once") {
+    withPageOn(served, touch = true) { (page, ts) =>
+      val Edited = "window.fhEdited=(window.fhEdited||0)+1;"
+      val sheets = IO.blocking(
+        page
+          .evaluate(
+            "() => document.querySelectorAll('link[href*=\"assets/site-\"]').length"
+          )
+          .toString
+      )
+      for {
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        _ <- IO.blocking {
+          val _ = page.evaluate("() => { window.stayed = true }")
+        }
+        _ <- ts.restyle("away")(
+          _ + "\nbody{outline:3px solid red}",
+          js => Edited + js
+        )
+        _ <- IO.blocking(
+          assertThat(page.locator("body")).hasCSS("outline-width", "3px")
+        )
+        _ <- eventually(sheets)(_ == "1")
+        _ <- IO.blocking {
+          val _ = page.waitForFunction("() => window.fhEdited > 0")
+        }
+        // Back to the first version, whose file ran before.
+        _ <- ts.restyle("away")(
+          _.replace("3px solid red", "0"),
+          _.stripPrefix(Edited)
+        )
+        _ <- IO.blocking(
+          assertThat(page.locator("body")).not().hasCSS("outline-width", "3px")
+        )
+        stayed <- IO.blocking(page.evaluate("() => window.stayed").toString)
+        _ = assertEquals(stayed, "true")
+        box <- IO.blocking(page.locator(".fh-slider").boundingBox())
+        _ <- IO.blocking(
+          page
+            .touchscreen()
+            .tap(box.x + box.width * 0.25, box.y + box.height / 2)
+        )
+        calls <- eventually(ts.fake.recordedCalls)(_.nonEmpty)
+        _ <- IO.sleep(500.millis)
+        all <- ts.fake.recordedCalls
+      } yield assertEquals(all.size, 1, clue = calls)
+    }
+  }
+
   test("touch: a slider on a page navigated to, twice, sets its value once") {
     // The slider's gesture is its card script: one copy per page however often
     // the page moves between dashboards (`fhScripts`).

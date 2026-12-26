@@ -5,7 +5,7 @@ import fh.view.testkit.DumpOnTimeout
 import cats.effect.{IO, Ref}
 import fh.view.model.{Access, Dashboard}
 import fh.view.telemetry.Logging
-import fh.view.testkit.{InlinePieces, PklFixture}
+import fh.view.testkit.{FixtureEntries, InlinePieces, PklFixture}
 import io.circe.Json
 import org.typelevel.log4cats.testing.StructuredTestingLogger
 
@@ -154,7 +154,10 @@ class MinifierSuite extends DumpOnTimeout {
   test(
     "a site serves minified CSS, and a broken script fails only its dashboard"
   ) {
-    val site = siteOf(Json.obj(), "good" -> wire, "bad" -> brokenWire)
+    // Without a slider: two of one name and another script are refused first.
+    val entry = FixtureEntries.progress
+    val good = PklFixture.eval(entry.slug, entry.source, entry.dump).value
+    val site = siteOf(Json.obj(), "good" -> good, "bad" -> brokenWire)
     stored(os.temp.dir())
       .flatMap(m => Site.decode(site, minifier = m))
       .map { decoded =>

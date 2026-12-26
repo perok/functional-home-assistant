@@ -35,10 +35,8 @@ import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
 import fh.view.history.Series
-import io.circe.Json
 import fh.view.model.{
   Access,
-  CardScript,
   ClientModule,
   Choice,
   Dashboard,
@@ -146,18 +144,11 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** The head's part no patch undoes — the theme's module `scripts`, which have
     * run — so a mismatch reloads the page (ADR 0011); the rest is
-    * [[patchHash]]. Not the whole dashboard: a body edit would reload for
-    * nothing. Stable across restarts, so an add-on restart does not refresh
+    * [[PageHead.patchHash]]. Not the whole dashboard: a body edit would reload
+    * for nothing. Stable across restarts, so an add-on restart does not refresh
     * every browser.
     */
   val reloadHash: String = Renderer.reloadFingerprint(dashboard)
-
-  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card and theme
-    * inline scripts ([[scriptSet]]), the linked stylesheets, the theme-color
-    * and the banners: a mismatch costs patches (`fhHead` for the links), not a
-    * reload.
-    */
-  val patchHash: String = Renderer.patchFingerprint(dashboard)
 
   /** `reads: once` slot values by `(entityId, transform)`: they read only
     * identity, so they never change for this renderer's life. A racing fill
@@ -952,7 +943,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
-    Renderer.Stamp(reloadHash, patchHash)
+    Renderer.Stamp(reloadHash)
 
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
@@ -1001,45 +992,7 @@ class Renderer(val validated: Dashboard.Validated) {
     themeColorTags
   }
 
-  // What [[PageHead]] merges over a page's parts.
-  private[runtime] lazy val cardScripts: List[String] =
-    dashboard.cardScripts.map(Renderer.scriptEntry)
-  private[runtime] lazy val themeScripts: List[String] =
-    dashboard.theme.setups.map(Renderer.scriptEntry)
-  private[runtime] lazy val cardSheets: List[(String, String)] =
-    dashboard.cards.view.mapValues(_.css).toList
-
-  /** The card and theme scripts this page runs, as the set `fhScripts`
-    * (`shell.ts`) makes the page run: a page load's head, and every
-    * [[patchHash]] patch, so an edit or another dashboard swaps them in without
-    * a reload.
-    */
-  val scriptSet: String = Renderer.scriptSet(cardScripts ++ themeScripts)
-
-  /** What any card of this dashboard needs, painted yet or not. */
-  val modules: List[ClientModule] = Renderer.modulesOf(dashboard)
-
   def title: Option[String] = dashboard.title
-
-  /** Tokens, then `dashboard.css` and card css, then theme styles: document
-    * order is the cascade (ADR 0020). Outside the root because they are most of
-    * a repaint's bytes (7.7 of 9.6 KB on a small demo). Three elements, so a
-    * navigation between dashboards wearing one theme sends only the css that
-    * differs ([[PageShell.head]]).
-    */
-  val styleTags: List[String] = styleTagsOver(dashboard.cardCss)
-
-  private[runtime] def styleTagsWith(
-      sheets: List[(String, String)]
-  ): List[String] = styleTagsOver(Dashboard.cardCssOf(sheets))
-
-  private def styleTagsOver(cardCss: String): List[String] = List(
-    dashboard.theme.tokensTag,
-    CompiledTheme.styleTag(Renderer.CssStyleId, dashboard.css, cardCss),
-    dashboard.theme.stylesTag
-  )
-
-  val themeStyleTag: String = styleTags.mkString
 
   /** The tree's root, `root` on a built dashboard: what a repaint morphs. */
   private[runtime] val rootId: NodeId = dashboard.index.id(Ix(0))
@@ -1091,21 +1044,16 @@ class Renderer(val validated: Dashboard.Validated) {
   }
 
   private[runtime] def pageBytesHint: Int =
-    themeStyleTag.length + Renderer.NodeBytesHint * nodeCount(dashboard.card) +
-      4096
+    Renderer.NodeBytesHint * nodeCount(dashboard.card) + 4096
 
-  /** A page of this dashboard alone, walked straight into `out` with its styles
-    * as a document is ([[Pages]]), returning how many nodes with a rendering of
-    * their own it painted.
+  /** The body of a page of this dashboard alone, returning how many nodes with
+    * a rendering of their own it painted.
     */
   private[runtime] def renderPageInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): Int = {
-    val _ = out.append(themeStyleTag)
-    renderBodyInto(out, shared, viewing).painted
-  }
+  ): Int = renderBodyInto(out, shared, viewing).painted
 
   /** A node rendered from the state by the full walk, never from its byte-slot
     * values: the reference the key suites compare [[renderPatch]] and the
@@ -1190,7 +1138,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * in it now.
     */
   def modulesShown(shared: Shared): Set[ClientModule] =
-    if (modules.isEmpty) Set.empty
+    if (dashboard.cards.values.forall(_.modules.isEmpty)) Set.empty
     else
       containersShown(shared).iterator
         .flatMap(containerNodeIds)
@@ -1940,10 +1888,7 @@ object Renderer {
     * keeps what a swap's answer reads of the renderer it replaces: whether the
     * head moved.
     */
-  private[runtime] final class Stamp(
-      val reloadHash: String,
-      val patchHash: String
-  )
+  private[runtime] final class Stamp(val reloadHash: String)
 
   /** A declared call as the press found it ([[Renderer.press]]). */
   final case class Pressed(
@@ -1988,49 +1933,8 @@ object Renderer {
   private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(dashboard.theme.scripts.toString)
 
-  private[runtime] def patchFingerprint(dashboard: Ready.Dashboard): String =
-    fingerprint(
-      (
-        dashboard.theme.authored.tokens,
-        dashboard.theme.authored.tokensDark,
-        dashboard.theme.styles,
-        // The same `<style>` element; leaving these out lets a stale sheet
-        // hash equal.
-        dashboard.css,
-        dashboard.cardCss,
-        dashboard.title,
-        pageScripts(dashboard),
-        modulesOf(dashboard),
-        dashboard.theme.stylesheets,
-        dashboard.theme.deferredStylesheets,
-        dashboard.theme.themeColors,
-        dashboard.theme.authored.offlineBanners
-      ).toString
-    )
-
-  /** The cards' scripts, then the theme's inline ones, which ran after them
-    * when they were plain `<script>`s.
-    */
-  private[runtime] def pageScripts(
-      dashboard: Ready.Dashboard
-  ): List[CardScript] =
-    dashboard.cardScripts ++ dashboard.theme.setups
-
-  private def modulesOf(dashboard: Ready.Dashboard): List[ClientModule] =
-    dashboard.cards.values.toList.flatMap(_.modules).distinct.sortBy(_.entry)
-
-  private[runtime] def scriptSet(entries: List[String]): String =
-    entries.mkString("fhScripts([", ",", "]);")
-
-  private[runtime] def scriptEntry(c: CardScript): String =
-    s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
-
-  private def fingerprint(s: String): String =
+  private[runtime] def fingerprint(s: String): String =
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)
-
-  val TokensStyleId: String = "fh-tokens"
-  val CssStyleId: String = "fh-css"
-  val ThemeStyleId: String = "fh-theme"
 
   val BannersId: String = "fh-banners"
 

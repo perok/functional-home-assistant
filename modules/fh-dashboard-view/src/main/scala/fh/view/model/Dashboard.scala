@@ -840,15 +840,6 @@ case class Dashboard(
   def idPrefix: String =
     slug.replaceAll("[^A-Za-z0-9_]", "_").replaceAll("^_+", "") + "_"
 
-  /** Every registered card, not only those used: pruning would have to account
-    * for unshown cases and set clauses (ADR 0020's open work). Distinct, since
-    * a card's variants (`button`, `buttonLink`) share one stylesheet.
-    */
-  lazy val cardCss: String = Dashboard.cardCssOf(cards)
-
-  /** Same selection as [[cardCss]]. */
-  lazy val cardScripts: List[CardScript] = Dashboard.cardScriptsOf(cards)
-
   /** Every entity this dashboard can ever address — what a viewer's variable
     * value may make a fetch read (ADR 0023). Static and sound: a set's
     * candidate list is fixed at build time (ADR 0003). A tap is bounded by
@@ -1264,21 +1255,12 @@ object Dashboard:
       copy(ready =
         ready.copy(
           cards = cards,
-          css = css(ready.css),
-          cardCss = cardCssOf(cards),
-          cardScripts = cardScriptsOf(cards)
+          css = css(ready.css)
         )
       )
 
-  private def cardCssOf(cards: Map[String, CardDef]): String =
-    cardCssOf(cards.view.mapValues(_.css).toList)
-
-  /** By card name, whichever part of a page each came from. */
-  def cardCssOf(sheets: List[(String, String)]): String =
-    sheets.sortBy(_._1).map(_._2).filter(_.nonEmpty).distinct.mkString("\n")
-
-  private def cardScriptsOf(cards: Map[String, CardDef]): List[CardScript] =
-    cards.toList
+  def cardScriptsOf(cards: List[(String, CardDef)]): List[CardScript] =
+    cards
       .sortBy(_._1)
       .flatMap((name, c) => c.script.map(CardScript(name, _)))
 

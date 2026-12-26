@@ -3,7 +3,14 @@ package fh.view.runtime.http
 import fh.view.telemetry.Logging
 import cats.effect.IO
 import cats.syntax.all.*
-import org.http4s.{EntityDecoder, Header, MediaType, Response, Uri}
+import org.http4s.{
+  EntityDecoder,
+  EntityEncoder,
+  Header,
+  MediaType,
+  Response,
+  Uri
+}
 import org.http4s.client.Client
 import org.http4s.dsl.io.*
 import org.http4s.headers.`Content-Type`
@@ -40,15 +47,7 @@ final class AssetCache private (
       }.flatMap {
         case None        => NotFound()
         case Some(bytes) =>
-          Ok(bytes).map(
-            _.withContentType(`Content-Type`(AssetCache.mediaTypeOf(name)))
-              .putHeaders(
-                Header.Raw(
-                  CIString("Cache-Control"),
-                  "public, max-age=31536000, immutable"
-                )
-              )
-          )
+          AssetCache.immutable(name, bytes)
       }
 }
 
@@ -56,6 +55,21 @@ object AssetCache {
 
   val empty: AssetCache =
     new AssetCache(os.root / "fh-assets-cache-unused", Map.empty)
+
+  /** A file whose name says its content, so a browser never asks for it again.
+    */
+  def immutable[A](name: String, content: A)(using
+      EntityEncoder[IO, A]
+  ): IO[Response[IO]] =
+    Ok(content).map(
+      _.withContentType(`Content-Type`(mediaTypeOf(name)))
+        .putHeaders(
+          Header.Raw(
+            CIString("Cache-Control"),
+            "public, max-age=31536000, immutable"
+          )
+        )
+    )
 
   /** Never raises: a failed URL keeps its original. */
   def build(

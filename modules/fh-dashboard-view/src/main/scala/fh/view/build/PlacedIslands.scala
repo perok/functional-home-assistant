@@ -14,6 +14,9 @@ private[view] final class PlacedIslands(
 ) {
 
   def apply(name: String): Either[String, Dashboard] =
+    cardsClash.get(name).toLeft(()).flatMap(_ => placed(name))
+
+  private def placed(name: String): Either[String, Dashboard] =
     for {
       d <- parsed(name)
       _ <- idsApart(d)
@@ -23,11 +26,12 @@ private[view] final class PlacedIslands(
         (),
         s"it sets a theme, which is the site's to set — set it in ${Site.EntryFile}"
       )
-      placed <- seeing(d)
-    } yield placed
+      seen <- seeing(d)
+    } yield seen
 
   /** [[apply]], for one that replaces the served one alone. What it holds is
-    * the site's to say, so one that holds any is refused.
+    * the site's to say, so one that holds any is refused. Its cards may differ
+    * from the site's of the same name: they are newer ([[SiteFiles]]).
     */
   def alone(name: String): Either[String, Dashboard] =
     parsed(name)
@@ -40,7 +44,7 @@ private[view] final class PlacedIslands(
         _ => served(Dashboard.RootSlug).forall(_.holdsIslands),
         s"the site has no `c.islands` to show '$name' in — push ${Site.EntryFile}"
       )
-      .flatMap(_ => apply(name))
+      .flatMap(_ => placed(name))
 
   /** Each link of `d` goes to a page there is, one that fails to build
     * included.
@@ -120,6 +124,31 @@ private[view] final class PlacedIslands(
               )
               .toLeft(d.copy(around = seen))
         }
+  }
+
+  /** Why each island is refused whose card has other CSS or another script than
+    * the one of its name in an island before it: the site has one file of each
+    * (ADR 0020).
+    */
+  private lazy val cardsClash: Map[String, String] = {
+    val cards = for {
+      (island, d) <- parsed.toList.sortBy(_._1)
+      (card, defn) <- d.toList.flatMap(_.cards)
+    } yield (card, island, (defn.css, defn.script))
+    cards
+      .groupBy(_._1)
+      .values
+      .toList
+      .flatMap { same =>
+        val (card, first, owned) = same.head
+        same.collect {
+          case (_, island, brings) if brings != owned =>
+            island -> (s"its card '$card' has other CSS or another script than " +
+              s"the one in ${Dashboard.called(first)}: the site has one of " +
+              "each name, so give one of them another `card` name")
+        }
+      }
+      .toMap
   }
 
   private def served(name: String): Option[Dashboard] =

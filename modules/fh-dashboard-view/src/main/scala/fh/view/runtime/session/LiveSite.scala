@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.effect.kernel.Ref
 import cats.syntax.all.*
 import fh.view.runtime.decide.Shared
-import fh.view.runtime.render.{RenderCache, Renderer}
+import fh.view.runtime.render.{RenderCache, Renderer, SiteFiles}
 import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.FHError
 import fh.view.model.{
@@ -124,7 +124,8 @@ private[runtime] class LiveSite(
     // evaluated.
     val defaults: Ref[IO, Option[Site.Defaults]],
     // Why the site on disk is not the one served ([[hold]]); `None` when it is.
-    val held: SignallingRef[IO, Option[String]]
+    val held: SignallingRef[IO, Option[String]],
+    linked: Ref[IO, SiteFiles]
 ) {
 
   private def entries: IO[Map[String, Entry]] = served.get.map(_.entries)
@@ -217,6 +218,26 @@ private[runtime] class LiveSite(
     liveFor(slug).flatMap(
       _.traverse(_.renderer.get).map(_.flatMap(_.rendererOf))
     )
+
+  /** The files a page of `r` links: every served island's, `r` with them where
+    * an edit has just replaced it.
+    */
+  def filesFor(r: Renderer): IO[SiteFiles] =
+    entries
+      .flatMap(
+        _.toList
+          .sortBy(_._1)
+          .traverseFilter((_, e) => e.live.renderer.get.map(_.rendererOf))
+      )
+      .flatMap(now =>
+        linked.updateAndGet(
+          _.over(if (now.exists(_ eq r)) now else r :: now)
+        )
+      )
+
+  /** One of them by its name, of the versions kept. */
+  def file(name: String): IO[Option[String]] =
+    linked.get.map(_.content(name))
 
   /** [[PageWire.NavSignal]] for a page painted by `r`. */
   def navOf(r: Renderer): IO[Json] =
@@ -583,5 +604,6 @@ private[runtime] object LiveSite {
       served <- SignallingRef[IO].of(Served(seeded, paths))
       siteDefaults <- Ref[IO].of(defaults)
       held <- SignallingRef[IO].of(Option.empty[String])
-    } yield new LiveSite(served, siteDefaults, held)
+      linked <- Ref[IO].of(SiteFiles.empty)
+    } yield new LiveSite(served, siteDefaults, held, linked)
 }

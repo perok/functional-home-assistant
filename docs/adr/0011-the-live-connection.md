@@ -51,7 +51,7 @@ that works — fill one host, not the body.
 | value | question it answers | on mismatch |
 |---|---|---|
 | `reloadHash` | does the browser's UNPATCHABLE `<head>` still match? | full page **reload** |
-| `patchHash` | and the patchable rest of it (theme CSS, `<title>`, the card scripts and modules)? | **head patches**, the card scripts as the set the page runs |
+| `patchHash` | and the patchable rest of it (the links, the site's stylesheet and script among them, `<title>`, the banners, the modules)? | **head patches** |
 | `send`, `own` | up to which shared change, and which of its session's own, is this DOM current? | what changed after them is **sent again**; a pair from before the painting, or never sent, **repaints** |
 
 The hashes are the page's, of its one head. The numbers are a **part's**, a part being one
@@ -125,11 +125,13 @@ key the client keeps or one placed a moment ago. A move is a leave and a place.
 ### The head splits in two
 
 The reload hash covers what no patch can undo: the theme's module `scripts`, which have run.
-Everything else the head holds patches: tokens, inline styles, `<title>`, the banners, card scripts
-and the theme's inline scripts (each a setup returning its undo, run as one set by `fhScripts`),
-and the linked stylesheets and theme-color through `fhHead`, which adds a new sheet and removes
-the old ones only once it has loaded, so a page is never shown unstyled. Both hash the decoded model, not the Pkl source, and a hash rather than a
-counter so a restart with an identical theme refreshes no browser.
+Everything else the head holds patches: `<title>`, the banners, and through `fhHead` the theme-color,
+the linked stylesheets and the site's script. A new sheet is added and the old ones removed only once
+it has loaded, so a page is never shown unstyled. The site's stylesheet and script are files named by
+their content (ADR 0020), so an edit is another name; the script is one `fhScripts` call, each setup of
+it returning its undo. An edit reaches an open page with the first send that needs it: the swap of an
+island it shows, a navigation, a reconnect. Both hash the decoded model, not the Pkl source, and a hash
+rather than a counter so a restart with an identical theme refreshes no browser.
 
 ### A session is resumed only against what the client ACKNOWLEDGED
 

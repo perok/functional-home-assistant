@@ -127,7 +127,9 @@ class Server(
     // Ungated, like everything the shell needs: it paints before anyone can
     // be logged in.
     case GET -> Root / "assets" / name =>
-      assets.serve(name)
+      site
+        .file(name)
+        .flatMap(_.fold(assets.serve(name))(AssetCache.immutable(name, _)))
 
     case GET -> Root / "manifest.webmanifest" =>
       chromeColors.flatMap(PwaAssets.manifest)
@@ -523,7 +525,7 @@ class Server(
               f.last.renderer.reloadHash == t.last.renderer.reloadHash &&
               f.head.renderer.rootId == t.head.renderer.rootId =>
           steps
-            .navigate(session, to, page, f, t)(s)
+            .navigate(session, to, page, t)(s)
             .flatTap(_ => stream.serving.set(Server.Serving(page, allowed)))
             .map(_.copy(answer = true))
         case _ => IO.pure(Session.Step(s, Send.empty, false))

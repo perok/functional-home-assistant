@@ -1066,9 +1066,8 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
   }
 
   test("a dashboard says what happens to a label that does not fit") {
-    // The default is a `:root` block in `css`, the override a cell class on the
-    // wrapper; neither side sees the other, so only a real page proves they
-    // meet.
+    // Both are classes, the island's on its root: the stylesheet is the whole
+    // site's, so nothing of one island may be in it.
     val textEntry =
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -1090,12 +1089,13 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       .use { ts =>
         ts.page().map { html =>
           assert(
-            html.contains(":root{--fh-text-lines:nowrap") &&
-              html.contains("--fh-text-motion:fh-text-scroll"),
+            "<div class=\"[^\"]*fh-text-scroll[^\"]*\"[^>]*id=\"[^\"]*root\"".r
+              .findFirstIn(html)
+              .isDefined,
             clue = html
           )
-          // It beats the root by being nearer, which is why a custom property
-          // carries the mode: a selector would tie and let file order decide.
+          // It beats the island's by being nearer, which is why a custom
+          // property carries the mode: a selector would let file order decide.
           assert(html.contains("fh-text-wrap"), clue = html)
           assert(
             html.contains(

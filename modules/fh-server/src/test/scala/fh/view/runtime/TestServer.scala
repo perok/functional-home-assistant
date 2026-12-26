@@ -12,7 +12,14 @@ import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{HaFeed, StateChange, StateStore}
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.runtime.render.{Renderer, SseFrame}
-import fh.view.runtime.session.{LiveSite, Reached, Session, Sessions, Tenure}
+import fh.view.runtime.session.{
+  LiveSite,
+  Reached,
+  RendererState,
+  Session,
+  Sessions,
+  Tenure
+}
 import fh.view.auth.{AuthSessions, HaOAuth}
 import fh.view.build.{Minifier, PklDump, Site}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
@@ -95,6 +102,21 @@ final class TestServer(
     */
   def edit(file: os.Path, content: String): IO[Unit] =
     watcher.edit(file, content)
+
+  /** An edit of the inline CSS and scripts of the island `slug` alone. */
+  def restyle(slug: String)(
+      css: String => String,
+      script: String => String = identity
+  ): IO[Unit] =
+    site
+      .rendererFor(slug)
+      .flatMap(_.liftTo[IO](RuntimeException(s"'$slug' is not served")))
+      .flatMap(r =>
+        site.installPushed(
+          slug,
+          RendererState.Ready(Renderer(r.validated.inline(css, script)))
+        )
+      )
 
   /** '''`n` counts the dashboard's step too.''' A test adding its own
     * subscriber must wait for two: waiting for one is answered by the step, and

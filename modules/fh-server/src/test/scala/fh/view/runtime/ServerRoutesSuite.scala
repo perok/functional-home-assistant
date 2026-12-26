@@ -197,6 +197,32 @@ class ServerRoutesSuite extends ServerHarness {
   private def pageHtml(dash: Dashboard, query: String = ""): IO[String] =
     TestServer.resource(dash, Nil).use(_.page(query)).timeout(60.seconds)
 
+  /** The page, and the site's stylesheet and script as it links them. */
+  private def pageFiles(dash: Dashboard): IO[(String, String, String)] =
+    TestServer
+      .resource(dash, Nil)
+      .use { ts =>
+        def linked(html: String, ext: String) = {
+          val url = s"assets/site-[0-9a-f]+[.]$ext".r
+            .findFirstIn(html)
+            .getOrElse(fail(s"no site $ext", clues(html)))
+          ts.get(Uri.unsafeFromString(s"/$url")).flatMap { r =>
+            assertEquals(r.status, Status.Ok)
+            assertEquals(
+              r.headers.get(ci"Cache-Control").map(_.head.value),
+              Some("public, max-age=31536000, immutable")
+            )
+            r.as[String]
+          }
+        }
+        for {
+          html <- ts.page("")
+          css <- linked(html, "css")
+          js <- linked(html, "js")
+        } yield (html, css, js)
+      }
+      .timeout(60.seconds)
+
   /** Strict, since the body is read after the server is gone. */
   private def response(
       uri: String,
@@ -799,22 +825,28 @@ class ServerRoutesSuite extends ServerHarness {
           l.contains("rel=\"stylesheet\"") && !l.contains("noscript")
         )
         .toList
-      assertEquals(blocking.length, 1, clue = blocking.toString)
+      // The theme's, then the site's own, whose rules come last (ADR 0020).
+      assertEquals(blocking.length, 2, clue = blocking.toString)
+      assert(blocking.last.contains("assets/site-"), blocking.toString)
+      assert(html.indexOf("assets/site-") > html.indexOf(icons), html)
     }
   }
 
-  test("a theme's inline scripts are set-up bodies in the head, verbatim") {
+  test(
+    "a theme's inline scripts are set-up bodies in the site's file, verbatim"
+  ) {
     // Authored in the theme, and emitted raw: escaping would break its JS.
     val js = "document.addEventListener('pointerdown',e=>{if(e.x<1)return});"
     val dash = titleDash("home", None)
       .copy(theme = Some(Theme(inlineScripts = List(js))))
-    pageHtml(dash).map { html =>
-      assert(html.contains(s"function(){$js\n}"), html)
-      assert(html.contains("\"theme:0\""), html)
+    pageFiles(dash).map { (html, _, script) =>
+      assert(script.contains(s"function(){$js\n}"), script)
+      assert(script.contains("\"theme:0\""), script)
+      assert(!html.contains(js), html)
     }
   }
 
-  test("card scripts are inlined once each, ahead of the theme's") {
+  test("card scripts are in the site's file once each, ahead of the theme's") {
     // A theme cannot drop a card's script; the page runs each once, by card.
     val aJs = "document.addEventListener('pointermove',()=>{});"
     val bJs = "document.addEventListener('pointerup',()=>{});"
@@ -827,15 +859,15 @@ class ServerRoutesSuite extends ServerHarness {
       ),
       theme = Some(Theme(inlineScripts = List(themeJs)))
     )
-    pageHtml(dash).map { html =>
-      val set = html.indexOf("<script>fhScripts([")
-      assert(set >= 0, html)
-      assertEquals(html.lastIndexOf("fhScripts(["), set + "<script>".length)
-      List(aJs, bJs).foreach(js =>
-        assertEquals(html.indexOf(js), html.lastIndexOf(js), html)
-      )
-      assert(html.indexOf("\"a\",") < html.indexOf(aJs), html)
-      assert(html.indexOf(bJs) < html.indexOf("\"theme:0\""), html)
+    pageFiles(dash).map { (_, _, script) =>
+      assert(script.startsWith("fhScripts(["), script)
+      assertEquals(script.lastIndexOf("fhScripts(["), 0)
+      List(aJs, bJs).foreach { js =>
+        assert(script.contains(js), script)
+        assertEquals(script.indexOf(js), script.lastIndexOf(js), script)
+      }
+      assert(script.indexOf("\"a\",") < script.indexOf(aJs), script)
+      assert(script.indexOf(bJs) < script.indexOf("\"theme:0\""), script)
     }
   }
 

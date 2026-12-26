@@ -67,7 +67,8 @@ cached copy would still pay the page's boot. It needs a secure context, as the w
 - **It is stored** as a page loads, and on a message from the page: when a navigation lands, whose
   page came on the stream so the worker saw no document, and when the page is hidden, so the copy is
   close to what was last seen. That message costs the server a page render and a session nobody
-  adopts, at most once a minute per page.
+  adopts, at most once a minute per page. The files the page names are stored with it, since a page
+  fetched after an edit names some no open page has asked for.
 - **Another address is a redirect, never other content under it.** With no copy of a page, the
   worker redirects to the one stored last, `no-store`. Its history and its stream go by its own
   address. The page first asked for is not swapped in later.
