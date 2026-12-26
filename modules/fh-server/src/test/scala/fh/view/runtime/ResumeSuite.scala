@@ -488,8 +488,7 @@ class ResumeSuite extends ServerHarness {
         before <- v.session.state.map(_.innermost.vars.get(tab))
         _ <- swapTo(ts, mixedTabsDash)
         // A pull is one entry point; a recorded change would race the swap.
-        live <- ts.server.liveSlug(ts.slug)
-        _ <- ts.server.pull(live, v.session)
+        _ <- ts.server.pull(v.session)
         after <- v.session.state.map(_.innermost.vars.get(tab))
       } yield {
         assertEquals(before, Some("1"))

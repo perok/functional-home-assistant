@@ -207,10 +207,10 @@ class Server(
   }
 
   /** Test seam: a doorbell pull with no stream waiting on one. */
-  private[runtime] def pull(
-      live: LiveSlug,
-      session: Session
-  ): IO[List[SseFrame]] = steps.pull(live, session)
+  private[runtime] def pull(session: Session): IO[List[SseFrame]] =
+    session.state
+      .flatMap(_.slugs.traverse(liveSlug))
+      .flatMap(parts => steps.pull(LivePage(parts), session))
 
   /** Test seam: a slug's renderer, cache and doorbell. */
   private[runtime] def liveSlug(slug: String): IO[LiveSlug] =
@@ -375,16 +375,12 @@ class Server(
                 outlet.frames
                   .concurrently(
                     pageStream.serving.discrete.switchMap(c =>
-                      Stream
-                        .emits(c.page.parts.toList)
-                        .map(live =>
-                          Server
-                            .paced(live.doorbell.discrete.changes, windows.gap)(
-                              steps.pull(live, session),
-                              outlet.drained
-                            )
-                        )
-                        .parJoinUnbounded
+                      Server.paced(
+                        c.page.parts
+                          .map(_.doorbell.discrete.changes)
+                          .reduceLeft(_ merge _),
+                        windows.gap
+                      )(steps.pull(c.page, session), outlet.drained)
                     )
                   )
                   .merge(haDownOf(session))
