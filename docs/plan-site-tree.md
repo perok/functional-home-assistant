@@ -38,21 +38,20 @@ An island inside another is written the same way, with a `c.islands` somewhere i
 What the decisions below follow from, and what a later idea is held to. They go to the top of ADR 0002's
 "A page is a chain of islands" when this plan is done.
 
-1. **There are cards and islands, nothing else.** The site is an island, the bars are a card, a tab bar is
-   buttons. A need is met by an ordinary card, variable or tap before a new kind of thing.
-2. **An island is a unit**: built, served, failing and let into on its own, once, wherever it stands. An edit
-   repaints only the pages it is on.
-3. **The URL says what a page shows.** One key per level, outermost first, so a page is a chain. Only a link
+1. **An island is a card that is self-contained**: it and all in it can be swapped without touching what is around
+   it. So it is built, served, failing and let into on its own, once, wherever it stands, and an edit repaints it
+   and nothing around it. The site is the outermost one. All else, the bars and a tab bar too, is an ordinary card.
+2. **The URL says what a page shows.** One key per level, outermost first, so a page is a chain. Only a link
    changes it, and a link names the whole path.
-4. **What is outside is seen inside, never the other way.** An island reads the variables around it and knows
+3. **What is outside is seen inside, never the other way.** An island reads the variables around it and knows
    nothing of what stands in it but the hole.
-5. **One owner per fact.** The island that declares a variable holds its value and decides what it may be;
+4. **One owner per fact.** The island that declares a variable holds its value and decides what it may be;
    those inside read it, and show their fallback where they have no case for it.
-6. **What a whole page shares is the site's**: the theme, and the access rule where no island sets one.
-7. **Access only narrows on the way in.** Every island on the path that sets a rule has to let the viewer in.
-8. **A page changes as one.** One session with one queue, so what a change moves arrives together,
+5. **What a whole page shares is the site's**: the theme, and the access rule where no island sets one.
+6. **Access only narrows on the way in.** Every island on the path that sets a rule has to let the viewer in.
+7. **A page changes as one.** One session with one queue, so what a change moves arrives together,
    whichever islands show it.
-9. **A mistake is told at the build, at its line where Pkl can**, and nothing is swapped in until the whole site
+8. **A mistake is told at the build, at its line where Pkl can**, and nothing is swapped in until the whole site
    compiles. A boot, which has nothing earlier to show, serves the islands that do.
 
 ## Decided

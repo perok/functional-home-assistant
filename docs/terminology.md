@@ -323,10 +323,10 @@ card was given: `total`, `percent`, `phase`, `status`, or `ignore` for none. Fou
 given sensor's device by the names in `defaults.progress`, one sensor per role by rank; a tie at
 the top chooses none. A name only narrows the shape a role requires. ADR 0013.
 
-**Island** — one tree of cards compiled on its own, with its own `access` and its own edits: what
-an author writes under a key of a `c.islands`, and `site.pkl` itself, the **root island**, which is on
-every page and has no key. Its **key** is its part
-of the URL where it stands; its **name** is what the whole site knows it by, the key unless it sets
+**Island** — a card that is self-contained: it and all in it can be swapped without touching what is
+around it, so it is compiled on its own, with its own `access` and its own edits. It is what an author
+writes under a key of a `c.islands`, and `site.pkl` itself, the **root island**, which is on every page
+and has no key. Its **key** is its part of the URL where it stands; its **name** is what the whole site knows it by, the key unless it sets
 one. An island that has a `c.islands` **holds** those in it. `Dashboard` in Scala, whose `slug` is the
 name; older prose says "dashboard" for it. "Dashboard" is the product, never one of these in new
 prose, and `/d/` stays. ADR 0002, 0021.
