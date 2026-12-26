@@ -31,29 +31,6 @@ private[runtime] object PageShell {
   val PendingSweep: String =
     """data-on:datastar-fetch__document="(evt.detail.type === 'error' || evt.detail.type === 'retries-failed') && evt.detail.el !== document.body && @setAll('', {include:/__pending$/})""""
 
-  val VarShellId: String = "fh-vars"
-
-  /** Every ask's clear in one effect: pending signals are client-only, so the
-    * shell can hold them for every declarer, shown or not. Per dashboard, so a
-    * navigation replaces it; `init` runs as it arrives
-    * ([[Navigated.landedShell]]).
-    */
-  def varShell(
-      keys: Iterable[VarKey],
-      init: Option[String] = None
-  ): String = {
-    // An empty `data-effect` is an error in the bundle.
-    val effect =
-      if (keys.isEmpty) ""
-      else
-        keys.toList
-          .sortBy(_.committedSignal)
-          .map(_.pendingClear)
-          .mkString(" data-effect=\"", "; ", "\"")
-    val onInit = init.fold("")(js => s""" data-init="${escapeHtml(js)}"""")
-    s"""<div id="$VarShellId" style="display:none"$effect$onInit></div>"""
-  }
-
   /** Where one part opened each variable a URL mirror compares to. */
   def initialSeeds(
       renderer: Renderer,
@@ -101,12 +78,10 @@ private[runtime] object PageShell {
     * failed to parse, and says so. The build guards this too
     * (`fh-assert-self-contained`); this catches what it cannot see.
     */
-  def scrollCall(path: PagePath): String = {
-    val id = escapeJsString(path.text)
-    s"if(window.fhScroll)fhScroll('$id');" +
+  val scrollCall: String =
+    "if(window.fhScroll)fhScroll();" +
       "else console.error('fh: the page shell did not run \\u2014 tab selection, " +
       "session handoff and scroll restore are all disabled on this page')"
-  }
 
   val TitleId: String = "fh-title"
 
@@ -141,7 +116,12 @@ private[runtime] object PageShell {
       ),
       page.styleTags.zipWithIndex.collect {
         case (tag, i) if moved(_.styleTags(i)) => tag
-      }.mkString + titleTag(renderer.title, slug) +
+      }.mkString +
+        (if (
+           moved(p => titleTag(p.inner.title, p.inner.validated.dashboard.slug))
+         )
+           titleTag(renderer.title, slug)
+         else "") +
         (if (moved(_.inner.bannersTag)) renderer.bannersTag else ""),
       Option.when(moved(_.scriptSet) || moved(_.modules))(
         Patch.Written(
@@ -369,14 +349,13 @@ private[runtime] object PageShell {
         s", ${key.initialValueSignal}: '${PageShell.escapeHtml(PageShell.escapeJsString(v))}'"
       }
       .mkString
-    val varClear = "\n  " + PageShell.varShell(committed.keys)
     // `bannersTag` arrives with the theme's class rules applied.
     val connBanner =
       s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.StoredAtSignal}: '', ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
           .escapeJsString(restore.conn)}', ${PageWire.PathSignal}: '${PageShell
           .escapeHtml(
             PageShell.escapeJsString(url)
-          )}', ${PageWire.PathAskSignal}: '', ${PageWire.NavSignal}: ${PageShell
+          )}', ${PageWire.NavSignal}: ${PageShell
           .escapeHtml(
             navigable.noSpaces
           )}$varSeed}"
@@ -386,7 +365,7 @@ private[runtime] object PageShell {
          |     data-on:$sseEvent="$$${PageWire.SseSignal} = $sseLatched">
          |  <div $hidden ${PageShell.PendingSweep}></div>
          |  <div $hidden data-on:${PageWire.StreamEvent}__document="evt.detail.type.startsWith('datastar-patch') && ($$${PageWire.StoredAtSignal} = '')"></div>
-         |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>$varClear
+         |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>
          |$bannersTag
          |</div>""".stripMargin
     val _ = out.append(s"""<!doctype html>
@@ -411,7 +390,7 @@ private[runtime] object PageShell {
     bodyInto(out)
     val _ = out.append(s"""
        |$editAssets
-       |<script>${PageShell.scrollCall(path)}</script>
+       |<script>${PageShell.scrollCall}</script>
        |</body>
        |</html>
        |""".stripMargin)

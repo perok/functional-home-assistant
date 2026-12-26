@@ -41,15 +41,17 @@ final case class ValueExpr(
   /** A [[constant]] that is text. */
   def literal: Option[String] = constant.collect { case s: String => s }
 
-  /** `v.valueIs(x)` as `(v, x)`: the one variable read a signal slot may hold,
-    * since the browser can read it off the variable's own signals (ADR 0033).
+  /** A test of one variable the browser can make too, off the variable's own
+    * signals: the one variable read a signal slot may hold (ADR 0033).
     */
-  def chosenAt: Option[(String, String)] = (source, steps) match
+  def varTest: Option[VarTest] = (source, steps) match
     case (
           Value.Var(name),
           List(Step.Compare(Op.Eq, Value.Literal(Lit.Text(at))))
         ) =>
-      Some((name, at))
+      Some(VarTest.Is(name, at))
+    case (Value.Var(name), List(Step.Inside(path))) =>
+      Some(VarTest.Inside(name, path))
     case _ => None
 
   /** The subject resolved: a source [[Value.Entity]] that names none reads
@@ -624,6 +626,7 @@ object ValueType:
       case Step.IndexOfTrue =>
         takes(in == List(Bool), "a list of bools", Int)
       case _: Step.Compare   => takes(numberLike(in), "a number or text", Bool)
+      case _: Step.Inside    => takes(in == Text, "text", Bool)
       case Step.Not          => takes(in == Bool, "a bool", Bool)
       case _: Step.First     => takes(in == List(Text), "a list of ids", Text)
       case Step.Json         => takes(in == Series, "a fetch's series", Json)
@@ -644,6 +647,13 @@ object ValueType:
     case SlotType.TextRaw => shown(out) || out == TextRaw
     case SlotType.Bool    => out == Bool || out == Dyn
     case SlotType.Number  => out == Int || out == Real || out == Dyn
+
+/** What [[ValueExpr.varTest]] finds: the variable `name` compared with a
+  * literal.
+  */
+enum VarTest(val name: String) derives CanEqual:
+  case Is(variable: String, at: String) extends VarTest(variable)
+  case Inside(variable: String, path: String) extends VarTest(variable)
 
 /** A literal as Pkl wrote it. A number is typed by its spelling: a Pkl `Float`
   * `2.0` and an `Int` `2` are one value, and CEL's compiler types them apart.
@@ -929,6 +939,9 @@ object Step:
     */
   final case class Compare(op: Op, to: Value.Operand) extends Simple
 
+  /** Whether the value, a path, is `path` or one inside it. */
+  final case class Inside(path: String) extends Simple
+
   case object Not extends Simple
 
   /** The first of a list of ids under `orderBy`, each id's entity read as its
@@ -1024,8 +1037,9 @@ object Step:
       case Match(cs, o)   => Match(cs, v(o))
       case Compare(op, t) => Compare(op, v(t))
       case Check(ss)      => Check(ss.map(about(subject)))
-      case s @ (_: Cel | _: First | _: Duration | Count | AllOf | AnyOf |
-          IndexOfTrue | Not | ThemeClasses | Json | JsonText | _: Chart) =>
+      case s @ (_: Cel | _: First | _: Duration | _: Inside | Count | AllOf |
+          AnyOf | IndexOfTrue | Not | ThemeClasses | Json | JsonText |
+          _: Chart) =>
         s
 
   /** Its outcomes are all Booleans. */
@@ -1050,6 +1064,7 @@ object Step:
     case AnyOf        => "any-of"
     case IndexOfTrue  => "index-of-true"
     case _: Compare   => "compare"
+    case _: Inside    => "inside"
     case Not          => "not"
     case _: First     => "first"
     case ThemeClasses => "theme classes"
@@ -1072,7 +1087,7 @@ object Step:
       case Cel(_, inputs) => inputs.values.toList.map(Input(_))
       case First(orderBy) => orderBy.map(o => PerMember(o.by))
       case Check(ss)      => ss.flatMap(parts)
-      case _: Duration | Count | AllOf | AnyOf | IndexOfTrue | Not |
+      case _: Duration | _: Inside | Count | AllOf | AnyOf | IndexOfTrue | Not |
           ThemeClasses | Json | JsonText | _: Chart =>
         Nil
 
@@ -1102,6 +1117,7 @@ object Step:
       case AnyOf          => "anyOf"
       case IndexOfTrue    => "indexOfTrue"
       case Compare(op, t) => s"compare:$op(${Value.key(t)})"
+      case Inside(path)   => s"inside:${sized(path)}"
       case Not            => "not"
       case First(orderBy) => orderBy.map(_.key).mkString("first(", ";", ")")
       case ThemeClasses   => "themeClasses"

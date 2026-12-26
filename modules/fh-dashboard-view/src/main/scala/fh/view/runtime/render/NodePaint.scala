@@ -13,7 +13,8 @@ import fh.view.model.{
   SignalId,
   SlotKey,
   SlotValue,
-  ThemeClasses
+  ThemeClasses,
+  VarTest
 }
 
 // What [[Renderer]] paints one node from: the plan built once, one paint's
@@ -107,19 +108,22 @@ private[runtime] object Signalled {
       s"$$$signal"
     )
 
-  /** `v.valueIs(at)` on the variable's own signals: the ask while one is out,
-    * else the commit, as every selection display reads (ADR 0025). Compared as
-    * strings, since `'' == 0` and `Number('')` is 0, and a token needs no
-    * escaping.
+  /** `test` on the variable's own signals: the ask while one is out, else the
+    * commit, as every selection display reads (ADR 0025). Compared as strings,
+    * since `'' == 0` and `Number('')` is 0. A choice is a token and needs no
+    * escaping; a path is what the author named the islands.
     */
   def chosen(
       key: VarKey,
-      at: String,
+      test: VarTest,
       kind: SignalBind,
       themeClasses: ThemeClasses
   ): Signalled = {
-    val read =
-      s"String(($$${key.pendingSignal} || $$${key.committedSignal})) === '$at'"
+    val held = s"($$${key.pendingSignal} || $$${key.committedSignal})"
+    val read = test match
+      case VarTest.Is(_, at)       => s"String($held) === '$at'"
+      case VarTest.Inside(_, path) =>
+        s"($held + '/').startsWith(${Datastar.jsLiteral(path + "/")})"
     Signalled(" " + Datastar.painting(read, kind, themeClasses), None, read)
   }
 }

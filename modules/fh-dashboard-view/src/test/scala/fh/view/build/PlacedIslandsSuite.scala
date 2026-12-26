@@ -133,10 +133,13 @@ class PlacedIslandsSuite extends DumpOnTimeout {
   test("the ids of islands on one page are told apart by a name") {
     checkOnly("site", "set another `name`")(
       """  ["site"] { card = (c.islands) { islands { ["room"] = room } } }"""
-    ) *> checkOnly("room", "starts with 'up_'")(
+    ) *> checkOnly("up", "starts with 'up_room_'")(
       """  ["up"] {
-        |    card = (c.islands) {
-        |      islands { ["room"] { card = (c.title("Room")) { id = "up_title" } } }
+        |    card = (c.column) {
+        |      children {
+        |        (c.title("Up")) { id = "room_title" }
+        |        (c.islands) { islands { ["up_room"] = room } }
+        |      }
         |    }
         |  }""".stripMargin
     ) *> decoded(

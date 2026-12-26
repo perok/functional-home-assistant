@@ -113,7 +113,8 @@ so the pair cannot drift.
 tab keyed by index. A tab press is a variable write whose reader is the pick; every path that
 renders a panel takes its case from the viewer's values.
 
-**A highlight is `v.valueIs(x)` in a bool signal slot**, bound to the variable's own pending and
+**A highlight is `v.valueIs(x)` in a bool signal slot** (a link's, whether `page_path` is at or inside
+where it goes: `ValueExpr.varTest` names the two), bound to the variable's own pending and
 committed signals, which every page already has — so the slot needs no signal, frame or seed of its
 own, reads the ask while one is out, and is written for the viewer in the document form.
 

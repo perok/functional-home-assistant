@@ -36,8 +36,8 @@ class VarNotInUrlSuite extends DumpOnTimeout {
         assert(!page.contains("data-fh-url:view"), page)
         assert(page.contains("data-fh-url:shade"), page)
         // Seeded like any variable, so its control and a write work as ever.
-        assert(page.contains("_var_c__view: 'plain'"), page)
-        assert(page.contains("_var_c__shade: 'light'"), page)
+        assert(page.contains("_var_var_not_in_url_c__view: 'plain'"), page)
+        assert(page.contains("_var_var_not_in_url_c__shade: 'light'"), page)
       })
       .timeout(60.seconds)
   }

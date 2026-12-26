@@ -79,11 +79,11 @@ class ControlChooserSuite extends DumpOnTimeout {
         |    c.entitySlider(dump.lights.b).fromChooser()
         |  }
         |}""".stripMargin,
-      "c",
+      "control_chooser_c",
       "colour"
     ).map { (page, wrote, sent) =>
       // Only the chooser declares: the sliders have no switch of their own.
-      assertEquals(declarers(page), List("c"), clue = page)
+      assertEquals(declarers(page), List("control_chooser_c"), clue = page)
       assertEquals(wrote._1, org.http4s.Status.NoContent, clue = wrote)
       assertEquals(count("""max="360"""", sent), 1, clue = sent)
       assert(sent.contains("fh-slider-greyed"), sent)
@@ -99,10 +99,10 @@ class ControlChooserSuite extends DumpOnTimeout {
         |      .build()
         |  }
         |}""".stripMargin,
-      "c",
+      "control_chooser_c",
       "colour"
     ).map { (page, wrote, sent) =>
-      assertEquals(declarers(page), List("c"), clue = page)
+      assertEquals(declarers(page), List("control_chooser_c"), clue = page)
       assertEquals(wrote._1, org.http4s.Status.NoContent, clue = wrote)
       assertEquals(count("""max="360"""", sent), 1, clue = sent)
       assert(sent.contains("fh-slider-greyed"), sent)
@@ -114,15 +114,15 @@ class ControlChooserSuite extends DumpOnTimeout {
       """(c.entitySlider(dump.lights.a)) {
         |  members { q.from(List(dump.lights.b)).render((l) -> c.entitySlider(l).fromChooser()).build() }
         |}""".stripMargin,
-      "c",
+      "control_chooser_c",
       "colour"
     ).map { (page, wrote, sent) =>
       // The set's row reads the head's control instead of declaring its own:
       // the head goes to colour, the row (no colour) to its brightness, greyed.
-      assertEquals(declarers(page), List("c"), clue = page)
+      assertEquals(declarers(page), List("control_chooser_c"), clue = page)
       assertEquals(wrote._1, org.http4s.Status.NoContent, clue = wrote)
       assertEquals(count("""max="360"""", sent), 1, clue = sent)
-      assert(sent.contains("c_0_light_b"), sent)
+      assert(sent.contains("control_chooser_c_0_light_b"), sent)
       assert(sent.contains("fh-slider-greyed"), sent)
     }
   }

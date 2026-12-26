@@ -184,7 +184,7 @@ object Ready:
     val valueKey: String = bound.valueKey
     val signal: Option[SignalBind] = bound.signal
     val isBool: Boolean = bound.isBool
-    val chosenSignal: Option[(String, String)] = bound.chosenSignal
+    val chosenSignal: Option[VarTest] = bound.chosenSignal
     val isNumber: Boolean = bound.`type` == SlotType.Number
     val bypassUnavailable: Boolean = bound.bypassUnavailable
 

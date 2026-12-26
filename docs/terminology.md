@@ -265,9 +265,8 @@ shows the pending one while there is one and the committed one otherwise, so an 
 never has to be rolled back — nothing wrong was ever committed. Pending is client-written only, and
 clears four ways: the committed value agrees, the server refused, a response came back that the
 page cannot read (not 200), or the stream connects, whose opening block ends every ask. A dead
-stream is not one: the ask waits for the reconnect. ADR 0025. A navigation has the same pair,
-page-wide: `_path__pending` is the dashboard a press asked for, `_path` the one the page is on, and
-the landing ends the ask (ADR 0002).
+stream is not one: the ask waits for the reconnect. ADR 0025. A navigation is the same pair, on the
+page's own variable `page_path`: a press asks for a page, and its receipt commits it (ADR 0002).
 
 **View** — the values of the history variables (`.inHistory()`) a page shows, the open popup among
 them. It is what one entry in the browser's history is for: a view chosen again goes back to its

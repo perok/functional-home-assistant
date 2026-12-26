@@ -170,7 +170,9 @@ class SiteFrameSuite extends ServerHarness {
         body = s"""{"${PageWire.ConnSignal}":"k1","path":"d/$to"}"""
       ).void
     )(_.data.exists(_.contains(s""""${PageWire.NavSignal}"""")))
-      .map(_.dropWhile(!_.data.exists(_.contains("fhLeave("))))
+      .map(
+        _.dropWhile(!_.data.exists(_.contains(s""""${PageWire.PathSignal}"""")))
+      )
 
   test("a navigation leaves the frame as it is") {
     val source =

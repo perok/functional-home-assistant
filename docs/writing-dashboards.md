@@ -598,7 +598,8 @@ c.button("Help", c.view.popup("help", new c.Column { children {
 - **An entity's details are one too:** `c.view.moreInfo(e)`, which is what a
   sensor's card, among others, opens when tapped.
 - **It is a choice like a tab's** (above): the open popup is kept in the
-  address as `?v.popups=help`, so a link or a bookmark opens it, and each open
+  address, as `?v.upstairs_root.popups=help` on the island `upstairs`, so a
+  link or a bookmark opens it, and each open
   is a step for Back.
 - **Closing it goes to the dashboard**, also from a popup opened in another:
   the ✕, Escape, a tap beside it and `c.view.closePopup()`. Back returns to the

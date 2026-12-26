@@ -6,15 +6,7 @@ import cats.syntax.all.*
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey, Viewer, Viewing}
 import fh.view.runtime.homeassistant.StateStore
 import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
-import fh.view.runtime.render.{
-  Datastar,
-  PageHead,
-  Patch,
-  Patches,
-  Renderer,
-  Send,
-  SseFrame
-}
+import fh.view.runtime.render.{PageHead, Patches, Renderer, Send, SseFrame}
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{NodeId, SignalId}
@@ -168,6 +160,7 @@ private[runtime] final class SessionSteps(
     val base =
       if (was.slugs == page.slugs && was.path == page.path) was
       else was.startingOn(page)
+    val cursor = PageWire.cursorAt(req, page.path)
     page.served
       .flatMap {
         // A failed slug: the error page is a reload away.
@@ -195,7 +188,7 @@ private[runtime] final class SessionSteps(
               else
                 Opening.ofPage(
                   served.last.renderer.reloadHash,
-                  PageWire.cursorOf(req),
+                  cursor,
                   found,
                   newest
                 )
@@ -207,6 +200,7 @@ private[runtime] final class SessionSteps(
                   served,
                   base.copy(parts = parts),
                   openings,
+                  cursor,
                   up,
                   req,
                   navigated
@@ -219,12 +213,12 @@ private[runtime] final class SessionSteps(
       served: NonEmptyList[ServedPart],
       was: SessionState,
       openings: NonEmptyList[Opening],
+      cursor: Option[PageWire.Cursor],
       up: Boolean,
       req: Request[IO],
       navigated: Option[Navigated]
   ): IO[Session.Step[Unit]] = {
     val slug = was.innermost.slug
-    val cursor = PageWire.cursorOf(req)
     val page = PageHead(served.map(_.renderer))
     for {
       sent <- served.zip(was.parts).zip(openings).traverse {
@@ -255,7 +249,7 @@ private[runtime] final class SessionSteps(
             // default, whose hole is emptied.
             painted,
             hole,
-            h.elements + n.landedShell(served.map(_.renderer))
+            h.elements
           )
         case None =>
           val stale = cursor.exists(_.patchHash != page.patchHash)
@@ -330,13 +324,13 @@ private[runtime] final class SessionSteps(
       .painted(on.renderer.generation, snap.version) ->
       Patches.Painting(on.renderer, shared, Viewing(fragments))
 
-  /** The page goes to `to`: what it leaves saved, and `target`'s opening. The
-    * outermost parts both pages are in stay ([[SessionState.goingTo]]), told of
-    * the new path and, on a Back, moved to the entry's variables; that can be
-    * all of them, going up or to what is shown by default. One step, so nothing
-    * of the page left is sent after it, and a page that loses any of it still
-    * shows the other whole ([[opening]]). `from` is what served the one left,
-    * whose head the page has unless an edit's repaint never reached it.
+  /** The page goes to `to`: its new path, and `target`'s opening. The outermost
+    * parts both pages are in stay ([[SessionState.goingTo]]), told of the new
+    * path and, on a Back, moved to the entry's variables; that can be all of
+    * them, going up or to what is shown by default. One step, so nothing of the
+    * page left is sent after it, and a page that loses any of it still shows
+    * the other whole ([[opening]]). `from` is what served the one left, whose
+    * head the page has unless an edit's repaint never reached it.
     */
   def navigate(
       session: Session,
@@ -362,15 +356,6 @@ private[runtime] final class SessionSteps(
       .size
     val page = s.goingTo(target, kept)
     val entry = Option.unless(to.push)(PageWire.varChoicesOf(to.query))
-    // An island that holds none has ids that say nothing of whose they are, so
-    // where it stays, the page being all it was, so does every param.
-    val params =
-      if (kept == left.size && kept == serving.size)
-        List(VarKey.ParamPrefix)
-      else
-        serving.toList
-          .take(kept)
-          .map(VarKey.ParamPrefix + _.renderer.validated.dashboard.idPrefix)
     for {
       moved <- PagePart.inward(serving.zip(page.parts)) { (on, part, outer) =>
         if (part.place < kept)
@@ -400,16 +385,13 @@ private[runtime] final class SessionSteps(
         Some(
           Navigated(
             Option.when(asPainted)(PageHead(from.map(_.renderer))),
-            to,
-            target.path,
             nav
           )
         )
       )(page.copy(parts = moved.map(_._1)))
     } yield Session.Step(
       opened.next,
-      Send(html = List(Patch.Written(Datastar.script(to.leaveCall(params))))) ++
-        moved.foldMap(_._2) ++ opened.send,
+      Send(to.pathSignal) ++ moved.foldMap(_._2) ++ opened.send,
       ()
     )
   }

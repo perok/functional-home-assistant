@@ -10,6 +10,7 @@ import org.jsoup.Jsoup
 
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
+import org.http4s.syntax.literals.*
 
 /** Every event each operation sends, as a checked-in list: one that is new, or
   * larger, is seen in review. `sbt dashboardSnapshotsUpdate` writes it.
@@ -67,7 +68,7 @@ class SentEventsSuite extends ServerHarness {
 
   private def tab(ts: TestServer): IO[Tab] =
     for {
-      resp <- ts.get(Uri.unsafeFromString("/d/home"))
+      resp <- ts.get(uri"/d/home")
       doc <- resp.bodyText.compile.string.map(TestServer.Document.of)
       seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
       all <- Ref[IO].of(Vector.empty[ServerSentEvent])

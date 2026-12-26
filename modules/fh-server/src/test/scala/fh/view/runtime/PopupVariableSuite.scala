@@ -5,7 +5,7 @@ import fh.view.runtime.http.PageWire
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.model.Dashboard
+import fh.view.model.NodeId
 import fh.view.testkit.HouseFixture
 import org.http4s.Status
 
@@ -35,7 +35,7 @@ class PopupVariableSuite extends DumpOnTimeout {
        |}
        |""".stripMargin
 
-  private val popups = VarKey(Dashboard.PageRootId, "popups")
+  private val popups = VarKey(NodeId.derived("popups_root"), "popups")
 
   private def served[A](f: TestServer => IO[A]): IO[A] =
     TestServer.fromWorkspace("popups", entry, List(kitchen)).use(f)
@@ -52,10 +52,10 @@ class PopupVariableSuite extends DumpOnTimeout {
     served(ts =>
       for {
         closed <- ts.page()
-        linked <- ts.page("?v.popups=help")
+        linked <- ts.page("?v.popups_root.popups=help")
       } yield {
         assert(!closed.contains("Helpful"), clue = closed)
-        assert(closed.contains("""id="popups"></div>"""), clue = closed)
+        assert(closed.contains("""id="popups_popups"></div>"""), clue = closed)
         assert(linked.contains("Helpful"), clue = linked)
         assert(linked.contains("""<dialog open class="fh-popup""""), linked)
         // The variable's mirror pushes a history entry per choice.
@@ -64,7 +64,9 @@ class PopupVariableSuite extends DumpOnTimeout {
     )
   }
 
-  test("an open fills #popups and commits the variable; Back clears both") {
+  test(
+    "an open fills #popups_popups and commits the variable; Back clears both"
+  ) {
     served(ts =>
       for {
         v <- ts.viewer()
@@ -76,7 +78,7 @@ class PopupVariableSuite extends DumpOnTimeout {
         gone <- v.session.state.map(_.innermost.vars.get(popups))
       } yield {
         assertEquals(opened._1, Status.NoContent, clue = opened)
-        assert(afterOpen.contains("selector #popups"), clue = afterOpen)
+        assert(afterOpen.contains("selector #popups_popups"), clue = afterOpen)
         assert(afterOpen.contains("Helpful"), clue = afterOpen)
         assert(
           afterOpen.contains(s""""${popups.committedSignal}":"help""""),
@@ -87,7 +89,9 @@ class PopupVariableSuite extends DumpOnTimeout {
         // The pick's fill with nothing: what the host holds goes, the host
         // stays.
         assert(
-          afterClose.contains("mode remove\ndata: selector #popups > *\n"),
+          afterClose.contains(
+            "mode remove\ndata: selector #popups_popups > *\n"
+          ),
           clue = afterClose
         )
         assert(!afterClose.contains("Helpful"), clue = afterClose)
@@ -100,13 +104,13 @@ class PopupVariableSuite extends DumpOnTimeout {
     served(ts =>
       for {
         v <- ts.viewer()
-        forward <- back(ts, v.document.conn, "?v.popups=help")
+        forward <- back(ts, v.document.conn, "?v.popups_root.popups=help")
         state <- v.session.state.map(_.innermost.vars.get(popups))
         refused <- ts
           .choose(v.document.conn, popups, Some("help"))
           .flatMap(_ =>
             ts.postResult(
-              "sse/history?v.popups=nope",
+              "sse/history?v.popups_root.popups=nope",
               body = s"""{"${PageWire.ConnSignal}":"${v.document.conn}"}"""
             )
           )
@@ -124,7 +128,7 @@ class PopupVariableSuite extends DumpOnTimeout {
   test("an open popup's entity is live, and a closed one costs nothing") {
     served(ts =>
       for {
-        open <- ts.viewer("?v.popups=help")
+        open <- ts.viewer("?v.popups_root.popups=help")
         shut <- ts.viewer()
         _ <- ts.record(kitchen.copy(state = "off"))
         seen <- open.pull.map(_.map(_.render).mkString("\n"))
@@ -145,7 +149,7 @@ class PopupVariableSuite extends DumpOnTimeout {
         _ <- ts.record(kitchen.copy(state = "off"))
         quiet <- shut.pull
         // The control: once someone has it open, the same churn is sent.
-        open <- ts.viewer("?v.popups=help")
+        open <- ts.viewer("?v.popups_root.popups=help")
         _ <- ts.record(kitchen.copy(state = "on"))
         seen <- open.pull.map(_.map(_.render).mkString("\n"))
       } yield {

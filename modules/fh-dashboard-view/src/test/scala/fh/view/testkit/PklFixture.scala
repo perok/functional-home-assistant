@@ -87,7 +87,7 @@ object PklFixture {
   lazy val defaultSiteRoot: Dashboard = rootOf(defaultSite, defaultSiteTheme)
 
   private def rootOf(site: Json, theme: Theme): Dashboard =
-    Dashboard.holder(
+    Dashboard.withOwnIds(
       decodeDashboard(
         Dashboard.RootSlug,
         islandOf(site, Dashboard.RootSlug),

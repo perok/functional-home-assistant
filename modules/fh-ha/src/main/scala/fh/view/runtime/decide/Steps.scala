@@ -104,7 +104,10 @@ object Steps {
             }
           case _ => null
       case Step.Compare(op, to) => compare(value, a, op, to)
-      case Step.Not             =>
+      case Step.Inside(path)    =>
+        val at = text(value)
+        at == path || at.startsWith(path + "/")
+      case Step.Not =>
         value match
           case b: Boolean => !b
           case _          => null

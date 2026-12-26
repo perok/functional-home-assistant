@@ -105,7 +105,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .use(_.page())
         .timeout(60.seconds)
         .map { html =>
-          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-class:fh-current-dashboard="[^"]*" data-on:click="fhNavigate\('d/\1'[^"]*">""".r
+          """<a class="fh-cell [^"]*fh-current-dashboard[^"]*" id="[^"]+" href="d/(\w+)" aria-current="page" data-class:fh-current-dashboard="[^"]*" data-attr:aria-current="[^"]*" data-on:click="fhNavigate\('d/\1'[^"]*">""".r
             .findAllMatchIn(html)
             .map(_.group(1))
             .toList
@@ -124,8 +124,8 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       // through the theme's class rules.
       assert(
         ("""<a class="fh-cell fh-button button fh-press large  " id="[^"]+" href="d/other" """ +
-          """data-class:fh-current-dashboard="[^"]*" """ +
-          """data-on:click="fhNavigate\('d/other', evt, \$conn, \$_nav\) && \(\$_path__pending = 'd/other'\)">""" +
+          """data-class:fh-current-dashboard="[^"]*" data-attr:aria-current="[^"]*" """ +
+          """data-on:click="fhNavigate\('d/other', evt, \$conn, \$_nav\) && \(\$_var_page__page_path__pending = 'other'\)">""" +
           """<span class="fh-text"><span class="fh-text-run">Elsewhere</span></span></a>""").r
           .findFirstIn(html)
           .nonEmpty,
@@ -142,27 +142,27 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       // `pressAttrs`): a no-op click while in flight, `data-fh-tap` keeping
       // `_<id>__busy`, and `fh-disabled` plus `fh-loading` on the same
       // signal.
-      assert(html.contains("data-fh-tap=\"c_2\""), clue = html)
+      assert(html.contains("data-fh-tap=\"fixture_home_c_2\""), clue = html)
       assert(
         html.contains(
-          "data-class:fh-disabled=\"$_c_2__busy || $_e.light.kitchen."
+          "data-class:fh-disabled=\"$_fixture_home_c_2__busy || $_e.light.kitchen."
         ),
         clue = html
       )
       assert(
-        html.contains("data-class:fh-loading=\"$_c_2__busy\""),
+        html.contains("data-class:fh-loading=\"$_fixture_home_c_2__busy\""),
         clue = html
       )
       // Neither guard subsumes the other: busy is this tap's POST in flight,
       // tapDisabled is an entity state that refuses the press.
       assert(
         html.contains(
-          "data-on:click=\"$_c_2__busy ? '' : $_e.light.kitchen."
+          "data-on:click=\"$_fixture_home_c_2__busy ? '' : $_e.light.kitchen."
         ),
         clue = html
       )
       assert(
-        raw"""\? '' : @post\('sse/call/fixture-home/[0-9a-f]{16}\?node=c_2'""".r
+        raw"""\? '' : @post\('sse/call/fixture-home/[0-9a-f]{16}\?node=fixture_home_c_2'""".r
           .findFirstIn(html)
           .isDefined,
         clue = html
@@ -178,10 +178,13 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
       )
       // A more-info tap is guarded too: the choice answers once the popup's
       // fetches have resolved, and a chart's fetch is a wait (issue #412).
-      assert(html.contains("data-fh-tap=\"c_1\""), clue = html)
-      assert(html.contains("data-on:click=\"$_c_1__busy"), clue = html)
+      assert(html.contains("data-fh-tap=\"fixture_home_c_1\""), clue = html)
+      assert(
+        html.contains("data-on:click=\"$_fixture_home_c_1__busy"),
+        clue = html
+      )
       // A navigate repaints or loads the page: nothing to guard.
-      assert(!html.contains("data-fh-tap=\"c_3\""), clue = html)
+      assert(!html.contains("data-fh-tap=\"fixture_home_c_3\""), clue = html)
     }
   }
 
@@ -197,18 +200,18 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           // ORed with the refusal: the signal reading whether the light is
           // unavailable, named by what it reads (hash elided).
           assert(
-            html.contains("data-fh-tap=\"c_0_head_0 change\""),
+            html.contains("data-fh-tap=\"fixture_slider_c_0_head_0 change\""),
             clue = html
           )
           assert(
             html.contains(
-              s"data-attr:disabled=\"$$_c_0_head_0__busy_change || $refusal"
+              s"data-attr:disabled=\"$$_fixture_slider_c_0_head_0__busy_change || $refusal"
             ),
             clue = html
           )
           assert(
             html.contains(s"data-on:change=\"$refusal") && html.contains(
-              s"? '' : $$_c_0_head_0__busy_change ? '' : @post('sse/call/fixture-slider/"
+              s"? '' : $$_fixture_slider_c_0_head_0__busy_change ? '' : @post('sse/call/fixture-slider/"
             ),
             clue = html
           )
@@ -217,25 +220,27 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           assert(
             html
               .contains(
-                s"data-class:fh-disabled=\"$$_c_0_head_0__busy_change || $refusal"
+                s"data-class:fh-disabled=\"$$_fixture_slider_c_0_head_0__busy_change || $refusal"
               ),
             clue = html
           )
           assert(
             html
-              .contains("data-class:fh-loading=\"$_c_0_head_0__busy_change\""),
+              .contains(
+                "data-class:fh-loading=\"$_fixture_slider_c_0_head_0__busy_change\""
+              ),
             clue = html
           )
           assert(
             html.contains(
-              s"class=\"fh-badge fh-icon-shape fh-slider-icon fh-onoff\" data-class:fh-disabled=\"$$_c_0_head_0__busy_change || $refusal"
+              s"class=\"fh-badge fh-icon-shape fh-slider-icon fh-onoff\" data-class:fh-disabled=\"$$_fixture_slider_c_0_head_0__busy_change || $refusal"
             ),
             clue = html
           )
           // The power button is its own node (#151), so it cannot share the
           // commit's signal: a shared name would let one element's `finished`
           // clear the other's busy.
-          val node = "c_0_head_0_actions_0"
+          val node = "fixture_slider_c_0_head_0_actions_0"
           val button = s"_${node}__busy"
           assert(html.contains(s"""data-fh-tap="$node""""), clue = html)
           assert(
@@ -252,7 +257,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           )
           // They differ in the node, so neither name is a prefix of the other.
           assert(
-            !button.startsWith("_c_0_head_0__busy"),
+            !button.startsWith("_fixture_slider_c_0_head_0__busy"),
             clue = button
           )
         }
@@ -297,13 +302,20 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .fromWorkspace("fixture-quiet-button", buttonEntry, entities)
         .use { ts =>
           ts.page().map { html =>
-            assert(html.contains("data-fh-tap=\"c_0\""), clue = html)
             assert(
-              html.contains("data-on:click=\"$_c_0__busy ? '' : "),
+              html.contains("data-fh-tap=\"fixture_quiet_button_c_0\""),
               clue = html
             )
             assert(
-              !html.contains("data-class:fh-disabled=\"$_c_0__busy"),
+              html.contains(
+                "data-on:click=\"$_fixture_quiet_button_c_0__busy ? '' : "
+              ),
+              clue = html
+            )
+            assert(
+              !html.contains(
+                "data-class:fh-disabled=\"$_fixture_quiet_button_c_0__busy"
+              ),
               clue = html
             )
             assert(!html.contains("data-class:fh-loading"), clue = html)
@@ -315,23 +327,27 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         .use { ts =>
           ts.page().map { html =>
             assert(
-              html.contains("data-fh-tap=\"c_0_head_0 change\""),
+              html.contains(
+                "data-fh-tap=\"fixture_quiet_slider_c_0_head_0 change\""
+              ),
               clue = html
             )
             assert(
               html.contains(
-                s"data-attr:disabled=\"$$_c_0_head_0__busy_change || $refusal"
+                s"data-attr:disabled=\"$$_fixture_quiet_slider_c_0_head_0__busy_change || $refusal"
               ),
               clue = html
             )
             assert(
               html.contains(s"data-on:change=\"$refusal") && html.contains(
-                s"? '' : $$_c_0_head_0__busy_change ? '' : @post('sse/call/fixture-quiet-slider/"
+                s"? '' : $$_fixture_quiet_slider_c_0_head_0__busy_change ? '' : @post('sse/call/fixture-quiet-slider/"
               ),
               clue = html
             )
             assert(
-              !html.contains("data-class:fh-disabled=\"$_c_0__busy"),
+              !html.contains(
+                "data-class:fh-disabled=\"$_fixture_quiet_slider_c_0__busy"
+              ),
               clue = html
             )
             assert(!html.contains("data-class:fh-loading"), clue = html)
@@ -464,7 +480,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
     * `v.<host>.tab` param and the renderer's node id are this one string, and
     * they have silently drifted apart.
     */
-  private val tabsHost = "c_1_branch_0_0_1"
+  private val tabsHost = "branch_tabs_c_1_branch_0_0_1"
 
   /** A connect carrying this viewer's committed tab, as a reconnect does
     * (`PageWire.SseInclude`): a stream opened with no page has no session to
@@ -600,9 +616,9 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
   /** The contract, written out as `tabsHost` is: the bars' ids, the inner one
     * inside the outer bar's first panel.
     */
-  private val siblingBar = "c_0"
-  private val outerBar = "c_1"
-  private val innerBar = "c_1_panel_0_0_0"
+  private val siblingBar = "nested_tabs_c_0"
+  private val outerBar = "nested_tabs_c_1"
+  private val innerBar = "nested_tabs_c_1_panel_0_0_0"
 
   private def withNestedServer[A](
       f: (TestServer, IO[Set[String]]) => IO[A]
@@ -695,7 +711,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
          |  }
          |}
          |""".stripMargin
-    val (chooser, bar) = ("c_0", "c_0_0")
+    val (chooser, bar) = ("chooser_tabs_c_0", "chooser_tabs_c_0_0")
     cats.effect.Ref[IO].of(Set.empty[(String, Long)]).flatMap { log =>
       val asked = log.getAndSet(Set.empty)
       TestServer
@@ -776,9 +792,9 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           assert(!html.contains("type=\"range\""), clue = html)
           // The refusal's signal is named by a hash of what it reads.
           assert(
-            (raw"""data-on:click="\$$_c_0_head_0__busy_change \? '' : """ +
+            (raw"""data-on:click="\$$_fixture_plug_c_0_head_0__busy_change \? '' : """ +
               raw"""\$$_e\.light\.plug\.t[0-9a-f]{8} \? '' : """ +
-              raw"""@post\('sse/call/fixture-plug/[0-9a-f]{16}\?node=c_0_head_0'""").r
+              raw"""@post\('sse/call/fixture-plug/[0-9a-f]{16}\?node=fixture_plug_c_0_head_0'""").r
               .findFirstIn(html)
               .isDefined,
             clue = html

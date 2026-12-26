@@ -417,23 +417,24 @@ private[runtime] object Patches {
     )
 
   /** What another page shows that this one does not, with `head`: the head
-    * elements that changed ([[PageShell.Head]]) and the variable shell
-    * ([[Navigated.landedShell]]). Replaced, not morphed, since node ids are per
-    * island and a morph would hand one island's focus, input value or scroll to
-    * the other's node of that id. In `hole`, the node they stand in, where the
-    * page keeps the parts around them; without one by the outermost root's id,
-    * which both pages have ([[Server.swap]]).
+    * elements that changed ([[PageShell.Head]]). Replaced, not morphed, which
+    * would hand one island's focus, input value or scroll to what stands in its
+    * place. In `hole`, the node they stand in, where the page keeps the parts
+    * around them; without one by the outermost root's id, which both pages have
+    * ([[Server.swap]]).
     */
   private[runtime] def landing(
       parts: List[Painting],
       hole: Option[NodeId],
       head: String
   ): Send =
-    painted(parts)(paint =>
-      Datastar.landingWritten(head)(out =>
-        hole.fold(paint(out))(Renderer.inHole(_, out)(paint))
+    if (parts.isEmpty && hole.isEmpty && head.isEmpty) Send.empty
+    else
+      painted(parts)(paint =>
+        Datastar.landingWritten(head)(out =>
+          hole.fold(paint(out))(Renderer.inHole(_, out)(paint))
+        )
       )
-    )
 
   private def painted(parts: List[Painting])(
       patch: (Sink => Seeds) => (SseFrame, Seeds)

@@ -31,9 +31,8 @@ boolean would be a second copy of the same fact.
 
 **Success clears it by CATCHING UP**: the server sends only the committed value, and pending empties
 itself once the two are equal. Deriving it is what makes CONCURRENT taps correct — a server-sent
-clear would wipe pending on whichever response landed first. (The effect reads and writes one
-signal, the shape that loops; it settles because the write falsifies its own guard, and a contract
-test counts the runs.)
+clear would wipe pending on whichever response landed first. One rule in the page does it for every
+variable, by the names alone (`datastar.ts`), so nothing is sent or rendered for it.
 
 **Failure ends it two ways, and neither is a timeout:**
 

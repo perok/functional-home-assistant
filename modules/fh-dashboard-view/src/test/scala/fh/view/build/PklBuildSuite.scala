@@ -1919,7 +1919,8 @@ class PklBuildSuite extends munit.FunSuite {
     assertEquals(
       nav.valueSlots("onclick").literal,
       Some(
-        "fhNavigate('d/other', evt, $conn, $_nav) && ($_path__pending = 'd/other')"
+        "fhNavigate('d/other', evt, $conn, $_nav) && " +
+          s"($$${Dashboard.PathKey.pendingSignal} = 'other')"
       )
     )
     val loaded = probeComponent(

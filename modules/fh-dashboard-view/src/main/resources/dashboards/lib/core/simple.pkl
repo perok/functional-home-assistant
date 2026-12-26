@@ -83,6 +83,12 @@ class CompareStep extends Simple {
   to: slotMod.Operand
 }
 
+/// Whether the value, a page's path, is [[path]] or one inside it.
+class InsideStep extends Simple {
+  kind: "Inside" = "Inside"
+  path: String
+}
+
 /// The value while the [[steps]] over it come out `true`, and no value
 /// otherwise: a slot's `default` shows, and a call's field refuses the press.
 /// The test sees the value and ends in a bool: Compare, Match or CEL steps. Two

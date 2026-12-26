@@ -1584,16 +1584,16 @@ class Renderer(val validated: Dashboard.Validated) {
     val chosen = c.slots.toList.flatMap { case (slot, src) =>
       for {
         kind <- Renderer.signalBind(src)
-        (name, at) <- src.chosenSignal
+        test <- src.chosenSignal
       } yield slot -> Signalled.chosen(
         vars
-          .keyAt(id, name)
+          .keyAt(id, test.name)
           .getOrElse(
             throw fh.view.FHError.internal(
-              s"$id reads the variable '$name', which validate found declared"
+              s"$id reads the variable '${test.name}', which validate found declared"
             )
           ),
-        at,
+        test,
         kind,
         themeClasses
       )

@@ -479,8 +479,8 @@ private[model] object Validate:
     /** A variable's value is the viewer's, so it is read only where bytes are
       * rendered per viewer: a leaf's value slot. A signal is named by what it
       * reads and shared by every viewer, and structure is never re-rendered.
-      * The exception is `v.valueIs(x)` in a bool signal, on any card, which the
-      * browser reads off the variable's own signals. A `valueWhile` is read as
+      * The exception is a test the browser can make off the variable's own
+      * signals ([[ValueExpr.varTest]]), on any card. A `valueWhile` is read as
       * part of its slot: decided at the viewer's values, it makes the slot the
       * viewer's too.
       */

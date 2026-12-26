@@ -221,7 +221,7 @@ class PageStreamSuite extends ServerHarness {
         events <- until(seen)(_.exists(mentions("b-one")))
       } yield {
         val late = events.indexWhere(mentions("late"))
-        val moved = events.indexWhere(mentions("fhLeave("))
+        val moved = events.indexWhere(mentions(s""""${PageWire.PathSignal}""""))
         assert(moved >= 0, clue = events)
         assert(late >= 0 && late < moved, clue = events)
       }
@@ -360,12 +360,8 @@ class PageStreamSuite extends ServerHarness {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
-          "fhLeave(\"d/second\", true, ",
+          s""""${PageWire.PathSignal}":"d/second"""",
           s"""<title id="${PageShell.TitleId}">""",
-          s"""id="${PageShell.VarShellId}"""",
-          PageShell.escapeHtml(
-            s"$$${PageWire.PathSignal} = \"d/second\"; fhLanded(\"second\")"
-          ),
           "b-one",
           s""""${PageWire.NavSignal}""""
         ).map(sent.indexOf(_))
@@ -373,19 +369,17 @@ class PageStreamSuite extends ServerHarness {
         assertEquals(order, order.sorted, clue = sent)
         assert(!sent.contains("a-one"), sent)
         // One theme, one set of scripts: the head the page has is kept.
-        for (kept <- List("fhHead(", "fhScripts(", "<style"))
+        for (kept <- List("fhHead(", "fhScripts(", "<style", "<script"))
           assert(!sent.contains(kept), clue = (kept, sent))
         assert(!sent.contains(s""""${PageWire.ReloadSignal}":true"""), sent)
-        // The title, the root and `fhLanded` land together, under one view
-        // transition: Datastar runs a later event without waiting for it.
+        // The title and the root land together, under one view transition.
         val landing = events.flatMap(_.data).filter(_.contains("b-one"))
         assertEquals(landing.size, 1, clue = sent)
         for (
           part <- List(
             "mode replace",
             "useViewTransition true",
-            s"""<title id="${PageShell.TitleId}">""",
-            "fhLanded("
+            s"""<title id="${PageShell.TitleId}">"""
           )
         )
           assert(landing.head.contains(part), clue = (part, landing))
@@ -401,7 +395,9 @@ class PageStreamSuite extends ServerHarness {
         seen <- reading(ts, doc)
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/restyled")
-        events <- until(seen)(_.exists(mentions("fhLanded(")))
+        events <- until(seen)(
+          _.exists(mentions(s""""${PageWire.NavSignal}""""))
+        )
       } yield {
         // The page knows it can repaint there.
         assert(
@@ -424,7 +420,9 @@ class PageStreamSuite extends ServerHarness {
         seen <- reading(ts, doc)
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/scripted")
-        events <- until(seen)(_.exists(mentions("fhLanded(")))
+        events <- until(seen)(
+          _.exists(mentions(s""""${PageWire.NavSignal}""""))
+        )
       } yield {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
@@ -461,7 +459,7 @@ class PageStreamSuite extends ServerHarness {
         List(themed, nowhere, stranger).foreach(
           assertNotEquals(_, Status.NoContent)
         )
-        assert(!sent.exists(mentions("fhLeave(")), sent)
+        assert(!sent.exists(mentions(s""""${PageWire.PathSignal}"""")), sent)
         assertEquals(kept.map(_.innermost.slug), Some("first"))
       }
     }

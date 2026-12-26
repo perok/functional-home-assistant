@@ -255,8 +255,8 @@ class Server(
   private[runtime] def connectedSessions: Stream[IO, Int] = sessions.liveStreams
 
   /** The path the page of a stream says it is at. Not its session's, which is
-    * another when a navigation was sent and never landed
-    * ([[Navigated.landedShell]]).
+    * another when a navigation was sent and its first frame never arrived
+    * ([[Navigation.pathSignal]]).
     */
   private def pathOf(req: Request[IO]): Option[PagePath] =
     PageWire

@@ -4,7 +4,7 @@ import fh.view.runtime.decide.VarKey
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.model.Dashboard
+import fh.view.model.NodeId
 import fh.view.runtime.TestServer
 import fh.view.testkit.{HouseFixture, PklFixture}
 import io.circe.Json
@@ -161,11 +161,11 @@ class InputsSuite extends DumpOnTimeout {
   test("inside a popup, the count is live while the popup is open") {
     // The floors-popup shape this was built for: the tally's entities must
     // reach a case the page does not show.
-    val open = "?v.popups=floors"
+    val open = "?v.expression_values_root.popups=floors"
     // A stream carries a choice as its committed signal, as a reconnect does.
     val carried = "?datastar=" + java.net.URLEncoder.encode(
       s"""{"${VarKey(
-          Dashboard.PageRootId,
+          NodeId.derived("expression_values_root"),
           "popups"
         ).committedSignal}":"floors"}""",
       "UTF-8"

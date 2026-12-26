@@ -4,7 +4,7 @@ import fh.view.runtime.decide.VarKey
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.model.Dashboard
+import fh.view.model.NodeId
 import fh.view.testkit.{FixtureEntity, HouseFixture}
 
 /** A popup outlives its opener: the opener leaving the page, a set member or a
@@ -57,14 +57,14 @@ class PopupOutlivesOpenerSuite extends DumpOnTimeout {
   private def moreInfoOf(entity: FixtureEntity): String =
     s"moreinfo_${entity.entityId.replace('.', '_')}"
 
-  private val popups = VarKey(Dashboard.PageRootId, "popups")
+  private val popups = VarKey(NodeId.derived("outlives_root"), "popups")
 
-  private val closes = "#popups > *"
+  private val closes = "#outlives_popups > *"
 
   test("a set member's more-info stays open when the member leaves") {
     served(setEntry)(ts =>
       for {
-        v <- ts.viewer(s"?v.popups=${moreInfoOf(kitchen)}")
+        v <- ts.viewer(s"?v.outlives_root.popups=${moreInfoOf(kitchen)}")
         left <- v.step(kitchen.copy(state = "off"))
         state <- v.session.state
       } yield {
@@ -83,7 +83,7 @@ class PopupOutlivesOpenerSuite extends DumpOnTimeout {
   test("a tab panel's more-info stays open when the tab switches away") {
     served(tabsEntry)(ts =>
       for {
-        v <- ts.viewer(s"?v.popups=${moreInfoOf(kitchen)}")
+        v <- ts.viewer(s"?v.outlives_root.popups=${moreInfoOf(kitchen)}")
         r <- ts.server
           .liveSlug(ts.slug)
           .flatMap(_.renderer.get)

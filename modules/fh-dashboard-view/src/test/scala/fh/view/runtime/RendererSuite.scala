@@ -1015,11 +1015,16 @@ class RendererSuite extends munit.FunSuite {
         stylesheets = List("https://x/a.css")
       )
     )
-    def page(css: String, t: Option[Theme] = theme) = TestRenderer(
+    def page(
+        css: String,
+        t: Option[Theme] = theme,
+        title: String = "One"
+    ) = TestRenderer(
       Dashboard(
         Map("a" -> TestCard("<i></i>", css = css)),
         LayoutNode.Component(card = "a"),
-        theme = t
+        theme = t,
+        title = Some(title)
       )
     )
     def sent(r: Renderer, leaving: Option[Renderer]) = {
@@ -1034,7 +1039,7 @@ class RendererSuite extends munit.FunSuite {
       text(h.sheets) + h.elements + text(h.scripts)
     }
     val from = page(".a{color:green}")
-    val to = page(".a{color:blue}")
+    val to = page(".a{color:blue}", title = "Two")
     val delta = sent(to, Some(from))
     assert(delta.contains("""<style id="fh-css">"""), clue = delta)
     assert(delta.contains("""<title id="""), clue = delta)

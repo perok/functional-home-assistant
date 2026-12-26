@@ -63,7 +63,7 @@ class ColourWheelSuite extends DumpOnTimeout {
         session <- ts.sessions.get(doc.conn)
         result <- ts.choose(
           doc.conn,
-          VarKey(fh.view.model.Dashboard.PageRootId, "popups"),
+          VarKey(fh.view.model.NodeId.derived("wheel_root"), "popups"),
           Some(s"wheel_${lamp.entityId.replace('.', '_')}")
         )
         status = result._1

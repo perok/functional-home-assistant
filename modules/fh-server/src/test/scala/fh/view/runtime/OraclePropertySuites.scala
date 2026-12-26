@@ -124,7 +124,7 @@ class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
   override protected lazy val around: Option[Around] = {
     def holder(tab: String, before: String) =
       Dashboard
-        .holder(
+        .withOwnIds(
           PklFixture.buildDashboard(
             "floor",
             s"""amends "@fh-dashboard/entry.pkl"
@@ -204,7 +204,7 @@ class OracleSharedVariableSuite
         )
         ._2
     def holder(before: String) =
-      Dashboard.holder(
+      Dashboard.withOwnIds(
         PklFixture.buildDashboard(
           "floor",
           s"""amends "@fh-dashboard/entry.pkl"

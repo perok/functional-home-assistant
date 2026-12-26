@@ -16,7 +16,7 @@ class FakePageSuite extends DumpOnTimeout {
   private def page(body: String, init: String = ""): FakePage =
     val onLoad = if (init.isEmpty) "" else s""" data-init="$init""""
     js().load(
-      s"""<!doctype html><html><head><base href="/"></head><body$onLoad>
+      s"""<!doctype html><html><head><base href="/"></head><body data-signals="{_path: 'd/s'}"$onLoad>
          |<div id="root"><main>$body</main><div id="popups"></div></div></body></html>""".stripMargin,
       "http://fake.test/d/s"
     )
@@ -54,11 +54,38 @@ class FakePageSuite extends DumpOnTimeout {
     p.close()
   }
 
+  test("a value in a send's HTML is a miss") {
+    val p = page("""<div id="h"></div>""")
+    p(
+      "datastar-patch-elements",
+      """elements <div id="h" data-signals="{v: 5}"></div>"""
+    )
+    assertEquals(p.misses.size, 1, p.misses)
+    p.close()
+  }
+
+  test("an ask ends by its own commit, not by that of the tap before it") {
+    val p = page(
+      """<div data-signals="{_var_c__tab: '0', _var_c__tab__pending: ''}"></div>"""
+    )
+    def pending = p.signal("_var_c__tab__pending").flatMap(_.asString)
+    signals(p, """{"_var_c__tab__pending":"a"}""")
+    signals(p, """{"_var_c__tab__pending":"b"}""")
+    signals(p, """{"_var_c__tab":"a"}""")
+    assertEquals(pending, Some("b"))
+    signals(p, """{"_var_c__tab":"b"}""")
+    assertEquals(pending, Some(""))
+    // And where the ask is for what is committed already.
+    signals(p, """{"_var_c__tab__pending":"b"}""")
+    assertEquals(pending, Some(""))
+    p.close()
+  }
+
   test("the query is what the mirrors write, a declared value left out") {
     val p = page(
       """<div id="m" data-signals="{_var_c__tab: '0', _var_root__popups: ''}"
         | data-fh-url:tab="['v.c.tab', $_var_c__tab, '0']"
-        | data-fh-url:popups__history="['v.popups', $_var_root__popups, '']"></div>""".stripMargin
+        | data-fh-url:popups__history="['v.root.popups', $_var_root__popups, '']"></div>""".stripMargin
     )
     assertEquals(p.query, "")
     p(
@@ -67,7 +94,7 @@ class FakePageSuite extends DumpOnTimeout {
     )
     assertEquals(
       p.query.drop(1).split('&').toSet,
-      Set("v.c.tab=1", "v.popups=detail")
+      Set("v.c.tab=1", "v.root.popups=detail")
     )
     p.close()
   }
@@ -101,7 +128,7 @@ class FakePageSuite extends DumpOnTimeout {
 
   test("a link naming two history variables is one entry above the dashboard") {
     val p = js().load(
-      s"""<!doctype html><html><head><base href="/"></head><body>
+      s"""<!doctype html><html><head><base href="/"></head><body data-signals="{_path: 'd/s'}">
          |<div id="root"><main><div data-signals="{_var_c__a: '1', _var_c__b: '2', _var_c__w: '7d'}"
          | data-fh-url:a__history="['v.c.a', $$_var_c__a, '']"
          | data-fh-url:b__history="['v.c.b', $$_var_c__b, '']"

@@ -136,7 +136,7 @@ class IslandChainSuite extends ServerHarness {
             """id="site_islands-in"""",
             """id="upstairs_root"""",
             """id="upstairs_islands-in"""",
-            """id="root""""
+            """id="bedroom_root""""
           ).map(page.indexOf(_))
           assert(order.forall(_ >= 0), clue = (order, page))
           assertEquals(order, order.sorted)
@@ -177,8 +177,10 @@ class IslandChainSuite extends ServerHarness {
             List.fill(3)("d/upstairs/wing"),
           clue = attic
         )
-        // The island that stays is told where the page is now.
-        assertEquals(lit(moved).sorted, lit(attic).sorted, clue = moved)
+        // The island that stays is told where the page is now, which its links
+        // follow in the browser (`FrameNavigateSmokeSuite`).
+        val at = Dashboard.PathKey.committedSignal
+        assert(moved.contains(s""""$at":"upstairs/wing/attic""""), clue = moved)
       }
     }
   }
@@ -214,11 +216,17 @@ class IslandChainSuite extends ServerHarness {
           "upstairs/bath" -> List(Dashboard.RootSlug, "upstairs", "bath")
         )
         assert(
-          bath.contains(
-            """fhLeave("d/upstairs/bath", true, ["v.site_","v.upstairs_"])"""
-          ),
+          bath.contains(s""""${PageWire.PathSignal}":"d/upstairs/bath""""),
           clue = bath
         )
+        // The hole's content alone: a link in what stays follows the path's
+        // signals.
+        for (sent <- List(bath, deeper, out))
+          assertEquals(
+            sent.linesIterator.count(_.startsWith("elements ")),
+            1,
+            clue = sent
+          )
         assert(bath.contains("""<div id="upstairs_islands-in""""), clue = bath)
         assert(bath.contains("In the bath"), clue = bath)
         for (kept <- List("""id="upstairs_root"""", """id="site_root""""))
@@ -228,7 +236,6 @@ class IslandChainSuite extends ServerHarness {
         assert(deeper.contains("""id="wing_root""""), clue = deeper)
         assert(deeper.contains("In the attic"), clue = deeper)
         assert(out.contains("""<div id="site_islands-in""""), clue = out)
-        assert(out.contains("""["v.site_"])"""), clue = out)
       }
     }
   }
@@ -259,8 +266,11 @@ class IslandChainSuite extends ServerHarness {
         page <- open(ts, "d/upstairs")
         sent <- goTo(ts, page, "d/upstairs/bedroom")
       } yield {
-        assert(sent.contains("""fhLeave("d/upstairs/bedroom", true, ["v."])"""))
-        assert(sent.contains("fhLanded("), clue = sent)
+        assert(
+          sent.contains(s""""${PageWire.PathSignal}":"d/upstairs/bedroom""""),
+          clue = sent
+        )
+        assert(!sent.contains("mode "), clue = sent)
         assert(!sent.contains("_root\""), clue = sent)
         assert(!sent.contains("In the bedroom"), clue = sent)
       }
@@ -531,7 +541,12 @@ class IslandChainSuite extends ServerHarness {
         // The way to the island, and what is in it, which its own page card
         // covers.
         for (
-          id <- List("upstairs_root", "upstairs_islands", "wing_root", "light")
+          id <- List(
+            "upstairs_root",
+            "upstairs_islands",
+            "wing_root",
+            "attic_light"
+          )
         )
           assert(!covered(id), clue = id)
       }
@@ -564,7 +579,7 @@ class IslandChainSuite extends ServerHarness {
           s"""${Mode.committedSignal}":"night""""
         )
         inside <- held(ts, page)
-        fromRoom <- page.sent(press(ts, page, "d/up/room", "day"))(
+        fromRoom <- page.sent(press(ts, page, "d/up/room", "room_day"))(
           s"""${Mode.committedSignal}":"day""""
         )
         after <- held(ts, page)
@@ -630,7 +645,7 @@ class IslandChainSuite extends ServerHarness {
     server(source) { ts =>
       for {
         page <- open(ts, "d/up/room")
-        high <- page.sent(press(ts, page, "d/up/room", "high"))("high")
+        high <- page.sent(press(ts, page, "d/up/room", "room_high"))("high")
         _ <- page.sent(press(ts, page, "d/up/room", "site_night"))("night")
         _ <- goTo(ts, page, "d/home")
         back <- goTo(ts, page, "d/up/room")
@@ -647,10 +662,10 @@ class IslandChainSuite extends ServerHarness {
     server(moded) { ts =>
       for {
         page <- open(ts, "d/up/room")
-        refused <- press(ts, page, "d/up/room", "never")
+        refused <- press(ts, page, "d/up/room", "room_never")
         still <- held(ts, page)
         // The site takes it, and the room has no case for it.
-        dusk <- page.sent(press(ts, page, "d/up/room", "dusk"))("dusk")
+        dusk <- page.sent(press(ts, page, "d/up/room", "room_dusk"))("dusk")
         now <- held(ts, page)
         fresh <- html(ts, s"d/up/room?${Mode.urlParam}=dusk")
         dropped <- html(ts, s"d/up/room?${Mode.urlParam}=never")

@@ -23,6 +23,15 @@ class StepsSuite extends munit.FunSuite {
       EntityState(entity, state, attributes)
     )
 
+  test("a path is inside itself and what it starts, by whole parts") {
+    val inside =
+      (at: String) => Steps.formatWith(Step.Inside("home/up"), at, null, null)
+    assertEquals(inside("home/up"), true)
+    assertEquals(inside("home/up/room"), true)
+    assertEquals(inside("home/upper"), false)
+    assertEquals(inside("home"), false)
+  }
+
   test("round to n decimals") {
     assertEquals(
       run("str(math.round(num(value.state) * 10.0) / 10.0)", "21.44"),

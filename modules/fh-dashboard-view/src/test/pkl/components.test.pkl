@@ -1239,17 +1239,14 @@ facts {
     )
     links.every((n) ->
       let (s = n.slotsByName["current"]) let (cur = s.value as slotMod.Reading)
-        (cur.source as slotMod.CelRead).src == "page_path == 'home' || page_path.startsWith('home/')" && cur.steps.isEmpty
-          && s.type == "bool" && s.signal == null)
+        (cur.source as slotMod.VarRead).name == "page_path"
+          && (cur.steps.first as simpleMod.InsideStep).path == "home" && s.type == "bool")
     List("buttonLink").every((k) ->
       let (d = c.cards[k])
         d.tag == "a" && d.classes.endsWith(" " + tapMod.currentClass)
-          && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr))
+          && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr + tapMod.currentLive))
     // A service tap is no link, so it has nothing to mark.
     !c.button("x", c.tap.toggle(kitchen)).slotsByName.containsKey("current")
-    // A slug is a key the author wrote, so a quote in it stays in the string.
-    (c.button("x", c.view.navigate("it's")).slotsByName["current"].value as slotMod.Reading).source.src
-      == #"page_path == 'it\'s' || page_path.startsWith('it\'s/')"#
     // Filled as a button that is on.
     c.cards["buttonLink"].css
       .contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){background:var(--fh-accent)")

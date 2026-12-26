@@ -16,7 +16,7 @@ declare global {
   interface Window {
     fhToast: (text: string, at?: number) => void
     fhConn: (id: string) => void
-    fhScroll: (page: string) => void
+    fhScroll: () => void
     fhRegisterSw: (url: string) => void
     fhReload: (notice: string | boolean) => void
     fhScripts: (set: [string, string, () => unknown][]) => void
@@ -28,8 +28,7 @@ declare global {
       nav: unknown,
       back?: boolean,
     ) => boolean
-    fhLeave: (path: string, push: boolean, kept: string[]) => void
-    fhLanded: (page: string) => void
+    fhLanded: () => void
     fhDragged: () => void
     fhPressed: () => void
     fhHead: (
@@ -37,8 +36,6 @@ declare global {
       deferred: string[],
       colors: [string, string][],
     ) => void
-    fhUrlReset?: (url: URL, push: boolean, kept: string[]) => void
-    fhUrlLanded?: () => void
     fhBackAnswered?: (answer: unknown) => void
   }
 }
@@ -132,7 +129,7 @@ window.fhConn = (id) => {
  * Crossing to another page by a page load (or coming back to one) is a NEW
  * document: nothing on it survives that the server did not render, and scroll
  * is not something the server knows. A navigation by repaint saves and restores
- * the same key (`fhLeave`, `fhLanded`). That left the
+ * the same key (`fhNavigate`, `fhLanded`). That left the
  * offset to the browser, and on this page the browser cannot help — a document
  * holding a streaming `fetch` (Datastar's SSE `@get`) is not back/forward-cache
  * eligible, so even a back button re-loads the document rather than restoring a
@@ -166,8 +163,8 @@ const saveScroll = () => {
 
 // A landing goes to the top when nothing was saved; a load stays where the
 // browser put it.
-const restoreScroll = (page: string, landing: boolean) => {
-  scrollKey = "fh.scroll." + page
+const restoreScroll = (landing: boolean) => {
+  scrollKey = "fh.scroll." + window.fhPath()
   try {
     const saved = Number(sessionStorage.getItem(scrollKey))
     if (saved > 0 || landing) scrollTo(0, saved > 0 ? saved : 0)
@@ -176,14 +173,14 @@ const restoreScroll = (page: string, landing: boolean) => {
   }
 }
 
-window.fhScroll = (page) => {
+window.fhScroll = () => {
   try {
     history.scrollRestoration = "manual"
   } catch {
     /* the browser's own restore, which lands at the top here */
   }
   addEventListener("pagehide", saveScroll)
-  restoreScroll(page, false)
+  restoreScroll(false)
 }
 
 /** The page's path under `<base href>`: `d/upstairs/bedroom`, or `` for the default. */
@@ -202,7 +199,7 @@ window.fhPath = () =>
  * loads (a `localStorage` flag read here) is noted in #907 and not built.
  *
  * True when this page goes to `path`, by repaint or load: the click then sets
- * the page's ask (`core/tap.pkl`'s `navAsk`). False for a click left to the
+ * the page's ask (`core/tap.pkl`'s `navAskSig`). False for a click left to the
  * browser and one during another navigation.
  */
 window.fhNavigate = (path, evt, conn, nav, back = false) => {
@@ -229,7 +226,10 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     load()
     return true
   }
+  // Going where it is.
+  if (path === window.fhPath() && !back) return false
   navigating = true
+  saveScroll()
   // Set before the post: the stream can deliver `fhLanded` before the post's
   // answer.
   const landed = new Promise<void>((done) => {
@@ -259,28 +259,14 @@ let navigating = false
 /** The navigation waiting for its `fhLanded`. */
 let landing: (() => void) | null = null
 
-/** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
-window.fhLeave = (path, push, kept) => {
-  saveScroll()
-  window.fhUrlReset?.(new URL(path, document.baseURI), push, kept)
-}
-
-/** Its last: the new page is in. */
-window.fhLanded = (page) => {
-  window.fhUrlLanded?.()
+/** The new page is in, and the address its own (`datastar.ts`). */
+window.fhLanded = () => {
   // It came on the stream, so the worker saw no document for it.
   tellWorker("store")
-  restoreScroll(page, true)
+  restoreScroll(true)
   const done = landing
   landing = null
   done?.()
-  // After Datastar has set up the new root, whose seeds would undo them.
-  queueMicrotask(() => {
-    const held = behind ?? []
-    behind = null
-    for (const detail of held)
-      document.dispatchEvent(new CustomEvent("datastar-fetch", { detail }))
-  })
 }
 
 /**
@@ -289,25 +275,39 @@ window.fhLanded = (page) => {
  * the view transition it starts, so it applies them to the page being left, and
  * the landing then replaces that page with its older values.
  *
- * Delete this, and the release in `fhLanded`, once
+ * Delete this once
  * `DatastarMorphContractSuite`'s "a patch overtakes the view-transition patch
  * before it" fails: `vendor/datastar/KNOWN-ISSUES.md` has the cause and a bug
  * report's text.
- *
- * A landing that never comes leaves them held, and `LostMs` loads the page.
  */
 let behind: unknown[] | null = null
+
+const startViewTransition = document.startViewTransition?.bind(document)
+if (startViewTransition)
+  document.startViewTransition = (update) => {
+    behind ??= []
+    const transition = startViewTransition(update)
+    // Settles when the transition is skipped too, and after Datastar has set up
+    // what the update put in.
+    void transition.updateCallbackDone.catch(() => {}).then(release)
+    return transition
+  }
+
+const release = () => {
+  const held = behind ?? []
+  behind = null
+  for (const detail of held)
+    document.dispatchEvent(new CustomEvent("datastar-fetch", { detail }))
+}
+
 document.addEventListener(
   "datastar-fetch",
   (e: Event) => {
-    const { detail } = e as CustomEvent<{
-      type: string
-      argsRaw?: { useViewTransition?: string }
-    }>
+    const { detail } = e as CustomEvent<{ type: string }>
     if (behind && detail.type.startsWith("datastar-patch")) {
       e.stopImmediatePropagation()
       behind.push(detail)
-    } else if (detail.argsRaw?.useViewTransition === "true") behind = []
+    }
   },
   // Capture: before Datastar's own listener on `document`.
   true,

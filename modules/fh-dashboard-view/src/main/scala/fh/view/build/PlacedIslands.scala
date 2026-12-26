@@ -53,8 +53,8 @@ private[view] final class PlacedIslands(
           .valueSlots
           .get(Dashboard.LinkSlot)
           .flatMap(_.literal)
-          .filter(url => PagePath.of(url).flatMap(paths.at).isEmpty)
-          .map(url => s"'${url.stripPrefix("d/")}' (node '${d.index.id(ix)}')")
+          .filter(path => PagePath.of(s"d/$path").flatMap(paths.at).isEmpty)
+          .map(path => s"'$path' (node '${d.index.id(ix)}')")
       ) match
       case Nil  => Right(())
       case dead =>
@@ -125,9 +125,9 @@ private[view] final class PlacedIslands(
   private def served(name: String): Option[Dashboard] =
     parsed.get(name).flatMap(_.toOption)
 
-  /** No id of `d` reads as one of an island around or inside it, whose ids all
-    * start with its name. Of the root and one named like it, the other is at
-    * fault.
+  /** No id of `d` reads as one of another island on its page, whose ids all
+    * start with its name: between `living` and `living_room` that is an id of
+    * the shorter's. Of the root and one named like it, the other is at fault.
     */
   private def idsApart(d: Dashboard): Either[String, Unit] =
     paths.pages
@@ -136,18 +136,21 @@ private[view] final class PlacedIslands(
       .distinct
       .filter(_ != d.slug && !d.isRoot)
       .flatMap(served)
-      .filter(_.holdsIslands)
-      .collectFirstSome(o =>
-        d.index.all
-          .map(d.index.id)
-          .find(_.startsWith(o.idPrefix))
+      .filter(o => o.isRoot || d.idPrefix.length <= o.idPrefix.length)
+      .collectFirstSome { o =>
+        val List(shorter, longer) =
+          List(d, o).sortBy(_.idPrefix.length): @unchecked
+        shorter.index.all
+          .map(shorter.index.id)
+          .find(_.startsWith(longer.idPrefix))
           .map(id =>
-            s"its node id '$id' starts with '${o.idPrefix}', as every id in " +
-              s"${Dashboard.called(o.slug)} on the same page does — give the " +
-              "node another id, or " +
+            s"the node id '$id' of ${Dashboard.called(shorter.slug)} starts " +
+              s"with '${longer.idPrefix}', as every id in " +
+              s"${Dashboard.called(longer.slug)} on the same page does — give " +
+              "the node another id, or " +
               (if (o.isRoot) "set another `name` on this island"
                else "one of the two islands another `name`")
           )
-      )
+      }
       .toLeft(())
 }

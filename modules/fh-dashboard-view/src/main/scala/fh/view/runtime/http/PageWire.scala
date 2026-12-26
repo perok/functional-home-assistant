@@ -5,7 +5,7 @@ import cats.effect.IO
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.runtime.session.{PagePart, Reached}
-import fh.view.model.SignalId
+import fh.view.model.{Dashboard, PagePath, SignalId}
 import io.circe.{Decoder, Json}
 import org.http4s.*
 import org.typelevel.ci.CIString
@@ -183,12 +183,6 @@ private[runtime] object PageWire {
     */
   val PathSignal: SignalId = SignalId.derived("_path")
 
-  /** A navigate's pending ask: the path a press asked for (`core/tap.pkl`'s
-    * `navAsk`), until the landing clears it, as a tab's pending choice (ADR
-    * 0025). Not in [[SseInclude]]: a reconnect does not carry an ask.
-    */
-  val PathAskSignal: SignalId = SignalId.derived("_path__pending")
-
   /** Where this page can navigate to by repaint: the dashboards whose head's
     * unpatchable part is its own, by path. Read by `fhNavigate`, so a click
     * knows without a round trip; [[Server.swap]] checks again.
@@ -296,6 +290,18 @@ private[runtime] object PageWire {
     signalsOf(req)
       .flatMap(_.downField(CursorSignal).as(using cursorDecoder).toOption)
       .orElse(cursorFromQuery(req))
+
+  /** [[cursorOf]], what the DOM holds of the page at `path`: no numbers where
+    * the last receipt it applied was another page's. The [[PathSignal]] comes
+    * ahead of a navigation's HTML, so which of the two is in is not known.
+    */
+  def cursorAt(req: Request[IO], path: PagePath): Option[Cursor] =
+    val received = signalsOf(req).flatMap(
+      _.get[String](Dashboard.PathKey.committedSignal).toOption
+    )
+    cursorOf(req).map(c =>
+      if (received.forall(_ == path.text)) c else c.copy(sends = Nil)
+    )
 
   /** The hashes alone are still a cursor: a page open across an upgrade that
     * changed the numbers' shape repaints, and its head has to be compared.

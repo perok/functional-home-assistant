@@ -119,6 +119,8 @@ passes the suites.
     browser without JS reads that one.
 14. **What a control keeps starts with the control** (`slotMod.keeps`, ADR 0017), so no send has to
     know that a drag or a spinner left something behind.
+15. **An id means one thing on a page.** Every island's start with its name, and islands share only the
+    hole they stand in, so the signals of a page on its way cannot reach the one it replaces.
 
 **Directions not taken**, so that no part of one slips back in:
 
@@ -395,19 +397,23 @@ decide on the same ref. A later stream displaces an earlier one by taking the ne
 (`Server.swap`, `SessionSteps.navigate`). The two pages are compared from the outside in, and the
 parts up to the first that differs stay: they keep their state, and `page_path`, the one variable the
 session sets (`Dashboard.PathKey`), changes as any variable does. The rest starts over on the
-target and opens as a page load would, never resumed (`Opening.ofNavigation`). Its frames, in order:
-`fhLeave`, what the change of `page_path` reaches, what differs in the head, the landing (the
-changed head elements, the hole of the last part that stays with what is now in it, replaced by id,
-and the page's `_path`, in one event; where no part stays, the root), and the signals. A
-page with nothing left to paint (up to where only a default stood, or the default's own path) lands
-without elements of an island. The same step points the stream at the target's doorbells and access (`PageStream.serving`).
+target and opens as a page load would, never resumed (`Opening.ofNavigation`). It is one `Send`: the
+page's `_path` and the values its HTML reads, with what the change of `page_path` reaches in the parts that
+stay; the landing (the changed head elements and the hole of the last part that stays with what is now in
+it, replaced by id, in one event; where no part stays, the root); the receipt, which commits the new
+part's variables and `page_path`. A page with nothing left to paint (up to where only a default stood, or
+the default's own path) lands without HTML. The browser takes `_path` for its address at the receipt
+(`datastar.ts`, `arrive`), and holds what arrives while the view transition is putting the landing in
+(`shell.ts`). The same step points the stream at the target's doorbells and access (`PageStream.serving`).
 
 - The step first checks that the stream still holds the session: with the stream gone, or the session
   taken by a reconnect, it does nothing and the page loads the target.
 - What was asked on the page left finds another one: a Back names the path it was asked at and does
   nothing where the page has moved on, a press on an island no longer shown is refused.
 - A landing lost with its stream leaves the session ahead of its page. The reconnect names the
-  page's `_path`, and the opening starts the session over there (`SessionState.startingOn`).
+  page's `_path`, and the opening starts the session over there (`SessionState.startingOn`). Where the
+  path arrived and its receipt did not, the committed `page_path` differs from it and the cursor's
+  numbers are not taken (`PageWire.cursorAt`): a repaint.
 
 ### A press and its feedback
 
@@ -797,7 +803,7 @@ running server.
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
 | which islands there are, and which stands in which | `lib/components/islands.pkl` · `every`, `holeOf` (the walk), `lib/site.pkl` (the wire); `model/SitePaths.scala` · `from`, which refuses a circle; `build/PlacedIslands.scala`, what one owes the site (ids apart on its pages, links to pages there are) |
-| what keeps two islands' ids apart | `model/Dashboard.scala` · `holder`, `idPrefix` |
+| what keeps two islands' ids apart | `model/Dashboard.scala` · `withOwnIds`, `idPrefix` |
 | what an open popup blocks | `src/js/modal.ts`; the cells beside a hole, `runtime/render/Renderer.scala` · `besideHole` |
 | which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), set by `runtime/session/Sessions.scala` · `PagePart.values` |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |

@@ -64,19 +64,25 @@ template. Every route names its dashboard, so a call is bounded by what that das
 **Going somewhere is not an expression at all**: a navigating tap carries an `href`, and a card whose
 root can be an `<a>` renders one — middle-click, open-in-new-tab and a click before Datastar has
 loaded all work. A root that cannot (a tile's `<article>`) places the same click with no `href`. A
-link to the dashboard already open is marked current from a slot read once per renderer.
+link to the dashboard already open is marked current, off the page's own path (below).
 
 ### Navigation repaints; a page load is the fallback
 
 Going to another dashboard **is one step of the page's session** (`POST sse/navigate`,
-`Server.swap`), which starts its state over on the target and repaints the page in place: the old dashboard's root
-replaced by the target's, together with the head elements that changed, in one Datastar event under its view
-transition (`Patches.landing`). So the screen never goes blank and never shows the new styles on
-the old page, and the old page stays live until that event arrives. The transition starts then,
-not at the click, and Datastar does not wait for it: a later frame can apply while the old page is
-still in. So whatever needs the new page is in that event too, `fhLanded` (the scroll) included; the
-seeded signals follow it, which is fine because the new root carries its values inline. The fade is
-120 ms (`core/css.pkl`), not the browser's 250, because the page takes no taps until it ends. **Nothing known
+`Server.swap`), which starts its state over on the target and repaints the page in place. What it sends is
+an ordinary send (ADR 0017): the values the new HTML reads, the page's path among them; the HTML, the old
+dashboard's root replaced by the target's together with the head elements that changed, in one Datastar
+event under its view transition (`Patches.landing`); the receipt. So the screen never goes blank and never
+shows the new styles on the old page, and the old page stays live until that event arrives. The transition
+starts then, not at the click, and Datastar does not wait for it, so the page holds what arrives behind it
+until it is in (`shell.ts`). The fade is 120 ms (`core/css.pkl`), not the browser's 250, because the page
+takes no taps until it ends.
+
+**The server sends no script to run.** The browser follows two facts: `_path`, ahead of the HTML, is the
+page being sent, and the receipt says it is in. At a receipt with another `_path` than the address, the
+page moves the address (unless Back already did), restores the scroll and ends the press
+(`datastar.ts`, `arrive`). Nor does anything around the page change in the answer: a link lights itself.
+**Nothing known
 of the old dashboard is worth keeping**: the target opens exactly as a page load of it would, entity
 state re-seeded, its popup and tab restored from the URL. Only the session's own numbering goes on,
 so nothing the page echoes from before can pass for a number of the new painting.
@@ -91,13 +97,17 @@ stay to the entry's, a tap leaves them.
 
 **Where the page is, any island can read**: `page_path`, `upstairs/bedroom`, with the defaults
 filled in. It is one variable, the page's, which the session sets and no viewer can. That is how a
-link is lit, in the first HTML too: when the page is at what it goes to, or inside it.
+link is lit: when the page is at what it goes to, or inside it. The first HTML says so for a browser
+without JS, and from then on the browser reads it off the variable's own signals, as a tab bar does its
+tab's (ADR 0033), so a navigation sends nothing for the links that stay.
 
 A step runs alone, so nothing of the dashboard left is sent after the landing, and what was asked
 of it (a press, a Back, a pull) and runs later finds another slug and changes nothing. A landing
 can still be lost with its stream, and then the page and its session are on different dashboards.
-**The page decides**: its path moves in the landing's own event, a reconnect names it, and the
-opening starts the session over on that dashboard.
+**The page decides**: a reconnect names the `_path` it was last told, and the opening starts the session
+over on that dashboard. The path comes ahead of its HTML, so a page can name one whose HTML was lost: the
+numbers in its cursor count only where the last receipt it applied was that page's too
+(`PageWire.cursorAt`), and otherwise the page is repainted.
 
 It is decided per click, on the page: a target listed in `_nav` is repainted, and its head patch
 carries only what differs from the page's (one theme is the whole site's, so usually the css and the
@@ -109,15 +119,14 @@ modifier click, no JS — is a document load of `d/<path>`. A navigate's `.pageL
 loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
 
-**A press shows at once, as a tab's does** (ADR 0025): the click sets the page's ask,
-`_path__pending`, to the path it goes to, and a link to a dashboard is lit as the current one while
-the ask names it, the renderer's own answer otherwise, so the pressed button lights and the old
-one goes dark before any answer. Past 300 ms its glyph spins, as a slow tap's does. The landing
-clears the ask; a failed navigation is a page load, which starts clean.
+**A press shows at once, as a tab's does** (ADR 0025): the click sets `page_path`'s ask to the path it
+goes to, so the pressed button lights and the old one goes dark before any answer. Past 300 ms its glyph
+spins, as a slow tap's does. The receipt commits the path, which ends the ask; a failed navigation is a page
+load, which starts clean. A press on the link to the very page shown does nothing.
 
 **The scroll offset does not re-derive**, so it is carried: a page holding a streaming fetch is not
 back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per page,
-on `pagehide` and when a navigation leaves, and re-applies it as the last thing in `<body>`, or
+on `pagehide` and at a navigating press, and re-applies it as the last thing in `<body>`, or
 when a navigation lands — never in the URL, so a shared link does not land mid-page.
 
 ### Tabs are pure composition
@@ -186,10 +195,10 @@ region. No page is compiled as a page either: an island is compiled once, wherev
   a landing alike, so a navigation replaces that element and needs nothing rendered of the part around it. A repaint morphs the same
   element, not the part's root, whose id an edit moves when it gives an island its first `c.islands`.
   From the first part that cannot go on, everything within it repaints.
-- **Ids.** The innermost island's are its own (`root`, `c`, `popups`): it is always the last of a
-  page, so there is never a second one. One that holds others has all its ids start with its name, the
-  root's with `site_` (`Dashboard.holder`), so no two parts of a page meet, nor do their variables in
-  the URL. An island with an id that reads as another's on its page is refused, `site_` included.
+- **Ids.** Every island's start with its name, the root's with `site_` (`Dashboard.withOwnIds`), so no
+  two parts of a page meet, nor do their variables in the URL, nor does what a navigation sends of the
+  next page reach the one still shown. An island with an id that reads as another's on its page is
+  refused, `site_` included. Islands share the hole they stand in, and no names.
 - **The head is worked out from the whole list** (`PageHead`), each card's CSS and script once, with
   the title of the innermost island. All of them wear the site's theme (ADR 0021): class names are
   swapped for a theme's at compile, so an island in two would be compiled twice.

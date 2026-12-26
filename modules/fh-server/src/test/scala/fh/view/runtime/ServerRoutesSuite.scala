@@ -23,7 +23,6 @@ import fh.view.model.{
   IdKind,
   LayoutNode,
   NodeId,
-  PagePath,
   SlotValue,
   Theme,
   Value,
@@ -570,7 +569,7 @@ class ServerRoutesSuite extends ServerHarness {
         html
       )
       val call =
-        s"<script>${PageShell.scrollCall(PagePath(List("home")))}</script>"
+        s"<script>${PageShell.scrollCall}</script>"
       assert(html.contains(call), html)
       val after = html.drop(html.indexOf(call) + call.length)
       assertEquals(

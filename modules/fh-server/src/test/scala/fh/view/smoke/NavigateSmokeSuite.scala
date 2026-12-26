@@ -250,7 +250,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("an opening that lands before the post is answered still repaints") {
-    // A page that listened for `fhLanded` only once the answer came missed it,
+    // A page that waited for its landing only once the answer came missed it,
     // then waited out its fallback.
     onHome { (page, ts) =>
       for {
@@ -290,7 +290,7 @@ class NavigateSmokeSuite extends SmokeSuite {
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
-        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        _ <- ts.stallStreamAt("\"_path\"", 1500.millis)
         before <- spinning(page, "away")
         _ <- press(page, "Away")
         _ <- eventually(lit(page, "away"))(identity)
@@ -354,7 +354,7 @@ class NavigateSmokeSuite extends SmokeSuite {
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
-        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        _ <- ts.stallStreamAt("\"_path\"", 1500.millis)
         _ <- press(page, "Away")
         frames <- framesIn(page, 500)
         _ <- at(page, "/d/away", "Away page")
@@ -396,7 +396,7 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(
           assertThat(page.locator("dialog.fh-popup")).containsText("Info popup")
         )
-        _ <- eventually(href(page))(_.contains("v.popups=info"))
+        _ <- eventually(href(page))(_.contains("v.away_root.popups=info"))
         _ <- IO.blocking(page.goBack())
         _ <- IO.blocking(
           assertThat(page.locator("dialog.fh-popup")).hasCount(0)

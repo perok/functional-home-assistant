@@ -149,7 +149,7 @@ class FrameNavigateSmokeSuite extends SmokeSuite {
         _ <- shows(page, "Away page")
         _ <- click(page, "Open info")
         _ <- shows(page, "Info popup")
-        _ <- eventually(query(page))(_.contains("v.popups=info"))
+        _ <- eventually(query(page))(_.contains("v.away_root.popups=info"))
         _ <- IO.blocking(page.goBack())
         _ <- eventually(query(page))(_.isEmpty)
         _ <- IO.blocking(page.goBack())

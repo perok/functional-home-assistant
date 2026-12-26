@@ -77,7 +77,9 @@ class PopupHistorySmokeSuite extends SmokeSuite {
   private def open(page: Page, name: String): IO[Unit] =
     click(page, s"Open $name") *>
       showing(page, s"${name.capitalize} popup") *>
-      eventually(href(page))(_.contains(s"v.popups=$name")).void
+      eventually(href(page))(
+        _.contains(s"v.popup_history_root.popups=$name")
+      ).void
 
   private def closed(page: Page): IO[Unit] =
     IO.blocking(assertThat(dialog(page)).hasCount(0))
@@ -108,7 +110,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
     IO.blocking(
       page
         .evaluate(
-          s"() => !!document.elementFromPoint($x, $y)?.closest('#c')"
+          s"() => !!document.elementFromPoint($x, $y)?.closest('#popup_history_c')"
         )
         .toString
         .toBoolean
@@ -183,7 +185,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         start <- href(page)
         _ <- nextTab(page)
         _ <- tabShows(page, "b")
-        _ <- eventually(href(page))(_.contains("v.c.tab=b"))
+        _ <- eventually(href(page))(_.contains("v.popup_history_c.tab=b"))
         _ <- open(page, "first")
         _ <- IO.blocking(page.goBack())
         _ <- closed(page)
@@ -207,7 +209,9 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         start <- href(page)
         sep = if (start.contains("?")) "&" else "?"
         _ <- IO.blocking(
-          page.navigate(s"$start${sep}v.c.tab=b&v.popups=first")
+          page.navigate(
+            s"$start${sep}v.popup_history_c.tab=b&v.popup_history_root.popups=first"
+          )
         )
         _ <- showing(page, "First popup")
         _ <- tabShows(page, "b")
@@ -256,7 +260,9 @@ class PopupHistorySmokeSuite extends SmokeSuite {
       for {
         start <- href(page)
         sep = if (start.contains("?")) "&" else "?"
-        _ <- IO.blocking(page.navigate(s"$start${sep}v.popups=first"))
+        _ <- IO.blocking(
+          page.navigate(s"$start${sep}v.popup_history_root.popups=first")
+        )
         _ <- showing(page, "First popup")
         _ <- IO.blocking(dialog(page).getByLabel("Close").click())
         _ <- closed(page)
@@ -276,7 +282,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         _ <- IO.blocking {
           page.route("**/web/datastar-*", route => { val _ = held.add(route) })
           page.navigate(
-            s"$start?v.popups=first",
+            s"$start?v.popup_history_root.popups=first",
             new Page.NavigateOptions()
               .setWaitUntil(options.WaitUntilState.COMMIT)
           )
@@ -305,7 +311,9 @@ class PopupHistorySmokeSuite extends SmokeSuite {
         _ <- IO.blocking(
           page.route("**/patch?*", route => { val _ = held.add(route) })
         )
-        _ <- IO.blocking(page.navigate(s"$start?v.popups=first"))
+        _ <- IO.blocking(
+          page.navigate(s"$start?v.popup_history_root.popups=first")
+        )
         _ <- showing(page, "First popup")
         stream <- eventually(
           IO.blocking {

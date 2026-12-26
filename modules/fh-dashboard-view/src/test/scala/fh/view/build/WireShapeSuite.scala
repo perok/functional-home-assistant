@@ -323,6 +323,7 @@ class WireShapeSuite extends munit.FunSuite {
     check("IndexOfTrueStep", Step.IndexOfTrue)
     check("CompareStep", Step.Compare(Op.Eq, lit))
     check("NotStep", Step.Not)
+    check("InsideStep", Step.Inside("a"))
     check("CheckStep", Step.Check(Nil))
     check("FirstStep", Step.First())
     check("ThemeClassesStage", Step.ThemeClasses)
@@ -378,6 +379,7 @@ class WireShapeSuite extends munit.FunSuite {
         "IndexOfTrueStep",
         "CompareStep",
         "NotStep",
+        "InsideStep",
         "CheckStep",
         "FirstStep",
         "ThemeClassesStage",
