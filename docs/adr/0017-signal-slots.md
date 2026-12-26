@@ -45,7 +45,12 @@ the cost from the server's frames to the client's requests.
   On a first paint signal slots are a straight cost (about 2×); the saving is on the live path.
 - **An element seeds its own signal.** The document form's `data-signals` makes a first paint or a
   fill correct with no frame. A plain seed overwrites, so re-seeding on a wholesale render is
-  correct; `__ifmissing` seeds only a signal nothing has READ yet (a read creates it as `""`).
+  correct.
+- **What a control keeps starts with the control** (`slotMod.keeps`: `data-init`, which a morph leaves
+  alone and a new element runs). A signal the browser alone writes, a drag's position, is no server's to
+  correct, and it outlives its element: seeded only where missing, a slider back in a popup, a tab, a set
+  or on a page stood where it was left. So the build refuses `__ifmissing` in a card. The core's own, a
+  tap's error and its late spinner (`tap.ts`), start the same way.
 - **A JS-less browser gets the value**, inline, and nothing else.
 
 The **binding** is in both forms: a morph that dropped it would leave the element inert for good.
@@ -160,7 +165,7 @@ sent as frame entries, since a morph re-applies a seed only where its text chang
   element paints with, which is what makes a seedless member insert correct. The cursor merges into
   an adjacent signal frame, but never across an element patch, which echoing-as-ack requires.
 - **A departing node's signal is neither sent nor cleared**: signals outlive their elements, and a
-  returning member reads a store that is still correct. Bounded by the dashboard.
+  returning one is sent the server's again and starts its own. Bounded by the dashboard.
 - **The render cache is unchanged**: it holds only patch-form bytes, one form per node.
 
 ## Left out

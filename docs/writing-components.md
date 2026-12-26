@@ -446,8 +446,20 @@ gives it, once for the card:
 
 ```pkl
 const local dragged: slotMod.PostedRead =
-  new { key = "drag"; type = "int"; js = "Number($_{{id}}__drag)" }
+  new { key = "drag"; type = "int"; js = "Number($\(slotMod.kept("drag")))" }
 ```
+
+`drag` here is a value your card keeps in the page: your markup writes it, and the
+server never sees it move. Say where it starts, on an element that comes before
+anything that reads it:
+
+```pkl
+<input type="range" \(slotMod.keeps(Map("drag", "0"))) data-bind="\(slotMod.kept("drag"))">
+```
+
+It starts there every time the card appears, so a card that was in a closed popup
+or on another page never shows what it was left at. Do not use Datastar's
+`data-signals__ifmissing` for this: it keeps the old value, and the build refuses it.
 
 Place the post in your template with it. `tapMod.post` writes the URL and the
 body, so you never spell either:

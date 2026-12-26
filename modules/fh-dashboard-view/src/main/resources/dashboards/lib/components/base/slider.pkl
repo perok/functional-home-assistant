@@ -61,7 +61,7 @@ const local function kelvinMarker(k: String): String =
 /// at rest. A second signal beside the value slot, because
 /// `data-on-signal-patch` fires on local writes too, so one signal cannot tell
 /// the server's write from the drag's (ADR 0025).
-const local slideSig: String = "_{{id}}__slide"
+const local slideSig: String = slotMod.kept("slide")
 
 /// Adopt what the device says, which is confirmation and correction alike (HA
 /// clamping a brightness needs no case of its own).
@@ -116,7 +116,7 @@ const local commitOnRelease: String =
 const local rangeInput: String = """
   <input type="range" min="\(minSlot)" max="\(maxSlot)" value="\(valueSlot)"
         \(valueSlot.bind)
-        data-signals__ifmissing="{ \(slideSig): \(valueSlot.jsValue) }"
+        \(slotMod.keeps(Map("slide", valueSlot.jsValue)))
         data-bind="\(slideSig)"
         \(adoptCommitted)
         \(tapMod.busyAttrsChange)

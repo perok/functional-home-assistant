@@ -93,7 +93,8 @@ cannot tell the server's write from the drag. The trap this closes: a drag that 
 own value got no correcting frame when its commit failed, and the thumb stayed where the finger
 left it, indefinitely.
 
-Two handlers reconcile: when the server speaks, adopt it (confirmation and correction are one
+The control's starts at the server's whenever the slider appears (ADR 0017). Two handlers then
+reconcile: when the server speaks, adopt it (confirmation and correction are one
 line); when refused, adopt it again and recompute `fill` and `state` from it. A dead stream rolls
 nothing back; it shows the banner.
 

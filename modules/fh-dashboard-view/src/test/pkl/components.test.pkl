@@ -307,8 +307,14 @@ facts {
     // Other attributes that merely contain one of those names.
     new nodeMod.CardDef {
       template = ""
-      attrs = #"data-class="{a: $b}" data-class:x="$y" data-style:color="$c" data-signals__ifmissing="{c: 1}" data-attr:id="$d""#
+      attrs = #"data-class="{a: $b}" data-class:x="$y" data-style:color="$c" data-attr:id="$d""#
     }.attrs.contains("data-attr:id")
+  }
+
+  ["what a card keeps starts with its element, never only when missing"] {
+    slotMod.keeps(Map("a", "1", "b", "$x")) == #"data-init="$_{{id}}__a = 1; $_{{id}}__b = $x""#
+    module.catch(() -> new nodeMod.CardDef { template = #"<i data-signals__ifmissing="{a: 1}"></i>"# }.template).contains("Type constraint")
+    module.catch(() -> new nodeMod.CardDef { template = ""; attrs = #"data-signals:a__ifmissing="1""# }.attrs).contains("Type constraint")
   }
 
   ["a layoutCell = false root refuses the layout builders and keeps its other cell classes"] {

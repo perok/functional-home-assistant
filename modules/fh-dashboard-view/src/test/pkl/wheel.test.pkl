@@ -36,7 +36,7 @@ facts {
     knob.contains("data-on-signal-patch-filter=\"{include:/^\(tapMod.errorSig)$/}\"")
     !root.contains("$_sse") && !knob.contains("$_sse")
     root.contains("data-on:pointercancel=")
-    knob.contains("data-init=")
+    root.contains("data-init=")
     // What sets that error: the guard's mechanism, on the element that posts.
     root.contains(tapMod.guardMechanism) && w.slotsByName["busy"].value == true
     w.declared["tap"].service == "light/turn_on"

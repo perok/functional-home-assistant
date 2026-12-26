@@ -521,4 +521,4 @@ const currentLive: String =
 /// out a moment ([[slowCopy]]): a tap's, on the page-wide ask. Both halves, so it stops
 /// the moment the ask ends.
 const navSpinner: String =
-  navPath.ifSet(busySpinnerWhen(navAskSig, "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)"))
+  navPath.ifSet(" " + busySpinnerWhen(navAskSig, "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)"))
