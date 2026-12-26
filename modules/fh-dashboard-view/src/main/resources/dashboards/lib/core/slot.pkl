@@ -179,8 +179,8 @@ class CallSlot extends Slot {
 }
 
 /// CEL computed from nothing before it, so it has no `value`: over its named
-/// `inputs`, `dashboard_slug` (in the site's frame, the dashboard shown in it)
-/// and `time_zone`.
+/// `inputs`, `time_zone` and `page_path`, the path of the page it is on
+/// (`upstairs/bedroom`), written out where the URL stops at a default.
 class CelRead extends Value {
   kind: "Cel" = "Cel"
   src: String

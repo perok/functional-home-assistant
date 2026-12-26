@@ -105,16 +105,15 @@ comparison of two pages from the outside in. Four things change.
    navigation. The site's paths are one pure value (`SitePaths`): a path to its islands, defaults
    filled in, and the pages an island is part of, which is what admits its calls. An open page follows
    it: one whose path now names other islands reloads, since moving an island changes none of them.
-4. **The path is a variable** any island can read (`page_path`, defaults filled in), in place of
-   `dashboard_slug`, and only the session sets it. A link is lit when the page is at it or inside it.
+4. **The path is a variable** any island can read (`page_path`, defaults filled in), and only the
+   session sets it. A link is lit when the page is at it or inside it.
 
-**A navigation compares two chains that may differ in length.** Today it pairs their parts off, always
-paints the last, and keeps the variables under one prefix; it has to keep every part up to the first
-that differs, commit the path even when nothing is painted (going up to what the default shows), and
-keep a list of prefixes.
+**A navigation compares two chains that may differ in length.** It keeps every part up to the first
+that differs, and commits the path even when nothing is painted (going up to what the default shows).
 
-**Access.** An island that sets no rule asks nothing more than those around it. Only a page where none
-sets one takes the site's, or a public island would ask for a login because of its default.
+**Access.** An island that sets no rule asks nothing more than those around it. Only a page where no
+island under the frame sets one takes the site's, or a public island would ask for a login because of
+its default.
 
 **Themes.** A page wears the theme of the first island under the site. One further in that sets its own
 is a build error, and so is an island that would be worn in two: one compiled island per name is what

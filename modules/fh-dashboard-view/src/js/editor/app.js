@@ -172,8 +172,8 @@ dumpBtn.addEventListener("click", async () => {
 const previewSel = document.getElementById("fh-preview-slug")
 const previewFrame = document.getElementById("fh-preview-frame")
 function loadPreview() {
-  const slug = previewSel.value || cfg.defaultSlug
-  previewFrame.src = cfg.basePath + "d/" + slug + "?edit=1"
+  const path = previewSel.value || cfg.defaultPath
+  previewFrame.src = cfg.basePath + "d/" + path + "?edit=1"
 }
 previewSel.addEventListener("change", loadPreview)
 
@@ -192,12 +192,12 @@ async function loadFiles() {
     files = await r.json()
   } catch (e) { setMsg("could not load file list: " + e.message); return }
 
-  // The dashboards being SERVED. They are keys in the entrypoint, not files,
-  // so the preview list comes from the runtime rather than from the file list.
-  let slugs = []
+  // The pages being SERVED. They are keys in the entrypoint, not files, so the
+  // preview list comes from the runtime rather than from the file list.
+  let paths = []
   try {
     const r = await fetch(cfg.basePath + "edit/dashboards")
-    if (r.ok) slugs = await r.json()
+    if (r.ok) paths = await r.json()
   } catch (e) { setMsg("could not load dashboard list: " + e.message) }
 
   const list = document.getElementById("fh-file-list")
@@ -215,13 +215,13 @@ async function loadFiles() {
     li.addEventListener("click", () => openFile(f))
     list.appendChild(li)
   }
-  for (const slug of slugs) {
+  for (const path of paths) {
     const opt = document.createElement("option")
-    opt.value = slug
-    opt.textContent = slug
+    opt.value = path
+    opt.textContent = path
     previewSel.appendChild(opt)
   }
-  previewSel.value = cfg.defaultSlug
+  previewSel.value = cfg.defaultPath
   loadPreview()
 
   const params = new URLSearchParams(location.search)

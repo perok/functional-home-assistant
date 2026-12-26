@@ -25,12 +25,12 @@ object Conds {
     * reading that does not compile fails the suite rather than returning.
     */
   def run(e: ValueExpr): Evaluator.Run =
-    compiled(Evaluator.compile(e, Evaluator.Scope(""))).run
+    compiled(Evaluator.compile(e, Evaluator.Scope())).run
 
   /** `n` compiled as the root of a page, or of the popup `sid`. */
   def compiledAlone(n: LayoutNode): Ready.Component = {
     val i = TreeIndex.of(n)
-    compiled(Ready.Compile(Evaluator.Scope("")).node(i, i.root))
+    compiled(Ready.Compile(Evaluator.Scope()).node(i, i.root))
   }
 
   /** What compiled, as the walk would have it. */

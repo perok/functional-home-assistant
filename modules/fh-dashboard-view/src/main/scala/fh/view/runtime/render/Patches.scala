@@ -420,18 +420,20 @@ private[runtime] object Patches {
     * one morph.
     */
   private[runtime] def repaint(parts: NonEmptyList[Painting]): List[SseFrame] =
-    painted(parts)(Datastar.patchWritten(s"#${parts.head.renderer.rootId}"))
+    painted(parts.toList)(
+      Datastar.patchWritten(s"#${parts.head.renderer.rootId}")
+    )
 
-  /** Another dashboard's page, with `head`: the head elements that changed
-    * ([[PageShell.Head]]) and the variable shell ([[Navigated.landedShell]]).
-    * Replaced, not morphed, since node ids are per dashboard and a morph would
-    * hand one dashboard's focus, input value or scroll to the other's node of
-    * that id. In `hole`, the node they stand in, where the page keeps the parts
-    * around them; without one by the outermost root's id, which both pages have
-    * ([[Server.swap]]).
+  /** What another page shows that this one does not, with `head`: the head
+    * elements that changed ([[PageShell.Head]]) and the variable shell
+    * ([[Navigated.landedShell]]). Replaced, not morphed, since node ids are per
+    * island and a morph would hand one island's focus, input value or scroll to
+    * the other's node of that id. In `hole`, the node they stand in, where the
+    * page keeps the parts around them; without one by the outermost root's id,
+    * which both pages have ([[Server.swap]]).
     */
   private[runtime] def landing(
-      parts: NonEmptyList[Painting],
+      parts: List[Painting],
       hole: Option[NodeId],
       head: String
   ): List[SseFrame] =
@@ -441,7 +443,7 @@ private[runtime] object Patches {
       )
     )
 
-  private def painted(parts: NonEmptyList[Painting])(
+  private def painted(parts: List[Painting])(
       patch: (Sink => List[Map[SignalId, SlotValue]]) => (
           SseFrame,
           List[Map[SignalId, SlotValue]]
@@ -458,22 +460,19 @@ private[runtime] object Patches {
   }
 
   private def paintInto(
-      parts: NonEmptyList[Painting],
+      parts: List[Painting],
       out: Sink
-  ): List[Map[SignalId, SlotValue]] = {
-    var within = List.empty[Map[SignalId, SlotValue]]
-    val Painting(renderer, shared, viewing) = parts.head
-    val own = renderer.renderBodyInto(
-      out,
-      shared,
-      viewing,
-      sink =>
-        NonEmptyList
-          .fromList(parts.tail)
-          .foreach(rest => within = paintInto(rest, sink))
-    )
-    own.seeds ++ within
-  }
+  ): List[Map[SignalId, SlotValue]] = parts match
+    case Nil                                         => Nil
+    case Painting(renderer, shared, viewing) :: rest =>
+      var within = List.empty[Map[SignalId, SlotValue]]
+      val own = renderer.renderBodyInto(
+        out,
+        shared,
+        viewing,
+        sink => within = paintInto(rest, sink)
+      )
+      own.seeds ++ within
 
   /** Merges adjacent morphs and adjacent signal frames, never across an insert
     * or remove: a later morph may target what the insert created.

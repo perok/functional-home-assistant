@@ -232,7 +232,7 @@ class SiteFrameSuite extends ServerHarness {
           events.exists(_.data.exists(_.contains(text)))
         assert(sends(same, "Away"), clue = same)
         assert(!sends(same, "Kitchen"), clue = same)
-        assertEquals(shown.parts.toList.flatMap(_.shows), List("away"))
+        assertEquals(shown.path.text, "away")
         // In the frame's hole, which a page load writes as the landing does.
         assert(sends(same, """<div id="site_islands-in"""), clue = same)
         assert(!sends(same, """id="site_root""""), clue = same)

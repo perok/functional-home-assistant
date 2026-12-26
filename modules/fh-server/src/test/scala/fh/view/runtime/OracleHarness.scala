@@ -5,7 +5,7 @@ import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.RendererState
-import fh.view.model.{CallDecl, CallId, Dashboard}
+import fh.view.model.{CallDecl, CallId, Dashboard, PagePath}
 import fh.view.testkit.{FakePage, FixtureEntity, FixtureEntries, PklFixture}
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite
@@ -168,7 +168,7 @@ abstract class OracleHarness extends HedgehogSuite {
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
         val page = ts.site
-          .pageOf(ts.slug)
+          .pageOf(PagePath(List(ts.slug)))
           .flatMap(_.flatTraverse(_.served))
           .map(_.toList.flatMap(_.toList.map(_.renderer)))
         def install(d: Dashboard): IO[Unit] = ts.server

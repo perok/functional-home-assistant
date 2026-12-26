@@ -21,11 +21,13 @@ import fh.view.runtime.session.{
 import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{
+  PagePath,
   Ready,
   CallDecl,
   CallField,
   CallId,
   NodeId,
+  Shown,
   SignalId,
   SlotValue,
   Value,
@@ -75,24 +77,23 @@ private[runtime] final class PageActions(
       id: CallId,
       body: PageActions.CallBody
   ): IO[Response[IO]] =
-    gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
-      (site.permissionFor(Some(slug)), gate.of(req)).flatMapN {
-        (permission, user) =>
-          permission.callOf(user, id) match
-            case None =>
-              actionRefused(req, s"no tap on this dashboard makes the call $id")
-            case Some(call: Ready.ServiceCall) =>
-              (for
-                posted <- EitherT.fromEither[IO](
-                  PageActions.postedValues(call.decl, body.posted)
-                )
-                p <- EitherT(pressed(req, slug, id, call, posted))
-                _ <- EitherT.fromEither[IO](
-                  PageActions.seenRefusal(p.seen, body.seen).toLeft(())
-                )
-              yield p)
-                .foldF(actionRefused(req, _), send(req, slug, body.conn, _))
-            case Some(Ready.SetVarCall(d)) => choose(req, slug, id, d, body)
+    gate.handleRequirement(req, Requirement.FromSite(Shown.Island(slug)))(
+      (site.permissionFor(slug), gate.of(req)).flatMapN { (permission, user) =>
+        permission.callOf(user, id) match
+          case None =>
+            actionRefused(req, s"no tap on this dashboard makes the call $id")
+          case Some(call: Ready.ServiceCall) =>
+            (for
+              posted <- EitherT.fromEither[IO](
+                PageActions.postedValues(call.decl, body.posted)
+              )
+              p <- EitherT(pressed(req, slug, id, call, posted))
+              _ <- EitherT.fromEither[IO](
+                PageActions.seenRefusal(p.seen, body.seen).toLeft(())
+              )
+            yield p)
+              .foldF(actionRefused(req, _), send(req, slug, body.conn, _))
+          case Some(Ready.SetVarCall(d)) => choose(req, slug, id, d, body)
       }
     )
 
@@ -123,7 +124,7 @@ private[runtime] final class PageActions(
       (why, pending) => actionRefused(req, why, pending),
       (renderer, key, conn) =>
         inSession(
-          slug,
+          _.showing(slug).isDefined,
           _.showing(slug).toList,
           _ => IO.pure(renderer),
           conn,
@@ -227,20 +228,22 @@ private[runtime] final class PageActions(
     * NoContent. With no session it is NoContent too: the stream is down, and
     * the session its reconnect makes takes the URL's variables
     * ([[PageWire.carriedVars]]), so the repaint shows what Back moved to. So it
-    * is when the page has left `asked`, the dashboard Back was pressed on.
-    * Refused otherwise (no `conn`, a page a dashboard edit replaced:
+    * is when the page has left `asked`, the path Back was pressed at. Refused
+    * otherwise (no `conn`, a page a dashboard edit replaced:
     * [[SessionSteps.swapAnswer]]), the page reloads at its URL with a notice
     * (ADR 0024): the browser has already moved the URL, and the session's
     * choices disagree with it, so a popup Back closed would stay open.
     */
   def withSession(
       req: Request[IO],
-      asked: Option[String]
+      asked: Option[PagePath]
   )(
       f: PageActions.OnPart
   ): IO[Response[IO]] = {
-    def lost(slug: String)(why: String) =
-      logger.info(s"Back reloaded a page on '$slug': $why") *>
+    def lost(on: Option[PagePath])(why: String) =
+      logger.info(
+        s"Back reloaded a page${on.foldMap(p => s" at '${p.text}'")}: $why"
+      ) *>
         Ok(
           Json.obj(
             PageWire.ReloadSignal -> Json.fromString(
@@ -251,35 +254,46 @@ private[runtime] final class PageActions(
     req.bodyText.compile.string
       .map(io.circe.parser.parse(_).toOption.flatMap(connOf))
       .flatMap {
-        case None       => lost(asked.getOrElse("a page"))("missing conn")
+        case None       => lost(asked)("missing conn")
         case Some(conn) =>
-          // The session's dashboard; with none, the one Back was pressed on, else
-          // the default, so a stranger is still asked to log in first.
           sessions.get(conn).flatMap {
             case Some(session) =>
-              session.state.flatMap(s =>
-                val slug = asked.getOrElse(s.innermost.slug)
-                historyIn(req, slug, conn, lost(slug))(f)
-              )
+              for {
+                at <- session.state.map(_.path)
+                on <- asked.fold(IO.pure(Option(at)))(site.written)
+                answer <- historyIn(
+                  req,
+                  asked.getOrElse(at),
+                  s => on.contains(s.path),
+                  conn,
+                  lost(on.orElse(asked))
+                )(f)
+              } yield answer
+            // The default page's rule where the post names none, so a stranger
+            // is still asked to log in first.
             case None =>
-              gate.handleRequirement(req, Requirement.FromDashboard(asked))(
-                NoContent()
-              )
+              gate.handleRequirement(
+                req,
+                Requirement.FromSite(
+                  Shown.Page(asked.getOrElse(PagePath.default))
+                )
+              )(NoContent())
           }
       }
   }
 
   private def historyIn(
       req: Request[IO],
-      slug: String,
+      path: PagePath,
+      there: SessionState => Boolean,
       conn: String,
       lost: String => IO[Response[IO]]
   )(
       f: PageActions.OnPart
   ): IO[Response[IO]] =
-    gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
+    gate.handleRequirement(req, Requirement.FromSite(Shown.Page(path)))(
       inSession(
-        slug,
+        there,
         _.parts.toList,
         part =>
           site
@@ -294,13 +308,12 @@ private[runtime] final class PageActions(
     )
 
   /** `f` on each of `parts` as one step of `conn`'s session, once the request
-    * is admitted. No session for `conn` is `gone`; one on another dashboard,
-    * which its page went to since, is `left`; any other refusal is `refuse`,
-    * with its message. `page` is what an `f` that ran changes of the page
-    * itself.
+    * is admitted. No session for `conn` is `gone`; one no longer `there`, its
+    * page having gone elsewhere, is `left`; any other refusal is `refuse`, with
+    * its message. `page` is what an `f` that ran changes of the page itself.
     */
   private def inSession(
-      slug: String,
+      there: SessionState => Boolean,
       parts: SessionState => List[PagePart],
       served: PagePart => IO[Renderer],
       conn: String,
@@ -320,8 +333,7 @@ private[runtime] final class PageActions(
         case Some(session) =>
           session
             .run(was =>
-              if (was.showing(slug).isEmpty)
-                IO.pure(Session.Step(was, Nil, left))
+              if (!there(was)) IO.pure(Session.Step(was, Nil, left))
               else
                 parts(was)
                   .traverse(part =>

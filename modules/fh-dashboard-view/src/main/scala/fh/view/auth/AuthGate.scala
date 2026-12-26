@@ -3,7 +3,7 @@ package fh.view.auth
 import api.homeassistant.ws.domain.HaUser
 import cats.effect.IO
 import cats.syntax.all.*
-import fh.view.model.{Access, Admits}
+import fh.view.model.{Access, Admits, Shown}
 import com.comcast.ip4s.Ipv4Address
 import fs2.Stream
 import org.http4s.headers.{Authorization, Location}
@@ -24,8 +24,7 @@ import org.http4s.{
   */
 enum Requirement derives CanEqual:
 
-  /** `None` is `/`, gated by whatever the default dashboard is. */
-  case FromDashboard(slug: Option[String])
+  case FromSite(shown: Shown)
 
   /** For a surface no dashboard owns; the same `Access.permits` decides both.
     */
@@ -45,7 +44,7 @@ object Requirement:
 open class AuthGate(
     sessions: AuthSessions,
     identifyToken: String => IO[HaUser],
-    accessOf: Option[String] => IO[Admits],
+    accessOf: Shown => IO[Admits],
     // The default trusts nobody, so saying nothing about ingress grants none.
     ingressUsers: IngressUsers = _ => IO.pure(None),
     trustedProxy: Option[Ipv4Address] = None
@@ -88,8 +87,8 @@ open class AuthGate(
 
   private def accessFor(requirement: Requirement): IO[Admits] =
     requirement match {
-      case Requirement.FromAccess(access)  => IO.pure(access)
-      case Requirement.FromDashboard(slug) => accessOf(slug)
+      case Requirement.FromAccess(access) => IO.pure(access)
+      case Requirement.FromSite(shown)    => accessOf(shown)
     }
 
   /** 401 and 403 apart: only the first is worth a login page. */
@@ -109,23 +108,23 @@ open class AuthGate(
     */
   def handleStream(
       req: Request[IO],
-      slug: Option[String],
+      shown: Shown,
       onInvalid: (Status, String) => Response[IO] = AuthGate.saySo
   )(
       handler: Stream[IO, Boolean] => IO[Response[IO]]
   ): IO[Response[IO]] =
-    streamAccess(req, slug).flatMap(
+    streamAccess(req, shown).flatMap(
       _.fold(d => IO.pure(onInvalid.tupled(d)), handler)
     )
 
   /** [[handleStream]]'s decision without a response: a stream that moves to
-    * another dashboard asks it again for that one.
+    * another page asks it again for that one.
     */
   def streamAccess(
       req: Request[IO],
-      slug: Option[String]
+      shown: Shown
   ): IO[Either[(Status, String), Stream[IO, Boolean]]] =
-    (accessOf(slug), of(req)).flatMapN { (access, user) =>
+    (accessOf(shown), of(req)).flatMapN { (access, user) =>
       if (!access.permits(user)) IO.pure(Left(denial(access, user)))
       else revocationOf(req, access).map(Right(_))
     }

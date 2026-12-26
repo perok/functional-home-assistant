@@ -78,7 +78,7 @@ class NarrowedCelReadsPropertySuite extends HedgehogSuite {
       case Some(fields) =>
         val src = generated._1
         val program = Cel.parse(src).fold(m => sys.error(s"$src: $m"), identity)
-        def run(x: EntityState) = Cel.run(program, x, "home")
+        def run(x: EntityState) = Cel.run(program, x)
         def keep(f: Field) = fields.contains(f)
         // Everything outside the fields taken from another entity.
         val changed = e.copy(

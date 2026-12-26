@@ -532,7 +532,7 @@ class Renderer(val validated: Dashboard.Validated) {
       initialPrograms.flatMap { (key, entityId, program) =>
         states
           .get(entityId)
-          .map(Cel.run(program, _, dashboard.slug))
+          .map(Cel.run(program, _))
           .filter(VarValue.of(_).isDefined)
           .map(key -> _)
       }.toMap

@@ -41,7 +41,7 @@ import fh.view.auth.{
   SessionStore
 }
 import api.homeassistant.ws.domain.HaUser
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, SitePaths}
 import io.circe.Json
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
@@ -221,11 +221,11 @@ object ServerApp extends IOApp {
         .withHttpWebSocketApp(assembled.app)
         .withShutdownTimeout(0.seconds)
         .build
-      defaultSlug <- assembled.site.defaultSlug.toResource
+      home <- assembled.site.defaultPath.toResource
       _ <- log
         .info(
           s"Dashboards serving on http://${config.bindHost}:${config.bindPort} " +
-            s"(default '/$defaultSlug', all: ${assembled.prepared.slugs.sorted.mkString(", ")})"
+            s"(default '/${home.text}', all: ${assembled.prepared.slugs.sorted.mkString(", ")})"
         )
         .toResource
     } yield ()).useForever.as(ExitCode.Success)
@@ -383,7 +383,7 @@ object ServerApp extends IOApp {
         .of(
           rendererRefs,
           prepared.content,
-          defaultSlugFrom(prepared.default, prepared.slugs),
+          prepared.paths,
           prepared.defaults
         )
         .toResource
@@ -419,7 +419,7 @@ object ServerApp extends IOApp {
       gate = new AuthGate(
         authSessions,
         bearerUsers,
-        slug => site.permissionFor(slug).map(_.access),
+        site.admits,
         ingressUsers,
         edges.trustedProxy
       )
@@ -461,8 +461,8 @@ object ServerApp extends IOApp {
         workspace,
         gate,
         edges.pklLspJar,
-        site.defaultSlug,
-        site.names
+        site.defaultPath,
+        site.paths
       )
 
       watcher <- edges.sourceWatcher
@@ -536,7 +536,7 @@ object ServerApp extends IOApp {
     */
   private[runtime] case class Prepared(
       dashboards: Map[String, Either[String, Dashboard.Validated]],
-      default: Option[String],
+      paths: SitePaths,
       imports: Set[os.Path],
       // `None` when the entrypoint did not evaluate.
       defaults: Option[Site.Defaults]
@@ -563,7 +563,7 @@ object ServerApp extends IOApp {
 
   /** Seed the dump and evaluate `site.pkl`; shared with `TestServer`. Nothing
     * is fatal: an entrypoint that will not evaluate registers one failed
-    * dashboard under [[LiveSite.DefaultSlug]], so `/` still shows the error.
+    * dashboard under [[SitePaths.DefaultKey]], so `/` still shows the error.
     */
   private[runtime] def prepareRenderers(
       feed: HaFeed,
@@ -595,7 +595,7 @@ object ServerApp extends IOApp {
               IO.pure(
                 Prepared(
                   site.served.toMap,
-                  site.default,
+                  site.paths,
                   imports,
                   Some(site.defaults)
                 )
@@ -603,8 +603,8 @@ object ServerApp extends IOApp {
             case Left(err) =>
               IO.pure(
                 Prepared(
-                  Map(LiveSite.DefaultSlug -> Left(Site.messageOf(err))),
-                  None,
+                  Map(SitePaths.DefaultKey -> Left(Site.messageOf(err))),
+                  SitePaths.flat(None),
                   Set(dashboardsDir / Site.EntryFile),
                   None
                 )
@@ -687,12 +687,6 @@ object ServerApp extends IOApp {
             )
           )
       })
-
-  private[runtime] def defaultSlugFrom(
-      preferred: Option[String],
-      all: List[String]
-  ): String =
-    LiveSite.defaultSlugFor(preferred, all).getOrElse(LiveSite.DefaultSlug)
 
   /** `file:` imports only: the lib and the dump are immutable packages (ADR
     * 0010), and a dump change goes through `DumpRefresh`.
@@ -822,7 +816,7 @@ object ServerApp extends IOApp {
           for {
             // Held or not: the fix may be in a file only the edit imports.
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
-            applied <- site.applySite(decoded.served, decoded.default)
+            applied <- site.applySite(decoded.served, decoded.paths)
             _ <- applied.fold(logHeld(site, log))(_ =>
               site.settle(decoded.defaults, minifier)
             )

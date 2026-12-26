@@ -324,7 +324,7 @@ class RenderBench {
     Conds.run(isOn)
   private lazy val isOnInputs =
     Evaluator
-      .named(isOnValue, Evaluator.Scope(""))
+      .named(isOnValue, Evaluator.Scope())
       .fold(
         m => throw AssertionError(m.message),
         n => Evaluator.activation(n.toList)
@@ -969,7 +969,7 @@ class RenderBench {
     while (i < Leaves) {
       val e = st(entityId(i))
       simpleProbes.foreach(s => bh.consume(runProbe(s, e)))
-      engineShapes.foreach(t => bh.consume(Cel.run(t, e, "dashboard")))
+      engineShapes.foreach(t => bh.consume(Cel.run(t, e)))
       i += 1
     }
   }
@@ -990,7 +990,7 @@ class RenderBench {
     var i = 0
     while (i < Leaves) {
       val e = st(entityId(i))
-      celProbes.foreach(p => bh.consume(Cel.run(p, e, "dashboard")))
+      celProbes.foreach(p => bh.consume(Cel.run(p, e)))
       i += 1
     }
   }
@@ -1049,7 +1049,6 @@ class RenderBench {
         Cel.runValue(
           conditionViaCel,
           null,
-          "dashboard",
           isOnInputs(st, Evaluator.unanswered)
         )
       )
@@ -1134,7 +1133,7 @@ class RenderBench {
     var i = 0
     while (i < Leaves) {
       val e = st(entityId(i))
-      bh.consume(Cel.run(celComplex, e, "dashboard"))
+      bh.consume(Cel.run(celComplex, e))
       i += 1
     }
   }

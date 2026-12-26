@@ -172,7 +172,7 @@ private[runtime] final class AdminRoutes(
             }
             site.frames.traverse_(push) *>
               ready.traverse_ { case (_, v) => push(v) } *>
-              this.site.setPreferred(site.default) *>
+              this.site.place(site.paths) *>
               this.site.settle(site.defaults, minifier) *>
               Ok(
                 s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"

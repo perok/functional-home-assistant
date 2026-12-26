@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import fh.view.model.PagePath
 import fh.view.runtime.http.{EditorRoutes, FrontendAssets}
 import fh.view.testkit.TestAuth
 
@@ -124,8 +125,8 @@ class EditorSuite extends munit.FunSuite {
       ws,
       TestAuth.openGate,
       None,
-      IO.pure("home"),
-      IO.pure(List("home", "kitchen"))
+      IO.pure(PagePath(List("home"))),
+      IO.pure(List(PagePath(List("home")), PagePath(List("kitchen"))))
     ).routes(null)
 
   private def get(ws: os.Path, path: String): (Status, String) = {

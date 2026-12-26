@@ -21,6 +21,7 @@ import fh.view.model.{
   LayoutNode,
   NodeId,
   Op,
+  SitePaths,
   Value,
   ValueExpr,
   TemplateSlot,
@@ -200,7 +201,7 @@ class ResumeSuite extends ServerHarness {
       site <- LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
-        "dashboard",
+        SitePaths.flat(None),
         None
       )
       sessions <- Sessions.create

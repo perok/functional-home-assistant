@@ -8,7 +8,17 @@ import fh.view.runtime.decide.Shared
 import fh.view.runtime.render.{RenderCache, Renderer}
 import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.FHError
-import fh.view.model.{Access, Admission, Theme, Dashboard, Permission}
+import fh.view.model.{
+  Access,
+  Admission,
+  Admits,
+  Dashboard,
+  PagePath,
+  Permission,
+  Shown,
+  SitePaths,
+  Theme
+}
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
 import io.circe.Json
@@ -56,10 +66,14 @@ private[runtime] case class LiveSlug(
     renderer.set(state) *> cache.clear *> doorbell.update(_ + 1)
 }
 
-/** The dashboards one page shows, outermost first: the site's frame, then the
-  * dashboard in it. A [[PagePart]] each, at its place here.
+/** What one page shows, outermost first: the site's frame, then the islands on
+  * its `path`, which is written out to the last of them. A [[PagePart]] each,
+  * at its place here.
   */
-private[runtime] final case class LivePage(parts: NonEmptyList[LiveSlug]) {
+private[runtime] final case class LivePage(
+    path: PagePath,
+    parts: NonEmptyList[LiveSlug]
+) {
   def inner: LiveSlug = parts.last
   def slugs: NonEmptyList[String] = parts.map(_.slug)
 
@@ -94,76 +108,117 @@ private[runtime] object LiveSlug {
   * the content kept beside each slug, not by the caller.
   */
 private[runtime] class LiveSite(
-    entries: SignallingRef[IO, Map[String, Entry]],
-    // May name a slug that no longer exists.
-    preferred: Ref[IO, Option[String]],
+    served: SignallingRef[IO, Served],
     // For a dashboard pushed alone; `None` until an entrypoint has
     // evaluated.
     val defaults: Ref[IO, Option[Site.Defaults]],
     // Why the site on disk is not the one served ([[hold]]); `None` when it is.
-    val held: SignallingRef[IO, Option[String]],
-    // The slug the boot registered its `Failed` state under, so a workspace
-    // that never evaluated shows the error at `/`, not a 404.
-    fallback: String
+    val held: SignallingRef[IO, Option[String]]
 ) {
 
+  private def entries: IO[Map[String, Entry]] = served.get.map(_.entries)
+
   def liveFor(slug: String): IO[Option[LiveSlug]] =
-    entries.get.map(_.get(slug).map(_.live))
+    entries.map(_.get(slug).map(_.live))
 
-  /** What a page on `slug` is made of, `slug`'s own last. `None` for a slug no
-    * path may name. The dashboard alone where it failed, or while no site has
-    * evaluated, so there is no frame.
+  /** What the page at `path` is made of. `None` where the path names no island.
+    * One that failed is the page alone, and there is no frame while no site has
+    * evaluated.
     */
-  def pageOf(slug: String): IO[Option[LivePage]] =
-    if (Dashboard.isFrameSlug(slug)) IO.none
-    else
-      entries.get.flatMap(es =>
-        es.get(slug)
-          .traverse(e =>
-            e.live.renderer.get.map(st =>
-              val frame = st.rendererOf
-                .flatMap(r => es.get(r.validated.dashboard.frameSlug))
-                .map(_.live)
-              LivePage(NonEmptyList(e.live, Nil).prependList(frame.toList))
+  def pageOf(path: PagePath): IO[Option[LivePage]] =
+    served.get.flatMap(s =>
+      s.paths
+        .at(path)
+        .traverse(place =>
+          place.islands
+            .traverse { name =>
+              val live = s.entries(name).live
+              live.renderer.get.map(live -> _)
+            }
+            .map(parts =>
+              LivePage(
+                place.path,
+                parts.find(_._2.rendererOf.isEmpty) match
+                  case Some((failed, _)) => NonEmptyList.one(failed)
+                  case None              =>
+                    parts
+                      .map(_._1)
+                      .prependList(
+                        parts.head._2.rendererOf
+                          .flatMap(r =>
+                            s.entries.get(r.validated.dashboard.frameSlug)
+                          )
+                          .map(_.live)
+                          .toList
+                      )
+              )
             )
-          )
-      )
+        )
+    )
 
-  /** What anyone may do on one dashboard (issue #89), whose page has to admit
-    * them whole: the frame's rule and its own. The frame is anybody's who may
-    * open a dashboard in it, or a frame that asks nothing would let a stranger
-    * press its buttons in a house with no public dashboard. `None` means `/`,
-    * so `/` is gated by whatever it serves. Uncached, so a reload's access
-    * change applies on the next request.
+  /** Once `page`, open in a browser, has to be asked for again: its path shows
+    * other islands, one of them is gone, or they admit others than when it
+    * opened.
     */
-  def permissionFor(slug: Option[String]): IO[Permission] =
-    slug
-      .fold(defaultSlug)(IO.pure)
-      .flatMap(liveFor)
-      .flatMap {
-        case None       => IO.pure(Permission.none)
-        case Some(live) =>
-          live.renderer.get.flatMap {
-            case RendererState.Ready(r) =>
-              admission(live.slug, r).map(Permission(_, r.callOf))
-            // Its page carries build diagnostics.
-            case RendererState.Failed(_) => IO.pure(Permission.none)
-          }
-      }
+  def moved(page: LivePage): Stream[IO, Unit] =
+    served.discrete
+      .find(!_.shows(page))
+      .merge(
+        page.parts
+          .traverse[[A] =>> Signal[IO, A], RendererState](_.renderer)
+          .map(_.traverse(_.rendererOf.map(_.validated)).map(rulesOf))
+          .discrete
+          .unNone
+          .filterWithPrevious(_ != _)
+          .drop(1)
+      )
+      .void
 
-  private def admission(slug: String, r: Renderer): IO[Admission] =
-    serving.map { all =>
-      val shown =
-        if (Dashboard.isFrameSlug(slug))
-          all.values
-            .filter(v => !v.dashboard.isFrame && v.dashboard.frameSlug == slug)
-        else List(r.validated)
-      Admission(
-        shown.toList.map(v =>
-          all.get(v.dashboard.frameSlug).map(_.access).toList :+ v.access
+  /** Whom a request has to be let in by. Uncached, so a reload's access change
+    * applies on the next one.
+    */
+  def admits(shown: Shown): IO[Admits] = shown match
+    case Shown.Page(path) =>
+      pagesAt(_.at(path).toList).map(
+        _.headOption.fold(Permission.none.access)(ps =>
+          Admission(List(rulesOf(ps)))
         )
       )
+    case Shown.Island(name) => permissionFor(name).map(_.access)
+
+  /** What anyone may do on one island (issue #89), wherever it is shown: who
+    * may open a page it is on may press what it declares. So the frame is
+    * anybody's who may open some page, or one that asks nothing would let a
+    * stranger press its buttons in a house with no public dashboard.
+    */
+  def permissionFor(name: String): IO[Permission] =
+    rendererFor(name).flatMap {
+      // One that failed has a page with build diagnostics.
+      case None    => IO.pure(Permission.none)
+      case Some(r) =>
+        pagesAt(_.pages).map(pages =>
+          Permission(
+            Admission(
+              pages.filter(_.exists(_.dashboard.slug == name)).map(rulesOf)
+            ),
+            r.callOf
+          )
+        )
     }
+
+  /** The parts of those of `places` that can be shown. */
+  private def pagesAt(
+      places: SitePaths => List[SitePaths.Place]
+  ): IO[List[NonEmptyList[Dashboard.Validated]]] =
+    (served.get, serving).mapN((s, built) =>
+      places(s.paths).flatMap(
+        _.islands
+          .traverse(built.get)
+          .map(is =>
+            is.prependList(built.get(is.head.dashboard.frameSlug).toList)
+          )
+      )
+    )
 
   def rendererFor(slug: String): IO[Option[Renderer]] =
     liveFor(slug).flatMap(
@@ -175,17 +230,22 @@ private[runtime] class LiveSite(
     navigable(r.reloadHash)
       .map(paths => Json.fromValues(paths.map(Json.fromString)))
 
-  /** The dashboards, without the frames they are shown in. */
-  def names: IO[List[String]] =
-    entries.get.map(
-      _.keys.toList.filterNot(Dashboard.isFrameSlug).sorted
-    )
+  /** The islands, without the frames they are shown in. */
+  def names: IO[List[String]] = served.get.map(_.islands.toList.sorted)
+
+  /** `path` written out to the last island it shows. */
+  def written(path: PagePath): IO[Option[PagePath]] =
+    served.get.map(_.paths.at(path).map(_.path))
+
+  /** Every path a page can be at, but `/`. */
+  def paths: IO[List[PagePath]] =
+    served.get.map(_.paths.all.map(_._1).filter(_ != PagePath.default))
 
   /** What each slug serves now, frames included, so a reload validates only
     * what changed.
     */
   def serving: IO[Map[String, Dashboard.Validated]] =
-    entries.get.flatMap(
+    entries.flatMap(
       _.toList
         .traverse((slug, e) =>
           e.live.renderer.get.map(_.rendererOf.map(slug -> _.validated))
@@ -194,10 +254,10 @@ private[runtime] class LiveSite(
     )
 
   def live: IO[Map[String, LiveSlug]] =
-    entries.get.map(_.view.mapValues(_.live).toMap)
+    entries.map(_.view.mapValues(_.live).toMap)
 
   def changes: Stream[IO, Map[String, LiveSlug]] =
-    entries.discrete.map(_.view.mapValues(_.live).toMap)
+    served.discrete.map(_.entries.view.mapValues(_.live).toMap)
 
   /** The entity set the upstream subscription is narrowed to ([[HaFeed]]). Live
     * at both levels: the slug set, and each slug's renderer. Empty means
@@ -224,17 +284,20 @@ private[runtime] class LiveSite(
     */
   def installPushed(slug: String, state: RendererState): IO[Unit] =
     LiveSlug.of(slug, state).flatMap { fresh =>
-      entries
-        .modify { es =>
-          es.get(slug) match {
-            case Some(existing) => (es, Some(existing.live))
-            case None => (es + (slug -> Entry(fresh, Origin.Pushed)), None)
+      served
+        .modify { s =>
+          s.entries.get(slug) match {
+            case Some(existing) => (s, Some(existing.live))
+            case None           =>
+              (s.adding(slug -> Entry(fresh, Origin.Pushed)), None)
           }
         }
         .flatMap(_.traverse_(_.install(state)))
     }
 
-  def setPreferred(slug: Option[String]): IO[Unit] = preferred.set(slug)
+  /** Which of the islands stands where, from now on. */
+  def place(paths: SitePaths): IO[Unit] =
+    served.update(_.copy(declared = paths))
 
   /** Take the site's settings: a dashboard no reload rebuilds, a pushed one,
     * follows them too, or tightening the site's access would leave it open.
@@ -262,22 +325,23 @@ private[runtime] class LiveSite(
     */
   def applySite(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
-      prefer: Option[String]
+      paths: SitePaths
   ): IO[Option[List[Change]]] =
-    entries.get.flatMap { current =>
+    entries.flatMap { current =>
       val broken = dashboards.collect { case (slug, Left(why)) =>
         s"dashboard '$slug': $why"
       }
       if (broken.nonEmpty && current.values.exists(_.compiled))
         hold(broken.mkString("\n")).as(None)
       else
-        held.set(None) *> setPreferred(prefer) *>
-          install(current, planSite(current, dashboards)).map(Some(_))
+        held.set(None) *>
+          install(current, planSite(current, dashboards), paths).map(Some(_))
     }
 
   private def install(
       current: Map[String, Entry],
-      plan: SitePlan
+      plan: SitePlan,
+      paths: SitePaths
   ): IO[List[Change]] =
     for {
       installs <- plan.installs.traverse { case (slug, result, change) =>
@@ -292,13 +356,18 @@ private[runtime] class LiveSite(
               .map(live => (slug, entry(live), state, change))
         }
       }
-      _ <- entries.update { es =>
-        installs.foldLeft(es -- plan.removals) { case (acc, (slug, e, _, _)) =>
-          // A slug a concurrent push added keeps its live slug, rather than
-          // having a fresh one swapped in under open connections.
-          acc + (slug -> acc.get(slug).fold(e)(o => e.copy(live = o.live)))
-        }
-      }
+      // At once, so no page is found at a path naming what is not there.
+      _ <- served.update(s =>
+        Served(
+          installs.foldLeft(s.entries -- plan.removals) {
+            case (acc, (slug, e, _, _)) =>
+              // A slug a concurrent push added keeps its live slug, rather than
+              // having a fresh one swapped in under open connections.
+              acc + (slug -> acc.get(slug).fold(e)(o => e.copy(live = o.live)))
+          },
+          paths
+        )
+      )
       _ <- installs.traverse_ { case (_, entry, state, _) =>
         entry.live.install(state)
       }
@@ -318,45 +387,89 @@ private[runtime] class LiveSite(
   def hold(message: String): IO[Unit] =
     for {
       _ <- held.set(Some(message))
-      current <- entries.get
+      current <- entries
       stale = current.collect {
         case (slug, Entry(live, Origin.FromSite(Left(was))))
             if was != message =>
           slug -> live
       }
-      _ <- entries.update(es =>
-        es ++ stale.keys.flatMap(slug =>
-          es.get(slug)
-            .map(e => slug -> e.copy(origin = Origin.FromSite(Left(message))))
+      _ <- served.update(s =>
+        s.adding(
+          stale.keys.toList.flatMap(slug =>
+            s.entries
+              .get(slug)
+              .map(e => slug -> e.copy(origin = Origin.FromSite(Left(message))))
+          )*
         )
       )
       _ <- stale.values.toList
         .traverse_(_.install(RendererState.Failed(message)))
     } yield ()
 
-  def defaultSlug: IO[String] =
-    (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
+  /** The page at `/`, written out. */
+  def defaultPath: IO[PagePath] =
+    served.get.map(
+      _.paths
+        .at(PagePath.default)
+        .fold(PagePath(List(SitePaths.DefaultKey)))(_.path)
+    )
 
-  /** The dashboards whose head's unpatchable part is `head`, by path:
-    * `d/<slug>`, and `` for the default.
-    */
+  /** The pages whose head's unpatchable part is `head`, by URL. */
   def navigable(head: String): IO[List[String]] =
-    (entries.get, defaultSlug).flatMapN { (es, home) =>
-      es.toList
-        .filterNot((slug, _) => Dashboard.isFrameSlug(slug))
-        .flatTraverse((slug, e) =>
-          e.live.renderer.get.map(
-            _.rendererOf
-              .filter(_.reloadHash == head)
-              .toList
-              .flatMap(_ => s"d/$slug" :: (if (slug == home) List("") else Nil))
-          )
+    served.get.flatMap { s =>
+      s.entries.toList
+        .filterA((_, e) =>
+          e.live.renderer.get
+            .map(_.rendererOf.exists(_.reloadHash == head))
         )
-        .map(_.sorted)
+        .map(_.map(_._1).toSet)
+        .map(same =>
+          s.paths.all.collect {
+            case (path, place) if same(place.islands.last) => path.url
+          }.sorted
+        )
     }
 }
 
 private[runtime] object LiveSite {
+
+  /** Everything served, by name, and which of it `declared` to stand in which:
+    * one value, so a path never leads to what is not there.
+    */
+  final case class Served(entries: Map[String, Entry], declared: SitePaths) {
+
+    val islands: Set[String] =
+      entries.keySet.filterNot(Dashboard.isFrameSlug)
+
+    /** What was pushed alone stands among the site's own. */
+    lazy val paths: SitePaths = declared.of(islands)
+
+    def adding(more: (String, Entry)*): Served = copy(entries = entries ++ more)
+
+    /** Whether `page` is still what its path shows. */
+    def shows(page: LivePage): Boolean =
+      page.parts.forall(l => entries.get(l.slug).exists(_.live eq l)) &&
+        paths
+          .at(page.path)
+          .exists(
+            _.islands.toList ==
+              page.slugs.toList.filterNot(Dashboard.isFrameSlug)
+          )
+  }
+
+  /** What a page of `parts` asks of who opens it: each part's own rule, and the
+    * site's where no island sets one. An island without one asks nothing more
+    * than those around it, so a public one does not ask for a login by what it
+    * shows.
+    */
+  def rulesOf(parts: NonEmptyList[Dashboard.Validated]): List[Access] = {
+    val (frame, islands) = parts.toList.partition(_.dashboard.isFrame)
+    def own(vs: List[Dashboard.Validated]) = vs.flatMap(_.dashboard.access)
+    own(frame) ++ (own(islands) match {
+      case Nil => List(parts.last.access)
+      case set => set
+    })
+  }
 
   /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
     * whose content is unchanged is not re-installed: a write rotates the log
@@ -459,28 +572,13 @@ private[runtime] object LiveSite {
     case Left(message) => RendererState.Failed(message)
   }
 
-  /** Membership only, never build status: a preferred dashboard that failed
-    * shows its error page rather than bouncing `/` elsewhere.
-    */
-  def defaultSlugFor(
-      preferred: Option[String],
-      slugs: List[String]
-  ): Option[String] =
-    preferred
-      .filter(slugs.contains)
-      .orElse(Option.when(slugs.contains(DefaultSlug))(DefaultSlug))
-      .orElse(slugs.sorted.headOption)
-
-  /** Also the slug a boot with nothing to serve registers its failure under. */
-  val DefaultSlug: String = "dashboard"
-
   def notServed(slug: String): FHError =
     FHError.notFound(s"no dashboard '$slug' is being served")
 
   def of(
       renderers: Map[String, SignallingRef[IO, RendererState]],
       content: Map[String, Either[String, Content]],
-      defaultSlug: String,
+      paths: SitePaths,
       defaults: Option[Site.Defaults]
   ): IO[LiveSite] =
     for {
@@ -498,9 +596,8 @@ private[runtime] object LiveSite {
             )
         }
         .map(_.toMap)
-      entries <- SignallingRef[IO].of(seeded)
-      preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
+      served <- SignallingRef[IO].of(Served(seeded, paths))
       siteDefaults <- Ref[IO].of(defaults)
       held <- SignallingRef[IO].of(Option.empty[String])
-    } yield new LiveSite(entries, preferred, siteDefaults, held, defaultSlug)
+    } yield new LiveSite(served, siteDefaults, held)
 }

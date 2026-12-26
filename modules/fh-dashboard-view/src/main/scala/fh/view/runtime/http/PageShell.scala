@@ -1,7 +1,7 @@
 package fh.view.runtime.http
 
 import cats.effect.IO
-import fh.view.model.ClientModule
+import fh.view.model.{ClientModule, PagePath}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{Datastar, PageHead, Renderer, Sink, SseFrame}
 import fh.view.build.Site
@@ -101,8 +101,8 @@ private[runtime] object PageShell {
     * failed to parse, and says so. The build guards this too
     * (`fh-assert-self-contained`); this catches what it cannot see.
     */
-  def scrollCall(slug: String): String = {
-    val id = escapeJsString(slug)
+  def scrollCall(path: PagePath): String = {
+    val id = escapeJsString(path.text)
     s"if(window.fhScroll)fhScroll('$id');" +
       "else console.error('fh: the page shell did not run \\u2014 tab selection, " +
       "session handoff and scroll restore are all disabled on this page')"
@@ -273,6 +273,8 @@ private[runtime] object PageShell {
     */
   def pageInto(
       out: Sink,
+      path: PagePath,
+      // Its last island, which names the page and is what `/edit` opens.
       slug: String,
       bodyInto: Sink => Unit,
       // [[PageShell.moduleTags]].
@@ -294,8 +296,8 @@ private[runtime] object PageShell {
       committed: Map[VarKey, String],
       // Each initial transform's value, which its URL mirror leaves off.
       initialValues: Map[VarKey, String],
-      // The page's path, and those it can navigate to by repaint.
-      path: String,
+      // As the browser asked for it, and those it can navigate to by repaint.
+      url: String,
       navigable: Json
   ): Unit = {
     // Inline card and theme scripts are emitted verbatim (authored source, not user
@@ -367,7 +369,7 @@ private[runtime] object PageShell {
       s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
           .escapeJsString(restore.conn)}', ${PageWire.PathSignal}: '${PageShell
           .escapeHtml(
-            PageShell.escapeJsString(path)
+            PageShell.escapeJsString(url)
           )}', ${PageWire.PathAskSignal}: '', ${PageWire.NavSignal}: ${PageShell
           .escapeHtml(
             navigable.noSpaces
@@ -395,14 +397,14 @@ private[runtime] object PageShell {
        |$links
        |$moduleTags
        |</head>
-       |<body data-init="@get('sse/dashboard/$slug/patch${restore.query}', ${PageWire.SseRetry})">
+       |<body data-init="@get('sse/dashboard/${path.text}/patch${restore.query}', ${PageWire.SseRetry})">
        |<script>fhConn('${PageShell.escapeJsString(restore.conn)}')</script>
        |$connBanner
        |""".stripMargin)
     bodyInto(out)
     val _ = out.append(s"""
        |$editAssets
-       |<script>${PageShell.scrollCall(slug)}</script>
+       |<script>${PageShell.scrollCall(path)}</script>
        |</body>
        |</html>
        |""".stripMargin)

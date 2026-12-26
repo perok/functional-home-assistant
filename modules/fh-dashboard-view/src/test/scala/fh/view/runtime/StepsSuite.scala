@@ -20,8 +20,7 @@ class StepsSuite extends munit.FunSuite {
   ): String =
     Cel.run(
       compile(src),
-      EntityState(entity, state, attributes),
-      "dashboard"
+      EntityState(entity, state, attributes)
     )
 
   test("round to n decimals") {
@@ -171,17 +170,6 @@ class StepsSuite extends munit.FunSuite {
     assertEquals(
       run("value.entity_id", "on", entity = "light.kitchen"),
       "light.kitchen"
-    )
-  }
-
-  test("the dashboard slug binds independently of the entity") {
-    assertEquals(
-      Cel.run(
-        compile("dashboard_slug"),
-        EntityState("", "", Map.empty),
-        "kitchen"
-      ),
-      "kitchen"
     )
   }
 
@@ -347,7 +335,7 @@ class StepsSuite extends munit.FunSuite {
     probes.foreach { e =>
       assertEquals(
         runShape(shape, e),
-        Cel.run(compiled, e, "dashboard"),
+        Cel.run(compiled, e),
         clue = s"[$cel] state=${e.state} attrs=${e.attributes}"
       )
     }
@@ -469,8 +457,7 @@ class StepsSuite extends munit.FunSuite {
             "value.state + ('unit_of_measurement' in value.attr ? ' ' + " +
               "value.attr['unit_of_measurement'] : '')"
           ),
-          e,
-          "dashboard"
+          e
         )
         .startsWith("cel error:")
     )
@@ -485,8 +472,7 @@ class StepsSuite extends munit.FunSuite {
         compile(
           "value.state + value.attr[?'unit_of_measurement'].optMap(u, ' ' + u).orValue('')"
         ),
-        e,
-        "dashboard"
+        e
       ),
       " W"
     )
@@ -594,7 +580,7 @@ class StepsSuite extends munit.FunSuite {
     assertEquals(runShape(minutes, es("")), "")
     assert(
       Cel
-        .run(compile(durationExpr), es("unknown"), "dashboard")
+        .run(compile(durationExpr), es("unknown"))
         .startsWith("cel error:")
     )
   }
@@ -616,7 +602,7 @@ class StepsSuite extends munit.FunSuite {
     )
     assert(
       Cel
-        .run(compile(percentExpr), empty, "dashboard")
+        .run(compile(percentExpr), empty)
         .startsWith("cel error:")
     )
   }
