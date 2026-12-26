@@ -286,11 +286,6 @@ object ServerApp extends IOApp {
       prepared: Prepared
   )
 
-  /** Login (issue #89): HA is the OAuth identity provider. Under the add-on
-    * this server dials `http://supervisor/core`, which no browser can reach, so
-    * ask HA where it lives ([[HaOAuth.browserBase]] ranks the sources). A
-    * failed answer is just one absent source.
-    */
   /** What serves the dashboards, but for what it serves. `noDelay` since a page
     * and a stream's event are several small writes: with Nagle's algorithm the
     * last one waits for the client's delayed ACK, 40 ms (ADR 0011).
@@ -306,6 +301,11 @@ object ServerApp extends IOApp {
       .withAdditionalSocketOptions(List(SocketOption.noDelay(true)))
       .withShutdownTimeout(0.seconds)
 
+  /** Login (issue #89): HA is the OAuth identity provider. Under the add-on
+    * this server dials `http://supervisor/core`, which no browser can reach, so
+    * ask HA where it lives ([[HaOAuth.browserBase]] ranks the sources). A
+    * failed answer is just one absent source.
+    */
   private def haLogin(
       haEnv: FHApi.Env,
       client: Client[IO],
