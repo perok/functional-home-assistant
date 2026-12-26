@@ -496,7 +496,7 @@ anything computed from sources: a slot's value, a decision, a render, a host's k
 and screens, and it holds no values: it says what changed, and a session works out what that owes
 its own screen when it reads. A source every session shares is logged in the **store's**, written in
 the same update as the values (`StoreState.log`) for the fields some live renderer reads
-(`StoreState.watched`) and no others; a session's variables in its **own** (`SessionState.log`),
+(`StoreState.watched`) and no others; a session's variables in its **own** (`PagePart.log`),
 which goes with it. What an owner derives is logged the same way, by its owner: the step's picks
 and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the store's numbers,
 and a session's own in its own log.
@@ -516,14 +516,18 @@ means only **HA's recorder**.
 **Page stream** — a page's one SSE stream, for the page's life (`PageStream`). It carries the
 page's session, and follows the doorbell and the access of the dashboard the session shows.
 
-**Session** — one page's server-side record: which dashboard it shows, how far it has read, the
-values its viewer has chosen. Navigating to another dashboard **starts its state over** on the
+**Session** — one page's server-side record: its **parts**, the last Back it answered, its HA banner. Navigating to another dashboard **starts its state over** on the
 target (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
 "per connection" or "per client": a session outlives its stream (linger) and is resumed by the
 next one.
 
-**Viewer values** — a session's node-variable values, its choices over the initial values
-(`SessionState.values`): what a derivation reading a variable is worked out and kept per, so
+**Part** — what a session knows of one dashboard its page shows (`PagePart`): which, how far it has
+read, the values the viewer has chosen, what painted it. A session holds a list of them, outermost
+first (one today), and a part's **place** in it names its numbers in the cursor (`p0`). Not the
+value language's `Part`, which is what a reading takes of an entity.
+
+**Viewer values** — a part's node-variable values, the viewer's choices over the initial values
+(`PagePart.values`): what a derivation reading a variable is worked out and kept per, so
 sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's
@@ -541,8 +545,8 @@ key (`Renderer.ownValues`, ADR 0012).
 **Position** — the last number a session processed: the version of the last snapshot it read. It
 runs ahead of **sent**, the last number it put on its wire, when a processed change sent nothing.
 
-**Cursor** — the number a client echoes on reconnect, the last one it applied, beside the reload and
-patch hashes. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
+**Cursor** — the numbers a client echoes on reconnect, the last ones it applied of each part, beside
+the reload and patch hashes of the page's one head. Older than `sent`, a send was **lost**: what both logs name after it is sent again,
 with nothing the session holds trusted for it (ADR 0011).
 
 **Doorbell** — the single wake-up signal per dashboard: a ring count, which moves when a frame

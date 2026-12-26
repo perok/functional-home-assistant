@@ -10,7 +10,7 @@ import fh.view.runtime.render.{
   Renderer,
   SseFrame
 }
-import fh.view.runtime.session.Reached
+import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.model.SignalId
 import io.circe.{Decoder, Json}
 import org.http4s.*
@@ -41,9 +41,12 @@ private[runtime] object PageWire {
       val params = cursor.toList.flatMap(c =>
         List(
           s"${cursorParam(ReloadHashSignal)}=${encode(c.reloadHash)}",
-          s"${cursorParam(PatchHashSignal)}=${encode(c.patchHash)}",
-          s"${cursorParam(SendSignal)}=${c.send.store}",
-          s"${cursorParam(OwnSignal)}=${c.send.own}"
+          s"${cursorParam(PatchHashSignal)}=${encode(c.patchHash)}"
+        ) ++ c.sends.zipWithIndex.flatMap((send, place) =>
+          List(
+            s"${cursorParam(partField(place, SendSignal))}=${send.store}",
+            s"${cursorParam(partField(place, OwnSignal))}=${send.own}"
+          )
         )
       ) :+ s"$ConnSignal=${encode(conn)}"
       params.mkString("?", "&amp;", "")
@@ -203,9 +206,10 @@ private[runtime] object PageWire {
   val StreamEvent: String = "fh-stream"
 
   /** The resume fields under [[CursorSignal]] (ADR 0011). A mismatched
-    * `reloadHash` reloads, `patchHash` patches the head, and `send` and `own`,
-    * the store's and the session's numbers the last send applied ended with,
-    * decide what is owed ([[Opening.of]]).
+    * `reloadHash` reloads and `patchHash` patches the head, the page's one; and
+    * under each part's place (`p0`), `send` and `own`, the store's and the
+    * part's numbers its last send applied ended with, decide what that part is
+    * owed ([[Opening.ofPage]]).
     */
   val ReloadHashSignal: String = "reloadHash"
 
@@ -215,6 +219,11 @@ private[runtime] object PageWire {
 
   val OwnSignal: String = "own"
 
+  private def partKey(place: Int): String = s"p$place"
+
+  def partField(place: Int, field: String): String =
+    s"${partKey(place)}.$field"
+
   val PrevConnParam: String = "prev"
 
   val ReloadSignal: SignalId = SignalId.derived("_reload")
@@ -222,24 +231,41 @@ private[runtime] object PageWire {
   val reloadPatch: SseFrame =
     Datastar.patchSignals(Map(ReloadSignal -> Json.True))
 
-  /** What a reconnecting browser claims its DOM holds. */
+  /** What a reconnecting browser claims its DOM holds. `sends` by
+    * [[PagePart.place]].
+    */
   case class Cursor(
       reloadHash: String,
       patchHash: String,
-      send: Reached
-  )
+      sends: List[Reached]
+  ) {
+    def sendOf(place: Int): Option[Reached] = sends.lift(place)
+  }
 
-  /** One shape, not four lookups: a partial payload is a `Left` that
+  /** One shape, not a lookup per field: a partial payload is a `Left` that
     * [[cursorAnomaly]] reports, rather than a silent fall-through to the
     * document's frozen params.
     */
-  private val cursorDecoder: Decoder[Cursor] =
-    Decoder.forProduct4[Cursor, String, String, Long, Long](
-      ReloadHashSignal,
-      PatchHashSignal,
-      SendSignal,
-      OwnSignal
-    )((h, st, n, k) => Cursor(h, st, Reached(n, k)))
+  private val cursorDecoder: Decoder[Cursor] = {
+    val reached = Decoder.forProduct2(SendSignal, OwnSignal)(Reached(_, _))
+    Decoder.instance { c =>
+      def sends(place: Int): Decoder.Result[List[Reached]] = {
+        val part = c.downField(partKey(place))
+        // The outermost is always there; the first absent one ends the list.
+        if (place > 0 && !part.succeeded) Right(Nil)
+        else
+          for {
+            send <- part.as(using reached)
+            rest <- sends(place + 1)
+          } yield send :: rest
+      }
+      for {
+        reloadHash <- c.get[String](ReloadHashSignal)
+        patchHash <- c.get[String](PatchHashSignal)
+        all <- sends(0)
+      } yield Cursor(reloadHash, patchHash, all)
+    }
+  }
 
   /** A cursor that does not decode (a filter that dropped one of its fields, an
     * old page): the only symptom is a resume quietly larger than it should be,
@@ -254,7 +280,7 @@ private[runtime] object PageWire {
       .map(f =>
         "reconnect carried a cursor that does not decode " +
           s"(${f.getMessage}) — resuming from the document's frozen params " +
-          "instead. Check the client's filterSignals: the four cursor signals " +
+          "instead. Check the client's filterSignals: every cursor signal " +
           "must reach the SSE GET."
       )
 
@@ -266,14 +292,22 @@ private[runtime] object PageWire {
       .flatMap(_.downField(CursorSignal).as(using cursorDecoder).toOption)
       .orElse(cursorFromQuery(req))
 
+  /** The hashes alone are still a cursor: a page open across an upgrade that
+    * changed the numbers' shape repaints, and its head has to be compared.
+    */
   private def cursorFromQuery(req: Request[IO]): Option[Cursor] = {
     val p = req.uri.query.params
+    def number(place: Int, field: String) =
+      p.get(cursorParam(partField(place, field))).flatMap(_.toLongOption)
+    def sends(place: Int): List[Reached] =
+      (number(place, SendSignal), number(place, OwnSignal)) match
+        case (Some(send), Some(own)) =>
+          Reached(send, own) :: sends(place + 1)
+        case _ => Nil
     for {
       hash <- p.get(cursorParam(ReloadHashSignal))
       patchHash <- p.get(cursorParam(PatchHashSignal))
-      send <- p.get(cursorParam(SendSignal)).flatMap(_.toLongOption)
-      own <- p.get(cursorParam(OwnSignal)).flatMap(_.toLongOption)
-    } yield Cursor(hash, patchHash, Reached(send, own))
+    } yield Cursor(hash, patchHash, sends(0))
   }
 
   def cursorParam(field: String): String =
@@ -311,22 +345,24 @@ private[runtime] object PageWire {
     */
   private def cursorValues(
       renderer: Renderer,
-      send: Reached
+      part: PagePart
   ): Map[SignalId, Json] =
     Map(
       CursorSignal -> Json.obj(
         ReloadHashSignal -> Json.fromString(renderer.reloadHash),
         PatchHashSignal -> Json.fromString(renderer.patchHash),
-        SendSignal -> Json.fromLong(send.store),
-        OwnSignal -> Json.fromLong(send.own)
+        sentField(part)
       )
     )
 
-  def cursorSignals(
-      renderer: Renderer,
-      send: Reached
-  ): SseFrame =
-    Datastar.patchSignals(cursorValues(renderer, send))
+  private def sentField(part: PagePart): (String, Json) =
+    partKey(part.place) -> Json.obj(
+      SendSignal -> Json.fromLong(part.sent.store),
+      OwnSignal -> Json.fromLong(part.sent.own)
+    )
+
+  def cursorSignals(renderer: Renderer, part: PagePart): SseFrame =
+    Datastar.patchSignals(cursorValues(renderer, part))
 
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — HA's health, and the node variables, total so a choice this
@@ -337,14 +373,13 @@ private[runtime] object PageWire {
     */
   def openingSignals(
       renderer: Renderer,
-      chosen: Map[VarKey, String],
-      send: Reached,
+      part: PagePart,
       haDown: Boolean,
       backs: List[String] = Nil
   ): SseFrame = {
-    val committed = renderer.vars.committed(chosen)
+    val committed = renderer.vars.committed(part.values)
     Datastar.patchSignals(
-      cursorValues(renderer, send) ++
+      cursorValues(renderer, part) ++
         Map(
           HaDownSignal -> Json.fromBoolean(haDown),
           BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
@@ -357,14 +392,11 @@ private[runtime] object PageWire {
   /** A patch, so [[Patches.encode]] can merge it into the batch's own signal
     * frame.
     */
-  def cursorPatch(send: Reached): Patch =
-    Patch.Signals(Map(cursorJson(send)))
+  def cursorPatch(part: PagePart): Patch =
+    Patch.Signals(Map(cursorJson(part)))
 
-  private def cursorJson(send: Reached): (SignalId, Json) =
-    CursorSignal -> Json.obj(
-      SendSignal -> Json.fromLong(send.store),
-      OwnSignal -> Json.fromLong(send.own)
-    )
+  private def cursorJson(part: PagePart): (SignalId, Json) =
+    CursorSignal -> Json.obj(sentField(part))
 
   /** A variable change's send: its patches, then the commit, which carries the
     * send's number when it patched, last so an echo of it says the panel
@@ -372,12 +404,12 @@ private[runtime] object PageWire {
     */
   def commitFrames(
       patches: List[Addressed],
-      send: Reached,
+      part: PagePart,
       committed: Map[VarKey, String],
       answer: Map[SignalId, Json]
   ): List[SseFrame] = {
     val last = VarKey.committedSignals(committed) ++
-      Option.when(patches.nonEmpty)(cursorJson(send)) ++ answer
+      Option.when(patches.nonEmpty)(cursorJson(part)) ++ answer
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))
   }

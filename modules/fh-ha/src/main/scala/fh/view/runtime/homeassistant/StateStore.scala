@@ -244,8 +244,8 @@ private[runtime] enum Ingest(val entityId: String) {
 /** One value, so state, version, log and what is watched cannot be read torn.
   * `version` numbers the shared sources' changes (ADR 0011): a batch that
   * changed anything — one coalesced HA frame — takes the next; a session
-  * numbers its own ([[SessionState.own]]). `log` names each watched field a
-  * batch moved, at its number. `watching` is what each slug's renderer reads,
+  * numbers its own ([[PagePart.own]]). `log` names each watched field a batch
+  * moved, at its number. `watching` is what each slug's renderer reads,
   * `watched` their union. `answers`: the latest of each fetch a decision reads
   * that some page shows a reader of ([[StateStore.rolled]]).
   */

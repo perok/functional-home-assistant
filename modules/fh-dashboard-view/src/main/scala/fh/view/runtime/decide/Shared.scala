@@ -463,7 +463,7 @@ private[runtime] enum Scope {
   case Session(at: NodeId)
 }
 
-/** One session's decisions, a value in its [[SessionState]] that only its owner
+/** One session's decisions, a value in its [[PagePart]] that only its owner
   * moves: made under renderer `stamp`, at store version `storeAt`, with what
   * its own log named up to `logAt` applied. Each holds at both:
   * [[Decided.held]] drops what either log names after them before a step reads
@@ -584,7 +584,7 @@ private[runtime] class Changes(val at: Long) {
 /** One step of a session's owner reading its decisions: its variables, and what
   * it holds, added to as the step decides. One thread at a time: a step runs
   * one walk after another. [[result]] is what the step leaves, and [[logged]]
-  * what its owner logs, at `next` ([[SessionState.decided]]).
+  * what its owner logs, at `next` ([[PagePart.decided]]).
   */
 private[runtime] final class Viewer(
     val env: VarEnv,

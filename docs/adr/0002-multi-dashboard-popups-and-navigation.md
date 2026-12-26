@@ -53,7 +53,7 @@ paint renders the picked case, so the selected panel is in the initial HTML with
 
 The page names its `conn`; Datastar sends it on the SSE GET and in every action, correlating a POST
 to its stream. The page has one session for its life. Which dashboard it shows is part of the
-session's state (`SessionState.slug`), with everything known of that dashboard: the viewer's
+session's state (`PagePart.slug`), with everything known of that dashboard: the viewer's
 variables, the numbers, what painted it. Live rendering is ADR 0012's.
 
 ### One click slot, whole Datastar expressions

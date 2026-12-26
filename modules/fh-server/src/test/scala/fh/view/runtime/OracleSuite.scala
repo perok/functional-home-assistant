@@ -382,7 +382,7 @@ class OracleSuite extends OracleHarness {
         arrive(ts, viewers(0)) *> ts.sessions
           .get(viewers(0).conn)
           .flatMap(_.traverse(_.state))
-          .map(_.flatMap(_.vars.get(b)))
+          .map(_.flatMap(_.innermost.vars.get(b)))
       }
       .timeout(1.minute)
       .unsafeRunSync()
@@ -400,6 +400,7 @@ class OracleSuite extends OracleHarness {
       )
       .timeout(1.minute)
       .unsafeRunSync()
+      .innermost
       .vars
       .get(b)
     if (!held.contains("1")) throw AssertionError(s"b held $held, not 1")
@@ -428,7 +429,9 @@ class OracleSuite extends OracleHarness {
 
   /** What painted `v`'s page: a resume leaves it, a repaint replaces it. */
   private def painter(ts: TestServer, v: FakeBrowser): IO[Option[Painter]] =
-    ts.sessions.get(v.conn).flatMap(_.traverse(_.state.map(_.painter)))
+    ts.sessions
+      .get(v.conn)
+      .flatMap(_.traverse(_.state.map(_.innermost.painter)))
 
   private def unrepainted(
       ts: TestServer,

@@ -72,9 +72,9 @@ class PopupOutlivesOpenerSuite extends DumpOnTimeout {
         assert(left.nonEmpty, clue = "the member's leave reached nobody")
         assert(!sent.contains(closes), clue = sent)
         assertEquals(
-          state.vars.get(popups),
+          state.innermost.vars.get(popups),
           Some(moreInfoOf(kitchen)),
-          clue = state.vars
+          clue = state.innermost.vars
         )
       }
     )
@@ -98,9 +98,9 @@ class PopupOutlivesOpenerSuite extends DumpOnTimeout {
         assert(sent.contains("bee"), clue = (switched, sent))
         assert(!sent.contains(closes), clue = sent)
         assertEquals(
-          state.vars.get(popups),
+          state.innermost.vars.get(popups),
           Some(moreInfoOf(kitchen)),
-          clue = state.vars
+          clue = state.innermost.vars
         )
       }
     )

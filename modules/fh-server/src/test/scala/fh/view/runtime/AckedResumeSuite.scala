@@ -29,7 +29,7 @@ class AckedResumeSuite extends ServerHarness {
     val documentSend: Reached =
       PageWire
         .cursorOf(Request[IO](Method.GET, document.stream))
-        .map(_.send)
+        .map(_.sends.head)
         .getOrElse(fail(s"no cursor on ${document.stream}"))
 
     /** Optionally quoting a different send than the client holds, the subject
@@ -64,8 +64,14 @@ class AckedResumeSuite extends ServerHarness {
 
     private def withSend(n: Reached): Uri =
       document.stream
-        .withQueryParam(PageWire.cursorParam(PageWire.SendSignal), n.store)
-        .withQueryParam(PageWire.cursorParam(PageWire.OwnSignal), n.own)
+        .withQueryParam(
+          PageWire.cursorParam(PageWire.partField(0, PageWire.SendSignal)),
+          n.store
+        )
+        .withQueryParam(
+          PageWire.cursorParam(PageWire.partField(0, PageWire.OwnSignal)),
+          n.own
+        )
   }
 
   /** The document establishes the session, including its first send: the page
@@ -168,17 +174,19 @@ class AckedResumeSuite extends ServerHarness {
         _ <- ts.record(FixtureEntity("sensor.b", "hot"))
         // Its pull still ran and claimed the version.
         _ <- fs2.Stream
-          .repeatEval(session.state.map(_.position) <* IO.sleep(10.millis))
-          .find(_ > before.position)
+          .repeatEval(
+            session.state.map(_.innermost.position) <* IO.sleep(10.millis)
+          )
+          .find(_ > before.innermost.position)
           .compile
           .drain
           .timeout(60.seconds)
         after <- session.state
         _ <- release
-        back <- tab.connect(after.sent)
+        back <- tab.connect(after.innermost.sent)
       } yield {
         // Without this the assertion below passes for the wrong reason.
-        assertEquals(after.sent, before.sent)
+        assertEquals(after.innermost.sent, before.innermost.sent)
         assert(!repainted(back), clue = back)
       }
     }

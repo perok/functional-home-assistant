@@ -31,7 +31,7 @@ import fh.view.runtime.decide.{
   Viewing
 }
 import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
-import fh.view.runtime.session.SessionState
+import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
 import fh.view.history.Series
@@ -263,7 +263,7 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** One step of a session's owner reading its decisions at `at` ([[Viewer]]).
     */
-  def viewer(s: SessionState, at: Shared): Viewer =
+  def viewer(s: PagePart, at: Shared): Viewer =
     new Viewer(
       vars.env(s.values),
       held(s.decisions, s.log, at),
@@ -314,7 +314,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * what is decided by it. Where that waits on an answer not held, it counts
     * as shown: asking once too often is the cheaper mistake.
     */
-  def showsReader(key: SourceKey, s: SessionState, at: Shared): Boolean = {
+  def showsReader(key: SourceKey, s: PagePart, at: Shared): Boolean = {
     val run = Shared.Run(FetchSnapshot.empty)
     val view = at.asking(run).viewing(viewer(recheck(s)._1, at))
     val owed = owedBy(key :: decidedBy(key), picks.chosen(view), view)
@@ -594,8 +594,8 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** `offered` on top of `kept`, each under [[refusals]] on its own, so one
     * stale value costs only its own variable. Checked over `starts`, as
-    * [[SessionState.values]] lays them, and returned without them. In key
-    * order, so which of two clashing values wins does not depend on a map's.
+    * [[PagePart.values]] lays them, and returned without them. In key order, so
+    * which of two clashing values wins does not depend on a map's.
     */
   def adopt(
       starts: Map[VarKey, String],
@@ -617,7 +617,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * tab), and a refused or no longer declared value falls back to its
     * declaration, as a stale link does. The refusals, to log.
     */
-  def recheck(s: SessionState): (SessionState, List[String]) =
+  def recheck(s: PagePart): (PagePart, List[String]) =
     if (s.checkedBy.exists(_ eq generation)) (s, Nil)
     else
       def declared(m: Map[VarKey, String]) =

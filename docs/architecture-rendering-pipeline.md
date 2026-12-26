@@ -163,7 +163,7 @@ flowchart TB
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
   VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source: logged in its own log at the next number,<br/>then an unpaced pull, the HA changes waiting included; commits LAST"]
-  SESS["Sessions registry<br/>conn maps to slug + one SessionState its owner moves:<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
+  SESS["Sessions registry<br/>conn maps to one SessionState its owner moves, a PagePart per dashboard shown (one today):<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
   HA --> PUMP --> STORE --> CH --> SYNC --> BELL
@@ -216,7 +216,7 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
 | Per slug | dashboard | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
-| Per session | browser tab | the `Session` and its `SessionState`: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
+| Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart` holds, for the dashboard shown: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
 
 There is exactly ONE store and ONE upstream subscription. Dashboards are views over one shared
 state, never separate feeds.
@@ -347,7 +347,7 @@ GET /sse/dashboard/:slug/patch
   retire the session `?prev=` names, unless a stream HOLDS it (a duplicated tab)
   adopt the session `conn` names, or mint one under the same id if it is gone:
     only a minted one takes the choices the reconnect carries
-  answer with the narrowest opening that is correct (`Opening.of`, ADR 0011):
+  answer with the narrowest opening that is correct (`Opening.ofPage`, ADR 0011):
       resume   the logs name everything after the number the page echoes
       repaint  another renderer painted it, or the number is not one of its own
       reload   the document's unpatchable head moved, or the slug failed
@@ -706,7 +706,7 @@ or Back), or in what a reconnect carries, and passes one check, `Renderer.refusa
 reader must be able to take it, and read only what the dashboard already shows. The BUILD checks only
 what the dashboard declares; a viewer's value is untrusted, and the write is where it is stopped.
 
-`SessionState.values` is what everything reads: a choice, over the value the document opened at, over
+`PagePart.values` is what everything reads: a choice, over the value the document opened at, over
 the declared one. A write reaches the readers this viewer is shown and the picks it decides, as any
 key does, and then commits as `_var_<declarer>__<name>`, which the URL mirror follows (ADR 0005).
 The committed signals are seeded by the page's shell and restated by every opening, total over the
@@ -783,7 +783,7 @@ running server.
 | which slugs exist, where each came from, and which is `/` | `runtime/session/LiveSite.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/session/LiveSite.scala` · `LiveSlug.doorbell` |
 | a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`, `encode`; `runtime/decide/MemberGraph.scala` · `steps` |
-| how far a client has come | `runtime/session/Sessions.scala` · `SessionState.position` / `sent` |
+| how far a client has come | `runtime/session/Sessions.scala` · `PagePart.position` / `sent` |
 | what a reconnect lost | `runtime/session/Opening.scala` · `of`; `runtime/render/Patches.scala` · `resume`'s `lost` |
 | the two render forms | `runtime/render/Renderer.scala` · `resolvePlanned` (once per paint), `patchOf` (a leaf's patch form from its `ByteValues`); `runtime/render/NodePaint.scala` · `SlotForm`, `NodePlan`, `NodeContext`, `CellPaint` (the card root's holes); `runtime/render/Templates.scala` · `run` |
 | a signal's name, and a node's inputs | `runtime/render/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsOf` |

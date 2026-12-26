@@ -393,7 +393,9 @@ final class TestServer(
         (store.current, sessions.forSlug(slug), renderer).flatMapN {
           (now, all, r) =>
             all
-              .traverse(s => (s.tenure.get, s.state.map(_.position)).tupled)
+              .traverse(s =>
+                (s.tenure.get, s.state.map(_.innermost.position)).tupled
+              )
               .map(_.collect { case (_: Tenure.Held, at) => at })
               .map(live =>
                 live.nonEmpty &&
@@ -501,7 +503,7 @@ object TestServer {
     */
   def unbatched(data: String): String = {
     val send =
-      s""""${PageWire.CursorSignal}":\\{"${PageWire.SendSignal}":\\d+,"${PageWire.OwnSignal}":\\d+\\}"""
+      s""""${PageWire.CursorSignal}":\\{"p0":\\{"${PageWire.SendSignal}":\\d+,"${PageWire.OwnSignal}":\\d+\\}\\}"""
     data.replaceFirst(s",$send|$send,", "")
   }
 
@@ -573,14 +575,19 @@ object TestServer {
 
     /** What this client would echo on a reconnect. */
     def cursor: IO[PageWire.Cursor] =
-      session.state.map(s => documentCursor.copy(send = s.sent))
+      session.state.map(s =>
+        documentCursor.copy(sends = s.parts.map(_.sent).toList)
+      )
 
     /** The send the document rendered into itself. */
-    def documentSend: Reached = documentCursor.send
+    def documentSend: Reached = documentCursor.sends.head
 
     /** This page reconnecting, having applied send `n` and nothing after. */
     def reconnectAt(n: Reached): IO[String] =
-      ts.reconnect(Some(documentCursor.copy(send = n)), Some(document.conn))
+      ts.reconnect(
+        Some(documentCursor.copy(sends = List(n))),
+        Some(document.conn)
+      )
 
     /** The page is gone: what the slug records next, nobody is watching. */
     def leave: IO[Unit] = ts.sessions.deregisterIf(document.conn, session)
@@ -599,8 +606,12 @@ object TestServer {
       s""""${PageWire.CursorSignal}":{""" +
         s""""${PageWire.ReloadHashSignal}":"${c.reloadHash}",""" +
         s""""${PageWire.PatchHashSignal}":"${c.patchHash}",""" +
-        s""""${PageWire.SendSignal}":${c.send.store},""" +
-        s""""${PageWire.OwnSignal}":${c.send.own}}"""
+        c.sends.zipWithIndex
+          .map((send, place) =>
+            s""""p$place":{"${PageWire.SendSignal}":${send.store},""" +
+              s""""${PageWire.OwnSignal}":${send.own}}"""
+          )
+          .mkString(",") + "}"
     ) ++ conn.map(c => s""""${PageWire.ConnSignal}":"$c"""")
     val stream = Uri.unsafeFromString(s"/sse/dashboard/$slug/patch")
     val uri =

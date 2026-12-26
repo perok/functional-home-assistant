@@ -25,21 +25,21 @@ class CursorSuite extends munit.FunSuite {
 
   private val whole = store(
     s""""${PageWire.ReloadHashSignal}":"h","${PageWire.PatchHashSignal}":"s",""" +
-      s""""${PageWire.SendSignal}":2,"${PageWire.OwnSignal}":5"""
+      s""""p0":{"${PageWire.SendSignal}":2,"${PageWire.OwnSignal}":5}"""
   )
 
   private val params =
     s"?${PageWire.cursorParam(PageWire.ReloadHashSignal)}=hq" +
       s"&${PageWire.cursorParam(PageWire.PatchHashSignal)}=sq" +
-      s"&${PageWire.cursorParam(PageWire.SendSignal)}=1" +
-      s"&${PageWire.cursorParam(PageWire.OwnSignal)}=3"
+      s"&${PageWire.cursorParam(PageWire.partField(0, PageWire.SendSignal))}=1" +
+      s"&${PageWire.cursorParam(PageWire.partField(0, PageWire.OwnSignal))}=3"
 
   test("a complete signal cursor is read, and beats the document's params") {
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode(whole, "UTF-8"))
     assertEquals(
       PageWire.cursorOf(req),
-      Some(PageWire.Cursor("h", "s", Reached(2L, 5L)))
+      Some(PageWire.Cursor("h", "s", List(Reached(2L, 5L))))
     )
     assertEquals(PageWire.cursorAnomaly(req), None)
   }
@@ -50,7 +50,7 @@ class CursorSuite extends munit.FunSuite {
     val req = get(params)
     assertEquals(
       PageWire.cursorOf(req),
-      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
+      Some(PageWire.Cursor("hq", "sq", List(Reached(1L, 3L))))
     )
     // A fresh document has no store yet; that is what the params are for.
     assertEquals(PageWire.cursorAnomaly(req), None)
@@ -74,7 +74,7 @@ class CursorSuite extends munit.FunSuite {
     // Falling back is the safe direction; the warning is what makes it visible.
     assertEquals(
       PageWire.cursorOf(req),
-      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
+      Some(PageWire.Cursor("hq", "sq", List(Reached(1L, 3L))))
     )
   }
 
@@ -87,7 +87,7 @@ class CursorSuite extends munit.FunSuite {
     assertEquals(PageWire.cursorAnomaly(req), None)
     assertEquals(
       PageWire.cursorOf(req),
-      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
+      Some(PageWire.Cursor("hq", "sq", List(Reached(1L, 3L))))
     )
   }
 
@@ -109,7 +109,7 @@ class CursorSuite extends munit.FunSuite {
     assertEquals(PageWire.connOf(req), Some("c1"))
     assertEquals(
       PageWire.cursorOf(req),
-      Some(PageWire.Cursor("hq", "sq", Reached(1L, 3L)))
+      Some(PageWire.Cursor("hq", "sq", List(Reached(1L, 3L))))
     )
     // A reconnect carries the cursor the opening frame set, beside the same two.
     val again = signals(
@@ -117,7 +117,41 @@ class CursorSuite extends munit.FunSuite {
     )
     assertEquals(
       PageWire.cursorOf(again),
-      Some(PageWire.Cursor("h", "s", Reached(2L, 5L)))
+      Some(PageWire.Cursor("h", "s", List(Reached(2L, 5L))))
+    )
+  }
+
+  test("a page of two parts carries each one's numbers, by either carrier") {
+    val two = PageWire.Cursor("h", "s", List(Reached(2L, 5L), Reached(4L, 1L)))
+    val restored =
+      PageWire.Restore("c1", Some(two)).query.replace("&amp;", "&")
+    assertEquals(PageWire.cursorOf(get(restored)), Some(two))
+    val part = (r: Reached) =>
+      s"""{"${PageWire.SendSignal}":${r.store},"${PageWire.OwnSignal}":${r.own}}"""
+    val req = signals(
+      store(
+        s""""${PageWire.ReloadHashSignal}":"h","${PageWire.PatchHashSignal}":"s",""" +
+          s""""p0":${part(two.sends(0))},"p1":${part(two.sends(1))}"""
+      )
+    )
+    assertEquals(PageWire.cursorOf(req), Some(two))
+  }
+
+  test("a page from before the numbers had parts keeps its hashes") {
+    // Without them its repaint could not tell that its head is stale.
+    val old = s""""${PageWire.SendSignal}":2,"${PageWire.OwnSignal}":5"""
+    val hashes =
+      s""""${PageWire.ReloadHashSignal}":"h","${PageWire.PatchHashSignal}":"s","""
+    val req = get(
+      s"?${PageWire.cursorParam(PageWire.ReloadHashSignal)}=h" +
+        s"&${PageWire.cursorParam(PageWire.PatchHashSignal)}=s" +
+        s"&${PageWire.cursorParam(PageWire.SendSignal)}=1" +
+        "&datastar=" +
+        java.net.URLEncoder.encode(store(hashes + old), "UTF-8")
+    )
+    assertEquals(
+      PageWire.cursorOf(req),
+      Some(PageWire.Cursor("h", "s", Nil))
     )
   }
 
@@ -131,8 +165,8 @@ class CursorSuite extends munit.FunSuite {
     List(
       PageWire.cursorParam(PageWire.ReloadHashSignal),
       PageWire.cursorParam(PageWire.PatchHashSignal),
-      PageWire.cursorParam(PageWire.SendSignal),
-      PageWire.cursorParam(PageWire.OwnSignal),
+      PageWire.cursorParam(PageWire.partField(0, PageWire.SendSignal)),
+      PageWire.cursorParam(PageWire.partField(0, PageWire.OwnSignal)),
       PageWire.ConnSignal,
       PageWire.QuerySignal,
       popupsSignal

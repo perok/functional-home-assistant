@@ -60,7 +60,7 @@ class TabVariableSuite extends ServerHarness {
       } yield {
         assertEquals(result._1, Status.NoContent)
         assertEquals(
-          state.map(_.vars),
+          state.map(_.innermost.vars),
           Some(Map(VarKey(NodeId.derived("bar"), "tab") -> "1"))
         )
         assert(sent.contains("PanelTwo"), clue = sent)
@@ -90,7 +90,7 @@ class TabVariableSuite extends ServerHarness {
         conn <- ts.load().map(_.conn)
         session <- ts.sessions.get(conn)
         result <- press(ts, conn, "5")
-        chose <- session.traverse(_.state.map(_.vars))
+        chose <- session.traverse(_.state.map(_.innermost.vars))
         sent <- drain(session)
       } yield {
         assertEquals(result._1, Status.Ok)

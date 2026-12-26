@@ -60,7 +60,9 @@ class ResumeSuite extends ServerHarness {
         val raw = batch.map(_.render)
         assertEquals(raw.size, 2, clue = raw)
         assert(
-          raw.last.contains(s""""${PageWire.SendSignal}":${at.send.store}"""),
+          raw.last.contains(
+            s""""${PageWire.SendSignal}":${at.sends.head.store}"""
+          ),
           raw
         )
         // The hashes are constant for a renderer's life, and every signal is
@@ -103,7 +105,7 @@ class ResumeSuite extends ServerHarness {
         _ <- v.change(on("light.z"))
         applied <- v.cursor
         left <- v.change(off("light.b"))
-        opening <- v.reconnectAt(applied.send)
+        opening <- v.reconnectAt(applied.sends.head)
       } yield {
         assertEquals(elementPatches(left).size, 1, clue = left)
         assert(opening.contains("selector #c\n"), clue = opening)
@@ -125,7 +127,7 @@ class ResumeSuite extends ServerHarness {
         _ <- v.change(es("sensor.a", "hot"))
         before <- v.cursor
         _ <- ts.record(FixtureEntity("sensor.a", "warm"))
-        opening <- v.reconnectAt(before.send)
+        opening <- v.reconnectAt(before.sends.head)
       } yield {
         assert(!opening.contains(BodyRepaint), clue = opening)
         assert(opening.contains(">warm<"), clue = opening)
@@ -277,13 +279,15 @@ class ResumeSuite extends ServerHarness {
         v <- ts.viewer()
         _ <- v.change(es("sensor.a", "hot"))
         c <- v.cursor
-        echo = c.copy(send = c.send.copy(own = c.send.own + 40))
+        echo = c.copy(sends =
+          List(c.sends.head.copy(own = c.sends.head.own + 40))
+        )
         first <- ts.reconnect(Some(echo), Some("forgotten-page"))
-        sent = echo.copy(send = echo.send.copy(own = own(first)))
+        sent = echo.copy(sends = List(echo.sends.head.copy(own = own(first))))
         again <- ts.reconnect(Some(sent), Some("forgotten-page"))
       } yield {
         assert(!first.contains(BodyRepaint), clue = first)
-        assert(own(first) >= echo.send.own, clue = first)
+        assert(own(first) >= echo.sends.head.own, clue = first)
         assert(!again.contains(BodyRepaint), clue = again)
       }
     }
@@ -335,7 +339,7 @@ class ResumeSuite extends ServerHarness {
           VarKey(NodeId.derived("c_1"), "tab"),
           Some("0")
         )
-        opening <- v.reconnectAt(before.send)
+        opening <- v.reconnectAt(before.sends.head)
       } yield {
         assertEquals(panelTick, Nil, clue = panelTick)
         // Reconciled on its own id with no entry at all (`fingerprint !=
@@ -481,12 +485,12 @@ class ResumeSuite extends ServerHarness {
       val tab = VarKey(NodeId.derived("c_1"), "tab")
       for {
         v <- ts.viewer("?v.c_1.tab=1")
-        before <- v.session.state.map(_.vars.get(tab))
+        before <- v.session.state.map(_.innermost.vars.get(tab))
         _ <- swapTo(ts, mixedTabsDash)
         // A pull is one entry point; a recorded change would race the swap.
         live <- ts.server.liveSlug(ts.slug)
         _ <- ts.server.pull(live, v.session)
-        after <- v.session.state.map(_.vars.get(tab))
+        after <- v.session.state.map(_.innermost.vars.get(tab))
       } yield {
         assertEquals(before, Some("1"))
         // Back to the declared tab, which a reconnect then renders.
