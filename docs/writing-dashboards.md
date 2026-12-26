@@ -105,7 +105,9 @@ brings the new one without touching your files.
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. A new tab loads the page as any
   link does.
-  `c.view.navigate("kitchen").pageLoad()` always loads the page.
+  `c.view.navigate("kitchen").pageLoad()` always loads the page. Give the whole
+  address, also from inside `upstairs`. One that is no page is an error, so
+  removing an island tells you which buttons still lead to it.
 
   For a bar of them at the bottom of every page, give the `c.frame` in
   `site.pkl` a `nav`: the bar stays at the screen's bottom edge whether the

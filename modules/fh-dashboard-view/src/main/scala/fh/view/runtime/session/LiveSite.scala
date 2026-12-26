@@ -287,8 +287,9 @@ private[runtime] class LiveSite(
         .flatMap(_.traverse_(_.install(state)))
     }
 
-  /** Which of the islands stands where. */
-  def places: IO[SitePaths] = served.get.map(_.paths)
+  /** Which of the islands stands where, once `slug` is one of them. */
+  def placesWith(slug: String): IO[SitePaths] =
+    served.get.map(s => s.declared.of(s.entries.keySet + slug))
 
   /** Which of the islands stands where, from now on. */
   def place(paths: SitePaths): IO[Unit] =

@@ -63,7 +63,7 @@ islands it holds and the ones those hold, as `components/popup.pkl` collects pop
 - **An island's name is its key**, one per site. The same island in several places is one; two that
   differ under one name are a Pkl error asking for a `name` on one of them, and the keys stay.
 - **What an island owes where it stands is checked per island** (`PlacedIslands`): that no id of it
-  reads as one of another on its page. So a boot loses the
+  reads as one of another on its page, and that its links lead to pages. So a boot loses the
   one at fault, not the site, as with any other rule the server checks.
 
 ### Membership is live, and it had to be

@@ -428,7 +428,7 @@ class IslandChainSuite extends ServerHarness {
         bath <- open(ts, "d/upstairs/bath")
         attic <- open(ts, "d/upstairs/wing/attic")
         home <- open(ts, "d/home")
-        places <- ts.site.places
+        places <- ts.site.placesWith("upstairs")
         _ <- ts.site.place(
           SitePaths(
             places.holes.updated(
@@ -471,7 +471,20 @@ class IslandChainSuite extends ServerHarness {
           entry("""(c.islands) { islands { ["x"] { card = c.title("X") } } }""")
         )
         held <- pushed(ts, "wing", entry("""c.title("No room")"""))
+        // Its own page, new with this push, is one it can link to.
+        links = (to: String) =>
+          entry(s"""c.button("Go", c.view.navigate("$to"))""")
+        linking <- pushed(ts, "attic", links("upstairs/bath"))
+        itself <- pushed(ts, "shelter", links("shelter"))
+        dead <- pushed(ts, "shelter", links("nowhere"))
       } yield {
+        assertEquals(
+          (linking._1, itself._1),
+          (Status.Ok, Status.Ok),
+          clue = (linking, itself)
+        )
+        assertEquals(dead._1, Status.BadRequest, clue = dead)
+        assert(dead._2.contains("no page: 'nowhere'"), clue = dead)
         assertEquals(attic._1, Status.Ok, clue = attic)
         assert(shown.contains("Pushed"), clue = shown)
         assert(shown.contains("""id="wing_root""""), clue = shown)

@@ -60,7 +60,12 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
 
   private def withServer[A](f: TestServer => IO[A]): IO[A] =
     TestServer
-      .fromWorkspace("fixture-home", entrySource, entities)
+      .fromWorkspace(
+        "fixture-home",
+        entrySource,
+        entities,
+        others = List("other" -> sliderEntry)
+      )
       .use(f)
       .timeout(60.seconds)
 
@@ -91,7 +96,12 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
         |""".stripMargin
     def marked(slug: String): IO[List[String]] =
       TestServer
-        .fromWorkspace(slug, nav, entities)
+        .fromWorkspace(
+          slug,
+          nav,
+          entities,
+          others = List("home", "kitchen").filter(_ != slug).map(_ -> nav)
+        )
         .use(_.page())
         .timeout(60.seconds)
         .map { html =>

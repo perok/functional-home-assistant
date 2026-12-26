@@ -787,7 +787,7 @@ running server.
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
-| which islands there are, and which stands in which | `lib/components/islands.pkl` · `every`, `holeOf` (the walk), `lib/site.pkl` (the wire); `model/SitePaths.scala` · `from`, which refuses a circle; `build/PlacedIslands.scala`, what one owes the others on its pages (ids) |
+| which islands there are, and which stands in which | `lib/components/islands.pkl` · `every`, `holeOf` (the walk), `lib/site.pkl` (the wire); `model/SitePaths.scala` · `from`, which refuses a circle; `build/PlacedIslands.scala`, what one owes the site (ids apart on its pages, links to pages there are) |
 | what keeps two islands' ids apart | `model/Dashboard.scala` · `holder`, `idPrefix` |
 | what an open popup blocks | `src/js/modal.ts`; the cells beside a hole, `runtime/render/Renderer.scala` · `besideHole` |
 | which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), set by `runtime/session/Sessions.scala` · `PagePart.values` |

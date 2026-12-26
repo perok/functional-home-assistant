@@ -1,6 +1,7 @@
 package fh.view.build
 
 import cats.effect.IO
+import cats.syntax.all.*
 import fh.view.model.{Dashboard, LayoutNode, PagePath, SitePaths, Theme}
 import fh.view.testkit.{DumpOnTimeout, PklFixture}
 
@@ -12,7 +13,13 @@ class PlacedIslandsSuite extends DumpOnTimeout {
   private def decoded(islands: String): IO[Site.Decoded] =
     decodedSite(s"card = (c.islands) { islands {\n$islands\n} }")
 
+  private def siteJson(islands: String): IO[io.circe.Json] =
+    evaluated(s"card = (c.islands) { islands {\n$islands\n} }")
+
   private def decodedSite(body: String): IO[Site.Decoded] =
+    evaluated(body).flatMap(Site.decode(_))
+
+  private def evaluated(body: String): IO[io.circe.Json] =
     IO.blocking(
       PklFixture
         .eval(
@@ -29,7 +36,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
              |""".stripMargin
         )
         .value
-    ).flatMap(Site.decode(_))
+    )
 
   private def checkOnly(name: String, why: String)(islands: String): IO[Unit] =
     decoded(islands).map { d =>
@@ -159,6 +166,68 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         clue = d.paths
       )
     }
+  }
+
+  test("a link goes to a page the site has, wherever it is written") {
+    val pages =
+      """  ["up"] { card = (c.islands) { default = "room"; islands { ["room"] = room } } }
+        |  ["home"] { card = %s }""".stripMargin
+    val links = List[(String, String => String)](
+      "a button" -> (to => s"""c.button("Go", $to)"""),
+      "loading the page" -> (to => s"""c.button("Go", $to.pageLoad())"""),
+      "a pill" -> (to => s"""c.pill($to).label("Go")"""),
+      "a card that is no anchor" -> (to =>
+        s"""c.entityCard(dump.lights.all.first).tapAction($to)"""
+      ),
+      "in a popup" -> (to =>
+        s"""c.button("Open", c.view.popup("p", c.button("Go", $to)))"""
+      ),
+      "on a closed tab" -> (to =>
+        s"""(c.tabs) { tabs { ["a"] { c.title("A") }; ["b"] { c.button("Go", $to) } } }"""
+      ),
+      "in a set" -> (to =>
+        s"""q.from(dump.lights.all).render((_) -> c.pill($to).label("Go")).build()"""
+      )
+    )
+    links.traverse_ { (where, card) =>
+      def at(path: String) = pages.format(card(s"""c.view.navigate("$path")"""))
+      List("up", "up/room", "home").traverse_(path =>
+        decoded(at(path)).map(d =>
+          assert(d.islands.forall(_._2.isRight), clue = (where, d.islands))
+        )
+      ) *> List("room", "up/attic", "up/room/bed", "/home", "").traverse_(
+        path =>
+          decoded(at(path)).map { d =>
+            val failed = d.islands.collect { case (n, Left(e)) => n -> e }
+            assertEquals(failed.map(_._1), List("home"), clue = (where, path))
+            assert(
+              failed.head._2.contains(s"links to no page: '$path'"),
+              clue = failed
+            )
+            assert(
+              failed.head._2.contains("the pages are home, up, up/room"),
+              clue = failed
+            )
+          }
+      )
+    }
+  }
+
+  test("a page that goes breaks the links to it, in an island left as it was") {
+    val linking =
+      """  ["home"] { card = c.button("Up", c.view.navigate("up")) }"""
+    for {
+      both <- siteJson(s"""$linking
+        |  ["up"] = room""".stripMargin)
+      before <- Site.decode(both)
+      live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
+      _ = assertEquals(live.size, 3)
+      alone <- siteJson(linking)
+      after <- Site.decode(alone, live = live)
+    } yield assert(
+      after.islands.toMap.apply("home").left.exists(_.contains("'up'")),
+      clue = after.islands
+    )
   }
 
   test("a site with an island inside itself is refused") {
