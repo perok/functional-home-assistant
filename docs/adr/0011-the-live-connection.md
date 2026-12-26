@@ -189,7 +189,7 @@ what is bounded: a peer that stops reading times out.
 
 A navigation hands nothing over: the page keeps its session, whose state starts over on the target
 (ADR 0002) and opens as a page load would, never resumed, since the page's cursor is the old
-renderer's.
+renderer's. The site's frame, where both dashboards are in it, is not opened at all: it goes on as it was.
 
 The SSE request retries **always**: under the default, a 200 whose body ends is "finished" and the
 page would sit there forever.

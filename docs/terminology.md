@@ -462,13 +462,13 @@ means only **HA's recorder**.
 page's session, and follows the doorbell and the access of the dashboard the session shows.
 
 **Session** — one page's server-side record: its **parts**, the last Back it answered, its HA banner. Navigating to another dashboard **starts its state over** on the
-target (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
+target, but for the site's frame where both are in it (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
 "per connection" or "per client": a session outlives its stream (linger) and is resumed by the
 next one.
 
 **Part** — what a session knows of one dashboard its page shows (`PagePart`): which, how far it has
 read, the values the viewer has chosen, what painted it. A session holds a list of them, outermost
-first (one today), and a part's **place** in it names its numbers in the cursor (`p0`). Not the
+first (the site's frame, then the dashboard), and a part's **place** in it names its numbers in the cursor (`p0`). Not the
 value language's `Part`, which is what a reading takes of an entity.
 
 **Viewer values** — a part's node-variable values, the viewer's choices over the initial values

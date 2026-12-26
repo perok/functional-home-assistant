@@ -70,8 +70,8 @@ link to the dashboard already open is marked current from a slot read once per r
 ### Navigation repaints; a page load is the fallback
 
 Going to another dashboard **is one step of the page's session** (`POST sse/navigate`,
-`Server.swap`), which starts its state over on the target and repaints the page in place: the old root replaced by the
-target's, together with the head elements that changed, in one Datastar event under its view
+`Server.swap`), which starts its state over on the target and repaints the page in place: the old dashboard's root
+replaced by the target's, together with the head elements that changed, in one Datastar event under its view
 transition (`Patches.landing`). So the screen never goes blank and never shows the new styles on
 the old page, and the old page stays live until that event arrives. The transition starts then,
 not at the click, and Datastar does not wait for it: a later frame can apply while the old page is
@@ -81,6 +81,15 @@ seeded signals follow it, which is fine because the new root carries its values 
 of the old dashboard is worth keeping**: the target opens exactly as a page load of it would, entity
 state re-seeded, its popup and tab restored from the URL. Only the session's own numbering goes on,
 so nothing the page echoes from before can pass for a number of the new painting.
+
+**The site's frame stays where both dashboards are in the same one** (`SessionSteps.navigate`): the
+outermost parts that keep their slug, and that the renderer serving them now painted, go on. Their
+elements are not sent, their popup, choices and drag survive, and their numbers go on, so no change
+to a bar is lost behind the landing. What a frame shows of the dashboard in it is one variable of its
+root, `dashboard_slug`, which the session sets and no viewer can: that is how a bar's link is lit, in
+the first HTML too, and why the same name is a constant inside a dashboard. A Back moves the frame's
+history variables to the entry's, a tap leaves them. A dashboard with a theme of its own has a frame of its own, so
+going there replaces both.
 
 A step runs alone, so nothing of the dashboard left is sent after the landing, and what was asked
 of it (a press, a Back, a pull) and runs later finds another slug and changes nothing. A landing
@@ -181,6 +190,6 @@ what should stay below the header is placed in it, and the header grows to hold 
   per-device opt-out back to page loads is deferred (#732).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
 - A bar of links between dashboards is the site's `frame { nav = … }`. A navigation replaces both
-  parts; one that leaves the frame in place is #732.
+  parts only where their themes differ.
 - Two parts pull on their own doorbells, so a value both show can arrive in two sends, and for a
   moment they differ. Both end on the latest.

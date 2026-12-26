@@ -56,10 +56,11 @@ attribute({
   apply({ rx, mods }) {
     let held: string | null = null
     const mine = generation
+    // A mirror of the page a navigation left records nothing more: its
+    // dashboard's ids can be the new page's too (`fhUrlReset`).
+    const left = () => mine !== generation && !(held !== null && keeps(held))
     const stop = effect(() => {
-      // A mirror of the page a navigation left records nothing more: its
-      // dashboard's ids can be the new page's too (`fhUrlReset`).
-      if (mine !== generation) return
+      if (left()) return
       const [key, raw, declared] = rx() as [string, unknown, string?]
       const shown = raw == null ? "" : String(raw)
       if (held !== key) {
@@ -72,13 +73,16 @@ attribute({
     })
     return () => {
       stop()
-      if (held !== null && mine === generation) release(held)
+      if (held !== null && !left()) release(held)
     }
   },
 })
 
 const mirrors = new Map<string, number>()
 let generation = 0
+/** What the params of the site's frame start with, while a navigation keeps it. */
+let kept = ""
+const keeps = (key: string) => kept !== "" && key.startsWith(kept)
 
 /** What each param should say. One whose last mirror left says nothing, and is
  * dropped from here once the URL does not name it. */
@@ -244,13 +248,17 @@ let away = false
 
 /** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
  * URL without writing, since a release would drop a param from the NEW URL,
- * and the target's URL is pushed as its own entry unless Back moved to it.
+ * and the target's URL is pushed as its own entry unless Back moved to it. The
+ * site's frame goes on, its params in the new URL too, where the page keeps it.
  */
-window.fhUrlReset = (url, push) => {
+window.fhUrlReset = (url, push, prefix) => {
   generation++
+  kept = prefix
   away = true
-  mirrors.clear()
-  wanted.clear()
+  for (const m of [mirrors, wanted])
+    for (const key of [...m.keys()]) if (!keeps(key)) m.delete(key)
+  for (const [key, value] of new URLSearchParams(location.search))
+    if (keeps(key)) url.searchParams.set(key, value)
   endJump()
   back = null
   if (push) history.pushState(null, "", url)

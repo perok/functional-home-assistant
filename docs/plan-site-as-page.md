@@ -4,8 +4,9 @@ A site declares one frame (header, nav, `<main>`), and a dashboard is what `<mai
 another dashboard changes `<main>` and leaves the bars alone: they are not sent again, they stay
 live, and a popup or a drag in them survives.
 
-**State:** steps 1–3 are built (`page-session`, `page-parts`, `site-frame-part`); what they decided
-is in ADRs 0002, 0018, 0021 and 0023. All of it is wanted, nesting included. Next is step 4.
+**State:** steps 1–4 are built (`page-session`, `page-parts`, `site-frame-part`,
+`navigate-keeps-frame`); what they decided is in ADRs 0002, 0005, 0018, 0021 and 0023. All of it is
+wanted, nesting included. Next is step 5.
 
 ## What it buys, and what it does not
 
@@ -81,13 +82,11 @@ of both parts. A bar's popup left open across a navigation is in the entries on 
 **#796's session swap or a region swap.** One stays: replacing a part, a step of the page's session
 (step 1). A press left over from the old dashboard is refused by its slug, which every call names.
 
-**The slug as a variable.** The frame part declares `path`, read like any variable, so a nav button
-is lit by `path.valueIs(…)` as a tab is, in the first HTML too. Its signals are the `_path` and
-`_path__pending` the page already has. It is **written** by `POST sse/navigate`, not by a declared
-`SetVar`: a variable's values are checked against readers known at build, while the dashboards
-change at run time, and the answer also depends on access and the target's scripts. The
-`dashboard_slug == '…'` reading behind `fh-current-dashboard` goes for links in the frame. A link
-inside a dashboard keeps it, since there it is a constant.
+**The slug as a variable.** In the frame, `dashboard_slug` is a variable of its root, so a link in a
+bar is lit by the check every link has, in the first HTML too, and nothing new is written in Pkl. It
+is **written** by `POST sse/navigate`, not by a declared `SetVar`: a variable's values are checked against readers known at build, while the dashboards
+change at run time, and the answer also depends on access and the target's scripts. Inside a
+dashboard the same name is a constant. As any variable it cannot be read by a signal slot.
 
 **Access.** Every part on the path must admit the viewer (ADR 0023). A frame that sets no rule adds
 none, so a public dashboard stays public. A plain frame for a viewer the frame refuses can be added
@@ -160,11 +159,10 @@ pages stay the same apart from the cursor's shape; a page open across the upgrad
 head for several renderers moved to step 3: with one renderer there is nothing to merge.
 
 **3. The site's frame. Built.** `frame` in `site.pkl`, its own part of every page, compiled per theme;
-one head for the list. A navigation still replaces both parts. Until step 4 a link in a bar is lit
-only while it is pressed: `dashboard_slug` is the frame's own there, and `path` is that step's.
+one head for the list.
 
-**4. A navigation keeps the frame.** The comparison above, the landing replacing only what `<main>`
-holds, and `path` as the frame's variable.
+**4. A navigation keeps the frame. Built.** The comparison above, the landing replacing only what
+`<main>` holds, and `dashboard_slug` as the frame's variable.
 *Tests:* across a navigation the bar's element is the same DOM node, a popup in the frame stays
 open, and a change to a bar's entity during the landing is not lost (the `behind` hold in
 `shell.ts` covers the whole page). Back and Forward move `<main>` only.

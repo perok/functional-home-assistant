@@ -359,7 +359,7 @@ class PageStreamSuite extends ServerHarness {
         assertEquals(status, Status.NoContent)
         val sent = events.flatMap(_.data).mkString("\n")
         val order = List(
-          "fhLeave(\"d/second\", true)",
+          "fhLeave(\"d/second\", true, ",
           s"""<title id="${PageShell.TitleId}">""",
           s"""id="${PageShell.VarShellId}"""",
           PageShell.escapeHtml(

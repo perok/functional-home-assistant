@@ -378,8 +378,11 @@ decide on the same ref. A later stream displaces an earlier one by taking the ne
 
 `POST /sse/navigate`, when both dashboards share a `reloadHash`; anything else is a page load (ADR
 0002). The page keeps its stream, `conn` and session; the navigation is one step of that session
-(`Server.swap`, `SessionSteps.navigate`). Its state starts over on the target and opens as a page
-load would, never resumed. Its frames, in order: `fhLeave`, what differs in the head, the landing (the
+(`Server.swap`, `SessionSteps.navigate`). The parts both pages share stay (the site's frame, unless the
+target's theme gives it another): they keep their state, and `dashboard_slug`, the one variable the
+session sets in them (`PagePart.shows`), changes as any variable does. The rest starts over on the
+target and opens as a page load would, never resumed (`Opening.ofNavigation`). Its frames, in order:
+`fhLeave`, what the change of `dashboard_slug` reaches, what differs in the head, the landing (the
 changed head elements, the new root, replaced by id, and the page's `_path`, in one event), and the
 signals. The same step points the stream at the target's doorbell and access (`PageStream.serving`).
 
@@ -774,7 +777,7 @@ running server.
 | one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/http/EditorRoutes.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
-| the slug inside an action URL | `runtime/decide/Cel.scala` · the `dashboard_slug` binding; `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
+| the slug inside an action URL | `runtime/decide/Cel.scala` · the `dashboard_slug` binding (in the site's frame the variable `Dashboard.ShownKey`); `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |
 | the login flow | `auth/HaOAuth.scala` · `authorizeUri`, `exchange`, `refresh`, `revoke`; `auth/AuthRoutes.scala` |

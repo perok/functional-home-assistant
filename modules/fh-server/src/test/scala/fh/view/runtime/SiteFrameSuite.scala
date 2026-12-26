@@ -195,6 +195,42 @@ class SiteFrameSuite extends ServerHarness {
         .timeout(60.seconds)
     )
 
+  /** What an open page is sent as it goes from `home` to `to`. */
+  private def landing(ts: TestServer, to: String) =
+    toldWhile(
+      ts,
+      ts.postResult(
+        "sse/navigate",
+        body = s"""{"${PageWire.ConnSignal}":"k1","path":"d/$to"}"""
+      ).void
+    )(_.data.exists(_.contains(s""""${PageWire.NavSignal}"""")))
+      .map(_.dropWhile(!_.data.exists(_.contains("fhLeave("))))
+
+  test("a navigation sends the frame again only where the target has its own") {
+    val source = site(
+      s"""import "@fh-dashboard/theme-beer.pkl" as beer
+         |frame { $litNav }""".stripMargin,
+      home + "\n" +
+        """  ["away"] { card = c.title("Away") }
+          |  ["dusk"] { card = c.title("Dusk"); theme = (beer.theme) { palette = "dusk" } }""".stripMargin
+    )
+    booted(source).use { (_, ts) =>
+      for {
+        same <- landing(ts, "away")
+        shown <- ts.sessions.get("k1").flatMap(_.get.state)
+        // The stream is gone, so this is a page of its own.
+        other <- landing(ts, "dusk")
+      } yield {
+        def sends(events: Vector[ServerSentEvent], text: String) =
+          events.exists(_.data.exists(_.contains(text)))
+        assert(sends(same, "Away"), clue = same)
+        assert(!sends(same, "Kitchen"), clue = same)
+        assertEquals(shown.parts.toList.flatMap(_.shows), List("away"))
+        assert(sends(other, "Dusk") && sends(other, "Kitchen"), clue = other)
+      }
+    }
+  }
+
   test("an edit to the frame repaints an open page, bars and dashboard") {
     booted(site("""frame { header = c.title("Before") }""", home)).use {
       (ws, ts) =>

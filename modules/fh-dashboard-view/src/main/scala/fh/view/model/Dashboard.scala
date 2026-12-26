@@ -1,7 +1,7 @@
 package fh.view.model
 
 import cats.syntax.all.*
-import fh.view.runtime.decide.{Cel, Evaluator}
+import fh.view.runtime.decide.{Cel, Evaluator, VarKey}
 import fh.view.runtime.render.{CompiledTheme, Templates}
 import io.circe.{Decoder, HCursor}
 import io.circe.derivation.{Configuration, ConfiguredDecoder}
@@ -1288,6 +1288,13 @@ object Dashboard:
     */
   val FrameIdPrefix: String = "site_"
 
+  /** The variable the frame's root declares for the dashboard shown in it: what
+    * `dashboard_slug` reads there. The session sets it, and nobody else can
+    * ([[fh.view.runtime.session.PagePart.shows]]).
+    */
+  val ShownKey: VarKey =
+    VarKey(NodeId.derived(FrameIdPrefix + PageRootId), Cel.DashboardSlug)
+
   /** `d`, decoded from the site's `frame`, as the part of a page it is. With no
     * rule of its own it asks nothing more than the dashboard in it does.
     */
@@ -1295,13 +1302,22 @@ object Dashboard:
     d.copy(
       slug = FrameSlug,
       access = d.access.orElse(Some(Access.Public)),
-      card = prefixed(d.card)
+      card = prefixed(d.card) match
+        case root: LayoutNode.Component =>
+          root.copy(vars =
+            root.vars :+ Declaration(
+              ShownKey.name,
+              default = None,
+              inUrl = false,
+              shadowable = false
+            )
+          )
     )
 
   // The unnamed take theirs from the nearest named above, which the root is.
   private def prefixed(n: LayoutNode): LayoutNode = n match
     case c: LayoutNode.Component =>
-      c.copy(
+      showing(c).copy(
         id = c.id.map(FrameIdPrefix + _),
         slots = c.slots.view.mapValues {
           case Slot.Nodes(Fill.Nodes(ch)) =>
@@ -1313,6 +1329,17 @@ object Dashboard:
           case v => v
         }.toMap
       )
+
+  /** `c` with `dashboard_slug` bound to [[ShownKey]] where an expression of its
+    * own reads it: an input none reads is refused.
+    */
+  private def showing(c: LayoutNode.Component): LayoutNode.Component = {
+    val bound = c.copy(inputs =
+      c.inputs.updated(ShownKey.name, ValueExpr(Value.Var(ShownKey.name)))
+    )
+    if (bound.bound.values.exists(_.inputs.contains(ShownKey.name))) bound
+    else c
+  }
 
   /** The slot the server reads itself, so no template need name it. */
   def readByRenderer(slot: String): Boolean = slot == SubjectSlot

@@ -4,6 +4,8 @@ import fh.view.runtime.http.{PageShell, PageWire}
 import fh.view.runtime.render.{Datastar, PageHead, Renderer, SseFrame}
 import cats.data.NonEmptyList
 import cats.effect.IO
+import fh.view.model.Dashboard
+import fh.view.runtime.decide.VarKey
 import io.circe.Json
 import org.http4s.{Request, Uri}
 
@@ -31,10 +33,13 @@ private[runtime] final case class Navigation(
     )
 
   /** Run first, on the page it leaves: its scroll saved, its URL mirrors let go
-    * of the URL (`datastar.ts`), the target's URL pushed.
+    * of the URL (`datastar.ts`), the target's URL pushed. Where the site's
+    * frame stays, its params do too: those that start with the last argument.
     */
-  def leaveCall: String =
-    s"fhLeave(${Json.fromString(path).noSpaces}, $push)"
+  def leaveCall(keepsFrame: Boolean): String =
+    val kept =
+      if (keepsFrame) VarKey.ParamPrefix + Dashboard.FrameIdPrefix else ""
+    s"fhLeave(${Json.fromString(path).noSpaces}, $push, '$kept')"
 }
 
 /** A navigation's opening: the head the page has (none when unsure: the whole
