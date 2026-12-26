@@ -35,17 +35,18 @@ the cost from the server's frames to the client's requests.
 
 | form | value inline | binding | seed | rendered by |
 |---|---|---|---|---|
-| **document** | yes | yes | yes | page load, repaint, host fill |
-| **patch** | no | yes | no | the per-node morph |
+| **document** | yes | yes | yes | a page load |
+| **patch** | no | yes | no | everything on the stream: a morph, a placed member, a fill, a repaint |
 
 - **The slots decide what a change sends.** A key only signal slots read sends those signals, and
   the node's HTML is neither worked out nor compared; a key a byte slot reads makes a morph. That
   silence *is* the feature, which is why the tests assert what is **not** on the wire: a broken
   implementation still updates the card, because the morph it should have replaced is still sent.
   On a first paint signal slots are a straight cost (about 2×); the saving is on the live path.
-- **An element seeds its own signal.** The document form's `data-signals` makes a first paint or a
-  fill correct with no frame. A plain seed overwrites, so re-seeding on a wholesale render is
-  correct.
+- **A page load seeds its own signals; a send brings them.** The document form's `data-signals` makes
+  a first paint correct with no frame. HTML on the stream has no seed, because a morph re-applies one
+  only where its text changed, so a seeded element could keep an old value; the values it reads come in
+  the same send, ahead of it.
 - **What a control keeps starts with the control** (`slotMod.keeps`: `data-init`, which a morph leaves
   alone and a new element runs). A signal the browser alone writes, a drag's position, is no server's to
   correct, and it outlives its element: seeded only where missing, a slider back in a popup, a tab, a set
@@ -152,18 +153,17 @@ fill up to the fill's edge; one signal each still means one frame entry.
 
 A pull
 sends a signal, as computed now and compared with nothing, when a key the pull got names one of
-that signal's own reads; and every signal of a member placed in that pull, since its patch-form
-bytes carry no seed. A repeat is rare and cheaper than a per-session record that would stop it (ADR 0012).
-A frame lost in flight is owed again by the logs (ADR 0011). What a fill or repaint seeds is also
-sent as frame entries, since a morph re-applies a seed only where its text changed.
+that signal's own reads; and every signal of what that pull places, fills or repaints, since
+patch-form bytes carry no seed. A repeat is rare and cheaper than a per-session record that would stop it (ADR 0012).
+A frame lost in flight is owed again by the logs (ADR 0011).
 
 ## Consequences
 
 - A node is a candidate because a field it reads moved; each of its signals reading a moved field
   is sent, and its HTML only where a byte slot reads one.
-- **One frame per batch, sent first**: a signal set before the element binding it is the value that
-  element paints with, which is what makes a seedless member insert correct. The cursor merges into
-  an adjacent signal frame, but never across an element patch, which echoing-as-ack requires.
+- **One frame per batch, sent first** (`Send`): a signal set before the element binding it is the value
+  that element paints with. The receipt, the cursor and what a choice commits, comes last: in the same
+  frame when no HTML is sent, else in its own after it, which echoing-as-ack requires.
 - **A departing node's signal is neither sent nor cleared**: signals outlive their elements, and a
   returning one is sent the server's again and starts its own. Bounded by the dashboard.
 - **The render cache is unchanged**: it holds only patch-form bytes, one form per node.

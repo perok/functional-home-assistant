@@ -489,6 +489,10 @@ no decision, or one that comes out the same.
 **Patch** — one instruction to the browser: morph these bytes over that element, remove it, insert
 before it.
 
+**Send** — all that one step puts on a page's stream (`render/Send.scala`), always in one order: the
+**signals** its HTML reads, the **HTML**, the **receipt** (the number the page echoes, and what a
+choice commits). A pull, a fill, a repaint and a navigation are each one.
+
 **Morph** — Datastar replacing an element's content in place, keeping focus, scroll and any DOM
 state rather than swapping the node out.
 

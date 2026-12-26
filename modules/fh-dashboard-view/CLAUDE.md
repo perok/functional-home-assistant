@@ -273,10 +273,10 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   dotted key. A two-way `SignalBind.Bind` is the exception and keeps the node-scoped
   `_<nodeId>__<slotName>`: an input writes it back, so sharing it would let one card's drag drive
   another's readout (ADR 0025). TWO render forms: the DOCUMENT form
-  (value inline + a node-level `data-signals` seed on the `.fh-cell` wrapper; what a page load,
-  repaint or fill sends, and all a JS-less browser ever gets) and the PATCH form (neither; what
-  a morph sends, `Renderer.renderPatch`, which is why such a change reaches no byte slot and sends no
-  morph).
+  (value inline + a node-level `data-signals` seed on the `.fh-cell` wrapper; what a page load
+  sends, and all a JS-less browser ever gets) and the PATCH form (neither; everything on the stream,
+  whose values are the signals ahead of it in the same `Send`, which is why a change that reaches no
+  byte slot sends no morph).
   The slot's `signal` names the BINDING KIND (`SignalBind`, an object on the wire): `Text`
   (`data-text`), `Style(property)` (`data-style:<prop>`, custom properties included), `Attr(name)`,
   `Class(name)`, `Bind` (`data-bind`, two-way on a form control), or `Handler` (NO binding at

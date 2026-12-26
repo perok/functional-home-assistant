@@ -112,6 +112,13 @@ passes the suites.
     after `n` is sent again, so every part of a send must end the same however often it is applied:
     a signal, a morph, a fill and a leave do; placing a member does not, so after a lost send a host
     is filled (ADR 0011).
+12. **Every send has one shape** (`Send`): the signals its HTML reads, the HTML, the receipt (the
+    number and what a choice commits). A pull, a fill, a repaint and a navigation differ in what they
+    hold, never in how they are sent.
+13. **A value travels once per send**, as a signal. Only a page load has values in its HTML, since a
+    browser without JS reads that one.
+14. **What a control keeps starts with the control** (`slotMod.keeps`, ADR 0017), so no send has to
+    know that a drag or a spinner left something behind.
 
 **Directions not taken**, so that no part of one slips back in:
 
@@ -148,7 +155,7 @@ flowchart TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>narrowest that is still correct"]
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
     PULL["SessionSteps.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>at THIS session's values"]
-    SIGS["Patches.signalFrame<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the send's NUMBER merges into it when no<br/>element patch separates them"]
+    SIGS["Send: signals ▸ HTML ▸ receipt<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the receipt (the send's NUMBER, a choice's commit)<br/>merges into it when there is no HTML between"]
     MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with haDown and keepAlive"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM<br/>…and re-evaluates the bound elements"]
   end
@@ -655,10 +662,10 @@ woke for. A slow client gets one frame with the newest value, not a backlog. The
 (`SessionWindows.gap`, 0 today) widens the same fold; a variable's change is not held by it.
 
 **A signal slot's value stays out of the HTML** (ADR 0017), so a key only signal slots read works
-out no HTML and sends one `datastar-patch-signals` frame for the batch. The wholesale renders (page,
-repaint, fill) use the DOCUMENT form: the value inline, plus a seed on the node's root, so an element
-is right before any frame reaches it. The frame goes FIRST in a batch: a placed member is in the
-patch form with no seed, and a binding whose first read finds nothing is dropped for good
+out no HTML and sends one `datastar-patch-signals` frame for the batch. Only a page load is in the
+DOCUMENT form, the value inline plus a seed on the node's root. **Everything on the stream is one
+`Send`**: the signals, then the HTML in the PATCH form, then the receipt. The signals go FIRST: the
+HTML carries no value, and a binding whose first read finds nothing is dropped for good
 (`KNOWN-ISSUES.md`; `DatastarMorphContractSuite`).
 
 **A display signal is named by what it READS** (`_e.<domain>.<object_id>.<transform>`), so one entity
@@ -808,15 +815,15 @@ running server.
 | which slugs exist, where each came from, and which is `/` | `runtime/session/LiveSite.scala` · `LiveSite` (`applySite`/`hold`/`installPushed`/`defaultPath`), the pure `planSite`, `Origin`; `model/SitePaths.scala` · `of`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/session/LiveSite.scala` · `LiveSlug.doorbell` |
 | a page's parts, and its one head | `runtime/session/LiveSite.scala` · `pageOf`, `LivePage`; `runtime/render/PageHead.scala` |
-| a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`, `encode`; `runtime/decide/MemberGraph.scala` · `steps` |
+| a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`; `runtime/decide/MemberGraph.scala` · `steps` |
 | how far a client has come | `runtime/session/Sessions.scala` · `PagePart.position` / `sent` |
 | what a reconnect lost | `runtime/session/Opening.scala` · `of`; `runtime/render/Patches.scala` · `resume`'s `lost` |
 | the two render forms | `runtime/render/Renderer.scala` · `resolvePlanned` (once per paint), `patchOf` (a leaf's patch form from its `ByteValues`); `runtime/render/NodePaint.scala` · `SlotForm`, `NodePlan`, `NodeContext`, `CellPaint` (the card root's holes); `runtime/render/Templates.scala` · `run` |
 | a signal's name, and a node's inputs | `runtime/render/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsOf` |
-| the signals frame | `runtime/render/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/render/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
+| what one send holds, and its order | `runtime/render/Send.scala` · `Send`; the signals owed, `runtime/render/Patches.scala` · `signalsOwed`; `runtime/render/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
 | what the page and the server tell each other | `runtime/http/PageWire.scala` (signal names, the cursor, what a request carries) |
 | SSE stream | `runtime/http/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
-| the wire bytes | `runtime/render/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/render/Patches.scala` · `encode` (merge adjacent, then render) |
+| the wire bytes | `runtime/render/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/render/Send.scala` · `frames` (merge adjacent morphs, then render) |
 | opening paint | `runtime/session/SessionSteps.scala` · `openingPatches` |
 | sessions + session actions | `runtime/session/Sessions.scala`; `runtime/http/PageActions.scala` · `withSession`, `inSession`; `runtime/session/SessionSteps.scala` · `fromHistory`, `choose` (one choice over all the parts), `commitVars` (a variable's change, into the session's own log and then a pull) |
 | a document establishes a session | `runtime/http/Pages.scala` · `pageResponse`; `runtime/http/Server.scala` · `adoptOrMint`; `runtime/session/Sessions.scala` · `Session.adopt` |

@@ -160,7 +160,7 @@ const push = (fhViews: string[], url: URL) => history.pushState({ fhViews }, "",
 /** Once per batch, at its end: its element patches can bring or take a
  * popup's mirrors before `popups` itself is committed, and an entry for the
  * step between is one Back would stop at. Every batch ends with the cursor or
- * a commit (`PageWire.commitFrames`). */
+ * a commit (`Send`). */
 document.addEventListener("datastar-fetch", (e: Event) => {
   const { type, argsRaw } = (e as CustomEvent<{ type: string; argsRaw?: { signals?: string } }>).detail
   if (type === "datastar-patch-signals" && /"_(cursor|var_)/.test(argsRaw?.signals ?? ""))
