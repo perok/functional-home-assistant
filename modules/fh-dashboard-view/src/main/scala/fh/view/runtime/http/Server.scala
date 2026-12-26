@@ -26,7 +26,7 @@ import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{History, SeriesSource}
 import fh.view.fetch.FetchResolver
-import fh.view.model.{CallId, ChromeColors, SignalId, Step}
+import fh.view.model.{Access, CallId, ChromeColors, SignalId, Step}
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
 import io.circe.{Decoder, Json}
@@ -384,6 +384,7 @@ class Server(
                     )
                   )
                   .merge(haDownOf(session))
+                  .merge(heldOf(req))
                   .merge(keepAliveComments))
                 // Reaped under it (a shutdown, a test's reap): the tenure ends
                 // the stream as well, whichever is seen first.
@@ -466,6 +467,26 @@ class Server(
           )
       }
     }
+
+  /** An admin's page is told of an edit that does not compile, and again by
+    * each stream it opens until one does: what it shows looks right, and is not
+    * the site on disk. Nobody else is, since the message quotes the source.
+    */
+  private def heldOf(req: Request[IO]): Stream[IO, SseFrame] =
+    Stream
+      // The page was admitted already: not knowing who it is costs the notice,
+      // never the stream.
+      .eval(gate.of(req).handleError(_ => None))
+      .filter(Access.Admin.permits)
+      .flatMap(_ => site.held.discrete.unNone)
+      .map(why =>
+        Datastar.patchSignals(
+          Map(
+            SignalId.derived(PageWire.ToastSignal) ->
+              Json.fromString(PageActions.heldNotice(why))
+          )
+        )
+      )
 
   private def connPatch(conn: String): SseFrame =
     Datastar.patchSignals(Map(PageWire.ConnSignal -> Json.fromString(conn)))

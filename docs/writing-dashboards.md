@@ -112,10 +112,12 @@ brings the new one without touching your files.
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
 - **Every edit hot-reloads**, including adding or removing a dashboard:
   connected browsers repaint, no restart needed.
-- A dashboard that fails to build serves an error page naming the problem and
-  recovers the moment you fix it; the others keep serving. If `site.pkl`
-  itself will not evaluate, every dashboard shows that error — the file no
-  longer says what they are — and one fix restores them all.
+- An edit that does not compile changes nothing: every dashboard stays as it was
+  until the whole site compiles again, one broken dashboard holding back edits to
+  the others too. If you are an admin, your open pages say so, and the add-on's
+  log has the whole error.
+- After a restart there is no earlier version to show, so a dashboard that does
+  not compile serves an error page naming the problem, and recovers when you fix it.
 
 ## Your components
 

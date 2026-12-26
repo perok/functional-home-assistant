@@ -500,6 +500,17 @@ private[runtime] object PageActions {
   private def stillWorking: Json =
     Json.obj(ToastSignal -> Json.fromString(StillWorkingMessage))
 
+  /** One line of `why`: the rest is in the log, and pkl's own begins with a
+    * heading.
+    */
+  def heldNotice(why: String): String = {
+    val line = why.linesIterator
+      .map(_.trim)
+      .find(l => l.nonEmpty && !l.contains("Pkl Error"))
+      .getOrElse("")
+    "The last edit does not compile, so nothing changed. " + line.take(200)
+  }
+
   def lateSignals(
       node: Option[String],
       message: String,

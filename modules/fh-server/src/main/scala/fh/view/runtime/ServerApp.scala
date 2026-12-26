@@ -797,7 +797,8 @@ object ServerApp extends IOApp {
       .compile
       .drain
 
-  /** Re-evaluate the entrypoint and bring the live site in line; behind both
+  /** Re-evaluate the entrypoint and bring the live site in line, or keep it as
+    * it is when the entrypoint does not compile whole (ADR 0018); behind both
     * the source watcher and a dump swap ([[refreshOnce]]). What changed is
     * decided by [[LiveSite.applySite]] against each slug's origin.
     */
@@ -812,16 +813,17 @@ object ServerApp extends IOApp {
       .flatMap(DashboardBuild.evalSite(dashboardsDir, log, minifier, _).attempt)
       .flatMap {
         case Left(err) =>
-          site.failSite(Site.messageOf(err)).flatMap(report(_, log))
+          site.hold(Site.messageOf(err)) *> logHeld(site, log)
         case Right((decoded, imports)) =>
           for {
-            changes <- site.applySite(
-              decoded.dashboards,
-              decoded.default
-            )
-            _ <- site.settle(decoded.defaults, minifier)
-            _ <- report(changes, log)
+            // Held or not: the fix may be in a file only the edit imports.
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
+            applied <- site.applySite(decoded.dashboards, decoded.default)
+            _ <- applied.fold(logHeld(site, log))(_ =>
+              site.settle(decoded.defaults, minifier)
+            )
+            changes = applied.orEmpty
+            _ <- report(changes, log)
             reloaded = changes.collect {
               case c @ (_: LiveSite.Change.Added | _: LiveSite.Change.Broke |
                   _: LiveSite.Change.Recovered | _: LiveSite.Change.Rebuilt) =>
@@ -832,6 +834,18 @@ object ServerApp extends IOApp {
             )
           } yield ()
       }
+
+  private def logHeld(
+      site: LiveSite,
+      log: SelfAwareStructuredLogger[IO]
+  ): IO[Unit] =
+    site.held.get.flatMap(
+      _.traverse_(why =>
+        log.warn(
+          s"the site does not compile, so what is served stays: $why"
+        )
+      )
+    )
 
   private def report(
       changes: List[LiveSite.Change],
