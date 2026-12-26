@@ -21,7 +21,7 @@ entries) for what one sentence says.
 **The store logs what changed; each session renders what it is owed.** A change is logged once, as
 a source key, with nothing planned, rendered or pushed. Each session wakes on a doorbell, reads the
 keys after its own position, asks what they reach on its own screen, and renders that at its own
-values. A live tick, a variable's change and a reconnect are the same operation
+values, for every part of its page in one send (ADR 0002). A live tick, a variable's change and a reconnect are the same operation
 (ADR 0011). No patch carries an audience tag: it exists because the session that sends it asked.
 
 **What was sent is never recorded or compared.** A key names a real change (each source owns its

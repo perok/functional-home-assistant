@@ -12,14 +12,7 @@ import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{HaFeed, StateChange, StateStore}
 import fh.view.runtime.http.{PageWire, Server}
 import fh.view.runtime.render.{Renderer, SseFrame}
-import fh.view.runtime.session.{
-  LiveSite,
-  LiveSlug,
-  Reached,
-  Session,
-  Sessions,
-  Tenure
-}
+import fh.view.runtime.session.{LiveSite, Reached, Session, Sessions, Tenure}
 import fh.view.auth.{AuthSessions, HaOAuth}
 import fh.view.build.{Minifier, PklDump, Site}
 import fh.view.model.{Access, CallDecl, Dashboard, VarValue}
@@ -480,11 +473,10 @@ final class TestServer(
       session <- sessions
         .get(doc.conn)
         .flatMap(IO.fromOption(_)(IllegalStateException("no document session")))
-      live <- server.liveSlug(slug)
       cursor <- IO.fromOption(
         PageWire.cursorOf(Request[IO](Method.GET, doc.stream))
       )(IllegalStateException(s"no cursor on ${doc.stream}"))
-    } yield new TestServer.Viewer(this, doc, session, live, cursor)
+    } yield new TestServer.Viewer(this, doc, session, cursor)
 
   /** A stream carrying `cursor`, from the page whose session is `conn`'s; with
     * none, from a browser this server holds no session for, which repaints. See
@@ -564,12 +556,11 @@ object TestServer {
       ts: TestServer,
       val document: Document,
       val session: Session,
-      live: LiveSlug,
       documentCursor: PageWire.Cursor
   ) {
 
     /** Encoded as the stream sends it; `Nil` when owed nothing. */
-    def pull: IO[List[SseFrame]] = ts.server.pull(live, session)
+    def pull: IO[List[SseFrame]] = ts.server.pull(session)
 
     def step(entities: FixtureEntity*): IO[List[SseFrame]] =
       ts.record(entities*) *> pull

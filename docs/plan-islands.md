@@ -45,6 +45,10 @@ islands {
 two properties, because the site's frame holds one too. A tap goes to
 `c.view.navigate("upstairs/office")`.
 
+**What stays as it is.** The renderer, the decision and render caches, the change log and what a pull
+works out for one part: no rewrite of any of them. A state change, a pull and a navigation should cost
+what they cost today, and each step below says what is measured to show it.
+
 **Two limits, both build errors:** an island has at most one `c.islands`, since the path has one
 place for what is inside it; and it stands where it is always shown, not under a tab, an If, a set or
 a popup, since the path says what is shown and nothing may hide it.
@@ -76,8 +80,12 @@ would repaint every open page.
 
 An island that holds others starts every id with its name (`upstairs_c_0`), as the frame does
 (`site_`). One that holds none keeps the ids it has: it is always the last of a page, so there is
-never a second one. A path never holds an island twice, so two names never meet, and nothing depends
-on how deep it stands. No `v.` link to a dashboard of today moves.
+never a second one, and no `v.` link to a dashboard of today moves.
+
+A name alone does not keep them apart: under one named `c`, a derived `c_0` would be its own, and `up`
+with an id `stairs_c` meets `up_stairs` with `c`. So the build refuses, for the islands of one page, an
+id that starts with the name of another one that holds some, and a holder's name that is no id token
+or is `site`. Both say to set another `name`.
 
 ## The runtime
 
@@ -87,27 +95,49 @@ comparison of two pages from the outside in. Four things change.
 1. **One pull per page.** Today each part pulls at its own doorbell, so a value two of them show can
    arrive in two sends. A page's doorbells become one, and a pull waits until every part's step has
    reached the same version, then sends what they all owe as one.
-2. **The hole is a node** (`c.islands`'s own cell) and is what a navigation or a repaint of an inner
-   part replaces. Today it replaces one root by the other through the id they share, which two islands
-   no longer do. It is also what makes going up work: the hole is filled with the default, or emptied.
+2. **The hole is a card's root.** `c.islands` is a card whose whole template is the hole, so its root
+   has an id, and a landing replaces that element with the new islands in it, rendered by the walk that
+   renders it on a page load. Today a landing replaces one page's root by the other through the id they
+   share, which two islands no longer do. It is also what makes going up work: the hole gets the
+   default, or nothing. A repaint of one island stays a morph at its own root, so focus and a drag
+   survive it.
 3. **A page is named by its path**, not by a slug: `site.pageOf(path)`, the stream's URL, the gate, a
    navigation. The site's paths are one pure value (`SitePaths`): a path to its islands, defaults
-   filled in, and the pages an island is part of, which is what admits its calls.
-4. **The path is a variable** an island that holds others can read (`page_path`), in place of
+   filled in, and the pages an island is part of, which is what admits its calls. An open page follows
+   it: one whose path now names other islands reloads, since moving an island changes none of them.
+4. **The path is a variable** any island can read (`page_path`, defaults filled in), in place of
    `dashboard_slug`, and only the session sets it. A link is lit when the page is at it or inside it.
 
+**A navigation compares two chains that may differ in length.** Today it pairs their parts off, always
+paints the last, and keeps the variables under one prefix; it has to keep every part up to the first
+that differs, commit the path even when nothing is painted (going up to what the default shows), and
+keep a list of prefixes.
+
+**Access.** An island that sets no rule asks nothing more than those around it. Only a page where none
+sets one takes the site's, or a public island would ask for a login because of its default.
+
 **Themes.** A page wears the theme of the first island under the site. One further in that sets its own
-is a build error. An island is compiled once per theme it is worn in, as the frame is today.
+is a build error, and so is an island that would be worn in two: one compiled island per name is what
+the registry, the caches and the steps are keyed by.
+
+**Popups.** One opened in an inner island must also block the cards beside the hole, at every level
+around it. Those cells carry `data-preserve-attr="inert"`, as the frame's bars do.
+
+**Pushes.** `fh push` of one island puts it among the site's own. One that holds others is refused
+unless the site is pushed.
 
 ## Steps
 
-Each is a branch, stacked, green at its end with its docs.
+Each is a branch, stacked, green at its end with its docs and ADRs.
 
-1. **One pull per page.** ADR 0002, 0012, architecture §2–§3. Bench: `SessionStepBench`.
-2. **The hole is a node.** Repaint and landing go through it.
-3. **`c.islands`**, the walk, `SitePaths`, paths in the URL, access, `page_path`. The oracle gets a
-   site three islands deep.
-4. **Words and docs**: `islands` in the guide, terminology, ADRs; delete this plan.
+1. **One pull per page.** Measured: a pull on a page of two parts, before and after.
+2. **`c.islands` as the card in the frame's `<main>`**, and landing through it. Still one island under
+   the site. Measured: the bytes of a navigation.
+3. **Chains of any length on the server**: `SitePaths`, paths in the URL, access, navigation,
+   `page_path`. Fixtures build the chains.
+4. **`c.islands` in any island**: the walk in Pkl, `islands` in `site.pkl`, ids, popups. The oracle
+   gets a site three islands deep. Measured: evaluating the house's site, and `HouseBench`. The guide
+   and the terminology follow, and this plan is deleted.
 
 ## Not in it
 

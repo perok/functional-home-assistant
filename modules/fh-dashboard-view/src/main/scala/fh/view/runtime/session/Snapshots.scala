@@ -37,12 +37,21 @@ private[runtime] final class Snapshots(
     * would have been, which the swap repaints anyway.
     */
   def snapshot(live: LiveSlug, renderer: Renderer): IO[Shared] =
+    snapshotFrom(live, renderer, 0L)
+
+  /** [[snapshot]], once its step has reached `version`. */
+  private def snapshotFrom(
+      live: LiveSlug,
+      renderer: Renderer,
+      version: Long
+  ): IO[Shared] = {
+    def reads(at: Shared) = renderer.owns(at) && at.version >= version
     live.published.get.flatMap {
-      case Some(at) if renderer.owns(at) => IO.pure(at)
-      case _                             =>
+      case Some(at) if reads(at) => IO.pure(at)
+      case _                     =>
         IO.race(
           live.published.discrete
-            .collectFirst { case Some(at) if renderer.owns(at) => at }
+            .collectFirst { case Some(at) if reads(at) => at }
             .compile
             .lastOrError,
           live.renderer.discrete
@@ -54,6 +63,29 @@ private[runtime] final class Snapshots(
           case Right(_) => stateStore.current.map(renderer.shared)
         }
     }
+  }
+
+  /** The newest snapshot of each of `parts`, all at one version: every step
+    * publishes every version of the store, each in its own time. By slug, a
+    * failed dashboard's left out.
+    */
+  def together(parts: List[LiveSlug]): IO[Map[String, Shared]] = {
+    def from(version: Long): IO[Map[String, Shared]] =
+      parts
+        .traverseFilter(live =>
+          live.renderer.get
+            .map(_.rendererOf)
+            .flatMap(
+              _.traverse(snapshotFrom(live, _, version).tupleLeft(live.slug))
+            )
+        )
+        .flatMap { got =>
+          val newest = got.map(_._2.version).maxOption.getOrElse(version)
+          if (got.forall(_._2.version == newest)) IO.pure(got.toMap)
+          else from(newest)
+        }
+    from(0L)
+  }
 
   def snapshotOf(slug: String, renderer: Renderer): IO[Shared] =
     site.liveFor(slug).flatMap {
@@ -195,6 +227,12 @@ private[runtime] final class Snapshots(
                   IO(renderer.shared(seed.state)).flatMap(first =>
                     live.published.set(Some(first)).as(Some(first) -> false)
                   )
+                // Two writers number their versions in order and may publish
+                // them in the other: `prev` read this one's keys in its log,
+                // and rang for its own alone.
+                case (held @ Some(prev), late)
+                    if late.state.version <= prev.version =>
+                  IO.pure(held -> renderer.reads(late.keys))
                 case (Some(prev), frame) =>
                   IO(renderer.step(prev, frame)).flatMap(stepped =>
                     live.published

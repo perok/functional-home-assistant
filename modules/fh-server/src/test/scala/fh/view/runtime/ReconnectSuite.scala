@@ -42,11 +42,7 @@ class ReconnectSuite extends DumpOnTimeout {
   private def pulled(ts: TestServer, a: FakeBrowser): IO[Unit] =
     ts.sessions
       .get(a.conn)
-      .flatMap(_.traverse_ { s =>
-        ts.server
-          .liveSlug(ts.slug)
-          .flatMap(live => ts.server.pull(live, s))
-      })
+      .flatMap(_.traverse_(ts.server.pull))
 
   private def tabOf(ts: TestServer): IO[VarKey] =
     ts.server

@@ -403,14 +403,14 @@ private[runtime] object PageWire {
     )
   }
 
-  /** A patch, so [[Patches.encode]] can merge it into the batch's own signal
-    * frame.
+  /** The numbers of the parts a pull sent something to. A patch, so
+    * [[Patches.encode]] can merge it into the batch's own signal frame.
     */
-  def cursorPatch(part: PagePart): Patch =
-    Patch.Signals(Map(cursorJson(part)))
+  def cursorPatch(sent: List[PagePart]): Option[Patch] =
+    Option.when(sent.nonEmpty)(Patch.Signals(Map(cursorJson(sent))))
 
-  private def cursorJson(part: PagePart): (SignalId, Json) =
-    CursorSignal -> Json.obj(sentField(part))
+  private def cursorJson(sent: List[PagePart]): (SignalId, Json) =
+    CursorSignal -> Json.fromFields(sent.map(sentField))
 
   /** A variable change's send: its patches, then the commit, which carries the
     * send's number when it patched, last so an echo of it says the panel
@@ -423,7 +423,7 @@ private[runtime] object PageWire {
       answer: Map[SignalId, Json]
   ): List[SseFrame] = {
     val last = VarKey.committedSignals(committed) ++
-      Option.when(patches.nonEmpty)(cursorJson(part)) ++ answer
+      Option.when(patches.nonEmpty)(cursorJson(List(part))) ++ answer
     Patches.encode(patches) ++
       Option.when(last.nonEmpty)(Datastar.patchSignals(last))
   }
