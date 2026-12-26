@@ -208,8 +208,7 @@ abstract class OracleHarness extends HedgehogSuite {
           // A part missing would leave the property to the others.
           _ = assertEquals(
             first.size,
-            1 + List(around, around.flatMap(_.holder)).flatten.size,
-            clue = first.map(_.validated.dashboard.slug)
+            1 + List(around, around.flatMap(_.holder)).flatten.size
           )
           // A refresh, the reference, opens a start again, which the live
           // page never follows: an entity only a start reads stays still.
