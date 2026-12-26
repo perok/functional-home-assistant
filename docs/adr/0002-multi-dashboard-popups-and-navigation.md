@@ -136,8 +136,11 @@ it at a boot (ADR 0018), and access and calls (ADR 0023) would need checking per
 - **The session holds the parts and one queue** (ADR 0012). What the page receives is ordered by the
   order the steps ran in; a queue per part would need a second rule for that, and a Back is answered
   once, after every part took its variables.
-- **A part is painted into the hole of the one outside it**, `{{{inner}}}` in the frame's card, the
-  one card that may name it. From the first part that cannot go on, everything within it repaints.
+- **A part is painted into the hole of the one outside it**, a card of its own (`base/islands.pkl`)
+  in the frame's `<main>`, whose one nodes slot the server fills. It writes a plain element with an id
+  (`<node>-in`) around what it puts there, on a page load and on a landing alike, so a navigation
+  replaces that element and needs nothing rendered of the part around it. From the first part that
+  cannot go on, everything within it repaints.
 - **Ids.** A dashboard's are its own (`root`, `c`, `popups`). The frame's all start `site_`, added
   when it compiles (`Dashboard.framed`), and a dashboard's id that starts so is refused, so the two
   never meet, nor do their variables in the URL.
@@ -157,8 +160,8 @@ The frame's card is a column at least the screen's height: a `<header>`, `<main>
 same frame without them, so there is one path and one `<main>`. The bars are not the theme's: a
 theme reaches the frame only through `classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`), since
 a frame a theme could rewrite was one a theme could break by dropping a hole. Because the popup host
-is a node, a restored popup is flash-free. The backend holds **zero** frame HTML: the document shell
-around the page (head, Datastar, per-request wiring) is all that is Scala's.
+is a node, a restored popup is flash-free. The document shell around the page (head, Datastar, per-request wiring) and the element in a hole are
+all the markup that is Scala's.
 
 The page scrolls, not `<main>`: a scrolling `<main>` would let an in-content `.stick("top")` stick
 below the header, but it stops a phone's address bar collapsing and moves the per-dashboard scroll
