@@ -349,7 +349,8 @@ bare *frame* is a store's or a stream's batch (below). ADR 0002.
 
 **Part** (`PagePart`) — one of the compiled dashboards a page is made of, outermost first: the site's
 frame, then the dashboard in its `<main>`. Each has its own renderer, numbers and choices; the
-session, its queue and its stream are the page's. A page no site has given a frame (a dashboard
+session, its queue and its stream are the page's. It stands in the **hole** of the part around it: the
+node of the card `islands` (`Renderer.holeNode`), in an element the server writes. A page no site has given a frame (a dashboard
 pushed before `site.pkl` evaluated) has one part. ADR 0002, 0012.
 
 ---

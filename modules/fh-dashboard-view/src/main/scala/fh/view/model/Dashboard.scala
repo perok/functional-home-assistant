@@ -1271,11 +1271,11 @@ object Dashboard:
     case Templates.View.Signal => s"{{$slot.signal}}"
     case v                     => s"{{{$slot.${v.spelling}}}}"
 
-  /** The card of the site's frame, and the hole it alone has: where the walk
-    * writes the dashboard shown ([[Renderer.renderBodyInto]]).
+  /** The card the page's next island stands in (`base/islands.pkl`), and its
+    * nodes slot, which the walk fills ([[Renderer.renderBodyInto]]).
     */
-  val FrameCard: String = "frame"
-  val InnerHole: String = "inner"
+  val IslandsCard: String = "islands"
+  val InnerSlot: String = "inner"
 
   /** The site's frame among the dashboards served, which no path names. */
   val FrameSlug: String = "_site"

@@ -83,8 +83,8 @@ private[runtime] final case class ByteValues(
 /** A walk's accumulator: how many nodes with a rendering of their own it
   * painted, and every signal its bytes seeded, a map per node. A fill or
   * repaint sends those as a frame, since a morph re-applies a seed only where
-  * its text changed. `inner` writes the part of the page in this one, where the
-  * site's frame has its hole ([[Dashboard.InnerHole]]).
+  * its text changed. `inner` writes the part of the page in this one, in its
+  * hole ([[Renderer.holeNode]]).
   */
 private[runtime] final class Trace(val inner: Sink => Unit = _ => ()) {
   var painted = 0
@@ -122,8 +122,6 @@ class Renderer(val validated: Dashboard.Validated) {
   // Here, not beside the renderer, so a reload swaps rule and dashboard as one
   // value.
   val access: Access = validated.access
-
-  private val framing = validated.dashboard.isFrame
 
   val themeClasses: ThemeClasses = dashboard.theme.classes
   private val cells = new CellPaint(themeClasses)
@@ -1031,6 +1029,13 @@ class Renderer(val validated: Dashboard.Validated) {
   /** The tree's root, `root` on a built dashboard: what a repaint morphs. */
   private[runtime] val rootId: NodeId = dashboard.index.id(Ix(0))
 
+  /** The node the page's next island stands in, where this one has one. */
+  private[runtime] val holeNode: Option[NodeId] =
+    Ready
+      .components(dashboard.card)
+      .find(_.card == Dashboard.IslandsCard)
+      .map(_.id)
+
   /** What a repaint morphs over the root, with the signals baked into it. */
   private[runtime] def renderBodyTraced(
       shared: Shared,
@@ -1427,9 +1432,9 @@ class Renderer(val validated: Dashboard.Validated) {
                   .foreach(m => child(m.node))
               }
           val placed =
-            if (framing && c.card == Dashboard.FrameCard)
-              holes + (Dashboard.InnerHole -> { (_: java.io.Writer) =>
-                trace.inner(buf)
+            if (holeNode.contains(id))
+              holes + (Dashboard.InnerSlot -> { (_: java.io.Writer) =>
+                Renderer.inHole(id, buf)(trace.inner)
               })
             else holes
           Templates.run(
@@ -1828,6 +1833,19 @@ class Renderer(val validated: Dashboard.Validated) {
 }
 
 object Renderer {
+
+  /** What stands in the hole `node`, in an element that is the server's and not
+    * the card's: a landing replaces it whole, with no renderer of the island
+    * around it. A `-` is in no node id.
+    */
+  private[runtime] def inHole[A](node: NodeId, out: Sink)(
+      fill: Sink => A
+  ): A = {
+    out.write(s"""<div id="$node-in" class="fh-inner">""")
+    val a = fill(out)
+    out.write("</div>")
+    a
+  }
 
   /** Whether `g` is the dashboard's, the step's to work out: one reading a
     * variable is each session's (ADR 0034).

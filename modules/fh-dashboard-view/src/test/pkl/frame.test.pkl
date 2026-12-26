@@ -38,8 +38,12 @@ facts {
     card(plain).cardDef.template.contains(#"aria-label="{{navLabel}}">"#)
     card(plain).slotsByName["navLabel"].value == "Pages"
   }
+  ["main holds the hole a dashboard is put in"] {
+    ids(card(plain), "main") == List("islands")
+    (card(plain).regions["main"][0] as nodeMod.Node).cardDef.template == "{{{inner}}}"
+  }
   ["it sends the cards its bars use, and no other"] {
-    plain.cards.keys == Set("page", "frame", "group_div__false")
+    plain.cards.keys == Set("page", "frame", "islands", "group_div__false")
     barred.cards.containsKey("sectionTitle")
   }
   ["a popup a bar opens is the frame's"] {

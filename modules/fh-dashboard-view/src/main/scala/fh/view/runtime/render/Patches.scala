@@ -426,14 +426,20 @@ private[runtime] object Patches {
     * ([[PageShell.Head]]) and the variable shell ([[Navigated.landedShell]]).
     * Replaced, not morphed, since node ids are per dashboard and a morph would
     * hand one dashboard's focus, input value or scroll to the other's node of
-    * that id. By its outermost root's id, which both pages have
+    * that id. In `hole`, the node they stand in, where the page keeps the parts
+    * around them; without one by the outermost root's id, which both pages have
     * ([[Server.swap]]).
     */
   private[runtime] def landing(
       parts: NonEmptyList[Painting],
+      hole: Option[NodeId],
       head: String
   ): List[SseFrame] =
-    painted(parts)(Datastar.landingWritten(head))
+    painted(parts)(paint =>
+      Datastar.landingWritten(head)(out =>
+        hole.fold(paint(out))(Renderer.inHole(_, out)(paint))
+      )
+    )
 
   private def painted(parts: NonEmptyList[Painting])(
       patch: (Sink => List[Map[SignalId, SlotValue]]) => (

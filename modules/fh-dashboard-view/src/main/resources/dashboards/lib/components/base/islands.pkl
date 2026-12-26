@@ -1,0 +1,22 @@
+/// Where the page's next island goes (ADR 0002). The site's frame holds one in
+/// its `<main>`.
+module components.base.islands
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+/// The server fills it, by the page's path.
+const local innerSlot: slotMod.NodesSlot = slotMod.nodes("inner")
+
+/// Neither its root nor the element the server writes in it (`.fh-inner`) has a
+/// box: the island in it is laid out by what holds this card.
+class Islands extends nodeMod.Node {
+  card = "islands"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-islands"
+    layoutCell = false
+    template = innerSlot.toString()
+    css = ".fh-islands,.fh-inner{display:contents}"
+  }
+  slots { innerSlot.of(new Listing {}) }
+}
