@@ -16,7 +16,7 @@ import fh.view.runtime.decide.{
   Viewer
 }
 import fh.view.runtime.http.Server
-import fh.view.runtime.render.{Renderer, SseFrame}
+import fh.view.runtime.render.{Renderer, Send, SseFrame}
 import fh.view.FHError
 import fs2.concurrent.SignallingRef
 import org.http4s.Request
@@ -334,7 +334,7 @@ final class Session private (
     inbox.tryTakeN(None).flatMap(_.traverse_(_.refuse))
 
   def update(f: SessionState => SessionState): IO[Unit] =
-    run(s => IO.pure(Step(f(s), Nil, ())))
+    run(s => IO.pure(Step(f(s), Send.empty, ())))
 
   /** The last state a step left. For readers that must not wait on the owner;
     * never the base of a change, which is [[run]]'s.
@@ -423,7 +423,7 @@ final class Session private (
   ): IO[SessionState] =
     run.step(current).attempt.flatMap {
       case Right(done) =>
-        outlet.traverse_(_.put(done.frames.toVector)) *>
+        outlet.traverse_(_.put(done.send.frames.toVector)) *>
           published.set(done.next) *>
           run.reply.complete(Right(done.answer)).as(done.next)
       case Left(e) =>
@@ -434,12 +434,12 @@ final class Session private (
 
 object Session {
 
-  /** One step: the state it leaves, the frames that tell its client, in order,
-    * and the caller's answer.
+  /** One step: the state it leaves, what tells its client, and the caller's
+    * answer.
     */
   final case class StepOf[S, A](
       next: S,
-      frames: List[SseFrame],
+      send: Send,
       answer: A
   )
 
@@ -452,7 +452,7 @@ object Session {
 
   extension [A](step: PartStep[A])
     def in(page: SessionState): Step[A] =
-      StepOf(page.put(step.next), step.frames, step.answer)
+      StepOf(page.put(step.next), step.send, step.answer)
 
   private[runtime] enum Command {
     case Run[A](

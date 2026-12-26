@@ -6,7 +6,7 @@ import cats.effect.kernel.Ref
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls, StateStore}
-import fh.view.runtime.render.{Datastar, SseFrame}
+import fh.view.runtime.render.{Datastar, Send, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,
   LivePage,
@@ -526,7 +526,7 @@ class Server(
             .navigate(session, to, page, f, t)(s)
             .flatTap(_ => stream.serving.set(Server.Serving(page, allowed)))
             .map(_.copy(answer = true))
-        case _ => IO.pure(Session.Step(s, Nil, false))
+        case _ => IO.pure(Session.Step(s, Send.empty, false))
     }
 
   /** The error page's stream ([[PageShell.errorPage]]): renderer transitions as

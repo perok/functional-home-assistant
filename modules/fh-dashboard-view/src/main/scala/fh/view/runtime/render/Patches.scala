@@ -14,15 +14,14 @@ import io.circe.Json
 import scala.collection.immutable.HashMap
 import scala.jdk.CollectionConverters.*
 
-/** One DOM patch, rendered to SSE only at the edge. A `Morph` carries its
-  * target's id inside `html`; `Signals` touches no element (ADR 0017). Targets
-  * are [[DomId]]s, never a [[NodeId]], with the `#` added here.
+/** One DOM patch of a [[Send]], rendered to SSE only at the edge. A `Morph`
+  * carries its target's id inside `html`. Targets are [[DomId]]s, never a
+  * [[NodeId]], with the `#` added here.
   *
   * A set's or a pick's host is changed by `Fill`, `Place` and `Leave`.
   */
 private[runtime] enum Patch:
   case Morph(html: String)
-  case Signals(values: Map[SignalId, Json])
 
   /** Everything inside `host`. */
   case Fill(host: DomId, html: String)
@@ -35,9 +34,12 @@ private[runtime] enum Patch:
     */
   case Leave(key: NodeId)
 
+  /** Encoded as it was rendered: what is too large to hold as a `String`. */
+  case Written(frame: SseFrame)
+
   def toSse: SseFrame = this match
-    case Patch.Morph(html)     => Datastar.patchElements(html)
-    case Patch.Signals(values) => Datastar.patchSignals(values)
+    case Patch.Morph(html)    => Datastar.patchElements(html)
+    case Patch.Written(frame) => frame
     // An empty `Inner` is not a well-formed patch.
     case Patch.Fill(target, "") =>
       Datastar.remove(s"${target.selector} > *")
@@ -61,22 +63,13 @@ private[runtime] enum HostStep:
   /** `None`: last. */
   case Place(key: Ix, before: Option[Ix])
 
-/** A patch. No audience: the session that sends it produced it
-  * ([[Patches.resume]]).
-  *
-  * `seeds` is, for a fill, the signals its bytes seed, a map per node: the
-  * signal frame sends them, since a morph re-applies a seed only where its text
-  * changed.
-  */
-private[runtime] case class Addressed(
-    patch: Patch,
-    seeds: List[Map[SignalId, SlotValue]] = Nil
-)
-
 /** The pure core of the live path, apart from [[Server]]'s `Ref`s and `IO`:
-  * each session runs [[resume]] and [[encode]] for itself.
+  * each session runs [[resume]] for itself.
   */
 private[runtime] object Patches {
+
+  /** What some HTML reads, a map per node. */
+  private type Seeds = List[Map[SignalId, SlotValue]]
 
   /** Loud, rather than caching `""` forever if `ownValues` and `renderPatch`
     * ever disagree on which nodes have a rendering.
@@ -116,7 +109,7 @@ private[runtime] object Patches {
       viewer: Viewer,
       from: Reached,
       lost: Boolean = false
-  ): IO[List[Addressed]] =
+  ): IO[Send] =
     renderer
       .decide(decisions) { run =>
         val at = shared.asking(run).viewing(viewer)
@@ -241,8 +234,8 @@ private[runtime] object Patches {
     )
   }
 
-  /** The batch's frame first, then the morphs, every leave, and each host's
-    * fill or places: an anchor or a host is on the page when its patch runs.
+  /** The morphs, then every leave, then each host's fill or places: an anchor
+    * or a host is on the page when its patch runs.
     */
   private def patches(
       renderer: Renderer,
@@ -250,39 +243,34 @@ private[runtime] object Patches {
       shared: Shared,
       viewing: Viewing,
       o: Owing
-  ): IO[List[Addressed]] = {
+  ): IO[Send] = {
     val index = renderer.index
-    def structural(p: HostPlan): IO[List[Addressed]] =
+    def structural(p: HostPlan): IO[List[(Patch, Seeds)]] =
       p.steps.flatTraverse {
         case HostStep.Fill =>
           IO {
             val content = renderer.renderHost(p.gid, shared, viewing)
             List(
-              Addressed(
-                Patch.Fill(renderer.hostId(p.gid), content.html),
-                content.seeds
-              )
+              Patch.Fill(renderer.hostId(p.gid), content.html) -> content.seeds
             )
           }
         case HostStep.Place(key, before) =>
           placed(renderer, cache, index.id(key), shared, viewing).map(
-            _.toList.map(html =>
-              Addressed(
-                Patch.Place(
-                  before.fold(renderer.hostId(p.gid))(b =>
-                    renderer.elementId(index.id(b))
-                  ),
-                  html,
-                  before.isDefined
-                )
-              )
+            _.toList.map((html, seeds) =>
+              Patch.Place(
+                before.fold(renderer.hostId(p.gid))(b =>
+                  renderer.elementId(index.id(b))
+                ),
+                html,
+                before.isDefined
+              ) -> seeds
             )
           )
         case HostStep.Leave(_) => IO.pure(Nil)
       }
     val leaves = o.plans.flatMap(p =>
       p.steps.collect { case HostStep.Leave(k) =>
-        Addressed(Patch.Leave(index.id(k)))
+        Patch.Leave(index.id(k))
       }
     )
     for {
@@ -290,37 +278,35 @@ private[runtime] object Patches {
         morph(renderer, cache, shared, viewing, _)
       )
       placing <- o.plans.flatTraverse(structural)
-    } yield {
-      signalFrame(
+    } yield Send(
+      signalsOwed(
         renderer,
         shared,
         viewing.fragments,
         o,
-        placing.flatMap(_.seeds)
-      ) ++ morphs ++ leaves ++ placing
-    }
+        placing.flatMap(_._2)
+      ),
+      morphs ::: leaves ::: placing.map(_._1)
+    )
   }
 
-  /** The batch's one signal frame (ADR 0017): each signal slot a key of the
-    * pull reached, as computed now, plus the `fills`' seeds. Nothing is
-    * compared with what the client has. A placed node sends all of its signals:
-    * its patch-form bytes carry no seed. Seeds because a fill morphs onto what
-    * the page has, and the morph re-applies a seed only where its text changed.
-    * First, since the frame is a placed member's only value.
+  /** The values of the send (ADR 0017): each signal slot a key of the pull
+    * reached, as computed now, and `placed`: what the HTML it places reads,
+    * which has none of them in its bytes. Nothing is compared with what the
+    * client has.
     */
-  private def signalFrame(
+  private def signalsOwed(
       renderer: Renderer,
       shared: Shared,
       fragments: FetchSnapshot,
       o: Owing,
-      fills: List[Map[SignalId, SlotValue]]
-  ): List[Addressed] = {
+      seeds: Seeds
+  ): Map[SignalId, Json] = {
     // Per session and per signal, so no tuple, `Some` or builder that a
     // lookup or a pair-taking `+=` would allocate: this was most of an extra
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
-    var any = false
     val placed = o.placed.toSet
     o.touched.foreach { id =>
       val all = placed.contains(id)
@@ -333,7 +319,6 @@ private[runtime] object Patches {
             if (all)
               now.foreachEntry { (name, value) =>
                 payload.addOne(name, SlotValue.json(value))
-                any = true
               }
             else
               slots.foreach { slot =>
@@ -342,18 +327,15 @@ private[runtime] object Patches {
                   val value = now.getOrElse(name.nn, null)
                   if (value != null) {
                     payload.addOne(name.nn, SlotValue.json(value.nn))
-                    any = true
                   }
                 }
               }
           case None => ()
     }
-    fills.foreach(_.foreachEntry { (name, value) =>
+    seeds.foreach(_.foreachEntry { (name, value) =>
       payload.addOne(name, SlotValue.json(value))
-      any = true
     })
-    if (!any) Nil
-    else List(Addressed(Patch.Signals(payload.result())))
+    payload.result()
   }
 
   /** A node a key's slot in its HTML reached. A changed input can render the
@@ -366,13 +348,11 @@ private[runtime] object Patches {
       shared: Shared,
       viewing: Viewing,
       id: NodeId
-  ): IO[Option[Addressed]] =
+  ): IO[Option[Patch.Morph]] =
     IO(
       renderer
         .ownValues(id, shared, viewing.fragments)
-        .map(own =>
-          Addressed(Patch.Morph(cached(renderer, cache, id, own, shared)))
-        )
+        .map(own => Patch.Morph(cached(renderer, cache, id, own, shared)))
     )
 
   /** Through the slug's [[RenderCache]], so the sessions one tick wakes share a
@@ -391,7 +371,7 @@ private[runtime] object Patches {
 
   /** What a placed member inserts. One that is a leaf comes through the cache
     * as any target does; one holding nodes renders per viewer, since it can
-    * show this viewer's choice.
+    * show this viewer's choice, and answers what its nodes read.
     */
   private def placed(
       renderer: Renderer,
@@ -399,14 +379,16 @@ private[runtime] object Patches {
       id: NodeId,
       shared: Shared,
       viewing: Viewing
-  ): IO[Option[String]] =
+  ): IO[Option[(String, Seeds)]] =
     IO(
       if (renderer.memberIsTarget(id))
         renderer
           .ownValues(id, shared, viewing.fragments)
-          .map(cached(renderer, cache, id, _, shared))
+          .map(own => cached(renderer, cache, id, own, shared) -> Nil)
       else
-        renderer.renderMemberTraced(id, shared, viewing).map(_.html)
+        renderer
+          .renderMemberTraced(id, shared, viewing)
+          .map(t => t.html -> t.seeds)
     )
 
   /** A part of the page as it is to be painted. */
@@ -416,14 +398,14 @@ private[runtime] object Patches {
       viewing: Viewing
   )
 
-  /** The outermost of `parts` with the rest in it, as a page load paints them:
-    * one morph. In `hole`, the node it stands in, where one is: an edit that
-    * gives an island its first `c.islands` moves its root's id.
+  /** The outermost of `parts` with the rest in it: one morph. In `hole`, the
+    * node it stands in, where one is: an edit that gives an island its first
+    * `c.islands` moves its root's id.
     */
   private[runtime] def repaint(
       parts: NonEmptyList[Painting],
       hole: Option[NodeId]
-  ): List[SseFrame] =
+  ): Send =
     painted(parts.toList)(paint =>
       hole.fold(
         Datastar.patchWritten(s"#${parts.head.renderer.rootId}")(paint)
@@ -446,7 +428,7 @@ private[runtime] object Patches {
       parts: List[Painting],
       hole: Option[NodeId],
       head: String
-  ): List[SseFrame] =
+  ): Send =
     painted(parts)(paint =>
       Datastar.landingWritten(head)(out =>
         hole.fold(paint(out))(Renderer.inHole(_, out)(paint))
@@ -454,57 +436,28 @@ private[runtime] object Patches {
     )
 
   private def painted(parts: List[Painting])(
-      patch: (Sink => List[Map[SignalId, SlotValue]]) => (
-          SseFrame,
-          List[Map[SignalId, SlotValue]]
-      )
-  ): List[SseFrame] = {
+      patch: (Sink => Seeds) => (SseFrame, Seeds)
+  ): Send = {
     val (morph, seeds) = patch(paintInto(parts, _))
-    // The seeds alone are not enough: the morph re-applies a seed only when
-    // its text changed, so on a page that missed frames (a forgotten session,
-    // a restart) a value that moved and came back stayed where the frames
-    // left it.
-    val values =
-      seeds.iterator.flatten.map((name, v) => name -> SlotValue.json(v)).toMap
-    morph :: Option.when(values.nonEmpty)(Patch.Signals(values).toSse).toList
+    Send(
+      seeds.iterator.flatten.map((name, v) => name -> SlotValue.json(v)).toMap,
+      List(Patch.Written(morph))
+    )
   }
 
   private def paintInto(
       parts: List[Painting],
       out: Sink
-  ): List[Map[SignalId, SlotValue]] = parts match
+  ): Seeds = parts match
     case Nil                                         => Nil
     case Painting(renderer, shared, viewing) :: rest =>
-      var within = List.empty[Map[SignalId, SlotValue]]
+      var within: Seeds = Nil
       val own = renderer.renderBodyInto(
         out,
         shared,
         viewing,
-        sink => within = paintInto(rest, sink)
+        sink => within = paintInto(rest, sink),
+        SlotForm.Patch
       )
       own.seeds ++ within
-
-  /** Merges adjacent morphs and adjacent signal frames, never across an insert
-    * or remove: a later morph may target what the insert created.
-    */
-  def encode(patches: List[Addressed]): List[SseFrame] =
-    patches
-      .map(_.patch)
-      // A run of morphs, newest first, is written as one event unjoined.
-      .foldLeft(List.empty[Either[List[String], Patch]]) {
-        case (Left(morphs) :: rest, Patch.Morph(next)) =>
-          Left(next :: morphs) :: rest
-        case (acc, Patch.Morph(html)) => Left(List(html)) :: acc
-        // Adjacent only, which keeps the trailing cursor an ack: past an
-        // element patch it stays its own event (ADR 0011).
-        case (Right(Patch.Signals(before)) :: rest, Patch.Signals(next)) =>
-          Right(Patch.Signals(before ++ next)) :: rest
-        case (acc, one) => Right(one) :: acc
-      }
-      .reverse
-      .map {
-        case Left(morphs) => Datastar.patchElements(morphs.reverse)
-        case Right(one)   => one.toSse
-      }
-
 }

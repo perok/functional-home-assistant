@@ -10,7 +10,7 @@ import fh.view.runtime.homeassistant.{
   StateStore,
   StoreState
 }
-import fh.view.runtime.render.{Addressed, Patches, RenderCache}
+import fh.view.runtime.render.{Patches, RenderCache, Send}
 import fh.view.runtime.session.Reached
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
@@ -61,7 +61,7 @@ class AggregateBench {
     keys ++ snap.derived.since(version)
   }
 
-  private def pull(keys: List[SourceKey]): List[List[Addressed]] = {
+  private def pull(keys: List[SourceKey]): List[Send] = {
     val from = Reached(snap.version - 1, 0L)
     List
       .fill(Sessions)(())
@@ -95,13 +95,13 @@ class AggregateBench {
   def check(): Unit = {
     val moved = pull(step(toggle()))
     // The two comparisons read the count, so theirs are sent as they were.
-    if (!moved.forall(_.sizeIs == 3))
+    if (!moved.forall(_.html.sizeIs == 3))
       sys.error(s"a toggle reaches the count's three cards; got $moved")
     val _ = step(dim())
     val kept = pull(step(dim()))
     // Its op's first toggle is undone, so the page's bytes hold again.
     val _ = step(toggle())
-    if (kept.exists(_.sizeIs > 1))
+    if (kept.exists(_.html.sizeIs > 1))
       sys.error(s"a dimmed light moves no card of its own; got $kept")
   }
 

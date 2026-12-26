@@ -5,6 +5,7 @@ import cats.effect.std.Supervisor
 import cats.effect.kernel.{Deferred, Ref}
 import cats.syntax.all.*
 import fh.view.runtime.http.{PageWire, Server}
+import fh.view.runtime.render.Send
 import fh.view.runtime.session.{Session, SessionState, Tenure}
 import fh.view.telemetry.Logging
 import fh.view.testkit.FixtureEntity
@@ -369,7 +370,7 @@ class SessionLifecycleSuite extends ServerHarness {
   }
 
   private def answer(n: Int)(s: SessionState): IO[Session.Step[Int]] =
-    IO.pure(Session.Step(s, Nil, n))
+    IO.pure(Session.Step(s, Send.empty, n))
 
   private def isEnded(r: Either[Throwable, ?]): Boolean =
     r.left.exists(Session.isEnded)

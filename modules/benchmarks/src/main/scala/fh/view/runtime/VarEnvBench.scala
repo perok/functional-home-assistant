@@ -1,7 +1,7 @@
 package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
-import fh.view.runtime.render.{Addressed, Patches, RenderCache, Renderer}
+import fh.view.runtime.render.{Patches, RenderCache, Renderer, Send}
 import fh.view.runtime.session.Reached
 import fh.view.testkit.TestCard
 import fh.view.testkit.DashboardBuilders.chosenBy
@@ -59,7 +59,7 @@ class VarEnvBench {
     cache = RenderCache.create.unsafeRunSync()
     println(s"\nnodes in scope: ${renderer.vars.env(Map.empty).size}")
     val asked = List.newBuilder[SlotRead]
-    val sent = pull(asked ++= _).map(_.patch)
+    val sent = pull(asked ++= _).html
     if (FetchBench.morphs(sent) != 1 || asked.result().nonEmpty)
       sys.error(
         s"pullPlain is not one card and no read: $sent, ${asked.result()}"
@@ -80,7 +80,7 @@ class VarEnvBench {
   @Benchmark
   def pullPlain(bh: Blackhole): Unit = bh.consume(pull(_ => ()))
 
-  private def pull(asked: List[SlotRead] => Unit): List[Addressed] =
+  private def pull(asked: List[SlotRead] => Unit): Send =
     Patches
       .resume(
         renderer,

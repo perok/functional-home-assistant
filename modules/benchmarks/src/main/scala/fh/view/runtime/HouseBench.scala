@@ -107,7 +107,7 @@ class HouseBench {
     (sink.count, painted)
   }
 
-  private def repaintFrames() = Patches.repaint(parts, hole = None)
+  private def repaintFrames() = Patches.repaint(parts, hole = None).frames
 
   @Benchmark
   def pageWalk(bh: Blackhole): Unit = bh.consume(walk())

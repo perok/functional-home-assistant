@@ -15,7 +15,7 @@ import fh.view.runtime.homeassistant.{
   StateStore,
   StoreState
 }
-import fh.view.runtime.render.{Addressed, Patches, RenderCache, Renderer}
+import fh.view.runtime.render.{Patches, RenderCache, Renderer, Send}
 import fh.view.runtime.session.Reached
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
@@ -92,15 +92,16 @@ class BulkFoldBench {
     val _ = (op(), op())
     val there = op()
     val back = op()
-    def kinds(ps: List[Addressed]) =
-      ps.groupMapReduce(_.patch.productPrefix)(_ => 1)(_ + _)
+    def kinds(sent: Send) =
+      sent.html.groupMapReduce(_.productPrefix)(_ => 1)(_ + _) +
+        ("values" -> sent.signals.size)
     println(
       s"BulkFoldBench $owner $shape $touched: away ${kinds(there)}, back ${kinds(back)}"
     )
     if (there.isEmpty || back.isEmpty) sys.error("an op moved nothing")
   }
 
-  private def op(): List[Addressed] = {
+  private def op(): Send = {
     out = !out
     val now = if (out) away else home
     val keys = now.flatMap(s =>
@@ -115,7 +116,7 @@ class BulkFoldBench {
     pull(keys ++ snap.derived.since(version))
   }
 
-  private def pull(keys: List[SourceKey]): List[Addressed] = {
+  private def pull(keys: List[SourceKey]): Send = {
     val viewer = new Viewer(
       Map.empty,
       renderer.held(decisions, SourceLog.empty, snap),

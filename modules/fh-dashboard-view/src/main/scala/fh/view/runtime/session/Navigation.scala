@@ -1,10 +1,10 @@
 package fh.view.runtime.session
 
 import fh.view.runtime.http.{PageShell, PageWire}
-import fh.view.runtime.render.{Datastar, PageHead, Renderer, SseFrame}
+import fh.view.runtime.render.{PageHead, Renderer}
 import cats.data.NonEmptyList
 import cats.effect.IO
-import fh.view.model.PagePath
+import fh.view.model.{PagePath, SignalId}
 import io.circe.Json
 import org.http4s.{Request, Uri}
 
@@ -69,13 +69,13 @@ private[runtime] final case class Navigated(
   /** The other signals a page load seeds; the ask ended, since the path is
     * committed.
     */
-  def landingSignals(parts: NonEmptyList[(Renderer, PagePart)]): SseFrame =
-    Datastar.patchSignals(
-      Map(
-        PageWire.PathAskSignal -> Json.fromString(""),
-        PageWire.NavSignal -> nav
-      ) ++ parts.toList
-        .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
-        .map((k, v) => k.initialValueSignal -> Json.fromString(v))
-    )
+  def landingSignals(
+      parts: NonEmptyList[(Renderer, PagePart)]
+  ): Map[SignalId, Json] =
+    Map(
+      PageWire.PathAskSignal -> Json.fromString(""),
+      PageWire.NavSignal -> nav
+    ) ++ parts.toList
+      .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
+      .map((k, v) => k.initialValueSignal -> Json.fromString(v))
 }

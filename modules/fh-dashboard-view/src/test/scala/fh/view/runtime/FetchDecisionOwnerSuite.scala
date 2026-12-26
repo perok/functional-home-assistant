@@ -163,7 +163,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
       )
       .unsafeRunSync()
     same(asked, 1)
-    same(sent.exists(_.patch.toSse.render.contains(card)), true)
+    same(sent.frames.exists(_.render.contains(card)), true)
   }
 
   test("a page reads a fetch only its slot's valueWhile reads") {

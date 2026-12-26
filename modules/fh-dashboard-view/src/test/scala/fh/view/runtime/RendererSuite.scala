@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, StateChange}
 import fh.view.runtime.http.PageShell
-import fh.view.runtime.render.{PageHead, Renderer, SseFrame, VarEnv}
+import fh.view.runtime.render.{PageHead, Patch, Renderer, VarEnv}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -1029,8 +1029,8 @@ class RendererSuite extends munit.FunSuite {
         identity,
         leaving.map(PageHead.of)
       )
-      def text(f: Option[SseFrame]) =
-        f.fold("")(f => new String(f.bytes.toArray, "UTF-8"))
+      def text(f: Option[Patch]) =
+        f.fold("")(_.toSse.render)
       text(h.sheets) + h.elements + text(h.scripts)
     }
     val from = page(".a{color:green}")

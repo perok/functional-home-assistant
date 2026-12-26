@@ -225,10 +225,11 @@ class NavigateSmokeSuite extends SmokeSuite {
     // Datastar applies it before the landing, whose older values then win:
     // `behind` in `shell.ts` holds it.
     val landed =
-      """() => { window.__landing = '';
+      """() => { let values = ''; window.__landing = '';
         |  document.addEventListener('datastar-fetch', (e) => {
+        |    values = e.detail.argsRaw?.signals ?? values;
         |    if (e.detail.argsRaw?.useViewTransition)
-        |      window.__landing = e.detail.argsRaw.elements }, true) }""".stripMargin
+        |      window.__landing = values + e.detail.argsRaw.elements }, true) }""".stripMargin
     onHome { (page, ts) =>
       for {
         _ <- IO.blocking(page.evaluate(landed))

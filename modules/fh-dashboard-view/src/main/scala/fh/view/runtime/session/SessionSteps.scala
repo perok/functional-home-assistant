@@ -7,11 +7,12 @@ import fh.view.runtime.decide.{Shared, SourceKey, VarKey, Viewer, Viewing}
 import fh.view.runtime.homeassistant.StateStore
 import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
 import fh.view.runtime.render.{
-  Addressed,
   Datastar,
   PageHead,
+  Patch,
   Patches,
   Renderer,
+  Send,
   SseFrame
 }
 import fh.view.FHError
@@ -53,12 +54,12 @@ private[runtime] final class SessionSteps(
       .flatMap(at =>
         session.run { was =>
           if (was.slugs != page.slugs)
-            IO.pure(Session.Step(was, Nil, List.empty[SseFrame]))
+            IO.pure(Session.Step(was, Send.empty, List.empty[SseFrame]))
           else
             page.parts
               .traverse(_.renderer.get)
               .flatMap(owed(page, _, at, was))
-              .map(st => st.copy(answer = st.frames))
+              .map(st => st.copy(answer = st.send.frames))
         }
       )
 
@@ -94,18 +95,15 @@ private[runtime] final class SessionSteps(
           )
       }
       next = moved.foldLeft(was)((s, m) => s.put(m._2))
-      sent = moved.collect { case (patches, part) if patches.nonEmpty => part }
-      // The numbers ride LAST, which makes them an ack: a client echoing them
-      // applied what came before. Through `encode`, so they merge with a
-      // trailing signal frame and stay a separate event after an element one.
-      frames = Patches.encode(
-        moved.flatMap(_._1) ++
-          PageWire.cursorPatch(sent).map(Addressed(_)).toList
+      sent = moved.collect { case (send, part) if !send.isEmpty => part }
+      changes = moved.foldMap(_._1) ++ Send(receipt =
+        PageWire.sentNumbers(sent)
       )
-      step <- anew.fold(IO.pure(Session.Step(next, Nil, ())))((st, part) =>
-        swapAnswer(st, next, part).getOrElse(repaintFrom(part.place, next))
+      step <- anew.fold(IO.pure(Session.Step(next, Send.empty, ())))(
+        (st, part) =>
+          swapAnswer(st, next, part).getOrElse(repaintFrom(part.place, next))
       )
-    } yield step.copy(frames = frames ++ step.frames)
+    } yield step.copy(send = changes ++ step.send)
   }
 
   /** What `s` is owed for every key the logs name after `from`, its own
@@ -120,12 +118,12 @@ private[runtime] final class SessionSteps(
       at: Shared,
       from: Reached,
       lost: Boolean = false
-  ): IO[(List[Addressed], PagePart)] = {
+  ): IO[(Send, PagePart)] = {
     val keys = at.log.since(from.store + 1) :::
       at.derived.since(from.store + 1) ::: s.log.since(from.own + 1)
     val viewer = renderer.viewer(s, at)
     val read =
-      if (!renderer.reads(keys)) IO.pure(Nil)
+      if (!renderer.reads(keys)) IO.pure(Send.empty)
       else
         Patches.resume(
           renderer,
@@ -243,16 +241,16 @@ private[runtime] final class SessionSteps(
               logger.debug(s"${s.slug}: the opening repaints ($why)") *>
                 painting(on, base).map(_.map(Left(_)))
             // Asked above: a reload is the whole page's.
-            case Opening.Reload => IO.pure(s -> Right(Nil))
+            case Opening.Reload => IO.pure(s -> Right(Send.empty))
       }
       next = was.copy(parts = sent.map(_._1))
       shown = served.map(_.renderer).zip(next.parts)
       painted = sent.toList.flatMap(_._2.left.toOption)
       hole = SessionSteps.holeOf(served.map(_.renderer), painted.size)
-      (head, frames) = navigated match
+      (head, repainted) = navigated match
         case Some(n) =>
           val h = PageShell.head(page, slug, assets.rewrite, n.leaving)
-          (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
+          Send(html = h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
             // None where the page goes up to an island that shows nothing by
             // default, whose hole is emptied.
             painted,
@@ -262,22 +260,22 @@ private[runtime] final class SessionSteps(
         case None =>
           val stale = cursor.exists(_.patchHash != page.patchHash)
           (if (stale) PageShell.headPatches(page, slug, assets.rewrite)
-           else Nil) -> NonEmptyList
+           else Send.empty) -> NonEmptyList
             .fromList(painted)
-            .toList
-            .flatMap(Patches.repaint(_, hole))
+            .foldMap(Patches.repaint(_, hole))
     } yield Session.Step(
       next,
-      head ++ sent.toList.flatMap(_._2.getOrElse(Nil)) ++ frames ++ (
-        // With the variables: a stream that died between a press's patch and
-        // its commit left them disagreeing.
-        PageWire.openingSignals(
-          shown,
-          haDown = !up,
-          // The request's own can predate a Back committed since.
-          was.back.toList :+ PageWire.backAskOf(req)
-        ) :: navigated.toList.map(_.landingSignals(shown))
-      ),
+      head ++ sent.toList.foldMap(_._2.getOrElse(Send.empty)) ++ repainted ++
+        Send(receipt =
+          // With the variables: a stream that died between a press's patch and
+          // its commit left them disagreeing.
+          PageWire.openingSignals(
+            shown,
+            haDown = !up,
+            // The request's own can predate a Back committed since.
+            was.back.toList :+ PageWire.backAskOf(req)
+          ) ++ navigated.fold(Map.empty)(_.landingSignals(shown))
+        ),
       ()
     )
   }
@@ -287,7 +285,7 @@ private[runtime] final class SessionSteps(
       on: ServedPart,
       s: PagePart,
       lost: Option[Reached]
-  ): IO[(PagePart, Either[Patches.Painting, List[SseFrame]])] = {
+  ): IO[(PagePart, Either[Patches.Painting, Send])] = {
     val renderer = on.renderer
     // No log names a forgotten session's choices, and its page's DOM can be
     // ahead of the values it echoes: a press's fill lands, the stream dies
@@ -314,7 +312,7 @@ private[runtime] final class SessionSteps(
       painter = (s.painter, lost) match
         case (Painter.Unpainted, Some(e)) => Painter.By(renderer.generation, e)
         case _                            => next.painter
-    ) -> Right(patches.map(_.patch.toSse))
+    ) -> Right(patches)
   }
 
   /** `s` painted anew by what serves it, and what that takes. */
@@ -380,7 +378,7 @@ private[runtime] final class SessionSteps(
           entry
             .fold(IO.pure(now))(atEntry(on.renderer, _, now))
             .flatMap(commitVars(on.renderer, left(part.place), _))
-            .map(step => step.next -> step.frames)
+            .map(step => step.next -> step.send)
         else
           // Where a page load would open its variables, before the URL's
           // choices.
@@ -389,7 +387,7 @@ private[runtime] final class SessionSteps(
             .map(snap =>
               part.copy(initialValues =
                 on.renderer.initialValuesFor(snap.states)
-              ) -> Nil
+              ) -> Send.empty
             )
       }
       nav <- site.navOf(serving.last.renderer)
@@ -410,8 +408,8 @@ private[runtime] final class SessionSteps(
       )(page.copy(parts = moved.map(_._1)))
     } yield Session.Step(
       opened.next,
-      Datastar.script(to.leaveCall(params)) ::
-        SessionSteps.commitsLast(moved.toList.map(_._2)) ++ opened.frames,
+      Send(html = List(Patch.Written(Datastar.script(to.leaveCall(params))))) ++
+        moved.foldMap(_._2) ++ opened.send,
       ()
     )
   }
@@ -432,7 +430,7 @@ private[runtime] final class SessionSteps(
       case Painter.Unpainted                  => None
       case Painter.By(p, _) if p eq stamp     => None
       case Painter.Reloading(i) if i eq stamp =>
-        Some(IO.pure(Session.Step(was, Nil, ())))
+        Some(IO.pure(Session.Step(was, Send.empty, ())))
       case Painter.By(p, _)
           if installed.rendererOf.exists(_.reloadHash == p.reloadHash) =>
         Some(repaintFrom(part.place, was))
@@ -451,9 +449,7 @@ private[runtime] final class SessionSteps(
             )
           )
       )
-      .map(parts =>
-        Session.Step(was.copy(parts = parts), List(reloadPatch), ())
-      )
+      .map(parts => Session.Step(was.copy(parts = parts), PageWire.reload, ()))
 
   /** The part at `place` painted anew, with those in it. A reload where the
     * path no longer shows the same islands.
@@ -495,20 +491,20 @@ private[runtime] final class SessionSteps(
             next,
             (if (stale)
                PageShell.headPatches(page, was.innermost.slug, assets.rewrite)
-             else Nil) ++
+             else Send.empty) ++
               NonEmptyList
                 .fromList(painted.map(_._2))
-                .toList
-                .flatMap(
+                .foldMap(
                   Patches.repaint(
                     _,
                     SessionSteps.holeOf(served.map(_.renderer), painted.size)
                   )
                 ) ++
-              held
-                .map(c => Datastar.patchSignals(VarKey.committedSignals(c))) :+
-              // The hashes as well: a swap can move them.
-              PageWire.cursorSignals(page, next.parts),
+              Send(receipt =
+                VarKey.committedSignals(held.flatten.toMap) ++
+                  // The hashes as well: a swap can move them.
+                  PageWire.cursorValues(page, next.parts)
+              ),
             ()
           )
       }
@@ -540,7 +536,7 @@ private[runtime] final class SessionSteps(
     if (renderer.vars.defaults.contains(key))
       setVar(renderer, key, chosen, page.exists(_._1.vars.isRead(key)))(now)
     else if (renderer.vars.moved(s.values, now.values).isEmpty)
-      IO.pure(Session.StepOf(now, Nil, ()))
+      IO.pure(Session.StepOf(now, Send.empty, ()))
     else commitVars(renderer, s, now)
   }
 
@@ -584,8 +580,7 @@ private[runtime] final class SessionSteps(
     * whatever moved is re-rendered as a press would. One the entry does not
     * show has no parameter there to read, so it keeps its value: a popup
     * reopens as it was left. Run for each part of the page, each `outer` as the
-    * one before left it; the outermost, whose frames go last
-    * ([[SessionSteps.commitsLast]]), answers.
+    * one before left it; the outermost answers.
     */
   def fromHistory(
       renderer: Renderer,
@@ -690,7 +685,7 @@ private[runtime] final class SessionSteps(
       (patches, next) = read
     } yield Session.Step(
       next,
-      PageWire.commitFrames(
+      PageWire.committedWith(
         patches,
         next,
         renderer.vars
@@ -765,13 +760,6 @@ private[runtime] final class SessionSteps(
 
 private[runtime] object SessionSteps {
 
-  /** One step's frames of each part, outermost first, in the order they go: the
-    * innermost's first, so a variable's commit, its declarer's, follows what it
-    * moved in the parts inside (ADR 0025).
-    */
-  def commitsLast(parts: List[List[SseFrame]]): List[SseFrame] =
-    parts.reverse.flatten
-
   /** What a painting is known by: a renderer's stamp, or the failure. */
   private def stampOf(installed: RendererState): AnyRef =
     installed.rendererOf.fold[AnyRef](installed)(_.generation)
@@ -822,8 +810,8 @@ private[runtime] object SessionSteps {
       step.copy(answer =
         Opened(
           sent,
-          step.frames.size,
-          step.frames.map(_.bytes.size.toLong).sum
+          step.send.frames.size,
+          step.send.frames.map(_.bytes.size.toLong).sum
         )
       )
   }

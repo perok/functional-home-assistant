@@ -3,7 +3,7 @@ package fh.view.runtime.http
 import cats.effect.IO
 import fh.view.model.{ClientModule, PagePath}
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.render.{Datastar, PageHead, Renderer, Sink, SseFrame}
+import fh.view.runtime.render.{Datastar, PageHead, Patch, Renderer, Send, Sink}
 import fh.view.build.Site
 import io.circe.Json
 import org.http4s.*
@@ -118,9 +118,9 @@ private[runtime] object PageShell {
     * call.
     */
   final case class Head(
-      sheets: Option[SseFrame],
+      sheets: Option[Patch],
       elements: String,
-      scripts: Option[SseFrame]
+      scripts: Option[Patch]
   )
 
   /** Over `leaving`, the page's head as a navigation finds it, only the parts
@@ -137,14 +137,16 @@ private[runtime] object PageShell {
       leaving.forall(part(_) != part(page))
     Head(
       Option.when(moved(p => headCall(p.inner, rewrite)))(
-        Datastar.script(headCall(renderer, rewrite))
+        Patch.Written(Datastar.script(headCall(renderer, rewrite)))
       ),
       page.styleTags.zipWithIndex.collect {
         case (tag, i) if moved(_.styleTags(i)) => tag
       }.mkString + titleTag(renderer.title, slug) +
         (if (moved(_.inner.bannersTag)) renderer.bannersTag else ""),
       Option.when(moved(_.scriptSet) || moved(_.modules))(
-        Datastar.script(importCalls(page.modules) + page.scriptSet)
+        Patch.Written(
+          Datastar.script(importCalls(page.modules) + page.scriptSet)
+        )
       )
     )
   }
@@ -156,9 +158,11 @@ private[runtime] object PageShell {
       page: PageHead,
       slug: String,
       rewrite: String => String
-  ): List[SseFrame] = {
+  ): Send = {
     val h = head(page, slug, rewrite)
-    h.sheets.toList ++ (Datastar.patchElements(h.elements) :: h.scripts.toList)
+    Send(html =
+      h.sheets.toList ++ (Patch.Morph(h.elements) :: h.scripts.toList)
+    )
   }
 
   // The browser runs a module once however often it is imported.

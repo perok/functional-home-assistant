@@ -7,7 +7,7 @@ import cats.effect.unsafe.implicits.global
 import cats.syntax.all.*
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.Server
-import fh.view.runtime.render.SseFrame
+import fh.view.runtime.render.{Patch, Send, SseFrame}
 import fh.view.runtime.session.{Outlet, Session, SessionState, Tenure}
 import fh.view.telemetry.Logging
 import org.openjdk.jmh.annotations.*
@@ -90,7 +90,9 @@ class SessionStepBench {
       (for {
         s <- Session.create(SessionState.on("bench"), supervisor, logger)
         _ <- s.relinquish(Tenure.Fresh)
-        refused <- s.run(st => IO.pure(Session.Step(st, Nil, ()))).attempt
+        refused <- s
+          .run(st => IO.pure(Session.Step(st, Send.empty, ())))
+          .attempt
       } yield refused).unsafeRunSync()
     )
 
@@ -112,7 +114,7 @@ object SessionStepBench {
       IO.pure(
         Session.Step(
           s.put(s.innermost.copy(position = s.innermost.position + 1)),
-          List(frame),
+          Send(html = List(Patch.Written(frame))),
           ()
         )
       )

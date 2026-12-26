@@ -3,7 +3,7 @@ package fh.view.runtime
 import cats.effect.{Deferred, FiberIO, IO, Ref}
 import cats.syntax.all.*
 import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
-import fh.view.runtime.render.{Datastar, Renderer}
+import fh.view.runtime.render.{Patch, Renderer, Send}
 import fh.view.runtime.session.{Navigation, Session, Tenure}
 import fh.view.model.{
   Dashboard,
@@ -136,7 +136,7 @@ class PageStreamSuite extends ServerHarness {
         session <- ts.sessions.get(doc.conn).map(_.get)
         go <- Deferred[IO, Unit]
         busy <- session
-          .run(s => go.get.as(Session.Step(s, Nil, ())))
+          .run(s => go.get.as(Session.Step(s, Send.empty, ())))
           .start
         swap <- queued(ts.server.swap(doc.conn, to("second")))
         end = read._2.cancel *> session.tenure.waitUntil(!held(_))
@@ -209,7 +209,7 @@ class PageStreamSuite extends ServerHarness {
               .as(
                 Session.Step(
                   s,
-                  List(Datastar.patchElements(List("""<i id="late"></i>"""))),
+                  Send(html = List(Patch.Morph("""<i id="late"></i>"""))),
                   ()
                 )
               )

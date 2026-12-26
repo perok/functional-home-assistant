@@ -81,12 +81,14 @@ private[runtime] final case class ByteValues(
 ) derives CanEqual
 
 /** A walk's accumulator: how many nodes with a rendering of their own it
-  * painted, and every signal its bytes seeded, a map per node. A fill or
-  * repaint sends those as a frame, since a morph re-applies a seed only where
-  * its text changed. `inner` writes the part of the page in this one, in its
-  * hole ([[Renderer.holeNode]]).
+  * painted, and every signal its nodes read, a map per node: what a page load
+  * has in its bytes, and a send has beside them ([[Send]]). `inner` writes the
+  * part of the page in this one, in its hole ([[Renderer.holeNode]]).
   */
-private[runtime] final class Trace(val inner: Sink => Unit = _ => ()) {
+private[runtime] final class Trace(
+    val form: SlotForm,
+    val inner: Sink => Unit = _ => ()
+) {
   var painted = 0
   private val seeded = List.newBuilder[Map[SignalId, SlotValue]]
   def seed(signals: Map[SignalId, SlotValue]): Unit =
@@ -95,7 +97,7 @@ private[runtime] final class Trace(val inner: Sink => Unit = _ => ()) {
 }
 
 /** A host's rendering, a part per set member or a pick's case, and the signals
-  * its bytes seeded.
+  * its nodes read.
   */
 private[runtime] case class HostContent(
     html: String,
@@ -1064,23 +1066,26 @@ class Renderer(val validated: Dashboard.Validated) {
     holeNode.toList.flatMap(index.ixsOf).flatMap(beside).map(index.id).toSet
   }
 
-  /** What a repaint morphs over the root, with the signals baked into it. */
+  /** The body as a page load has it, with the signals baked into it: only tests
+    * and benches call it.
+    */
   private[runtime] def renderBodyTraced(
       shared: Shared,
       viewing: Viewing
   ): Traced =
-    traced(dashboard.card, shared, viewing)
+    traced(dashboard.card, shared, viewing, SlotForm.Document)
 
-  /** [[renderBodyTraced]] walked into `out`, answering what it seeded and
-    * painted, nothing of what `inner` wrote.
+  /** The body walked into `out`, answering what it reads and painted, nothing
+    * of what `inner` wrote.
     */
   private[runtime] def renderBodyInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing,
-      inner: Sink => Unit = _ => ()
+      inner: Sink => Unit = _ => (),
+      form: SlotForm = SlotForm.Document
   ): Trace = {
-    val trace = new Trace(inner)
+    val trace = new Trace(form, inner)
     tracedInto(out, dashboard.card, shared, viewing, trace)
     trace
   }
@@ -1118,7 +1123,7 @@ class Renderer(val validated: Dashboard.Validated) {
         val plan = planOf(c.id, c, shared)
         patchOf(plan, valuesOf(plan, shared, viewing.fragments))
       case c: Ready.Component if ownRenderingOf(c) =>
-        traced(c, shared, viewing).html
+        traced(c, shared, viewing, form).html
     }
 
   /** Whether a member is its own patch target in every clause: a leaf card. A
@@ -1127,9 +1132,8 @@ class Renderer(val validated: Dashboard.Validated) {
   def memberIsTarget(id: NodeId): Boolean =
     members.clauseNodesAt(id).forall(ownRenderingOf)
 
-  /** A member's whole element in document form: what an arrival or a clause
-    * switch inserts. Per viewer, since a member holding regions can show a
-    * viewer's choice.
+  /** A member's whole element: what an arrival or a clause switch inserts. Per
+    * viewer, since a member holding regions can show a viewer's choice.
     */
   def renderMemberTraced(
       id: NodeId,
@@ -1366,7 +1370,7 @@ class Renderer(val validated: Dashboard.Validated) {
       buf.result
     }
 
-  /** A subtree's document bytes, and the signals they seed. */
+  /** A subtree's bytes, and the signals its nodes read. */
   private[runtime] case class Traced(
       html: String,
       seeds: List[Map[SignalId, SlotValue]]
@@ -1389,15 +1393,16 @@ class Renderer(val validated: Dashboard.Validated) {
   private def traced(
       node: Ready.Node,
       shared: Shared,
-      viewing: Viewing
+      viewing: Viewing,
+      form: SlotForm = SlotForm.Patch
   ): Traced = {
-    val trace = new Trace
+    val trace = new Trace(form)
     val html = tracedHtml(node, shared, viewing, trace)
     Traced(html, trace.seeds)
   }
 
-  /** A subtree's document bytes, its trace into the caller's accumulator. The
-    * buffer is presized: growing it is the copy this walk exists to remove.
+  /** A subtree's bytes, its trace into the caller's accumulator. The buffer is
+    * presized: growing it is the copy this walk exists to remove.
     */
   private def tracedHtml(
       node: Ready.Node,
@@ -1414,9 +1419,9 @@ class Renderer(val validated: Dashboard.Validated) {
     out.result
   }
 
-  /** A node's document bytes appended to `out`, and every own-rendering node's
-    * byte-slot values into `trace`. An accumulator, not per-level maps merged
-    * upward: those allocated per node per paint and re-copied every ancestor's.
+  /** A node's bytes appended to `out`, and every own-rendering node's byte-slot
+    * values into `trace`. An accumulator, not per-level maps merged upward:
+    * those allocated per node per paint and re-copied every ancestor's.
     */
   private def tracedInto(
       out: Sink,
@@ -1472,7 +1477,7 @@ class Renderer(val validated: Dashboard.Validated) {
           )
         }
 
-        bodyInto(out, SlotForm.Document)
+        bodyInto(out, trace.form)
 
         if (plan.ownRendering) trace.painted += 1
         trace.seed(resolved.signals)

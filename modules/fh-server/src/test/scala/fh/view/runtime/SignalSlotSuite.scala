@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.EntityState
 import fh.view.runtime.http.PageWire
-import fh.view.runtime.render.{Addressed, Datastar, Patch, Patches, Renderer}
+import fh.view.runtime.render.{Datastar, Patch, Renderer, Send}
 import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.Sets
 
@@ -111,11 +111,11 @@ class SignalSlotSuite extends ServerHarness {
 
   private def renderer = TestRenderer(dash)
 
-  /** Slot values are strings on the wire; [[Patch.Signals]] is `Json` so the
-    * cursor, a nested object, can merge into the same patch.
+  /** Slot values are strings on the wire; a [[Send]]'s are `Json` so the
+    * cursor, a nested object, can go in the same event.
     */
-  private def frame(kv: (fh.view.model.SignalId, String)*): Patch.Signals =
-    Patch.Signals(kv.map { case (k, v) =>
+  private def frame(kv: (fh.view.model.SignalId, String)*): Send =
+    Send(kv.map { case (k, v) =>
       k -> io.circe.Json.fromString(v)
     }.toMap)
 
@@ -221,7 +221,7 @@ class SignalSlotSuite extends ServerHarness {
       r: Renderer,
       was: Map[String, EntityState],
       now: Map[String, EntityState]
-  ): List[Addressed] = {
+  ): Send = {
     resumeNow(r, List("sensor.a"), now, was = was)
   }
 
@@ -229,8 +229,8 @@ class SignalSlotSuite extends ServerHarness {
     val r = renderer
     val out = resumeFrom(r, at("21.4"), at("21.5"))
     assertEquals(
-      out.map(_.patch),
-      List(frame(sig("sensor.a") -> "21.5")),
+      out,
+      frame(sig("sensor.a") -> "21.5"),
       clue = events(out).map(_.render)
     )
     assertEquals(elementPatches(events(out)), Nil)
@@ -239,15 +239,15 @@ class SignalSlotSuite extends ServerHarness {
   test("a change to a NON-signal slot still morphs the card") {
     val r = renderer
     val out = resumeFrom(r, at("21.4"), at("21.4", name = "Landing"))
-    val morphs = out.map(_.patch).collect { case m: Patch.Morph => m }
+    val morphs = out.html.collect { case m: Patch.Morph => m }
     assertEquals(morphs.size, 1, clue = events(out).map(_.render))
     assert(morphs.head.html.contains("Landing"), clue = morphs.head.html)
-    assertEquals(out.map(_.patch).collect { case s: Patch.Signals => s }, Nil)
+    assertEquals(out.signals, Map.empty)
   }
 
   test("nothing is sent when no key was logged") {
     val r = renderer
-    assertEquals(resumeFrom(r, at("21.4"), at("21.4")), Nil)
+    assertEquals(resumeFrom(r, at("21.4"), at("21.4")), Send.empty)
   }
 
   test("a value that moved and came back is current after a resume") {
@@ -262,7 +262,7 @@ class SignalSlotSuite extends ServerHarness {
       at("21.4")
     )
     val now = frame(sig("sensor.a") -> "21.4")
-    assertEquals(viaB.map(_.patch), List(now))
+    assertEquals(viaB, now)
     // The name's slot hears it too, and its bytes are today's, sent unasked
     // whether they differ from the client's.
     val card = r
@@ -272,7 +272,7 @@ class SignalSlotSuite extends ServerHarness {
         Viewing(FetchSnapshot.empty)
       )
       .get
-    assertEquals(fromA.map(_.patch), List(now, Patch.Morph(card)))
+    assertEquals(fromA, now.copy(html = List(Patch.Morph(card))))
   }
 
   test("a signal slot's tick after a page load morphs nothing") {
@@ -639,8 +639,8 @@ class SignalSlotSuite extends ServerHarness {
       was = lit(40)
     )
     assertEquals(
-      out.map(_.patch),
-      List(frame(sig("light.a", brightnessRead) -> "41"))
+      out,
+      frame(sig("light.a", brightnessRead) -> "41")
     )
   }
 
@@ -653,13 +653,11 @@ class SignalSlotSuite extends ServerHarness {
       was = lit(40)
     )
     assertEquals(
-      out.map(_.patch),
-      List(
-        frame(
-          sig("light.a", brightnessRead) -> "41",
-          bound(leaf, "value") -> "41",
-          sig("light.a", fillPct) -> "41%"
-        )
+      out,
+      frame(
+        sig("light.a", brightnessRead) -> "41",
+        bound(leaf, "value") -> "41",
+        sig("light.a", fillPct) -> "41%"
       ),
       clue = events(out).map(_.render)
     )
@@ -727,11 +725,7 @@ class SignalSlotSuite extends ServerHarness {
         Map(read -> Staged(1L, """{"points":[[0,0.0],[60000,1.0]]}"""))
       ),
       ticked = Option.when(ticked)(read.key).toList
-    ).map(_.patch)
-      .collect { case Patch.Signals(values) => values.values }
-      .flatten
-      .flatMap(_.asString)
-      .toSet
+    ).signals.values.flatMap(_.asString).toSet
   }
 
   private def sentByInputs(moved: String): Set[String] =
@@ -837,12 +831,10 @@ class SignalSlotSuite extends ServerHarness {
       was = lock("locked")
     )
     assertEquals(
-      out.map(_.patch),
-      List(
-        frame(
-          sig("lock.front", "value.state") -> "unlocked",
-          sig("lock.front", lockService) -> "lock/lock"
-        )
+      out,
+      frame(
+        sig("lock.front", "value.state") -> "unlocked",
+        sig("lock.front", lockService) -> "lock/lock"
       ),
       clue = events(out).map(_.render)
     )
@@ -889,8 +881,8 @@ class SignalSlotSuite extends ServerHarness {
         was = at("21.4")
       )
     assertEquals(
-      out.map(_.patch),
-      List(frame(sig("sensor.a") -> "21.5")),
+      out,
+      frame(sig("sensor.a") -> "21.5"),
       clue = events(out).map(_.render)
     )
     assertEquals(elementPatches(events(out)), Nil)
@@ -969,15 +961,13 @@ class SignalSlotSuite extends ServerHarness {
       lightAt(41, "dim", "cool"),
       was = lightAt(40, "on", "warm")
     )
-    val entries = out.map(_.patch).collect { case s: Patch.Signals => s.values }
-    assertEquals(entries.map(_.size), List(3), clue = entries)
+    assertEquals(out.signals.size, 3, clue = out.signals)
     assertEquals(elementPatches(events(out)), Nil)
   }
 
-  test("a fill seeds an entity the page has never shown") {
-    // Why the seed cannot move to one document-level `data-signals`: a case
-    // can introduce an entity nothing on the page reads, so no frame is coming
-    // and the fill's own bytes are the only way to make it correct (ADR 0017).
+  test("a fill comes with the values of an entity the page never showed") {
+    // A case can introduce an entity nothing on the page reads, whose values no
+    // change is coming to send.
     val tabs = PklFixture.shape(
       """card = (c.tabs) { tabs { ["A"] { t.hole("a") } ["B"] { t.hole("b") } } }"""
     )
@@ -1004,12 +994,16 @@ class SignalSlotSuite extends ServerHarness {
         Shared.of(states),
         Viewing(FetchSnapshot.empty)
       )
-      .map(_._2.html)
+      .map(_._2)
       .get
-    assert(fill.contains("data-text=\"$_e.sensor.unseen.state\""), clue = fill)
     assert(
-      fill.contains("data-signals=\"{_e: {sensor: {unseen: {state: '7'"),
+      fill.html.contains("data-text=\"$_e.sensor.unseen.state\""),
       clue = fill
+    )
+    assert(!fill.html.contains("data-signals"), clue = fill)
+    assertEquals(
+      fill.seeds.flatMap(_.values.map(fh.view.model.SlotValue.text)),
+      List("7")
     )
   }
 
@@ -1020,7 +1014,7 @@ class SignalSlotSuite extends ServerHarness {
     )
 
   test("a frame MERGES every node the batch touched") {
-    // `signalFrame` collects across all candidates, so two entities moving in
+    // `Patches.signalsOwed` collects across all candidates, so two entities moving in
     // one HA frame are one frame.
     val r = TestRenderer(twoNodes)
     val out =
@@ -1031,12 +1025,10 @@ class SignalSlotSuite extends ServerHarness {
         was = both("1", "2")
       )
     assertEquals(
-      out.map(_.patch),
-      List(
-        frame(
-          sig("sensor.a") -> "9",
-          sig("sensor.b") -> "8"
-        )
+      out,
+      frame(
+        sig("sensor.a") -> "9",
+        sig("sensor.b") -> "8"
       ),
       clue = events(out).map(_.render)
     )
@@ -1054,8 +1046,8 @@ class SignalSlotSuite extends ServerHarness {
       was = at("21.4")
     )
     assertEquals(
-      out.map(_.patch),
-      List(frame(sig("sensor.a") -> "21.6")),
+      out,
+      frame(sig("sensor.a") -> "21.6"),
       clue = events(out).map(_.render)
     )
   }
@@ -1117,14 +1109,13 @@ class SignalSlotSuite extends ServerHarness {
   }
 
   test("the cursor merges into a signals-only batch, and not past a morph") {
-    // `encode` merges adjacent signal patches, and the cursor rides as a patch,
-    // so a value tick is one event.
+    // With no HTML to receive, a value tick is one event.
     val values = frame(sig("sensor.a") -> "21.5")
-    val cursor = PageWire
-      .cursorPatch(List(PagePart.on("d").copy(sent = Reached(4L, 1L))))
-      .get
+    val cursor = Send(receipt =
+      PageWire.sentNumbers(List(PagePart.on("d").copy(sent = Reached(4L, 1L))))
+    )
     assertEquals(
-      Patches.encode(List(Addressed(values), Addressed(cursor))).map(_.data),
+      (values ++ cursor).frames.map(_.data),
       List(
         Some(
           """signals {"_cursor":{"p0":{"send":4,"own":1}},""" +
@@ -1134,15 +1125,10 @@ class SignalSlotSuite extends ServerHarness {
     )
     // Echoing the cursor claims to have applied what came before it, so it must
     // not overtake a morph (ADR 0011).
-    val withMorph = Patches.encode(
-      List(
-        Addressed(values),
-        Addressed(Patch.Morph("<div id=\"c\"></div>")),
-        Addressed(cursor)
-      )
-    )
+    val withMorph = (values ++ cursor ++
+      Send(html = List(Patch.Morph("<div id=\"c\"></div>")))).frames
     assertEquals(withMorph.size, 3, clue = withMorph.map(_.render))
-    assertEquals(withMorph.last.data, Some(cursor.toSse.data.get))
+    assertEquals(withMorph.last.data, Some(cursor.frames.head.data.get))
   }
 
   test("a member leaving sends the remove and NO signal for it") {
@@ -1185,7 +1171,7 @@ class SignalSlotSuite extends ServerHarness {
     val gone = on.updated("light.a", st("light.a", "off"))
     val out = resumeNow(r, List("light.a"), gone, was = on)
     assertEquals(
-      out.map(_.patch.toSse),
+      out.frames,
       List(Datastar.remove(r.elementId("c_light_a").selector)),
       clue = events(out).map(_.render)
     )
@@ -1448,8 +1434,8 @@ class SignalSlotSuite extends ServerHarness {
     val out =
       resumeNow(r, List("sensor.a"), tinted("blue"), was = tinted("red"))
     assertEquals(
-      out.map(_.patch),
-      List(frame(sig("sensor.a", tintRead) -> "blue")),
+      out,
+      frame(sig("sensor.a", tintRead) -> "blue"),
       clue = events(out).map(_.render)
     )
     assertEquals(elementPatches(events(out)), Nil)

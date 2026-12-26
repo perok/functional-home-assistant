@@ -125,7 +125,8 @@ class ResumePatchesSuite extends munit.FunSuite {
           )
       )
       .unsafeRunSync()
-      .map(_.patch.toSse.render)
+      .frames
+      .map(_.render)
   }
 
   private def without(ids: String*) =

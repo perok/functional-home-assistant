@@ -3,15 +3,7 @@ package fh.view.runtime.http
 import cats.data.NonEmptyList
 import cats.effect.IO
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.render.{
-  Addressed,
-  Datastar,
-  PageHead,
-  Patch,
-  Patches,
-  Renderer,
-  SseFrame
-}
+import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.model.SignalId
 import io.circe.{Decoder, Json}
@@ -240,8 +232,9 @@ private[runtime] object PageWire {
 
   val ReloadSignal: SignalId = SignalId.derived("_reload")
 
-  val reloadPatch: SseFrame =
-    Datastar.patchSignals(Map(ReloadSignal -> Json.True))
+  val reload: Send = Send(Map(ReloadSignal -> Json.True))
+
+  val reloadPatch: SseFrame = reload.frames.head
 
   /** What a reconnecting browser claims its DOM holds. `sends` by
     * [[PagePart.place]].
@@ -325,6 +318,9 @@ private[runtime] object PageWire {
   def cursorParam(field: String): String =
     s"$CursorSignal.$field"
 
+  private def cursorField(field: String): SignalId =
+    SignalId.derived(cursorParam(field))
+
   /** Signals first, as in [[cursorOf]]. */
   def connOf(req: Request[IO]): Option[String] =
     signalsOf(req)
@@ -353,32 +349,29 @@ private[runtime] object PageWire {
       .map(_.hcursor)
 
   /** Sent on connect and on a swap, where the hashes can change; live batches
-    * send [[cursorPatch]] alone.
+    * send [[sentNumbers]] alone.
     */
-  private def cursorValues(
+  def cursorValues(
       head: PageHead,
       parts: NonEmptyList[PagePart]
   ): Map[SignalId, Json] =
     Map(
-      CursorSignal -> Json.fromFields(
-        List(
-          ReloadHashSignal -> Json.fromString(head.reloadHash),
-          PatchHashSignal -> Json.fromString(head.patchHash)
-        ) ++ parts.toList.map(sentField)
+      cursorField(ReloadHashSignal) -> Json.fromString(head.reloadHash),
+      cursorField(PatchHashSignal) -> Json.fromString(head.patchHash)
+    ) ++ sentNumbers(parts.toList)
+
+  /** The numbers of the parts something was sent to. A signal per part, so two
+    * parts' sends add up ([[Send]]).
+    */
+  def sentNumbers(sent: List[PagePart]): Map[SignalId, Json] =
+    sent
+      .map(part =>
+        cursorField(partKey(part.place)) -> Json.obj(
+          SendSignal -> Json.fromLong(part.sent.store),
+          OwnSignal -> Json.fromLong(part.sent.own)
+        )
       )
-    )
-
-  private def sentField(part: PagePart): (String, Json) =
-    partKey(part.place) -> Json.obj(
-      SendSignal -> Json.fromLong(part.sent.store),
-      OwnSignal -> Json.fromLong(part.sent.own)
-    )
-
-  def cursorSignals(
-      head: PageHead,
-      parts: NonEmptyList[PagePart]
-  ): SseFrame =
-    Datastar.patchSignals(cursorValues(head, parts))
+      .toMap
 
   /** Every variable of the page with the value this viewer has of it. */
   def committed(
@@ -386,8 +379,8 @@ private[runtime] object PageWire {
   ): Map[VarKey, String] =
     page.toList.flatMap((r, s) => r.vars.committed(s.values)).toMap
 
-  /** A connect's last event: the cursor plus what only the server may assert
-    * (ADR 0025) — HA's health, and the node variables, total so a choice this
+  /** A connect's receipt: the cursor plus what only the server may assert (ADR
+    * 0025) — HA's health, and the node variables, total so a choice this
     * session does not hold resets to the declared value — and every ask ended,
     * the Backs' in `backs` included ([[BackSignal]]). What a connect does not
     * commit never will: a dead stream leaves an ask standing, and its commit is
@@ -397,43 +390,30 @@ private[runtime] object PageWire {
       page: NonEmptyList[(Renderer, PagePart)],
       haDown: Boolean,
       backs: List[String] = Nil
-  ): SseFrame = {
+  ): Map[SignalId, Json] = {
     val values = committed(page)
-    Datastar.patchSignals(
-      cursorValues(PageHead(page.map(_._1)), page.map(_._2)) ++
-        Map(
-          HaDownSignal -> Json.fromBoolean(haDown),
-          BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
-        ) ++
-        VarKey.committedSignals(values) ++
-        values.keys.map(k => k.pendingSignal -> Json.fromString(""))
-    )
+    cursorValues(PageHead(page.map(_._1)), page.map(_._2)) ++
+      Map(
+        HaDownSignal -> Json.fromBoolean(haDown),
+        BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
+      ) ++
+      VarKey.committedSignals(values) ++
+      values.keys.map(k => k.pendingSignal -> Json.fromString(""))
   }
 
-  /** The numbers of the parts a pull sent something to. A patch, so
-    * [[Patches.encode]] can merge it into the batch's own signal frame.
+  /** What a variable change sends: its `patches`, received once the commit is,
+    * which carries the send's number when it patched.
     */
-  def cursorPatch(sent: List[PagePart]): Option[Patch] =
-    Option.when(sent.nonEmpty)(Patch.Signals(Map(cursorJson(sent))))
-
-  private def cursorJson(sent: List[PagePart]): (SignalId, Json) =
-    CursorSignal -> Json.fromFields(sent.map(sentField))
-
-  /** A variable change's send: its patches, then the commit, which carries the
-    * send's number when it patched, last so an echo of it says the panel
-    * applied.
-    */
-  def commitFrames(
-      patches: List[Addressed],
+  def committedWith(
+      patches: Send,
       part: PagePart,
       committed: Map[VarKey, String],
       answer: Map[SignalId, Json]
-  ): List[SseFrame] = {
-    val last = VarKey.committedSignals(committed) ++
-      Option.when(patches.nonEmpty)(cursorJson(List(part))) ++ answer
-    Patches.encode(patches) ++
-      Option.when(last.nonEmpty)(Datastar.patchSignals(last))
-  }
+  ): Send =
+    patches ++ Send(receipt =
+      VarKey.committedSignals(committed) ++
+        (if (patches.isEmpty) Map.empty else sentNumbers(List(part))) ++ answer
+    )
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs

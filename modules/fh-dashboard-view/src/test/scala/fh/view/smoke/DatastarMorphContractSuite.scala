@@ -776,9 +776,9 @@ class DatastarMorphContractSuite extends BrowserSuite {
     }
   }
 
-  /** Why `Patches.signalFrame` goes first in a batch. A member insert carries
-    * no seed (ADR 0017), so the frame is its only value; with `signalFrame`
-    * last every other test stays green while an inserted card flashes blank.
+  /** Why a `Send`'s values go first. The HTML carries none (ADR 0017); with
+    * them last every other test stays green while an inserted card flashes
+    * blank.
     *
     * A `MutationObserver` reports `["", "42"]` for both orders, since the DOM
     * always passes through blank, so this samples per animation frame: what is

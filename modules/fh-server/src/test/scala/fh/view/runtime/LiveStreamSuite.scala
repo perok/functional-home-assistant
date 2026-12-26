@@ -1,6 +1,7 @@
 package fh.view.runtime
 
 import fh.view.runtime.decide.{Field, SourceKey, VarKey}
+import fh.view.runtime.RendererTestOps.*
 import fh.view.testkit.Slots
 
 import fh.view.testkit.TestCard
@@ -239,23 +240,23 @@ class LiveStreamSuite extends ServerHarness {
     // leaves the bar be.
     val pressed = resumed(Nil)
     assert(
-      !pressed.exists(_.patch.toSse.render.contains(host: String)),
-      clue = pressed.map(_.patch.toSse.render)
+      !pressed.frames.exists(_.render.contains(host: String)),
+      clue = pressed.frames.map(_.render)
     )
     val owed = resumed(List("sensor.title"))
     assert(
-      owed.exists(_.patch.toSse.render.contains(host: String)),
-      clue = owed.map(_.patch.toSse.render)
+      owed.frames.exists(_.render.contains(host: String)),
+      clue = owed.frames.map(_.render)
     )
     // Owed per viewer because it is a different case, not because one node
     // has two renderings.
     assert(
-      owed.exists(_.patch.toSse.render.contains("c_0_panel_0_1")),
-      clue = owed.map(_.patch.toSse.render)
+      owed.frames.exists(_.render.contains("c_0_panel_0_1")),
+      clue = owed.frames.map(_.render)
     )
     assert(
-      !owed.exists(_.patch.toSse.render.contains(LitClass)),
-      clue = owed.map(_.patch.toSse.render)
+      !owed.frames.exists(_.render.contains(LitClass)),
+      clue = owed.frames.map(_.render)
     )
   }
 
@@ -276,12 +277,12 @@ class LiveStreamSuite extends ServerHarness {
       mine
     )
     assert(
-      !owed.exists(
-        _.patch.toSse.render.contains("c_0_panel_0_0")
+      !owed.frames.exists(
+        _.render.contains("c_0_panel_0_0")
       ),
-      clue = owed.map(_.patch.toSse.render)
+      clue = owed.frames.map(_.render)
     )
-    assert(!owed.exists(_.patch.toSse.render.contains("A1")), clue = owed)
+    assert(!owed.frames.exists(_.render.contains("A1")), clue = owed)
 
     // Not vacuous: without this the test would pass by sending nothing, ever.
     val tab1Moved = before.updated("sensor.b", es("sensor.b", "B1"))
@@ -292,8 +293,8 @@ class LiveStreamSuite extends ServerHarness {
       mine
     )
     assert(
-      mineOwed.exists(_.patch.toSse.render.contains("B1")),
-      clue = mineOwed.map(_.patch.toSse.render)
+      mineOwed.frames.exists(_.render.contains("B1")),
+      clue = mineOwed.frames.map(_.render)
     )
   }
 
@@ -310,7 +311,7 @@ class LiveStreamSuite extends ServerHarness {
       r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
     val moved = before.updated("sensor.b", es("sensor.b", "B1"))
     def pull(changed: List[String]) =
-      resumeNow(r, changed, moved, mine).map(_.patch.toSse.render)
+      resumeNow(r, changed, moved, mine).frames.map(_.render)
 
     // A change no key names stays unsent: no sweep of the screen hides it, so
     // the oracle sees it.
@@ -372,7 +373,7 @@ class LiveStreamSuite extends ServerHarness {
         List("sensor.a"),
         states,
         r.vars.env(Map(VarKey(NodeId.derived("c_1_branch_0_0"), "tab") -> tab))
-      ).map(_.patch.toSse.render)
+      ).frames.map(_.render)
     assert(
       !owedWith("1").exists(_.contains("A1")),
       clue = owedWith("1")
@@ -450,24 +451,21 @@ class LiveStreamSuite extends ServerHarness {
   }
 
   test("a tick sends both viewers the same bar, carrying no selection") {
-    live(
-      serverHighlightDash,
-      Map(
-        "sensor.title" -> es("sensor.title", "T0"),
-        "sensor.a" -> es("sensor.a", "A0"),
-        "sensor.b" -> es("sensor.b", "B0")
-      )
-    ) { world =>
+    val states = Map(
+      "sensor.title" -> es("sensor.title", "T0"),
+      "sensor.a" -> es("sensor.a", "A0"),
+      "sensor.b" -> es("sensor.b", "B0")
+    )
+    // Not vacuous: a page load does write the class for tab 1.
+    val r = TestRenderer(serverHighlightDash)
+    val onTab1 = r.vars.env(Map(VarKey(NodeId.derived("c_0"), "tab") -> "1"))
+    assert(r.renderBody(states, onTab1).contains(LitClass))
+    live(serverHighlightDash, states) { world =>
       for {
         onT0 <- world.connect()
         onT1 <- world.connect(onTabs("c_0" -> 1))
         _ <- onT0.drain
-        open1 <- onT1.drain
-        // Not vacuous: the document form does write the class for tab 1.
-        _ = assert(
-          open1.exists(_.renderString.contains(LitClass)),
-          clue = open1
-        )
+        _ <- onT1.drain
         _ <- world.change("sensor.title", "T1")
         a <- onT0.drain
         b <- onT1.drain

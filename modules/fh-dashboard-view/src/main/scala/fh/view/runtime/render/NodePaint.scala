@@ -20,11 +20,9 @@ import fh.view.model.{
 // values, and the template context that reads them.
 
 /** A signal slot's two renderings (ADR 0017). `Document` has the value inline
-  * plus its `data-signals` seed, so a first paint or fill needs no frame.
-  * `Patch` has neither, so a node's byte-slot values do not move when only a
-  * signal slot does and one signal frame carries the value — the point of the
-  * feature. Without a signal slot both forms are the same `String`, which
-  * [[Renderer.Traced]] relies on.
+  * plus its `data-signals` seed: a page load stands on its own. `Patch`, all a
+  * stream sends, has neither: the value goes beside it ([[Send]]), so a node's
+  * byte-slot values do not move when only a signal slot does.
   */
 private[runtime] enum SlotForm derives CanEqual {
   case Document, Patch
