@@ -381,7 +381,7 @@ class SessionLifecycleSuite extends ServerHarness {
     Supervisor[IO].use { supervisor =>
       for {
         session <- Session.create(
-          "d",
+          SessionState.on("d"),
           supervisor,
           Logging.console.getLoggerFromName("test")
         )
@@ -406,7 +406,7 @@ class SessionLifecycleSuite extends ServerHarness {
       .use { (supervisor, entered) =>
         for {
           session <- Session.create(
-            "d",
+            SessionState.on("d"),
             supervisor,
             Logging.console.getLoggerFromName("test")
           )
@@ -440,7 +440,7 @@ class SessionLifecycleSuite extends ServerHarness {
         .traverse_ { _ =>
           for {
             session <- Session.create(
-              "d",
+              SessionState.on("d"),
               supervisor,
               Logging.console.getLoggerFromName("test")
             )

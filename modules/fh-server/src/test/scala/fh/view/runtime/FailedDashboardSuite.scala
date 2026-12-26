@@ -643,7 +643,7 @@ class FailedDashboardSuite extends ServerHarness {
     val renamed = dash.copy(title = Some("Renamed"))
     val content = LiveSite.Content.of(TestRenderer(dash).validated)
     for {
-      live <- LiveSlug.of(RendererState.Failed("x"))
+      live <- LiveSlug.of("d", RendererState.Failed("x"))
       current = Map(
         "same" -> LiveSite
           .Entry(live, LiveSite.Origin.FromSite(Right(content))),

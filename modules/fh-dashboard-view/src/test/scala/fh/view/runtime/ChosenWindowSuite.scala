@@ -194,10 +194,12 @@ class ChosenWindowSuite extends munit.FunSuite {
     )
     def key(name: String) =
       r.vars.defaults.keys.find(_.name == name).getOrElse(fail(name))
-    val s = SessionState.initial.copy(
-      initialValues = Map(key("a") -> "x"),
-      vars = Map(key("b") -> "1")
-    )
+    val s = SessionState
+      .on("d")
+      .copy(
+        initialValues = Map(key("a") -> "x"),
+        vars = Map(key("b") -> "1")
+      )
     val (checked, refusals) = r.recheck(s)
     assertEquals(refusals, Nil)
     assertEquals(checked.initialValues, s.initialValues)

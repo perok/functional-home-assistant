@@ -77,7 +77,7 @@ private[runtime] object PageShell {
     * entry's query is posted with the token the answer echoes.
     */
   val backCall: String =
-    s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal}})"
+    s"@post('sse/history' + evt.detail, {retryMaxCount: 0, headers: {'$BackHeader': $$$BackAskSignal, '$PathHeader': $$$PathSignal}})"
 
   /** `shell.ts`, inlined as a classic script: `fhConn` runs mid-body, so a
     * deferred module defines it too late. A missing resource fails hard —

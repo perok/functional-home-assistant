@@ -165,6 +165,12 @@ private[runtime] object PageWire {
 
   val BackHeader: CIString = CIString("Fh-Back")
 
+  /** The [[PathSignal]] a Back was asked under, on its post: the page may have
+    * gone to another dashboard before it arrives, which its `conn` does not
+    * tell.
+    */
+  val PathHeader: CIString = CIString("Fh-Path")
+
   /** The page's path, `d/<slug>` or `` for the default dashboard: what Back
     * compares the URL to, and what a session this process forgot opens.
     */
@@ -279,6 +285,10 @@ private[runtime] object PageWire {
       .flatMap(_.get[String](ConnSignal).toOption)
       .orElse(req.uri.query.params.get(ConnSignal))
       .filter(_.nonEmpty)
+
+  /** [[PathHeader]]; none on a post a script made. */
+  def pathOfPost(req: Request[IO]): Option[String] =
+    req.headers.get(PathHeader).map(_.head.value)
 
   /** A Back's post's token ([[BackHeader]]). */
   def backOf(req: Request[IO]): Option[String] =

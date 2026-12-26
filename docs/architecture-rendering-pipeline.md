@@ -371,12 +371,18 @@ decide on the same ref. A later stream displaces an earlier one by taking the ne
 ### Going to another dashboard
 
 `POST /sse/navigate`, when both dashboards share a `reloadHash`; anything else is a page load (ADR
-0002). The page's stream (`PageStream`) stays, and swaps to a NEW session for the target
-(`Server.swap`): the old session is detached, a step queued behind the detach is awaited, and then on
-the same stream, in order: the new `conn`, `fhLeave`, what differs in the head, the landing (the
-changed head elements and the new root, replaced by id, in one event), and the signals. The new
-session opens as a page load would, never resumed. The stream's teardown takes the same lock
-(`PageStream.swapping`), so it releases the session the stream serves once a swap is whole.
+0002). The page keeps its stream, `conn` and session; the navigation is one step of that session
+(`Server.swap`, `SessionSteps.navigate`). Its state starts over on the target and opens as a page
+load would, never resumed. Its frames, in order: `fhLeave`, what differs in the head, the landing (the
+changed head elements, the new root, replaced by id, and the page's `_path`, in one event), and the
+signals. The same step points the stream at the target's doorbell and access (`PageStream.serving`).
+
+- The step first checks that the stream still holds the session: with the stream gone, or the session
+  taken by a reconnect, it does nothing and the page loads the target.
+- What was asked on the dashboard left compares its slug with the state's: a pull and a Back do
+  nothing, a press is refused.
+- A landing lost with its stream leaves the session ahead of its page. The reconnect names the
+  page's `_path`, and the opening starts the session over there (`SessionState.startingOn`).
 
 ### A press and its feedback
 
