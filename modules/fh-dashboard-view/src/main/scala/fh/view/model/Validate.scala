@@ -1317,7 +1317,12 @@ private[model] object Validate:
       failedLabelErrors ++
       islandsErrors ++
       unboundConditions ++
-      walk(index.root, Map(PagePath.Name -> None))
+      // With no value, so nothing is held to the one it is declared at: that is
+      // its own island's to choose, and this one shows nothing for it.
+      walk(
+        index.root,
+        around.view.mapValues(_ => None).toMap + (PagePath.Name -> None)
+      )
     if errors.nonEmpty then Left(errors)
     else
       (compiled.toList.traverse((n, c) => c.map(n -> _)), label)

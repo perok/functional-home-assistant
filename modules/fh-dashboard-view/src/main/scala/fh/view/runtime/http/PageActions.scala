@@ -98,8 +98,10 @@ private[runtime] final class PageActions(
     )
 
   /** This viewer's choice of a node variable, declared at the nearest node
-    * above the pressed one that declares it (issue #209). A refusal clears the
-    * pending ask the press wrote (ADR 0025).
+    * above the pressed one that declares it (issue #209), in its island or one
+    * around it. One step over the page's parts, since any of them may read it
+    * ([[SessionSteps.choose]]). A refusal clears the pending ask the press
+    * wrote (ADR 0025).
     */
   private def choose(
       req: Request[IO],
@@ -125,8 +127,7 @@ private[runtime] final class PageActions(
       (renderer, key, conn) =>
         inSession(
           _.showing(slug).isDefined,
-          _.showing(slug).toList,
-          _ => IO.pure(renderer),
+          part => if (part.slug == slug) IO.pure(renderer) else servedOf(part),
           conn,
           actionRefused(
             req,
@@ -139,7 +140,7 @@ private[runtime] final class PageActions(
             Some(key.pendingSignal)
           ),
           actionRefused(req, _, Some(key.pendingSignal))
-        )((_, r, part) => steps.setVar(r, key, d.value)(part))
+        )(steps.choose(key, d.value))
     )
 
   private def pressed(
@@ -294,11 +295,7 @@ private[runtime] final class PageActions(
     gate.handleRequirement(req, Requirement.FromSite(Shown.Page(path)))(
       inSession(
         there,
-        _.parts.toList,
-        part =>
-          site
-            .rendererFor(part.slug)
-            .flatMap(_.liftTo[IO](LiveSite.notServed(part.slug))),
+        servedOf,
         conn,
         gone = NoContent(),
         left = NoContent(),
@@ -307,14 +304,19 @@ private[runtime] final class PageActions(
       )(f)
     )
 
-  /** `f` on each of `parts` as one step of `conn`'s session, once the request
-    * is admitted. No session for `conn` is `gone`; one no longer `there`, its
-    * page having gone elsewhere, is `left`; any other refusal is `refuse`, with
-    * its message. `page` is what an `f` that ran changes of the page itself.
+  private def servedOf(part: PagePart): IO[Renderer] =
+    site
+      .rendererFor(part.slug)
+      .flatMap(_.liftTo[IO](LiveSite.notServed(part.slug)))
+
+  /** `f` on each part of the page, outermost first, as one step of `conn`'s
+    * session, once the request is admitted. No session for `conn` is `gone`;
+    * one no longer `there`, its page having gone elsewhere, is `left`; any
+    * other refusal is `refuse`, with its message. `page` is what an `f` that
+    * ran changes of the page itself.
     */
   private def inSession(
       there: SessionState => Boolean,
-      parts: SessionState => List[PagePart],
       served: PagePart => IO[Renderer],
       conn: String,
       gone: IO[Response[IO]],
@@ -335,7 +337,7 @@ private[runtime] final class PageActions(
             .run(was =>
               if (!there(was)) IO.pure(Session.Step(was, Nil, left))
               else
-                parts(was)
+                was.parts.toList
                   .traverse(part =>
                     served(part)
                       .flatMap(r => steps.checked(r, part).tupleLeft(r))
@@ -353,11 +355,15 @@ private[runtime] final class PageActions(
                           )
                         )
                       case None =>
-                        on.traverse((r, s) => f(was, r, s))
+                        PagePart
+                          .inward(on)((r, s, outer) =>
+                            f(on, r, s, outer)
+                              .map(step => step.next -> step.frames)
+                          )
                           .map(done =>
                             Session.Step(
-                              done.map(_.next).foldLeft(page(was))(_.put(_)),
-                              done.flatMap(_.frames),
+                              done.map(_._1).foldLeft(page(was))(_.put(_)),
+                              SessionSteps.commitsLast(done.map(_._2)),
                               NoContent()
                             )
                           )
@@ -496,9 +502,15 @@ private[runtime] final class PageActions(
 
 private[runtime] object PageActions {
 
-  /** What a post does to one part of its page. */
-  type OnPart =
-    (SessionState, Renderer, PagePart) => IO[Session.PartStep[Unit]]
+  /** What a post does to one part of its page: all of the page's, the part, and
+    * what it left of the one around that.
+    */
+  type OnPart = (
+      List[(Renderer, PagePart)],
+      Renderer,
+      PagePart,
+      Option[PagePart]
+  ) => IO[Session.PartStep[Unit]]
 
   val WrongSlugMessage: String =
     "connection belongs to another dashboard"

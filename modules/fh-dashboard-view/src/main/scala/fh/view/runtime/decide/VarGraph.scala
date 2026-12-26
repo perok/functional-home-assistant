@@ -28,6 +28,9 @@ extension (key: VarKey)
   * @param scopes
   *   the model's ([[Dashboard.varScopes]]), every node with one, each set
   *   member included under its own id.
+  * @param around
+  *   those an island around this one declares and holds: read here, and never
+  *   opened, checked, committed or written to the URL here.
   * @param panelsSelected
   *   each pick over a variable, by the variable deciding it.
   * @param viewerReads
@@ -36,6 +39,7 @@ extension (key: VarKey)
   */
 private[runtime] final class VarGraph(
     scopes: Map[NodeId, Map[String, Dashboard.InScope]],
+    around: Set[VarKey],
     panelsSelected: Map[NodeId, String],
     viewerReads: Map[NodeId, Set[String]],
     sourceIndex: => SourceIndex,
@@ -43,13 +47,24 @@ private[runtime] final class VarGraph(
     viaGate: => SourceIndex
 ):
 
-  private val declarations: Map[VarKey, Dashboard.Declaration] =
+  private val seen: Map[VarKey, Dashboard.Declaration] =
     scopes.values.flatten.map { case (name, in) =>
       VarKey(in.declarer, name) -> in.declaration
     }.toMap
 
-  /** Every declaration, with the value it holds before anyone chooses (`None`:
-    * no value).
+  private val declarations: Map[VarKey, Dashboard.Declaration] =
+    seen -- around
+
+  /** Every variable in scope somewhere, those of the islands around included.
+    */
+  def keys: Iterable[VarKey] = seen.keys
+
+  /** Whether anything here is moved by it. */
+  def isRead(key: VarKey): Boolean =
+    readersOf(key).nonEmpty || picksDecidedBy(key).nonEmpty
+
+  /** Every declaration of its own, with the value it holds before anyone
+    * chooses (`None`: no value).
     */
   val defaults: Map[VarKey, Option[String]] =
     declarations.view.mapValues(_.default).toMap
@@ -75,9 +90,31 @@ private[runtime] final class VarGraph(
     * a choice. No value is `''`, which no value a viewer can choose spells.
     */
   def committed(chosen: Map[VarKey, String]): Map[VarKey, String] =
-    defaults.map((key, default) =>
-      key -> chosen.get(key).orElse(default).getOrElse("")
-    )
+    defaults.map((key, default) => key -> heldAt(key, default, chosen))
+
+  /** What differs between two viewers' choices. A choice of what is held
+    * already does not.
+    */
+  def moved(
+      from: Map[VarKey, String],
+      to: Map[VarKey, String]
+  ): List[VarKey] =
+    seen.toList.collect {
+      case (key, d)
+          if heldAt(key, d.default, from) != heldAt(key, d.default, to) =>
+        key
+    }
+
+  private def heldAt(
+      key: VarKey,
+      default: Option[String],
+      chosen: Map[VarKey, String]
+  ): String =
+    chosen.get(key).orElse(default).getOrElse("")
+
+  /** Whether `node` reads one of `names` from an island around this one. */
+  def readsAround(node: NodeId, names: List[String]): Boolean =
+    names.exists(keyAt(node, _).exists(around))
 
   // Every node under one declarer chain sees the same scope, so a page has a
   // handful of distinct ones however many nodes it has.

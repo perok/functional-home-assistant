@@ -1,7 +1,7 @@
 /// NODE VARIABLES — a node declares a named choice, a descendant reads it.
 ///
-/// Resolution is by NAME up the ancestor chain: a node that declares nothing is
-/// transparent, a nested declaration shadows, and a reader with no declarer is
+/// Resolution is by NAME up the ancestor chain, on through the islands around
+/// this one: a node that declares nothing is transparent, a nested declaration shadows, and a reader with no declarer is
 /// a build error naming both. The server resolves it before rendering, because
 /// the first HTML a browser gets is complete. ADR 0033 lists the rules.
 ///
@@ -16,8 +16,8 @@
 ///       children { c.history.chart(sensor).over((p) -> p.history.chosen(window, p.history.presets)) }
 ///     }
 ///
-/// No list of allowed values: the write boundary refuses a value no declared
-/// reader takes, such as a key a chosen window's table lacks. For a closed
+/// No list of allowed values: the write boundary refuses a value a reader in
+/// the declarer's island does not take, such as a key a chosen window's table lacks. For a closed
 /// set, emit the declaration and its control from one select
 /// (`components/select.pkl`'s `Chooser`).
 module core.variable
@@ -95,7 +95,7 @@ class Declaration {
   /// what is under it: [[notShadowed]].
   shadowable: Boolean = true
 
-  /// No node below may declare the name again, so every reader under it reads
+  /// No node below in this island may declare the name again, so every reader under it reads
   /// this one: a name a library declares on an author's behalf.
   function notShadowed(): this = (this) { shadowable = false }
 

@@ -448,7 +448,8 @@ each session wakes and PULLS (SessionSteps.pull, one owner step for every part o
 
 **A node variable's change is the same path, started by the session** (`SessionSteps.commitVars`): the
 variable is logged in the session's own log, the pull runs at once, taking any waiting HA changes
-with it, and the commit signals go last. No other session wakes.
+with it, and the commit signals go last. Every part of the page takes it in that one step, outermost
+first (`SessionSteps.choose`), and one that does not read it does nothing. No other session wakes.
 
 ### The logs
 
@@ -719,13 +720,14 @@ reasons that have to stay true:
 ### A node variable, from press to paint
 
 A node declares it, a descendant reads it, a viewer's choice is kept per session, by declarer (ADR
-0033). It arrives as a press of a declared `SetVar`, as `v.<declarer>.<name>` on a URL (a page load,
-or Back), or in what a reconnect carries, and passes one check, `Renderer.refusals`: every declared
-reader must be able to take it, and read only what the dashboard already shows. The BUILD checks only
+0033), in the part of the island that declares it. It arrives as a press of a declared `SetVar`, as `v.<declarer>.<name>` on a URL (a page load,
+or Back), or in what a reconnect carries, and passes one check, `Renderer.refusals`: every reader
+in the declaring island must be able to take it, and read only what the dashboard already shows. The BUILD checks only
 what the dashboard declares; a viewer's value is untrusted, and the write is where it is stopped.
 
 `PagePart.values` is what everything reads: a choice, over the value the document opened at, over
-the declared one. A write reaches the readers this viewer is shown and the picks it decides, as any
+the declared one. What the parts around it hold, of the variables it reads, goes over those
+(`PagePart.within`): each step takes the parts outermost first, so a part always sees the new value. A write reaches the readers this viewer is shown and the picks it decides, as any
 key does, and then commits as `_var_<declarer>__<name>`, which the URL mirror follows (ADR 0005).
 The committed signals are seeded by the page's shell and restated by every opening, total over the
 declarations, so a stale control is corrected.
@@ -816,7 +818,7 @@ running server.
 | SSE stream | `runtime/http/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
 | the wire bytes | `runtime/render/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/render/Patches.scala` · `encode` (merge adjacent, then render) |
 | opening paint | `runtime/session/SessionSteps.scala` · `openingPatches` |
-| sessions + session actions | `runtime/session/Sessions.scala`; `runtime/http/PageActions.scala` · `withSession`, `inSession`; `runtime/session/SessionSteps.scala` · `fromHistory`, `commitVars` (a variable's change, into the session's own log and then a pull) |
+| sessions + session actions | `runtime/session/Sessions.scala`; `runtime/http/PageActions.scala` · `withSession`, `inSession`; `runtime/session/SessionSteps.scala` · `fromHistory`, `choose` (one choice over all the parts), `commitVars` (a variable's change, into the session's own log and then a pull) |
 | a document establishes a session | `runtime/http/Pages.scala` · `pageResponse`; `runtime/http/Server.scala` · `adoptOrMint`; `runtime/session/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/session/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`, `Sessions.reapAfter`; `runtime/http/Server.scala` · `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/http/PageWire.scala` · `prevConnOf`; `runtime/http/Server.scala` · `retire` |
@@ -838,7 +840,7 @@ running server.
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
 | what a render reads before its walk | `runtime/render/Renderer.scala` · `fetchesForPage`, `readsForPull`, `presentAt`, `setAsks`; `model/Dashboard.scala` · `Component.fetching`, `Fetching` |
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
-| node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
+| node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); those of the islands around: `build/PlacedIslands.scala` · `seeing`, `model/Dashboard.scala` · `around`, `scopeInside`; `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |
 | the render cache | `runtime/render/RenderCache.scala`; entered from `Patches.cached` (morphs, placements) |
 | what a cache entry is keyed by | the node's `Ix` (one per clause of a member) -> the renderer's generation + its `ByteValues`. A swap empties the cache (`LiveSlug.install`), and an entry holds the generation, so a straggler keeps no replaced renderer alive |

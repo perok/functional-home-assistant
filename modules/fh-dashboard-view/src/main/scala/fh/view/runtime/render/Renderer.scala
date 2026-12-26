@@ -173,7 +173,7 @@ class Renderer(val validated: Dashboard.Validated) {
       gatesByKey ++ aggregates.staleByKey
 
   private val aggregates =
-    AggregateGraph(dashboard.aggregates, vars.defaults.keys)
+    AggregateGraph(dashboard.aggregates, vars.keys)
 
   private lazy val staleIndex: KeyIndex[Shared.Dirty] = KeyIndex.of(staleParts)
 
@@ -417,7 +417,7 @@ class Renderer(val validated: Dashboard.Validated) {
         val byName = gates
           .flatMap(g => g.variables.map(_ -> g.number))
           .groupMap(_._1)(_._2)
-        vars.defaults.keys.toList.flatMap(k =>
+        vars.keys.toList.flatMap(k =>
           byName
             .get(k.name)
             .map(keys =>
@@ -493,6 +493,9 @@ class Renderer(val validated: Dashboard.Validated) {
           byNode.get(picks.hostOf(gid)).map(gid -> _)
         )
       },
+      around = validated.dashboard.around
+        .map((name, in) => VarKey(in.declarer, name))
+        .toSet,
       panelsSelected = picks.varPicks.toList
         .flatMap(gid => picks.varSelecting(gid).map(gid -> _))
         .toMap,
@@ -540,6 +543,8 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** One line per refused choice: every fetch reading the variable must find a
     * case for the value, and every panel it selects must have a member for it.
+    * One that reads a variable of an island around this one as well refuses
+    * nothing: what that holds is not this one's to say.
     */
   def refusals(choices: Map[VarKey, String]): List[String] = {
     val env = vars.env(choices)
@@ -548,6 +553,7 @@ class Renderer(val validated: Dashboard.Validated) {
         .readersOf(key)
         .flatMap(id =>
           fetchesForNode(id)
+            .filterNot(a => vars.readsAround(id, a.fetch.variables))
             .flatMap(a => refusedAt(a.fetch, env.getOrElse(id, Map.empty)))
         ) ++
         vars.panelsSelectedBy(key).flatMap { gid =>
@@ -634,6 +640,13 @@ class Renderer(val validated: Dashboard.Validated) {
         ),
         early ++ late
       )
+
+  /** A line per choice of its own that shows nothing for `s`. */
+  def anomalies(s: PagePart): List[String] =
+    picks.selectionAnomalies(
+      vars.env(s.values),
+      gid => vars.readsAround(gid, picks.varSelecting(gid).toList)
+    )
 
   /** `walk` until it reaches no decision whose fetches are unanswered: each
     * round answers what the last one found it needs, in one batch, and the

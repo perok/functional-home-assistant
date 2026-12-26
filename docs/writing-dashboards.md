@@ -511,6 +511,40 @@ Each is a *variable*:
   card at or below the one that declares `view`. `view.choose(null)` forgets
   the viewer's choice, so the variable is back where it started and leaves the
   address.
+- **Islands inside see it too.** A choice declared around a `c.islands` can be read
+  and made in the islands shown there, so one select in the header can steer the
+  charts on every page, and it keeps its value as you go between them. Put
+  the variable in a file they share, say `places.pkl`:
+
+  ```pkl
+  // places.pkl
+  import "components.pkl" as c
+  const period = c.variable("period")
+  ```
+
+  ```pkl
+  // site.pkl
+  import "places.pkl"
+
+  card = (c.frame) {
+    vars { places.period.defaultingTo("24h") }
+    header = c.select(places.period).options(List("24h", "7d"))
+    main = (c.islands) { islands { ["energy"] = import("energy.pkl") } }
+  }
+  ```
+
+  ```pkl
+  // energy.pkl
+  import "places.pkl"
+
+  card = c.history.chart(dump.sensors.power).over((p) -> p.history.chosen(places.period, p.history.presets))
+  ```
+
+  An island placed where nothing around it declares the variable is an error. So
+  is one that stands in two places where different cards declare it: declare it
+  around both, or give a copy of the island another `name`. At a value an island
+  has no case for, it shows its `else`, or nothing. A choice declared in an
+  island itself is forgotten when the viewer goes to another one.
 - **The nearest declaration wins.** A card that declares the same name lower
   down makes a separate choice for its own part of the page.
 - **In a set, each member chooses for itself.** A variable declared in the

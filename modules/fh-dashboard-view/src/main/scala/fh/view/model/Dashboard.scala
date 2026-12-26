@@ -808,6 +808,8 @@ case class Theme(
   *     read could not be answered. Empty shows nothing.
   *   - `title`: `None` falls back to the slug.
   *   - `access`: `None` until the build folds in the site default.
+  *   - `around`: the variables it reads of the islands around it, by name, as
+  *     they are at its place (`PlacedIslands`). Never on the wire.
   */
 case class Dashboard(
     cards: Map[String, CardDef],
@@ -817,7 +819,8 @@ case class Dashboard(
     title: Option[String] = None,
     css: String = "",
     failedLabel: String = "",
-    access: Option[Access] = None
+    access: Option[Access] = None,
+    around: Map[String, Dashboard.InScope] = Map.empty
 ):
 
   def isRoot: Boolean = slug == Dashboard.RootSlug
@@ -1012,35 +1015,60 @@ case class Dashboard(
     * ([[LayoutNode.memberSegment]], static since the candidates are), starting
     * from the set's scope, so a clause's declaration is that member's own
     * (#556). Every clause of a candidate shares the id, so their scopes merge:
-    * a choice survives the member moving to another clause.
+    * a choice survives the member moving to another clause. Under them all, the
+    * page's path where it is read, and what is [[around]].
     */
   lazy val varScopes: Map[NodeId, Map[String, Dashboard.InScope]] = {
+    val page =
+      if (readsAround(PagePath.Name))
+        around.updated(PagePath.Name, Dashboard.PathScope)
+      else around
+    index.all.toList
+      .groupMapReduce(index.id)(ix => page ++ ownScopes(ix.toInt))(_ ++ _)
+  }
+
+  /** What its own nodes declare at or above each, by `Ix`. */
+  private lazy val ownScopes: Vector[Map[String, Dashboard.InScope]] = {
     val scopes =
       scala.collection.mutable.ArrayBuffer.empty[Map[String, Dashboard.InScope]]
-    // The session's, over the whole page, where a slot here reads it.
-    val page =
-      if (index.all.exists(readsPath)) Map(PagePath.Name -> Dashboard.PathScope)
-      else Map.empty
     // Pre-order: a parent's scope is in before its children's.
     index.all.foreach { ix =>
       // A nested declaration replacing the entry is shadowing.
-      scopes += index.parent(ix).fold(page)(p => scopes(p.toInt)) ++
+      scopes += index.parent(ix).fold(Map.empty)(p => scopes(p.toInt)) ++
         index
           .node(ix)
           .vars
           .map(d => d.name -> Dashboard.InScope(index.id(ix), d))
     }
-    index.all.toList.groupMapReduce(index.id)(ix => scopes(ix.toInt))(_ ++ _)
+    scopes.toVector
   }
 
-  private def readsPath(ix: Ix): Boolean =
-    index
-      .node(ix)
-      .bound
-      .values
-      .exists(s =>
-        (s :: s.valueWhile.toList).exists(_.inputs.contains(PagePath.Name))
-      )
+  /** The variables it reads or chooses that none of its own nodes declares
+    * there: the page's path, or one of an island around it.
+    */
+  lazy val readsAround: Set[String] =
+    index.all.flatMap { ix =>
+      val c = index.node(ix)
+      val read = c.bound.values.flatMap(s =>
+        s.variables ++ s.fetches.flatMap(_.fetch.variables)
+      ) ++
+        c.chosen.values.flatMap(_.by.variables) ++
+        c.set.toList.flatMap((_, s) =>
+          s.orderBy.toList.flatMap(_.by.variables) ++
+            s.members.values.flatMap {
+              case Choice.Chosen(by, _, _) => by.variables
+              case Choice.Fixed(_)         => Nil
+            }
+        ) ++
+        c.calls.values.collect { case CallDecl.SetVar(name, _) => name }
+      read.filterNot(ownScopes(ix.toInt).contains)
+    }.toSet
+
+  /** What an island in its `c.islands` sees of it. */
+  def scopeInside: Map[String, Dashboard.InScope] =
+    index.all
+      .find(index.node(_).card == Dashboard.IslandsCard)
+      .fold(Map.empty)(ix => ownScopes(ix.toInt))
 
   /** At declared values. A clause that will not match still contributes: the
     * snapshot is resolved before the walk decides.
@@ -1199,6 +1227,7 @@ object Dashboard:
   // `card` is the page here and `root` on the wire, where `card` is the
   // author's, the page's body.
   given Decoder[Dashboard] = {
+    given Decoder[Map[String, InScope]] = Decoder.const(Map.empty)
     given Configuration = summon[Configuration].withTransformMemberNames {
       case "card" => "root"
       case other  => other

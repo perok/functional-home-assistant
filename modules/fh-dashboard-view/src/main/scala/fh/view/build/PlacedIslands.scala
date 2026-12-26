@@ -3,9 +3,10 @@ package fh.view.build
 import cats.syntax.all.*
 import fh.view.model.{Dashboard, PagePath, SitePaths}
 
-/** What each island owes where it stands: a page is one document in the site's
-  * theme, and a link goes to a page of the site (ADR 0002). `parsed` by name,
-  * one that did not decode as why.
+/** What each island owes where it stands, and what it sees there: a page is one
+  * document in the site's theme, a link goes to a page of the site, and a
+  * variable of the islands around it is read as its own (ADR 0002). `parsed` by
+  * name, one that did not decode as why.
   */
 private[view] final class PlacedIslands(
     parsed: Map[String, Either[String, Dashboard]],
@@ -22,7 +23,8 @@ private[view] final class PlacedIslands(
         (),
         s"it sets a theme, which is the site's to set — set it in ${Site.EntryFile}"
       )
-    } yield d
+      placed <- seeing(d)
+    } yield placed
 
   /** [[apply]], for one that replaces the served one alone. What it holds is
     * the site's to say, so one that holds any is refused.
@@ -60,6 +62,65 @@ private[view] final class PlacedIslands(
           s"it links to no page: ${dead.mkString(", ")} — the pages are " +
             paths.all.map(_._1.text).filter(_.nonEmpty).mkString(", ")
         )
+
+  /** `d` with the variables it reads of the islands around it, the nearest
+    * declaration of each. It is one island wherever it stands, so they are the
+    * same in every place. One declared in none is for `Validate` to refuse,
+    * which names the node reading it.
+    */
+  private def seeing(d: Dashboard): Either[String, Dashboard] = {
+    val places = paths.pages
+      .filter(_.islands.exists(_ == d.slug))
+      .map(p => p.path -> p.islands.toList.takeWhile(_ != d.slug))
+      .distinctBy(_._2)
+    val own = d.index.node(d.index.root).vars.map(_.name).toSet
+    // What it reads takes binding every slot, a fifth of a reload with nothing
+    // changed, so it is not asked where there is nothing to read.
+    def offered = places
+      .flatMap(_._2)
+      .distinct
+      .exists(served(_).forall(!_.scopeInside.keySet.subsetOf(own)))
+    val wanted =
+      if (offered) (d.readsAround - PagePath.Name).toList.sorted else Nil
+    if (wanted.isEmpty) Right(d)
+    else
+      places
+        .traverse((path, around) =>
+          around
+            .traverse(name =>
+              served(name)
+                .map(_.scopeInside)
+                .toRight(
+                  s"it reads the variable '${wanted.head}' of the islands " +
+                    s"around it, and ${Dashboard.called(name)} does not build"
+                )
+            )
+            .map(seen =>
+              path -> seen
+                .foldLeft(Map.empty[String, Dashboard.InScope])(_ ++ _)
+                .filter((name, _) => wanted.contains(name))
+            )
+        )
+        .flatMap {
+          case Nil                    => Right(d)
+          case (path, seen) :: others =>
+            def by(s: Map[String, Dashboard.InScope], name: String) =
+              s.get(name).fold("nothing around it")(in => s"'${in.declarer}'")
+            wanted
+              .collectFirstSome(name =>
+                others
+                  .find(_._2.get(name) != seen.get(name))
+                  .map((other, there) =>
+                    s"it reads the variable '$name', which ${by(seen, name)} " +
+                      s"declares at '${path.text}' and ${by(there, name)} at " +
+                      s"'${other.text}'. An island is one wherever it stands: " +
+                      "declare it around both, or give a copy of the island " +
+                      "another `name`"
+                  )
+              )
+              .toLeft(d.copy(around = seen))
+        }
+  }
 
   private def served(name: String): Option[Dashboard] =
     parsed.get(name).flatMap(_.toOption)
