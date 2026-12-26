@@ -41,7 +41,7 @@ const navPath: slotMod.Slot = slotMod.slot("navPath")
 /// a navigate real link behaviour (middle-click, open-in-new-tab, no JS).
 abstract class TapAction {
   href: String? = null
-  /// The dashboard a navigate goes to, so a card can mark the one already open
+  /// The page a navigate goes to, so a card can mark the one already open
   /// ([[currentSlots]]).
   hidden page: String? = null
   /// Nodes this tap brings onto the page from elsewhere: the popup it opens.
@@ -435,12 +435,13 @@ const function byDomain(e: hass.Entity): Call? =
     else if (action is hassActions.Call) call(action.action, e)
     else stateService(e, action as hassActions.CallByState)
 
-/// Go to dashboard `slug`. On a page with JS it repaints this page in place
-/// over the stream it has, when the target shares its theme; else, and for a
-/// new tab, a modifier click or no JS, it loads `d/<slug>` (ADR 0002).
-function navigate(slug: String): Navigate = new {
-  href = "d/\(slug)"
-  page = slug
+/// Go to the page at `path`, the keys of its islands. On a page with JS it
+/// repaints what differs over the stream it has, when the target loads the same
+/// theme scripts; else, and for a new tab, a modifier click or no JS, it loads
+/// `d/<path>` (ADR 0002).
+function navigate(path: String): Navigate = new {
+  href = "d/\(path)"
+  page = path
 }
 
 /// A [[navigate]]: its `onclick` is what a card whose root cannot be an `<a>`

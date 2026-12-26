@@ -50,7 +50,7 @@ class WorkspaceComponentsSuite extends DumpOnTimeout {
        |import "@fh-home/dump.pkl" as dump
        |
        |default = "kitchen"
-       |dashboards {
+       |islands {
        |  ["home"] { card = (c.column) { children { c.entitySlider(dump.entities.${lamp.dumpKey}) } } }
        |  ["kitchen"] = import("kitchen.pkl")
        |}
@@ -88,7 +88,7 @@ class WorkspaceComponentsSuite extends DumpOnTimeout {
     def opensOnMode(built: SourceEval.Result): List[Boolean] =
       List("home", "kitchen").map { slug =>
         built.value.hcursor
-          .downField(Site.DashboardsKey)
+          .downField(Site.IslandsKey)
           .downField(slug)
           .focus
           .fold(fail(slug))(_.noSpaces)

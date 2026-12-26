@@ -126,7 +126,7 @@ class UseCaseSuite extends DumpOnTimeout {
     os.write.over(
       ws / Site.EntryFile,
       """amends "@fh-dashboard/site.pkl"
-        |dashboards { ["mine"] = import("mine.pkl") }
+        |islands { ["mine"] = import("mine.pkl") }
         |""".stripMargin
     )
     assert(used(), clue = "a module the entrypoint imports counted as unread")
@@ -674,7 +674,7 @@ class UseCaseSuite extends DumpOnTimeout {
          |import "@fh-dashboard/components.pkl" as c
          |import "@fh-dashboard/theme.pkl" as th
          |
-         |dashboards {
+         |islands {
          |  ["one"] { theme = ${PklFixture.dummyTheme}; card = c.title("first") }
          |  ["two"] { theme = ${PklFixture.dummyTheme}; card = c.title("second") }
          |}
@@ -689,7 +689,7 @@ class UseCaseSuite extends DumpOnTimeout {
       .toOption
       .get
       .hcursor
-      .downField("dashboards")
+      .downField("islands")
       .downField("two")
       .downField("root")
       .downField("card")

@@ -42,14 +42,14 @@ object BuildApp extends IOApp {
 
       // Unlike the server, a half-built site fails the build.
       decoded <- Site.decode(siteJson, result.imports)
-      _ <- decoded.dashboards.collect { case (slug, Left(err)) =>
+      _ <- decoded.islands.collect { case (slug, Left(err)) =>
         s"'$slug': $err"
       } match {
         case Nil    => IO.unit
         case errors =>
           IO.raiseError(
             new IllegalStateException(
-              s"${errors.size} dashboard(s) failed to build:\n" +
+              s"${errors.size} island(s) failed to build:\n" +
                 errors.mkString("\n")
             )
           )

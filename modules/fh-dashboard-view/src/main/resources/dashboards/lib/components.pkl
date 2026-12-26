@@ -39,6 +39,7 @@ import "components/base/iff.pkl" as iffMod
 import "components/base/popup.pkl" as popupBase
 import "components/base/frame.pkl" as frameMod
 import "components/history.pkl" as historyMod
+import "components/islands.pkl" as islandsMod
 import "components/its.pkl" as itsMod
 import "components/light.pkl" as lightMod
 import "components/lock.pkl" as lockMod
@@ -139,6 +140,7 @@ typealias EntityButton = control.EntityButton
 typealias Pill = buttonMod.Pill
 typealias Toggle = control.Toggle
 typealias Tabs = tabsMod.Tabs
+typealias Islands = islandsMod.Islands
 typealias If = iffMod.If
 typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
@@ -157,6 +159,12 @@ hidden grid: layoutMod.Grid = layoutMod.grid
 hidden spacer: nodeMod.LayoutNode = layoutMod.spacer
 /// `(c.tabs) { tabs { ["Lights"] { ... } } }`.
 hidden tabs: tabsMod.Tabs = tabsMod.tabs
+
+/// Islands inside this one, shown one at a time by the page's URL:
+/// `(c.islands) { islands { ["bedroom"] { card = ... } } }` in the island
+/// `upstairs` shows it at `/d/upstairs/bedroom`. A tap goes there with
+/// `c.view.navigate("upstairs/bedroom")`.
+hidden islands: Islands = new {}
 
 // ---- mixins ----
 

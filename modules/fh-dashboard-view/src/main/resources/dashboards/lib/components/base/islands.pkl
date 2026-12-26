@@ -10,7 +10,7 @@ const local innerSlot: slotMod.NodesSlot = slotMod.nodes("inner")
 
 /// Neither its root nor the element the server writes in it (`.fh-inner`) has a
 /// box: the island in it is laid out by what holds this card.
-class Islands extends nodeMod.Node {
+open class Islands extends nodeMod.Node {
   card = "islands"
   cardDef = new nodeMod.CardDef {
     classes = "fh-islands"

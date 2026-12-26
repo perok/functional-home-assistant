@@ -612,7 +612,7 @@ object ServerApp extends IOApp {
           }
           .flatTap { prepared =>
             prepared.failed.traverse_ { case (slug, message) =>
-              log.error(s"Dashboard '$slug' failed to build: $message")
+              log.error(s"Island '$slug' failed to build: $message")
             }
           }
     }

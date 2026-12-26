@@ -1,6 +1,8 @@
 package fh.view.model
 
 import cats.data.NonEmptyList
+import cats.syntax.all.*
+import io.circe.derivation.ConfiguredDecoder
 
 /** Which islands stand in which, so what each path shows.
   *
@@ -48,6 +50,21 @@ final case class SitePaths(holes: Map[String, SitePaths.Hole]) derives CanEqual:
   /** Every page, once. */
   lazy val pages: List[Place] = all.map(_._2).distinct
 
+  /** The outermost island of each page an island is on, by its name: itself
+    * where it stands in the site's own hole.
+    */
+  lazy val outermost: Map[String, List[String]] =
+    pages
+      .flatMap(p => p.islands.toList.map(_ -> p.islands.head))
+      .distinct
+      .groupMap(_._1)(_._2)
+
+  /** Whether the frame is right around it: it stands in the site's own hole, as
+    * one pushed alone comes to.
+    */
+  def framed(name: String): Boolean =
+    outermost.get(name).forall(_.contains(name))
+
   /** With only what is `served`, and what of it stands nowhere (pushed alone)
     * among the site's own, by its name.
     */
@@ -73,7 +90,8 @@ object SitePaths:
     * the path names none; without one, nothing is.
     */
   final case class Hole(islands: Map[String, String], default: Option[String])
-      derives CanEqual:
+      derives CanEqual,
+        ConfiguredDecoder:
 
     /** The site always shows something. */
     private[SitePaths] def defaulting: Hole =
@@ -91,6 +109,23 @@ object SitePaths:
     */
   final case class Place(path: PagePath, islands: NonEmptyList[String])
       derives CanEqual
+
+  /** `site`: what stands in the site's own hole; `inside`: in each island's.
+    * Refused where an island is inside itself, whose pages would have no end.
+    */
+  def from(site: Hole, inside: Map[String, Hole]): Either[String, SitePaths] =
+    def again(name: String, around: List[String]): Option[String] =
+      if (around.contains(name)) Some(name)
+      else
+        inside
+          .get(name)
+          .toList
+          .flatMap(_.islands.values.toList.distinct)
+          .collectFirstSome(again(_, name :: around))
+    inside.keys.toList.sorted
+      .collectFirstSome(again(_, Nil))
+      .map(name => s"the island '$name' is inside itself")
+      .toLeft(SitePaths(inside.updated(Site, site)))
 
   /** Every island among the site's own, `default` shown at `/`. */
   def flat(default: Option[String]): SitePaths =

@@ -819,7 +819,7 @@ object TestServer {
                  |
                  |default = "$slug"
                  |$settings
-                 |dashboards {
+                 |islands {
                  |""".stripMargin,
               "\n",
               "\n}\n"

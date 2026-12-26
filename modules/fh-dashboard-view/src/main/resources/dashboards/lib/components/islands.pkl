@@ -1,0 +1,70 @@
+/// Islands inside an island (ADR 0002): the card that holds them, and how
+/// `site.pkl` finds every one there is.
+module components.islands
+
+import "../core/node.pkl" as nodeMod
+import "../entry.pkl"
+import "base/islands.pkl" as islandsBase
+
+/// An island's key where it stands, one part of the URL as it is written there:
+/// a browser takes `.` and `..` for steps in the path, and `?`, `#` and `%` for
+/// something other than a name.
+typealias Key = String(!isEmpty && !contains("/") && !matches(Regex(#"\.\.?|.*[?#%].*"#)))
+
+/// Shows the one of [[islands]] the page's path names here:
+///
+///     (c.islands) {
+///       default = "bedroom"
+///       islands {
+///         ["bedroom"] { card = … }          // /d/upstairs/bedroom
+///         ["office"] = import("office.pkl")
+///       }
+///     }
+///
+/// An island holds one at most, and not under anything that can hide it: a tab,
+/// an If, a set or a popup.
+class Islands extends islandsBase.Islands {
+  /// By key, as `site.pkl`'s own are.
+  hidden islands: Mapping<Key, entry> = new { default = (_) -> (entry) {} }
+  /// The key shown where the path stops at this island; null shows nothing.
+  hidden default: String(islands.containsKey(this))? = null
+}
+
+/// What stands in one hole, as the server reads it: an island's name by its key.
+class Hole {
+  default: String?
+  islands: Mapping<String, String>
+}
+
+/// What stands in the hole of the island `e`; null where it has none.
+const function holeOf(e: entry): Hole? =
+  let (h = e.inner) if (h == null) null else hole(h.default, h.islands)
+
+const function hole(byDefault: String?, held: Mapping<String, entry>): Hole = new {
+  default = byDefault
+  islands { for (key, e in held) { [key] = nameOf(key, e) } }
+}
+
+/// `held` and every island inside one of them, by name, each once. Since Pkl is
+/// lazy, an island that leads back to itself is a reference, and the walk stops
+/// at a name it has; the server refuses it.
+const function every(held: Mapping<String, entry>): Map<String, entry> = gather(named(held), Map())
+
+const local function nameOf(key: String, e: entry): String = e.name ?? key
+
+const local function named(held: Mapping<String, entry>): List<Pair<String, entry>> =
+  held.toMap().entries.map((kv) -> Pair(nameOf(kv.first, kv.second), kv.second))
+
+const local function gather(level: List<Pair<String, entry>>, seen: Map<String, entry>): Map<String, entry> =
+  let (byName = level.groupBy((p) -> p.first).mapValues((_, ps) -> ps.map((p) -> p.second)))
+  // Compared, never hashed (`distinct`): that would walk every island whole.
+  let (clash = byName.toMap().filter((k, es) -> es.any((e) -> !same(e, seen.getOrNull(k) ?? es.first))).keys)
+    if (!clash.isEmpty)
+      throw("two islands have the name '\(clash.first)' and different content: give one of them another with `name = \"…\"`; its key, and so its URL, stays")
+    else
+      let (fresh = byName.filter((k, _) -> !seen.containsKey(k)).mapValues((_, es) -> es.first))
+        if (fresh.isEmpty) seen
+        else gather(fresh.values.flatMap((e) -> if (e.inner == null) List() else named(e.inner!!.islands)), seen + fresh)
+
+/// What an island holds is hidden from `==`.
+const local function same(a: entry, b: entry): Boolean = a == b && holeOf(a) == holeOf(b)

@@ -14,11 +14,10 @@ no render and no push.
 
 ## The design
 
-### Dashboards: slug = the entrypoint's key
+### The keys an author writes are the URL
 
-Every dashboard is a key in the workspace's one entrypoint, `site.pkl`, and that key is its slug
-(ADR 0021), served at `/d/<slug>`, or `/d/<slug>/<slug>` inside another (below); `/` serves the
-site's `default`.
+Every page is a path of keys, from the workspace's one entrypoint, `site.pkl`, inwards (ADR 0021):
+`/d/<key>`, or `/d/<key>/<key>` for an island inside another (below). `/` serves the site's `default`.
 
 ### Popups: a variable on the page
 
@@ -143,6 +142,10 @@ region. No page is compiled as a page either: an island is compiled once, wherev
   choice is written.** So a hole can have a default, going somewhere is choosing, and only what is
   chosen is rendered. A path that stops early is written out by the defaults (`SitePaths.at`); a hole
   with none is empty there.
+- **The hole is a card**, `c.islands`, so it goes where a card goes. Two limits, checked at the build:
+  an island has one at most, as the path names one island per step, and it is always on the page, not
+  under a tab, an If, a set or a popup: what stands in it is sent on its own, into an element that has
+  to be there.
 - **Which island stands in which is the site's, not theirs** (`SitePaths`): one more island among the
   frame's repaints no open page. A page whose path comes to name other islands, or that one is gone
   from, reloads (`LiveSite.moved`), since none of its islands changed.
@@ -151,23 +154,26 @@ region. No page is compiled as a page either: an island is compiled once, wherev
   order the steps ran in; a queue per part would need a second rule for that, and a Back is answered
   once, after every part took its variables.
 - **A part is painted into the hole of the one outside it**, a card of its own (`base/islands.pkl`)
-  in the frame's `<main>`, whose one nodes slot the server fills. It writes a plain element with an id
-  (`<node>-in`) around what it puts there, on a page load and on a landing alike, so a navigation
-  replaces that element and needs nothing rendered of the part around it. From the first part that
-  cannot go on, everything within it repaints.
+  whose one nodes slot the server fills: the author's `c.islands`, and the one in the frame's `<main>`.
+  It writes a plain element with an id (`<node>-in`) around what it puts there, on a page load and on
+  a landing alike, so a navigation replaces that element and needs nothing rendered of the part around it. A repaint morphs the same
+  element, not the part's root, whose id an edit moves when it gives an island its first `c.islands`.
+  From the first part that cannot go on, everything within it repaints.
 - **Ids.** The innermost island's are its own (`root`, `c`, `popups`): it is always the last of a
   page, so there is never a second one. One that holds others has all its ids start with its name, the
   frame's with `site_` (`Dashboard.holder`), so no two parts of a page meet, nor do their variables in
-  the URL. An id that starts `site_` is refused.
+  the URL. An island with an id that reads as another's on its page is refused, `site_` included.
 - **The head is worked out from the whole list** (`PageHead`), each card's CSS and script once, with
-  the title of the dashboard. The frame wears the dashboard's theme, since class names are swapped
-  for a theme's at compile: it is compiled once per theme in use, `_site` in the site's and
-  `_site.<slug>` for a dashboard with its own.
+  the title of the innermost island. All of them wear the outermost island's theme, since class names
+  are swapped for a theme's at compile (ADR 0021). The frame is compiled once per theme in use, `_site`
+  in the site's and `_site.<name>` for an island with its own.
 
 Every part hangs from a **page card** (`core/page.pkl`), with the nodes slots `body` and `popups`, so
-each collects and hosts its own popups. A dashboard's popup is then inside `<main>`, so what an open
-one blocks is found level by level, from the popup up to the page (`modal.ts`): at each, the
-siblings that carry `data-preserve-attr="inert"`, which is also what keeps a repaint from lifting it.
+each collects and hosts its own popups. An island's popup is then inside `<main>`, and inside the
+islands around it, so what an open one blocks is found level by level, from the popup up to the page
+(`modal.ts`): at each, the siblings that carry `data-preserve-attr="inert"`, which is also what keeps
+a repaint from lifting it. The page card and the frame's bars carry it always; in an island that holds
+others, so do the cells beside the way to its hole (`Renderer.besideHole`).
 
 The frame's card is a column at least the screen's height: a `<header>`, `<main>` and a labelled
 `<nav>`. The bars are siblings of `<main>`, sticky at the screen's edges, so the theme's padding on

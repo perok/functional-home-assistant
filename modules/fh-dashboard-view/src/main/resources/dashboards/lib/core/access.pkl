@@ -1,12 +1,12 @@
-/// Who may see a dashboard (#89). HA is the identity provider: these rules
+/// Who may see an island (#89). HA is the identity provider: these rules
 /// admit HA users and say nothing about who anyone is.
 ///
 /// On `entry.pkl`'s `access`, with a site-wide default on `site.pkl`; a
-/// dashboard that sets none inherits the site's:
+/// page no island of which sets one inherits the site's:
 ///
 ///     // site.pkl
 ///     access = a.admin                       // everything is admin-only...
-///     dashboards {
+///     islands {
 ///       ["wall"] { access = a.public; ... }  // ...except the hallway tablet
 ///       ["home"] { ... }                     // inherits: admin
 ///     }

@@ -577,29 +577,29 @@ def installJson(
       "push",
       token
     )
-    // An entrypoint names its OWN slugs (ADR 0021), so the instance installs
-    // its keys and the URL's slug is inert — say what actually landed rather
+    // An entrypoint names its OWN islands (ADR 0021), so the instance installs
+    // those and the URL's slug is inert — say what actually landed rather
     // than pointing at a `/d/dashboard` that does not exist.
     _ <- IO.println(
-      siteSlugs(json) match
-        case Some(slugs) =>
-          s"pushed ${slugs.size} dashboard(s): " +
-            slugs.map(s => s"$url/d/$s").mkString(", ") +
+      sitePages(json) match
+        case Some(keys) =>
+          s"pushed ${target.entry.getFileName}: " +
+            keys.map(k => s"$url/d/$k").mkString(", ") +
             " (ephemeral — gone when the instance restarts)"
         case None =>
           s"pushed: $url/d/${target.slug} (ephemeral — gone when the instance restarts)"
     )
   yield ()
 
-/** The slugs an evaluated ENTRYPOINT names, or `None` for a single dashboard —
-  * the `dashboards` key is what tells the two payloads apart, on this side and
-  * on the instance's (`Site.DashboardsKey`).
+/** The keys of an evaluated ENTRYPOINT's own islands, the first step of every
+  * path it serves, or `None` for a single island, which has no such list. What
+  * stands inside another is reached from there.
   */
-def siteSlugs(json: String): Option[List[String]] =
+def sitePages(json: String): Option[List[String]] =
   io.circe.jawn
     .parse(json)
     .toOption
-    .flatMap(_.hcursor.downField("dashboards").focus)
+    .flatMap(_.hcursor.downField("outermost").downField("islands").focus)
     .flatMap(_.asObject)
     .map(_.keys.toList.sorted)
 

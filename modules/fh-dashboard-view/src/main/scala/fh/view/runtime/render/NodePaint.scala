@@ -51,6 +51,7 @@ private[runtime] final case class NodePlan(
     // The address variables are looked up by, never their values: a plan is
     // shared across sessions.
     id: NodeId,
+    besideHole: Boolean,
     signalSeed: Datastar.SignalSeed,
     ownRendering: Boolean,
     nodeCount: Int,
@@ -314,6 +315,8 @@ private[runtime] final class CellPaint(themeClasses: ThemeClasses) {
       .append(""" id="""")
       .append(plan.id)
       .append('"')
+    if (plan.besideHole)
+      val _ = buf.append(""" data-preserve-attr="inert"""")
     if (!form.isPatch)
       Datastar.seedAttrInto(buf, plan.signalSeed, resolved.signals)
     bindingsInto(buf, c.cell, resolved)

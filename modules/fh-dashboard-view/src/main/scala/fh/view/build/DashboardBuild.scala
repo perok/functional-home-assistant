@@ -72,7 +72,8 @@ object DashboardBuild {
     * access where it sets none. `site` is `None` until the instance's site has
     * evaluated: a dashboard with no theme is refused, and one with no access
     * takes the restrictive [[Access.default]]. `sources` only locates bad
-    * transforms in their source. `serving` is what [[compiler]] takes.
+    * transforms in their source. `serving` is what [[compiler]] takes; `placed`
+    * makes it fit where it is to stand ([[PlacedIslands.alone]]).
     */
   def decode(
       json: Json,
@@ -80,10 +81,12 @@ object DashboardBuild {
       sources: Set[os.Path] = Set.empty,
       slug: Option[String] = None,
       minifier: Minifier = Minifier.none,
-      serving: Iterable[Dashboard.Validated] = Nil
+      serving: Iterable[Dashboard.Validated] = Nil,
+      placed: Dashboard => Either[String, Dashboard] = Right(_)
   ): IO[Dashboard.Validated] =
     for {
       d <- parse(json, slug)
+        .flatMap(placed(_).leftMap(FHError.badCondition).liftTo[IO])
       theme <- d.theme
         .orElse(site.map(_.theme))
         .toRight(

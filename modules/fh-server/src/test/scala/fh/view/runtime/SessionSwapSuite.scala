@@ -22,7 +22,7 @@ class SessionSwapSuite extends DumpOnTimeout {
   private def site(tabs: String*) =
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
-       |dashboards {
+       |islands {
        |  ["dash"] {
        |    card = (c.tabs) {
        |      tabs {

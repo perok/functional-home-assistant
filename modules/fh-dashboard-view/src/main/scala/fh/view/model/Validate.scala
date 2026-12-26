@@ -1167,6 +1167,30 @@ private[model] object Validate:
       shape.distinct
     }
 
+    // The page's next island is sent on its own, into an element that has to be
+    // there whatever this one shows.
+    val islandsErrors: List[String] = {
+      val holes =
+        index.all.filter(index.node(_).card == Dashboard.IslandsCard).toList
+      // First, since one in a set is there once per member.
+      if (
+        holes.exists(ix =>
+          index.container(ix) != index.root || index.within(ix).isDefined
+        )
+      )
+        List(
+          "a `c.islands` stands in something that can be hidden (a tab, an " +
+            "If, a set or a popup) — put it beside that, straight in the " +
+            "rows and columns of the island"
+        )
+      else if (holes.sizeIs > 1)
+        List(
+          "an island has one `c.islands` at most: the page's path names one " +
+            "island at each step"
+        )
+      else Nil
+    }
+
     // Given a tone and a text, nothing else: any other name would print empty.
     val failedLabelErrors: List[String] = label.fold(
       msg => List(s"failedLabel does not compile: $msg"),
@@ -1296,6 +1320,7 @@ private[model] object Validate:
       viewErrors ++
       regionNameErrors ++
       failedLabelErrors ++
+      islandsErrors ++
       unboundConditions ++
       walk(index.root, Map(PagePath.Name -> None))
     if errors.nonEmpty then Left(errors)

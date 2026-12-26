@@ -227,7 +227,7 @@ private[runtime] object PageShell {
          |  <title>No dashboard $name</title>
          |</head>
          |<body>
-         |  <h1>No dashboard '$name'</h1>
+         |  <h1>No page '$name'</h1>
          |  <p><a href="./">Go to the home dashboard</a></p>
          |</body>
          |</html>""".stripMargin
@@ -257,7 +257,7 @@ private[runtime] object PageShell {
          |<body data-init="@get('sse/dashboard/$slug/recover', ${PageWire.SseRetry})">
          |  <div data-signals="{${PageWire.ReloadSignal}: false}"
          |       data-effect="$$${PageWire.ReloadSignal} && window.location.reload()">
-         |    <h1>Dashboard $title failed to build</h1>
+         |    <h1>Island $title failed to build</h1>
          |    <pre>${PageShell.escapeHtml(message)}</pre>
          |    <p>Fix the source in the editor — the dashboard reloads automatically.</p>
          |    <p><a href="edit/file/${Site.EntryFile}">Edit ${Site.EntryFile}</a></p>
