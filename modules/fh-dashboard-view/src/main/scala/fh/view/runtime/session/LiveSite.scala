@@ -64,6 +64,17 @@ private[runtime] case class LiveSlug(
     */
   def install(state: RendererState): IO[Unit] =
     renderer.set(state) *> cache.clear *> doorbell.update(_ + 1)
+
+  /** [[install]], unless an edit has replaced `old` already. Whole, though the
+    * set stops the step that may be running it.
+    */
+  def replace(old: Renderer, state: RendererState): IO[Unit] =
+    renderer
+      .modify(now =>
+        if (now.rendererOf.exists(_ eq old)) (state, true) else (now, false)
+      )
+      .flatMap(IO.whenA(_)(cache.clear *> doorbell.update(_ + 1)))
+      .uncancelable
 }
 
 /** What one page shows, outermost first: the site's frame, then the islands on

@@ -241,9 +241,31 @@ private[runtime] final class Snapshots(
                   )
               }
               .evalMap((_, read) => IO.whenA(read)(live.doorbell.update(_ + 1)))
+              .handleErrorWith(e => Stream.eval(failed(live, renderer, e)))
       }
       .drain
       .onFinalize(stateStore.unwatch(slug))
+
+  /** A step that raised publishes no more, and a page waits for every part it
+    * has ([[together]]). So its island starts over as an edit would have it,
+    * from the store as it is; one that cannot start shows why.
+    */
+  private def failed(
+      live: LiveSlug,
+      renderer: Renderer,
+      e: Throwable
+  ): IO[Unit] =
+    live.published.get.map(_.exists(renderer.owns)).flatMap { started =>
+      logger.error(e)(
+        s"island '${live.slug}': a change could not be worked out, " +
+          (if (started) "starting it over" else "and it cannot start")
+      ) *>
+        live.replace(
+          renderer,
+          if (started) RendererState.Ready(Renderer(renderer.validated))
+          else RendererState.Failed(s"it could not start: $e")
+        )
+    }
 
   /** With no resolver wired only a render that reads a fetch raises, so a
     * dashboard without charts still works.

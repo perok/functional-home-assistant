@@ -225,7 +225,9 @@ they all owe as one send, which ends with the numbers of the parts in it (`_curs
 `_cursor.p1`, …): a value two parts show moves in both at once. A
 reconnect asks each part, outermost first, whether it can go on (`Opening.ofPage`); the first that
 cannot repaints with everything inside it, into the hole it stands in (`SessionSteps.holeOf`,
-`Patches.repaint`). A change only one island reads rings no other bell.
+`Patches.repaint`). A change only one island reads rings no other bell. Since a page waits for every
+part, a step that raises may not just end: its island starts over with a fresh renderer, a swap as an
+edit makes, and one that cannot start is `Failed` (`Snapshots.stepFor`).
 
 There is exactly ONE store and ONE upstream subscription. Dashboards are views over one shared
 state, never separate feeds.

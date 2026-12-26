@@ -5,7 +5,11 @@ import cats.syntax.all.*
 import fh.view.build.Site
 import fh.view.model.{Dashboard, SitePaths}
 import fh.view.model.SitePaths.Hole
+import fh.view.runtime.decide.Shared
+import fh.view.runtime.homeassistant.{Frame, StoreState}
 import fh.view.runtime.http.PageWire
+import fh.view.runtime.render.Renderer
+import fh.view.runtime.render.Renderer.Stepped
 import fh.view.runtime.session.RendererState
 import fh.view.testkit.{
   FixtureEntity,
@@ -356,6 +360,60 @@ class IslandChainSuite extends ServerHarness {
         assert(attic.contains("sse/dashboard/wing/recover"), clue = attic)
         assert(bedroom.contains("In the bedroom"), clue = bedroom)
       }
+    }
+  }
+
+  // A page waits for the step of every island it shows.
+  test("an island whose step raises starts over, and its pages go on") {
+    server() { ts =>
+      for {
+        page <- open(ts, "d/upstairs/wing/attic")
+        wing <- ts.server.liveSlug("wing")
+        broken <- wing.renderer.get
+          .map(_.rendererOf.get.validated)
+          .map(v =>
+            new Renderer(v) {
+              override def step(prev: Shared, frame: Frame): Stepped =
+                sys.error("no step")
+            }
+          )
+        _ <- wing.install(RendererState.Ready(broken))
+        _ <- wing.published.discrete
+          .find(_.exists(broken.owns))
+          .compile
+          .drain
+          .timeout(10.seconds)
+        light = FixtureEntity("light.kitchen", _)
+        _ <- page.sent(ts.record(light("off")))("\"p3\"")
+        _ <- wing.renderer.discrete
+          .find(_.rendererOf.exists(_ ne broken))
+          .compile
+          .drain
+          .timeout(10.seconds)
+        _ <- page.sent(ts.record(light("on")))("\"p3\"")
+        _ <- page.sent(ts.record(light("off")))("\"p3\"")
+      } yield ()
+    }
+  }
+
+  test("an island that cannot even start says so on its pages") {
+    server() { ts =>
+      for {
+        wing <- ts.server.liveSlug("wing")
+        v <- wing.renderer.get.map(_.rendererOf.get.validated)
+        _ <- wing.install(
+          RendererState.Ready(new Renderer(v) {
+            override def shared(state: StoreState): Shared =
+              sys.error("no start")
+          })
+        )
+        _ <- wing.renderer.discrete
+          .find(_.rendererOf.isEmpty)
+          .compile
+          .drain
+          .timeout(10.seconds)
+        attic <- html(ts, "d/upstairs/wing/attic")
+      } yield assert(attic.contains("no start"), clue = attic)
     }
   }
 
