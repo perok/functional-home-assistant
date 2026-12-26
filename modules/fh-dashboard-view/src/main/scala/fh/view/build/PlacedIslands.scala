@@ -52,16 +52,18 @@ private[view] final class PlacedIslands(
         "`name`; its key, and so its URL, stays"
     )
     asFrame
-      .orElse(others.collectFirstSome(o =>
-        d.index.all
-          .map(d.index.id)
-          .find(_.startsWith(o.idPrefix))
-          .map(id =>
-            s"its node id '$id' starts with '${o.idPrefix}', as every id in " +
-              s"'${o.slug}' on the same page does — give one of the two " +
-              "another `name`"
-          )
-      ))
+      .orElse(
+        others.collectFirstSome(o =>
+          d.index.all
+            .map(d.index.id)
+            .find(_.startsWith(o.idPrefix))
+            .map(id =>
+              s"its node id '$id' starts with '${o.idPrefix}', as every id in " +
+                s"'${o.slug}' on the same page does — give one of the two " +
+                "another `name`"
+            )
+        )
+      )
       .toLeft(())
   }
 

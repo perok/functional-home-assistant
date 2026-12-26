@@ -112,9 +112,10 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         d.islands.toMap
           .get("up stairs")
           .flatMap(_.toOption)
-          .exists(v => v.dashboard.index.all.forall(ix =>
-            v.dashboard.index.id(ix).startsWith("up_stairs_")
-          )),
+          .exists(v =>
+            v.dashboard.index.all
+              .forall(ix => v.dashboard.index.id(ix).startsWith("up_stairs_"))
+          ),
         clue = d.islands
       )
       assertEquals(
