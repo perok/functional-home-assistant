@@ -45,6 +45,8 @@ editor's preview (`?edit=1`).
    worker never sees a document for it and must fetch one.
 3. When the page is hidden (`visibilitychange`), so the copy is close to what was last seen.
 
+3 also covers the first visit ever, whose document arrived before there was a worker to store it.
+
 2 and 3 are a message from the page to the worker, which fetches the page once more. Each costs the
 server one page render, and a session nobody adopts, which the adoption window already reaps. A page
 stored less than a minute ago is not fetched again.
@@ -87,17 +89,21 @@ fetched again once.
 Each ends green, in one PR:
 
 1. **The worker:** network first, storing, the new `conn`, the fallbacks, the clean-up at logout, and
-   the reload rule. The choices (which copy, whether to store, the new `conn`) are pure functions with
-   their own tests.
+   the reload rule. `sw.ts` stays one classic script that imports nothing (`vite.config.ts` fails the
+   build otherwise).
 2. **The page:** `_storedAt` and the banner, and the messages on landing and on hiding.
 3. **Old files:** the 90 day rule.
 4. **Docs:** rewrite ADR 0014's deferred section as the decision, update the architecture document,
    `writing-dashboards.md` (the signal for a theme's own banner) and `home-addon/DOCS.md` (what is
    shown offline, that it needs HTTPS), then delete this plan.
 
-Browser tests, by stopping and starting the server rather than Playwright's offline switch, whose
+The tests are browser tests, in a suite of their own: nothing runs the worker today. `SmokeSuite`
+blocks service workers on purpose and stays that way, `ServerRoutesSuite` only checks that `/sw.js` is
+served, and there is no JavaScript unit test runner to give the worker's choices tests of their own.
+By stopping and starting the server rather than Playwright's offline switch, whose
 effect on a worker's own requests is unverified:
 
+- first visit ever, page hidden, stop, reload: there is a copy;
 - load, stop, reload: the copy and its age are shown;
 - start again: live values, and the banner is gone;
 - a page never stored, after a stop: the last stored page under its own address; after a start it is
