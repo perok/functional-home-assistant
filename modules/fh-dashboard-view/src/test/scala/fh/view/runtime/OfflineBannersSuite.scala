@@ -23,5 +23,6 @@ class OfflineBannersSuite extends munit.FunSuite {
   test("the library names the signals the server declares") {
     assertEquals(library("t.sseSignal"), PageWire.SseSignal)
     assertEquals(library("t.haDownSignal"), PageWire.HaDownSignal)
+    assertEquals(library("t.storedAtSignal"), PageWire.StoredAtSignal)
   }
 }

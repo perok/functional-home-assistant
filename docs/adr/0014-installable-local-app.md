@@ -1,6 +1,6 @@
 # ADR 0014 — The dashboard as an installable local app
 
-- **Status:** Accepted — installability built; HTML caching deferred, as an offline view
+- **Status:** Accepted — built, with the last page shown while offline
 - **Date:** 2026-08-13
 - **Scope:** the server's static routes, the frontend build
 
@@ -27,10 +27,11 @@ head. Nothing in the rendering pipeline changes.
 
 - **The service worker is a build output at a fixed name.** The browser checks for SW updates at
   the registered URL, so a content-hashed name would strand every install on its first version;
-  and it must not live under the `immutable` tree. Its scope at the root is what HTML caching would
-  need.
-- **It caches only the immutable trees**, cache-first (a rebuilt bundle is a new URL, so a hit is
-  never stale), and passes everything else through — the SSE stream above all.
+  and it must not live under the `immutable` tree. Its scope at the root is what
+  keeping pages needs.
+- **It caches the immutable trees**, cache-first (a rebuilt bundle is a new URL, so a hit is never
+  stale), keeps the last copy of each page (below), and passes everything else through — the SSE
+  stream above all.
 - **Every PWA file is `no-cache`, never `immutable`**: fixed names, so `immutable` would strand
   every client on the first deployed version. The routes are an allowlist by name.
 - **Registration is guarded by `isSecureContext` and silent on failure**: re-registering on every
@@ -54,17 +55,35 @@ head. Nothing in the rendering pipeline changes.
   HTML would need build knowledge in it.
 - **Precaching the bundles at install** — the HTTP cache already serves repeat loads; measure first.
 
-## Deferred: HTML caching, for an offline view
+## The last page, while the server cannot be reached
 
-Caching the page is a design for showing the last page when the server cannot be reached, not for
-faster navigation: on a LAN the network answers first, and a cached copy still pays the page's
-boot (#907). The stream heals a cached copy as it heals any page: resume, repaint or reload.
+The worker (`sw.ts`) keeps one copy of each page and shows it when the server does not answer. It is
+for having something to look at, not for speed: a page load always asks the network first, and a
+cached copy would still pay the page's boot. It needs a secure context, as the worker does.
 
-- **Network-first with a short timeout**, never cache-first: when the server orders a reload
-  because the head changed, a cache-first worker would hand back the same head and loop forever.
-- **A cache hit carries a fresh `conn`.** The server mints it into the HTML, so a replayed copy
-  would put two documents on one session; under a fresh one the opening mints an unpainted session
-  and repaints.
-- **Needs HTTPS on the intranet**, without which none of this reaches a LAN device.
+- **A copy is used** when the load fails, when a proxy answers 502 or 504 with nothing behind it, or
+  when nothing answered for three seconds. Not on 503, which is also our own answer and true. Only a
+  page load is timed; the stream and every post pass through.
+- **It is stored** as a page loads, and on a message from the page: when a navigation lands, whose
+  page came on the stream so the worker saw no document, and when the page is hidden, so the copy is
+  close to what was last seen. That message costs the server a page render and a session nobody
+  adopts, at most once a minute per page.
+- **Another address is a redirect, never other content under it.** With no copy of a page, the
+  worker redirects to the one stored last, `no-store`. Its history and its stream go by its own
+  address. The page first asked for is not swapped in later.
+- **A copy gets a `conn` of its own**, or two pages opened from one copy would share a session. The
+  server knows no such id, so the opening mints an unpainted session and repaints.
+- **Coming back is the reconnect every page has.** Datastar retries a first connect that fails like
+  a dropped one. Nothing watches for the network.
+- **A reload the server orders waits for the server.** It is ordered when the document's head is out
+  of date, and a slow server would otherwise be answered for by that same document, in a loop.
+  `fhReload` tells the worker first.
+- **The banner is the only sign**, and says how old the copy is (`_storedAt`). It is up from the
+  start, not from the first failed connect: a server that never answers at all fails nothing. A tap
+  already answers "Could not be sent".
+- **Copies go with the login**: a copy holds the home's state, so logging out, or a load that ends at
+  the login, deletes them all.
+- **Old static files go by age**, 90 days. "No copy names it" would lose files named only inside
+  others: a stylesheet's fonts, the chart's chunk.
 
 Out of scope throughout: push notifications, background sync, share targets.

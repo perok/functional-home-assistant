@@ -7,7 +7,7 @@ import cats.effect.std.{Queue, Supervisor}
 import cats.effect.{IO, Ref, Resource}
 import io.github.iltotore.iron.refineUnsafe
 import cats.syntax.all.*
-import com.comcast.ip4s.{host, port}
+import com.comcast.ip4s.{Port, host, port}
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{HaFeed, StateChange, StateStore}
 import fh.view.runtime.http.{PageWire, Server}
@@ -974,6 +974,16 @@ object TestServer {
         )
         .build
     } yield (ts, bound.baseUri)
+
+  /** `app` on a port of the caller's (`port"0"` takes a free one), for a suite
+    * that stops the server and starts it again.
+    */
+  def listen(app: HttpApp[IO], at: Port): Resource[IO, Port] =
+    ServerApp
+      .listening(host"127.0.0.1", at)
+      .withHttpApp(app)
+      .build
+      .map(s => Port.fromInt(s.address.getPort).getOrElse(at))
 
   /** The browser's link to the bound port, slowed on demand. */
   final case class Link(

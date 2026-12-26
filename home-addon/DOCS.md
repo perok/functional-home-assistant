@@ -276,6 +276,11 @@ Map it only on a network you trust, and do not open it to the internet.
 
 ## Behind your own nginx (optional)
 
+An HTTPS address of your own also lets you install the dashboard as an app, and
+shows the last page you had when there is no connection. The direct port cannot:
+browsers allow both only over HTTPS. The copies stay on the device until you log
+out.
+
 Skip this if you only open the add-on through Home Assistant. If your own nginx
 forwards to the direct port, have it compress the dashboards: a 363 KB page
 goes over the network as about 42 KB. nginx compresses pages as soon as

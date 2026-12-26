@@ -7,17 +7,24 @@
 module core.shell
 
 /// The shell's signal names, held equal to the server's (`PageWire.SseSignal`,
-/// `PageWire.HaDownSignal`) by a test. Read the expressions below instead.
+/// `PageWire.HaDownSignal`, `PageWire.StoredAtSignal`) by a test. Read the expressions below instead.
 const sseSignal: String = "_sse"
 const haDownSignal: String = "_haDown"
+const storedAtSignal: String = "_storedAt"
 
 /// The page's own stream is down, retrying or given up: no frame will arrive
 /// until it is back. What it shows is the banner, and nothing on a card reacts
 /// to it: the reconnect restates what the server tracks, and a drag left where
 /// the finger was stays there until the server speaks (ADR 0025).
 const streamDown: String = "$\(sseSignal) > 0"
-/// The stream is retrying.
+/// The stream is retrying, or has not answered yet in a copy ([[stored]]).
 const streamRetrying: String = "$\(sseSignal) == 1"
+/// The page is the device's own copy, shown since the server could not be
+/// reached, and has not heard from it yet.
+const stored: String = "$\(storedAtSignal) != ''"
+/// When that copy was made, as text to show: `18:04`, with the date when it is
+/// not today's.
+const storedAt: String = "$\(storedAtSignal)"
 /// The stream gave up retrying, and stays given up: only a reload brings the
 /// page back.
 const streamLost: String = "$\(sseSignal) >= 2"

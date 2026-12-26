@@ -268,6 +268,8 @@ window.fhLeave = (path, push, kept) => {
 /** Its last: the new page is in. */
 window.fhLanded = (page) => {
   window.fhUrlLanded?.()
+  // It came on the stream, so the worker saw no document for it.
+  tellWorker("store")
   restoreScroll(page, true)
   const done = landing
   landing = null
@@ -394,8 +396,7 @@ window.fhHead = (sheets, deferred, colors) => {
  *   LAN address still gets the install prompt — the manifest link, not the SW,
  *   is what drives installability.
  * - The worker takes over the current page (`skipWaiting` in its install + a
- *   call that activates it), so this load can begin cache-firsting `web/` and
- *   `assets/` immediately.
+ *   call that activates it), so this load's later files and messages reach it.
  * - Re-registering with the same URL on every page load is the update check:
  *   the browser re-fetches the script (the route serves it no-cache), and on
  *   change installs the new worker, which then takes over on the NEXT load —
@@ -430,6 +431,19 @@ window.fhRegisterSw = (url) => {
  */
 addEventListener("pagehide", () => {
   document.documentElement.classList.add("fh-leaving")
+})
+
+/** What `sw.ts` cannot see for itself: `store` is a page to keep a copy of,
+ * `reload` a load the server ordered. */
+const tellWorker = (type: "store" | "reload") =>
+  navigator.serviceWorker?.controller?.postMessage({
+    type,
+    url: location.href.split("#")[0],
+  })
+
+// So the copy is close to what was last seen.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) tellWorker("store")
 })
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -504,6 +518,7 @@ window.fhReload = (notice) => {
   } catch {
     /* storage unavailable — the reload still happens, unexplained */
   }
+  tellWorker("reload")
   location.reload()
 }
 

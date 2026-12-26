@@ -100,6 +100,12 @@ brings the new one without touching your files.
 - **Pills and round icon buttons are larger on a touch screen**, 44 pixels
   against 32 under a mouse, so a finger hits them. The card they sit in keeps
   its height. A theme sets both sizes through `--fh-pill-size`.
+- **With no connection the last page is still there.** Loading a page, or opening
+  the installed app, shows the copy the device kept, with "Reconnecting to the
+  dashboard… Showing 18:04." across it, and live values once the server answers.
+  A page this device never opened shows the last one it did. It needs an HTTPS
+  address. A theme with its own `offlineBanners` can show the age too: `stored`
+  and `storedAt` in `@fh-dashboard/core/shell.pkl`.
 - **`c.view.navigate("kitchen")` goes to another page**, and
   `c.view.navigate("upstairs/office")` to one further in. Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
