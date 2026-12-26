@@ -20,8 +20,8 @@ abstract class Step {
 }
 
 /// CEL over `value`, the value before it (a whole entity reads as
-/// `value.state`, `value.attr[?'x']`), its named `inputs`, `dashboard_slug`
-/// and `time_zone`.
+/// `value.state`, `value.attr[?'x']`), its named `inputs`, `page_path`
+/// ([[slotMod.CelRead]]) and `time_zone`.
 class Cel extends Step {
   kind: "Cel" = "Cel"
   src: String

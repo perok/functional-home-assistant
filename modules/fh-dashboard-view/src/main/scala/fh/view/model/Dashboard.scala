@@ -637,13 +637,17 @@ object LayoutNode:
       */
     lazy val bound: Map[SlotKey, BoundSlot] =
       valueSlots.map((n, s) =>
-        (n: SlotKey) -> BoundSlot.bind(inputs, subjectEntity)(s)
+        (n: SlotKey) -> BoundSlot.bind(readable, subjectEntity)(s)
       ) ++
         cell.toList
           .flatMap(_.live)
           .map((k, s) =>
-            k -> BoundSlot.bindAt(inputs, k.placement, subjectEntity)(s)
+            k -> BoundSlot.bindAt(readable, k.placement, subjectEntity)(s)
           )
+
+    /** The names its CEL can read: its own inputs, and the page's path. */
+    def readable: Map[String, ValueExpr] =
+      inputs.updated(PagePath.Name, Dashboard.PathRead)
 
     /** Every node below, a choice's every case included, in name order for a
       * reproducible walk; ids do not come from this.
@@ -817,6 +821,10 @@ case class Dashboard(
 ):
 
   def isFrame: Boolean = Dashboard.isFrameSlug(slug)
+
+  /** What its ids start with when it holds others ([[Dashboard.holder]]). */
+  def idPrefix: String =
+    if (isFrame) Dashboard.FrameIdPrefix else s"${slug}_"
 
   /** The site's frame as this dashboard is shown in it: one frame for all that
     * wear the site's theme, else one in this dashboard's own, since class names
@@ -1005,10 +1013,14 @@ case class Dashboard(
   lazy val varScopes: Map[NodeId, Map[String, Dashboard.InScope]] = {
     val scopes =
       scala.collection.mutable.ArrayBuffer.empty[Map[String, Dashboard.InScope]]
+    // The session's, over the whole page, where a slot here reads it.
+    val page =
+      if (index.all.exists(readsPath)) Map(PagePath.Name -> Dashboard.PathScope)
+      else Map.empty
     // Pre-order: a parent's scope is in before its children's.
     index.all.foreach { ix =>
       // A nested declaration replacing the entry is shadowing.
-      scopes += index.parent(ix).fold(Map.empty)(p => scopes(p.toInt)) ++
+      scopes += index.parent(ix).fold(page)(p => scopes(p.toInt)) ++
         index
           .node(ix)
           .vars
@@ -1016,6 +1028,15 @@ case class Dashboard(
     }
     index.all.toList.groupMapReduce(index.id)(ix => scopes(ix.toInt))(_ ++ _)
   }
+
+  private def readsPath(ix: Ix): Boolean =
+    index
+      .node(ix)
+      .bound
+      .values
+      .exists(s =>
+        (s :: s.valueWhile.toList).exists(_.inputs.contains(PagePath.Name))
+      )
 
   /** At declared values. A clause that will not match still contributes: the
     * snapshot is resolved before the walk decides.
@@ -1071,7 +1092,7 @@ case class Dashboard(
         failedLabelIn(worn)
       )
       ready <- Ready
-        .Compile(Evaluator.Scope(slug))
+        .Compile(Evaluator.Scope())
         .dashboard(this, theme)
         .leftMap(m => List(m.message))
     yield Dashboard.Validated(this, ready, templates)
@@ -1254,8 +1275,7 @@ object Dashboard:
   def structuralVars(id: NodeId, slug: String): Map[String, String] =
     Map(
       "id" -> id,
-      // For a URL built in a template (the slider's commit); a transform
-      // reads the same fact as `dashboard_slug`.
+      // For a URL built in a template: every call names whose it is.
       "dashboardSlug" -> slug
     )
 
@@ -1288,57 +1308,55 @@ object Dashboard:
     */
   val FrameIdPrefix: String = "site_"
 
-  /** The variable the frame's root declares for the dashboard shown in it: what
-    * `dashboard_slug` reads there. The session sets it, and nobody else can
-    * ([[fh.view.runtime.session.PagePart.shows]]).
+  /** What [[PagePath.Name]] reads: a variable no node declares, so it is one
+    * key, and one signal, on every island of a page. The session sets it, and
+    * nobody else can ([[fh.view.runtime.session.PagePart.path]]).
     */
-  val ShownKey: VarKey =
-    VarKey(NodeId.derived(FrameIdPrefix + PageRootId), Cel.DashboardSlug)
+  val PathKey: VarKey = VarKey(NodeId.derived("page"), PagePath.Name)
+
+  private[model] val PathRead: ValueExpr = ValueExpr(Value.Var(PagePath.Name))
+
+  private val PathScope: InScope = InScope(
+    PathKey.declarer,
+    Declaration(PathKey.name, default = None, inUrl = false)
+  )
 
   /** `d`, decoded from the site's `frame`, as the part of a page it is. With no
     * rule of its own it asks nothing more than the dashboard in it does.
     */
   def framed(d: Dashboard): Dashboard =
-    d.copy(
-      slug = FrameSlug,
-      access = d.access.orElse(Some(Access.Public)),
-      card = prefixed(d.card) match
-        case root: LayoutNode.Component =>
-          root.copy(vars =
-            root.vars :+ Declaration(
-              ShownKey.name,
-              default = None,
-              inUrl = false,
-              shadowable = false
-            )
-          )
+    holder(
+      d.copy(slug = FrameSlug, access = d.access.orElse(Some(Access.Public)))
     )
 
-  // The unnamed take theirs from the nearest named above, which the root is.
-  private def prefixed(n: LayoutNode): LayoutNode = n match
-    case c: LayoutNode.Component =>
-      showing(c).copy(
-        id = c.id.map(FrameIdPrefix + _),
-        slots = c.slots.view.mapValues {
-          case Slot.Nodes(Fill.Nodes(ch)) =>
-            Slot.Nodes(Fill.Nodes(ch.map(_.map(prefixed))))
-          case Slot.Nodes(s: Fill.Set) =>
-            Slot.Nodes(
-              s.copy(members = s.members.view.mapValues(_.map(prefixed)).toMap)
-            )
-          case v => v
-        }.toMap
-      )
-
-  /** `c` with `dashboard_slug` bound to [[ShownKey]] where an expression of its
-    * own reads it: an input none reads is refused.
+  /** `d`, and where it holds others, with every id starting with its name:
+    * several islands are in one document, and only the innermost, which holds
+    * none, can go by the ids it was given.
     */
-  private def showing(c: LayoutNode.Component): LayoutNode.Component = {
-    val bound = c.copy(inputs =
-      c.inputs.updated(ShownKey.name, ValueExpr(Value.Var(ShownKey.name)))
-    )
-    if (bound.bound.values.exists(_.inputs.contains(ShownKey.name))) bound
-    else c
+  def holder(d: Dashboard): Dashboard = {
+    def children(c: LayoutNode.Component) =
+      c.allChildren ++ c.set.toList.flatMap((_, s) => s.nodes)
+    def holds(n: LayoutNode): Boolean = n match
+      case c: LayoutNode.Component =>
+        c.card == IslandsCard || children(c).exists(holds)
+    // The unnamed take theirs from the nearest named above, which the root is.
+    def prefixed(n: LayoutNode): LayoutNode = n match
+      case c: LayoutNode.Component =>
+        c.copy(
+          id = c.id.map(d.idPrefix + _),
+          slots = c.slots.view.mapValues {
+            case Slot.Nodes(Fill.Nodes(ch)) =>
+              Slot.Nodes(Fill.Nodes(ch.map(_.map(prefixed))))
+            case Slot.Nodes(s: Fill.Set) =>
+              Slot.Nodes(
+                s.copy(members =
+                  s.members.view.mapValues(_.map(prefixed)).toMap
+                )
+              )
+            case v => v
+          }.toMap
+        )
+    if (holds(d.card)) d.copy(card = prefixed(d.card)) else d
   }
 
   /** The slot the server reads itself, so no template need name it. */

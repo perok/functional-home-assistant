@@ -117,7 +117,7 @@ class AggregatePropertySuite extends HedgehogSuite {
   private val afresh: Vector[Map[String, EntityState] => Any] =
     aggregates.map { e =>
       val run = Conds
-        .compiled(Evaluator.compile(e, Evaluator.Scope("")))
+        .compiled(Evaluator.compile(e, Evaluator.Scope()))
         .run
       states => run(null, states, Evaluator.unanswered)
     }
@@ -321,7 +321,7 @@ class AggregatePropertySuite extends HedgehogSuite {
         val vars = Evaluator.Lookup.of(s.values.map((k, x) => k.name -> x))
         perViewer.zip(got).zipWithIndex.foreach { case ((e, value), i) =>
           val fresh = Conds
-            .compiled(Evaluator.compile(e, Evaluator.Scope("")))
+            .compiled(Evaluator.compile(e, Evaluator.Scope()))
             .run(null, states, lookupOver(vars))
           checks += (value ==== fresh).log(s"aggregate $i")
           checks += (
@@ -366,7 +366,7 @@ class AggregatePropertySuite extends HedgehogSuite {
   private val closed = pastOf(Choice.Fixed(fh.view.history.Windows.day))
 
   test("one reading a fetch at a viewer's window is numbered by nobody") {
-    val scope = Evaluator.Scope("")
+    val scope = Evaluator.Scope()
     val chosen = present(
       pastOf(
         fh.view.testkit.DashboardBuilders

@@ -34,10 +34,10 @@ import java.util.Optional
 import scala.jdk.CollectionConverters.*
 
 /** CEL on the planner runtime, compiled once at validation. Bindings are
-  * `value` (the value before the step, typed as it; a CEL source has none),
-  * `dashboard_slug` (ADR 0023) and `time_zone` (the process's zone, which
-  * Supervisor sets to HA's), plus the named inputs the expression reads, typed.
-  * A whole entity is the struct `fh.Entity`.
+  * `value` (the value before the step, typed as it; a CEL source has none) and
+  * `time_zone` (the process's zone, which Supervisor sets to HA's), plus the
+  * named inputs the expression reads, typed. A whole entity is the struct
+  * `fh.Entity`.
   *
   * Two helpers: `str(x)` renders numbers through [[numToString]], so the engine
   * and the `Simple` tier cannot drift, and lists as `[a,b]`; `num(x)` parses a
@@ -153,8 +153,6 @@ object Cel {
     CelOptionalLibrary.INSTANCE
   )
 
-  val DashboardSlug: String = "dashboard_slug"
-
   private val cel: dev.cel.bundle.Cel = CelFactory
     .plannerCelBuilder()
     .setTypeProvider(types)
@@ -163,7 +161,6 @@ object Cel {
     // Spread as-is, the intersection erases to its first type: a
     // `CelCompilerLibrary[]`, and a ClassCastException at init.
     .addRuntimeLibraries(libraries.map(l => l: CelRuntimeLibrary)*)
-    .addVar(DashboardSlug, SimpleType.STRING)
     .addVar("time_zone", SimpleType.STRING)
     .addFunctions(str, num)
     .build()
@@ -174,10 +171,8 @@ object Cel {
     */
   private val timeZone: String = java.time.ZoneId.systemDefault.getId
 
-  /** Every expression may read these, so a named input may not take one. The
-    * site's frame alone binds [[DashboardSlug]], to the dashboard shown in it.
-    */
-  val fixedNames: Set[String] = Set("value", DashboardSlug, "time_zone")
+  /** Every expression may read these, so a named input may not take one. */
+  val fixedNames: Set[String] = Set("value", "time_zone")
 
   /** A CEL source and the typed names it compiles against: the named inputs it
     * reads, empty for nearly every slot, and the type its `value` is declared
@@ -200,12 +195,8 @@ object Cel {
   /** Over a whole entity, as a node variable's start is. Never throws into the
     * render: a failure returns its message.
     */
-  def run(
-      program: Program,
-      entity: EntityState,
-      dashboardSlug: String
-  ): String =
-    SlotValue.text(runValue(program, entity.celValue, dashboardSlug))
+  def run(program: Program, entity: EntityState): String =
+    SlotValue.text(runValue(program, entity.celValue))
 
   /** `env`: the named inputs the source reads, declared beside [[fixedNames]]
     * so a name the node does not declare fails here.
@@ -302,8 +293,7 @@ object Cel {
     else
       compilers.getOrElseUpdate(
         (env, value),
-        // Declared for every expression already, as the text it is bound to.
-        (value.map("value" -> _).toList ++ env.filterNot(_._1 == DashboardSlug))
+        (value.map("value" -> _).toList ++ env)
           .foldLeft(cel.toCompilerBuilder()) { case (b, (name, ty)) =>
             b.addVar(name, celType(ty))
           }
@@ -449,13 +439,10 @@ object Cel {
 
   private final class Resolver(
       value: Object,
-      slug: String,
       values: Map[String, Object]
   ) extends CelVariableResolver {
     def find(name: String): Optional[Object] = name match {
-      case "value"       => Optional.of(value)
-      case DashboardSlug =>
-        Optional.of[Object](values.getOrElse(DashboardSlug, slug))
+      case "value"     => Optional.of(value)
       case "time_zone" => Optional.of[Object](timeZone)
       case other       =>
         values.get(other).fold(Optional.empty[Object]())(Optional.of(_))
@@ -481,20 +468,18 @@ object Cel {
   def eval(
       program: Program,
       value: Any,
-      dashboardSlug: String,
       values: Map[String, Object] = Map.empty
   ): Any =
-    try program.eval(new Resolver(arg(value), dashboardSlug, values))
+    try program.eval(new Resolver(arg(value), values))
     catch case e: Exception => s"cel error: ${errorText(e)}"
 
   /** Keeps a `bool` result boolean; a failure's message stays a String. */
   def runValue(
       program: Program,
       value: Any,
-      dashboardSlug: String,
       values: Map[String, Object] = Map.empty
   ): SlotValue =
-    eval(program, value, dashboardSlug, values) match
+    eval(program, value, values) match
       case b: java.lang.Boolean => b.booleanValue
       case other                => stringify(other)
 

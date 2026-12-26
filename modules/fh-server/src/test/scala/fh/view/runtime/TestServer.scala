@@ -15,7 +15,7 @@ import fh.view.runtime.render.{Renderer, SseFrame}
 import fh.view.runtime.session.{LiveSite, Reached, Session, Sessions, Tenure}
 import fh.view.auth.{AuthSessions, HaOAuth}
 import fh.view.build.{Minifier, PklDump, Site}
-import fh.view.model.{Access, CallDecl, Dashboard, VarValue}
+import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.testkit.{
   FakeConfig,
@@ -295,21 +295,8 @@ final class TestServer(
     * steps send can be read before any stream opens.
     */
   def load(query: String = ""): IO[TestServer.Document] =
-    page(query).flatMap { html =>
-      val stream = Uri.unsafeFromString(
-        "/" + html
-          .split(TestServer.StreamUrlMarker)(1)
-          .split("'")(0)
-          // As a browser parses the attribute.
-          .replace("&amp;", "&")
-      )
-      val doc =
-        TestServer.Document(
-          html,
-          stream,
-          stream.query.params(PageWire.ConnSignal)
-        )
-      sessions.get(doc.conn).flatMap(_.traverse_(Taps.attach)).as(doc)
+    page(query).map(TestServer.Document.of).flatTap { doc =>
+      sessions.get(doc.conn).flatMap(_.traverse_(Taps.attach))
     }
 
   def get(uri: Uri): IO[Response[IO]] = run(Request[IO](Method.GET, uri))
@@ -510,6 +497,19 @@ object TestServer {
 
   final case class Document(html: String, stream: Uri, conn: String)
 
+  object Document {
+    def of(html: String): Document = {
+      val stream = Uri.unsafeFromString(
+        "/" + html
+          .split(StreamUrlMarker)(1)
+          .split("'")(0)
+          // As a browser parses the attribute.
+          .replace("&amp;", "&")
+      )
+      Document(html, stream, stream.query.params(PageWire.ConnSignal))
+    }
+  }
+
   /** Delivers an event only for what the server watches, as the OS does, so
     * [[TestServer.edit]] also proves the watch set covers the file.
     */
@@ -674,7 +674,9 @@ object TestServer {
       others: List[Dashboard] = Nil,
       // The site's; without one a page is the dashboard alone, as it is until
       // a site has evaluated.
-      frame: Option[Dashboard] = None
+      frame: Option[Dashboard] = None,
+      // Where they stand; unsaid, all among the site's own.
+      paths: Option[SitePaths] = None
   ): Resource[IO, TestServer] =
     for {
       validated <- (dashboard :: others)
@@ -695,7 +697,7 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(validated),
+        startingWith(validated, paths),
         windows = windows,
         historyClock = historyClock,
         otel = otel
@@ -782,7 +784,7 @@ object TestServer {
         workspace,
         ServerApp.prepareRenderers(_, workspace, None)
       )
-      slug <- booted.assembled.site.defaultSlug.toResource
+      slug <- booted.assembled.site.defaultPath.map(_.text).toResource
       ts <- inProcess(fake, slug, booted)
     } yield (ts, booted.assembled.prepared)
 
@@ -1042,13 +1044,16 @@ object TestServer {
 
   /** The first is the site's default. */
   private def startingWith(
-      validated: List[Dashboard.Validated]
+      validated: List[Dashboard.Validated],
+      paths: Option[SitePaths] = None
   ): HaFeed => IO[ServerApp.Prepared] =
     _ =>
       IO.pure(
         ServerApp.Prepared(
           validated.map(v => v.dashboard.slug -> Right(v)).toMap,
-          validated.headOption.map(_.dashboard.slug),
+          paths.getOrElse(
+            SitePaths.flat(validated.headOption.map(_.dashboard.slug))
+          ),
           Set.empty,
           None
         )

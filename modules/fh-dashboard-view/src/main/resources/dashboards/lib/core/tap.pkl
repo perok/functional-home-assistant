@@ -131,8 +131,7 @@ open class SetVar extends Press {
 
 // URLs are relative to the page's <base href>, which is the ingress prefix
 // behind the HA proxy. Every route names the dashboard slug so the server can
-// admit only calls that dashboard declares (ADR 0023): `{{dashboardSlug}}` in a
-// template, `dashboard_slug` in a transform, whose output is inserted raw.
+// admit only calls that dashboard declares (ADR 0023): `{{dashboardSlug}}`.
 
 /// The press of the call `s` names: its pending ask, its id, and as the body (a
 /// `payload`, which the bundle sends instead of the signals) the page's `conn`,
@@ -481,18 +480,18 @@ const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
 /// What an anchor writes for [[anchorSlots]]'s click.
 const anchorClick: String = onclick.ifSet(#" data-on:click="\#(onclick.raw)""#)
 
-/// `current`, true on the dashboard a navigate goes to, for a card's anchor to
-/// place `fh-current-dashboard` and `aria-current="page"` under. Read once per renderer
-/// in a dashboard, and per page in the site's frame, where `dashboard_slug` is the
-/// one shown; the build cannot answer it, since a module does not know its slug.
+/// `current`, true while the page is at the path a navigate goes to or inside it,
+/// for a card's anchor to place `fh-current-dashboard` and `aria-current="page"`
+/// under.
 const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
   when (t.page != null) {
     navPath.of("d/" + t.page!!)
     (current) {
       value = new slotMod.Reading {
-        source = new slotMod.CelRead {
-          src = "dashboard_slug == '" + t.page!!.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
-        }
+        source = let (path = t.page!!.replaceAll("\\", "\\\\").replaceAll("'", "\\'"))
+          new slotMod.CelRead {
+            src = "page_path == '\(path)' || page_path.startsWith('\(path)/')"
+          }
       }
     }
   }
@@ -504,10 +503,10 @@ const currentClass: String = current.ifTrue("fh-current-dashboard")
 const currentAttr: String = current.ifTrue(#" aria-current="page""#)
 
 /// [[currentClass]] kept live for the ask, as a tab lights the one pressed
-/// (ADR 0025): while [[navAsk]] is out, the dashboard it names is the current
-/// one; otherwise the renderer's answer. On the anchor beside the class.
+/// (ADR 0025): while [[navAsk]] is out, the path it names is the current one;
+/// otherwise the renderer's answer. On the anchor beside the class.
 const currentLive: String =
-  navPath.ifSet(#" data-class:fh-current-dashboard="\#(navAsk) ? \#(navAsk) === \#(navPath.jsValue) : \#(current.ifTrueElse("true", "false"))""#)
+  navPath.ifSet(#" data-class:fh-current-dashboard="\#(navAsk) ? (\#(navAsk) + '/').startsWith(\#(navPath.jsValue) + '/') : \#(current.ifTrueElse("true", "false"))""#)
 
 /// The spinner on the glyph of the dashboard asked for, once the ask has been
 /// out a moment ([[slowCopy]]): a tap's, on the page-wide ask. Both halves, so it stops

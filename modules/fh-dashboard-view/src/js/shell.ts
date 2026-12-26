@@ -16,7 +16,7 @@ declare global {
   interface Window {
     fhToast: (text: string, at?: number) => void
     fhConn: (id: string) => void
-    fhScroll: (slug: string) => void
+    fhScroll: (page: string) => void
     fhRegisterSw: (url: string) => void
     fhReload: (notice: string | boolean) => void
     fhScripts: (set: [string, string, () => unknown][]) => void
@@ -28,8 +28,8 @@ declare global {
       nav: unknown,
       back?: boolean,
     ) => boolean
-    fhLeave: (path: string, push: boolean, kept: string) => void
-    fhLanded: (slug: string) => void
+    fhLeave: (path: string, push: boolean, kept: string[]) => void
+    fhLanded: (page: string) => void
     fhDragged: () => void
     fhPressed: () => void
     fhHead: (
@@ -37,7 +37,7 @@ declare global {
       deferred: string[],
       colors: [string, string][],
     ) => void
-    fhUrlReset?: (url: URL, push: boolean, kept: string) => void
+    fhUrlReset?: (url: URL, push: boolean, kept: string[]) => void
     fhUrlLanded?: () => void
     fhBackAnswered?: (answer: unknown) => void
   }
@@ -126,10 +126,10 @@ window.fhConn = (id) => {
 }
 
 /**
- * Restore this dashboard's scroll offset, and arrange to save it again when the
+ * Restore this page's scroll offset, and arrange to save it again when the
  * document goes away.
  *
- * Crossing to another dashboard by a page load (or coming back to one) is a NEW
+ * Crossing to another page by a page load (or coming back to one) is a NEW
  * document: nothing on it survives that the server did not render, and scroll
  * is not something the server knows. A navigation by repaint saves and restores
  * the same key (`fhLeave`, `fhLanded`). That left the
@@ -138,8 +138,8 @@ window.fhConn = (id) => {
  * eligible, so even a back button re-loads the document rather than restoring a
  * live one. Returning to a long dashboard therefore always landed at the top.
  *
- * `sessionStorage`, keyed by slug, for the same reason `fhConn` uses it: per TAB
- * and surviving a load, so two tabs on one dashboard do not drag each other
+ * `sessionStorage`, keyed by path, for the same reason `fhConn` uses it: per TAB
+ * and surviving a load, so two tabs on one page do not drag each other
  * around. Deliberately NOT the URL mirror that carries the tab and the popup
  * (ADR 0005): those are the view a link should name, while an offset would
  * rewrite the URL on every scroll frame and make a shared link land somebody
@@ -166,8 +166,8 @@ const saveScroll = () => {
 
 // A landing goes to the top when nothing was saved; a load stays where the
 // browser put it.
-const restoreScroll = (slug: string, landing: boolean) => {
-  scrollKey = "fh.scroll." + slug
+const restoreScroll = (page: string, landing: boolean) => {
+  scrollKey = "fh.scroll." + page
   try {
     const saved = Number(sessionStorage.getItem(scrollKey))
     if (saved > 0 || landing) scrollTo(0, saved > 0 ? saved : 0)
@@ -176,17 +176,17 @@ const restoreScroll = (slug: string, landing: boolean) => {
   }
 }
 
-window.fhScroll = (slug) => {
+window.fhScroll = (page) => {
   try {
     history.scrollRestoration = "manual"
   } catch {
     /* the browser's own restore, which lands at the top here */
   }
   addEventListener("pagehide", saveScroll)
-  restoreScroll(slug, false)
+  restoreScroll(page, false)
 }
 
-/** The page's path under `<base href>`: `d/<slug>`, or `` for the default. */
+/** The page's path under `<base href>`: `d/upstairs/bedroom`, or `` for the default. */
 window.fhPath = () =>
   location.pathname.slice(new URL(document.baseURI).pathname.length)
 
@@ -265,10 +265,10 @@ window.fhLeave = (path, push, kept) => {
   window.fhUrlReset?.(new URL(path, document.baseURI), push, kept)
 }
 
-/** Its last: the new dashboard is in. */
-window.fhLanded = (slug) => {
+/** Its last: the new page is in. */
+window.fhLanded = (page) => {
   window.fhUrlLanded?.()
-  restoreScroll(slug, true)
+  restoreScroll(page, true)
   const done = landing
   landing = null
   done?.()

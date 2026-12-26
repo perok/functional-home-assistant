@@ -164,7 +164,7 @@ object FetchTemplate:
     */
   def atDeclared(scope: Map[String, Option[String]]): ValueExpr => Any = by =>
     Evaluator
-      .compile(by, Evaluator.Scope(""))
+      .compile(by, Evaluator.Scope())
       .fold(
         _ => null,
         _.run(

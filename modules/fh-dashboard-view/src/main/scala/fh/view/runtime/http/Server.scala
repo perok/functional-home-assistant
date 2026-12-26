@@ -27,7 +27,15 @@ import fh.view.build.{DumpRefresh, Minifier, SystemPkl}
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.history.{History, SeriesSource}
 import fh.view.fetch.FetchResolver
-import fh.view.model.{Access, CallId, ChromeColors, SignalId, Step}
+import fh.view.model.{
+  Access,
+  CallId,
+  ChromeColors,
+  PagePath,
+  Shown,
+  SignalId,
+  Step
+}
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
 import io.circe.{Decoder, Json}
@@ -44,8 +52,8 @@ import scala.concurrent.duration.*
   * once, in the store, each dashboard's step rings the sessions it may owe
   * ([[Snapshots]]), and each connection pulls what it is owed
   * ([[SessionSteps]]), rendered against its own holds and selections (ADR
-  * 0012). Going to another dashboard is a step of the page's session
-  * ([[swap]]), or a page load of `/d/:slug` where it cannot (ADR 0002).
+  * 0012). Going to another page is a step of this one's session ([[swap]]), or
+  * a load of its path under `/d/` where it cannot be (ADR 0002).
   *
   * This class holds the streams and puts the rest together: the document
   * ([[Pages]]), what a page posts ([[PageActions]]), and the admin and package
@@ -113,22 +121,8 @@ class Server(
 
   private def pageRoutes: HttpRoutes[IO] = HttpRoutes.of[IO] {
     // Resolved per request: the entrypoint can rename or drop the default.
-    case req @ GET -> Root =>
-      gate.handleRequirement(
-        req,
-        Requirement.FromDashboard(None),
-        AuthGate.orLogIn(req)
-      )(
-        site.defaultSlug.flatMap(pages.pageResponse(_, req))
-      )
-    case req @ GET -> Root / "d" / slug =>
-      gate.handleRequirement(
-        req,
-        Requirement.FromDashboard(Some(slug)),
-        AuthGate.orLogIn(req)
-      )(
-        pages.pageResponse(slug, req)
-      )
+    case req @ GET -> Root                       => page(PagePath.default, req)
+    case req @ GET -> "d" /: Server.PathIn(path) => page(path, req)
 
     // Ungated, like everything the shell needs: it paints before anyone can
     // be logged in.
@@ -159,21 +153,19 @@ class Server(
         )
         .getOrElseF(NotFound())
 
-    // The unknown-slug 404 is decided inside the stream ([[sseStream]]). The
-    // page decides the dashboard: one that navigated retries at the URL its
-    // stream was opened with.
-    case req @ GET -> Root / "sse" / "dashboard" / path / "patch" =>
-      slugOf(req, path).flatMap(slug =>
-        gate.handleStream(
-          req,
-          Some(slug),
-          (status, message) =>
-            refusedStream(req)(AuthGate.saySo(status, message))
-        )(sseStream(slug, req, _))
-      )
-
     case req @ GET -> Root / "sse" / "dashboard" / slug / "recover" =>
-      gate.handleStream(req, Some(slug))(recoverStream(slug, _))
+      gate.handleStream(req, Shown.Island(slug))(recoverStream(slug, _))
+
+    // The 404 of a path naming nothing is decided inside the stream
+    // ([[sseStream]]). The page says which it is at: one that navigated retries
+    // at the URL its stream was opened with.
+    case req @ GET -> "sse" /: "dashboard" /: Server.PatchOf(opened) =>
+      val path = pathOf(req).getOrElse(opened)
+      gate.handleStream(
+        req,
+        Shown.Page(path),
+        (status, message) => refusedStream(req)(AuthGate.saySo(status, message))
+      )(sseStream(path, req, _))
 
     // `domain` is the service's, not always the target's
     // (`homeassistant.toggle` on a `light`). `kind` is `entity`, `area` or
@@ -186,31 +178,34 @@ class Server(
         }
       )
 
-    // The query string is the page's, which Back or Forward just moved. The
-    // dashboard is the session's; the form naming one is what pages rendered
-    // before it was dropped still post.
+    // The query string is the page's, which Back or Forward just moved.
     case req @ POST -> Root / "sse" / "navigate" => navigate(req)
     case req @ POST -> Root / "sse" / "history"  =>
-      PageWire
-        .pathOfPost(req)
-        .flatTraverse(slugAt)
-        .flatMap(asked =>
-          taps.withSession(req, asked)((page, renderer, part) =>
-            steps.fromHistory(
-              renderer,
-              PageWire.varChoicesOf(req),
-              PageWire.backOf(req),
-              last = part.place == page.innermost.place
-            )(part)
-          )
-        )
+      taps.withSession(req, PageWire.pathOfPost(req).flatMap(PagePath.of))(
+        (page, renderer, part) =>
+          steps.fromHistory(
+            renderer,
+            PageWire.varChoicesOf(req),
+            PageWire.backOf(req),
+            last = part.place == page.innermost.place
+          )(part)
+      )
   }
+
+  private def page(path: PagePath, req: Request[IO]): IO[Response[IO]] =
+    gate.handleRequirement(
+      req,
+      Requirement.FromSite(Shown.Page(path)),
+      AuthGate.orLogIn(req)
+    )(pages.pageResponse(path, req))
 
   /** Test seam: a doorbell pull with no stream waiting on one. */
   private[runtime] def pull(session: Session): IO[List[SseFrame]] =
-    session.state
-      .flatMap(_.slugs.traverse(liveSlug))
-      .flatMap(parts => steps.pull(LivePage(parts), session))
+    session.state.flatMap(s =>
+      s.slugs
+        .traverse(liveSlug)
+        .flatMap(parts => steps.pull(LivePage(s.path, parts), session))
+    )
 
   /** Test seam: a slug's renderer, cache and doorbell. */
   private[runtime] def liveSlug(slug: String): IO[LiveSlug] =
@@ -260,25 +255,15 @@ class Server(
   /** Test seam: await a session before moving an entity. */
   private[runtime] def connectedSessions: Stream[IO, Int] = sessions.liveStreams
 
-  /** The stream's dashboard: the one at the page's path, else its URL's. Not
-    * its session's, which is on another when a navigation was sent and never
-    * landed ([[Navigated.landedShell]]).
+  /** The path the page of a stream says it is at. Not its session's, which is
+    * another when a navigation was sent and never landed
+    * ([[Navigated.landedShell]]).
     */
-  private def slugOf(req: Request[IO], path: String): IO[String] =
+  private def pathOf(req: Request[IO]): Option[PagePath] =
     PageWire
       .signalsOf(req)
       .flatMap(_.get[String](PageWire.PathSignal).toOption)
-      .flatTraverse(slugAt)
-      .map(_.getOrElse(path))
-
-  /** The dashboard a page path names: `d/<slug>`, or `` for the default. */
-  private def slugAt(path: String): IO[Option[String]] =
-    if (path.isEmpty) site.defaultSlug.map(Some(_))
-    else
-      IO.pure(
-        Option(path.stripPrefix("d/"))
-          .filter(s => path.startsWith("d/") && s.nonEmpty && !s.contains('/'))
-      )
+      .flatMap(PagePath.of)
 
   /** A navigate intent's POST, `{conn, path, query, back}`: NoContent once its
     * stream carries the target, which the stream then paints; anything else
@@ -289,21 +274,19 @@ class Server(
       val c = io.circe.parser.parse(body).toOption.map(_.hcursor)
       def field[A: io.circe.Decoder](k: String) =
         c.flatMap(_.get[A](k).toOption)
-      (field[String](PageWire.ConnSignal.toString), field[String]("path")) match
+      (
+        field[String](PageWire.ConnSignal.toString),
+        field[String]("path").flatMap(PagePath.of)
+      ) match
         case (Some(conn), Some(path)) =>
-          slugAt(path).flatMap {
-            case None       => Conflict()
-            case Some(slug) =>
-              swap(
-                conn,
-                Navigation(
-                  slug,
-                  path,
-                  field[String]("query").getOrElse(""),
-                  push = !field[Boolean]("back").getOrElse(false)
-                )
-              ).ifM(NoContent(), Conflict())
-          }
+          swap(
+            conn,
+            Navigation(
+              path,
+              field[String]("query").getOrElse(""),
+              push = !field[Boolean]("back").getOrElse(false)
+            )
+          ).ifM(NoContent(), Conflict())
         case _ => Conflict()
     }
 
@@ -323,11 +306,11 @@ class Server(
     * HA health and a keepalive comment. All but health and the comment are
     * session steps, delivered through one [[Outlet]] in the order they ran:
     * frames returned to separate branches of a merge reach the client in
-    * whichever order the merge takes them. What is the dashboard's is read from
-    * the [[PageStream]], since [[swap]] moves it.
+    * whichever order the merge takes them. What it shows is read from the
+    * [[PageStream]], since [[swap]] moves it.
     */
   private def sseStream(
-      slug: String,
+      path: PagePath,
       req: Request[IO],
       allowed: Stream[IO, Boolean]
   ): IO[Response[IO]] =
@@ -338,7 +321,7 @@ class Server(
       // A reload mints a fresh `conn`, so without this the replaced session
       // lingers a whole window, its values kept in every decision cache.
       _ <- PageWire.prevConnOf(req).filterNot(_ == conn).traverse_(retire)
-      pageOpt <- site.pageOf(slug)
+      pageOpt <- site.pageOf(path)
       // Only for a stream that will run: nothing else gives a session back.
       adopted <- pageOpt.traverse(page =>
         adoptOrMint(page, conn).tupleLeft(page)
@@ -350,7 +333,7 @@ class Server(
       // The body is pulled after this `for` returns (#75).
       parentSpan <- tracer.currentSpanContext
       // The 404 is decided on this stream's own lookup: a second, route-side
-      // read could disagree (slug removed in between) and answer a 200 empty
+      // read could disagree (island removed in between) and answer a 200 empty
       // SSE. Nothing is registered yet — that is bracketed to `stream`.
       resp <- adopted match
         case None => NotFound().map(refusedStream(req))
@@ -362,7 +345,10 @@ class Server(
               val opened = (Stream.exec(
                 session.attach(outlet) *> tracer.childOrContinue(parentSpan)(
                   tracer
-                    .span("dashboard.stream.open", Attribute("fh.slug", slug))
+                    .span(
+                      "dashboard.stream.open",
+                      Attribute("fh.path", page.path.text)
+                    )
                     .use(span =>
                       session
                         .run(steps.opening(page, session, req))
@@ -432,9 +418,7 @@ class Server(
                   .untilRevoked(
                     pageStream.serving.discrete
                       .switchMap(c =>
-                        c.page.parts
-                          .map(ruleMoved)
-                          .foldLeft(c.allowed)(_ merge _)
+                        c.allowed.merge(site.moved(c.page).as(false))
                       )
                   )(stream)
                   // A second stream for one session displaces the first: two
@@ -497,15 +481,15 @@ class Server(
 
   /** The page under `conn` goes to `to`, as one step of its session on the
     * stream it has ([[SessionSteps.navigate]]). `false`, and the page loads it
-    * instead, when no stream holds the session, the dashboard is not served,
+    * instead, when no stream holds the session, the path names nothing served,
     * the page may not open it, or its head's unpatchable part is not the
     * page's.
     */
   private[runtime] def swap(conn: String, to: Navigation): IO[Boolean] =
-    (sessions.get(conn), sessions.streamOf(conn), site.pageOf(to.slug))
+    (sessions.get(conn), sessions.streamOf(conn), site.pageOf(to.path))
       .flatMapN {
         case (Some(session), Some(stream), Some(page)) =>
-          gate.streamAccess(stream.request, Some(to.slug)).flatMap {
+          gate.streamAccess(stream.request, Shown.Page(to.path)).flatMap {
             case Right(allowed) =>
               session
                 .run(swapped(session, stream, to, page, allowed))
@@ -517,8 +501,8 @@ class Server(
 
   /** Decided inside the step: `stream` can have ended, or a reconnect taken the
     * session from it, while this waited its turn, and then nobody would get the
-    * landing. One that ends later leaves the session on a dashboard its page
-    * never saw, which the page's next opening puts right ([[slugOf]]).
+    * landing. One that ends later leaves the session at a path its page never
+    * saw, which the page's next opening puts right ([[pathOf]]).
     */
   private def swapped(
       session: Session,
@@ -569,21 +553,6 @@ class Server(
 
   private def gone(live: LiveSlug): Stream[IO, Unit] =
     site.changes.find(!_.values.exists(_ eq live)).void
-
-  /** False once an open page has to pass the gate again: its dashboard is gone,
-    * or admits others than when it opened.
-    */
-  private def ruleMoved(live: LiveSlug): Stream[IO, Boolean] =
-    gone(live)
-      .merge(
-        live.renderer.discrete
-          .map(_.rendererOf.map(_.access))
-          .unNone
-          .filterWithPrevious(_ != _)
-          .drop(1)
-          .void
-      )
-      .as(false)
 
   /** A page (it names its `conn`) whose stream is refused is told to reload,
     * since the bundle would retry the refusal for days ([[PageWire.SseRetry]]).
@@ -645,11 +614,7 @@ class Server(
         // A session minted by its own stream is Held(1) from birth.
         case None =>
           Session
-            .create(
-              SessionState.on(page.slugs.head, page.slugs.tail*),
-              supervisor,
-              logger
-            )
+            .create(SessionState.on(page), supervisor, logger)
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
@@ -681,15 +646,35 @@ class Server(
     * colours ([[PwaAssets.manifest]]).
     */
   private def chromeColors: IO[Option[ChromeColors]] =
-    site.defaultSlug
-      .flatMap(site.liveFor)
-      .flatMap(_.flatTraverse(_.renderer.get.map {
+    site
+      .pageOf(PagePath.default)
+      .flatMap(_.flatTraverse(_.inner.renderer.get.map {
         case RendererState.Ready(r)  => r.chromeColors
         case RendererState.Failed(_) => None
       }))
 }
 
 object Server {
+
+  /** What a route's rest names, `bedroom` below `upstairs`; nothing where a
+    * part of it is empty.
+    */
+  private object PathIn {
+    def unapply(rest: Uri.Path): Option[PagePath] =
+      Option(rest.segments.toList.map(_.decoded()))
+        .filter(keys => keys.nonEmpty && !keys.contains(""))
+        .map(PagePath(_))
+  }
+
+  /** The path in a page's stream, before its last segment. */
+  private object PatchOf {
+    def unapply(rest: Uri.Path): Option[PagePath] =
+      Option
+        .when(rest.segments.lastOption.exists(_.encoded == "patch"))(
+          Uri.Path(rest.segments.dropRight(1))
+        )
+        .flatMap(PathIn.unapply)
+  }
 
   /** What a page's stream serves now: what its session shows, and the page's
     * access to it.

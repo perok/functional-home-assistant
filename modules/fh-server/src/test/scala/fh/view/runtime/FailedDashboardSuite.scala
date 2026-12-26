@@ -7,7 +7,7 @@ import fh.view.runtime.homeassistant.StateStore
 import fh.view.runtime.http.{PageShell, PageWire}
 import fh.view.runtime.session.{LiveSite, LiveSlug, RendererState}
 import fh.view.build.{DashboardBuild, PklDump, Site}
-import fh.view.model.{Access, Dashboard}
+import fh.view.model.{Access, Dashboard, SitePaths}
 import fh.view.testkit.{HouseFixture, PklWorkspace}
 import fs2.concurrent.SignallingRef
 import org.http4s.*
@@ -297,7 +297,7 @@ class FailedDashboardSuite extends ServerHarness {
     // on the error until reloaded by hand.
     booted(Broken).use { case (ws, ts) =>
       for {
-        _ <- awaitSlugs(ts.site)(_ == List(LiveSite.DefaultSlug))
+        _ <- awaitSlugs(ts.site)(_ == List(SitePaths.DefaultKey))
         seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
         resp <- ts.gatedApp.run(
           Request[IO](Method.GET, uri"/sse/dashboard/dashboard/recover")
@@ -367,7 +367,7 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- awaitHeld(ts)(_.exists(_.contains("dashboard 'second'")))
         dashHeld <- served(ts, "dash")
         secondHeld <- served(ts, "second")
-        access <- ts.site.permissionFor(Some("dash")).map(_.access)
+        access <- ts.site.permissionFor("dash").map(_.access)
       } yield {
         assert(dashHeld eq dash, clue = dashHeld)
         assert(secondHeld eq second, clue = secondHeld)
@@ -545,7 +545,7 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, LiveSite.Content])
           ),
-          "dash",
+          SitePaths.flat(Some("dash")),
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
@@ -586,17 +586,17 @@ class FailedDashboardSuite extends ServerHarness {
         site <- LiveSite.of(
           Map("dash" -> ref),
           Map("dash" -> (Left("seeded"): Either[String, LiveSite.Content])),
-          "dash",
+          SitePaths.flat(Some("dash")),
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- ServerApp.reloadSite(ws, site, imports)
-        before <- site.permissionFor(Some("dash"))
+        before <- site.permissionFor("dash")
         _ <- IO.blocking(
           os.write.over(ws / Site.EntryFile, kitchenSite(access = "public"))
         )
         _ <- ServerApp.reloadSite(ws, site, imports)
-        after <- site.permissionFor(Some("dash"))
+        after <- site.permissionFor("dash")
       } yield {
         // Its frame's rule, which asks nothing, and its own.
         assertEquals(before.access.rules, List(Access.Public, Access.Admin))
@@ -667,18 +667,18 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, LiveSite.Content])
           ),
-          "dash",
+          SitePaths.flat(Some("dash")),
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])
         _ <- ServerApp.reloadSite(ws, site, imports)
-        chosen <- site.defaultSlug
+        chosen <- site.defaultPath
         _ <- IO.blocking(os.write.over(ws / Site.EntryFile, kitchenSite()))
         _ <- ServerApp.reloadSite(ws, site, imports)
-        fallback <- site.defaultSlug
+        fallback <- site.defaultPath
       } yield {
-        assertEquals(chosen, "second")
-        assertEquals(fallback, "dash")
+        assertEquals(chosen.text, "second")
+        assertEquals(fallback.text, "dash")
       }
     }
   }
@@ -696,7 +696,7 @@ class FailedDashboardSuite extends ServerHarness {
           Map(
             "dash" -> (Left("seeded broken"): Either[String, LiveSite.Content])
           ),
-          "dash",
+          SitePaths.flat(Some("dash")),
           None
         )
         imports <- SignallingRef[IO].of(Set.empty[fs2.io.file.Path])

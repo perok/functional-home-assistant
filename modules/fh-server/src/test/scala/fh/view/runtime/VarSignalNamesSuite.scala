@@ -145,7 +145,7 @@ class VarSignalNamesSuite extends DumpOnTimeout {
     val popups = List(
       Dashboard.PageRootId,
       NodeId.derived(Dashboard.FrameIdPrefix + Dashboard.PageRootId)
-    ).map(VarKey(_, "popups")) :+ Dashboard.ShownKey
+    ).map(VarKey(_, "popups")) :+ Dashboard.PathKey
     val withPopup =
       s"""amends "@fh-dashboard/entry.pkl"
          |

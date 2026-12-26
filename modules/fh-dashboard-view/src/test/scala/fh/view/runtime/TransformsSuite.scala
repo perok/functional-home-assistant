@@ -25,10 +25,8 @@ import fh.view.model.{
 }
 import io.circe.Json
 
-/** How a dashboard's slug reaches the action URL a tap builds (ADR 0023). A
-  * module does not know its own slug, so the renderer binds `dashboard_slug`.
-  * What matters is when it is settled: before validation, so a `Validated` is
-  * final, since a compiled tap URL derives from it.
+/** What a compiled transform reads, and when a dashboard's slug is settled (ADR
+  * 0023): before validation, so a `Validated` is final.
   */
 class TransformsSuite extends DumpOnTimeout {
 
@@ -67,7 +65,7 @@ class TransformsSuite extends DumpOnTimeout {
       val entity = EntityState("sensor.a", state, Map.empty[String, Json])
       assertEquals(
         Steps.text(Steps.read(Part.State, entity)),
-        Cel.run(cel, entity, "dashboard"),
+        Cel.run(cel, entity),
         clue = state
       )
     }
@@ -285,12 +283,6 @@ class TransformsSuite extends DumpOnTimeout {
     )
   }
 
-  // A tap URL built as a CEL transform, the way a library tap's is: slug and
-  // entity from bindings, `noSignals` inside the string.
-  private val tapUrl =
-    "\"@post('sse/action/\" + dashboard_slug + \"/\" + 'light/toggle' " +
-      "+ \"/\" + value.entity_id + \"', {filterSignals:{exclude:'.*'}})\""
-
   private def program(src: String): Cel.Program =
     Cel.parse(Cel.Key(src)).fold(fail(_), identity)
 
@@ -310,7 +302,7 @@ class TransformsSuite extends DumpOnTimeout {
             "onclick" -> TemplateSlot(
               ValueExpr(
                 Value.Entity(Some("light.kitchen"), Part.Whole),
-                List(Step.Cel(tapUrl))
+                List(Step.Cel("value.entity_id"))
               )
             )
           )
@@ -349,7 +341,7 @@ class TransformsSuite extends DumpOnTimeout {
             "steps" -> Json.arr(
               Json.obj(
                 "kind" -> Json.fromString("Cel"),
-                "src" -> Json.fromString(tapUrl)
+                "src" -> Json.fromString("value.entity_id")
               )
             )
           )
@@ -357,60 +349,19 @@ class TransformsSuite extends DumpOnTimeout {
       )
     )
 
-  test("a tap's URL carries the dashboard it was rendered for") {
-    assertEquals(
-      Cel.run(programOf(dashboard("kitchen"), tapUrl), state, "kitchen"),
-      "@post('sse/action/kitchen/light/toggle/light.kitchen', " +
-        "{filterSignals:{exclude:'.*'}})"
-    )
-  }
-
-  /** Otherwise the compiled tap URL is proven against a name the dashboard no
-    * longer has, and every tap is refused with nothing in the URL to say why.
+  /** Otherwise every tap posts to a name the dashboard no longer has, and is
+    * refused with nothing in the URL to say why.
     */
   test("a pushed dashboard is validated under the slug it will be served as") {
     DashboardBuild
       .decode(wire("as-authored"), None, slug = Some("renamed"))
-      .map { validated =>
-        assertEquals(validated.dashboard.slug, "renamed")
-        assertEquals(
-          Cel.run(
-            program(tapUrl),
-            state,
-            validated.dashboard.slug
-          ),
-          "@post('sse/action/renamed/light/toggle/light.kitchen', " +
-            "{filterSignals:{exclude:'.*'}})"
-        )
-      }
+      .map(v => assertEquals(v.dashboard.slug, "renamed"))
   }
 
   test("decoding without a slug leaves the authored one alone") {
     DashboardBuild
       .decode(wire("as-authored"), None)
       .map(v => assertEquals(v.dashboard.slug, "as-authored"))
-  }
-
-  test("a transform that reads no slug is unaffected by it") {
-    val plain = dashboard("kitchen").copy(
-      card = LayoutNode.Component(
-        card = "c",
-        slots = Slots.values(
-          Map(
-            "onclick" -> TemplateSlot(
-              ValueExpr(
-                Value.Entity(Some("light.kitchen"), Part.Whole),
-                List(Step.Cel("value.state"))
-              )
-            )
-          )
-        )
-      )
-    )
-    assertEquals(
-      Cel.run(programOf(plain, "value.state"), state, "x"),
-      "on"
-    )
   }
 
   /** A slot's value as the compiled tree runs it. */

@@ -97,12 +97,10 @@ private[view] object Evaluator {
   /** A compile's answer: an expression that does not compile says why. */
   type Built[A] = Either[ValueExpr.Mistyped, A]
 
-  /** What every expression of one dashboard compiles against: its slug, which
-    * CEL reads as `dashboard_slug`, and its CEL programs, each built the first
-    * time it is asked for.
+  /** What every expression of one dashboard compiles against: its CEL programs,
+    * each built the first time it is asked for.
     */
   final class Scope private (
-      val slug: String,
       val posts: Boolean,
       built: java.util.concurrent.ConcurrentHashMap[Cel.Key, Built[Cel.Program]]
   ):
@@ -134,7 +132,7 @@ private[view] object Evaluator {
     /** What a call compiles in, the one place a posted value can be read: a
       * press is the only run that has one.
       */
-    def call: Scope = new Scope(slug, true, built)
+    def call: Scope = new Scope(true, built)
 
     def program(k: Cel.Key): Built[Cel.Program] =
       built.computeIfAbsent(
@@ -143,8 +141,8 @@ private[view] object Evaluator {
       )
 
   object Scope:
-    def apply(slug: String): Scope =
-      new Scope(slug, false, java.util.concurrent.ConcurrentHashMap())
+    def apply(): Scope =
+      new Scope(false, java.util.concurrent.ConcurrentHashMap())
 
   /** A set's present ids ([[Value.Present]]), or their leader, read by any
     * number of values: worked out by its owner, the step ([[AggregateGraph]])
@@ -555,8 +553,7 @@ private[view] object Evaluator {
     case Value.Cel(_, own) =>
       val (k, p) = programs.next()
       celInputs(k, own, scope, named).map(inputs =>
-        (_, states, fetched) =>
-          lift(Cel.eval(p, null, scope.slug, inputs(states, fetched)))
+        (_, states, fetched) => lift(Cel.eval(p, null, inputs(states, fetched)))
       )
     // Its answer is drawn by its stage, never read here.
     case _: Value.Fetch       => Right((_, _, _) => "")
@@ -584,7 +581,7 @@ private[view] object Evaluator {
         (subject, states, fetched) =>
           val v = prev(subject, states, fetched)
           if (v == null) null
-          else lift(Cel.eval(p, v, scope.slug, inputs(states, fetched)))
+          else lift(Cel.eval(p, v, inputs(states, fetched)))
       )
     case Step.First(orderBy) =>
       Keys

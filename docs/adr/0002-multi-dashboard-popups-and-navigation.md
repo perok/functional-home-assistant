@@ -17,8 +17,8 @@ no render and no push.
 ### Dashboards: slug = the entrypoint's key
 
 Every dashboard is a key in the workspace's one entrypoint, `site.pkl`, and that key is its slug
-(ADR 0021), served at `/d/:slug`; `/` serves the site's `default`. A document shows exactly one
-dashboard for its whole life, so node ids are unique within a dashboard and not slug-prefixed.
+(ADR 0021), served at `/d/<slug>`, or `/d/<slug>/<slug>` inside another (below); `/` serves the
+site's `default`.
 
 ### Popups: a variable on the page
 
@@ -53,7 +53,7 @@ paint renders the picked case, so the selected panel is in the initial HTML with
 
 The page names its `conn`; Datastar sends it on the SSE GET and in every action, correlating a POST
 to its stream. The page has one session for its life. Which dashboard it shows is part of the
-session's state (`PagePart.slug`), with everything known of that dashboard: the viewer's
+session's state (`PagePart`), with everything known of that dashboard: the viewer's
 variables, the numbers, what painted it. Live rendering is ADR 0012's.
 
 ### One click slot, whole Datastar expressions
@@ -82,14 +82,18 @@ of the old dashboard is worth keeping**: the target opens exactly as a page load
 state re-seeded, its popup and tab restored from the URL. Only the session's own numbering goes on,
 so nothing the page echoes from before can pass for a number of the new painting.
 
-**The site's frame stays where both dashboards are in the same one** (`SessionSteps.navigate`): the
-outermost parts that keep their slug, and that the renderer serving them now painted, go on. Their
-elements are not sent, their popup, choices and drag survive, and their numbers go on, so no change
-to a bar is lost behind the landing. What a frame shows of the dashboard in it is one variable of its
-root, `dashboard_slug`, which the session sets and no viewer can: that is how a bar's link is lit, in
-the first HTML too, and why the same name is a constant inside a dashboard. A Back moves the frame's
-history variables to the entry's, a tap leaves them. A dashboard with a theme of its own has a frame of its own, so
+**What both pages share stays** (`SessionSteps.navigate`): the two are compared from the outside in,
+and the parts of one name, painted by the renderer that serves them now, go on up to the first that
+differs. Their elements are not sent, their popup, choices and drag survive, and their numbers go on,
+so no change to a bar is lost behind the landing. What is inside the last of them is replaced: by
+the islands the path goes on to, or by nothing. Where the path only spells out what a default already
+showed, nothing is painted and the URL moves. A Back moves the history variables of the parts that
+stay to the entry's, a tap leaves them. An island with a theme of its own has a frame of its own, so
 going there replaces both.
+
+**Where the page is, any island can read**: `page_path`, `upstairs/bedroom`, with the defaults
+filled in. It is one variable, the page's, which the session sets and no viewer can. That is how a
+link is lit, in the first HTML too: when the page is at what it goes to, or inside it.
 
 A step runs alone, so nothing of the dashboard left is sent after the landing, and what was asked
 of it (a press, a Back, a pull) and runs later finds another slug and changes nothing. A landing
@@ -104,7 +108,7 @@ before the post: a new one is added beside the old ones, which go once it loads,
 visit to a dashboard with sheets of its own may paint in the old ones for a moment, and later
 visits find them cached;
 anything else — a theme with other module scripts, a dashboard not served, a refusal, a new tab, a
-modifier click, no JS — is a document load of `d/<slug>`. A navigate's `.pageLoad()` always
+modifier click, no JS — is a document load of `d/<path>`. A navigate's `.pageLoad()` always
 loads. Back and Forward across dashboards take the same route, carrying the target's query, so a
 popup reopens.
 
@@ -115,7 +119,7 @@ one goes dark before any answer. Past 300 ms its glyph spins, as a slow tap's do
 clears the ask; a failed navigation is a page load, which starts clean.
 
 **The scroll offset does not re-derive**, so it is carried: a page holding a streaming fetch is not
-back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per slug,
+back/forward-cache eligible. The shell saves `scrollY` to `sessionStorage`, per tab and per page,
 on `pagehide` and when a navigation leaves, and re-applies it as the last thing in `<body>`, or
 when a navigation lands — never in the URL, so a shared link does not land mid-page.
 
@@ -124,14 +128,24 @@ when a navigation lands — never in the URL, so a shared link does not land mid
 A tab group is one `tabs` card whose panel is a match over its variable; **no tabs logic in the
 backend** — the runtime reads only structural fills and variables, never a card name.
 
-### A page is the site's frame with a dashboard in it
+### A page is a chain of islands
 
-A site declares one frame (`site.pkl`'s `frame`: a `header`, a `nav`, their label), and a dashboard
-is what its `<main>` shows. The two are **parts** of one page, outermost first, each a compiled
-dashboard of its own: renderer, step, doorbell, state, calls and access rule. The frame goes under
-the slug `_site`, which is no page. One renderer for the whole site was the alternative: any edit
-would then repaint every open page, one dashboard that does not compile would take the others with
-it at a boot (ADR 0018), and access and calls (ADR 0023) would need checking per region.
+A site declares one frame (`site.pkl`'s `frame`: a `header`, a `nav`, their label), and an **island**
+is what its `<main>` shows. An island can hold others the same way, and the path names one per level:
+`/d/upstairs/bedroom` is the frame, `upstairs` in it and `bedroom` in that. They are the **parts** of
+one page, outermost first, each compiled on its own: renderer, step, doorbell, state, calls and access
+rule. The frame goes under the name `_site`, which is no page. One renderer for the whole site was the
+alternative: any edit would then repaint every open page, one island that does not compile would take
+the others with it at a boot (ADR 0018), and access and calls (ADR 0023) would need checking per
+region. No page is compiled as a page either: an island is compiled once, wherever it is shown.
+
+- **An island's hole is a choice whose cases are compiled on their own, and the path is where that
+  choice is written.** So a hole can have a default, going somewhere is choosing, and only what is
+  chosen is rendered. A path that stops early is written out by the defaults (`SitePaths.at`); a hole
+  with none is empty there.
+- **Which island stands in which is the site's, not theirs** (`SitePaths`): one more island among the
+  frame's repaints no open page. A page whose path comes to name other islands, or that one is gone
+  from, reloads (`LiveSite.moved`), since none of its islands changed.
 
 - **The session holds the parts and one queue** (ADR 0012). What the page receives is ordered by the
   order the steps ran in; a queue per part would need a second rule for that, and a Back is answered
@@ -141,15 +155,16 @@ it at a boot (ADR 0018), and access and calls (ADR 0023) would need checking per
   (`<node>-in`) around what it puts there, on a page load and on a landing alike, so a navigation
   replaces that element and needs nothing rendered of the part around it. From the first part that
   cannot go on, everything within it repaints.
-- **Ids.** A dashboard's are its own (`root`, `c`, `popups`). The frame's all start `site_`, added
-  when it compiles (`Dashboard.framed`), and a dashboard's id that starts so is refused, so the two
-  never meet, nor do their variables in the URL.
+- **Ids.** The innermost island's are its own (`root`, `c`, `popups`): it is always the last of a
+  page, so there is never a second one. One that holds others has all its ids start with its name, the
+  frame's with `site_` (`Dashboard.holder`), so no two parts of a page meet, nor do their variables in
+  the URL. An id that starts `site_` is refused.
 - **The head is worked out from the whole list** (`PageHead`), each card's CSS and script once, with
   the title of the dashboard. The frame wears the dashboard's theme, since class names are swapped
   for a theme's at compile: it is compiled once per theme in use, `_site` in the site's and
   `_site.<slug>` for a dashboard with its own.
 
-Both parts hang from a **page card** (`core/page.pkl`), with the nodes slots `body` and `popups`, so
+Every part hangs from a **page card** (`core/page.pkl`), with the nodes slots `body` and `popups`, so
 each collects and hosts its own popups. A dashboard's popup is then inside `<main>`, so what an open
 one blocks is found level by level, from the popup up to the page (`modal.ts`): at each, the
 siblings that carry `data-preserve-attr="inert"`, which is also what keeps a repaint from lifting it.

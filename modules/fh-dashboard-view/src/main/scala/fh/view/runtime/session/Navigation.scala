@@ -4,18 +4,16 @@ import fh.view.runtime.http.{PageShell, PageWire}
 import fh.view.runtime.render.{Datastar, PageHead, Renderer, SseFrame}
 import cats.data.NonEmptyList
 import cats.effect.IO
-import fh.view.model.Dashboard
-import fh.view.runtime.decide.VarKey
+import fh.view.model.PagePath
 import io.circe.Json
 import org.http4s.{Request, Uri}
 
-/** Where a navigation takes a page: the dashboard, the path it is at, the query
-  * it opens with (Back's; none for a click), and whether the page pushes that
-  * URL or Back already moved to it. The step is [[SessionSteps.navigate]].
+/** Where a navigation takes a page: the path as its URL has it, the query it
+  * opens with (Back's; none for a click), and whether the page pushes that URL
+  * or Back already moved to it. The step is [[SessionSteps.navigate]].
   */
 private[runtime] final case class Navigation(
-    slug: String,
-    path: String,
+    path: PagePath,
     query: String = "",
     push: Boolean = true
 ) {
@@ -33,13 +31,12 @@ private[runtime] final case class Navigation(
     )
 
   /** Run first, on the page it leaves: its scroll saved, its URL mirrors let go
-    * of the URL (`datastar.ts`), the target's URL pushed. Where the site's
-    * frame stays, its params do too: those that start with the last argument.
+    * of the URL (`datastar.ts`), the target's URL pushed. What the page keeps
+    * of itself keeps its params: those starting with one of `kept`.
     */
-  def leaveCall(keepsFrame: Boolean): String =
-    val kept =
-      if (keepsFrame) VarKey.ParamPrefix + Dashboard.FrameIdPrefix else ""
-    s"fhLeave(${Json.fromString(path).noSpaces}, $push, '$kept')"
+  def leaveCall(kept: List[String]): String =
+    val prefixes = Json.fromValues(kept.map(Json.fromString))
+    s"fhLeave(${Json.fromString(path.url).noSpaces}, $push, ${prefixes.noSpaces})"
 }
 
 /** A navigation's opening: the head the page has (none when unsure: the whole
@@ -49,6 +46,7 @@ private[runtime] final case class Navigation(
 private[runtime] final case class Navigated(
     leaving: Option[PageHead],
     to: Navigation,
+    page: PagePath,
     nav: Json
 ) {
 
@@ -56,27 +54,27 @@ private[runtime] final case class Navigated(
     * scroll). An element of the landing's own event ([[Patches.landing]]), not
     * a frame after it: it is also what releases the frames the page holds
     * behind the landing (`behind` in `shell.ts`), and the path has to move with
-    * the root, since a page that reconnects between the two is given the
-    * dashboard its path names ([[Server.slugOf]]).
+    * the root, since a page that reconnects between the two is given what its
+    * path names ([[Server.pathOf]]).
     */
-  def landedShell(page: NonEmptyList[Renderer]): String =
+  def landedShell(parts: NonEmptyList[Renderer]): String =
     PageShell.varShell(
-      page.toList.flatMap(_.vars.defaults.keys),
+      parts.toList.flatMap(_.vars.defaults.keys).toSet,
       init = Some(
-        s"$$${PageWire.PathSignal} = ${Json.fromString(to.path).noSpaces}; " +
-          s"fhLanded(${Json.fromString(to.slug).noSpaces})"
+        s"$$${PageWire.PathSignal} = ${Json.fromString(to.path.url).noSpaces}; " +
+          s"fhLanded(${Json.fromString(page.text).noSpaces})"
       )
     )
 
   /** The other signals a page load seeds; the ask ended, since the path is
     * committed.
     */
-  def landingSignals(page: NonEmptyList[(Renderer, PagePart)]): SseFrame =
+  def landingSignals(parts: NonEmptyList[(Renderer, PagePart)]): SseFrame =
     Datastar.patchSignals(
       Map(
         PageWire.PathAskSignal -> Json.fromString(""),
         PageWire.NavSignal -> nav
-      ) ++ page.toList
+      ) ++ parts.toList
         .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
         .map((k, v) => k.initialValueSignal -> Json.fromString(v))
     )
