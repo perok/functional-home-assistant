@@ -1,8 +1,7 @@
-# Plan: the site is one card tree, and its path can be read
+# Plan: the site is the root island
 
-On #913. An author writes the whole site as one tree of cards, links are checked at the build, and a
-part of the path can be a variable. Agreed with the maintainer in discussion on 2026-12-26; what is
-still a proposal says so.
+On #913. An author writes the whole site as one tree of cards, the build checks links, and a variable
+is seen by the islands inside the one that declares it. Agreed with the maintainer on 2026-12-26.
 
 ## What an author writes
 
@@ -10,130 +9,94 @@ still a proposal says so.
 // places.pkl: names every file can use
 import "components.pkl" as c
 
-const floor = c.variable("floor")
-const room = c.variable("room")
+const period = c.variable("period")
 const office = c.view.navigate("upstairs/office")
 ```
 
 ```pkl
 // site.pkl
 card = (c.frame) {
-  vars { places.floor.fromPath(); places.room.fromPath() }
+  vars { places.period.defaultingTo("day") }
   header = c.title("Home")
   main = (c.islands) {
-    by = places.floor
     default = "upstairs"
     islands { ["upstairs"] = import("upstairs.pkl"); ["energy"] = import("energy.pkl") }
   }
-  nav = c.select(places.floor).options(List("upstairs", "energy")).style("buttons")
+  nav = (c.row) {
+    children {
+      c.button("Upstairs", c.view.navigate("upstairs"))
+      c.button("Energy", c.view.navigate("energy"))
+    }
+  }
 }
 ```
 
-```pkl
-// upstairs.pkl, somewhere in its card
-(c.islands) { by = places.room; default = "bedroom"; islands { … } }
-```
-
-Without a variable, `vars` and `by` are left out: links work and light up as they do now.
+An island inside another is written the same way, with a `c.islands` somewhere in its card.
 
 ## Decided
 
-- **`site.pkl` is written as an island is**: a `card`, with `theme` and `access`. Its `frame`, `islands`
-  and `default` go. Another card than `c.frame` works; it only lacks the landmarks and the fixed bars.
+- **`site.pkl` is an island**, the root one: a `card`, with `theme` and `access`. It extends `entry.pkl`; its
+  `frame`, `islands` and `default` go. Another card than `c.frame` works; it only lacks the landmarks and the
+  fixed bars.
 - **`c.frame` is an ordinary card** with `header`, `main` and `nav`. `c.islands` knows nothing of `<main>`.
 - **The header and the footer are cards, not islands.** No island without a key, so a page stays a chain.
-- **A variable islands share is declared in `site.pkl`**, in the ordinary `vars`. What is in scope at the
-  site's `c.islands` is in scope in every island: the same rule as inside one tree, past the hole. Only
-  the site's, since every page has the site outermost, so an island has one set to compile against. A
-  variable declared in any other island stays in that island.
-- **The path is the value.** `fromPath()` declares a variable the path fills: the key shown at the
-  `c.islands` whose `by` it is, and no value where none is on the page. It is never held beside the path,
-  so no combination of them can be wrong.
-- **Choosing one goes there**, and what is inside opens at its default. A leftover from the place left is
-  never kept. Remembering it is for #798.
-- **Links are paths**, `c.view.navigate("upstairs/office")`, spelled once in a shared file. No syntax for a
-  link made of variables.
-
-## Refused at the build
-
-- a `navigate` to a path no page has, on any island and the site
-- `by` with a variable not declared `fromPath()` in the site, or one used by two places of one page
-- a `fromPath()` variable declared elsewhere than in the site, or declared again below it
-- choosing a key the place does not have
-- choosing a path variable in an island where its place is not sure to be on the page: only the island
-  that holds the place, and those inside it, can. Elsewhere, `navigate`
-- an ordinary shared variable: a value a tap sets that some reader in the site does not take. A session
-  checks one island's readers (`Renderer.refusals`), and the next island opened may have others
+- **`access` is as now**: the site's is the default, and an island can set its own. The frame's own rule goes.
+- **A tab bar is buttons that `navigate`**, each with the whole path. It is a real link, and lights while the
+  page is there or further in, by `page_path`. Only a link changes the path, so no combination can be wrong.
+- **A variable is seen by what is inside**: an island sees what is in scope at the `c.islands` it stands in,
+  from the site and every island around it. A nearer declaration wins, as in one tree.
+- **An island is one island.** Where it stands in several places, a variable it reads must be the same
+  declaration in each; else the build asks for a copy with another `name`, as it does for two themes.
+- **A choice is one event in the page's queue**, taken by each island that sees the variable, from the
+  outside in, and sent together.
+- **A value is checked at the press**, as now, against every island that sees the variable, on the page or
+  not: the one opened next must take it too.
+- **A link to no page is refused in the compile phase.** An edit with one is not swapped in; a boot shows the
+  error on the pages of the island that has it.
 
 ## How
 
-**1. The site as a tree.** `site.pkl` gets `card`; its page root is made as an entry's is, and the wire
-keeps its shape: the site's own tree where `frame` is, `outermost` read from its `c.islands`, `inside` and
-the flat `islands` as now. `FrameCard` becomes `c.frame`, `main` a nodes slot of it. The server still
-compiles the site under `_site`, prefixes its ids and holds a copy per theme worn: none of that goes away.
-New: a site with no `c.islands` is one page at `/`, so a `SitePaths.Place` can have no islands.
+**1. The site as the root island.** `entry.pkl` becomes open and `site.pkl` extends it. The card that places
+`c.islands` by itself today (`base/frame.pkl`) stops doing so, and the site's is found as any island's is
+(`entry.pkl`'s `inner`). The wire keeps its shape: the root's tree where `frame` is, `outermost` read from its
+`c.islands`, `inside` and the flat `islands` as now. The server keeps compiling the root under `_site`, with
+its ids prefixed and a copy per theme worn. New: a site with no `c.islands` is one page at `/`.
 
-In Pkl: the card that places `c.islands` by itself today (`base/frame.pkl`) stops doing so, and the site's
-is found by the walk an entry uses (`entry.pkl`'s `inner`). The site is a module beside `entry`, sharing its
-functions and not its class: its `theme` is never null and it has no `title` or `name`.
+**2. Links are checked** in `PlacedIslands`, which asks each island what it owes where it stands: on every
+decode of the site, also of an island that has not changed, since removing a page breaks a link elsewhere.
+Each link is held to `SitePaths.at`. An anchor's path is on the wire (`tap.pkl`'s `navPath` slot); a card
+that is not an anchor has it only inside its click script, so `tapRoute` declares it there too.
 
-**2. Links are checked.** The site's decode has every island and `SitePaths`, so it holds each link to
-`SitePaths.at`. An anchor's path is on the wire (`tap.pkl`'s `navPath` slot); a card that is not an anchor
-has it only inside its click script, so `tapRoute` declares it there too. An island pushed alone is held to
-the site it joins. Independent of the other steps.
-
-**3. Ordinary variables from the site.**
-- *Compile*: `Dashboard.varScopes` starts every tree from a page scope, which holds `page_path` alone. The
-  site's declarations join it, handed over with the theme and the rule (`Site.Defaults`), so popups and an
-  island pushed alone have them too, and an edit of them rebuilds what reads them.
-- *Values*: `PagePart.values` lays `page_path` over a part's own, and the site's values are laid the same
-  way. The site's part, always the first, holds them, writes their URL parameter and commits their signal.
-  Other parts only read, so nothing is sent twice.
-- *A choice* is one step of the session that moves every part reading it, as a navigation moves `page_path`
-  on the parts it keeps (`SessionSteps.navigate`, `commitVars`). A step today changes one part; this is the
-  new piece at run time. Back, a reload and a reconnect restore the site's part first, then the others.
-- *The check across islands* runs when the site is put together, after each island has compiled: the values
-  a tap or the declaration can set, against what each island's readers take (`Renderer.refusals`' rule,
-  asked of the compiled island and not of a session). It names both the tap and the reader. An island that
-  fails it is refused, as one that does not compile is. An island pushed alone is held to the others live.
-
-**4. Variables filled by the path.**
-- *Value*: the wire's hole names its variable (`by`), and the value is the path's key at that hole. The keys,
-  the defaults and `SitePaths` stay as they are; there is no second kind of path.
-- *A choice* is a navigation: the page's path as far as the hole, then the key, and `SitePaths.at` fills in
-  the defaults below. `PageActions.choose` has to turn off to `Server.swap` before it enters the session's
-  step: `swap` runs a step of its own, and one inside another waits forever. Where `swap` refuses (a theme
-  with other scripts), the page is told to load the address.
-- *The pressed option* lights at once by its pending ask, which the landing clears, as it clears a link's.
-- `page_path` stays for lighting a `navigate`, inside the library. The guides stop naming it.
-
-## Open, with a proposal
-
-1. **`access` on the site.** Today the site's rule counts only where no island sets one, and the frame's
-   own is asked of everybody. With one tree there is one `access`. Proposal: it stays the default, so a
-   public wall tablet is still possible in a site that asks for a login, and the frame's own rule goes.
-2. **An option of `c.select(floor)` as a real link.** A choice is a post, so it has no address to open in a
-   new tab. Step 4 computes that address on the server anyway. Proposal: write it as the option's `href` in
-   step 4, since a bottom bar is the first thing people will build with this.
+**3. Variables seen down through the islands.**
+- *Compile*: `PlacedIslands` hands an island the scope of its place, as it hands it the theme, so an edit of a
+  declaration rebuilds what sees it. `Dashboard.varScopes` starts from that scope, where it starts from
+  `page_path` alone today. Every page root declares `popups`, which so stays each island's own;
+  `notShadowed()` stays a rule within one island.
+- *Run time*: `PageActions.inSession` already runs a step on several parts, for Back. A choice passes every
+  part that sees the variable, where it passes one today. A part opened by a navigation takes the values of
+  those around it. The declaring part alone writes the URL parameter and commits the signal.
 
 ## Steps
 
-Each a branch, stacked, green at its end, with its docs and ADRs (0002, 0021, 0033, the guides). Lines are
-of main code, a guess from the islands work; tests and fixtures come on top.
+Each a branch, stacked, green at its end, with its docs and ADRs (0002, 0021, 0033, the guides).
 
-1. The site as a tree, `c.frame` (300–500). The existing suites, with their sites rewritten, are the check:
-   what a page renders stays the same but for ids. First, the examples above are run on the pinned Pkl.
-2. Links checked (100–200).
-3. Ordinary variables from the site (300–500). The property tests get one read on every part.
-4. Variables filled by the path (250–400), with one in the property tests. Then this plan is deleted.
+1. The site as the root island. The existing suites, with their sites rewritten, are the check: what a page
+   renders stays the same but for ids. First, the examples above are run on the pinned Pkl.
+2. Links checked.
+3. Variables seen down through the islands. The property tests get one read on every part. Then the ideas
+   below move to an issue, and this plan is deleted.
 
-Stopping after any step leaves something whole: after 2, a site is one tree with checked links, and links
-light up as they do now.
+`HouseBench` before and after 1 and 3; no difference expected.
 
-`HouseBench` before and after 1, 3 and 4; no difference expected, since a part's values are the one thing on
-the hot path that changes.
+## Later ideas, not in this plan
 
-## Not in this plan
-
-Remembering the last place (#798), islands always on the page without a key, links made of variables,
-rules on a variable's values, a bar that builds itself from the islands.
+- **The path as a variable**: `vars { floor.fromPath() }` in the site and `by = floor` on a `c.islands`, so an
+  island can use the current key for more than a link: the floor's name in the header, or something shown on
+  one floor only. An ordinary variable that the path fills and only a link changes.
+- **Choosing such a variable** as a way to navigate, with what is inside opening at its default.
+- **Remembering the last place** (#798): `/d/upstairs` leading on to the room last seen there.
+- **Links made of variables**, and a typed way to name a page in place of its path.
+- **A tab bar that builds itself** from the islands and their titles.
+- **An island always on the page**, without a key: a page is then a tree and not a chain.
+- **Values checked at the build**: a tap that sets a value no reader takes, for every variable.
+- **Rules on a variable's values**, so one meant for a URL holds only what fits there.
