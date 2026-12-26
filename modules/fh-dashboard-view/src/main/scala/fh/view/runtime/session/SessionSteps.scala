@@ -17,7 +17,7 @@ import fh.view.runtime.render.{
 }
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
-import fh.view.model.SignalId
+import fh.view.model.{NodeId, SignalId}
 import fs2.concurrent.Signal
 import io.circe.Json
 import org.http4s.*
@@ -251,15 +251,15 @@ private[runtime] final class SessionSteps(
       next = was.copy(parts = sent.map(_._1))
       shown = served.map(_.renderer).zip(next.parts)
       painted = sent.toList.flatMap(_._2.left.toOption)
+      hole = SessionSteps.holeOf(served.map(_.renderer), painted.size)
       (head, frames) = navigated match
         case Some(n) =>
           val h = PageShell.head(page, slug, assets.rewrite, n.leaving)
-          // Empty where the page goes up to an island that shows nothing by
-          // default, whose hole is emptied.
-          val around = served.toList.dropRight(painted.size).lastOption
           (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
+            // None where the page goes up to an island that shows nothing by
+            // default, whose hole is emptied.
             painted,
-            around.flatMap(_.renderer.holeNode),
+            hole,
             h.elements + n.landedShell(served.map(_.renderer))
           )
         case None =>
@@ -268,7 +268,7 @@ private[runtime] final class SessionSteps(
            else Nil) -> NonEmptyList
             .fromList(painted)
             .toList
-            .flatMap(Patches.repaint)
+            .flatMap(Patches.repaint(_, hole))
     } yield Session.Step(
       next,
       head ++ sent.toList.flatMap(_._2.getOrElse(Nil)) ++ frames ++ (
@@ -498,7 +498,12 @@ private[runtime] final class SessionSteps(
               NonEmptyList
                 .fromList(painted.map(_._2))
                 .toList
-                .flatMap(Patches.repaint) ++
+                .flatMap(
+                  Patches.repaint(
+                    _,
+                    SessionSteps.holeOf(served.map(_.renderer), painted.size)
+                  )
+                ) ++
               reset
                 .map(c => Datastar.patchSignals(VarKey.committedSignals(c))) :+
               // The hashes as well: a swap can move them.
@@ -743,6 +748,15 @@ private[runtime] object SessionSteps {
   /** What a painting is known by: a renderer's stamp, or the failure. */
   private def stampOf(installed: RendererState): AnyRef =
     installed.rendererOf.fold[AnyRef](installed)(_.generation)
+
+  /** Where the `painted` innermost of a page's parts go: into the part around
+    * them, or none where that is all of them.
+    */
+  private def holeOf(
+      page: NonEmptyList[Renderer],
+      painted: Int
+  ): Option[NodeId] =
+    page.toList.dropRight(painted).lastOption.flatMap(_.holeNode)
 
   /** One answer for a page's, its repaint if any part had one. */
   private def of(openings: NonEmptyList[Opening]): Opening =

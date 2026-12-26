@@ -55,7 +55,7 @@ class FailedDashboardSuite extends ServerHarness {
           Some(MediaType.text.html)
         )
         assert(
-          body.contains("Dashboard dashboard failed to build"),
+          body.contains("Island dashboard failed to build"),
           clue = body
         )
         assert(body.contains(htmlEscape(boom)), clue = body)
@@ -364,7 +364,7 @@ class FailedDashboardSuite extends ServerHarness {
           ws / Site.EntryFile,
           kitchenSite(brokenSecond, title = "Renamed", access = "public")
         )
-        _ <- awaitHeld(ts)(_.exists(_.contains("dashboard 'second'")))
+        _ <- awaitHeld(ts)(_.exists(_.contains("island 'second'")))
         dashHeld <- served(ts, "dash")
         secondHeld <- served(ts, "second")
         access <- ts.site.permissionFor("dash").map(_.access)
@@ -626,7 +626,7 @@ class FailedDashboardSuite extends ServerHarness {
         DashboardBuild
           .evalSite(ws, live = live)
           .map(
-            _._1.dashboards.collect { case (slug, Right(v)) => slug -> v }.toMap
+            _._1.islands.collect { case (slug, Right(v)) => slug -> v }.toMap
           )
       for {
         _ <- IO.blocking(
@@ -822,7 +822,7 @@ class FailedDashboardSuite extends ServerHarness {
        |import "@fh-home/dump.pkl" as dump
        |${if (default.isEmpty) "" else s"""default = "$default""""}
        |${if (access.isEmpty) "" else s"access = c.access.$access"}
-       |dashboards {
+       |islands {
        |  ["dash"] {
        |    title = "$title"
        |    card = (c.grid) {
@@ -842,7 +842,7 @@ class FailedDashboardSuite extends ServerHarness {
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
-       |dashboards {
+       |islands {
        |  ["dash"] { card = c.title(dump.entities.light_kitchen.entity_id) }
        |  for (path, dash in import*("*.dashboard.pkl")) {
        |    [path.replaceAll(".dashboard.pkl", "")] = dash

@@ -8,7 +8,7 @@ Your dashboards live in one folder. With the add-on that is
 
 ```
 fh-dashboards/
-  site.pkl        # every dashboard you serve: edit me
+  site.pkl        # every page you serve: edit me
   components.pkl  # the cards your files import as `c`, with your defaults
   PklProject      # binds the @fh-dashboard and @fh-home names your files import
   .fh/         # written by the server on every start: don't edit
@@ -18,25 +18,57 @@ The card library (`@fh-dashboard`) and your entities (`@fh-home`) are
 packages, not files here. The library comes with the add-on, so an upgrade
 brings the new one without touching your files.
 
-## Dashboards
+## Islands and pages
 
-- **`site.pkl` is the one entrypoint.** Every dashboard is a key in its
-  `dashboards` map, and the key is the route: `["kitchen"]` serves at
-  `/d/kitchen`. Any other `*.pkl` beside it is an ordinary module — it becomes
-  a dashboard only when a key points at it:
+- **`site.pkl` is the one entrypoint.** It names your **islands**. An island is
+  a card with everything in it, under a key, and the key is its address:
+  `["kitchen"]` is at `/d/kitchen`. Any other `*.pkl` beside `site.pkl` is an
+  ordinary module — it becomes an island only when a key points at it:
 
   ```pkl
-  dashboards {
+  islands {
     ["home"] { title = "Home"; card = ... }        // inline
     ["kitchen"] = import("kitchen.pkl")            // its own file
   }
   ```
 
   Being data, they can also be generated — a `for` over your floors gives you
-  a dashboard per floor.
-- `default = "<slug>"` in `site.pkl` picks what `/` serves; with none, the
-  dashboard keyed `dashboard`, else the first one.
-- **`theme { palette = "dusk" }` in `site.pkl` recolours every dashboard**, in
+  an island per floor.
+- `default = "<key>"` in `site.pkl` picks what `/` shows; with none, the
+  island keyed `dashboard`, else the first one.
+- **An island can hold islands of its own.** Put a `c.islands` among its cards,
+  and what the address names next is shown there:
+
+  ```pkl
+  islands {
+    ["upstairs"] {
+      card = (c.column) {
+        children {
+          c.title("Upstairs")                      // on all the pages below
+          (c.islands) {
+            default = "bedroom"
+            islands {
+              ["bedroom"] { card = ... }           // /d/upstairs/bedroom
+              ["office"] = import("office.pkl")    // /d/upstairs/office
+            }
+          }
+        }
+      }
+    }
+  }
+  ```
+
+  A **page** is what one address shows, all its islands together. Going from the
+  bedroom to the office changes only the room: what is around it stays as it is,
+  the open tab included. `/d/upstairs` shows the `default`, or nothing in that
+  place without one. The browser tab has the title of the innermost island.
+
+  An island has one `c.islands` at most, and not inside a tab, an If, a set or a
+  popup, where it could be hidden. The same island can stand in several places.
+  Two different ones under one key, a `bathroom` on each floor, need a name to
+  tell them apart: `["bathroom"] { name = "bathroom_up"; card = ... }`. The
+  address stays `/d/upstairs/bathroom`.
+- **`theme { palette = "dusk" }` in `site.pkl` recolours every page**, in
   light and dark. The palettes are `"fjord"` (grey-green teal, the default),
   `"ha"` (Home Assistant's blue), `"dusk"` (dusty blue), `"sage"` (muted green)
   and `"clay"` (terracotta); all but `"ha"` sit on warm greys. Single colours go
@@ -46,11 +78,12 @@ brings the new one without touching your files.
   theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
   ```
 
-  A dashboard that sets no `theme` wears the site's. One that sets its own
+  An island named in `site.pkl` can set a `theme` of its own, for itself and
+  what is inside it; the ones inside it cannot, since a page has one theme. It
   wears only that, so start it from a theme: with
   `import "@fh-dashboard/theme-beer.pkl" as beer`,
   `theme = (beer.theme) { palette = "sage" }`. To share more than the
-  default between the site and a dashboard, put the theme in a module of your
+  default between the site and an island, put the theme in a module of your
   own and point both at it: `theme = import("my-theme.pkl").theme`.
 
   The palettes belong to the default theme. A theme of your own, `theme =
@@ -67,7 +100,8 @@ brings the new one without touching your files.
 - **Pills and round icon buttons are larger on a touch screen**, 44 pixels
   against 32 under a mouse, so a finger hits them. The card they sit in keeps
   its height. A theme sets both sizes through `--fh-pill-size`.
-- **`c.view.navigate("kitchen")` goes to another dashboard.** Put it on a
+- **`c.view.navigate("kitchen")` goes to another page**, and
+  `c.view.navigate("upstairs/office")` to one further in. Put it on a
   button or a pill. The page changes in place: it never goes blank, and Back
   and Forward move between them the same way. That holds across themes too,
   as long as they load the same `scripts` (every theme built on the default
@@ -93,33 +127,38 @@ brings the new one without touching your files.
     }.justify("center")
   }
 
-  dashboards {
+  islands {
     for (path, dash in import*("*.dashboard.pkl")) {
       [path.replaceAll(".dashboard.pkl", "")] = dash
     }
   }
   ```
 
-  The button of the page you are on is lit. A pressed one lights the moment it
+  The button of the page you are on is lit, and so is one to an island around
+  it: at `/d/upstairs/office`, the one to `upstairs`. A pressed one lights the moment it
   is pressed, its icon spinning if the page takes a while. The bars stay as
   they are while the page between them changes: a popup opened from a bar stays
   open, unless the new page has a theme of its own. `header` is the same at the top of the screen, and
   `navLabel = "Floors"` is what a screen reader calls the bar (`"Pages"` by
   default). The bars take any card: live ones, a popup's button, a choice.
-  `frame { access = … }` asks a rule of everybody, on top of the dashboard's
-  own; without it, whoever may open a dashboard sees the bars, a public one's
-  visitors too, so put nothing private in them then. To let a dashboard fill
+  `frame { access = … }` asks a rule of everybody, on top of the islands'
+  own; without it, whoever may open a page sees the bars, a public one's
+  visitors too, so put nothing private in them then. To let an island fill
   the height the bars leave, end its card with `.grow()`;
   `.justify("end")` on a column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
-- **Every edit hot-reloads**, including adding or removing a dashboard:
+- **`access` says who may open a page**, on the site for all of them and on an
+  island for itself and what is inside it: `access = c.access.admin`,
+  `c.access.users(…)`, `c.access.public`. Every island on the address that sets
+  one must let the person in. The site's counts where none of them does.
+- **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
-- An edit that does not compile changes nothing: every dashboard stays as it was
-  until the whole site compiles again, one broken dashboard holding back edits to
+- An edit that does not compile changes nothing: every page stays as it was
+  until the whole site compiles again, one broken island holding back edits to
   the others too. If you are an admin, your open pages say so, and the add-on's
   log has the whole error.
-- After a restart there is no earlier version to show, so a dashboard that does
+- After a restart there is no earlier version to show, so an island that does
   not compile serves an error page naming the problem, and recovers when you fix it.
 
 ## Your components

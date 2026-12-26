@@ -5,7 +5,13 @@ import cats.syntax.all.*
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Snapshots}
 import fh.view.telemetry.Diagnostics
-import fh.view.build.{DashboardBuild, DumpRefresh, Minifier, Site}
+import fh.view.build.{
+  DashboardBuild,
+  DumpRefresh,
+  Minifier,
+  PlacedIslands,
+  Site
+}
 import fh.view.FHError
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.model.{Dashboard, NodeId}
@@ -116,8 +122,8 @@ private[runtime] final class AdminRoutes(
 
   /** Validated by the same [[DashboardBuild.decode]] as the eval path, and a
     * failure goes back as a 400 — the pushing developer has no server logs. The
-    * URL's slug wins over the body's. A pushed site names its own slugs and is
-    * all-or-nothing.
+    * URL's name wins over the body's. A pushed site names its own islands and
+    * is all-or-nothing.
     */
   private def pushResponse(slug: String, req: Request[IO]): IO[Response[IO]] =
     FHError.answered(
@@ -127,28 +133,37 @@ private[runtime] final class AdminRoutes(
           case Left(err) =>
             BadRequest(s"push body is not JSON: ${err.getMessage}")
           case Right(json)
-              if json.asObject.exists(_.contains(Site.DashboardsKey)) =>
+              if json.asObject.exists(_.contains(Site.IslandsKey)) =>
             pushSite(json)
           case Right(json) =>
-            (site.defaults.get, site.serving)
-              .flatMapN((defaults, serving) =>
+            (site.defaults.get, site.serving, site.places)
+              .flatMapN((defaults, serving, places) =>
                 DashboardBuild.decode(
                   json,
                   defaults,
                   slug = Some(slug),
                   minifier = minifier,
-                  serving = serving.values
+                  serving = serving.values,
+                  placed = d =>
+                    PlacedIslands(
+                      serving
+                        .map((name, v) => name -> Right(v.dashboard))
+                        .updated(slug, Right(d)),
+                      places
+                    ).alone(slug)
                 )
               )
               .flatTap(v =>
                 // Its frame first, or its page opens without one.
-                (site.defaults.get, site.serving).flatMapN(
-                  (defaults, serving) =>
-                    defaults.traverse_(
-                      DashboardBuild
-                        .frameOf(v, _, minifier, serving.values)
-                        .flatMap(_.traverse_(push))
-                    )
+                (site.defaults.get, site.serving, site.places).flatMapN(
+                  (defaults, serving, places) =>
+                    defaults
+                      .filter(_ => places.framed(slug))
+                      .traverse_(
+                        DashboardBuild
+                          .frameOf(v, _, minifier, serving.values)
+                          .flatMap(_.traverse_(push))
+                      )
                 ) *> push(v)
               )
               .flatMap(v =>
@@ -163,11 +178,11 @@ private[runtime] final class AdminRoutes(
     site.serving
       .flatMap(live => Site.decode(json, minifier = minifier, live = live))
       .flatMap { site =>
-        site.dashboards.collect { case (slug, Left(err)) =>
+        site.islands.collect { case (slug, Left(err)) =>
           s"'$slug': $err"
         } match {
           case Nil =>
-            val ready = site.dashboards.collect { case (slug, Right(v)) =>
+            val ready = site.islands.collect { case (slug, Right(v)) =>
               slug -> v
             }
             site.frames.traverse_(push) *>
@@ -175,11 +190,11 @@ private[runtime] final class AdminRoutes(
               this.site.place(site.paths) *>
               this.site.settle(site.defaults, minifier) *>
               Ok(
-                s"pushed ${ready.size} dashboard(s): ${site.slugs.mkString(", ")}"
+                s"pushed ${ready.size} island(s): ${site.slugs.mkString(", ")}"
               )
           case errors =>
             BadRequest(
-              s"site push rejected (${errors.size} dashboard(s) failed):\n" +
+              s"site push rejected (${errors.size} island(s) failed):\n" +
                 errors.mkString("\n")
             )
         }

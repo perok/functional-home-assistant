@@ -128,6 +128,19 @@ class MinifierSuite extends DumpOnTimeout {
     )
   }
 
+  private def siteOf(theme: Json, islands: (String, Json)*): Json =
+    Json.obj(
+      "theme" -> theme,
+      "frame" -> ofDefaultSite("frame"),
+      "islands" -> Json.obj(islands*),
+      "outermost" -> Json.obj(
+        "islands" -> Json.fromFields(
+          islands.map((name, _) => name -> Json.fromString(name))
+        )
+      ),
+      "inside" -> Json.obj()
+    )
+
   test("a script that does not parse fails the dashboard, naming the card") {
     stored(os.temp.dir()).flatMap(minified(_, brokenWire)).map {
       case Left(e) => assert(e.contains("card 'slider' script"), e)
@@ -138,15 +151,11 @@ class MinifierSuite extends DumpOnTimeout {
   test(
     "a site serves minified CSS, and a broken script fails only its dashboard"
   ) {
-    val site = Json.obj(
-      "theme" -> Json.obj(),
-      "frame" -> ofDefaultSite("frame"),
-      "dashboards" -> Json.obj("good" -> wire, "bad" -> brokenWire)
-    )
+    val site = siteOf(Json.obj(), "good" -> wire, "bad" -> brokenWire)
     stored(os.temp.dir())
       .flatMap(m => Site.decode(site, minifier = m))
       .map { decoded =>
-        val bySlug = decoded.dashboards.toMap
+        val bySlug = decoded.islands.toMap
         assert(
           bySlug("bad").left.exists(_.contains("card 'slider' script")),
           bySlug("bad")
@@ -160,11 +169,7 @@ class MinifierSuite extends DumpOnTimeout {
   test(
     "a site is minified in one batch, its theme once for every dashboard"
   ) {
-    val site = Json.obj(
-      "theme" -> ofDefaultSite("theme"),
-      "frame" -> ofDefaultSite("frame"),
-      "dashboards" -> Json.obj("a" -> wire, "b" -> wire)
-    )
+    val site = siteOf(ofDefaultSite("theme"), "a" -> wire, "b" -> wire)
     for {
       starts <- Ref.of[IO, Int](0)
       counted = starts.update(_ + 1) *> IO.blocking(WasmTool())
@@ -173,7 +178,7 @@ class MinifierSuite extends DumpOnTimeout {
       started <- starts.get
     } yield {
       assertEquals(started, 1)
-      val ds = decoded.dashboards.map(_._2.fold(e => fail(e), _.ready))
+      val ds = decoded.islands.map(_._2.fold(e => fail(e), _.ready))
       val (a, b) = (ds(0), ds(1))
       assert(a.theme.styles.nonEmpty && !a.theme.styles.contains("/*"))
       assert(a.theme eq b.theme, "the theme compiled twice")

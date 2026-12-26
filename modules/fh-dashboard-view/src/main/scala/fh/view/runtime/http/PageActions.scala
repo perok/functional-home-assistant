@@ -165,7 +165,7 @@ private[runtime] final class PageActions(
       case Some(node) =>
         site.rendererFor(slug).flatMap {
           case None =>
-            IO.raiseError(FHError.unavailable(s"dashboard '$slug' is not live"))
+            IO.raiseError(FHError.unavailable(s"island '$slug' is not live"))
           case Some(renderer) => IO.pure(Right(renderer -> node))
         }
 

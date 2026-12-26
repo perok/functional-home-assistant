@@ -1,12 +1,19 @@
 package fh.view.runtime
 
-import cats.effect.{Deferred, IO, Ref}
+import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
-import fh.view.model.{Access, Dashboard, SitePaths}
+import fh.view.build.Site
+import fh.view.model.{Dashboard, SitePaths}
 import fh.view.model.SitePaths.Hole
 import fh.view.runtime.http.PageWire
 import fh.view.runtime.session.RendererState
-import fh.view.testkit.{FixtureEntity, HouseFixture, PklFixture, TestAuth}
+import fh.view.testkit.{
+  FixtureEntity,
+  HouseFixture,
+  PklFixture,
+  PklWorkspace,
+  TestAuth
+}
 import org.http4s.{Header, Headers, Method, Request, ServerSentEvent}
 import org.http4s.{Status, Uri}
 
@@ -22,20 +29,25 @@ import scala.concurrent.duration.*
 class IslandChainSuite extends ServerHarness {
   import IslandChainSuite.*
 
-  private def server[A](
-      islands: List[Dashboard] = all,
-      frame: Dashboard = plainFrame
-  )(use: TestServer => IO[A]): IO[A] =
-    TestServer
-      .resource(
-        islands.head,
-        HouseFixture.all,
-        others = islands.tail,
-        access = Access.Authenticated,
-        frame = Some(frame),
-        paths = Some(house)
+  private def server[A](source: String = house())(
+      use: TestServer => IO[A]
+  ): IO[A] = edited(source)((_, ts) => use(ts))
+
+  /** With where its site is written, for an edit. */
+  private def edited[A](source: String)(
+      use: (os.Path, TestServer) => IO[A]
+  ): IO[A] =
+    Resource
+      .eval(IO.blocking {
+        val ws = os.temp.dir()
+        val _ = PklWorkspace.bootstrap(ws)
+        os.write.over(ws / Site.EntryFile, source)
+        ws
+      })
+      .flatMap(ws =>
+        TestServer.ofWorkspace(ws, HouseFixture.all).map((ts, _) => (ws, ts))
       )
-      .use(use)
+      .use(use(_, _))
       .timeout(90.seconds)
 
   private def get(
@@ -92,8 +104,7 @@ class IslandChainSuite extends ServerHarness {
     page.sent(
       ts.post(
         "sse/navigate",
-        body =
-          s"""{"${PageWire.ConnSignal}":"${page.conn}","path":"$path"}"""
+        body = s"""{"${PageWire.ConnSignal}":"${page.conn}","path":"$path"}"""
       ).map(assertEquals(_, Status.NoContent, clue = path))
     )(s""""${PageWire.NavSignal}"""")
 
@@ -102,7 +113,6 @@ class IslandChainSuite extends ServerHarness {
       .get(page.conn)
       .flatMap(_.get.state)
       .map(s => s.path.text -> s.slugs.toList)
-
 
   test("a path shows its islands, one in the other, and the defaults below") {
     server() { ts =>
@@ -133,7 +143,9 @@ class IslandChainSuite extends ServerHarness {
         }
         assert(bath.contains("In the bath") && !bath.contains("In the bedroom"))
         assert(
-          empty.contains("""<div id="wing_islands-in" class="fh-inner"></div>"""),
+          empty.contains(
+            """<div id="wing_islands-in" class="fh-inner"></div>"""
+          ),
           clue = empty
         )
         assert(attic.contains("In the attic"), clue = attic)
@@ -198,7 +210,9 @@ class IslandChainSuite extends ServerHarness {
           "upstairs/bath" -> List(Dashboard.FrameSlug, "upstairs", "bath")
         )
         assert(
-          bath.contains("""fhLeave("d/upstairs/bath", true, ["v.site_","v.upstairs_"])"""),
+          bath.contains(
+            """fhLeave("d/upstairs/bath", true, ["v.site_","v.upstairs_"])"""
+          ),
           clue = bath
         )
         assert(bath.contains("""<div id="upstairs_islands-in""""), clue = bath)
@@ -257,7 +271,10 @@ class IslandChainSuite extends ServerHarness {
           TestServer.pressIn(b, "upstairs_hall_1").getOrElse(fail(b))
         )
         chosen <- page.sent(
-          ts.post(press, body = s"""{"${PageWire.ConnSignal}":"${page.conn}"}""")
+          ts.post(
+            press,
+            body = s"""{"${PageWire.ConnSignal}":"${page.conn}"}"""
+          )
         )("In the second tab")
         away <- goTo(ts, page, "d/upstairs/bath")
         choices <- ts.sessions
@@ -271,18 +288,15 @@ class IslandChainSuite extends ServerHarness {
     }
   }
 
-  test("a page asks each rule on its path; one island's press, any of its pages") {
-    val islands = List(
-      home,
-      upstairs.copy(access = Some(Access.Admin)),
-      bedroom,
-      bath.copy(access = Some(Access.Public)),
-      wing,
-      attic,
-      garden.copy(access = Some(Access.Public)),
-      shed
+  test(
+    "a page asks each rule on its path; one island's press, any of its pages"
+  ) {
+    val rules = Map(
+      "upstairs" -> "c.access.admin",
+      "bath" -> "c.access.public",
+      "garden" -> "c.access.public"
     )
-    server(islands) { ts =>
+    server(house(rules)) { ts =>
       for {
         guest <- ts.auth.sessionFor(TestAuth.guest)
         statuses <- List(
@@ -347,16 +361,19 @@ class IslandChainSuite extends ServerHarness {
 
   test("a page whose path comes to name other islands reloads, no other does") {
     def reloads(page: Open) = page.seen.get.map(
-      _.exists(_.data.exists(_.contains(s""""${PageWire.ReloadSignal}":true""")))
+      _.exists(
+        _.data.exists(_.contains(s""""${PageWire.ReloadSignal}":true"""))
+      )
     )
     server() { ts =>
       for {
         bath <- open(ts, "d/upstairs/bath")
         attic <- open(ts, "d/upstairs/wing/attic")
         home <- open(ts, "d/home")
+        places <- ts.site.places
         _ <- ts.site.place(
           SitePaths(
-            house.holes.updated(
+            places.holes.updated(
               "upstairs",
               Hole(Map("bath" -> "bedroom", "wing" -> "wing"), Some("bath"))
             )
@@ -366,6 +383,87 @@ class IslandChainSuite extends ServerHarness {
         // By now they had their chance to.
         others <- (reloads(attic), reloads(home)).tupled
       } yield assertEquals(others, (false, false))
+    }
+  }
+
+  private def pushed(
+      ts: TestServer,
+      name: String,
+      entry: String
+  ): IO[(Status, String)] =
+    IO.blocking(PklFixture.eval(name, entry).value.noSpaces)
+      .flatMap(json => ts.postResult(s"system/push/$name", body = json))
+
+  test("an island pushed alone stays where it stood, unless it holds others") {
+    def entry(card: String) =
+      s"""amends "@fh-dashboard/entry.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |card = $card
+         |""".stripMargin
+    server() { ts =>
+      for {
+        attic <- pushed(ts, "attic", entry("""c.title("Pushed")"""))
+        shown <- html(ts, "d/upstairs/wing/attic")
+        loose <- pushed(ts, "cellar", entry("""c.title("In the cellar")"""))
+        own <- html(ts, "d/cellar")
+        // What it holds is not in what is pushed.
+        holder <- pushed(
+          ts,
+          "cellar",
+          entry("""(c.islands) { islands { ["x"] { card = c.title("X") } } }""")
+        )
+        held <- pushed(ts, "wing", entry("""c.title("No room")"""))
+      } yield {
+        assertEquals(attic._1, Status.Ok, clue = attic)
+        assert(shown.contains("Pushed"), clue = shown)
+        assert(shown.contains("""id="wing_root""""), clue = shown)
+        assertEquals(loose._1, Status.Ok, clue = loose)
+        assert(own.contains("In the cellar"), clue = own)
+        for (refused <- List(holder, held)) {
+          assertEquals(refused._1, Status.BadRequest, clue = refused)
+          assert(refused._2.contains("push site.pkl"), clue = refused)
+        }
+      }
+    }
+  }
+
+  test("an island that comes to hold others is repainted where it stood") {
+    // Its ids start with its name from then on, its root's too.
+    val before = house()
+    val after = before.replace(
+      """["shed"] = room("shed")""",
+      """["shed"] { card = (c.column) { children { c.title("Holding"); (c.islands) { islands { ["box"] = room("box") } } } } }"""
+    )
+    edited(before) { (ws, ts) =>
+      for {
+        page <- open(ts, "d/garden/shed")
+        sent <- page.sent(ts.edit(ws / Site.EntryFile, after))("Holding")
+        in <- goTo(ts, page, "d/garden/shed/box")
+      } yield {
+        assert(sent.contains("selector #garden_islands-in"), clue = sent)
+        assert(sent.contains("""id="shed_root""""), clue = sent)
+        assert(in.contains("In the box"), clue = in)
+      }
+    }
+  }
+
+  test("a popup covers what stands beside the island it is in, and no less") {
+    server() { ts =>
+      html(ts, "d/upstairs/wing/attic").map { page =>
+        def covered(id: String) =
+          s"""<[^>]* id="$id"[^>]*>""".r
+            .findFirstIn(page)
+            .getOrElse(fail(id, clues(page)))
+            .contains("""data-preserve-attr="inert"""")
+        for (id <- List("upstairs_light", "upstairs_hall", "wing_light"))
+          assert(covered(id), clue = id)
+        // The way to the island, and what is in it, which its own page card
+        // covers.
+        for (
+          id <- List("upstairs_root", "upstairs_islands", "wing_root", "light")
+        )
+          assert(!covered(id), clue = id)
+      }
     }
   }
 
@@ -395,76 +493,76 @@ class IslandChainSuite extends ServerHarness {
 
 object IslandChainSuite {
 
-
-  private def island(slug: String, body: String): Dashboard =
-    Dashboard.holder(
-      PklFixture.buildDashboard(
-        slug,
-        s"""amends "@fh-dashboard/entry.pkl"
-           |import "@fh-dashboard/components.pkl" as c
-           |import "@fh-dashboard/components/base/islands.pkl" as islandsMod
-           |import "@fh-home/dump.pkl" as dump
-           |
-           |local light = (c.toggle(dump.entities.light_kitchen)) { id = "light" }
-           |local here = c.button("Here", c.view.navigate("upstairs/wing"))
-           |local inner = new islandsMod.Islands { id = "islands" }
-           |
-           |card = (c.column) {
-           |  children {
-           |$body
-           |  }
-           |}
-           |""".stripMargin
-      ).copy(theme = None)
-    )
-
-  private def room(slug: String): Dashboard =
-    island(slug, s"""    c.title("In the $slug")\n    light""")
-
-  private val home = room("home")
-  private val bedroom = room("bedroom")
-  private val bath = room("bath")
-  private val attic =
-    island("attic", """    c.title("In the attic")
-      |    light
-      |    here""".stripMargin)
-  private val shed = room("shed")
-  private val garden = island("garden", "    inner")
-  private val wing = island("wing", "    light\n    here\n    inner")
-  private val upstairs = island(
-    "upstairs",
-    """    light
-      |    here
-      |    c.button("Upstairs", c.view.navigate("upstairs"))
-      |    c.button("Wing", c.view.navigate("upstairs/wing"))
-      |    c.button("Bath", c.view.navigate("upstairs/bath"))
-      |    (c.tabs) {
-      |      id = "hall"
-      |      tabs {
-      |        ["first"] { c.title("In the first tab") }
-      |        ["second"] { c.title("In the second tab") }
-      |      }
-      |    }
-      |    inner""".stripMargin
-  )
-
-  private val all =
-    List(home, upstairs, bedroom, bath, wing, attic, garden, shed)
-
-  private val plainFrame: Dashboard = PklFixture.defaultSiteFrame
-
-  private val house = SitePaths(
-    Map(
-      SitePaths.Site -> Hole(
-        Map("home" -> "home", "upstairs" -> "upstairs", "garden" -> "garden"),
-        Some("home")
-      ),
-      "upstairs" -> Hole(
-        Map("bedroom" -> "bedroom", "bath" -> "bath", "wing" -> "wing"),
-        Some("bedroom")
-      ),
-      "wing" -> Hole(Map("attic" -> "attic"), None),
-      "garden" -> Hole(Map("bath" -> "bath", "shed" -> "shed"), None)
-    )
-  )
+  /** `rules`: the `access` of the islands that set one. */
+  private def house(rules: Map[String, String] = Map.empty): String = {
+    def access(name: String) = rules.get(name).fold("")(r => s"access = $r")
+    s"""amends "@fh-dashboard/site.pkl"
+       |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/entry.pkl"
+       |import "@fh-home/dump.pkl" as dump
+       |
+       |local light = (c.toggle(dump.entities.light_kitchen)) { id = "light" }
+       |local here = c.button("Here", c.view.navigate("upstairs/wing"))
+       |local function room(name: String): entry = (entry) {
+       |  card = (c.column) { children { c.title("In the \\(name)"); light } }
+       |}
+       |// In two islands, under one name.
+       |local bath: entry = (room("bath")) { ${access("bath")} }
+       |
+       |default = "home"
+       |islands {
+       |  ["home"] = room("home")
+       |  ["upstairs"] {
+       |    ${access("upstairs")}
+       |    card = (c.column) {
+       |      children {
+       |        light
+       |        here
+       |        c.button("Upstairs", c.view.navigate("upstairs"))
+       |        c.button("Wing", c.view.navigate("upstairs/wing"))
+       |        c.button("Bath", c.view.navigate("upstairs/bath"))
+       |        (c.tabs) {
+       |          id = "hall"
+       |          tabs {
+       |            ["first"] { c.title("In the first tab") }
+       |            ["second"] { c.title("In the second tab") }
+       |          }
+       |        }
+       |        (c.islands) {
+       |          id = "islands"
+       |          default = "bedroom"
+       |          islands {
+       |            ["bedroom"] = room("bedroom")
+       |            ["bath"] = bath
+       |            ["wing"] {
+       |              card = (c.column) {
+       |                children {
+       |                  light
+       |                  here
+       |                  (c.islands) {
+       |                    id = "islands"
+       |                    islands {
+       |                      ["attic"] {
+       |                        card = (c.column) { children { c.title("In the attic"); light; here } }
+       |                      }
+       |                    }
+       |                  }
+       |                }
+       |              }
+       |            }
+       |          }
+       |        }
+       |      }
+       |    }
+       |  }
+       |  ["garden"] {
+       |    ${access("garden")}
+       |    card = (c.islands) {
+       |      id = "islands"
+       |      islands { ["bath"] = bath; ["shed"] = room("shed") }
+       |    }
+       |  }
+       |}
+       |""".stripMargin
+  }
 }

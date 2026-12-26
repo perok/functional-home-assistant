@@ -37,7 +37,7 @@ to move it; 0003 and 0007 own two of the three node kinds it draws.
 - [0018 — An edit is served once it compiles; a boot without a version shows the error](0018-a-failed-dashboard-is-a-live-error-state.md)
 - [0019 — An action in flight: the guard is the feature, the spinner is the afterthought](0019-an-action-in-flight.md)
 - [0020 — Components carry their own CSS; the theme is the paint](0020-components-carry-their-own-css.md)
-- [0021 — One entrypoint: dashboards are data](0021-one-entrypoint-dashboards-are-data.md)
+- [0021 — One entrypoint: islands are data](0021-one-entrypoint-dashboards-are-data.md)
 - [0022 — An id carries what kind of thing it names](0022-ids-carry-what-they-name.md)
 - [0023 — Home Assistant is the identity provider; access is a per-dashboard rule](0023-dashboard-access.md)
 - [0024 — A tap is a request the server can answer; the DOM should stand on its own](0024-a-tap-is-a-request-the-server-can-answer.md)

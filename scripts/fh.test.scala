@@ -151,16 +151,17 @@ object FhScriptSuite extends SimpleIOSuite:
       }
   }
 
-  pureTest("siteSlugs: an entrypoint is told apart by its `dashboards` key") {
-    // What decides whether a push installs one dashboard or a whole site —
-    // the same key the instance's `Site.decode` reads.
+  pureTest("sitePages: an entrypoint is told apart by the islands it names") {
+    // `bedroom` stands inside another, so it has no page of its own.
     expect.same(
-      Some(List("home", "kitchen")),
-      fh.siteSlugs(
-        """{"dashboards":{"kitchen":{},"home":{}},"default":"home"}"""
+      Some(List("home", "upstairs")),
+      fh.sitePages(
+        """{"islands":{"upstairs":{},"home":{},"bedroom":{}},
+          |"outermost":{"islands":{"upstairs":"upstairs","home":"home"}},
+          |"inside":{"upstairs":{"islands":{"bedroom":"bedroom"}}}}""".stripMargin
       )
-    ) and expect.same(None, fh.siteSlugs("""{"cards":{},"root":{}}""")) and
-      expect.same(None, fh.siteSlugs("not json"))
+    ) and expect.same(None, fh.sitePages("""{"cards":{},"root":{}}""")) and
+      expect.same(None, fh.sitePages("not json"))
   }
 
   test("writeSet: the entry AND its local imports travel, workspace-relative") {

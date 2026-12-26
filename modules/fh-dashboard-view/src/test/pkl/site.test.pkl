@@ -29,7 +29,7 @@ local const function u(id: String): hass.User = new {
 // An inline dashboard: no `new`, just a key amended into existence.
 local inlineSite = (siteMod) {
   default = "home"
-  dashboards {
+  islands {
     ["home"] {
       title = "Home"
       card = c.title("hi")
@@ -40,7 +40,7 @@ local inlineSite = (siteMod) {
 // A dashboard living in its own module, pointed at by a key. Note the CALL
 // form of `import` — the declaration form does not parse in a value position.
 local importedSite = (siteMod) {
-  dashboards {
+  islands {
     ["kitchen"] = import("site-kitchen.pkl")
   }
 }
@@ -49,7 +49,7 @@ local importedSite = (siteMod) {
 // site sets the strict default and individual dashboards step out of it.
 local accessSite = (siteMod) {
   access = c.access.admin
-  dashboards {
+  islands {
     ["wall"] { access = c.access.public; card = c.title("hall") }
     ["secret"] { access = c.access.admin; card = c.title("shh") }
     ["mine"] { access = c.access.users(List(u("u1"), u("u2"))); card = c.title("mine") }
@@ -62,7 +62,7 @@ local accessSite = (siteMod) {
 // can name its dashboards by CONVENTION rather than one line each, and pkl's
 // analyzer resolves the glob, so the server watches each matched file.
 local globbedSite = (siteMod) {
-  dashboards {
+  islands {
     for (path, dash in import*("*.dashboard.pkl")) {
       [path.replaceAll(".dashboard.pkl", "")] = dash
     }
@@ -74,7 +74,7 @@ local globbedSite = (siteMod) {
 // carries it once.
 local themedSite = (siteMod) {
   theme { palette = "dusk"; tokens { ["ha-card-border-radius"] = "4px" } }
-  dashboards {
+  islands {
     ["plain"] { card = c.title("x") }
     ["kitchen"] = import("site-kitchen.pkl")
     ["sage"] { theme = (beer.theme) { palette = "sage" }; card = c.title("x") }
@@ -86,24 +86,24 @@ local const function dusk(k: String): String = palettes.byName["dusk"].tokens[k]
 
 facts {
   ["an empty site names no dashboards and has no default"] {
-    siteMod.dashboards.isEmpty
+    siteMod.islands.isEmpty
     siteMod.default == null
   }
 
   ["a key amends into existence, no `new` needed"] {
-    inlineSite.dashboards.keys == Set("home")
-    inlineSite.dashboards["home"].title == "Home"
+    inlineSite.islands.keys == Set("home")
+    inlineSite.islands["home"].title == "Home"
     inlineSite.default == "home"
   }
 
   ["the key is the slug, and an imported module is the same type"] {
-    importedSite.dashboards.keys == Set("kitchen")
-    importedSite.dashboards["kitchen"].title == "Kitchen"
+    importedSite.islands.keys == Set("kitchen")
+    importedSite.islands["kitchen"].title == "Kitchen"
   }
 
   ["a glob import names dashboards by filename convention"] {
-    globbedSite.dashboards.keys == Set("site-attic")
-    globbedSite.dashboards["site-attic"].title == "Attic"
+    globbedSite.islands.keys == Set("site-attic")
+    globbedSite.islands["site-attic"].title == "Attic"
   }
 
   ["a theme's class rules keep the classes the runtime selects on"] {
@@ -113,10 +113,10 @@ facts {
     module.catch(() -> (new themeMod.Theme { classes { ["chip"] = "x" } }).classes).contains("startsWith")
   }
   ["every dashboard carries the entry scaffold, and no theme it did not set"] {
-    !inlineSite.dashboards["home"].cards.isEmpty
-    inlineSite.dashboards["home"].theme == null
-    themedSite.dashboards["plain"].theme == null
-    themedSite.dashboards["kitchen"].theme == null
+    !inlineSite.islands["home"].cards.isEmpty
+    inlineSite.islands["home"].theme == null
+    themedSite.islands["plain"].theme == null
+    themedSite.islands["kitchen"].theme == null
   }
 
   ["the site's theme is fjord unless it says otherwise"] {
@@ -127,9 +127,9 @@ facts {
   }
 
   ["a dashboard's own theme replaces the site's whole"] {
-    themedSite.dashboards["sage"].theme.tokens["primary-color"] == palettes.byName["sage"].md3Light["primary"]
-    themedSite.dashboards["sage"].theme.tokens["ha-card-border-radius"] != "4px"
-    themedSite.dashboards["own"].theme == new themeMod.Theme {}
+    themedSite.islands["sage"].theme.tokens["primary-color"] == palettes.byName["sage"].md3Light["primary"]
+    themedSite.islands["sage"].theme.tokens["ha-card-border-radius"] != "4px"
+    themedSite.islands["own"].theme == new themeMod.Theme {}
   }
 
   ["a palette nobody has fails the build, naming the ones there are"] {
@@ -153,14 +153,14 @@ facts {
   }
 
   ["a dashboard that names no rule inherits — it does not pick one"] {
-    inlineSite.dashboards["home"].access == null
+    inlineSite.islands["home"].access == null
   }
 
   ["a dashboard can override its site, in both directions"] {
-    accessSite.dashboards["wall"].access.kind == "Public"
-    accessSite.dashboards["secret"].access.kind == "Admin"
-    accessSite.dashboards["mine"].access.kind == "Users"
-    accessSite.dashboards["mine"].access.ids.toList() == List("u1", "u2")
+    accessSite.islands["wall"].access.kind == "Public"
+    accessSite.islands["secret"].access.kind == "Admin"
+    accessSite.islands["mine"].access.kind == "Users"
+    accessSite.islands["mine"].access.ids.toList() == List("u1", "u2")
     // The site's own rule is still the one the others inherit.
     accessSite.access.kind == "Admin"
   }

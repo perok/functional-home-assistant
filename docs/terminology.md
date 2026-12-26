@@ -323,8 +323,14 @@ card was given: `total`, `percent`, `phase`, `status`, or `ignore` for none. Fou
 given sensor's device by the names in `defaults.progress`, one sensor per role by rank; a tie at
 the top chooses none. A name only narrows the shape a role requires. ADR 0013.
 
-**Entry** — the top-level Pkl module for one dashboard. `site.pkl` names every entry the instance
-serves; an entry's key in it is that dashboard's **slug** (its URL segment). ADR 0021.
+**Island** — one tree of cards compiled on its own, with its own `access` and its own edits: what
+an author writes under a key of `islands`, in `site.pkl` or in a `c.islands`. Its **key** is its part
+of the URL where it stands; its **name** is what the whole site knows it by, the key unless it sets
+one. An island that has a `c.islands` **holds** those in it. `Dashboard` in Scala, whose `slug` is the
+name; older prose says "dashboard" for it. "Dashboard" is the product, never one of these in new
+prose, and `/d/` stays. ADR 0002, 0021.
+
+**Entry** — the Pkl module an island is (`entry.pkl`), amended in place or from a file. ADR 0021.
 
 ---
 
@@ -335,27 +341,25 @@ serves; an entry's key in it is that dashboard's **slug** (its URL segment). ADR
 **Chrome** — the browser's (`ChromeColors`): the UI the *device* paints around our page, the URL
 bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme, which
 we can only ask for (`<meta name="theme-color">`, the manifest's themeable members). ADR 0014.
-What we draw around a dashboard is **the site's frame**.
+What we draw around every page is **the site's frame**.
 
 The vendor is a third thing again, and the reason the sentence "Chrome ignores the chrome colour
 in an installed app" needs writing out rather than shortening.
 
 **The site's frame** (`site.pkl`'s `frame`, `components/base/frame.pkl`) — what is round every
-dashboard: a column at least the screen's height holding a `header`, `<main>`, where the dashboard
+page: a column at least the screen's height holding a `header`, `<main>`, where the outermost island
 goes, and a `nav`, the bars outside `<main>`'s padding and stuck to the screen's edges. A site that
-sets none has one without bars. It is compiled as a dashboard is, under the slug `_site`, with every
+sets none has one without bars. It is compiled as an island is, under the name `_site`, with every
 id starting `site_`. Always "the site's frame" or, for the card that draws it, "the frame card": a
 bare *frame* is a store's or a stream's batch (below). ADR 0002.
 
-**Page** — everything one path shows, from the site's frame in. **Page path** (`PagePath`) — the keys
-under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an expression is the path
-of the page an island is on, defaults filled in. ADR 0002.
+**Page** — everything one path shows, from the site's frame in: never one island. **Page path**
+(`PagePath`) — the keys under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an
+expression is the path of the page an island is on, defaults filled in. ADR 0002.
 
-**Part** (`PagePart`) — one of the compiled islands a page is made of, outermost first: the site's
-frame, then the one each key of the path names. Each has its own renderer, numbers and choices; the
-session, its queue and its stream are the page's. It stands in the **hole** of the part around it: the
-node of the card `islands` (`Renderer.holeNode`), in an element the server writes. A page no site has given a frame (a dashboard
-pushed before `site.pkl` evaluated) has no frame part. ADR 0002, 0012.
+**Hole** — where the next island goes in the one around it: the node of the card `islands`
+(`Renderer.holeNode`), in an element the server writes. What can stand in it, and which by default, is
+the site's to know (`SitePaths.Hole`). Not a template's hole, a `{{name}}` in a card's markup. ADR 0002.
 
 ---
 
@@ -464,17 +468,19 @@ Home Assistant has a component called the recorder — the database behind chart
 means only **HA's recorder**.
 
 **Page stream** — a page's one SSE stream, for the page's life (`PageStream`). It carries the
-page's session, and follows the doorbell and the access of the dashboard the session shows.
+page's session, and follows the doorbells and the access of the islands the session shows.
 
-**Session** — one page's server-side record: its **parts**, the last Back it answered, its HA banner. Navigating to another dashboard **starts its state over** on the
-target, but for the site's frame where both are in it (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
+**Session** — one page's server-side record: its **parts**, the last Back it answered, its HA banner. Navigating to another page **starts its state over** on the
+target, but for the outermost parts both are in (`Server.swap`); the session, its `conn` and its stream stay. The runtime docs say "per session" for what is one tab's, not
 "per connection" or "per client": a session outlives its stream (linger) and is resumed by the
 next one.
 
-**Part** — what a session knows of one dashboard its page shows (`PagePart`): which, how far it has
+**Part** — what a session knows of one island its page shows (`PagePart`): which, how far it has
 read, the values the viewer has chosen, what painted it. A session holds a list of them, outermost
-first (the site's frame, then the dashboard), and a part's **place** in it names its numbers in the cursor (`p0`). Not the
-value language's `Part`, which is what a reading takes of an entity.
+first (the site's frame, then the island each key of the path names), and a part's **place** in it
+names its numbers in the cursor (`p0`). The queue and the stream are the page's. A page no site has
+given a frame (an island pushed before `site.pkl` evaluated) has no frame part. Not the value
+language's `Part`, which is what a reading takes of an entity. ADR 0002, 0012.
 
 **Viewer values** — a part's node-variable values, the viewer's choices over the initial values
 (`PagePart.values`): what a derivation reading a variable is worked out and kept per, so

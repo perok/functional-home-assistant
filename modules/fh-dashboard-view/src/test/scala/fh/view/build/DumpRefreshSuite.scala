@@ -21,7 +21,7 @@ class DumpRefreshSuite extends DumpOnTimeout {
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
-       |dashboards {
+       |islands {
        |  ["dash"] {
        |    title = "Kitchen"
        |    card = (c.grid) {

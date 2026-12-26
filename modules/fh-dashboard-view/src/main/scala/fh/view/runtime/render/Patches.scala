@@ -417,11 +417,21 @@ private[runtime] object Patches {
   )
 
   /** The outermost of `parts` with the rest in it, as a page load paints them:
-    * one morph.
+    * one morph. In `hole`, the node it stands in, where one is: an edit that
+    * gives an island its first `c.islands` moves its root's id.
     */
-  private[runtime] def repaint(parts: NonEmptyList[Painting]): List[SseFrame] =
-    painted(parts.toList)(
-      Datastar.patchWritten(s"#${parts.head.renderer.rootId}")
+  private[runtime] def repaint(
+      parts: NonEmptyList[Painting],
+      hole: Option[NodeId]
+  ): List[SseFrame] =
+    painted(parts.toList)(paint =>
+      hole.fold(
+        Datastar.patchWritten(s"#${parts.head.renderer.rootId}")(paint)
+      )(at =>
+        Datastar.patchWritten(s"#${Renderer.holeId(at)}")(
+          Renderer.inHole(at, _)(paint)
+        )
+      )
     )
 
   /** What another page shows that this one does not, with `head`: the head

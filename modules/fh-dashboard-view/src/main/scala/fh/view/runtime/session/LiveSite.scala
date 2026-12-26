@@ -102,10 +102,10 @@ private[runtime] object LiveSlug {
     ).mapN(LiveSlug(slug, renderer, _, _, _, _))
 }
 
-/** The live counterpart of the entrypoint's `dashboards` map (ADR 0021).
-  * [[changes]] starts and stops the dashboard steps, so installing a slug is
-  * starting its step. An evaluated site is diffed here ([[applySite]]), against
-  * the content kept beside each slug, not by the caller.
+/** The live counterpart of the entrypoint's islands (ADR 0021). [[changes]]
+  * starts and stops the dashboard steps, so installing a slug is starting its
+  * step. An evaluated site is diffed here ([[applySite]]), against the content
+  * kept beside each slug, not by the caller.
   */
 private[runtime] class LiveSite(
     served: SignallingRef[IO, Served],
@@ -295,6 +295,9 @@ private[runtime] class LiveSite(
         .flatMap(_.traverse_(_.install(state)))
     }
 
+  /** Which of the islands stands where. */
+  def places: IO[SitePaths] = served.get.map(_.paths)
+
   /** Which of the islands stands where, from now on. */
   def place(paths: SitePaths): IO[Unit] =
     served.update(_.copy(declared = paths))
@@ -329,7 +332,7 @@ private[runtime] class LiveSite(
   ): IO[Option[List[Change]]] =
     entries.flatMap { current =>
       val broken = dashboards.collect { case (slug, Left(why)) =>
-        s"dashboard '$slug': $why"
+        s"island '$slug': $why"
       }
       if (broken.nonEmpty && current.values.exists(_.compiled))
         hold(broken.mkString("\n")).as(None)
@@ -573,7 +576,7 @@ private[runtime] object LiveSite {
   }
 
   def notServed(slug: String): FHError =
-    FHError.notFound(s"no dashboard '$slug' is being served")
+    FHError.notFound(s"no island '$slug' is being served")
 
   def of(
       renderers: Map[String, SignallingRef[IO, RendererState]],

@@ -800,7 +800,7 @@ case class Theme(
   *     card, rendered with no frame.
   *   - `theme`: the author's; `None` wears the site's, which [[validated]]
   *     resolves (ADR 0021).
-  *   - `slug`: the site's `dashboards` key, applied by `DashboardBuild.decode`
+  *   - `slug`: the site's `islands` key, applied by `DashboardBuild.decode`
   *     before validation.
   *   - `css`: the base every dashboard gets, here rather than on [[Theme]] so a
   *     theme cannot drop it, only override it (ADR 0020).
@@ -822,9 +822,20 @@ case class Dashboard(
 
   def isFrame: Boolean = Dashboard.isFrameSlug(slug)
 
-  /** What its ids start with when it holds others ([[Dashboard.holder]]). */
+  /** Whether islands stand in it. */
+  lazy val holdsIslands: Boolean =
+    def holds(n: LayoutNode): Boolean = n match
+      case c: LayoutNode.Component =>
+        c.card == Dashboard.IslandsCard || Dashboard.childrenOf(c).exists(holds)
+    holds(card)
+
+  /** What its ids start with when it holds others ([[Dashboard.holder]]): its
+    * name, as an id can spell it. Two that come out alike are refused where
+    * they meet (`PlacedIslands`).
+    */
   def idPrefix: String =
-    if (isFrame) Dashboard.FrameIdPrefix else s"${slug}_"
+    if (isFrame) Dashboard.FrameIdPrefix
+    else slug.replaceAll("[^A-Za-z0-9_]", "_") + "_"
 
   /** The site's frame as this dashboard is shown in it: one frame for all that
     * wear the site's theme, else one in this dashboard's own, since class names
@@ -1334,11 +1345,6 @@ object Dashboard:
     * none, can go by the ids it was given.
     */
   def holder(d: Dashboard): Dashboard = {
-    def children(c: LayoutNode.Component) =
-      c.allChildren ++ c.set.toList.flatMap((_, s) => s.nodes)
-    def holds(n: LayoutNode): Boolean = n match
-      case c: LayoutNode.Component =>
-        c.card == IslandsCard || children(c).exists(holds)
     // The unnamed take theirs from the nearest named above, which the root is.
     def prefixed(n: LayoutNode): LayoutNode = n match
       case c: LayoutNode.Component =>
@@ -1356,8 +1362,12 @@ object Dashboard:
             case v => v
           }.toMap
         )
-    if (holds(d.card)) d.copy(card = prefixed(d.card)) else d
+    if (d.holdsIslands) d.copy(card = prefixed(d.card)) else d
   }
+
+  /** Every node a slot of `c` can hold, a set's clauses included. */
+  private def childrenOf(c: LayoutNode.Component): List[LayoutNode] =
+    c.allChildren ++ c.set.toList.flatMap((_, s) => s.nodes)
 
   /** The slot the server reads itself, so no template need name it. */
   def readByRenderer(slot: String): Boolean = slot == SubjectSlot

@@ -577,7 +577,7 @@ object SmokeDashboard {
          |  }.justify("center")
          |}
          |
-         |dashboards {
+         |islands {
          |  ["smoke-layout-fill-$rows"] {
          |    title = "Smoke Layout Fill"
          |    card = (c.column) {

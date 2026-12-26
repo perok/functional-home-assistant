@@ -41,7 +41,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
   ) {
     val result = evalSite(
       s"""theme { palette = "dusk" }
-         |dashboards {
+         |islands {
          |  ["home"] { $oneCard }
          |  ["own"] { theme = new th.Theme { tokens { ["primary-color"] = "#123456" } }; $oneCard }
          |}""".stripMargin
@@ -51,14 +51,14 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
     assert(sitePrimary.isDefined, clue = wire.downField("theme").focus)
     assertEquals(
       wire
-        .downField(Site.DashboardsKey)
+        .downField(Site.IslandsKey)
         .downField("home")
         .downField("theme")
         .focus,
       None
     )
     Site.decode(result.value, result.imports).map { site =>
-      val theme = site.dashboards.collect { case (slug, Right(v)) =>
+      val theme = site.islands.collect { case (slug, Right(v)) =>
         slug -> v.worn.tokens.get("primary-color")
       }.toMap
       assertEquals(theme.get("home"), Some(sitePrimary))
@@ -68,13 +68,13 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
 
   test("a reload that changes one dashboard keeps the site's compiled theme") {
     def site(title: String) = evalSite(
-      s"""dashboards {
+      s"""islands {
          |  ["edited"] { card = c.title("$title") }
          |  ["same"] { $oneCard }
          |  ["own"] { theme = new th.Theme { styles = ".x{}" }; $oneCard }
          |}""".stripMargin
     ).value
-    def built(d: Site.Decoded) = d.dashboards.map { (slug, r) =>
+    def built(d: Site.Decoded) = d.islands.map { (slug, r) =>
       slug -> r.fold(e => fail(s"$slug: $e"), identity)
     }.toMap
     for {
@@ -166,7 +166,7 @@ class SiteThemeSuite extends munit.CatsEffectSuite {
   }
 
   test("a site with no theme is refused") {
-    Site.decode(Json.obj(Site.DashboardsKey -> Json.obj())).attempt.map {
+    Site.decode(Json.obj(Site.IslandsKey -> Json.obj())).attempt.map {
       case Left(e) => assert(e.getMessage.contains("sets no theme"), clue = e)
       case ok      => fail(s"expected a refusal, got $ok")
     }

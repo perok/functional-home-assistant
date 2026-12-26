@@ -90,7 +90,7 @@ class ServerAppSuite extends DumpOnTimeout {
       get(app, "/").map { case (status, body) =>
         assertEquals(status, Status.Ok)
         val message = prepared.failed.head._2
-        assert(message.contains("has no `dashboards`"), clue = message)
+        assert(message.contains("has no `islands`"), clue = message)
         assert(message.contains("@fh-dashboard/site.pkl"), clue = message)
         assert(body.contains("failed to build"), clue = body)
       }

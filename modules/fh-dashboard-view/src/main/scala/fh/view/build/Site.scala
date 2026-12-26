@@ -5,22 +5,25 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.{Access, Dashboard, SitePaths, Theme}
 import fh.view.telemetry.Logging
-import io.circe.Json
+import io.circe.{Decoder, Json}
 import org.typelevel.log4cats.Logger
 
-/** The one entrypoint: slug -> dashboard plus site-wide settings (ADR 0021).
-  * One evaluation, but each dashboard decodes on its own, so a boot can serve
-  * the rest and a held edit names every dashboard at fault (ADR 0018).
+/** The one entrypoint: every island by name, which stands in which, and the
+  * site-wide settings (ADR 0021). One evaluation, but each island decodes on
+  * its own, so a boot can serve the rest and a held edit names every one at
+  * fault (ADR 0018).
   */
 object Site {
 
   /** The only `*.pkl` whose meaning its name fixes. */
   val EntryFile: String = "site.pkl"
 
-  /** Its presence tells `fh push site.pkl` apart from a single dashboard. */
-  val DashboardsKey: String = "dashboards"
+  /** Its presence tells `fh push site.pkl` apart from a single island. */
+  val IslandsKey: String = "islands"
 
-  private val DefaultKey = "default"
+  private val OutermostKey = "outermost"
+
+  private val InsideKey = "inside"
 
   private val AccessKey = "access"
 
@@ -28,9 +31,9 @@ object Site {
 
   private val FrameKey = "frame"
 
-  /** What a dashboard takes from the site, one pushed alone included (ADR
-    * 0021): the theme and the rule where it sets none, and the frame it is
-    * shown in ([[Dashboard.framed]]).
+  /** What an island takes from the site, one pushed alone included (ADR 0021):
+    * the theme and the rule where it sets none, and the frame it is shown in
+    * ([[Dashboard.framed]]).
     */
   case class Defaults(theme: Theme, access: Access, frame: Dashboard) {
 
@@ -39,27 +42,26 @@ object Site {
       frame.copy(slug = d.frameSlug, theme = d.theme)
   }
 
-  /** Slug-sorted, so logs and the default-slug fallback are stable. `frames`:
-    * the site's frame, in each theme a dashboard that built wears. `paths`:
-    * where each stands.
+  /** Sorted by name, so logs are stable. `frames`: the site's frame, in each
+    * theme worn. `paths`: where each island stands.
     */
   case class Decoded(
-      dashboards: List[(String, Either[String, Dashboard.Validated])],
+      islands: List[(String, Either[String, Dashboard.Validated])],
       frames: List[Dashboard.Validated],
       paths: SitePaths,
       defaults: Defaults
   ) {
-    def slugs: List[String] = dashboards.map(_._1)
+    def slugs: List[String] = islands.map(_._1)
 
     /** All that is served, by slug; the frames first, so an edit of both
       * repaints a page once.
       */
     def served: List[(String, Either[String, Dashboard.Validated])] =
-      frames.map(f => f.dashboard.slug -> Right(f)) ++ dashboards
+      frames.map(f => f.dashboard.slug -> Right(f)) ++ islands
   }
 
-  /** Only the site shape raises; a failed dashboard is a `Left`, since the
-    * others still serve. `sources` only locates invalid transforms. What `live`
+  /** Only the site shape raises; a failed island is a `Left`, since the others
+    * still serve. `sources` only locates invalid transforms. What `live`
     * already serves unchanged is given back as it is; the rest is compiled
     * together ([[DashboardBuild.compiler]]).
     */
@@ -70,8 +72,8 @@ object Site {
       minifier: Minifier = Minifier.none,
       live: Map[String, Dashboard.Validated] = Map.empty
   ): IO[Decoded] =
-    json.asObject.flatMap(_(DashboardsKey)).flatMap(_.asObject) match {
-      case None     => missingDashboards.raiseError[IO, Decoded]
+    json.asObject.flatMap(_(IslandsKey)).flatMap(_.asObject) match {
+      case None     => missingIslands.raiseError[IO, Decoded]
       case Some(ds) =>
         // Unreadable falls back to the restrictive default (issue #89): better
         // a login than refusing the whole instance over one setting.
@@ -89,21 +91,27 @@ object Site {
             .find(Dashboard.isFrameSlug)
             .traverse_(k =>
               FHError
-                .badCondition(s"'$k' names the site's frame, not a dashboard")
+                .badCondition(s"'$k' names the site's frame, not an island")
                 .raiseError[IO, Unit]
             )
-          parsed <- ds.toList.sortBy(_._1).traverse { (slug, value) =>
+          paths <- pathsOf(json)
+          parsed <- ds.toList.sortBy(_._1).traverse { (name, value) =>
             DashboardBuild
-              .parse(value, Some(slug))
-              .map(d =>
-                DashboardBuild.reused(d, siteTheme, live.get(slug)).toRight(d)
-              )
+              .parse(value, Some(name))
+              .map(Dashboard.holder)
               .attempt
-              .map(slug -> _)
+              .map(name -> _.leftMap(messageOf))
           }
-          frames = parsed
-            .collect { case (_, Right(d)) =>
-              defaults.frameOf(d.fold(identity, _.dashboard))
+          placed = PlacedIslands(parsed.toMap, paths)
+          islands = parsed.map((name, _) =>
+            name -> placed(name).map(d =>
+              DashboardBuild.reused(d, siteTheme, live.get(name)).toRight(d)
+            )
+          )
+          frames = islands
+            .collect {
+              case (name, Right(d)) if paths.framed(name) =>
+                defaults.frameOf(d.fold(identity, _.dashboard))
             }
             .prepended(frame)
             .distinctBy(_.slug)
@@ -111,28 +119,30 @@ object Site {
               DashboardBuild.reused(f, siteTheme, live.get(f.slug)).toRight(f)
             )
           compile <- DashboardBuild.compiler(
-            parsed.collect { case (_, Right(Left(d))) => d } ++
+            islands.collect { case (_, Right(Left(d))) => d } ++
               frames.collect { case Left(f) => f },
             siteTheme,
             sources,
             minifier,
             live.values
           )
-          built <- parsed.traverse { (slug, r) =>
-            r.liftTo[IO]
+          built <- islands.traverse { (name, r) =>
+            r.leftMap(FHError.badCondition)
+              .liftTo[IO]
               .flatMap(_.fold(compile, IO.pure))
               .attempt
               .timed
               .flatMap { (took, v) =>
                 log
-                  .info(s"dashboard '$slug' compiled in ${took.toMillis} ms")
+                  .info(s"island '$name' compiled in ${took.toMillis} ms")
                   .as(
-                    slug -> v.bimap(messageOf, _.withAccess(siteAccess))
+                    name -> v.bimap(messageOf, _.withAccess(siteAccess))
                   )
               }
           }
-          shown = built.collect { case (_, Right(v)) =>
-            v.dashboard.frameSlug
+          shown = built.collect {
+            case (name, Right(v)) if paths.framed(name) =>
+              v.dashboard.frameSlug
           }.toSet + Dashboard.FrameSlug
           framed <- frames
             .filter(f => shown(f.fold(identity, _.dashboard).slug))
@@ -143,15 +153,24 @@ object Site {
         } yield Decoded(
           built,
           framed.map(_.withAccess(Access.Public)),
-          SitePaths.flat(
-            json.asObject
-              .flatMap(_(DefaultKey))
-              .flatMap(_.asString)
-              .filter(_.nonEmpty)
-          ),
+          paths,
           defaults
         )
     }
+
+  private def pathsOf(site: Json): IO[SitePaths] = {
+    def field[A: Decoder](key: String) =
+      site.hcursor
+        .get[A](key)
+        .leftMap(err => s"the site's `$key` does not decode: $err")
+    (
+      field[SitePaths.Hole](OutermostKey),
+      field[Map[String, SitePaths.Hole]](InsideKey)
+    ).tupled
+      .flatMap(SitePaths.from(_, _))
+      .leftMap(FHError.badCondition)
+      .liftTo[IO]
+  }
 
   /** The library's `site.pkl` always sets a theme, a typed one, so a missing or
     * undecodable one is not the author's, and no dashboard can be served.
@@ -183,16 +202,16 @@ object Site {
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the
     * message is the instructions.
     */
-  private def missingDashboards: FHError =
+  private def missingIslands: FHError =
     FHError.badCondition(
-      s"$EntryFile has no `$DashboardsKey`, so it names no dashboard. It reads " +
-        "like a single dashboard rather than the site. It should start\n" +
+      s"$EntryFile has no `$IslandsKey`, so there is nothing to serve. It " +
+        "reads like a single island rather than the site. It should start\n" +
         "  amends \"@fh-dashboard/site.pkl\"\n" +
-        "and name each dashboard as a key — inline,\n" +
-        "  dashboards { [\"home\"] { title = ...; card = ... } }\n" +
+        "and name each island as a key — inline,\n" +
+        "  islands { [\"home\"] { title = ...; card = ... } }\n" +
         "or in its own file (one that starts with `amends " +
         "\"@fh-dashboard/entry.pkl\"`):\n" +
-        "  dashboards { [\"home\"] = import(\"my-dashboard.pkl\") }"
+        "  islands { [\"home\"] = import(\"my-island.pkl\") }"
     )
 
   def messageOf(err: Throwable): String =
