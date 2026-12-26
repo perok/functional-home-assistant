@@ -140,7 +140,6 @@ typealias Pill = buttonMod.Pill
 typealias Toggle = control.Toggle
 typealias Tabs = tabsMod.Tabs
 typealias If = iffMod.If
-typealias Frame = frameMod.Frame
 typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
 typealias SlideAxis = sliderMod.SlideAxis
@@ -174,9 +173,6 @@ hidden informative: Mixin<entityMod.EntityCard> = moreinfo.informative
 function title(t: String): textMod.SectionTitle = textMod.title(t)
 /// A line of text in a tone: `c.label("Away until Monday")`.
 function label(t: String): textMod.Label = textMod.label(t)
-/// A dashboard's frame, its card in `<main>` and bars at the screen's edges:
-/// `card = c.frame(body).nav(floors)`. The top of a dashboard only.
-function frame(body: nodeMod.Node): frameMod.Frame = frameMod.frame(body)
 /// HA-like entity card: icon, label and value.
 function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard(e)
 /// An entity's id and every attribute it reports.

@@ -19,15 +19,6 @@
       ],
       "template" : "<div class=\"fh-cell fh-col{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
-    "frame" : {
-      "layoutCell" : false,
-      "regions" : [
-        "header",
-        "main",
-        "nav"
-      ],
-      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}} data-preserve-attr=\"inert\"><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
-    },
     "group_div__false" : {
       "layoutCell" : false,
       "regions" : [
@@ -47,7 +38,7 @@
         "body",
         "popups"
       ],
-      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{body}}}{{{popups}}}</div>"
+      "template" : "<div class=\"fh-page{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-page\" data-preserve-attr=\"inert\">{{{body}}}</div>{{{popups}}}</div>"
     },
     "popup" : {
       "regions" : [
@@ -100,623 +91,606 @@
         "fill" : {
           "choice" : [
             {
-              "card" : "frame",
-              "id" : "frame",
+              "card" : "fhcol",
+              "id" : "c",
               "kind" : "Component",
               "vars" : [
               ],
               "wireSlots" : {
-                "main" : {
+                "children" : {
                   "fill" : {
                     "choice" : [
                       {
-                        "card" : "fhcol",
-                        "id" : "c",
+                        "calls" : {
+                          "tap" : {
+                            "kind" : "Service",
+                            "service" : "light/toggle",
+                            "target" : {
+                              "entity_id" : [
+                                "light.kitchen"
+                              ]
+                            }
+                          }
+                        },
+                        "card" : "button",
+                        "cell" : {
+                          "classes" : {
+                            "warm" : {
+                              "source" : {
+                                "kind" : "Entity"
+                              },
+                              "steps" : [
+                                {
+                                  "cases" : {
+                                    "on" : true
+                                  },
+                                  "kind" : "Match",
+                                  "otherwise" : false
+                                }
+                              ]
+                            }
+                          },
+                          "styles" : {
+                            "--fh-x" : {
+                              "default" : "",
+                              "source" : {
+                                "kind" : "Entity",
+                                "part" : {
+                                  "kind" : "Attr",
+                                  "name" : "brightness"
+                                }
+                              }
+                            }
+                          }
+                        },
                         "kind" : "Component",
                         "vars" : [
                         ],
                         "wireSlots" : {
-                          "children" : {
-                            "fill" : {
-                              "choice" : [
+                          "busy" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "busyVisual" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "entity_id" : {
+                            "kind" : "Value",
+                            "source" : "light.kitchen"
+                          },
+                          "glyph" : {
+                            "kind" : "Value",
+                            "source" : "mdi mdi-lightbulb",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          },
+                          "label" : {
+                            "kind" : "Value",
+                            "source" : "Kitchen"
+                          },
+                          "size" : {
+                            "kind" : "Value",
+                            "source" : "fh-size-large",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          },
+                          "tapDisabled" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Handler"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
+                            "steps" : [
+                              {
+                                "cases" : {
+                                  "unavailable" : true
+                                },
+                                "kind" : "Match",
+                                "otherwise" : false
+                              }
+                            ],
+                            "type" : "bool"
+                          }
+                        }
+                      },
+                      {
+                        "calls" : {
+                          "tap" : {
+                            "kind" : "Service",
+                            "service" : "light/toggle",
+                            "target" : {
+                              "entity_id" : [
+                                "light.kitchen"
+                              ]
+                            }
+                          }
+                        },
+                        "card" : "button",
+                        "cell" : {
+                          "classes" : {
+                            "fh-active" : {
+                              "source" : {
+                                "kind" : "Entity",
+                                "of" : "light.kitchen"
+                              },
+                              "steps" : [
                                 {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "Service",
-                                      "service" : "light/toggle",
-                                      "target" : {
-                                        "entity_id" : [
-                                          "light.kitchen"
-                                        ]
-                                      }
-                                    }
+                                  "cases" : {
+                                    "on" : true,
+                                    "unknown" : true
                                   },
-                                  "card" : "button",
-                                  "cell" : {
-                                    "classes" : {
-                                      "warm" : {
+                                  "kind" : "Match",
+                                  "otherwise" : false
+                                }
+                              ]
+                            }
+                          },
+                          "layout" : [
+                            "fh-hug"
+                          ]
+                        },
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireSlots" : {
+                          "busy" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "busyVisual" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "chip" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "glyph" : {
+                            "kind" : "Value",
+                            "source" : "mdi mdi-power",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          },
+                          "label" : {
+                            "kind" : "Value",
+                            "source" : ""
+                          },
+                          "name" : {
+                            "kind" : "Value",
+                            "source" : "Toggle"
+                          },
+                          "round" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "tapDisabled" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Handler"
+                            },
+                            "source" : {
+                              "kind" : "Entity",
+                              "of" : "light.kitchen"
+                            },
+                            "steps" : [
+                              {
+                                "cases" : {
+                                  "unavailable" : true
+                                },
+                                "kind" : "Match",
+                                "otherwise" : false
+                              }
+                            ],
+                            "type" : "bool"
+                          }
+                        }
+                      },
+                      {
+                        "calls" : {
+                          "tap" : {
+                            "kind" : "Service",
+                            "service" : "light/turn_off",
+                            "target" : {
+                              "entity_id" : [
+                                {
+                                  "source" : {
+                                    "candidates" : [
+                                      "light.kitchen",
+                                      "light.living_room"
+                                    ],
+                                    "kind" : "Present",
+                                    "when" : {
+                                      "light.kitchen" : {
                                         "source" : {
                                           "kind" : "Entity"
                                         },
                                         "steps" : [
                                           {
-                                            "cases" : {
-                                              "on" : true
-                                            },
-                                            "kind" : "Match",
-                                            "otherwise" : false
+                                            "kind" : "Compare",
+                                            "op" : "eq",
+                                            "to" : "on"
                                           }
                                         ]
-                                      }
-                                    },
-                                    "styles" : {
-                                      "--fh-x" : {
-                                        "default" : "",
-                                        "source" : {
-                                          "kind" : "Entity",
-                                          "part" : {
-                                            "kind" : "Attr",
-                                            "name" : "brightness"
-                                          }
-                                        }
-                                      }
-                                    }
-                                  },
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "entity_id" : {
-                                      "kind" : "Value",
-                                      "source" : "light.kitchen"
-                                    },
-                                    "glyph" : {
-                                      "kind" : "Value",
-                                      "source" : "mdi mdi-lightbulb",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : "Kitchen"
-                                    },
-                                    "size" : {
-                                      "kind" : "Value",
-                                      "source" : "fh-size-large",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    },
-                                    "tapDisabled" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Handler"
                                       },
-                                      "source" : {
-                                        "kind" : "Entity"
-                                      },
-                                      "steps" : [
-                                        {
-                                          "cases" : {
-                                            "unavailable" : true
-                                          },
-                                          "kind" : "Match",
-                                          "otherwise" : false
-                                        }
-                                      ],
-                                      "type" : "bool"
-                                    }
-                                  }
-                                },
-                                {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "Service",
-                                      "service" : "light/toggle",
-                                      "target" : {
-                                        "entity_id" : [
-                                          "light.kitchen"
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  "card" : "button",
-                                  "cell" : {
-                                    "classes" : {
-                                      "fh-active" : {
-                                        "source" : {
-                                          "kind" : "Entity",
-                                          "of" : "light.kitchen"
-                                        },
-                                        "steps" : [
-                                          {
-                                            "cases" : {
-                                              "on" : true,
-                                              "unknown" : true
-                                            },
-                                            "kind" : "Match",
-                                            "otherwise" : false
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "layout" : [
-                                      "fh-hug"
-                                    ]
-                                  },
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "chip" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "glyph" : {
-                                      "kind" : "Value",
-                                      "source" : "mdi mdi-power",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : ""
-                                    },
-                                    "name" : {
-                                      "kind" : "Value",
-                                      "source" : "Toggle"
-                                    },
-                                    "round" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "tapDisabled" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Handler"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity",
-                                        "of" : "light.kitchen"
-                                      },
-                                      "steps" : [
-                                        {
-                                          "cases" : {
-                                            "unavailable" : true
-                                          },
-                                          "kind" : "Match",
-                                          "otherwise" : false
-                                        }
-                                      ],
-                                      "type" : "bool"
-                                    }
-                                  }
-                                },
-                                {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "Service",
-                                      "service" : "light/turn_off",
-                                      "target" : {
-                                        "entity_id" : [
-                                          {
-                                            "source" : {
-                                              "candidates" : [
-                                                "light.kitchen",
-                                                "light.living_room"
-                                              ],
-                                              "kind" : "Present",
-                                              "when" : {
-                                                "light.kitchen" : {
-                                                  "source" : {
-                                                    "kind" : "Entity"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "on"
-                                                    }
-                                                  ]
-                                                },
-                                                "light.living_room" : {
-                                                  "source" : {
-                                                    "kind" : "Entity"
-                                                  },
-                                                  "steps" : [
-                                                    {
-                                                      "kind" : "Compare",
-                                                      "op" : "eq",
-                                                      "to" : "on"
-                                                    }
-                                                  ]
-                                                }
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  "card" : "button",
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireInputs" : {
-                                    "lit" : {
-                                      "source" : {
-                                        "candidates" : [
-                                          "light.kitchen",
-                                          "light.living_room"
-                                        ],
-                                        "kind" : "Present",
-                                        "when" : {
-                                          "light.kitchen" : {
-                                            "source" : {
-                                              "kind" : "Entity"
-                                            },
-                                            "steps" : [
-                                              {
-                                                "kind" : "Compare",
-                                                "op" : "eq",
-                                                "to" : "on"
-                                              }
-                                            ]
-                                          },
-                                          "light.living_room" : {
-                                            "source" : {
-                                              "kind" : "Entity"
-                                            },
-                                            "steps" : [
-                                              {
-                                                "kind" : "Compare",
-                                                "op" : "eq",
-                                                "to" : "on"
-                                              }
-                                            ]
-                                          }
-                                        }
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Count"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "disabled" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Handler"
-                                      },
-                                      "source" : {
-                                        "candidates" : [
-                                          "light.kitchen",
-                                          "light.living_room"
-                                        ],
-                                        "kind" : "Present",
-                                        "when" : {
-                                          "light.kitchen" : {
-                                            "source" : {
-                                              "kind" : "Entity"
-                                            },
-                                            "steps" : [
-                                              {
-                                                "kind" : "Compare",
-                                                "op" : "eq",
-                                                "to" : "on"
-                                              }
-                                            ]
-                                          },
-                                          "light.living_room" : {
-                                            "source" : {
-                                              "kind" : "Entity"
-                                            },
-                                            "steps" : [
-                                              {
-                                                "kind" : "Compare",
-                                                "op" : "eq",
-                                                "to" : "on"
-                                              }
-                                            ]
-                                          }
-                                        }
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Count"
-                                        },
-                                        {
-                                          "kind" : "Compare",
-                                          "op" : "eq",
-                                          "to" : 0
-                                        }
-                                      ],
-                                      "type" : "bool"
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : "Lights off"
-                                    },
-                                    "secondary" : {
-                                      "default" : "",
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "kind" : "Cel",
-                                        "src" : "string(lit) + ' on'"
-                                      }
-                                    },
-                                    "size" : {
-                                      "kind" : "Value",
-                                      "source" : "fh-size-large",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    }
-                                  }
-                                },
-                                {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "SetVar",
-                                      "value" : "moreinfo_sensor_outside_temp",
-                                      "variable" : "popups"
-                                    }
-                                  },
-                                  "card" : "tile",
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "entity_id" : {
-                                      "kind" : "Value",
-                                      "source" : "sensor.outside_temp"
-                                    },
-                                    "icon" : {
-                                      "kind" : "Value",
-                                      "source" : "mdi mdi-thermometer",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : "Outside Temperature"
-                                    },
-                                    "secondary" : {
-                                      "default" : "",
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity",
-                                        "part" : {
-                                          "kind" : "Attr",
-                                          "name" : "device_class"
-                                        }
-                                      }
-                                    },
-                                    "tappable" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "value" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "bypassUnavailable" : true,
-                                        "kind" : "Entity",
-                                        "part" : {
-                                          "kind" : "Whole"
-                                        }
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Cel",
-                                          "src" : "str(math.round(num(value.state) * 10.0) / 10.0) + ' ' + value.attr[?'unit_of_measurement'].orValue('')"
-                                        }
-                                      ]
-                                    }
-                                  }
-                                },
-                                {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "Service",
-                                      "service" : "light/toggle",
-                                      "target" : {
-                                        "entity_id" : [
-                                          "light.kitchen"
-                                        ]
-                                      }
-                                    }
-                                  },
-                                  "card" : "tile",
-                                  "cell" : {
-                                    "classes" : {
-                                      "fh-active" : {
+                                      "light.living_room" : {
                                         "source" : {
                                           "kind" : "Entity"
                                         },
                                         "steps" : [
                                           {
-                                            "cases" : {
-                                              "off" : false,
-                                              "unavailable" : false,
-                                              "unknown" : false
-                                            },
-                                            "kind" : "Match",
-                                            "otherwise" : true
+                                            "kind" : "Compare",
+                                            "op" : "eq",
+                                            "to" : "on"
                                           }
                                         ]
                                       }
-                                    }
-                                  },
-                                  "kind" : "Component",
-                                  "vars" : [
-                                  ],
-                                  "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "entity_id" : {
-                                      "kind" : "Value",
-                                      "source" : "light.kitchen"
-                                    },
-                                    "icon" : {
-                                      "kind" : "Value",
-                                      "source" : "mdi mdi-lightbulb",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity",
-                                        "of" : "light.living_room",
-                                        "part" : {
-                                          "kind" : "Whole"
-                                        }
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Cel",
-                                          "src" : "value.state"
-                                        }
-                                      ]
-                                    },
-                                    "onoff" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "tapDisabled" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Handler"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity"
-                                      },
-                                      "steps" : [
-                                        {
-                                          "cases" : {
-                                            "unavailable" : true
-                                          },
-                                          "kind" : "Match",
-                                          "otherwise" : false
-                                        }
-                                      ],
-                                      "type" : "bool"
-                                    },
-                                    "tappable" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "value" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "bypassUnavailable" : true,
-                                        "kind" : "Entity"
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "WithUnit",
-                                          "unit" : {
-                                            "kind" : "Entity",
-                                            "part" : {
-                                              "kind" : "Attr",
-                                              "name" : "unit_of_measurement"
-                                            }
-                                          }
-                                        }
-                                      ]
                                     }
                                   }
                                 }
+                              ]
+                            }
+                          }
+                        },
+                        "card" : "button",
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireInputs" : {
+                          "lit" : {
+                            "source" : {
+                              "candidates" : [
+                                "light.kitchen",
+                                "light.living_room"
                               ],
-                              "kind" : "Nodes"
+                              "kind" : "Present",
+                              "when" : {
+                                "light.kitchen" : {
+                                  "source" : {
+                                    "kind" : "Entity"
+                                  },
+                                  "steps" : [
+                                    {
+                                      "kind" : "Compare",
+                                      "op" : "eq",
+                                      "to" : "on"
+                                    }
+                                  ]
+                                },
+                                "light.living_room" : {
+                                  "source" : {
+                                    "kind" : "Entity"
+                                  },
+                                  "steps" : [
+                                    {
+                                      "kind" : "Compare",
+                                      "op" : "eq",
+                                      "to" : "on"
+                                    }
+                                  ]
+                                }
+                              }
                             },
-                            "kind" : "Nodes"
+                            "steps" : [
+                              {
+                                "kind" : "Count"
+                              }
+                            ]
+                          }
+                        },
+                        "wireSlots" : {
+                          "busy" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "busyVisual" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "disabled" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Handler"
+                            },
+                            "source" : {
+                              "candidates" : [
+                                "light.kitchen",
+                                "light.living_room"
+                              ],
+                              "kind" : "Present",
+                              "when" : {
+                                "light.kitchen" : {
+                                  "source" : {
+                                    "kind" : "Entity"
+                                  },
+                                  "steps" : [
+                                    {
+                                      "kind" : "Compare",
+                                      "op" : "eq",
+                                      "to" : "on"
+                                    }
+                                  ]
+                                },
+                                "light.living_room" : {
+                                  "source" : {
+                                    "kind" : "Entity"
+                                  },
+                                  "steps" : [
+                                    {
+                                      "kind" : "Compare",
+                                      "op" : "eq",
+                                      "to" : "on"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "steps" : [
+                              {
+                                "kind" : "Count"
+                              },
+                              {
+                                "kind" : "Compare",
+                                "op" : "eq",
+                                "to" : 0
+                              }
+                            ],
+                            "type" : "bool"
+                          },
+                          "label" : {
+                            "kind" : "Value",
+                            "source" : "Lights off"
+                          },
+                          "secondary" : {
+                            "default" : "",
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "kind" : "Cel",
+                              "src" : "string(lit) + ' on'"
+                            }
+                          },
+                          "size" : {
+                            "kind" : "Value",
+                            "source" : "fh-size-large",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "calls" : {
+                          "tap" : {
+                            "kind" : "SetVar",
+                            "value" : "moreinfo_sensor_outside_temp",
+                            "variable" : "popups"
+                          }
+                        },
+                        "card" : "tile",
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireSlots" : {
+                          "busy" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "busyVisual" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "entity_id" : {
+                            "kind" : "Value",
+                            "source" : "sensor.outside_temp"
+                          },
+                          "icon" : {
+                            "kind" : "Value",
+                            "source" : "mdi mdi-thermometer",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          },
+                          "label" : {
+                            "kind" : "Value",
+                            "source" : "Outside Temperature"
+                          },
+                          "secondary" : {
+                            "default" : "",
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "kind" : "Entity",
+                              "part" : {
+                                "kind" : "Attr",
+                                "name" : "device_class"
+                              }
+                            }
+                          },
+                          "tappable" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "value" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "bypassUnavailable" : true,
+                              "kind" : "Entity",
+                              "part" : {
+                                "kind" : "Whole"
+                              }
+                            },
+                            "steps" : [
+                              {
+                                "kind" : "Cel",
+                                "src" : "str(math.round(num(value.state) * 10.0) / 10.0) + ' ' + value.attr[?'unit_of_measurement'].orValue('')"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "calls" : {
+                          "tap" : {
+                            "kind" : "Service",
+                            "service" : "light/toggle",
+                            "target" : {
+                              "entity_id" : [
+                                "light.kitchen"
+                              ]
+                            }
+                          }
+                        },
+                        "card" : "tile",
+                        "cell" : {
+                          "classes" : {
+                            "fh-active" : {
+                              "source" : {
+                                "kind" : "Entity"
+                              },
+                              "steps" : [
+                                {
+                                  "cases" : {
+                                    "off" : false,
+                                    "unavailable" : false,
+                                    "unknown" : false
+                                  },
+                                  "kind" : "Match",
+                                  "otherwise" : true
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireSlots" : {
+                          "busy" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "busyVisual" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "entity_id" : {
+                            "kind" : "Value",
+                            "source" : "light.kitchen"
+                          },
+                          "icon" : {
+                            "kind" : "Value",
+                            "source" : "mdi mdi-lightbulb",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          },
+                          "label" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "kind" : "Entity",
+                              "of" : "light.living_room",
+                              "part" : {
+                                "kind" : "Whole"
+                              }
+                            },
+                            "steps" : [
+                              {
+                                "kind" : "Cel",
+                                "src" : "value.state"
+                              }
+                            ]
+                          },
+                          "onoff" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "tapDisabled" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Handler"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
+                            "steps" : [
+                              {
+                                "cases" : {
+                                  "unavailable" : true
+                                },
+                                "kind" : "Match",
+                                "otherwise" : false
+                              }
+                            ],
+                            "type" : "bool"
+                          },
+                          "tappable" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "value" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "bypassUnavailable" : true,
+                              "kind" : "Entity"
+                            },
+                            "steps" : [
+                              {
+                                "kind" : "WithUnit",
+                                "unit" : {
+                                  "kind" : "Entity",
+                                  "part" : {
+                                    "kind" : "Attr",
+                                    "name" : "unit_of_measurement"
+                                  }
+                                }
+                              }
+                            ]
                           }
                         }
                       }
@@ -724,10 +698,6 @@
                     "kind" : "Nodes"
                   },
                   "kind" : "Nodes"
-                },
-                "navLabel" : {
-                  "kind" : "Value",
-                  "source" : "Pages"
                 }
               }
             }

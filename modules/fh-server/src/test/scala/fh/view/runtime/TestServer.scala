@@ -28,6 +28,7 @@ import fh.view.testkit.{
   FakeConfig,
   FakeHomeAssistant,
   FixtureEntity,
+  PklFixture,
   PklWorkspace,
   TestAuth
 }
@@ -503,7 +504,7 @@ object TestServer {
     */
   def unbatched(data: String): String = {
     val send =
-      s""""${PageWire.CursorSignal}":\\{"p0":\\{"${PageWire.SendSignal}":\\d+,"${PageWire.OwnSignal}":\\d+\\}\\}"""
+      s""""${PageWire.CursorSignal}":\\{"p\\d":\\{"${PageWire.SendSignal}":\\d+,"${PageWire.OwnSignal}":\\d+\\}\\}"""
     data.replaceFirst(s",$send|$send,", "")
   }
 
@@ -679,7 +680,10 @@ object TestServer {
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
       otel: Telemetry.Otel = Telemetry.Otel.noop,
       // More dashboards on the same site, under their own slugs.
-      others: List[Dashboard] = Nil
+      others: List[Dashboard] = Nil,
+      // The site's; without one a page is the dashboard alone, as it is until
+      // a site has evaluated.
+      frame: Option[Dashboard] = None
   ): Resource[IO, TestServer] =
     for {
       validated <- (dashboard :: others)
@@ -693,6 +697,7 @@ object TestServer {
               )
           ).map(_.withAccess(access))
         )
+        .flatMap(ds => framesOf(ds, frame).map(ds ++ _))
         .toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
       dir <- workspace.fold(tempDir("fh-workspace"))(Resource.pure)
@@ -828,7 +833,8 @@ object TestServer {
       dashboard: Dashboard,
       entities: List[FixtureEntity],
       config: FakeConfig = FakeConfig(),
-      windows: Server.SessionWindows = Server.SessionWindows.default
+      windows: Server.SessionWindows = Server.SessionWindows.default,
+      frame: Dashboard = PklFixture.defaultSiteFrame
   ): Resource[IO, (TestServer, Uri)] =
     for {
       validated <- IO
@@ -837,6 +843,7 @@ object TestServer {
             .leftMap(errs => IllegalArgumentException(errs.mkString("; ")))
         )
         .toResource
+      frames <- framesOf(List(validated), Some(frame)).toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
       dir <- tempDir("fh-workspace")
       client <- cdnClient
@@ -846,12 +853,31 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(List(validated.withAccess(Access.Public))),
+        startingWith(validated.withAccess(Access.Public) :: frames),
         client,
         windows
       )
       bound <- bind(fake, dashboard.slug, booted)
     } yield bound
+
+  /** The site's `frame` for each of `ds`, as [[Site.decode]] makes them. */
+  private def framesOf(
+      ds: List[Dashboard.Validated],
+      frame: Option[Dashboard]
+  ): IO[List[Dashboard.Validated]] =
+    frame.toList
+      .flatMap(f =>
+        ds.map(_.dashboard)
+          .map(d => f.copy(slug = d.frameSlug, theme = d.theme))
+      )
+      .distinctBy(_.slug)
+      .traverse(f =>
+        IO.fromEither(
+          f.validated.leftMap(errs =>
+            IllegalArgumentException(s"the frame: ${errs.mkString("; ")}")
+          )
+        ).map(_.withAccess(Access.Public))
+      )
 
   private final case class Booted(
       assembled: ServerApp.Assembled,

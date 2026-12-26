@@ -58,6 +58,11 @@ enum Choice[+A] derives CanEqual:
     case Fixed(a)                    => List(a)
     case Chosen(_, cases, otherwise) => cases.map(_.value) ++ otherwise
 
+  def map[B](f: A => B): Choice[B] = this match
+    case Fixed(a)                     => Fixed(f(a))
+    case Chosen(by, cases, otherwise) =>
+      Chosen(by, cases.map(c => Case(c.is, f(c.value))), otherwise.map(f))
+
   /** The values with their case's position, which a fixed one has at 0. */
   def indexed: List[(Int, A)] = this match
     case Fixed(a)         => List(0 -> a)

@@ -9,6 +9,7 @@ import fh.view.runtime.http.{AssetCache, PageShell, PageWire}
 import fh.view.runtime.render.{
   Addressed,
   Datastar,
+  PageHead,
   Patches,
   Renderer,
   SseFrame,
@@ -54,36 +55,35 @@ private[runtime] final class SessionSteps(
       was
         .showing(live.slug)
         .fold(IO.pure(Session.Step(was, Nil, List.empty[SseFrame])))(part =>
-          live.renderer.get
-            .flatMap(installed =>
-              swapAnswer(installed, part) match
-                case Some(swap) =>
-                  swap.map(st => Session.Step(st.next, st.frames, st.frames))
-                case None => owed(live, installed, part)
-            )
-            .map(_.in(was))
+          live.renderer.get.flatMap(installed =>
+            swapAnswer(installed, was, part)
+              .fold(owed(live, installed, was, part))(
+                _.map(st => st.copy(answer = st.frames))
+              )
+          )
         )
     }
 
-  /** A session painted under no renderer this one can resume (an unpainted one)
+  /** A part painted under no renderer this one can resume (an unpainted one)
     * repaints.
     */
   private def owed(
       live: LiveSlug,
       installed: RendererState,
-      was: PagePart
-  ): IO[Session.PartStep[List[SseFrame]]] =
+      was: SessionState,
+      part: PagePart
+  ): IO[Session.Step[List[SseFrame]]] =
     (for
       renderer <- OptionT.fromOption[IO](installed.rendererOf)
       at <- OptionT.liftF(snapshots.snapshot(live, renderer))
-      if at.version > was.position
-      s <- OptionT.liftF(checked(renderer, was))
+      if at.version > part.position
+      s <- OptionT.liftF(checked(renderer, part))
     yield (renderer, s, at))
       .semiflatMap { (renderer, s, at) =>
         s.painter match
           case Painter.By(p, _) if p eq renderer.generation =>
             changed(live, renderer, s, at, s.processed).map {
-              case (Nil, next)     => Session.Step(next, Nil, Nil)
+              case (Nil, next)     => Session.Step(was.put(next), Nil, Nil)
               case (patches, next) =>
                 // The number rides LAST, which makes it an ack: a client
                 // echoing it applied what came before. Through `encode`, so it
@@ -92,11 +92,10 @@ private[runtime] final class SessionSteps(
                 val frames = Patches.encode(
                   patches :+ Addressed(PageWire.cursorPatch(next))
                 )
-                Session.Step(next, frames, frames)
+                Session.Step(was.put(next), frames, frames)
             }
           case _ =>
-            repaint(renderer.generation, renderer)(was)
-              .map(st => Session.Step(st.next, st.frames, st.frames))
+            repaintFrom(part.place, was).map(st => st.copy(answer = st.frames))
       }
       .getOrElse(Session.Step(was, Nil, Nil))
 
@@ -139,223 +138,225 @@ private[runtime] final class SessionSteps(
     }
   }
 
-  /** Runs [[Opening.ofPage]]. A stale theme or title is patched in front of a
-    * resume or a repaint ([[PageShell.headPatches]]); a navigation, which
-    * always repaints (its request has no cursor), carries its head in its
-    * landing ([[Patches.landing]]). Either ends with the number of the snapshot
-    * it read and the session-wide signals ([[PageWire.openingSignals]]): a
-    * banner frame lost in flight is restated there too.
-    */
-  private def openingPatches(
-      slug: String,
-      live: LiveSlug,
-      session: Session,
-      req: Request[IO],
-      navigated: Option[Navigated],
-      back: Option[String],
-      s: PagePart
-  ): IO[Session.PartStep[SessionSteps.Opened]] =
-    (
-      live.renderer.get,
-      healthy.get,
-      live.marked.get,
-      stateStore.version
-    ).flatMapN { (installed, up, marked, newest) =>
-      val cursor = PageWire.cursorOf(req)
-      // A failed slug: the error page is a reload away.
-      val opening = installed.rendererOf.fold(Opening.Reload) { r =>
-        Opening
-          .ofPage(
-            r.reloadHash,
-            cursor,
-            NonEmptyList.one(
-              Opening.Found(
-                s,
-                r.generation,
-                marked.collect { case (by, m) if by eq r.generation => m }
-              )
-            ),
-            newest
-          )
-          .head
-      }
-      def staleHead(renderer: Renderer): List[SseFrame] =
-        if (cursor.exists(_.patchHash != renderer.patchHash))
-          PageShell.headPatches(renderer, slug, assets.rewrite)
-        else Nil
-      def opened(
-          renderer: Renderer,
-          next: PagePart,
-          head: List[SseFrame],
-          frames: List[SseFrame]
-      ): IO[Session.PartStep[Unit]] =
-        session.haDown
-          .set(Some(!up))
-          .as(
-            Session.Step(
-              next,
-              head ++ frames ++ (
-                // With the variables: a stream that died between a press's
-                // patch and its commit left them disagreeing.
-                PageWire.openingSignals(
-                  renderer,
-                  next,
-                  haDown = !up,
-                  // The request's own can predate a Back committed since.
-                  back.toList :+ PageWire.backAskOf(req)
-                ) :: navigated.toList.map(_.landingSignals(renderer, next))
-              ),
-              ()
-            )
-          )
-      // A forgotten session's own numbers start above the ones its page holds.
-      val base = (s.painter, cursor.flatMap(_.sendOf(s.place))) match
-        case (Painter.Unpainted, Some(e)) => s.copy(own = s.own max e.own)
-        case _                            => s
-      ((installed.rendererOf, opening) match
-        case (Some(renderer), Opening.Resume(lost)) =>
-          // No log names a forgotten session's choices, and its page's DOM can
-          // be ahead of the values it echoes: a press's fill lands, the stream
-          // dies before its commit (OracleSuite: Lose, Press, Forget). So every
-          // variable is logged, and what each decides is sent again.
-          val moved = s.painter match
-            case Painter.Unpainted => renderer.vars.defaults.keys.toList
-            case _                 => Nil
-          for {
-            at <- snapshots.snapshot(live, renderer)
-            read <- changed(
-              live,
-              renderer,
-              if (moved.isEmpty) base
-              else base.ownEvent(moved.map(SourceKey.Var(_))),
-              at,
-              lost.getOrElse(base.processed),
-              lost.isDefined
-            )
-            (patches, next) = read
-            step <- opened(
-              renderer,
-              next.copy(
-                sent = Reached(at.version, next.own),
-                // A forgotten session's page, now this renderer's: what it
-                // holds is what the logs name after its echo, whole.
-                painter = (s.painter, lost) match
-                  case (Painter.Unpainted, Some(e)) =>
-                    Painter.By(renderer.generation, e)
-                  case _ => next.painter
-              ),
-              staleHead(renderer),
-              patches.map(_.patch.toSse)
-            )
-          } yield step
-        case (Some(renderer), Opening.Repaint(reason)) =>
-          for {
-            _ <- logger.debug(s"$slug: the opening repaints ($reason)")
-            snap <- snapshots.snapshot(live, renderer)
-            viewer = renderer.viewer(base, snap)
-            page <- pageAnswers(renderer, snap, viewer)
-            (fragments, at) = page
-            (head, frames) = navigated.fold(
-              staleHead(renderer) -> Patches.repaint(
-                renderer,
-                at,
-                Viewing(fragments)
-              )
-            ) { n =>
-              val h = PageShell.head(renderer, slug, assets.rewrite, n.leaving)
-              (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
-                renderer,
-                at,
-                Viewing(fragments),
-                h.elements + n.landedShell(renderer)
-              )
-            }
-            step <- opened(
-              renderer,
-              base
-                .decided(viewer)
-                .painted(renderer.generation, snap.version),
-              head,
-              frames
-            )
-          } yield step
-        case _ =>
-          IO.pure(
-            SessionSteps.reloaded(
-              s,
-              installed.rendererOf.fold[AnyRef](installed)(_.generation)
-            )
-          )
-      ).map(
-        SessionSteps.Opened.of(opening)
-      )
-    }
-
-  /** The first step of a stream. A forgotten session's carried variables are
-    * adopted first, so it keeps its tabs and its open popup, and a reconnect
-    * does not orphan the dialog on screen. So is a session's that went on to
-    * another dashboard than the page shows: its navigation never landed.
+  /** The first step of a stream, and of a navigation: [[Opening.ofPage]] run.
+    *
+    * A forgotten session's carried variables are adopted first, so it keeps its
+    * tabs and its open popup, and a reconnect does not orphan the dialog on
+    * screen. So is a session's that went on to another page than this one: its
+    * navigation never landed.
+    *
+    * A stale theme or title is patched in front of what the parts are sent
+    * ([[PageShell.headPatches]]); a navigation, which always repaints (its
+    * request has no cursor), carries its head in its landing
+    * ([[Patches.landing]]). Either ends with the numbers of the snapshots it
+    * read and the session-wide signals ([[PageWire.openingSignals]]): a banner
+    * frame lost in flight is restated there too.
     */
   def opening(
-      slug: String,
-      live: LiveSlug,
+      page: LivePage,
       session: Session,
       req: Request[IO],
-      served: Option[Renderer],
       navigated: Option[Navigated] = None
   )(was: SessionState): IO[Session.Step[SessionSteps.Opened]] =
-    val page =
-      if (was.innermost.slug == slug) was else was.startingOn(slug)
-    served
-      .fold(IO.pure(page.innermost)) { r =>
-        checked(r, page.innermost)
-          .flatMap(adoptCarriedVars(_, r, req))
-          .flatMap { adopted =>
-            warnAnomalies(r, r.vars.env(adopted.values)).as(adopted)
-          }
+    val base = if (was.slugs == page.slugs) was else was.startingOn(page.slugs)
+    page.served
+      .flatMap {
+        // A failed slug: the error page is a reload away.
+        case None         => reload(base).map(Opening.Reload -> _)
+        case Some(served) =>
+          for {
+            parts <- served.zip(base.parts).traverse { (on, part) =>
+              checked(on.renderer, part)
+                .flatMap(adoptCarriedVars(_, on.renderer, req))
+                .flatTap(s =>
+                  warnAnomalies(
+                    on.renderer,
+                    on.renderer.vars.env(s.values)
+                  )
+                )
+            }
+            up <- healthy.get
+            found <- served.zip(parts).traverse { (on, s) =>
+              val by = on.renderer.generation
+              on.live.marked.get.map(m =>
+                Opening.Found(s, by, m.collect { case (`by`, n) => n })
+              )
+            }
+            newest <- stateStore.version
+            openings = Opening.ofPage(
+              served.last.renderer.reloadHash,
+              PageWire.cursorOf(req),
+              found,
+              newest
+            )
+            step <-
+              if (openings.exists(_ == Opening.Reload))
+                reload(base.copy(parts = parts))
+              else
+                opened(
+                  served,
+                  base.copy(parts = parts),
+                  openings,
+                  up,
+                  req,
+                  navigated
+                ) <* session.haDown.set(Some(!up))
+          } yield SessionSteps.of(openings) -> step
       }
-      .flatMap(
-        openingPatches(slug, live, session, req, navigated, page.back, _)
+      .map((sent, step) => SessionSteps.Opened.of(sent)(step))
+
+  private def opened(
+      served: NonEmptyList[ServedPart],
+      was: SessionState,
+      openings: NonEmptyList[Opening],
+      up: Boolean,
+      req: Request[IO],
+      navigated: Option[Navigated]
+  ): IO[Session.Step[Unit]] = {
+    val slug = was.innermost.slug
+    val cursor = PageWire.cursorOf(req)
+    val page = PageHead(served.map(_.renderer))
+    for {
+      sent <- served.zip(was.parts).zip(openings).traverse {
+        case ((on, s), opening) =>
+          val echoed = cursor.flatMap(_.sendOf(s.place))
+          // A forgotten session's own numbers start above the ones its page
+          // holds.
+          val base = (s.painter, echoed) match
+            case (Painter.Unpainted, Some(e)) => s.copy(own = s.own max e.own)
+            case _                            => s
+          opening match
+            case Opening.Resume(lost) => resumed(on, base, lost)
+            case Opening.Repaint(why) =>
+              logger.debug(s"${s.slug}: the opening repaints ($why)") *>
+                painting(on, base).map(_.map(Left(_)))
+            // Asked above: a reload is the whole page's.
+            case Opening.Reload => IO.pure(s -> Right(Nil))
+      }
+      next = was.copy(parts = sent.map(_._1))
+      shown = served.map(_.renderer).zip(next.parts)
+      painted = NonEmptyList.fromList(sent.toList.flatMap(_._2.left.toOption))
+      (head, frames) = navigated.zip(painted) match
+        case Some((n, parts)) =>
+          val h = PageShell.head(page, slug, assets.rewrite, n.leaving)
+          (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
+            parts,
+            h.elements + n.landedShell(served.map(_.renderer))
+          )
+        case None =>
+          val stale = cursor.exists(_.patchHash != page.patchHash)
+          (if (stale) PageShell.headPatches(page, slug, assets.rewrite)
+           else Nil) -> painted.toList.flatMap(Patches.repaint)
+    } yield Session.Step(
+      next,
+      head ++ sent.toList.flatMap(_._2.getOrElse(Nil)) ++ frames ++ (
+        // With the variables: a stream that died between a press's patch and
+        // its commit left them disagreeing.
+        PageWire.openingSignals(
+          shown,
+          haDown = !up,
+          // The request's own can predate a Back committed since.
+          was.back.toList :+ PageWire.backAskOf(req)
+        ) :: navigated.toList.map(_.landingSignals(shown))
+      ),
+      ()
+    )
+  }
+
+  /** What a part whose page can be resumed is sent. */
+  private def resumed(
+      on: ServedPart,
+      s: PagePart,
+      lost: Option[Reached]
+  ): IO[(PagePart, Either[Patches.Painting, List[SseFrame]])] = {
+    val renderer = on.renderer
+    // No log names a forgotten session's choices, and its page's DOM can be
+    // ahead of the values it echoes: a press's fill lands, the stream dies
+    // before its commit (OracleSuite: Lose, Press, Forget). So every variable
+    // is logged, and what each decides is sent again.
+    val moved = s.painter match
+      case Painter.Unpainted => renderer.vars.defaults.keys.toList
+      case _                 => Nil
+    for {
+      at <- snapshots.snapshot(on.live, renderer)
+      read <- changed(
+        on.live,
+        renderer,
+        if (moved.isEmpty) s else s.ownEvent(moved.map(SourceKey.Var(_))),
+        at,
+        lost.getOrElse(s.processed),
+        lost.isDefined
       )
-      .map(_.in(page))
+      (patches, next) = read
+    } yield next.copy(
+      sent = Reached(at.version, next.own),
+      // A forgotten session's page, now this renderer's: what it holds is what
+      // the logs name after its echo, whole.
+      painter = (s.painter, lost) match
+        case (Painter.Unpainted, Some(e)) => Painter.By(renderer.generation, e)
+        case _                            => next.painter
+    ) -> Right(patches.map(_.patch.toSse))
+  }
+
+  /** `s` painted anew by what serves it, and what that takes. */
+  private def painting(
+      on: ServedPart,
+      s: PagePart
+  ): IO[(PagePart, Patches.Painting)] =
+    for {
+      snap <- snapshots.snapshot(on.live, on.renderer)
+      viewer = on.renderer.viewer(s, snap)
+      page <- pageAnswers(on.renderer, snap, viewer)
+      (fragments, shared) = page
+    } yield s
+      .decided(viewer)
+      .painted(on.renderer.generation, snap.version) ->
+      Patches.Painting(on.renderer, shared, Viewing(fragments))
 
   /** The page goes to `to`: what it leaves saved, and `target`'s opening. One
-    * step, so nothing of the dashboard left is sent after it, and a page that
-    * loses any of it still shows the other whole ([[opening]]). `from` is the
-    * renderer of the one left, whose head the page has unless an edit's repaint
-    * never reached it.
+    * step, so nothing of the page left is sent after it, and a page that loses
+    * any of it still shows the other whole ([[opening]]). `from` is what served
+    * the one left, whose head the page has unless an edit's repaint never
+    * reached it.
     */
   def navigate(
       session: Session,
       to: Navigation,
-      live: LiveSlug,
-      from: Renderer,
-      target: Renderer
+      target: LivePage,
+      from: NonEmptyList[ServedPart],
+      serving: NonEmptyList[ServedPart]
   )(s: SessionState): IO[Session.Step[Unit]] = {
-    val leaving = s.innermost.painter match
-      case Painter.By(stamp, _) if stamp.patchHash == from.patchHash =>
-        Some(from)
-      case _ => None
-    val page = s.startingOn(to.slug)
+    val asPainted = s.slugs == from.map(_.live.slug) &&
+      s.parts.zip(from).forall { (part, on) =>
+        part.painter match
+          case Painter.By(stamp, _) => stamp.patchHash == on.renderer.patchHash
+          case _                    => false
+      }
+    val page = s.startingOn(target.slugs)
     for {
       // Where a page load would open its variables, before the URL's choices.
-      snap <- snapshots.snapshot(live, target)
-      nav <- site.navOf(target)
-      // The page's cursor and choices are the dashboard it leaves, so the
+      parts <- page.parts.zip(serving).traverse { (part, on) =>
+        snapshots
+          .snapshot(on.live, on.renderer)
+          .map(snap =>
+            part.copy(initialValues = on.renderer.initialValuesFor(snap.states))
+          )
+      }
+      nav <- site.navOf(serving.last.renderer)
+      // The page's cursor and choices are of the page it leaves, so the
       // request carries only the query it opens at, and the opening repaints.
       opened <- opening(
-        to.slug,
-        live,
+        target,
         session,
         to.openingRequest,
-        Some(target),
-        Some(Navigated(leaving, to, nav))
-      )(
-        page.put(
-          page.innermost
-            .copy(initialValues = target.initialValuesFor(snap.states))
+        Some(
+          Navigated(
+            Option.when(asPainted)(PageHead(from.map(_.renderer))),
+            to,
+            nav
+          )
         )
-      )
+      )(page.copy(parts = parts))
     } yield Session.Step(
       opened.next,
       Datastar.script(to.leaveCall) :: opened.frames,
@@ -363,65 +364,94 @@ private[runtime] final class SessionSteps(
     )
   }
 
-  /** A step under a renderer other than the one `s`'s page was painted under
-    * answers as a swap: a reload when the head's unpatchable part moved
+  /** A step on `part` under a renderer other than the one its DOM was painted
+    * under answers as a swap: a reload when the head's unpatchable part moved
     * ([[Renderer.reloadHash]]: a theme script that ran cannot be undone) or to
     * or from the error page, which has no root; else the repaint. `None` when
-    * the page is this renderer's, or not painted yet.
+    * the DOM is this renderer's, or not painted yet.
     */
   def swapAnswer(
       installed: RendererState,
-      s: PagePart
-  ): Option[IO[Session.PartStep[Unit]]] =
-    val stamp: AnyRef = installed.rendererOf.fold(installed)(_.generation)
-    (s.painter, installed.rendererOf) match
-      case (Painter.Unpainted, _)                  => None
-      case (Painter.By(p, _), _) if p eq stamp     => None
-      case (Painter.Reloading(i), _) if i eq stamp =>
-        Some(IO.pure(Session.Step(s, Nil, ())))
-      case (Painter.By(p, _), Some(r)) if p.reloadHash == r.reloadHash =>
-        Some(repaint(p, r)(s))
-      case _ => Some(IO.pure(SessionSteps.reloaded(s, stamp)))
+      was: SessionState,
+      part: PagePart
+  ): Option[IO[Session.Step[Unit]]] =
+    val stamp = SessionSteps.stampOf(installed)
+    part.painter match
+      case Painter.Unpainted                  => None
+      case Painter.By(p, _) if p eq stamp     => None
+      case Painter.Reloading(i) if i eq stamp =>
+        Some(IO.pure(Session.Step(was, Nil, ())))
+      case Painter.By(p, _)
+          if installed.rendererOf.exists(_.reloadHash == p.reloadHash) =>
+        Some(repaintFrom(part.place, was))
+      case _ => Some(reload(was))
 
-  private def repaint(
-      prev: Renderer.Stamp,
-      r: Renderer
-  )(was: PagePart): IO[Session.PartStep[Unit]] = checked(r, was).flatMap { s =>
-    // What is chosen NOW, not what this stream connected with: presses since
-    // have moved the session's variables.
-    snapshots
-      .snapshotOf(s.slug, r)
-      .flatMap { snap =>
-        val viewer = r.viewer(s, snap)
-        pageAnswers(r, snap, viewer).map { (fragments, shared) =>
-          val head =
-            if (prev.patchHash != r.patchHash)
-              PageShell.headPatches(r, s.slug, assets.rewrite)
-            else Nil
-          val painted =
-            Patches.repaint(r, shared, Viewing(fragments))
-          val next = s
-            .decided(viewer)
-            .painted(r.generation, snap.version)
-          Session.Step(
+  /** The page told to reload, once for what serves it now. */
+  private def reload(was: SessionState): IO[Session.Step[Unit]] =
+    was.parts
+      .traverse(part =>
+        site
+          .liveFor(part.slug)
+          .flatMap(_.traverse(_.renderer.get))
+          .map(st =>
+            part.copy(painter =
+              Painter.Reloading(st.fold[AnyRef](part)(SessionSteps.stampOf))
+            )
+          )
+      )
+      .map(parts =>
+        Session.Step(was.copy(parts = parts), List(reloadPatch), ())
+      )
+
+  /** The part at `place` painted anew, with those in it. A reload where the
+    * dashboard is no longer shown in the same frame: it took a theme of its
+    * own, or gave it up ([[Dashboard.frameSlug]]).
+    */
+  private def repaintFrom(
+      place: Int,
+      was: SessionState
+  ): IO[Session.Step[Unit]] =
+    site
+      .pageOf(was.innermost.slug)
+      .flatMap(_.filter(_.slugs == was.slugs).flatTraverse(_.served))
+      .flatMap {
+        case None         => reload(was)
+        case Some(served) =>
+          for {
+            // What is chosen NOW, not what this stream connected with: presses
+            // since have moved the session's variables.
+            painted <- served.zip(was.parts).toList.drop(place).traverse {
+              (on, part) => checked(on.renderer, part).flatMap(painting(on, _))
+            }
+            next = painted.map(_._1).foldLeft(was)(_.put(_))
+            page = PageHead(served.map(_.renderer))
+            stale = served.zip(was.parts).exists { (on, part) =>
+              part.painter match
+                case Painter.By(p, _) => p.patchHash != on.renderer.patchHash
+                case _                => false
+            }
+            // A value the edit refused is the declared one again, which the
+            // page's committed signal and its URL mirror must follow.
+            reset = served.zip(was.parts.zip(next.parts)).toList.collect {
+              case (on, (before, after)) if before.values != after.values =>
+                on.renderer.vars.committed(after.values)
+            }
+          } yield Session.Step(
             next,
-            head ++ painted ++
-              // A value the edit refused is the declared one again, which the
-              // page's committed signal and its URL mirror must follow.
-              Option
-                .when(s.values != was.values)(
-                  Datastar.patchSignals(
-                    VarKey.committedSignals(r.vars.committed(s.values))
-                  )
-                )
-                .toList :+
+            (if (stale)
+               PageShell.headPatches(page, was.innermost.slug, assets.rewrite)
+             else Nil) ++
+              NonEmptyList
+                .fromList(painted.map(_._2))
+                .toList
+                .flatMap(Patches.repaint) ++
+              reset
+                .map(c => Datastar.patchSignals(VarKey.committedSignals(c))) :+
               // The hashes as well: a swap can move them.
-              PageWire.cursorSignals(r, next),
+              PageWire.cursorSignals(page, next.parts),
             ()
           )
-        }
       }
-  }
 
   /** The page's answers, and the version its render reads. */
   private def pageAnswers(
@@ -478,12 +508,13 @@ private[runtime] final class SessionSteps(
     * 0005) is read again as a page load reads it, a refused value dropped, and
     * whatever moved is re-rendered as a press would. One the entry does not
     * show has no parameter there to read, so it keeps its value: a popup
-    * reopens as it was left.
+    * reopens as it was left. Run for each part of the page; `last` answers.
     */
   def fromHistory(
       renderer: Renderer,
       url: Map[VarKey, String],
-      back: Option[String]
+      back: Option[String],
+      last: Boolean
   )(s: PagePart): IO[Session.PartStep[Unit]] = {
     val inHistory = renderer.vars.inHistory
     val (entry, refused) = renderer.adopt(
@@ -514,11 +545,11 @@ private[runtime] final class SessionSteps(
         s,
         proposed,
         after.keys.filter(k => before.get(k) != after.get(k)).toList,
-        // Every history value with the token: the page compares them with the
-        // entry.
+        // Every history value by the time the token comes: the page compares
+        // them with the entry.
         back.fold(Map.empty)(b =>
-          VarKey.committedSignals(after.view.filterKeys(inHistory).toMap) +
-            (PageWire.BackSignal -> Json.fromString(b))
+          VarKey.committedSignals(after.view.filterKeys(inHistory).toMap) ++
+            Option.when(last)(PageWire.BackSignal -> Json.fromString(b))
         )
       )
     } yield step
@@ -644,16 +675,15 @@ private[runtime] final class SessionSteps(
 
 private[runtime] object SessionSteps {
 
-  /** `s` told to reload while `installed` is. */
-  def reloaded(
-      s: PagePart,
-      installed: AnyRef
-  ): Session.PartStep[Unit] =
-    Session.Step(
-      s.copy(painter = Painter.Reloading(installed)),
-      List(reloadPatch),
-      ()
-    )
+  /** What a painting is known by: a renderer's stamp, or the failure. */
+  private def stampOf(installed: RendererState): AnyRef =
+    installed.rendererOf.fold[AnyRef](installed)(_.generation)
+
+  /** One answer for a page's, its repaint if any part had one. */
+  private def of(openings: NonEmptyList[Opening]): Opening =
+    openings
+      .collectFirst { case r: Opening.Repaint => r }
+      .getOrElse(openings.last)
 
   /** What a stream's opening sent: `dashboard.stream.open`'s attributes. A
     * phone reopening the app resumes a stream rather than loading the page, so
@@ -681,8 +711,8 @@ private[runtime] object SessionSteps {
 
   object Opened {
     def of(sent: Opening)(
-        step: Session.PartStep[Unit]
-    ): Session.PartStep[Opened] =
+        step: Session.Step[Unit]
+    ): Session.Step[Opened] =
       step.copy(answer =
         Opened(
           sent,

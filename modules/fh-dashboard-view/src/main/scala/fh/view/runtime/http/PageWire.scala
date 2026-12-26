@@ -1,10 +1,12 @@
 package fh.view.runtime.http
 
+import cats.data.NonEmptyList
 import cats.effect.IO
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.render.{
   Addressed,
   Datastar,
+  PageHead,
   Patch,
   Patches,
   Renderer,
@@ -344,14 +346,15 @@ private[runtime] object PageWire {
     * send [[cursorPatch]] alone.
     */
   private def cursorValues(
-      renderer: Renderer,
-      part: PagePart
+      head: PageHead,
+      parts: NonEmptyList[PagePart]
   ): Map[SignalId, Json] =
     Map(
-      CursorSignal -> Json.obj(
-        ReloadHashSignal -> Json.fromString(renderer.reloadHash),
-        PatchHashSignal -> Json.fromString(renderer.patchHash),
-        sentField(part)
+      CursorSignal -> Json.fromFields(
+        List(
+          ReloadHashSignal -> Json.fromString(head.reloadHash),
+          PatchHashSignal -> Json.fromString(head.patchHash)
+        ) ++ parts.toList.map(sentField)
       )
     )
 
@@ -361,8 +364,17 @@ private[runtime] object PageWire {
       OwnSignal -> Json.fromLong(part.sent.own)
     )
 
-  def cursorSignals(renderer: Renderer, part: PagePart): SseFrame =
-    Datastar.patchSignals(cursorValues(renderer, part))
+  def cursorSignals(
+      head: PageHead,
+      parts: NonEmptyList[PagePart]
+  ): SseFrame =
+    Datastar.patchSignals(cursorValues(head, parts))
+
+  /** Every variable of the page with the value this viewer has of it. */
+  def committed(
+      page: NonEmptyList[(Renderer, PagePart)]
+  ): Map[VarKey, String] =
+    page.toList.flatMap((r, s) => r.vars.committed(s.values)).toMap
 
   /** A connect's last event: the cursor plus what only the server may assert
     * (ADR 0025) — HA's health, and the node variables, total so a choice this
@@ -372,20 +384,19 @@ private[runtime] object PageWire {
     * in this event or was lost with a forgotten session.
     */
   def openingSignals(
-      renderer: Renderer,
-      part: PagePart,
+      page: NonEmptyList[(Renderer, PagePart)],
       haDown: Boolean,
       backs: List[String] = Nil
   ): SseFrame = {
-    val committed = renderer.vars.committed(part.values)
+    val values = committed(page)
     Datastar.patchSignals(
-      cursorValues(renderer, part) ++
+      cursorValues(PageHead(page.map(_._1)), page.map(_._2)) ++
         Map(
           HaDownSignal -> Json.fromBoolean(haDown),
           BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
         ) ++
-        VarKey.committedSignals(committed) ++
-        committed.keys.map(k => k.pendingSignal -> Json.fromString(""))
+        VarKey.committedSignals(values) ++
+        values.keys.map(k => k.pendingSignal -> Json.fromString(""))
     )
   }
 

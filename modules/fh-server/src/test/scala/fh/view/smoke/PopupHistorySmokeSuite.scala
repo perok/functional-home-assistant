@@ -108,7 +108,7 @@ class PopupHistorySmokeSuite extends SmokeSuite {
     IO.blocking(
       page
         .evaluate(
-          s"() => !!document.elementFromPoint($x, $y)?.closest('main')"
+          s"() => !!document.elementFromPoint($x, $y)?.closest('#c')"
         )
         .toString
         .toBoolean

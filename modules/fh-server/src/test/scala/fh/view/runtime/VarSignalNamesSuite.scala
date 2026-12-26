@@ -141,7 +141,11 @@ class VarSignalNamesSuite extends DumpOnTimeout {
     * writes.
     */
   test("an open popup reads only the signals the server writes") {
-    val popups = VarKey(Dashboard.PageRootId, "popups")
+    // The dashboard's, and the site's frame's.
+    val popups = List(
+      Dashboard.PageRootId,
+      NodeId.derived(Dashboard.FrameIdPrefix + Dashboard.PageRootId)
+    ).map(VarKey(_, "popups"))
     val withPopup =
       s"""amends "@fh-dashboard/entry.pkl"
          |
@@ -162,11 +166,11 @@ class VarSignalNamesSuite extends DumpOnTimeout {
       .timeout(60.seconds)
       .map { html =>
         assert(html.contains("""<dialog open class="fh-popup""""), html)
-        val written = Set(
-          popups.committedSignal,
-          popups.pendingSignal,
-          popups.initialValueSignal
-        )
+        val written = popups
+          .flatMap(k =>
+            List(k.committedSignal, k.pendingSignal, k.initialValueSignal)
+          )
+          .toSet
         assertEquals(
           reads.findAllMatchIn(html).map(_.group(1)).toSet -- written,
           Set.empty[String],

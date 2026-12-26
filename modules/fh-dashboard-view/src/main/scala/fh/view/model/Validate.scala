@@ -50,7 +50,11 @@ private[model] object Validate:
             )
           val names = cardReads.get(cardName).flatMap(_.toOption)
           val known = slotNames ++ Dashboard.injectedStatic ++
-            cd.regions
+            cd.regions ++ Option.when(
+              isFrame && cardName == Dashboard.FrameCard
+            )(
+              Dashboard.InnerHole
+            )
           val unset = names.toList
             .flatMap(_.required)
             .filterNot(known)
@@ -1136,6 +1140,11 @@ private[model] object Validate:
           List(
             s"node id '$name' is inside a candidate set's clause, which is " +
               "rendered once per member — every member would claim the name"
+          )
+        else if (!isFrame && name.startsWith(Dashboard.FrameIdPrefix))
+          List(
+            s"node id '$name' starts with '${Dashboard.FrameIdPrefix}', which " +
+              "the ids in the site's frame do — give it another name"
           )
         else if (!name.matches("[A-Za-z0-9_]+"))
           List(

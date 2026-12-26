@@ -75,38 +75,39 @@ brings the new one without touching your files.
   `scripts`, and a new tab, load the page as any link does.
   `c.view.navigate("kitchen").pageLoad()` always loads the page.
 
-  For a bar of them at the bottom of the page, put the dashboard's card in a
-  `c.frame` and give it a `.nav(…)`: the bar stays at the screen's bottom edge
-  whether the page scrolls or not. Give each button an icon and `.vertical()`,
+  For a bar of them at the bottom of every page, give the site's `frame` a
+  `nav`, in `site.pkl`: the bar stays at the screen's bottom edge whether the
+  page scrolls or not. Give each button an icon and `.vertical()`,
   which puts the icon above a smaller label, so four fit across a phone. The
   buttons share the bar's width equally; `.maxWidth("7rem")` on each stops
   them growing past that on a wide screen, and `.justify("center")` on the row
-  centres the group. To put one bar on every dashboard, wrap them in `site.pkl`:
+  centres the group:
 
   ```pkl
-  local floors = (c.row) {
-    children {
-      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
-      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
-    }
-  }.justify("center")
-
-  local function withFloors(dash) = (dash) { card = c.frame(dash.card).nav(floors) }
+  frame {
+    nav = (c.row) {
+      children {
+        c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+        c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
+      }
+    }.justify("center")
+  }
 
   dashboards {
     for (path, dash in import*("*.dashboard.pkl")) {
-      [path.replaceAll(".dashboard.pkl", "")] = withFloors(dash)
+      [path.replaceAll(".dashboard.pkl", "")] = dash
     }
   }
   ```
 
-  The current dashboard's button lights up by itself, and a pressed one
-  lights the moment it is pressed, its icon spinning if the page takes a
-  while. `.header(…)` is the
-  same at the top of the screen, and `(c.frame(…)) { navLabel = "Floors" }`
-  is what a screen reader calls the bar (`"Pages"` by default). A frame is
-  the top of a dashboard: one inside a column is a build error. To let the
-  dashboard fill the height the bars leave, end its card with `.grow()`;
+  A pressed button lights the moment it is pressed, its icon spinning if the
+  page takes a while. `header` is the same at the top of the screen, and
+  `navLabel = "Floors"` is what a screen reader calls the bar (`"Pages"` by
+  default). The bars take any card: live ones, a popup's button, a choice.
+  `frame { access = … }` asks a rule of everybody, on top of the dashboard's
+  own; without it, whoever may open a dashboard sees the bars, a public one's
+  visitors too, so put nothing private in them then. To let a dashboard fill
+  the height the bars leave, end its card with `.grow()`;
   `.justify("end")` on a column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.

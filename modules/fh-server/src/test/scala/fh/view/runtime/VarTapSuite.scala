@@ -1,5 +1,6 @@
 package fh.view.runtime
 
+import cats.data.NonEmptyList
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.{PageActions, PageWire}
 import fh.view.runtime.render.{Renderer, SseFrame}
@@ -752,15 +753,19 @@ class VarTapSuite extends ServerHarness {
       dash.validated.fold(e => sys.error(e.mkString("; ")), identity)
     )
     val declared = PageWire
-      .openingSignals(renderer, PagePart.on("d"), haDown = false)
+      .openingSignals(
+        NonEmptyList.one(renderer -> PagePart.on("d")),
+        haDown = false
+      )
       .data
       .getOrElse("")
     val chosen = PageWire
       .openingSignals(
-        renderer,
-        PagePart
-          .on("d")
-          .copy(vars = Map(VarKey(NodeId.derived("panel"), "window") -> "7d")),
+        NonEmptyList.one(
+          renderer -> PagePart
+            .on("d")
+            .copy(vars = Map(VarKey(NodeId.derived("panel"), "window") -> "7d"))
+        ),
         haDown = false
       )
       .data

@@ -8,7 +8,7 @@ import fh.view.runtime.decide.Shared
 import fh.view.runtime.render.{RenderCache, Renderer}
 import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.FHError
-import fh.view.model.{Access, Theme, Dashboard, Permission}
+import fh.view.model.{Access, Admission, Theme, Dashboard, Permission}
 import fs2.Stream
 import fs2.concurrent.{Signal, SignallingRef}
 import io.circe.Json
@@ -56,6 +56,22 @@ private[runtime] case class LiveSlug(
     renderer.set(state) *> cache.clear *> doorbell.update(_ + 1)
 }
 
+/** The dashboards one page shows, outermost first: the site's frame, then the
+  * dashboard in it. A [[PagePart]] each, at its place here.
+  */
+private[runtime] final case class LivePage(parts: NonEmptyList[LiveSlug]) {
+  def inner: LiveSlug = parts.last
+  def slugs: NonEmptyList[String] = parts.map(_.slug)
+
+  /** With the renderer each serves; `None` while one of them has failed. */
+  def served: IO[Option[NonEmptyList[ServedPart]]] =
+    parts
+      .traverse(l => l.renderer.get.map(_.rendererOf.map(ServedPart(l, _))))
+      .map(_.sequence)
+}
+
+private[runtime] final case class ServedPart(live: LiveSlug, renderer: Renderer)
+
 private[runtime] object LiveSlug {
   def of(slug: String, state: RendererState): IO[LiveSlug] =
     SignallingRef[IO].of(state).flatMap(create(slug, _))
@@ -94,9 +110,31 @@ private[runtime] class LiveSite(
   def liveFor(slug: String): IO[Option[LiveSlug]] =
     entries.get.map(_.get(slug).map(_.live))
 
-  /** What anyone may do on one dashboard (issue #89). `None` means `/`, so `/`
-    * is gated by whatever it serves. Uncached, so a reload's access change
-    * applies on the next request.
+  /** What a page on `slug` is made of, `slug`'s own last. `None` for a slug no
+    * path may name. The dashboard alone where it failed, or while no site has
+    * evaluated, so there is no frame.
+    */
+  def pageOf(slug: String): IO[Option[LivePage]] =
+    if (Dashboard.isFrameSlug(slug)) IO.none
+    else
+      entries.get.flatMap(es =>
+        es.get(slug)
+          .traverse(e =>
+            e.live.renderer.get.map(st =>
+              val frame = st.rendererOf
+                .flatMap(r => es.get(r.validated.dashboard.frameSlug))
+                .map(_.live)
+              LivePage(NonEmptyList(e.live, Nil).prependList(frame.toList))
+            )
+          )
+      )
+
+  /** What anyone may do on one dashboard (issue #89), whose page has to admit
+    * them whole: the frame's rule and its own. The frame is anybody's who may
+    * open a dashboard in it, or a frame that asks nothing would let a stranger
+    * press its buttons in a house with no public dashboard. `None` means `/`,
+    * so `/` is gated by whatever it serves. Uncached, so a reload's access
+    * change applies on the next request.
     */
   def permissionFor(slug: Option[String]): IO[Permission] =
     slug
@@ -105,13 +143,27 @@ private[runtime] class LiveSite(
       .flatMap {
         case None       => IO.pure(Permission.none)
         case Some(live) =>
-          live.renderer.get.map {
+          live.renderer.get.flatMap {
             case RendererState.Ready(r) =>
-              Permission(r.access, r.callOf)
+              admission(live.slug, r).map(Permission(_, r.callOf))
             // Its page carries build diagnostics.
-            case RendererState.Failed(_) => Permission.none
+            case RendererState.Failed(_) => IO.pure(Permission.none)
           }
       }
+
+  private def admission(slug: String, r: Renderer): IO[Admission] =
+    serving.map { all =>
+      val shown =
+        if (Dashboard.isFrameSlug(slug))
+          all.values
+            .filter(v => !v.dashboard.isFrame && v.dashboard.frameSlug == slug)
+        else List(r.validated)
+      Admission(
+        shown.toList.map(v =>
+          all.get(v.dashboard.frameSlug).map(_.access).toList :+ v.access
+        )
+      )
+    }
 
   def rendererFor(slug: String): IO[Option[Renderer]] =
     liveFor(slug).flatMap(
@@ -123,9 +175,15 @@ private[runtime] class LiveSite(
     navigable(r.reloadHash)
       .map(paths => Json.fromValues(paths.map(Json.fromString)))
 
-  def names: IO[List[String]] = entries.get.map(_.keys.toList.sorted)
+  /** The dashboards, without the frames they are shown in. */
+  def names: IO[List[String]] =
+    entries.get.map(
+      _.keys.toList.filterNot(Dashboard.isFrameSlug).sorted
+    )
 
-  /** What each slug serves now, so a reload validates only what changed. */
+  /** What each slug serves now, frames included, so a reload validates only
+    * what changed.
+    */
   def serving: IO[Map[String, Dashboard.Validated]] =
     entries.get.flatMap(
       _.toList
@@ -244,9 +302,14 @@ private[runtime] class LiveSite(
       _ <- installs.traverse_ { case (_, entry, state, _) =>
         entry.live.install(state)
       }
-    } yield installs.map(_._4) ++ plan.removals.toList.sorted.map(
-      Change.Removed(_)
-    )
+    } yield installs.map {
+      case (slug, _, _, _) if Dashboard.isFrameSlug(slug) =>
+        Change.Rebuilt(slug)
+      case (_, _, _, change) => change
+    } ++ plan.removals.toList
+      .filterNot(Dashboard.isFrameSlug)
+      .sorted
+      .map(Change.Removed(_))
 
   /** The site on disk does not compile: what is served stays, membership and
     * settings included. A dashboard a broken boot left without a version shows
@@ -280,6 +343,7 @@ private[runtime] class LiveSite(
   def navigable(head: String): IO[List[String]] =
     (entries.get, defaultSlug).flatMapN { (es, home) =>
       es.toList
+        .filterNot((slug, _) => Dashboard.isFrameSlug(slug))
         .flatTraverse((slug, e) =>
           e.live.renderer.get.map(
             _.rendererOf

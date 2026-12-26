@@ -26,18 +26,35 @@ object Site {
 
   private val ThemeKey = "theme"
 
-  /** What a dashboard that sets none of its own takes from the site, one pushed
-    * alone included (ADR 0021).
-    */
-  case class Defaults(theme: Theme, access: Access)
+  private val FrameKey = "frame"
 
-  /** Slug-sorted, so logs and the default-slug fallback are stable. */
+  /** What a dashboard takes from the site, one pushed alone included (ADR
+    * 0021): the theme and the rule where it sets none, and the frame it is
+    * shown in ([[Dashboard.framed]]).
+    */
+  case class Defaults(theme: Theme, access: Access, frame: Dashboard) {
+
+    /** The frame `d` is shown in, wearing what `d` does. */
+    def frameOf(d: Dashboard): Dashboard =
+      frame.copy(slug = d.frameSlug, theme = d.theme)
+  }
+
+  /** Slug-sorted, so logs and the default-slug fallback are stable. `frames`:
+    * the site's frame, in each theme a dashboard that built wears.
+    */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
+      frames: List[Dashboard.Validated],
       default: Option[String],
       defaults: Defaults
   ) {
     def slugs: List[String] = dashboards.map(_._1)
+
+    /** All that is served, by slug; the frames first, so an edit of both
+      * repaints a page once.
+      */
+    def served: List[(String, Either[String, Dashboard.Validated])] =
+      frames.map(f => f.dashboard.slug -> Right(f)) ++ dashboards
   }
 
   /** Only the site shape raises; a failed dashboard is a `Left`, since the
@@ -65,6 +82,15 @@ object Site {
 
         for {
           siteTheme <- themeOf(json)
+          frame <- frameOf(json)
+          defaults = Defaults(siteTheme, siteAccess, frame)
+          _ <- ds.keys
+            .find(Dashboard.isFrameSlug)
+            .traverse_(k =>
+              FHError
+                .badCondition(s"'$k' names the site's frame, not a dashboard")
+                .raiseError[IO, Unit]
+            )
           parsed <- ds.toList.sortBy(_._1).traverse { (slug, value) =>
             DashboardBuild
               .parse(value, Some(slug))
@@ -74,8 +100,18 @@ object Site {
               .attempt
               .map(slug -> _)
           }
+          frames = parsed
+            .collect { case (_, Right(d)) =>
+              defaults.frameOf(d.fold(identity, _.dashboard))
+            }
+            .prepended(frame)
+            .distinctBy(_.slug)
+            .map(f =>
+              DashboardBuild.reused(f, siteTheme, live.get(f.slug)).toRight(f)
+            )
           compile <- DashboardBuild.compiler(
-            parsed.collect { case (_, Right(Left(d))) => d },
+            parsed.collect { case (_, Right(Left(d))) => d } ++
+              frames.collect { case Left(f) => f },
             siteTheme,
             sources,
             minifier,
@@ -94,13 +130,23 @@ object Site {
                   )
               }
           }
+          shown = built.collect { case (_, Right(v)) =>
+            v.dashboard.frameSlug
+          }.toSet + Dashboard.FrameSlug
+          framed <- frames
+            .filter(f => shown(f.fold(identity, _.dashboard).slug))
+            .traverse(_.fold(compile, IO.pure))
+            .adaptError { case err =>
+              FHError.badCondition(s"the site's frame: ${messageOf(err)}")
+            }
         } yield Decoded(
           built,
+          framed.map(_.withAccess(Access.Public)),
           json.asObject
             .flatMap(_(DefaultKey))
             .flatMap(_.asString)
             .filter(_.nonEmpty),
-          Defaults(siteTheme, siteAccess)
+          defaults
         )
     }
 
@@ -118,6 +164,18 @@ object Site {
         )
       )
       .liftTo[IO]
+
+  /** Always set by the library's `site.pkl`, like the theme. */
+  private def frameOf(site: Json): IO[Dashboard] =
+    site.asObject
+      .flatMap(_(FrameKey))
+      .toRight(FHError.badCondition("the site sets no frame"))
+      .liftTo[IO]
+      .flatMap(DashboardBuild.parse(_))
+      .map(Dashboard.framed)
+      .adaptError { case err =>
+        FHError.badCondition(s"the site's frame: ${messageOf(err)}")
+      }
 
   /** A `site.pkl` that amends `entry.pkl`. The file is the user's, so the
     * message is the instructions.

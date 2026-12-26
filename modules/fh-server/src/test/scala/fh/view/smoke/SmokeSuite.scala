@@ -41,7 +41,12 @@ abstract class SmokeSuite extends BrowserSuite {
       f: (Page, TestServer) => IO[A]
   ): IO[A] =
     withPageOn(
-      TestServer.served(scene.dashboard, scene.entities, fakeConfig),
+      TestServer.served(
+        scene.dashboard,
+        scene.entities,
+        fakeConfig,
+        frame = scene.frame
+      ),
       viewport,
       touch
     )(f)

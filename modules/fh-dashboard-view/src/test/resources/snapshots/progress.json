@@ -25,15 +25,6 @@
       ],
       "template" : "<div class=\"fh-cell fh-row{{#class}} {{class}}{{/class}}{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
-    "frame" : {
-      "layoutCell" : false,
-      "regions" : [
-        "header",
-        "main",
-        "nav"
-      ],
-      "template" : "<div class=\"fh-frame{{{cellClasses}}}\"{{{cell}}} data-preserve-attr=\"inert\"><header class=\"fh-frame-top\">{{{header}}}</header><main class=\"fh-main\">{{{main}}}</main><nav class=\"fh-frame-bottom\" aria-label=\"{{navLabel}}\">{{{nav}}}</nav></div>"
-    },
     "group_div__false" : {
       "layoutCell" : false,
       "regions" : [
@@ -59,7 +50,7 @@
         "body",
         "popups"
       ],
-      "template" : "<div class=\"{{{cellClasses}}}\"{{{cell}}}>{{{body}}}{{{popups}}}</div>"
+      "template" : "<div class=\"fh-page{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-page\" data-preserve-attr=\"inert\">{{{body}}}</div>{{{popups}}}</div>"
     },
     "popup" : {
       "regions" : [
@@ -115,207 +106,133 @@
         "fill" : {
           "choice" : [
             {
-              "card" : "frame",
-              "id" : "frame",
+              "card" : "fhcol",
+              "id" : "c",
               "kind" : "Component",
               "vars" : [
               ],
               "wireSlots" : {
-                "main" : {
+                "children" : {
                   "fill" : {
                     "choice" : [
                       {
-                        "card" : "fhcol",
-                        "id" : "c",
+                        "calls" : {
+                          "tap" : {
+                            "kind" : "SetVar",
+                            "value" : "moreinfo_sensor_washer_remaining",
+                            "variable" : "popups"
+                          }
+                        },
+                        "card" : "tile",
                         "kind" : "Component",
                         "vars" : [
                         ],
                         "wireSlots" : {
-                          "children" : {
+                          "busy" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "busyVisual" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "entity_id" : {
+                            "kind" : "Value",
+                            "source" : "sensor.washer_remaining"
+                          },
+                          "features" : {
                             "fill" : {
                               "choice" : [
                                 {
-                                  "calls" : {
-                                    "tap" : {
-                                      "kind" : "SetVar",
-                                      "value" : "moreinfo_sensor_washer_remaining",
-                                      "variable" : "popups"
-                                    }
+                                  "card" : "ifhost",
+                                  "cell" : {
+                                    "layout" : [
+                                      "fh-cols-full"
+                                    ]
                                   },
-                                  "card" : "tile",
                                   "kind" : "Component",
                                   "vars" : [
                                   ],
                                   "wireSlots" : {
-                                    "busy" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "busyVisual" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "entity_id" : {
-                                      "kind" : "Value",
-                                      "source" : "sensor.washer_remaining"
-                                    },
-                                    "features" : {
+                                    "branch" : {
                                       "fill" : {
-                                        "choice" : [
-                                          {
-                                            "card" : "ifhost",
-                                            "cell" : {
-                                              "layout" : [
-                                                "fh-cols-full"
-                                              ]
+                                        "choice" : {
+                                          "by" : {
+                                            "source" : {
+                                              "kind" : "Entity",
+                                              "of" : "sensor.washer_remaining"
                                             },
-                                            "kind" : "Component",
-                                            "vars" : [
-                                            ],
-                                            "wireSlots" : {
-                                              "branch" : {
-                                                "fill" : {
-                                                  "choice" : {
-                                                    "by" : {
-                                                      "source" : {
-                                                        "kind" : "Entity",
-                                                        "of" : "sensor.washer_remaining"
-                                                      },
-                                                      "steps" : [
-                                                        {
-                                                          "kind" : "Compare",
-                                                          "op" : "gt",
-                                                          "to" : 0
-                                                        }
-                                                      ]
-                                                    },
-                                                    "cases" : [
-                                                      {
-                                                        "is" : true,
-                                                        "value" : [
+                                            "steps" : [
+                                              {
+                                                "kind" : "Compare",
+                                                "op" : "gt",
+                                                "to" : 0
+                                              }
+                                            ]
+                                          },
+                                          "cases" : [
+                                            {
+                                              "is" : true,
+                                              "value" : [
+                                                {
+                                                  "card" : "fhrow",
+                                                  "kind" : "Component",
+                                                  "vars" : [
+                                                  ],
+                                                  "wireSlots" : {
+                                                    "children" : {
+                                                      "fill" : {
+                                                        "choice" : [
                                                           {
-                                                            "card" : "fhrow",
+                                                            "card" : "progressBar",
                                                             "kind" : "Component",
                                                             "vars" : [
                                                             ],
                                                             "wireSlots" : {
-                                                              "children" : {
-                                                                "fill" : {
-                                                                  "choice" : [
-                                                                    {
-                                                                      "card" : "progressBar",
-                                                                      "kind" : "Component",
-                                                                      "vars" : [
-                                                                      ],
-                                                                      "wireSlots" : {
-                                                                        "down" : {
-                                                                          "kind" : "Value",
-                                                                          "source" : true,
-                                                                          "type" : "bool"
-                                                                        },
-                                                                        "of" : {
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Handler"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "of" : "sensor.washer_program_duration"
-                                                                          }
-                                                                        },
-                                                                        "value" : {
-                                                                          "kind" : "Value",
-                                                                          "signal" : {
-                                                                            "kind" : "Handler"
-                                                                          },
-                                                                          "source" : {
-                                                                            "kind" : "Entity",
-                                                                            "of" : "sensor.washer_remaining"
-                                                                          }
-                                                                        }
-                                                                      }
-                                                                    }
-                                                                  ],
-                                                                  "kind" : "Nodes"
+                                                              "down" : {
+                                                                "kind" : "Value",
+                                                                "source" : true,
+                                                                "type" : "bool"
+                                                              },
+                                                              "of" : {
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Handler"
                                                                 },
-                                                                "kind" : "Nodes"
+                                                                "source" : {
+                                                                  "kind" : "Entity",
+                                                                  "of" : "sensor.washer_program_duration"
+                                                                }
+                                                              },
+                                                              "value" : {
+                                                                "kind" : "Value",
+                                                                "signal" : {
+                                                                  "kind" : "Handler"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity",
+                                                                  "of" : "sensor.washer_remaining"
+                                                                }
                                                               }
                                                             }
                                                           }
-                                                        ]
-                                                      }
-                                                    ],
-                                                    "kind" : "Chosen"
-                                                  },
-                                                  "kind" : "Nodes"
-                                                },
-                                                "kind" : "Nodes"
-                                              }
+                                                        ],
+                                                        "kind" : "Nodes"
+                                                      },
+                                                      "kind" : "Nodes"
+                                                    }
+                                                  }
+                                                }
+                                              ]
                                             }
-                                          }
-                                        ],
+                                          ],
+                                          "kind" : "Chosen"
+                                        },
                                         "kind" : "Nodes"
                                       },
                                       "kind" : "Nodes"
-                                    },
-                                    "icon" : {
-                                      "kind" : "Value",
-                                      "source" : "mdi mdi-progress-clock",
-                                      "steps" : [
-                                        {
-                                          "kind" : "ThemeClasses"
-                                        }
-                                      ]
-                                    },
-                                    "label" : {
-                                      "kind" : "Value",
-                                      "source" : "Washing Machine"
-                                    },
-                                    "secondary" : {
-                                      "default" : "",
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "bypassUnavailable" : true,
-                                        "kind" : "Entity",
-                                        "of" : "sensor.washer_status"
-                                      }
-                                    },
-                                    "tappable" : {
-                                      "kind" : "Value",
-                                      "source" : true,
-                                      "type" : "bool"
-                                    },
-                                    "value" : {
-                                      "kind" : "Value",
-                                      "signal" : {
-                                        "kind" : "Text"
-                                      },
-                                      "source" : {
-                                        "kind" : "Entity"
-                                      },
-                                      "steps" : [
-                                        {
-                                          "kind" : "Duration",
-                                          "scale" : 60
-                                        }
-                                      ],
-                                      "valueWhile" : {
-                                        "source" : {
-                                          "kind" : "Entity"
-                                        },
-                                        "steps" : [
-                                          {
-                                            "kind" : "Compare",
-                                            "op" : "gt",
-                                            "to" : 0
-                                          }
-                                        ]
-                                      }
                                     }
                                   }
                                 }
@@ -323,6 +240,63 @@
                               "kind" : "Nodes"
                             },
                             "kind" : "Nodes"
+                          },
+                          "icon" : {
+                            "kind" : "Value",
+                            "source" : "mdi mdi-progress-clock",
+                            "steps" : [
+                              {
+                                "kind" : "ThemeClasses"
+                              }
+                            ]
+                          },
+                          "label" : {
+                            "kind" : "Value",
+                            "source" : "Washing Machine"
+                          },
+                          "secondary" : {
+                            "default" : "",
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "bypassUnavailable" : true,
+                              "kind" : "Entity",
+                              "of" : "sensor.washer_status"
+                            }
+                          },
+                          "tappable" : {
+                            "kind" : "Value",
+                            "source" : true,
+                            "type" : "bool"
+                          },
+                          "value" : {
+                            "kind" : "Value",
+                            "signal" : {
+                              "kind" : "Text"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
+                            "steps" : [
+                              {
+                                "kind" : "Duration",
+                                "scale" : 60
+                              }
+                            ],
+                            "valueWhile" : {
+                              "source" : {
+                                "kind" : "Entity"
+                              },
+                              "steps" : [
+                                {
+                                  "kind" : "Compare",
+                                  "op" : "gt",
+                                  "to" : 0
+                                }
+                              ]
+                            }
                           }
                         }
                       }
@@ -330,10 +304,6 @@
                     "kind" : "Nodes"
                   },
                   "kind" : "Nodes"
-                },
-                "navLabel" : {
-                  "kind" : "Value",
-                  "source" : "Pages"
                 }
               }
             }
