@@ -66,6 +66,7 @@ import org.http4s.server.middleware.Metrics as ServerMetrics
 import org.typelevel.log4cats.{LoggerFactory, SelfAwareStructuredLogger}
 import org.typelevel.otel4s.trace.Tracer
 import fs2.io.file.{Watcher, Path}
+import fs2.io.net.SocketOption
 
 import java.time.Instant
 
@@ -211,15 +212,11 @@ object ServerApp extends IOApp {
           minifier = minifier
         )
       )
-      _ <- EmberServerBuilder
-        .default[IO]
-        .withHost(config.bindHost)
-        .withPort(config.bindPort)
+      _ <- listening(config.bindHost, config.bindPort)
         .withLogger(
           loggerFactory.getLoggerFromName("org.http4s.ember.server")
         )
         .withHttpWebSocketApp(assembled.app)
-        .withShutdownTimeout(0.seconds)
         .build
       home <- assembled.site.defaultPath.toResource
       _ <- log
@@ -294,6 +291,21 @@ object ServerApp extends IOApp {
     * ask HA where it lives ([[HaOAuth.browserBase]] ranks the sources). A
     * failed answer is just one absent source.
     */
+  /** What serves the dashboards, but for what it serves. `noDelay` since a page
+    * and a stream's event are several small writes: with Nagle's algorithm the
+    * last one waits for the client's delayed ACK, 40 ms (ADR 0011).
+    */
+  private[runtime] def listening(
+      host: Host,
+      port: Port
+  ): EmberServerBuilder[IO] =
+    EmberServerBuilder
+      .default[IO]
+      .withHost(host)
+      .withPort(port)
+      .withAdditionalSocketOptions(List(SocketOption.noDelay(true)))
+      .withShutdownTimeout(0.seconds)
+
   private def haLogin(
       haEnv: FHApi.Env,
       client: Client[IO],
