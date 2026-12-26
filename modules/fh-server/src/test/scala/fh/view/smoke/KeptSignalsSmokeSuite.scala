@@ -30,22 +30,25 @@ class KeptSignalsSmokeSuite extends SmokeSuite {
        |card = (c.column) { children { $cards } }
        |""".stripMargin
 
-  private def served(config: FakeConfig = FakeConfig()) = TestServer.servedWorkspace(
-    "home",
-    entry("""
+  private def served(config: FakeConfig = FakeConfig()) =
+    TestServer.servedWorkspace(
+      "home",
+      entry("""
       (c.tabs) { tabs { ["One"] { c.entitySlider(dump.entities.light_tabbed) c.button("Lamp", c.tap.toggle(dump.entities.light_tabbed)) } ["Two"] { c.title("Second") } } }
       c.button("Open", c.view.popup("p", new c.Column { children { c.entitySlider(dump.entities.light_popped) c.button("Shut", c.view.closePopup()) } }))
       q.from(List(dump.entities.light_member)).where(q.eq(q.stateProp, "on")).render((l) -> c.entitySlider(l)).build()
       c.button("Leave", c.view.navigate("away"))
     """),
-    light("other", 100) :: List("tabbed", "popped", "member").map(light(_, 180)),
-    config,
-    others = List(
-      "away" -> entry(
-        """(c.tabs) { tabs { ["One"] { c.entitySlider(dump.entities.light_other) } } } c.button("Return", c.view.navigate("home"))"""
+      light("other", 100) :: List("tabbed", "popped", "member").map(
+        light(_, 180)
+      ),
+      config,
+      others = List(
+        "away" -> entry(
+          """(c.tabs) { tabs { ["One"] { c.entitySlider(dump.entities.light_other) } } } c.button("Return", c.view.navigate("home"))"""
+        )
       )
     )
-  )
 
   private def press(page: Page, text: String): IO[Unit] = IO.blocking(
     page

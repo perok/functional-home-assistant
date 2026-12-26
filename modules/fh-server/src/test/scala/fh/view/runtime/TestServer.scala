@@ -630,6 +630,18 @@ object TestServer {
     loop.timeout(60.seconds)
   }
 
+  /** Returns once `count` has stood still for a while. */
+  private[runtime] def quiet(count: IO[Int]): IO[Unit] =
+    fs2.Stream
+      .repeatEval(count <* IO.sleep(25.millis))
+      .drop(6)
+      // Four equal readings, not two: a batch's events can arrive more than a
+      // sample apart under load, and two samples returned mid-batch in CI.
+      .sliding(4)
+      .find(w => w.toList.distinct.sizeIs == 1)
+      .compile
+      .drain
+
   private val StreamUrlMarker: String = """data-init="@get\('"""
 
   final class LiveClient(seen: Ref[IO, Vector[ServerSentEvent]]) {
@@ -643,16 +655,7 @@ object TestServer {
       * nothing, not even a cursor, so waiting for one would hang on exactly the
       * clients this checks are left alone.
       */
-    def arrived: IO[Unit] =
-      fs2.Stream
-        .repeatEval(seen.get.map(_.size) <* IO.sleep(25.millis))
-        .drop(6)
-        // Four equal readings, not two: a batch's events can arrive more than a
-        // sample apart under load, and two samples returned mid-batch in CI.
-        .sliding(4)
-        .find(w => w.toList.distinct.sizeIs == 1)
-        .compile
-        .drain
+    def arrived: IO[Unit] = quiet(seen.get.map(_.size))
   }
 
   /** A model dashboard as the site's starting content, so no Pkl is evaluated.

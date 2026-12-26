@@ -1,0 +1,79 @@
+## a page opens its stream
+signals _back _cursor _haDown _var_c_2__tab _var_c_2__tab__pending _var_page__page_path _var_page__page_path__pending _var_root__popups _var_root__popups__pending _var_site_root__popups _var_site_root__popups__pending
+
+## a value changes
+signals _cursor _e.light.kitchen.t#*2
+
+## a value nothing shows changes
+nothing
+
+## a glyph changes
+signals _cursor _e.sensor.note.t#
+
+## a popup opens
+signals _e.light.popped.state _e.light.popped.t#*4
+html inner #popups div#info(8 nodes) with values in 1
+signals _cursor _var_root__popups
+
+## a popup closes
+html remove #popups > *
+signals _cursor _var_root__popups
+
+## a tab is chosen
+html inner #c_2_panel_0 div#c_2_panel_0_1(2 nodes)
+signals _cursor _var_c_2__tab
+
+## the tab before is chosen
+signals _e.light.tabbed.state _e.light.tabbed.t#*4
+html inner #c_2_panel_0 div#c_2_panel_0_0(4 nodes) with values in 1
+signals _cursor _var_c_2__tab
+
+## a member leaves a set
+html remove #c_4 > *
+signals _cursor
+
+## a member comes back
+signals _c_4_light_member__checked _e.light.member.t#*3
+html inner #c_4 article#c_4_light_member(1 nodes) with values in 1
+signals _cursor
+
+## a member with cards in it leaves
+html remove #c_5 > *
+signals _cursor
+
+## a member with cards in it comes back
+signals _c_5_light_nested_0__checked _e.light.nested.t#*3
+html inner #c_5 div#c_5_light_nested(2 nodes) with values in 1
+signals _cursor
+
+## a page is navigated to
+html append body script
+html outer a#site_c_nav_0_0(1 nodes) a#site_c_nav_0_1(1 nodes)
+signals _cursor _var_page__page_path
+html replace style#fh-css title#fh-title div#fh-vars div#site_islands-in(5 nodes) with values in 1
+signals _e.light.other.state _e.light.other.t#*4
+signals _back _cursor _haDown _var_page__page_path _var_page__page_path__pending _var_root__popups _var_root__popups__pending _var_site_root__popups _var_site_root__popups__pending
+signals _nav _path__pending
+
+## the page before is navigated to
+html append body script
+html outer a#site_c_nav_0_0(1 nodes) a#site_c_nav_0_1(1 nodes)
+signals _cursor _var_page__page_path
+html replace style#fh-css title#fh-title div#fh-vars div#site_islands-in(17 nodes) with values in 5
+signals _c_4_light_member__checked _c_5_light_nested_0__checked _e.light.kitchen.state _e.light.kitchen.t#*4 _e.light.member.t#*3 _e.light.nested.t#*3 _e.light.tabbed.state _e.light.tabbed.t#*4 _e.sensor.note.t#
+signals _back _cursor _haDown _var_c_2__tab _var_c_2__tab__pending _var_page__page_path _var_page__page_path__pending _var_root__popups _var_root__popups__pending _var_site_root__popups _var_site_root__popups__pending
+signals _nav _path__pending
+
+## a forgotten page is back, nothing moved
+html outer a#site_c_nav_0_0(1 nodes)
+html outer a#site_c_nav_0_1(1 nodes)
+signals _e.light.tabbed.state _e.light.tabbed.t#*4
+html inner #c_2_panel_0 div#c_2_panel_0_0(4 nodes) with values in 1
+html remove #popups > *
+signals _back _cursor _haDown _var_c_2__tab _var_c_2__tab__pending _var_page__page_path _var_page__page_path__pending _var_root__popups _var_root__popups__pending _var_site_root__popups _var_site_root__popups__pending
+
+## an island is edited
+html outer #site_islands-in div#site_islands-in(17 nodes) with values in 5
+signals _c_4_light_member__checked _c_5_light_nested_0__checked _e.light.kitchen.state _e.light.kitchen.t#*4 _e.light.member.t#*3 _e.light.nested.t#*3 _e.light.tabbed.state _e.light.tabbed.t#*4 _e.sensor.note.t#
+signals _var_c_2__tab _var_root__popups
+signals _cursor
