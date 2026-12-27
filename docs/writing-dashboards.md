@@ -769,8 +769,8 @@ c.button("Help", c.view.popup("help", c.column(new {
   with the same body; two different bodies under one id are a build error
   that names it. A button inside a popup can open another.
 - **An entity's details are one too:** `c.view.moreInfo(e)`, which is what a
-  sensor's card, among others, opens when tapped. It has the controls too: a
-  slider or a dropdown for what can be set.
+  sensor's card, among others, opens when tapped. A number, a
+  thermostat, a media player and a choice can be set from there.
 - **It is a choice like a tab's** (above): the open popup is kept in the
   address, as `?v.upstairs_root.popups=help` on the island `upstairs`, so a
   link or a bookmark opens it, and each open

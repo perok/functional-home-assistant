@@ -68,8 +68,9 @@ function moreInfoBody(e: hass.Entity): layout.Column = new layout.Column {
       light.controls(e as hass.LightEntity)
     }
     // Its own number or choice, or the popup of an entity whose value must be
-    // chosen has no way to choose it.
-    when (!(e is hass.LightEntity) && e.mainAxis != null) {
+    // chosen has no way to choose it. A light has its controls above; a cover
+    // or a fan is left out, as not every one takes a position or a speed.
+    when (e.mainAxis != null && !hass.domainAxes.containsKey(e.domain)) {
       sliderMod.entitySlider(e)
     }
     when (e is hass.SelectLike) {

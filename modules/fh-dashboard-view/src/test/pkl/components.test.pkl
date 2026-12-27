@@ -360,6 +360,19 @@ facts {
     t.carries.first.card == "popup"
   }
 
+  ["more-info holds what its entity is set to, where every one of the domain takes it"] {
+    local cardsOf = (e: hass.Entity) ->
+      (popupMod.carried(c.entityCard(e).tapAction(c.view.moreInfo(e))).first.regions["children"].toList().first as nodeMod.Node)
+        .regions["children"].toList().map((n) -> (n as nodeMod.Node).card)
+    local guests: hass.InputNumberEntity = new { entity_id = "input_number.guests" }
+    local mode: hass.InputSelectEntity = new { entity_id = "input_select.mode"; options { "home"; "away" } }
+    // A garage door opens and closes, and takes no position.
+    local garage: hass.GenericEntity = new { entity_id = "cover.garage"; domain = "cover" }
+    cardsOf.apply(guests).contains("slider")
+    cardsOf.apply(mode).contains("selectDropdown")
+    !cardsOf.apply(garage).contains("slider")
+  }
+
   ["a popup is named by its title, its entity, or its id"] {
     local name = (t) -> (t.carries.first as nodeMod.Node).slotsByName["name"].value
     name.apply((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"

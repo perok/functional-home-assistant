@@ -25,7 +25,13 @@ class SetValueSuite extends DumpOnTimeout {
     ("number.pump_delay", "number/set_value", "value", "2.5", "10.5"),
     ("input_number.guests", "input_number/set_value", "value", "3", "-1"),
     ("climate.heater", "climate/set_temperature", "temperature", "21.5", "31"),
-    ("media_player.speaker", "media_player/volume_set", "volume_level", "0.35", "1.1")
+    (
+      "media_player.speaker",
+      "media_player/volume_set",
+      "volume_level",
+      "0.35",
+      "1.1"
+    )
   )
 
   private def readouts(html: String): List[String] =
@@ -92,7 +98,10 @@ class SetValueSuite extends DumpOnTimeout {
 
   test("a number reads out with its unit, a volume in percent") {
     serve(_.page()).map { html =>
-      assertEquals(readouts(html).take(4), List("1.5 min", "4", "20.5°", "25 %"))
+      assertEquals(
+        readouts(html).take(4),
+        List("1.5 min", "4", "20.5°", "25 %")
+      )
     }
   }
 
@@ -108,7 +117,9 @@ class SetValueSuite extends DumpOnTimeout {
       .fromWorkspace(settings.slug, settings.source, silent)
       .use(_.page())
       .timeout(60.seconds)
-      .map(html => assertEquals(readouts(html).slice(1, 3), List("unavailable", "–")))
+      .map(html =>
+        assertEquals(readouts(html).slice(1, 3), List("unavailable", "–"))
+      )
   }
 
   test("a helper's choice and a player's source are chosen as a select's is") {
