@@ -721,10 +721,11 @@ object TestServer {
       entities: List[FixtureEntity],
       config: FakeConfig = FakeConfig(),
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
-      settings: String = ""
+      settings: String = "",
+      others: List[(String, String)] = Nil
   ): Resource[IO, TestServer] =
     for {
-      tmp <- stageWorkspace(slug, entrySource, entities, settings = settings)
+      tmp <- stageWorkspace(slug, entrySource, entities, others, settings)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       booted <- assemble(
         fake,
@@ -795,7 +796,7 @@ object TestServer {
       slug: String,
       entrySource: String,
       entities: List[FixtureEntity],
-      others: List[(String, String)] = Nil,
+      others: List[(String, String)],
       settings: String,
       bars: String = ""
   ): Resource[IO, os.Path] =

@@ -33,6 +33,27 @@ card = (c.frame) {
 
 An island inside another is written the same way, with a `c.islands` somewhere in its card.
 
+## Principles
+
+What the decisions below follow from, and what a later idea is held to. They go to the top of ADR 0002's
+"A page is a chain of islands" when this plan is done.
+
+1. **An island is a card that is self-contained**: it and all in it can be swapped without touching what is around
+   it. So it is built, served, failing and let into on its own, once, wherever it stands, and an edit repaints it
+   and nothing around it. The site is the outermost one. All else, the bars and a tab bar too, is an ordinary card.
+2. **The URL says what a page shows.** One key per level, outermost first, so a page is a chain. Only a link
+   changes it, and a link names the whole path.
+3. **What is outside is seen inside, never the other way.** An island reads the variables around it and knows
+   nothing of what stands in it but the hole.
+4. **One owner per fact.** The island that declares a variable holds its value and decides what it may be;
+   those inside read it, and show their fallback where they have no case for it.
+5. **What a whole page shares is the site's**: the theme, and the access rule where no island sets one.
+6. **Access only narrows on the way in.** Every island on the path that sets a rule has to let the viewer in.
+7. **A page changes as one.** One session with one queue, so what a change moves arrives together,
+   whichever islands show it.
+8. **A mistake is told at the build, at its line where Pkl can**, and nothing is swapped in until the whole site
+   compiles. A boot, which has nothing earlier to show, serves the islands that do.
+
 ## Decided
 
 - **`site.pkl` is an island**, the root one: a `card`, with `theme` and `access`. It extends `entry.pkl`; its
@@ -59,10 +80,7 @@ An island inside another is written the same way, with a `c.islands` somewhere i
 
 **1. The site as the root island** is built: ADRs 0002, 0018, 0021 and 0023 have it.
 
-**2. Links are checked** in `PlacedIslands`, which asks each island what it owes where it stands: on every
-decode of the site, also of an island that has not changed, since removing a page breaks a link elsewhere.
-Each link is held to `SitePaths.at`. An anchor's path is on the wire (`tap.pkl`'s `navPath` slot); a card
-that is not an anchor has it only inside its click script, so `tapRoute` declares it there too.
+**2. Links are checked** is built: ADR 0002 has it.
 
 **3. Variables seen down through the islands.**
 - *Compile*: `PlacedIslands` hands an island the scope of its place, so an edit of a
@@ -84,12 +102,14 @@ that is not an anchor has it only inside its click script, so `tapRoute` declare
 Each a branch, stacked, green at its end, with its docs and ADRs (0002, 0021, 0033, the guides).
 
 1. The site as the root island. Built.
-2. Links checked.
+2. Links checked. Built.
 3. Variables seen down through the islands. The property tests get one read on every part. Then the ideas
    below move to an issue, and this plan is deleted.
 
-`HouseBench` before and after 3; no difference expected. Step 1 made none: a page 719–821 µs before and
-733 µs after, a repaint 1459–1481 µs and 1433 µs.
+`HouseBench` before and after 3; no difference expected. It paints whole pages, the starter's of two islands and
+one of three. Step 1 left pages as they were: 752 and 743 µs before and after, repaints 1408 and 1392 µs. An
+island more costs about 20 kB and no time that can be measured. A reload with nothing changed went from 11.5 to
+12.4 ms, after Pkl.
 
 ## Later ideas, not in this plan
 

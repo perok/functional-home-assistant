@@ -68,7 +68,10 @@ class NavigateSmokeSuite extends SmokeSuite {
       others = List(
         "away" -> away,
         "tall" -> tall,
-        "watching" -> watching
+        "watching" -> watching,
+        "nowhere" -> entry(
+          """    c.button("On", c.view.navigate("no-page"))"""
+        )
       )
     )
 
@@ -405,8 +408,8 @@ class NavigateSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a dashboard the server does not serve is a page load") {
-    // An unknown slug is gated as restrictive, so this logged-out page is sent
+  test("a link to an island that does not compile is a page load") {
+    // A failed island is gated as restrictive, so this logged-out page is sent
     // to log in at a Home Assistant the test has not got: the request is what
     // is asserted.
     onHome { (page, _) =>

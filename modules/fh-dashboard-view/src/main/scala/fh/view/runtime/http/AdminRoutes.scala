@@ -136,7 +136,7 @@ private[runtime] final class AdminRoutes(
               if json.asObject.exists(_.contains(Site.IslandsKey)) =>
             pushSite(json)
           case Right(json) =>
-            (site.defaults.get, site.serving, site.places)
+            (site.defaults.get, site.serving, site.placesWith(slug))
               .flatMapN((defaults, serving, places) =>
                 DashboardBuild.decode(
                   json,

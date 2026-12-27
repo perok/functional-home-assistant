@@ -1,10 +1,11 @@
 package fh.view.build
 
 import cats.syntax.all.*
-import fh.view.model.{Dashboard, SitePaths}
+import fh.view.model.{Dashboard, PagePath, SitePaths}
 
 /** What each island owes where it stands: a page is one document in the site's
-  * theme (ADR 0002). `parsed` by name, one that did not decode as why.
+  * theme, and a link goes to a page of the site (ADR 0002). `parsed` by name,
+  * one that did not decode as why.
   */
 private[view] final class PlacedIslands(
     parsed: Map[String, Either[String, Dashboard]],
@@ -15,6 +16,7 @@ private[view] final class PlacedIslands(
     for {
       d <- parsed(name)
       _ <- idsApart(d)
+      _ <- linksLead(d)
       _ <- Either.cond(
         d.theme.isEmpty,
         (),
@@ -37,6 +39,27 @@ private[view] final class PlacedIslands(
         s"the site has no `c.islands` to show '$name' in — push ${Site.EntryFile}"
       )
       .flatMap(_ => apply(name))
+
+  /** Each link of `d` goes to a page there is, one that fails to build
+    * included.
+    */
+  private def linksLead(d: Dashboard): Either[String, Unit] =
+    d.index.all.toList
+      .flatMap(ix =>
+        d.index
+          .node(ix)
+          .valueSlots
+          .get(Dashboard.LinkSlot)
+          .flatMap(_.literal)
+          .filter(url => PagePath.of(url).flatMap(paths.at).isEmpty)
+          .map(url => s"'${url.stripPrefix("d/")}' (node '${d.index.id(ix)}')")
+      ) match
+      case Nil  => Right(())
+      case dead =>
+        Left(
+          s"it links to no page: ${dead.mkString(", ")} — the pages are " +
+            paths.all.map(_._1.text).filter(_.nonEmpty).mkString(", ")
+        )
 
   private def served(name: String): Option[Dashboard] =
     parsed.get(name).flatMap(_.toOption)

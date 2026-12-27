@@ -1184,6 +1184,11 @@ object Dashboard:
     */
   val SubjectSlot: String = "entity_id"
 
+  /** The slot holding the URL a tap navigates to (`tap.pkl`'s `navPath`), held
+    * to a page the site has (`PlacedIslands`).
+    */
+  val LinkSlot: String = "navPath"
+
   /** A CEL identifier. A reserved word fails the expression's compile. */
   val InputName: scala.util.matching.Regex =
     "[A-Za-z_][A-Za-z0-9_]*".r
@@ -1350,5 +1355,6 @@ object Dashboard:
   private def childrenOf(c: LayoutNode.Component): List[LayoutNode] =
     c.allChildren ++ c.set.toList.flatMap((_, s) => s.nodes)
 
-  /** The slot the server reads itself, so no template need name it. */
-  def readByRenderer(slot: String): Boolean = slot == SubjectSlot
+  /** A slot the server reads itself, so no template need name it. */
+  def readByRenderer(slot: String): Boolean =
+    slot == SubjectSlot || slot == LinkSlot

@@ -148,6 +148,11 @@ region. No page is compiled as a page either: an island is compiled once, wherev
   root repaints no open page. A page whose path comes to name other islands, or that one is gone
   from, reloads (`LiveSite.moved`), since none of its islands changed.
 
+- **A link names a whole path, and the build holds it to a page there is** (`PlacedIslands`): the URL
+  alone says what a page shows, so no press can combine islands the site does not. Checked at every
+  read of the site, also for an island left as it was, since an edit that takes a page away breaks the
+  links to it elsewhere. A tap declares its path in a slot of its own (`navPath`), for a card that is
+  no anchor has it only inside its click.
 - **The session holds the parts and one queue** (ADR 0012). What the page receives is ordered by the
   order the steps ran in; a queue per part would need a second rule for that, and a Back is answered
   once, after every part took its variables.
