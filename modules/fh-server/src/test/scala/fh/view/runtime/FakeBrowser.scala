@@ -160,10 +160,7 @@ final class FakeBrowser private (
           fs.take(applied).foreach(current(_))
         } *> drop
       case _ =>
-        IO {
-          notice(fs.map(f => f.eventType.getOrElse("") -> f.data.getOrElse("")))
-          fs.foreach(current(_))
-        }
+        IO(fs.foreach(current(_)))
   }
 
   private val oversent = List.newBuilder[String]
@@ -205,7 +202,11 @@ final class FakeBrowser private (
 
   private def inFlight: IO[Vector[SseFrame]] = IO.defer {
     outlet.fold(IO.pure(Vector.empty[SseFrame])) { o =>
-      session.flatMap(_.traverse_(ts.server.pull)) *> o.takeAll
+      session.flatMap(_.traverse_(ts.server.pull)) *> o.takeAll.flatTap(fs =>
+        IO(
+          notice(fs.map(f => f.eventType.getOrElse("") -> f.data.getOrElse("")))
+        )
+      )
     }
   }
 
