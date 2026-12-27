@@ -180,7 +180,7 @@ object SentEventsSuite {
        |            c.button("Open", c.view.popup("info", new c.Column { children { c.entitySlider(l.light_popped) c.button("Shut", c.view.closePopup()) } }))
        |            q.from(List(l.light_member)).where(q.eq(q.stateProp, "on")).render((e) -> c.toggle(e)).build()
        |            q.from(List(l.light_nested)).where(q.eq(q.stateProp, "on")).render((e) -> (c.row) { children { c.toggle(e) } }).build()
-       |            (c.button("Glyph", c.tap.toggle(l.light_kitchen))) { glyph = c.exprOf(l.sensor_note, "value.state == 'one' ? 'mdi mdi-numeric-1' : 'mdi mdi-numeric-2'") }
+       |            (c.button("Glyph", c.tap.toggle(l.light_kitchen))) { icon = c.exprOf(l.sensor_note, "value.state == 'one' ? 'mdi:numeric-1' : 'mdi:numeric-2'") }
        |          }
        |        }
        |      }

@@ -121,7 +121,7 @@ object SmokeDashboard {
          |
           |card = (c.column) {
           |  children {
-          |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey}).readout("percent")
+          |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey}).value("percent")
           |  }
           |}
           |""".stripMargin
@@ -169,23 +169,23 @@ object SmokeDashboard {
          |  children {
          |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) {
          |      label = "Short"
-         |      readout = "percent"
+         |      value = "percent"
          |    }
          |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) {
          |      label = "$longName"
-         |      readout = "percent"
+         |      value = "percent"
          |    }
          |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) {
          |      label = "$longName"
-         |      readout = "percent"
+         |      value = "percent"
          |      members {
          |        (c.entitySlider(dump.entities.${HouseFixture.livingRoomLight.dumpKey})) {
          |          label = "$longName"
-         |          readout = "percent"
+         |          value = "percent"
          |        }
          |        (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) {
          |          label = "Short"
-         |          readout = "percent"
+         |          value = "percent"
          |        }
          |      }
          |    }
@@ -346,10 +346,10 @@ object SmokeDashboard {
          |local head = dump.entities.${colourLamp.dumpKey}
          |card = (c.grid) {
          |  children {
-         |    (c.entitySlider(head)) { end = new Listing { c.tap.toggle(head); c.its.mainControl } }.withSubSliders(List(
-         |      c.entitySlider(dump.entities.${colourLamp2.dumpKey}).readout("percent").icon(null).fromChooser(),
-         |      c.entitySlider(dump.entities.${groupDimmer.dumpKey}).readout("percent").icon(null).fromChooser()
-         |    ))
+         |    (c.entitySlider(head)) { end = new Listing { c.tap.toggle(head); c.its.mainControl }; members {
+         |      c.entitySlider(dump.entities.${colourLamp2.dumpKey}).value("percent").icon(null).fromChooser()
+         |      c.entitySlider(dump.entities.${groupDimmer.dumpKey}).value("percent").icon(null).fromChooser()
+         |    } }
          |  }
          |}
          |""".stripMargin,
@@ -372,10 +372,10 @@ object SmokeDashboard {
          |local head = dump.entities.${groupDimmer.dumpKey}
          |card = (c.column) {
          |  children {
-         |    (c.entitySlider(head)) { end = new Listing { c.tap.toggle(head) } }.secondary("Kitchen").withSubSliders(List(
-         |      c.entitySlider(dump.entities.${colourLamp.dumpKey}).readout("percent").icon(null),
-         |      c.entitySlider(dump.entities.${colourLamp2.dumpKey}).readout("percent").icon(null)
-         |    ))
+         |    (c.entitySlider(head)) { end = new Listing { c.tap.toggle(head) }; members {
+         |      c.entitySlider(dump.entities.${colourLamp.dumpKey}).value("percent").icon(null)
+         |      c.entitySlider(dump.entities.${colourLamp2.dumpKey}).value("percent").icon(null)
+         |    } }.secondary("Kitchen")
          |  }
          |}
          |""".stripMargin,

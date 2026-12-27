@@ -89,11 +89,11 @@ object FixtureEntries {
         |  })
         |  (c.entityCard(kitchen)) {
         |    end { c.its.toggle }
-        |    bottom { c.entitySlider(kitchen).readout("percent"); c.entityCard(temp) }
+        |    bottom { c.entitySlider(kitchen).value("percent"); c.entityCard(temp) }
         |  }
         |  (c.lock.controls(lock) as c.EntityCard) { bottom { c.label("Shuts itself at ten") } }
         |  (c.entitySlider(kitchen)) { end { c.its.toggle } }
-        |  c.card(new { c.entitySlider(kitchen).withSubSliders(List(c.entitySlider(lamp))) })
+        |  c.card(new { (c.entitySlider(kitchen)) { members { c.entitySlider(lamp) } } })
         |})
         |""".stripMargin
   )
@@ -323,7 +323,7 @@ object FixtureEntries {
         |""".stripMargin
   )
 
-  /** One light's slider: its readouts, a button in its pill, and a switch with
+  /** One light's slider: its values, a button in its pill, and a switch with
     * nothing to drag.
     */
   val sliders: Entry = Entry(
@@ -333,7 +333,7 @@ object FixtureEntries {
         |card = (c.column) {
         |  children {
         |    c.entitySlider(kitchen)
-        |    c.entitySlider(kitchen).readout("percent")
+        |    c.entitySlider(kitchen).value("percent")
         |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call("light/toggle", kitchen)).icon("mdi:power") } }
         |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
         |  }
@@ -374,14 +374,14 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl } }.withSubSliders(List(
-        |      c.entitySlider(lamp2).readout("percent").icon(null).fromChooser(),
-        |      c.entitySlider(dimmer).readout("percent").icon(null).fromChooser()
-        |    ))
-        |    (c.entitySlider(dimmer)) { end = new Listing { c.tap.toggle(dimmer) } }.secondary("Kitchen").withSubSliders(List(
-        |      (c.entitySlider(lamp).readout("percent").icon(null)) { label = "${SmokeDashboard.longName}" },
-        |      c.entitySlider(lamp2).readout("percent").icon(null)
-        |    ))
+        |    (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl }; members {
+        |      c.entitySlider(lamp2).value("percent").icon(null).fromChooser()
+        |      c.entitySlider(dimmer).value("percent").icon(null).fromChooser()
+        |    } }
+        |    (c.entitySlider(dimmer)) { end = new Listing { c.tap.toggle(dimmer) }; members {
+        |      (c.entitySlider(lamp).value("percent").icon(null)) { label = "${SmokeDashboard.longName}" }
+        |      c.entitySlider(lamp2).value("percent").icon(null)
+        |    } }.secondary("Kitchen")
         |    (c.entitySlider(kitchen)) { members { c.entityCard(dump.entities.light_living_room) } }
         |  }
         |}

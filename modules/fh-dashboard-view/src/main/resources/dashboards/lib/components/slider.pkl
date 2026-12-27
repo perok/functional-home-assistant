@@ -62,9 +62,9 @@ const local function sliderFillColourRamp(minK: Int, maxK: Int): String =
 /// nullability error the editor shows (ADR 0013, "Shapes considered").
 typealias SlideAxis = hass.Entity|hass.Axis
 
-/// The named readouts: the two that need the card's axis config, and none.
-/// Anything else is a reading; see [[EntitySlider.readout]].
-typealias Readout = "state"|"percent"|"none"
+/// The values a slider has names for: the state, and the level as a percentage
+/// of its range. Anything else is a reading; see [[EntitySlider.value]].
+typealias SliderValue = "state"|"percent"|slotMod.Reading
 
 /// A slider on an axis of any entity, or on an entity whose domain has a
 /// [[domainAxes]] row; any other is a build error. The card is
@@ -83,7 +83,6 @@ class EntitySlider extends sliderBase.Slider {
   hidden hue: Boolean = on is hass.Colour
   /// A list element no simple shape reaches, so such an axis reads through CEL.
   hidden element: Int? = axis.element
-  hidden label: (String|slotMod.Reading)? = null
   // What the axis says, which an author's amend overrides.
   hidden action: String = axis.service
   hidden key: String = axis.key
@@ -141,33 +140,25 @@ class EntitySlider extends sliderBase.Slider {
       // The range the track draws, so the two cannot disagree.
       if (axis.sentWith == null) simpleMod.within(rangeMin, rangeMax)
       else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
-  /// The badge, defaulting to the entity's own icon. An MDI name, or a reading of one, overrides it;
-  /// `null` renders none.
-  hidden icon: icons.Icon? = ownIcon
-  // Already the `<i>`'s class where it is live, which an author's reading is not.
-  local ownIcon: icons.Icon? = icons.liveIconFor(entity) ?? icons.iconFor(entity)
+  icon = icons.iconOf(entity)
   /// What the line reads out: the state, the level as a percentage of the
-  /// range, nothing, or a reading. The names are shorthands for readings that
-  /// need the axis config, which is exposed for splicing:
+  /// range, a reading, or null for nothing. The names are shorthands for
+  /// readings that need the axis config, which is exposed for splicing:
   ///
-  ///   (c.entitySlider(l)) { readout = c.expr("\(percentExpr) + ' · ' + value.state") }
-  ///   (c.entitySlider(l)) { readout = c.exprOf(power, #"value.state + ' W'"#) }
+  ///   (c.entitySlider(l)) { value = c.expr("\(percentExpr) + ' · ' + value.state") }
+  ///   (c.entitySlider(l)) { value = c.exprOf(power, #"value.state + ' W'"#) }
   ///
   /// A head with member rows reads out nothing; the rows carry their own.
-  hidden readout: (Readout|slotMod.Reading) = if (members.isEmpty) "state" else "none"
-  // A readout, so whole numbers; no position (a light that is off) reads 0 %.
+  hidden value: SliderValue? = if (members.isEmpty) "state" else null
+  // Read, not positioned, so whole numbers; no position (a light that is off) reads 0 %.
   hidden percentExpr: String =
     "\(valueExpr).optMap(v, str(math.round((double(v) - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr)))) + ' %').orValue('0 %')"
   // A toggle-only row would read a permanent "0 %", and a group's rows usually
   // get `percent` in one `map`. An author's own reading is left alone.
-  hidden shownReadout: (Readout|slotMod.Reading) =
-    if (toggleOnly && readout == "percent") "state" else readout
+  local readOut: SliderValue? = if (toggleOnly && value == "percent") "state" else value
   subject = entity.entity_id
   active = slotMod.activeOf(entity) ?? false
-  title = slotMod.labelSlot(entity, label)
-  glyph =
-    if (icon is slotMod.Reading && icon == ownIcon) icon
-    else icon.ifNonNull((i) -> icons.glyph(i))
+  label = slotMod.labelSlot(entity, null)
   // An entity without the attribute (off, unavailable) reads the bottom of the
   // range, not "unavailable": the drag signal adopts it, and a press posting a
   // value outside the range is refused (`commitTap`'s check).
@@ -193,16 +184,16 @@ class EntitySlider extends sliderBase.Slider {
     else "var(--fh-accent)"
   hueTrack = hue
   kelvinTrack = on is hass.ColourTemp && reportsKelvin
-  reading =
-    if (shownReadout == "none") null
-    else if (shownReadout is slotMod.Reading) slotMod.textReading(shownReadout)
-    else if (shownReadout == "percent")
+  shownValue =
+    if (readOut == null) null
+    else if (readOut is slotMod.Reading) slotMod.textReading(readOut)
+    else if (readOut == "percent")
       (if (element != null) slotMod.celReading(percentExpr)
       else simpleMod.percent(valueAttr, rangeMin, rangeMax)) {
         default = "0 %"
       }
     else simpleMod.state()
-  readingFollowsDrag = shownReadout == "percent"
+  valueFollowsDrag = readOut == "percent"
   commit = commitTap
   press = if (toggleOnly) toggleTap else null
 
@@ -242,7 +233,7 @@ class EntitySlider extends sliderBase.Slider {
         on = a
         chosenAbove = false
         members = new {}
-        readout = self.readout
+        value = self.value
         greyed = dim
         disabled = if (dim) true else self.disabled
         // Without its switch, so the head is one axis.
@@ -304,13 +295,12 @@ class EntitySlider extends sliderBase.Slider {
       controlHead(offeredControls[0], false, true)
     else super.headNode
 
-  function label(l: String|slotMod.Reading): this = (this) { label = l }
   function action(a: String): this = (this) { action = a }
   function key(k: String): this = (this) { key = k }
   function min(m: Int): this = (this) { min = m }
   function max(m: Int): this = (this) { max = m }
   function valueAttr(a: String): this = (this) { valueAttr = a }
-  function readout(r: Readout|slotMod.Reading): this = (this) { readout = r }
+  function value(v: SliderValue?): this = (this) { value = v }
   /// No switch of its own: it shows the control chosen by the nearest switch
   /// above it, a group head's or [[controlChooser]]'s, greyed on one its light
   /// lacks. One press, the whole group on colour. A light with no main
@@ -325,18 +315,6 @@ class EntitySlider extends sliderBase.Slider {
   ///   c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))
   function opensOn(xs: List<hass.Axis?>): this =
     let (self = this) let (axs = xs.filterNonNull() as List<hass.Axis>) (self) { opensOnAxes = axs }
-  /// The member rows, each composed by the caller:
-  ///
-  ///   c.entitySlider(l).withSubSliders(
-  ///     l.members.map((m) -> c.entitySlider(m).readout("percent").icon(null))
-  ///   )
-  ///
-  /// A member that is not a slider goes through `members` directly.
-  function withSubSliders(sliders: List<EntitySlider>): this =
-    (this) { members = sliders.toListing() }
-  /// `.icon(null)` renders no badge.
-  function icon(i: icons.Icon?): this = (this) { icon = i }
-  function secondary(s: slotMod.Secondary): this = (this) { secondary = s }
 }
 
 /// One switch over the light sliders beneath it that are

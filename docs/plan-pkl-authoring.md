@@ -6,12 +6,13 @@ someone writing their own cards, and for us. Showing and switching things is eas
 number, showing a live text or building a card out of parts is not.
 
 **State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
-(ADR 0010), step 3, step 6, whose decisions are in ADR 0015 and in the two guides, and step 8.
+(ADR 0010), step 3, step 4's one vocabulary, step 6, whose decisions are in ADR 0015 and in the two
+guides, and step 8.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
 1. steps 1, 3, 6 and 8: built
-2. step 4's one vocabulary: the same option under the same name on every card
+2. step 4's one vocabulary, the same option under the same name on every card: built
 3. step 2, then the climate card out of #804
 4. step 4's checked names, then step 5
 5. the gauge (step 9), if there is time; step 7 last
@@ -100,9 +101,8 @@ Tried against pkl-lsp and a real home's service list (643 services in 98 domains
 - **Tokens:** a whole Home Assistant theme can no longer be pasted in as it is. What we do not read
   had no effect; a variable of one's own goes in `styles`.
 
-Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the same option under the
-same name on every card (what a card reads out is `value`, on a slider too; `.icon(null)` for none;
-`members { … }` for a slider's rows; the names they replace are removed), errors without the library's own frames, and `.render(c.entityCard)`, which
+Beside it: one vocabulary (built: every condition combines, and an option has one name on every
+card, ADR 0015), errors without the library's own frames, and `.render(c.entityCard)`, which
 builds but which the editor marks as a type error.
 
 ## 5. Taps

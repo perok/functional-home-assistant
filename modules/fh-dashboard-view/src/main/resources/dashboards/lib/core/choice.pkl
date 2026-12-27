@@ -16,7 +16,7 @@ import "variable.pkl" as varMod
 typealias Branch = nodeMod.LayoutNode|Listing<nodeMod.LayoutNode>
 
 /// A condition as an If is built from: a bool reading or predicate, or a
-/// `Boolean` the build already knows (`q.from(emptyRoom).any()` folds to `false`).
+/// `Boolean` the build already knows.
 typealias Condition = slotMod.Expr|Boolean
 
 /// One case of a [[ChosenNodes]]: its node where `by` reads `is`.
@@ -42,10 +42,6 @@ abstract class Choice {
     let (w = wire())
       w.cases.toList().flatMap((k) -> k.value.toList()) + (w.otherwise?.toList() ?? List())
 }
-
-const function conditionOf(c: Condition): slotMod.Expr =
-  if (c is Boolean) (if (c) pred.alwaysHolds else pred.neverHolds)
-  else c as slotMod.Expr
 
 const local function listingOf(b: Branch): Listing<nodeMod.LayoutNode> =
   if (b is Listing) b as Listing<nodeMod.LayoutNode> else new Listing<nodeMod.LayoutNode> { b as nodeMod.LayoutNode }
@@ -77,7 +73,7 @@ class Iff extends Choice {
     if (i.elifs.isEmpty) (i) { `then` { ...listingOf(n) } }
     else (i) { elifs { [i.elifs.length - 1] { nodes { ...listingOf(n) } } } }
   /// A further branch, taken when none before it holds: `.elif(q).then(b)`.
-  function elif(p: Condition): this = let (i = this) let (c = conditionOf(p))
+  function elif(p: Condition): this = let (i = this) let (c = pred.conditionOf(p))
     (i) { elifs { new Elif { condition = c } } }
   /// What shows when no branch holds; may be given more than once.
   function `else`(n: Branch): this = let (i = this) (i) { `else` { ...listingOf(n) } }
@@ -139,7 +135,7 @@ class Match extends Choice {
 }
 
 /// `nodeMod.iff(p)`: a branch for `p`, extended with `.then`, `.elif`, `.else`.
-const function iff(p: Condition): Iff = new Iff { condition = conditionOf(p) }
+const function iff(p: Condition): Iff = new Iff { condition = pred.conditionOf(p) }
 
 /// A choice over a value: a node variable's (`v.value`), possibly run through
 /// steps, or an entity-state reading (`simpleMod.state()`, a text reading). One

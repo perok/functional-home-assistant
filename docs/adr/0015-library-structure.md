@@ -53,6 +53,12 @@ conditions, variables, sets, taps and providers, and only a new kind of one of t
 A recipe that is a familiar card with more in its places is a subclass of that card, not a card of its own,
 so a page showing it beside other tiles carries one tile card.
 
+**An option has one name on every card**, base and entity alike, as a property and as the method of
+that name: `label`, `value`, `secondary`, `icon`, `active`, `disabled`, `tapAction`; null leaves the
+piece out. A fact in `components.test.pkl` holds every class to it. An entity card fills them in from
+its entity, so a base card needs no names of its own for the same things, and where a String means
+more than itself (`value("brightness")`) the card turns `value` into `shownValue`.
+
 Shared inputs keep one meaning across tiers: `secondary` is HA's name for the line below a card's
 main text, a literal or a reading everywhere; `disabled` is a boolean input on every pressable
 card, ORed with the tap's own refusal in shared helpers, so a card that places them honours it with
@@ -60,9 +66,9 @@ nothing of its own; `subject` is the base's one concession, an optional entity i
 reading falls back to.
 
 **The slider is the one split that was not mechanical**: the base takes a track, and the HA layer
-builds its position, fill and readout from one attribute, which the base cannot (a transform does
+builds its position, fill and value from one attribute, which the base cannot (a transform does
 not compose). Its drag commits through a call with a key and no value (ADR 0016). What makes a
-slider about an entity — its axes, fills and readout names — stays HA.
+slider about an entity — its axes, fills and the values it has names for — stays HA.
 
 ### Parts, and named places
 

@@ -19,8 +19,9 @@ typealias Input = String|Int|Float|Boolean|predMod.Tally|slotMod.Expr|slotMod.Fe
 
 /// What fills a boolean slot: a `Boolean` the build knows, or a value
 /// expression of a bool: a reading (`c.isOn(l)`, `c.expr("on > 2")`) or a
-/// condition (`q.from(lights).where(…).any()`). An aggregate the build can
-/// settle IS a `Boolean`, so a room with no lights needs no live slot.
+/// condition (`q.from(lights).where(…).any()`). One the build has settled
+/// ([[predMod.settled]]) is as good as a `Boolean`: a room with no lights needs
+/// no live slot.
 typealias BooleanInput = Boolean|slotMod.Expr
 
 /// The reading a live [[BooleanInput]] is; a condition becomes one holding its
@@ -35,7 +36,8 @@ const function booleanSlot(at: slotMod.Slot, input: slotMod.Expr): slotMod.Slot 
 
 /// A card's own `disabled`, as the slot `tapMod.refused` ORs in: not set for
 /// `false`, a literal for `true`, else a handler.
-const function disabledSlot(d: BooleanInput?): slotMod.Slot =
+const function disabledSlot(input: BooleanInput?): slotMod.Slot =
+  let (d = input.ifNonNull((x) -> predMod.settled(x)))
   if (d == null || d == false) tapMod.disabled
   else if (d == true) tapMod.disabled.of(true)
   else
@@ -158,10 +160,10 @@ abstract class LayoutNode {
   /// `v.valueIs(x)` lights it for this viewer: in the first HTML, then off the
   /// variable's own signals, the ask while one is out (a tab bar's open tab).
   function cellClassWhen(cls: String, `when`: BooleanInput): this =
-    let (self = this)
-      if (`when` is Boolean) (if (`when`) self.addCellClass(cls) else self)
+    let (self = this) let (w = predMod.settled(`when`))
+      if (w is Boolean) (if (w) self.addCellClass(cls) else self)
       else if (!(self is Node)) throw("cellClassWhen: a live class is a slot, which only a card node has — put it on the clause's node")
-      else (self) { liveClasses { [cls] = booleanReading(`when`) } }
+      else (self) { liveClasses { [cls] = booleanReading(w as slotMod.Expr) } }
   /// A custom property on the root, for the card's CSS to read by
   /// inheritance: a reading, kept live, or a fixed text, written as is with no
   /// signal:
@@ -340,14 +342,20 @@ const function inputsNamedIn(
 abstract class ActiveNode extends Node {
   /// `true`, `c.isOn(l)`, `c.expr("on > 0")`, or `lit.any()`.
   hidden active: BooleanInput = false
+  local lit: BooleanInput = predMod.settled(active)
   stateClasses {
-    when (active == true) { "fh-active" }
+    when (lit == true) { "fh-active" }
   }
   liveClasses {
-    when (!(active is Boolean)) {
-      ["fh-active"] = booleanReading(active as slotMod.Expr)
+    when (!(lit is Boolean)) {
+      ["fh-active"] = booleanReading(lit as slotMod.Expr)
     }
   }
+  /// `c.entityButton(l).active(c.isOn(l))`, or
+  /// `c.pill(c.tap.activate(s)).active(latest.eq(s))`, where
+  /// `latest = q.from(scenes).orderBy(q.desc(q.stateProp)).first()`. An entity
+  /// card is lit by its entity; `.active(false)` leaves its badge neither look.
+  function active(a: BooleanInput): this = (this) { active = a }
 }
 
 /// A card's markup. A card is a LEAF (no nodes slot) or STRUCTURE (some), and a

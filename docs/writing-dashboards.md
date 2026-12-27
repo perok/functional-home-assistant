@@ -385,6 +385,37 @@ q.from(dump.lights.all)
 
 When a member changes, only its own card is redrawn.
 
+Any two conditions combine with `.and(…)`, `.or(…)` and `.not()`, whatever they
+are about: `c.iff(lit.any().and(q.entity(door).stateIs("on")))`, or
+`.where(q.eq(q.stateProp, "on").and(q.eq(q.prop("area_id"), "stue")))`. Compare a
+number with `gt`, `gte`, `lt` and `lte`: `lit.count().gte(3)`.
+
+## What every card takes
+
+The same thing has the same name on every card that has it, as a method or in
+the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
+
+| | |
+|---|---|
+| `label` | its main text; an entity's own name if you set none |
+| `value` | what it reads out: the state unless you say otherwise. A text names an attribute on an entity card, and is `"state"` or `"percent"` on a slider |
+| `secondary` | a smaller line below the label |
+| `icon` | an MDI name; an entity's own if you set none |
+| `active` | whether it is lit |
+| `disabled` | whether it can be pressed |
+| `tapAction` | what a press does |
+
+`.value(null)` and `.icon(null)` leave that piece out. A slider holds the rows of
+a group in `members`:
+
+```pkl
+(c.entitySlider(dump.lights.stue)) {
+  members {
+    for (l in dump.entities.light_stue.members) { c.entitySlider(l).value("percent").icon(null) }
+  }
+}
+```
+
 ## Text and icons that follow Home Assistant
 
 A title, a label and a card's or a button's icon take fixed text or something

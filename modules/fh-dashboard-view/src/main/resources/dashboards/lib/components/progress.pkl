@@ -60,15 +60,14 @@ class ProgressCard extends entityMod.EntityCard {
   /// Whether it runs ([[runningOf]]), `true` when nothing can tell. The
   /// countdown reads empty and the bar is gone while it does not; a battery
   /// bar always shows. `c.iff(p.running).then(p)` hides the whole card.
-  hidden running: Boolean|pred.Predicate =
+  hidden running: Boolean|slotMod.Expr =
     runningOf(if (scale != null) entity else null, percent, status, defaults.progress.idleStates) ?? true
 
-  label = entity.device?.device_name
-  reading =
-    if (value != null) slotMod.valueSlot(value)
-    else if (scale != null) (simpleMod.duration(scale!!)) { valueWhile = running }
-    else if (isPercent(entity)) slotMod.valueSlot(slotMod.readingOf(entity))
-    else if (entity.isDuration) ""
+  label = entity.device?.device_name ?? slotMod.labelSlot(entity, null)
+  value =
+    if (scale != null) (simpleMod.duration(scale!!)) { valueWhile = running }
+    else if (isPercent(entity)) slotMod.valueOf(entity)
+    else if (entity.isDuration) null
     else throw("c.progress(\(entity.entity_id)) takes a countdown (a duration sensor) or a percentage (a % sensor)")
   secondary =
     if (status != null) new slotMod.Reading { entityId = status!!.entity_id }
@@ -81,7 +80,7 @@ class ProgressCard extends entityMod.EntityCard {
       else if (scale != null) barMod.remainingOfPeak(entity)
       else null)
       if (bar == null) new Listing {}
-      else if (percent?.device_class == "battery" || running == true) new Listing { bar }
+      else if (percent?.device_class == "battery" || pred.settled(running) == true) new Listing { bar }
       else new Listing { iffMod.iff(running).then(bar!!) }
 
   function percent(p: hass.SensorEntity): this = (this) { percent = p }
@@ -98,14 +97,14 @@ const local function runningOf(
   percent: hass.SensorEntity?,
   status: hass.SensorEntity?,
   idleStates: Listing<String>
-): pred.Predicate? =
-  let (byNumbers: pred.Predicate? =
+): slotMod.Expr? =
+  let (byNumbers: slotMod.Expr? =
     if (left != null) q.entity(left).gt(q.prop("state"), 0)
     else if (percent != null && percent.device_class != "battery")
       q.entity(percent).gt(q.prop("state"), 0).and(q.entity(percent).lt(q.prop("state"), 100))
     else null)
     if (byNumbers == null || status == null) byNumbers
-    else idleStates.toList().fold(byNumbers!!, (acc: pred.Predicate, w: String) -> acc.and(q.entity(status).stateIsNot(w)))
+    else idleStates.toList().fold(byNumbers!!, (acc: slotMod.Expr, w: String) -> acc.and(q.entity(status).stateIsNot(w)))
 
 ///     c.progress(dump.entities.sensor_washer_time_to_end)
 ///     c.progress(dump.entities.sensor_car_charging_time_left)

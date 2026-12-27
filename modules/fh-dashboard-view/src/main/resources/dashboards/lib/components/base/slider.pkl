@@ -236,7 +236,7 @@ class SliderControls extends nodeMod.Node {
   }
 }
 
-/// The slider. `position`, `fill` and `reading` are three readings rather than
+/// The slider. `position`, `fill` and `value` are three readings rather than
 /// one the card derives the rest from, because a transform is a CEL string or a
 /// Simple shape and neither composes.
 ///
@@ -247,20 +247,19 @@ class SliderControls extends nodeMod.Node {
 ///     icon = "mdi:lightbulb-group"
 ///     secondary = c.exprOf(dump.entities.sensor_kitchen_temp, #"value.state + ' °C'"#)
 ///     end { c.tap.toggle(dump.entities.light_lys) }
-///     members { c.entitySlider(a).readout("percent") c.entitySlider(b).readout("percent") }
+///     members { for (m in dump.entities.light_lys.members) { c.entitySlider(m).value("percent").icon(null) } }
 ///   }
 ///
 /// Members are ordinary nodes — another grouped slider, an [[EntityCard]], a
-/// query set — each with its own live patch. `EntitySlider.withSubSliders` is
-/// the chain form.
+/// query set — each with its own live patch.
 open class Slider extends nodeMod.Node {
   card = "slider"
-  hidden title: String|slotMod.Reading
+  hidden label: String|slotMod.Reading
   /// On an entity slider, often a `c.exprOf` reading of a DIFFERENT entity
   /// (the room's temperature beside its lights).
   hidden secondary: slotMod.Secondary? = null
-  /// The badge's MDI class (`mdi-lightbulb`). Null renders no badge.
-  hidden glyph: (String|slotMod.Reading)? = null
+  /// The badge's MDI name, or a reading of one. Null renders no badge.
+  hidden icon: icons.Icon? = null
   /// The badge's on look, as `Tile.active`.
   hidden active: nodeMod.BooleanInput = false
   hidden rangeMin: Number
@@ -276,10 +275,13 @@ open class Slider extends nodeMod.Node {
   /// A colour the head can read as well as the track: not `currentcolor`,
   /// which is the head's text there.
   hidden fillDefault: String = "var(--fh-accent)"
-  hidden reading: slotMod.Reading? = null
-  /// Whether a drag also moves the readout: only a percentage is a function of
+  /// What the line reads out, null for nothing.
+  hidden value: (String|slotMod.Reading)? = null
+  /// [[value]] as shown, for a subclass where a String means more than itself.
+  hidden shownValue: (String|slotMod.Reading)? = value
+  /// Whether a drag also moves the value: only a percentage is a function of
   /// the position.
-  hidden readingFollowsDrag: Boolean = false
+  hidden valueFollowsDrag: Boolean = false
   /// What a release posts: a call with a key and no value, which the drag
   /// supplies.
   hidden commit: tapMod.Call? = null
@@ -316,14 +318,16 @@ open class Slider extends nodeMod.Node {
     slotMod.subject.of(subject)
     nodeMod.disabledSlot(disabled)
     // `onRender`: an `aria-label` on a head that is never patched.
-    labelSlot.of(if (title is slotMod.Reading) (title as slotMod.Reading) { reads = "onRender" } else title)
-    badgeMod.iconOf(glyph)
+    labelSlot.of(if (label is slotMod.Reading) (label as slotMod.Reading) { reads = "onRender" } else label)
+    badgeMod.iconOf(icon)
     ...badgeMod.slots(active)
     tapMod.busyVisual.setIf(busyVisual)
-    // Absent rather than empty when there is no readout: a signal slot is blank
+    // Absent rather than empty when there is no value: a signal slot is blank
     // in the patch form, so a section over the value would drop the span.
-    when (reading != null) {
-      slotMod.signalled(stateSlot, reading!!, slotMod.asText)
+    when (shownValue is slotMod.Reading) {
+      slotMod.signalled(stateSlot, shownValue as slotMod.Reading, slotMod.asText)
+    } else {
+      when (shownValue != null) { stateSlot.of(shownValue) }
     }
     // Placed only because every signal slot must place its bind: `data-bind`
     // makes `data-attr:value` inert from the first pass
@@ -338,7 +342,7 @@ open class Slider extends nodeMod.Node {
         }, slotMod.asStyle("--fh-fill-colour"))
     else fillColorSlot.of(fillDefault)
     // Section flags, because one `cardDef` serves every slider on the page.
-    dragPercent.setIf(readingFollowsDrag)
+    dragPercent.setIf(valueFollowsDrag)
     toggleSlot.setIf(press != null)
     valueRestSlot.of(valueRest)
     hueTrackSlot.setIf(hueTrack)
@@ -350,7 +354,7 @@ open class Slider extends nodeMod.Node {
   }
   hidden textSlots: Listing<slotMod.Slot> = new {
     slotMod.subject.of(subject)
-    labelSlot.of(title)
+    labelSlot.of(label)
     slotMod.secondary(secondarySlot, secondary)
   }
   /// The heads it switches between, the first shown before anyone chooses. One
@@ -410,6 +414,13 @@ open class Slider extends nodeMod.Node {
     slotMod.childrenSlot.of(members)
   }
 
+  function label(l: String|slotMod.Reading): this = (this) { label = l }
+  /// `.value(null)` reads out nothing.
+  function value(v: (String|slotMod.Reading)?): this = (this) { value = v }
+  function secondary(s: slotMod.Secondary?): this = (this) { secondary = s }
+  /// `.icon(null)` for no badge.
+  function icon(i: icons.Icon?): this = (this) { icon = i }
+  function active(a: nodeMod.BooleanInput): this = (this) { active = a }
   function busyVisual(b: Boolean): this = (this) { busyVisual = b }
   function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
   // The track is the wrapper, its input and `.fh-slider-fill`: no browser paints

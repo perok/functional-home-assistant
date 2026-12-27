@@ -520,19 +520,19 @@ class InputsSuite extends DumpOnTimeout {
     }
   }
 
-  // The second line and the readout are the slider's head and text nodes, not
+  // The second line and the value are the slider's head and text nodes, not
   // the slider: values reach them through the slider, which an author sees.
-  private def countedSlider(secondary: String, readout: String): String =
+  private def countedSlider(secondary: String, value: String): String =
     s"""    ((c.entitySlider(dump.entities.${kitchen.dumpKey})
        |      .secondary(c.expr($secondary))
-       |      .readout(c.expr($readout)))) {
+       |      .value(c.expr($value)))) {
        |      inputs {
        |        ["lights_on"] = q.from(lights).where(q.eq(q.stateProp, "on")).count()
        |        ["lights_total"] = lights.length
        |      }
        |    }""".stripMargin
 
-  test("a slider's second line and readout read the slider's own values") {
+  test("a slider's second line and value read the slider's own values") {
     val body =
       countedSlider(counted, "#\"string(lights_on) + ' lit'\"#")
     withServer(body)(_.page()).map { html =>

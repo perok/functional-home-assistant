@@ -242,9 +242,9 @@ class LightSliderSuite extends DumpOnTimeout {
   ) {
     val lamp2 = lamp.copy(entityId = "light.lamp2")
     val card =
-      s"c.entitySlider(dump.entities.${lamp.dumpKey}).withSubSliders(List(" +
-        s"c.entitySlider(dump.entities.${lamp2.dumpKey}).fromChooser(), " +
-        s"c.entitySlider(dump.entities.${dimmer.dumpKey}).fromChooser()))"
+      s"(c.entitySlider(dump.entities.${lamp.dumpKey})) { members { " +
+        s"c.entitySlider(dump.entities.${lamp2.dumpKey}).fromChooser(); " +
+        s"c.entitySlider(dump.entities.${dimmer.dumpKey}).fromChooser() } }"
     val groupEntry =
       s"""amends "@fh-dashboard/entry.pkl"
          |

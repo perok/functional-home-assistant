@@ -343,12 +343,57 @@ facts {
   ["a count the BUILD can settle folds to a constant"] {
     // No live filter, so the answer is known now — and the card this guards is
     // dropped at build time rather than carrying a condition that cannot move.
-    q.from(stue).count().gt(1) == true
-    q.from(stue).count().gt(5) == false
+    q.from(stue).count().gt(1) == pred.alwaysHolds
+    q.from(stue).count().gt(5) == pred.neverHolds
     // An empty room counts zero, so `any()` is statically false.
-    q.from(List()).any() == false
+    q.from(List()).any() == pred.neverHolds
     // A registry filter still folds: only one light is in kjokken.
-    q.from(allEnts).where(q.eq(q.prop("area_id"), "kjokken")).count().eq(1) == true
+    q.from(allEnts).where(q.eq(q.prop("area_id"), "kjokken")).count().eq(1) == pred.alwaysHolds
+  }
+
+  ["every condition combines, whatever the build made of it"] {
+    local e: hass.Entity = stue[0]
+    local on = q.from(stue).where(q.eq(q.stateProp, "on"))
+    local stateOn = q.entity(e).stateIs("on")
+    // What a home has decides which of these the build settles, never whether
+    // the next one can follow.
+    q.from(List()).any().and(stateOn) == pred.neverHolds
+    q.from(List()).any().or(stateOn) == stateOn
+    q.from(List()).any().not() == pred.alwaysHolds
+    on.any().and(stateOn) is pred.PAnd
+    on.first().eq(e).not() is pred.PNot
+    c.isOn(e).and(on.none()) is pred.PAnd
+    c.expr("value.state == 'on'").or(true) == pred.alwaysHolds
+    c.variable("mode").valueIs("all").or(stateOn) is pred.POr
+    // One level however it is chained, so a repeated condition is read once.
+    (stateOn.and(on.any()).and(stateOn) as pred.PAnd).items.length == 2
+  }
+
+  ["a condition about the candidate combines as `all`, `any` and `not` do"] {
+    local on = q.eq(q.stateProp, "on")
+    local inStue = q.eq(q.prop("area_id"), "stue")
+    local sent = (f) -> new JsonRenderer {}.renderValue(q.from(allEnts).where(f).render((e) -> c.entityCard(e)).fill())
+    sent.apply(on.and(inStue)) == sent.apply(q.all(List(on, inStue)))
+    sent.apply(on.or(inStue)) == sent.apply(q.any(List(on, inStue)))
+    sent.apply(on.or(inStue).not()) == sent.apply(q.not(q.any(List(on, inStue))))
+    sent.apply(on.or(c.variable("mode").valueIs("all"))) == sent.apply(q.any(List(on, c.variable("mode").valueIs("all"))))
+  }
+
+  ["at least and at most, wherever more and less are"] {
+    local stateAt = q.entity(stue[0])
+    q.from(stue).count().gte(stue.length) == pred.alwaysHolds
+    q.from(stue).count().lte(0) == pred.neverHolds
+    (q.from(stue).where(q.eq(q.stateProp, "on")).count().gte(2) as pred.Count).op == "gte"
+    stateAt.gte(q.prop("brightness"), 20).op == "gte"
+    stateAt.lte(q.prop("brightness"), 20).op == "lte"
+    q.gte(q.attr("brightness"), 20).op == "gte"
+    q.lte(q.attr("brightness"), 20).op == "lte"
+  }
+
+  ["not of a reading that says more than its steps reads it whole"] {
+    local plain = c.isOn(stue[0])
+    plain.not().source == plain.source
+    (plain) { default = true }.not().source is slotMod.ListRead
   }
 
   ["a counted set needs no card — counting is not rendering"] {
@@ -729,11 +774,11 @@ facts {
   ["`first()` is a constant when the build can tell who leads"] {
     local a: hass.SceneEntity = new { entity_id = "scene.a"; area_id = "stue" }
     local b: hass.SceneEntity = new { entity_id = "scene.b" }
-    q.from(List(a, b)).first().eq(a) == true
-    q.from(List(a, b)).first().eq(b) == false
-    q.from(List(a, b)).first().ne(b) == true
+    q.from(List(a, b)).first().eq(a) == pred.alwaysHolds
+    q.from(List(a, b)).first().eq(b) == pred.neverHolds
+    q.from(List(a, b)).first().ne(b) == pred.alwaysHolds
     // A registry key sorts at build time, so it leaves nothing live either.
-    q.from(List(a, b)).orderBy(q.desc(q.prop("entity_id"))).first().eq(b) == true
+    q.from(List(a, b)).orderBy(q.desc(q.prop("entity_id"))).first().eq(b) == pred.alwaysHolds
   }
 
   ["`first()` over a live ordering is a leader condition the runtime decides"] {
@@ -755,7 +800,7 @@ facts {
       .where(q.eq(q.prop("area_id"), "stue"))
       .orderBy(q.desc(q.stateProp))
       .first()
-    inStue.eq(b) == false
+    inStue.eq(b) == pred.neverHolds
     (inStue.eq(a) as pred.First).candidates.toList() == List("scene.a")
   }
 

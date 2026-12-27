@@ -92,7 +92,7 @@ c.iff(p).then(a).elif(q).then(b).`else`(x)                     // first to hold 
 each viewer's own and no flip is involved; a chain may mix one `elif` of each kind, which makes it a
 viewer pick. A match over a variable (tabs, a select's label, a slider's main controls) has one case
 per value, and `validate` refuses a declared value no case takes. `iff` accepts a `Boolean` too, for
-a count the build settles. `else` is reserved in Pkl and backticked everywhere (ADR 0006).
+what the build knows. `else` is reserved in Pkl and backticked everywhere (ADR 0006).
 
 ## Rejected
 

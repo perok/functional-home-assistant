@@ -3,16 +3,19 @@
 /// what it paints is its cell's on look (`node.pkl`'s `ActiveNode`).
 module core.badge
 
+import "icon.pkl" as icons
 import "node.pkl" as nodeMod
+import "predicate.pkl" as predMod
 import "slot.pkl" as slotMod
 import "tap.pkl" as tapMod
 
 /// The glyph in the seat: the `<i>`'s whole class.
 const icon: slotMod.Slot = slotMod.cssClass("icon")
 
-/// [[icon]] holding `glyph`: a reading moves as the `<i>`'s class signal.
-const function iconOf(glyph: (String|slotMod.Reading)?): slotMod.Slot =
-  slotMod.liveClass(icon, glyph)
+/// [[icon]] holding an author's `i`: a reading moves as the `<i>`'s class
+/// signal, and null is no seat.
+const function iconOf(i: icons.Icon?): slotMod.Slot =
+  slotMod.liveClass(icon, i.ifNonNull((x) -> icons.glyph(x)))
 
 /// Set while the card's `active` is live, which is what tells its off from a
 /// badge that has none.
@@ -28,7 +31,7 @@ const function seat(extraClass: String, glyph: String, spin: String): String =
 /// `slots { ...badgeMod.slots(active) }`.
 const function slots(active: nodeMod.BooleanInput): Listing<slotMod.Slot> =
   new {
-    onoff.setIf(!(active is Boolean))
+    onoff.setIf(!(predMod.settled(active) is Boolean))
   }
 
 /// The spin for a seat on a card with one tap (the tile, the switch): while

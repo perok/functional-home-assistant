@@ -37,12 +37,21 @@ typealias Scalar = String|Int|Float|Boolean
 // live condition out of a static position.
 
 /// Everything that can appear where a condition is expected, resolved or not.
-/// The two positions that would make the alias cyclic take `Any`.
-typealias Cond = Boolean|slotMod.Expr|Pending|CandidateTerm|Group
+typealias Cond = Boolean|slotMod.Expr|Term
+
+/// A condition about the candidate, which the build has yet to resolve. It
+/// combines as every condition does: `q.eq(q.stateProp, "on").and(…)`.
+abstract class Term {
+  function and(other: Boolean|slotMod.Expr|Term): Term =
+    let (l = this) new Group { gop = "all"; items = List(l, other) }
+  function or(other: Boolean|slotMod.Expr|Term): Term =
+    let (l = this) new Group { gop = "any"; items = List(l, other) }
+  function not(): Term = let (l = this) new Group { gop = "not"; items = List(l) }
+}
 
 /// A comparison whose key is not resolved yet: it folds to a `Boolean` on a
 /// registry fact, or becomes a live `pred.Cmp`.
-class Pending {
+class Pending extends Term {
   key: PropName
   op: pred.PredicateOp
   value: Scalar
@@ -50,13 +59,13 @@ class Pending {
 
 /// A term computed from the candidate. A term rather than a bare lambda, so it
 /// composes: inside `any`/`all`/`not` a lambda has no candidate in scope.
-class CandidateTerm {
+class CandidateTerm extends Term {
   fn: (Member) -> Any
 }
 
 /// A group with an unresolved operand. [[all]]/[[any]]/[[not]] fold
 /// immediately when they can, so an author never picks an eager or lazy form.
-class Group {
+class Group extends Term {
   gop: "all"|"any"|"not"
   items: List<Any>
 }
@@ -64,50 +73,18 @@ class Group {
 const local function isResolved(xs: List<Cond>): Boolean =
   xs.every((i) -> i is Boolean || i is slotMod.Expr)
 
-function all(xs: List<Cond>): Cond =
-  if (isResolved(xs)) foldAll(xs as List<Boolean|slotMod.Expr>)
+function all(xs: List<Cond>): slotMod.Expr|Term =
+  if (isResolved(xs)) pred.conditionOf(pred.allOf(xs as List<Boolean|slotMod.Expr>))
   else new Group { gop = "all"; items = xs }
 
 /// A statically-true term short-circuits the whole thing, which is why presence
 /// residuals can differ between members of one set.
-function any(xs: List<Cond>): Cond =
-  if (isResolved(xs)) foldAny(xs as List<Boolean|slotMod.Expr>)
+function any(xs: List<Cond>): slotMod.Expr|Term =
+  if (isResolved(xs)) pred.conditionOf(pred.anyOf(xs as List<Boolean|slotMod.Expr>))
   else new Group { gop = "any"; items = xs }
 
-function not(x: Cond): Cond =
-  if (x is Boolean) !x
-  else if (x is slotMod.Expr) new pred.PNot { item = x }
-  else new Group { gop = "not"; items = List(x) }
-
-// Both folds canonicalise — flatten same-kind nesting, dedupe, unwrap a single
-// survivor — so a presence residual equal to a branch guard is not evaluated
-// twice. One level suffices, since every group is built through these.
-const local function flatten(
-  gop: String, ts: List<slotMod.Expr>
-): List<slotMod.Expr> =
-  ts.flatMap((t) ->
-    if (gop == "and" && t is pred.PAnd) t.items.toList()
-    else if (gop == "or" && t is pred.POr) t.items.toList()
-    else List(t)).distinct
-
-const local function listing(ts: List<slotMod.Expr>): Listing<slotMod.Expr> =
-  new Listing { for (t in ts) { t } }
-
-const local function foldAll(xs: List<Boolean|slotMod.Expr>): Boolean|slotMod.Expr =
-  if (xs.any((i) -> i is Boolean && i == false)) false
-  else
-    let (rest = flatten("and", xs.filter((i) -> i is slotMod.Expr) as List<slotMod.Expr>))
-      if (rest.isEmpty) true
-      else if (rest.length == 1) rest.first
-      else new pred.PAnd { items = listing(rest) }
-
-const local function foldAny(xs: List<Boolean|slotMod.Expr>): Boolean|slotMod.Expr =
-  if (xs.any((i) -> i is Boolean && i == true)) true
-  else
-    let (rest = flatten("or", xs.filter((i) -> i is slotMod.Expr) as List<slotMod.Expr>))
-      if (rest.isEmpty) false
-      else if (rest.length == 1) rest.first
-      else new pred.POr { items = listing(rest) }
+function not(x: Cond): slotMod.Expr|Term =
+  if (x is Term) x.not() else pred.conditionOf(pred.notOf(x as Boolean|slotMod.Expr))
 
 // ---- property references, shared by predicates and ordering -----------------
 //
@@ -222,7 +199,9 @@ const local function cmp(k: PropName, cmpOp: pred.PredicateOp, v: Scalar): Pendi
 function eq(k: PropName, v: Scalar): Pending = cmp(k, "eq", v)
 function ne(k: PropName, v: Scalar): Pending = cmp(k, "ne", v)
 function gt(k: PropName, v: Scalar): Pending = cmp(k, "gt", v)
+function gte(k: PropName, v: Scalar): Pending = cmp(k, "gte", v)
 function lt(k: PropName, v: Scalar): Pending = cmp(k, "lt", v)
+function lte(k: PropName, v: Scalar): Pending = cmp(k, "lte", v)
 
 // ---- naming another entity --------------------------------------------------
 
@@ -240,7 +219,9 @@ class EntityRef {
   function eq(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "eq", v)
   function ne(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "ne", v)
   function gt(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "gt", v)
+  function gte(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "gte", v)
   function lt(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "lt", v)
+  function lte(k: PropName, v: Scalar): pred.Cmp = cmpOn(id, source, k, "lte", v)
 }
 
 /// Prefer the typed dump entity — `q.entity(dump.e_taklys)` — so a typo is a
@@ -445,7 +426,7 @@ class EntitySet extends pred.TallyOf {
           let (prepared = l.filters.map((f) -> ready(l.items, f)))
             l.items
               .map((e) ->
-                Pair(pred.idOf(e), foldAll(prepared.map((r) -> decide(r, l.items, e)))))
+                Pair(pred.idOf(e), pred.allOf(prepared.map((r) -> decide(r, l.items, e)))))
               .filter((p) -> !(p.second is Boolean && p.second == false))
         of = l.kind
       }
@@ -456,9 +437,9 @@ class EntitySet extends pred.TallyOf {
   function present(): pred.PresentList =
     let (n = count()) new pred.PresentList { candidates = n.candidates; `when` = n.`when`; of = n.of }
 
-  function any(): Cond = count().gt(0)
-  function none(): Cond = count().eq(0)
-  function all(): Cond = let (l = this) count().eq(l.count().residuals.length)
+  function any(): slotMod.Expr = count().gt(0)
+  function none(): slotMod.Expr = count().eq(0)
+  function all(): slotMod.Expr = let (l = this) count().eq(l.count().residuals.length)
 
   /// The first present member under [[orderBy]], waiting to be compared:
   /// `.first().eq(s)` holds while `s` leads. Reads `where` and `orderBy`, not
@@ -475,7 +456,7 @@ class EntitySet extends pred.TallyOf {
         let (prepared = l.filters.map((f) -> ready(l.items, f)))
           new FirstRef {
             residuals = ordering.entities.map((e) ->
-              Pair(pred.idOf(e), foldAll(prepared.map((r) -> decide(r, l.items, e)))))
+              Pair(pred.idOf(e), pred.allOf(prepared.map((r) -> decide(r, l.items, e)))))
             terms = ordering.terms
             of = l.kind
           }
@@ -492,7 +473,7 @@ class EntitySet extends pred.TallyOf {
             l.items,
             l.branches,
             l.cap,
-            (e) -> foldAll(prepared.map((r) -> decide(r, l.items, e))))) { of = l.kind }
+            (e) -> pred.allOf(prepared.map((r) -> decide(r, l.items, e))))) { of = l.kind }
 
   /// The layout node, for a set among other content: an element of its own
   /// (`.fh-group`, which lays its members out as the surrounding box's own
@@ -510,9 +491,9 @@ function from(xs: List<Member>): EntitySet =
       throw("q.from(…) mixes \(kinds.join(", ")): a set holds one kind, so write one set per kind")
     else new EntitySet { items = xs }
 
-/// A count waiting to be compared. Comparing it yields a condition, or a
-/// constant when no candidate's presence depends on live state — so `.any()`
-/// on a room with no lights is `false` at build time and its card is dropped.
+/// A count waiting to be compared. Comparing it yields a condition, one the
+/// build has settled ([[pred.PConst]]) when no candidate's presence depends on
+/// live state: `.any()` on a room with no lights never holds, and reads nothing.
 class CountRef extends pred.Tally {
   /// Candidate id -> `true` if the build settled it, else its live predicate.
   hidden residuals: List<Pair<String, Boolean|slotMod.Expr>>
@@ -528,14 +509,16 @@ class CountRef extends pred.Tally {
   hidden knownCount: Int? =
     if (residuals.every((p) -> p.second == true)) residuals.length else null
 
-  function gt(v: Int): Cond = let (l = this) l.compareTo("gt", v)
-  function lt(v: Int): Cond = let (l = this) l.compareTo("lt", v)
-  function eq(v: Int): Cond = let (l = this) l.compareTo("eq", v)
-  function ne(v: Int): Cond = let (l = this) l.compareTo("ne", v)
+  function gt(v: Int): slotMod.Expr = let (l = this) l.compareTo("gt", v)
+  function gte(v: Int): slotMod.Expr = let (l = this) l.compareTo("gte", v)
+  function lt(v: Int): slotMod.Expr = let (l = this) l.compareTo("lt", v)
+  function lte(v: Int): slotMod.Expr = let (l = this) l.compareTo("lte", v)
+  function eq(v: Int): slotMod.Expr = let (l = this) l.compareTo("eq", v)
+  function ne(v: Int): slotMod.Expr = let (l = this) l.compareTo("ne", v)
 
-  function compareTo(cmpOp: pred.PredicateOp, v: Int): Cond =
+  function compareTo(cmpOp: pred.PredicateOp, v: Int): slotMod.Expr =
     let (l = this)
-      if (l.knownCount != null) staticCompare(cmpOp, l.knownCount!!, v)
+      if (l.knownCount != null) pred.conditionOf(applyOp(cmpOp, l.knownCount!!, v))
       else
         new pred.Count {
           candidates = l.candidates
@@ -556,7 +539,7 @@ class FirstRef {
   hidden terms: List<pred.SortTerm>
   hidden of: ("area"|"floor")? = null
 
-  function eq(e: Member): Boolean|slotMod.Expr =
+  function eq(e: Member): slotMod.Expr =
     let (l = this)
       let (id = pred.idOf(e))
       let (present = l.residuals.filter((p) -> p.second != false))
@@ -565,9 +548,9 @@ class FirstRef {
             first().eq: '\(id)' is not one of the set's candidates, so
             it could never lead. Compare a member of the list given to `from`.
             """)
-        else if (!present.any((p) -> p.first == id)) false
+        else if (!present.any((p) -> p.first == id)) pred.neverHolds
         else if (l.terms.isEmpty && present.first.second == true)
-          present.first.first == id
+          pred.conditionOf(present.first.first == id)
         else
           new pred.First {
             candidates = new Listing { for (p in present) { p.first } }
@@ -583,15 +566,8 @@ class FirstRef {
             of = l.of
           }
 
-  function ne(e: Member): Boolean|slotMod.Expr =
-    let (r = this.eq(e)) if (r is Boolean) !r else new pred.PNot { item = r as slotMod.Expr }
+  function ne(e: Member): slotMod.Expr = eq(e).not()
 }
-
-const local function staticCompare(cmpOp: String, n: Int, v: Int): Boolean =
-  if (cmpOp == "gt") n > v
-  else if (cmpOp == "lt") n < v
-  else if (cmpOp == "eq") n == v
-  else n != v
 
 // ---- the fold ---------------------------------------------------------------
 //
@@ -641,7 +617,7 @@ const local function ready(items: List<Member>, f: Any): Ready =
           new ReadyConst {
             value = new pred.Cmp { part = from as simpleMod.Attr?; op = pd.op; value = pd.value }
           }
-  else new ReadyConst { value = f as (Boolean|slotMod.Expr) }
+  else new ReadyConst { value = pred.settled(f as (Boolean|slotMod.Expr)) }
 
 // `items` travels only to re-enter [[ready]] for a [[ReadyFn]].
 const local function decide(
@@ -653,10 +629,9 @@ const local function decide(
   else
     let (g = r as ReadyGroup)
       let (kids = g.terms.map((x) -> decide(x, items, e)))
-        if (g.gop == "all") foldAll(kids)
-        else if (g.gop == "any") foldAny(kids)
-        else if (kids.first is Boolean) !(kids.first as Boolean)
-        else new pred.PNot { item = kids.first as slotMod.Expr }
+        if (g.gop == "all") pred.allOf(kids)
+        else if (g.gop == "any") pred.anyOf(kids)
+        else pred.notOf(kids.first)
 
 // The branches that can still win for one candidate, with their residual
 // guards. An unconditional branch ends the list: nothing after it can win.
@@ -678,7 +653,7 @@ const local function conjoin(
   let (parts =
         (if (presence is slotMod.Expr) List(presence as slotMod.Expr) else List()) +
         (if (branch != null) List(branch) else List()))
-    if (parts.isEmpty) null else foldAll(parts) as slotMod.Expr
+    if (parts.isEmpty) null else pred.allOf(parts) as slotMod.Expr
 
 // `items` is the UNSORTED list: sorting must not change whether a name is a
 // registry fact. Presence is folded into each clause's guard, so presence and

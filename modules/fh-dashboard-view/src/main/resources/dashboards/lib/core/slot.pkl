@@ -20,6 +20,16 @@ import "node.pkl" as nodeMod
 open class Expr {
   source: Value|String|Number|Boolean
   steps: Listing<simpleMod.Step> = new {}
+
+  /// Holds while both do. The operators `&&`, `||` and `!` are for what the
+  /// build knows; these are for what is read live.
+  function and(other: Expr|Boolean): Expr =
+    let (l = this) predMod.conditionOf(predMod.allOf(List(l, other)))
+  /// Holds while either does.
+  function or(other: Expr|Boolean): Expr =
+    let (l = this) predMod.conditionOf(predMod.anyOf(List(l, other)))
+  /// Holds while this does not.
+  function not(): Expr = let (l = this) predMod.conditionOf(predMod.notOf(l))
 }
 
 /// What a slot reads, with no binding yet (`docs/terminology.md`). The card it
@@ -78,9 +88,8 @@ open class Reading extends Expr {
   /// own: no signal.
   hidden valueWhile: nodeMod.BooleanInput = true
   valueWhileSlot: Reading? =
-    if (valueWhile == true) null
-    else if (valueWhile == false) nodeMod.booleanReading(predMod.neverHolds)
-    else nodeMod.booleanReading(valueWhile as Expr)
+    if (predMod.settled(valueWhile) == true) null
+    else nodeMod.booleanReading(predMod.conditionOf(valueWhile))
 }
 
 /// A step's operand: a literal, or a part of an entity.
@@ -458,11 +467,10 @@ const CLOCK_TIME_EXPR: String = #"""
   """#
 
 /// What an entity card reads out when told nothing: the clock time of a scene
-/// or a button's last activation, else null (the state with its unit).
-const function readingOf(e: hass.Entity): Reading? =
+/// or a button's last activation, else the state with its unit.
+const function valueOf(e: hass.Entity): Reading =
   if (activeTables.lastHappened.contains(e.domain)) celReading(CLOCK_TIME_EXPR)
-  else null
-
+  else valueSlot(null)
 
 /// A live value for a display field that also takes a plain string, CEL over
 /// the whole entity as `value`:

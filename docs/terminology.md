@@ -78,10 +78,11 @@ comparison picks its meaning, where a value leaves it — is ADR 0035, the value
 evaluator runs every reading, slot and condition alike.
 
 **Condition** — the yes/no thing `c.iff` takes: any `slotMod.Expr` of a bool (the wire's
-`ValueExpr`). The library's are `pred.Predicate`s — like a **Reading** a source and its steps,
+`ValueExpr`). The library's are in `core/predicate.pkl` — like a **Reading** a source and its steps,
 without a reading's slot fields: `q.from(xs).where(…).any()`, `q.entity(e).stateIs("on")` — and a
-reading of a bool is one too, CEL included (`c.exprOf(e, "value.state == 'on'")`). A boolean input
-takes one where it takes a reading. `c.iff` also takes a node variable at a value (`v.valueIs("30d")`),
+reading of a bool is one too, CEL included (`c.exprOf(e, "value.state == 'on'")`). `.and`, `.or` and `.not()`
+combine any of them, a **Term** (a query's `q.eq(q.stateProp, …)`, about a candidate not yet known)
+included. A boolean input takes one where it takes a reading. `c.iff` also takes a node variable at a value (`v.valueIs("30d")`),
 which is a bool reading but not a condition there: it is a viewer's selection, so it is not shared
 and never flips. The library
 writes one of the fast tier's steps (ADR 0028) — a read and `Compare`, `Not`, `AllOf`/`AnyOf` over a

@@ -2077,12 +2077,12 @@ class PklBuildSuite extends munit.FunSuite {
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |a: hass.GenericEntity = new { entity_id = "light.a"; domain = "light" }
         |cover: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
-        |node = (c.entitySlider(light).withSubSliders(List(a, cover).map((m) -> c.entitySlider(m).readout("percent")))) { icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call("homeassistant/toggle", light)).icon("mdi:power") } }
+        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value("percent") } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call("homeassistant/toggle", light)).icon("mdi:power") } }
         |""".stripMargin
     )
     assertEquals(group.card, "slider")
     assertEquals(group.valueSlots("group").expr.constant, Some(true))
-    // A head does not repeat a readout its rows carry.
+    // A head does not repeat a value its rows carry.
     assert(
       !rowOf(group).valueSlots.contains("state"),
       clue = group.valueSlots.keySet
@@ -2207,12 +2207,12 @@ class PklBuildSuite extends munit.FunSuite {
     )
   }
 
-  test("a slider's readout takes an expression, not just the two names") {
+  test("a slider's value takes an expression, not just the two names") {
     // `percentExpr` and friends are the card's hidden properties, spliceable
     // instead of re-derived.
     val own = probeComponent(
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
-        |node = (c.entitySlider(light)) { readout = c.expr("\(percentExpr) + ' · ' + value.state") }
+        |node = (c.entitySlider(light)) { value = c.expr("\(percentExpr) + ' · ' + value.state") }
         |""".stripMargin
     )
     val state = rowOf(own).bound("state")
@@ -2227,7 +2227,7 @@ class PklBuildSuite extends munit.FunSuite {
     val other = probeComponent(
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |power: hass.GenericEntity = new { entity_id = "sensor.w"; domain = "sensor" }
-        |node = (c.entitySlider(light)).readout(c.exprOf(power, #"value.state + ' W'"#))
+        |node = (c.entitySlider(light)).value(c.exprOf(power, #"value.state + ' W'"#))
         |""".stripMargin
     )
     assertEquals(rowOf(other).bound("state").entityId, Some("sensor.w"))

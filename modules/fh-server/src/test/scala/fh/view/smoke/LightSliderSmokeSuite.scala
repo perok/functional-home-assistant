@@ -55,7 +55,7 @@ class LightSliderSmokeSuite extends SmokeSuite {
          |import "@fh-home/dump.pkl" as dump
          |
          |access = c.access.public
-         |local group = c.entitySlider($lamp).withSubSliders(List(c.entitySlider($lamp)))
+         |local group = (c.entitySlider($lamp)) { members { c.entitySlider($lamp) } }
          |card = (c.column) {
          |  children {
          |    group
@@ -262,9 +262,9 @@ class LightSliderSmokeSuite extends SmokeSuite {
          |    c.entitySlider(${e(yellow)})
          |    c.entitySlider(${e(blue)})
          |    c.entitySlider(${e(blind)})
-         |    c.entitySlider(${e(red)}).withSubSliders(List(c.entitySlider(${e(
+         |    (c.entitySlider(${e(red)})) { members { c.entitySlider(${e(
           blue
-        )})))
+        )}) } }
          |    c.entitySlider(${e(dimmer)}).textOverflow("scroll")
          |    c.entitySlider(${e(dimmer)}).disabled(true)
          |  }
