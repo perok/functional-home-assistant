@@ -88,11 +88,18 @@ Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the sam
 same name on every card, errors without the library's own frames, and `.render(c.entityCard)`, which
 builds but which the editor marks as a type error.
 
-**To decide:** a boot. It takes the new dump as it comes, so a page naming something Home Assistant
-has not loaded yet does not build. Proposed: a boot follows `DumpRefresh`'s rule, where a new dump
-replaces the last one only if no page that builds today breaks. The page then builds on the last
-dump and the missing name is a warning. It covers entities too. A boot whose dump changed may cost
-an evaluation more; to be measured on the Pi.
+**To decide:** a boot. The rule that a new dump replaces the last one only if no page that builds
+today breaks (`DumpRefresh`) holds while the server runs, but a boot skips it: `prepareDumps` pins
+whatever Home Assistant has at that moment, and the stored site JSON (`SiteEvalCache`) is keyed on
+that dump, so a dump that came up short also misses the stored JSON. Proposed, with what exists:
+
+1. A boot serves the last pinned dump, whose site JSON is stored, so nothing is evaluated.
+2. Once Home Assistant reports `RUNNING`, the new dump goes through `DumpRefresh` as any other.
+3. Only a first boot, with no dump to serve, waits for Home Assistant.
+
+A refresh waits for `RUNNING` always, not only at boot, so a Home Assistant restart is covered too.
+To check when building: an add-on upgrade brings a new library, which the last dump is packaged
+against again.
 
 ## 5. Taps
 
