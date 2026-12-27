@@ -187,7 +187,7 @@ what should stay below the header is placed in it, and the header grows to hold 
   is a new session on the same stream, or, where the head differs, a new document.
 - Repainting is an addition to the page load, never a replacement: nothing may depend on a page
   having navigated in place, so removing the navigate's click leaves every link a plain load. A
-  per-device opt-out back to page loads is deferred (#732).
+  per-device opt-out back to page loads is deferred (#907).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
 - A bar of links between dashboards is the site's `frame { nav = … }`. A navigation replaces both
   parts only where their themes differ.

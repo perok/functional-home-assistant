@@ -199,7 +199,7 @@ window.fhPath = () =>
  * nothing is pushed and the load is a reload.
  *
  * Every page with JS navigates by repaint. A per-device opt-out back to page
- * loads (a `localStorage` flag read here) is designed in #732 and not built.
+ * loads (a `localStorage` flag read here) is noted in #907 and not built.
  *
  * True when this page goes to `path`, by repaint or load: the click then sets
  * the page's ask (`core/tap.pkl`'s `navAsk`). False for a click left to the

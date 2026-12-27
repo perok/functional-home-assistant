@@ -58,7 +58,7 @@ head. Nothing in the rendering pipeline changes.
 
 Caching the page is a design for showing the last page when the server cannot be reached, not for
 faster navigation: on a LAN the network answers first, and a cached copy still pays the page's
-boot (#732). The stream heals a cached copy as it heals any page: resume, repaint or reload.
+boot (#907). The stream heals a cached copy as it heals any page: resume, repaint or reload.
 
 - **Network-first with a short timeout**, never cache-first: when the server orders a reload
   because the head changed, a cache-first worker would hand back the same head and loop forever.
