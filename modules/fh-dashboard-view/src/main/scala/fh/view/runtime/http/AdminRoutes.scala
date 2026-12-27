@@ -1,6 +1,7 @@
 package fh.view.runtime.http
 
 import cats.effect.IO
+import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.{LiveSite, RendererState, Snapshots}
@@ -20,6 +21,9 @@ import org.http4s.*
 import org.http4s.circe.*
 import org.http4s.dsl.io.*
 import org.http4s.headers.`Content-Type`
+import org.typelevel.log4cats.SelfAwareStructuredLogger
+
+import scala.concurrent.duration.FiniteDuration
 
 /** What only an admin may ask of the running server, the editor's own routes
   * apart ([[EditorRoutes]]).
@@ -29,7 +33,10 @@ private[runtime] final class AdminRoutes(
     site: LiveSite,
     snapshots: Snapshots,
     dumpRefresh: Option[IO[DumpRefresh.Result]],
-    minifier: Minifier
+    minifier: Minifier,
+    supervisor: Supervisor[IO],
+    answerWithin: FiniteDuration,
+    logger: SelfAwareStructuredLogger[IO]
 ) {
 
   val routes: HttpRoutes[IO] = AuthGate.require(gate, Requirement.Admin) {
@@ -54,7 +61,18 @@ private[runtime] final class AdminRoutes(
       dumpRefresh match {
         case None         => NotFound()
         case Some(action) =>
-          action.flatMap(result => Ok(AdminRoutes.dumpRefreshJson(result)))
+          // It waits for Home Assistant to have started, which is minutes, and
+          // a proxy gives up on an answer long before.
+          supervisor
+            .supervise(
+              action.onError(logger.error(_)("asked-for dump refresh failed"))
+            )
+            .flatMap(
+              _.joinWithNever
+                .map(AdminRoutes.dumpRefreshJson)
+                .timeoutTo(answerWithin, IO.pure(AdminRoutes.RefreshGoesOn))
+            )
+            .flatMap(Ok(_))
       }
   }
 
@@ -190,6 +208,9 @@ private[runtime] final class AdminRoutes(
 }
 
 private[runtime] object AdminRoutes {
+
+  private val RefreshGoesOn: Json =
+    Json.obj("status" -> Json.fromString("waiting"))
 
   def dumpRefreshJson(result: DumpRefresh.Result): Json = {
     result match {

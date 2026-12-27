@@ -489,10 +489,11 @@ object ServerApp extends IOApp {
             log
           ).compile.drain.background.void
         else
-          refreshDump.void
-            .handleErrorWith(log.error(_)("dump refresh after boot failed"))
-            .background
-            .void
+          refreshOnceConnected(
+            feed.healthy,
+            refreshDump.void,
+            log
+          ).background.void
             .whenA(prepared.fromLastDump)
       // What makes a revocation in HA reach a dashboard nobody is touching.
       _ <- revalidateSessions(
@@ -952,6 +953,28 @@ object ServerApp extends IOApp {
   }
 
   private val RegistryQuiet = 5.seconds
+
+  /** The refresh after a boot where no registry event brings another: tried
+    * again on each connection until one succeeds, since Home Assistant drops
+    * the connection when it restarts.
+    */
+  private[runtime] def refreshOnceConnected(
+      healthy: Signal[IO, Boolean],
+      refresh: IO[Unit],
+      log: SelfAwareStructuredLogger[IO]
+  ): IO[Unit] =
+    healthy.discrete
+      .filter(identity)
+      .switchMap(_ =>
+        Stream.eval(
+          refresh
+            .onError(log.error(_)("dump refresh after boot failed"))
+            .attempt
+        )
+      )
+      .find(_.isRight)
+      .compile
+      .drain
 
   private def fs2Path(p: os.Path): Path = Path.fromNioPath(p.toNIO)
 
