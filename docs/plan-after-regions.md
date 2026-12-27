@@ -29,7 +29,7 @@ For a session that starts here, cold:
 
 **Why.** `OracleSuite`'s steps are a state change, a leave, a press, a drop, a connect and a call
 press. The renderer-swap bug fixed in ed39c541 was found by reading the code, and Back's post
-(`/sse/history/:slug`) is not one of the steps.
+(`/sse/history`) is not one of the steps.
 
 **Shape.** Two steps, the invariant unchanged (what each viewer was sent, applied in order, is a
 fresh render for that viewer now):

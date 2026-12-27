@@ -181,9 +181,9 @@ worth adopting; the tab passes the old id (`sessionStorage`, per tab) as `?prev=
 retires it. Never reusing an id keeps "one session, one DOM" true. The connection, not a queue, is
 what is bounded: a peer that stops reading times out.
 
-A navigation hands over the same way without a document: the page's stream swaps to a new session, which
-opens as a page load of the target would (head patches, the root replaced, every signal), never
-resumed — the page's cursor is the old renderer's. The old session is released at once.
+A navigation hands nothing over: the page keeps its session, whose state starts over on the target
+(ADR 0002) and opens as a page load would, never resumed, since the page's cursor is the old
+renderer's.
 
 The SSE request retries **always**: under the default, a 200 whose body ends is "finished" and the
 page would sit there forever.

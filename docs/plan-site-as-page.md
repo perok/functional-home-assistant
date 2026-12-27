@@ -4,8 +4,8 @@ A site declares one frame (header, nav, `<main>`), and a dashboard is what `<mai
 another dashboard changes `<main>` and leaves the bars alone: they are not sent again, they stay
 live, and a popup or a drag in them survives.
 
-**State:** proposed 2026-12-23, nothing built. The questions at the end need an answer first.
-Branch `site-as-page-plan`, on `stream-unbuffered` (#842).
+**State:** step 1 is built (`page-session`), since it is worth having alone. The rest waits for the
+questions at the end, question 1 above all.
 
 ## What it buys, and what it does not
 
@@ -23,14 +23,23 @@ whole page. See question 1.
 
 ## The shape
 
-**A page is a list of parts, outermost first.** A part is one renderer and one session on it. Today
-every page is one part. With this there are normally two: the site's frame, then the dashboard.
+**A page has one session, and the session holds a part per dashboard it shows, outermost first.** A
+part is a renderer and what the session knows of it: slug, numbers, choices, what painted it (today's
+`SessionState`). Today every session holds one. With this there are normally two: the site's frame,
+then the dashboard.
 
 ```
-page (conn, tenure, outlet, HA health)
- ├─ part 1: the frame       own renderer, step, doorbell, session, access, calls
+session (conn, tenure, one queue, outlet, HA health)
+ ├─ part 1: the frame       own renderer, step, doorbell, state, access, calls
  └─ part 2: the dashboard   the same, all its own; rendered into part 1's <main>
 ```
+
+**One queue for the page, not a session with a queue per part.** The parts share the page's stream,
+its tenure and its linger, so those are kept once. The order of what the page receives is the order
+the steps ran in, as now; two queues feeding one stream would need a second rule for that. And some
+answers are about the page: a Back is answered once, after every part has taken its variables, which
+is one step here and a rendezvous of two otherwise. A slow part holds up the other, but what a step
+waits for is the render cache, not HA.
 
 **One rule for every change of page.** Compare the new list with the old one, keep the parts that
 are the same from the outside in, and replace everything from the first that differs. It covers:
@@ -60,15 +69,21 @@ moves. The frame's ids all get the prefix `site_`, added where ids are minted (`
 build error. Two dashboards are never in the document together, since the new one replaces the old.
 
 **Popups.** Each part collects and hosts its own, so two dashboards sharing a popup id never meet.
-The dashboard's `popups` element is then inside `<main>`. Its backdrop is `position:fixed` with
-`z-index:100` against the bars' 5, which works as long as no theme makes `<main>` a stacking
-context; a smoke test holds that. A popup opened from a bar is the frame's, at `v.site_root.popups`.
+The dashboard's `popups` element is then inside `<main>`. Two things follow:
 
-**#796's session swap or a region swap.** One stays: replacing a part. The page's `conn` now lives as
-long as the page, so what goes is the new `conn` per navigation, and with it registering and
-unregistering sessions mid-stream (`Server.swappedTo`, `Sessions.bindStream`/`unbindStream`).
-A press left over from the old dashboard is refused by its slug: every call names one, and
-`WrongSlugMessage` already exists.
+- *What an open popup blocks* (`modal.ts`) is found by walking up to the child of `#root` it is in
+  and making that child's siblings `inert`. Inside `<main>` that child is the whole frame, so the
+  bars would stay reachable under an open popup. The walk has to block the siblings at every level
+  from the popup up to `#root` instead, and each of them has to carry `data-preserve-attr="inert"`.
+- *What it covers*: its backdrop is `position:fixed` with `z-index:100` against the bars' 5, which
+  works as long as no theme makes `<main>` a stacking context. A smoke test holds both.
+
+A popup opened from a bar is the frame's, at `v.site_root.popups`. An entry in the browser's history
+is a view, the values of the `.inHistory()` variables shown (ADR 0005), and a view is then the values
+of both parts. A bar's popup left open across a navigation is in the entries on both sides of it.
+
+**#796's session swap or a region swap.** One stays: replacing a part, a step of the page's session
+(step 1). A press left over from the old dashboard is refused by its slug, which every call names.
 
 **The slug as a variable.** The frame part declares `path`, read like any variable, so a nav button
 is lit by `path.valueIs(…)` as a tab is, in the first HTML too. Its signals are the `_path` and
@@ -90,9 +105,21 @@ distinct theme in use, usually one. Two dashboards share a frame part when they 
 **The head** (styles, scripts, title) is worked out from the whole list, each card's CSS and script
 once. The title is the innermost part's. `patchHash` is that head's hash.
 
-**The cursor.** Each part keeps its own numbers, because each has its own step and snapshot. So the
-page echoes a number per part, and each send names the part it is for. `Opening.of` is asked per
-part.
+**The cursor.** Each part keeps its own numbers, because each has its own step and snapshot, so what
+the page echoes splits in two:
+
+- the page's: `reloadHash` and `patchHash`, of the one head the list makes;
+- a part's: `send` and `own`, under the part's place (`cursor.p0.send`, `cursor.p1.send`), which each
+  send of that part ends with.
+
+A part is resumed by its own numbers, and `Opening.of` is asked per part, outermost first; the first
+that cannot resume repaints, and everything in it with it. A cursor that lacks a part's numbers
+repaints from that part, and is logged as one that does not decode is today.
+
+**A reload is the page's, never a part's.** Some changes cannot be patched into a head: a theme's
+script that has run cannot be undone. So `reloadHash` is asked of the whole list before the rule above
+finds the first part that differs, and when it moved the page loads again, the frame with it, even
+if only the dashboard inside changed.
 
 **A dashboard that failed to build** keeps today's error page, a document of its own, reached by a
 page load. A frame that failed to build is treated as `site.pkl` failing to evaluate: every
@@ -128,18 +155,15 @@ frame from the site it joins, as it does the theme (`Site.Defaults`).
 
 Each is a branch that is green at its end, stacked, with its docs in the same commits.
 
-**1. A page and its sessions are two things.** Split today's `Session`: what is the tab's (`conn`,
-tenure, linger, outlet, HA health) becomes `Page`, holding a list of sessions, still always one. A
-navigation keeps `conn` and replaces the session. No byte on the wire changes except that `conn` no
-longer moves.
-*Tests:* `PageStreamSuite`, `SessionLifecycleSuite` and the oracle hold the behaviour. New: a press
-sent just before a navigation is refused, and a stream that ends mid-navigation leaves nothing held.
-*Docs:* ADR 0002 (its rejection of "the body under the same session" is rewritten), ADR 0011,
-architecture §1 and §2.
+**1. A navigation is a step of the page's session. Built.** The slug moved from the session into the
+state its queue moves. The new session per navigation went, and with it a lock, a detach, a second
+`conn` and two registry entries moved mid-stream. No parts yet: a list of one would be a shape with
+nothing using it.
 
-**2. Head and cursor from a list.** The head is worked out from a list of renderers, and the cursor
-carries a number per part. Still one part, so pages stay the same apart from the cursor's shape. A
-page open across the upgrade sends the old shape and is repainted.
+**2. Head and cursor from a list.** `SessionState` becomes a part, and the session's state a list of
+them. The head is worked out from a list of renderers, and the cursor carries a number per part.
+Still one part, so pages stay the same apart from the cursor's shape. A page open across the upgrade
+sends the old shape and is repainted.
 *Tests:* `OpeningSuite`'s table gets rows for two parts: inner resumes and outer repaints, and the
 reverse.
 
@@ -168,18 +192,16 @@ close #732 and open an issue for nesting.
 
 - Steps 1–3: `RenderBench` `page`, `pageServe`, `viewerPull`, `resumeSignalsFanout` and
   `SessionStepBench`, before and after. No row worse outside noise.
-- Step 3 adds one more session per tab and one more step fiber per theme. An idle page must not
+- Step 3 adds one more part per page and one more dashboard step per theme. An idle page must not
   wake more often: a change only the dashboard reads must not ring the frame's doorbell.
 - Step 4: bytes of a landing before and after, on the workspace's own dashboards.
 
 ## Risks
 
-- **Step 1 touches the code with the most past races** (teardown against swap, #801). That is why it
-  comes first and alone, with nothing new for a viewer.
-- **Two sessions share one outlet.** Each keeps its own order, but a value both show arrives in two
-  sends, so for a moment they may differ. Accepted: both end on the latest value.
-- **Back on a page with two parts** posts one query, and both parts take their own `v.` params from
-  it. The held Back is answered only once both have.
+- **Two parts, two sends.** Each part pulls on its own doorbell, so a value both show can arrive in
+  two sends, and for a moment they differ. Accepted: both end on the latest value.
+- **Back on a page with two parts** posts one query, and one step takes both parts' `v.` params from it,
+  so the Back is answered once.
 
 ## Questions
 

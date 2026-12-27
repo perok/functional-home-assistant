@@ -73,7 +73,7 @@ class SessionFoldPropertySuite extends HedgehogSuite {
       version
     )
     var prev = r.shared(StoreState(states, version, log))
-    var session = SessionState.initial
+    var session = SessionState.on("d")
     val checks = List.newBuilder[Result]
 
     def read(everything: Boolean): Unit = {

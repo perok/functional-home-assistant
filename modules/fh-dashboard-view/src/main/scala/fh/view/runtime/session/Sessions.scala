@@ -4,7 +4,7 @@ import cats.effect.{Deferred, IO, Outcome}
 import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
-import cats.effect.std.{Mutex, Queue, Supervisor}
+import cats.effect.std.{Queue, Supervisor}
 import fh.view.runtime.decide.{
   SessionDecisions,
   SourceKey,
@@ -38,10 +38,12 @@ enum Tenure derives CanEqual {
   case Reaped
 }
 
-/** What one client's session knows. '''The one rule for a per-client record''':
-  * written only where bytes are sent to this client, never from what another
-  * client or a shared structure believes.
+/** What one client's session knows of the dashboard its page shows. '''The one
+  * rule for a per-client record''': written only where bytes are sent to this
+  * client, never from what another client or a shared structure believes.
   *
+  *   - `slug`: that dashboard. A navigation moves it with everything under it
+  *     ([[startingOn]]).
   *   - `vars`: the viewer's node-variable choices, here because a pull has no
   *     request to read them off (issue #209). Every case the viewer is shown
   *     follows from them and the state ([[PickGraph.chosen]]), so only
@@ -66,6 +68,7 @@ enum Tenure derives CanEqual {
   *     answers again: its commit may have had no stream to ride.
   */
 final case class SessionState(
+    slug: String,
     vars: Map[VarKey, String],
     position: Long,
     sent: Reached,
@@ -108,6 +111,13 @@ final case class SessionState(
     copy(own = k, log = log.written(keys, k))
   }
 
+  /** Nothing yet painted of `slug`, on the page this session has. `own` goes
+    * on, so no number the page echoes from before can pass for one of the
+    * painting to come ([[Opening.of]]).
+    */
+  private[runtime] def startingOn(slug: String): SessionState =
+    SessionState.on(slug).copy(own = own)
+
   /** How far this session has processed both logs. */
   private[runtime] def processed: Reached = Reached(position, own)
 
@@ -138,8 +148,8 @@ enum Painter {
 }
 
 object SessionState {
-  val initial: SessionState =
-    SessionState(Map.empty, 0L, Reached(0L, 0L))
+  def on(slug: String): SessionState =
+    SessionState(slug, Map.empty, 0L, Reached(0L, 0L))
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the
@@ -181,9 +191,9 @@ object Outlet {
     SignallingRef[IO].of(Vector.empty[SseFrame]).map(new Outlet(_))
 }
 
-/** One dashboard client, normally created by the document it loaded: the page
-  * render is the only place that knows what it put in the DOM. A stream naming
-  * an unknown `conn` mints one ([[Server.adoptOrMint]]); a tap never does.
+/** One page, normally created by the document it loaded: the page render is the
+  * only place that knows what it put in the DOM. A stream naming an unknown
+  * `conn` mints one ([[Server.adoptOrMint]]); a tap never does.
   *
   * '''One owner.''' Its [[SessionState]] is a value only the owner fiber moves,
   * one [[Session.run]] at a time, and a step's frames reach the client in the
@@ -195,13 +205,16 @@ object Outlet {
   * session is reaped, or the server shuts down; a step asked of it after that
   * is refused with [[Session.ended]].
   *
+  * '''Which dashboard''' is part of that state, so a navigation is a step like
+  * any other ([[Server.swap]]) and the page keeps its session, `conn` and
+  * stream. A step written for one dashboard checks it is still the one shown.
+  *
   * '''What others read''' ([[state]]) is the last state a step left.
   *
   *   - `haDown`: the liveness last told, `None` for nothing. Outside the owner:
   *     a signal frame no number covers.
   */
 final class Session private (
-    val slug: String,
     val haDown: Ref[IO, Option[Boolean]],
     val tenure: SignallingRef[IO, Tenure],
     inbox: Queue[IO, Session.Command],
@@ -374,10 +387,9 @@ object Session {
     * completes, and an owner left waiting on its inbox never does.
     */
   def create(
-      slug: String,
+      initial: SessionState,
       supervisor: Supervisor[IO],
-      logger: Logger[IO],
-      initial: SessionState = SessionState.initial
+      logger: Logger[IO]
   ): IO[Session] =
     for {
       published <- Ref[IO].of(initial)
@@ -387,7 +399,6 @@ object Session {
       tenure <- SignallingRef[IO].of(Tenure.Fresh: Tenure)
       stopped <- Deferred[IO, Unit]
       session = new Session(
-        slug,
         haDown,
         tenure,
         inbox,
@@ -406,23 +417,23 @@ object Session {
       _ <- (owner.join.flatMap {
         // Only a bug: a step's own error is its caller's.
         case Outcome.Errored(e) =>
-          logger.error(e)(s"a session owner on '$slug' stopped")
+          session.state.flatMap(s =>
+            logger.error(e)(s"a session owner on '${s.slug}' stopped")
+          )
         case _ => IO.unit
       } *> stopped.complete(()) *> session.refuseQueued).start
     } yield session
 }
 
-/** A page's stream, for the page's life, serving one session at a time: the
-  * request that opened it (its cookies decide access to each dashboard it
-  * serves), its outlet, and the session it serves now. `swapping` serializes
-  * swaps (`Server.swap`) and the stream's teardown, which releases whichever
-  * session it serves once no swap is half done.
+/** A page's stream: the request that opened it (its cookies decide access to
+  * each dashboard it serves), the epoch it holds the page's session at, and the
+  * dashboard it serves now, which only a step of that session moves.
   */
 final class PageStream private[runtime] (
     val request: Request[IO],
     val outlet: Outlet,
-    val serving: SignallingRef[IO, Server.Serving],
-    val swapping: Mutex[IO]
+    val epoch: Int,
+    val serving: SignallingRef[IO, Server.Serving]
 )
 
 /** Live connections by `conn`, so an action POST finds its session, and the
@@ -497,7 +508,7 @@ final class Sessions(
   def all: IO[Map[String, Session]] = ref.get
 
   def forSlug(slug: String): IO[List[Session]] =
-    ref.get.map(_.values.filter(_.slug == slug).toList)
+    ref.get.flatMap(_.values.toList.filterA(_.state.map(_.slug == slug)))
 }
 
 object Sessions {

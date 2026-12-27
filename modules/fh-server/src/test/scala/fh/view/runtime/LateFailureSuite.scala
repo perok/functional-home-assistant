@@ -1,6 +1,7 @@
 package fh.view.runtime
 
 import cats.effect.{IO, Ref, Resource}
+import cats.syntax.all.*
 import fh.view.runtime.http.{PageActions, PageWire, Server}
 import fh.view.model.Dashboard
 import fh.view.testkit.{
@@ -178,10 +179,14 @@ class LateFailureSuite extends ServerHarness {
                 body =
                   s"""{"${PageWire.ConnSignal}":"${doc.conn}","path":"d/second"}"""
               )
-              moved <- ts.sessions.get(doc.conn)
+              moved <- ts.sessions.get(doc.conn).flatMap(_.traverse(_.state))
               told <- toasts(seen)
             } yield {
-              assertEquals(moved.map(_.slug), None, s"navigated: $status")
+              assertEquals(
+                moved.map(_.slug),
+                Some("second"),
+                s"navigated: $status"
+              )
               assertEquals(told.map(toast), Vector(Some(Rejected)))
               assertEquals(told.map(error), Vector(None))
             }

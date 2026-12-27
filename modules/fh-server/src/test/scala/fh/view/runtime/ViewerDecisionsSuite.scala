@@ -160,7 +160,7 @@ class ViewerDecisionsSuite extends ServerHarness {
       )
       v.result
     }
-    val onA = SessionState.initial.copy(vars = Map(mode -> "a"))
+    val onA = SessionState.on("d").copy(vars = Map(mode -> "a"))
     val held = decideAll(onA)
     assertEquals(held.branches.keySet, Set(r.picks.numberOf(pick)))
     assertEquals(

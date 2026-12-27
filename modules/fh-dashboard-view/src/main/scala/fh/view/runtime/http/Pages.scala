@@ -119,7 +119,8 @@ private[runtime] final class Pages(
       snap: Shared
   ): IO[Response[IO]] = {
     // The document is the first send, a painting at its own first number.
-    val opened = SessionState.initial
+    val opened = SessionState
+      .on(slug)
       .copy(
         vars = choices,
         initialValues = initialValues,
@@ -142,12 +143,7 @@ private[runtime] final class Pages(
       )
       (reads, shared) = decidedPage
       session <- Session
-        .create(
-          slug,
-          supervisor,
-          logger,
-          opened.decided(viewer)
-        )
+        .create(opened.decided(viewer), supervisor, logger)
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- sessions.reapAfter(

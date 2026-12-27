@@ -19,12 +19,14 @@ class OpeningSuite extends munit.FunSuite {
 
   // Painted at (3, 1), a choice since; last sent at (6, 2), then processed a
   // store 7 that sent nothing.
-  private val session = SessionState.initial.copy(
-    position = 7,
-    own = 2,
-    sent = at(6, 2),
-    painter = Painter.By(serving, at(3, 1))
-  )
+  private val session = SessionState
+    .on("d")
+    .copy(
+      position = 7,
+      own = 2,
+      sent = at(6, 2),
+      painter = Painter.By(serving, at(3, 1))
+    )
   private val cursor = PageWire.Cursor("h", "s", at(6, 2))
 
   private case class Row(

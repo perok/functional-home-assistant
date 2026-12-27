@@ -40,7 +40,8 @@ private[runtime] final class SessionSteps(
 
   /** What this client is owed for the keys the step's newest snapshot's log
     * names after its position, which then moves to that snapshot: its log is
-    * complete up to its own version.
+    * complete up to its own version. Nothing when the page has left `live`,
+    * whose doorbell rang just before.
     *
     * Answers the frames it queued: [[Server.paced]] waits after a pull that
     * sent something.
@@ -50,12 +51,14 @@ private[runtime] final class SessionSteps(
       session: Session
   ): IO[List[SseFrame]] =
     session.run { was =>
-      live.renderer.get.flatMap(installed =>
-        swapAnswer(session, installed, was) match
-          case Some(swap) =>
-            swap.map(st => Session.Step(st.next, st.frames, st.frames))
-          case None => owed(live, session, installed, was)
-      )
+      if (was.slug != live.slug) IO.pure(Session.Step(was, Nil, Nil))
+      else
+        live.renderer.get.flatMap(installed =>
+          swapAnswer(installed, was) match
+            case Some(swap) =>
+              swap.map(st => Session.Step(st.next, st.frames, st.frames))
+            case None => owed(live, installed, was)
+        )
     }
 
   /** A session painted under no renderer this one can resume (an unpainted one)
@@ -63,7 +66,6 @@ private[runtime] final class SessionSteps(
     */
   private def owed(
       live: LiveSlug,
-      session: Session,
       installed: RendererState,
       was: SessionState
   ): IO[Session.Step[List[SseFrame]]] =
@@ -89,7 +91,7 @@ private[runtime] final class SessionSteps(
                 Session.Step(next, frames, frames)
             }
           case _ =>
-            repaint(session, renderer.generation, renderer)(was)
+            repaint(renderer.generation, renderer)(was)
               .map(st => Session.Step(st.next, st.frames, st.frames))
       }
       .getOrElse(Session.Step(was, Nil, Nil))
@@ -281,7 +283,8 @@ private[runtime] final class SessionSteps(
 
   /** The first step of a stream. A forgotten session's carried variables are
     * adopted first, so it keeps its tabs and its open popup, and a reconnect
-    * does not orphan the dialog on screen.
+    * does not orphan the dialog on screen. So is a session's that went on to
+    * another dashboard than the page shows: its navigation never landed.
     */
   def opening(
       slug: String,
@@ -290,7 +293,8 @@ private[runtime] final class SessionSteps(
       req: Request[IO],
       served: Option[Renderer],
       navigated: Option[Navigated] = None
-  )(s: SessionState): IO[Session.Step[SessionSteps.Opened]] =
+  )(was: SessionState): IO[Session.Step[SessionSteps.Opened]] =
+    val s = if (was.slug == slug) was else was.startingOn(slug)
     served
       .fold(IO.pure(s)) { r =>
         checked(r, s).flatMap(adoptCarriedVars(_, r, req)).flatMap { adopted =>
@@ -299,6 +303,47 @@ private[runtime] final class SessionSteps(
       }
       .flatMap(openingPatches(slug, live, session, req, navigated, _))
 
+  /** The page goes to `to`: what it leaves saved, and `target`'s opening. One
+    * step, so nothing of the dashboard left is sent after it, and a page that
+    * loses any of it still shows the other whole ([[opening]]). `from` is the
+    * renderer of the one left, whose head the page has unless an edit's repaint
+    * never reached it.
+    */
+  def navigate(
+      session: Session,
+      to: Navigation,
+      live: LiveSlug,
+      from: Renderer,
+      target: Renderer
+  )(s: SessionState): IO[Session.Step[Unit]] = {
+    val leaving = s.painter match
+      case Painter.By(stamp, _) if stamp.patchHash == from.patchHash =>
+        Some(from)
+      case _ => None
+    for {
+      // Where a page load would open its variables, before the URL's choices.
+      snap <- snapshots.snapshot(live, target)
+      nav <- site.navOf(target)
+      // The page's cursor and choices are the dashboard it leaves, so the
+      // request carries only the query it opens at, and the opening repaints.
+      opened <- opening(
+        to.slug,
+        live,
+        session,
+        to.openingRequest,
+        Some(target),
+        Some(Navigated(leaving, to, nav))
+      )(
+        s.startingOn(to.slug)
+          .copy(initialValues = target.initialValuesFor(snap.states))
+      )
+    } yield Session.Step(
+      opened.next,
+      Datastar.script(to.leaveCall) :: opened.frames,
+      ()
+    )
+  }
+
   /** A step under a renderer other than the one `s`'s page was painted under
     * answers as a swap: a reload when the head's unpatchable part moved
     * ([[Renderer.reloadHash]]: a theme script that ran cannot be undone) or to
@@ -306,7 +351,6 @@ private[runtime] final class SessionSteps(
     * the page is this renderer's, or not painted yet.
     */
   def swapAnswer(
-      session: Session,
       installed: RendererState,
       s: SessionState
   ): Option[IO[Session.Step[Unit]]] =
@@ -317,24 +361,23 @@ private[runtime] final class SessionSteps(
       case (Painter.Reloading(i), _) if i eq stamp =>
         Some(IO.pure(Session.Step(s, Nil, ())))
       case (Painter.By(p, _), Some(r)) if p.reloadHash == r.reloadHash =>
-        Some(repaint(session, p, r)(s))
+        Some(repaint(p, r)(s))
       case _ => Some(IO.pure(SessionSteps.reloaded(s, stamp)))
 
   private def repaint(
-      session: Session,
       prev: Renderer.Stamp,
       r: Renderer
   )(was: SessionState): IO[Session.Step[Unit]] = checked(r, was).flatMap { s =>
     // What is chosen NOW, not what this stream connected with: presses since
     // have moved the session's variables.
     snapshots
-      .snapshotOf(session.slug, r)
+      .snapshotOf(s.slug, r)
       .flatMap { snap =>
         val viewer = r.viewer(s, snap)
         pageAnswers(r, snap, viewer).map { (fragments, shared) =>
           val head =
             if (prev.patchHash != r.patchHash)
-              PageShell.headPatches(r, session.slug, assets.rewrite)
+              PageShell.headPatches(r, s.slug, assets.rewrite)
             else Nil
           val painted =
             Patches.repaint(r, shared, Viewing(fragments))
@@ -384,14 +427,13 @@ private[runtime] final class SessionSteps(
     * (ADR 0025).
     */
   def setVar(
-      session: Session,
       renderer: Renderer,
       key: VarKey,
       chosen: Option[String]
   )(s: SessionState): IO[Session.Step[Unit]] = {
     val proposed = chosen.fold(s.vars - key)(v => s.vars + (key -> v))
     for {
-      snap <- snapshots.snapshotOf(session.slug, renderer)
+      snap <- snapshots.snapshotOf(s.slug, renderer)
       viewer = renderer.viewer(s, snap)
       shown <- declarersShown(renderer, snap, viewer, List(key))
       _ <- IO.raiseWhen(
@@ -409,7 +451,7 @@ private[runtime] final class SessionSteps(
       }
       // Not `decided(viewer)`: what the check made is the pull's to log, at
       // a number after the one it reads from.
-      step <- commitVars(session, renderer, s, proposed, List(key))
+      step <- commitVars(renderer, s, proposed, List(key))
     } yield step
   }
 
@@ -420,7 +462,6 @@ private[runtime] final class SessionSteps(
     * reopens as it was left.
     */
   def fromHistory(
-      session: Session,
       renderer: Renderer,
       url: Map[VarKey, String],
       back: Option[String]
@@ -439,7 +480,7 @@ private[runtime] final class SessionSteps(
           s"a history entry carried choices no reader takes, ignored: ${refused.mkString("; ")}"
         )
       )
-      snap <- snapshots.snapshotOf(session.slug, renderer)
+      snap <- snapshots.snapshotOf(s.slug, renderer)
       shown <- declarersShown(
         renderer,
         snap,
@@ -450,7 +491,6 @@ private[runtime] final class SessionSteps(
       before = renderer.vars.committed(s.values)
       after = renderer.vars.committed(s.initialValues ++ proposed)
       step <- commitVars(
-        session,
         renderer,
         s,
         proposed,
@@ -485,7 +525,6 @@ private[runtime] final class SessionSteps(
     * last even when no bytes moved: the commit ends the pending ask (ADR 0025).
     */
   private def commitVars(
-      session: Session,
       renderer: Renderer,
       s: SessionState,
       proposed: Map[VarKey, String],
@@ -497,9 +536,9 @@ private[runtime] final class SessionSteps(
     val moved = keys.filter(k => before.get(k) != after.get(k))
     for {
       live <- site
-        .liveFor(session.slug)
+        .liveFor(s.slug)
         .flatMap(
-          _.liftTo[IO](LiveSite.notServed(session.slug))
+          _.liftTo[IO](LiveSite.notServed(s.slug))
         )
       at <- snapshots.snapshot(live, renderer)
       chosen = s.copy(vars = proposed)
