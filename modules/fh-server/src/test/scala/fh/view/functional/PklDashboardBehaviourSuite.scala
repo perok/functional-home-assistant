@@ -188,6 +188,43 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
     }
   }
 
+  test("a live title, label and icon move as signals, buttons beside or not") {
+    val key = HouseFixture.kitchenLight.dumpKey
+    val entry =
+      s"""amends "@fh-dashboard/entry.pkl"
+         |
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |
+         |local lamp = dump.entities.$key
+         |card = (c.column) {
+         |  children {
+         |    c.title(c.exprOf(lamp, "'Bare ' + value.state"))
+         |    (c.title(c.exprOf(lamp, "'Head ' + value.state"))) { end = List(c.tap.toggle(lamp)) }
+         |    c.label(c.exprOf(lamp, "'Label ' + value.state"))
+         |    c.entityCard(lamp).icon(c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'"))
+         |  }
+         |}
+         |""".stripMargin
+    TestServer
+      .fromWorkspace("fixture-live", entry, entities)
+      .use { ts =>
+        for {
+          html <- ts.page()
+          sent <- ts.sentAfter(
+            ts.change(HouseFixture.kitchenLight.entityId, "off")
+          )
+        } yield {
+          List("Bare on", "Head on", "Label on", "mdi mdi-fan\"")
+            .foreach(s => assert(html.contains(s), clue = s -> html))
+          List("Bare off", "Head off", "Label off", "mdi mdi-fan-off")
+            .foreach(s => assert(sent.contains(s), clue = s -> sent))
+          assert(!sent.contains("<h2"), clue = sent)
+        }
+      }
+      .timeout(60.seconds)
+  }
+
   private val refusal = s"$$_e.${HouseFixture.kitchenLight.entityId}."
 
   test("a slider's value commit carries its own guarded, disabled input") {

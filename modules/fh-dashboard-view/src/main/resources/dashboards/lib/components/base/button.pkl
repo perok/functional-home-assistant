@@ -141,11 +141,11 @@ open class Pressable extends nodeMod.ActiveNode {
   cardDef = variants!![card]
   hidden fixed link: Boolean = tapAction.href != null
   hidden label: (String|slotMod.Reading)? = null
-  /// A glyph before the label, as an MDI name (`mdi:power`).
-  hidden icon: String? = null
+  /// A glyph before the label, as an MDI name (`mdi:power`) or a reading of one.
+  hidden icon: icons.Icon? = null
   /// The `<i>`'s whole class, a literal or a reading, as `Tile.glyph`; [[icon]]
   /// by default. An entity button reads its entity's.
-  hidden glyph: (String|slotMod.Reading)? = if (icon != null) "mdi " + icons.mdiClass(icon!!) else null
+  hidden glyph: (String|slotMod.Reading)? = icon.ifNonNull((i) -> icons.glyph(i))
   /// Required: a button is what pressing it does (#106).
   hidden tapAction: tapMod.TapAction
   /// Disables the button while it holds, ORed with whatever its tap refuses —
@@ -194,7 +194,7 @@ open class Pressable extends nodeMod.ActiveNode {
     }
   }
   function label(l: String|slotMod.Reading): this = (this) { label = l }
-  function icon(i: String): this = (this) { icon = i }
+  function icon(i: icons.Icon): this = (this) { icon = i }
   /// No glyph, not even the one the tap or the entity brings.
   function noIcon(): this = (this) { icon = null; glyph = null }
   function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }

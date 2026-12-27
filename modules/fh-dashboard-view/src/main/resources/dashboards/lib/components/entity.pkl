@@ -18,8 +18,9 @@ open class EntityCard extends tileMod.Tile {
   hidden entity: hass.Entity
   hidden label: (String|slotMod.Reading)? = null
   hidden value: (String|slotMod.Reading)? = null
-  /// An MDI name overriding the entity's own ([[icons.glyphOf]]).
-  hidden icon: String? = null
+  /// An MDI name, or a reading of one, overriding the entity's own
+  /// ([[icons.glyphOf]]).
+  hidden icon: icons.Icon? = null
   /// The domain's service, else more-info, and more-info for a lock
   /// ([[moreinfo.defaultTap]]); `null` for no click at all.
   tapAction = moreinfo.defaultTap(entity)
@@ -34,8 +35,9 @@ open class EntityCard extends tileMod.Tile {
   function label(l: String|slotMod.Reading): this = (this) { label = l }
   function value(v: String|slotMod.Reading): this = (this) { value = v }
   function secondary(s: slotMod.Secondary): this = (this) { secondary = s }
-  /// `mdi:thermometer`, or the `mdi-thermometer` class spelling.
-  function icon(i: String): this = (this) { icon = i }
+  /// `mdi:thermometer`, or the `mdi-thermometer` class spelling; or read,
+  /// `.icon(c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'"))`.
+  function icon(i: icons.Icon): this = (this) { icon = i }
   function tapAction(t: tapMod.TapAction): this = (this) { tapAction = t }
 }
 

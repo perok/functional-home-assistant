@@ -293,6 +293,21 @@ q.from(dump.lights.all)
 
 When a member changes, only its own card is redrawn.
 
+## Text and icons that follow Home Assistant
+
+A title, a label and a card's or a button's icon take fixed text or something
+read live. `c.exprOf` names the entity it reads; on a card, `c.expr` reads the
+card's own:
+
+```pkl
+c.title(c.exprOf(dump.entities.sensor_ute, "'Outside ' + value.state + ' °C'"))
+(c.label(c.exprOf(dump.entities.vacuum_robot, "value.state"))) { tone = "dim" }
+c.entityCard(dump.entities.fan_bad)
+  .icon(c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'"))
+```
+
+An icon read this way gives a name, as you would write it yourself: `mdi:fan`.
+
 ## How far along something is
 
 `c.progress(sensor)` shows how far along a washer, a printer, a car's charge or

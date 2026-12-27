@@ -1,4 +1,4 @@
-/// Static text cards.
+/// Text cards: a title and a label, each a literal or a reading.
 module components.base.text
 
 import "../../core/node.pkl" as nodeMod
@@ -18,28 +18,28 @@ const local endSlot: slotMod.NodesSlot = slotMod.nodes("end")
 // there is no text.
 const local headDef: nodeMod.CardDef = new {
   classes = "fh-head"
-  template = #"<div class="fh-head-start">\#(startSlot)</div>\#(labelSlot.ifTrue(#"<h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.run(labelSlot))</h2>"#))<div class="fh-head-end">\#(endSlot)</div>"#
+  template = #"<div class="fh-head-start">\#(startSlot)</div>\#(labelSlot.ifSet(#"<h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.liveRun(labelSlot))</h2>"#))<div class="fh-head-end">\#(endSlot)</div>"#
 }
 
 /// A button beside a title: a tap, shown as a pill in the tap's own look, or
 /// any card.
 typealias TitleButton = tapMod.TapAction|nodeMod.LayoutNode
 
-/// Static title text (not bound to an entity), with buttons before it
-/// ([[start]]) and after it ([[end]]):
+/// A title, with buttons before it ([[start]]) and after it ([[end]]):
 /// `(c.title(a.area_name)) { end = List(c.tap.lights.toggle(a)) }`.
 class SectionTitle extends nodeMod.Node {
   variants = new Mapping {
     ["sectionTitle"] = new nodeMod.CardDef {
       tag = "h2"
       classes = "fh-section \(textMod.BOX)"
-      template = textMod.run(labelSlot)
+      template = textMod.liveRun(labelSlot)
     }
     ["sectionHead"] = headDef
   }
   card = if (start.isEmpty && end.isEmpty && !divider) "sectionTitle" else "sectionHead"
   cardDef = variants!![card]
-  hidden text: String
+  /// A reading names its entity: `c.title(c.exprOf(e, "'Now ' + value.state"))`.
+  hidden text: String|slotMod.Reading
   /// The buttons before the text.
   hidden start: List<TitleButton> = List()
   /// The buttons after the text.
@@ -55,7 +55,7 @@ class SectionTitle extends nodeMod.Node {
     when (divider) { "fh-head-ruled" }
   }
   slots {
-    labelSlot.of(text)
+    slotMod.secondary(labelSlot, if (text == "") null else text)
     when (card == "sectionHead") {
       startSlot.of(pills(start))
       endSlot.of(pills(end))
@@ -67,24 +67,24 @@ const local function pills(xs: List<TitleButton>): Listing<nodeMod.LayoutNode> =
   for (b in xs) { if (b is tapMod.TapAction) buttonMod.pill(b) else b as nodeMod.LayoutNode }
 }
 
-/// Static title text as a call: `c.title("Active now")`.
-function title(t: String): SectionTitle = new SectionTitle { text = t }
+/// A title as a call: `c.title("Active now")`.
+function title(t: String|slotMod.Reading): SectionTitle = new SectionTitle { text = t }
 
-/// A short line of static text in a tone — the same label a card places for a
+/// A short line of text in a tone — the same label a card places for a
 /// status of its own (`core/text.pkl`'s `label`).
 class Label extends nodeMod.Node {
   card = "label"
   cardDef = new nodeMod.CardDef {
-    template = textMod.label("\(toneSlot)", "\(labelSlot)")
+    template = textMod.labelOf("\(toneSlot)", textMod.liveRun(labelSlot))
   }
-  hidden text: String
+  hidden text: String|slotMod.Reading
   hidden tone: textMod.Tone = "normal"
   slots {
-    labelSlot.of(text)
+    slotMod.secondary(labelSlot, text)
     toneSlot.of(tone)
   }
 }
 
 /// A label as a call: `c.label("Away until Monday")`, or
 /// `(c.label("Leak under the sink")) { tone = "error" }`.
-function label(t: String): Label = new Label { text = t }
+function label(t: String|slotMod.Reading): Label = new Label { text = t }

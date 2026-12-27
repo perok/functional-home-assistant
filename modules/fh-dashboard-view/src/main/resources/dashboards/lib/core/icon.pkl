@@ -27,10 +27,26 @@ const function iconFor(e: hass.Entity?): String? =
 /// An MDI name as an `<i>`'s whole class.
 const function glyphClass(mdiName: String): String = "mdi " + mdiClass(mdiName)
 
-/// A card's glyph for `e`, as the `<i>`'s whole class: `mdiName`, an author's
+/// An author's icon, an MDI name in either spelling, given or read. A reading of
+/// anything else shows no glyph.
+typealias Icon = String|slotMod.Reading
+
+/// An [[Icon]] as an `<i>`'s whole class.
+const function glyph(i: Icon): String|slotMod.Reading =
+  if (i is String) glyphClass(i)
+  else
+    (i) {
+      steps {
+        // Either spelling is four characters before the name.
+        simpleMod.cel("value.startsWith('mdi:') || value.startsWith('mdi-') ? 'mdi mdi-' + value.substring(4) : ''")
+      }
+      default = super.default.ifNonNull((d) -> glyphClass(d)) ?? ""
+    }
+
+/// A card's glyph for `e`, as the `<i>`'s whole class: `own`, an author's
 /// override, else the live one, else the literal the registry decides.
-const function glyphOf(e: hass.Entity, mdiName: String?): (String|slotMod.Reading)? =
-  if (mdiName != null) glyphClass(mdiName)
+const function glyphOf(e: hass.Entity, own: Icon?): (String|slotMod.Reading)? =
+  if (own != null) glyph(own)
   else liveIconFor(e) ?? iconFor(e).ifNonNull((i) -> glyphClass(i))
 
 /// The icon where it moves, as the `<i>`'s whole class, or null: the entity's
