@@ -39,7 +39,9 @@ class BareThemeSmokeSuite extends SmokeSuite {
     settle(page)
   }
 
-  test("no page is wider than the screen, wears a browser's button, or has a slider without its fill") {
+  test(
+    "no page is wider than the screen, wears a browser's button, or has a slider without its fill"
+  ) {
     withPageOn(served, Some(width -> 1000)) { (page, _) =>
       pages.traverse_ { (slug, _) =>
         IO.blocking {
@@ -88,8 +90,14 @@ class BareThemeSmokeSuite extends SmokeSuite {
         val dialog = page.locator("dialog.fh-popup")
         dialog.waitFor()
         val box = dialog.boundingBox()
-        assert(box.x >= 0 && box.x + box.width <= width, clue = box.x -> box.width)
-        assert(box.y > 100 && box.y + box.height < 900, clue = box.y -> box.height)
+        assert(
+          box.x >= 0 && box.x + box.width <= width,
+          clue = box.x -> box.width
+        )
+        assert(
+          box.y > 100 && box.y + box.height < 900,
+          clue = box.y -> box.height
+        )
         assertNotEquals(
           dialog.evaluate("e => getComputedStyle(e).backgroundColor").toString,
           "rgba(0, 0, 0, 0)"
