@@ -702,10 +702,13 @@ badly wherever the name is used.
 
 ## Checking your work
 
-```bash
-sbt 'fh-dashboard-view/testOnly *PklLibraryTestSuite'   # fast, no browser
-sbt 'dashboardServe <your-workspace>'                  # then look at it
-```
+Put the card on a dashboard and save. The server builds it at once: a mistake
+is shown in `/edit` and in the add-on's log, and the page keeps its last working
+version until it is fixed. Then look at the page, in light and in dark, and on a
+phone.
 
-The Pkl suite catches structural mistakes in seconds. Anything about how a card
-*looks* needs a browser — open the dashboard and check.
+To share a card, share its file: whoever wants it copies it beside their
+`site.pkl` and imports it.
+
+Working on this repository instead? `sbt 'fh-dashboard-view/testOnly
+*PklLibraryTestSuite'` runs the library's own Pkl tests in seconds.

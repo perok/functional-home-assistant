@@ -56,8 +56,8 @@ static node parameters, never a live value (phase discipline, ADR 0001).
 8. **Candidate sets are query chains**, `q.from(xs).where(…).render(…)` (ADR 0003), over wire
    classes the query module owns with no card library. A render is a lambda over the entity; a
    sentinel "member" entity was rejected — a forgotten one silently emits a placeholder.
-9. **Entries amend `entry.pkl`**, which carries the card registry and the theme and declares the
-   one required field, `card`. A forgotten `card` is reported at `entry.pkl`, not the author's line
+9. **Entries amend `entry.pkl`**, which carries the card registry and declares the one
+   required field, `card`; the theme is `site.pkl`'s. A forgotten `card` is reported at `entry.pkl`, not the author's line
    (Pkl reports a missing required property at its definition).
 
 **Deliberate API shape**: Pkl has no untyped union dispatch, so a row's class slot is authored
@@ -79,11 +79,11 @@ static node parameters, never a live value (phase discipline, ADR 0001).
   value), null cannot say it; a bare-string-or-object form can (`"24h"` vs `{}`).
 - **Reserved words**: `override`, `class` (hence `cssClass`), `read` (the resource reader — the
   error points at the DEFINITION, so a library's `function read` reports in whichever module
-  imports it; `core/variable.pkl` says `ref` for this reason), `else` (backticked at the
+  imports it), `else` (backticked at the
   declaration, in an amend body and at every call site).
 - Module properties referenced from class bodies must be `const`, and **`const` is transitive**:
   everything they call is `const` too.
-- `String.replaceAll` is LITERAL, no regex.
+- `String.replaceAll` takes a String literally; a pattern is a `Regex("…")`.
 - Raw strings (`#"…"#`) do not interpolate; multi-line strings DEDENT by the closing delimiter's
   indentation, so an embedded language's exact bytes are asserted in tests.
 - Amending a null-defaulted `Listing` is an error; assign `= new Listing {…}`.

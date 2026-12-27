@@ -71,12 +71,15 @@ const function label(tone: String, body: String): String =
 /// box ran past the card and never showed an ellipsis.
 const css: String = """
   .fh-text{display:block;min-inline-size:0;
-  flex:var(--fh-text-flex,0 1 auto);
   white-space:var(--fh-text-lines,nowrap);
   overflow-wrap:var(--fh-text-break,normal);
   overflow:var(--fh-text-clip,hidden);
   text-overflow:var(--fh-text-ellipsis,ellipsis);
-  container-type:var(--fh-text-track,normal);max-inline-size:100%}
+  container-type:var(--fh-text-track,normal)}
+  .fh-text:where(:not(.fh-cell)){flex:var(--fh-text-flex,0 1 auto);max-inline-size:100%}
+  /* A box that is a cell itself (a title) is as wide as its text, unless given
+     a size: `:where`, so `.fh-cols-<n>` wins. */
+  :where(.fh-text.fh-cell){flex:var(--fh-text-flex,0 1 auto)}
   .fh-text>.fh-text-run{display:var(--fh-text-run,inline);animation:var(--fh-text-motion,none)}
   .fh-label-dim{color:var(--fh-text-dim)}
   .fh-label-error{color:var(--fh-error)}
