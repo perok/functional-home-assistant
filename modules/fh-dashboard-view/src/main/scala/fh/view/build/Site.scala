@@ -9,8 +9,8 @@ import io.circe.Json
 import org.typelevel.log4cats.Logger
 
 /** The one entrypoint: slug -> dashboard plus site-wide settings (ADR 0021).
-  * One evaluation, but each dashboard decodes on its own, so a bad card is that
-  * slug's error page rather than the instance's (ADR 0018).
+  * One evaluation, but each dashboard decodes on its own, so a boot can serve
+  * the rest and a held edit names every dashboard at fault (ADR 0018).
   */
 object Site {
 

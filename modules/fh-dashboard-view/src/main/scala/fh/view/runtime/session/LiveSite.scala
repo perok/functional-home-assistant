@@ -84,6 +84,8 @@ private[runtime] class LiveSite(
     // For a dashboard pushed alone; `None` until an entrypoint has
     // evaluated.
     val defaults: Ref[IO, Option[Site.Defaults]],
+    // Why the site on disk is not the one served ([[hold]]); `None` when it is.
+    val held: SignallingRef[IO, Option[String]],
     // The slug the boot registered its `Failed` state under, so a workspace
     // that never evaluated shows the error at `/`, not a 404.
     fallback: String
@@ -192,17 +194,34 @@ private[runtime] class LiveSite(
       }
     }
 
-  /** Install what is new or changed, leave the unchanged alone, drop the
+  /** Take an evaluated site whole, or not at all: one dashboard that does not
+    * compile holds the edit back ([[hold]]), and `None` is answered. Else
+    * install what is new or changed, leave the unchanged alone, and drop the
     * `FromSite` slugs the site no longer names.
+    *
+    * With nothing of the site compiled yet there is no version to keep, so each
+    * dashboard is taken as it is, as a boot does.
     */
   def applySite(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
       prefer: Option[String]
+  ): IO[Option[List[Change]]] =
+    entries.get.flatMap { current =>
+      val broken = dashboards.collect { case (slug, Left(why)) =>
+        s"dashboard '$slug': $why"
+      }
+      if (broken.nonEmpty && current.values.exists(_.compiled))
+        hold(broken.mkString("\n")).as(None)
+      else
+        held.set(None) *> setPreferred(prefer) *>
+          install(current, planSite(current, dashboards)).map(Some(_))
+    }
+
+  private def install(
+      current: Map[String, Entry],
+      plan: SitePlan
   ): IO[List[Change]] =
     for {
-      _ <- setPreferred(prefer)
-      current <- entries.get
-      plan = planSite(current, dashboards)
       installs <- plan.installs.traverse { case (slug, result, change) =>
         val state = stateOf(result)
         val entry = Entry(_, Origin.FromSite(result.map(Content.of)))
@@ -229,36 +248,28 @@ private[runtime] class LiveSite(
       Change.Removed(_)
     )
 
-  /** A site that will not evaluate: every `FromSite` slug shows `message`.
-    * Membership is untouched, since the file no longer says what it is.
+  /** The site on disk does not compile: what is served stays, membership and
+    * settings included. A dashboard a broken boot left without a version shows
+    * `message` instead of the one before it.
     */
-  def failSite(message: String): IO[List[Change]] =
-    entries.get.flatMap { current =>
-      val broken = current.toList.sortBy(_._1).collect {
-        case (slug, Entry(live, Origin.FromSite(was)))
-            if was != Left(message) =>
-          (
-            slug,
-            live,
-            was.fold(
-              _ => Change.Rebuilt(slug),
-              _ => Change.Broke(slug, message)
-            )
-          )
+  def hold(message: String): IO[Unit] =
+    for {
+      _ <- held.set(Some(message))
+      current <- entries.get
+      stale = current.collect {
+        case (slug, Entry(live, Origin.FromSite(Left(was))))
+            if was != message =>
+          slug -> live
       }
-      entries.update(es =>
-        broken.foldLeft(es) { case (acc, (slug, _, _)) =>
-          acc.updatedWith(slug)(
-            _.map(_.copy(origin = Origin.FromSite(Left(message))))
-          )
-        }
-      ) *>
-        broken
-          .traverse_ { case (_, live, _) =>
-            live.install(RendererState.Failed(message))
-          }
-          .as(broken.map(_._3))
-    }
+      _ <- entries.update(es =>
+        es ++ stale.keys.flatMap(slug =>
+          es.get(slug)
+            .map(e => slug -> e.copy(origin = Origin.FromSite(Left(message))))
+        )
+      )
+      _ <- stale.values.toList
+        .traverse_(_.install(RendererState.Failed(message)))
+    } yield ()
 
   def defaultSlug: IO[String] =
     (preferred.get, names).mapN(defaultSlugFor).map(_.getOrElse(fallback))
@@ -308,7 +319,14 @@ private[runtime] object LiveSite {
       Content(validated.dashboard, validated.worn, validated.access)
   }
 
-  case class Entry(live: LiveSlug, origin: Origin)
+  case class Entry(live: LiveSlug, origin: Origin) {
+
+    /** A dashboard of the site, with a version to serve. */
+    def compiled: Boolean = origin match {
+      case Origin.FromSite(Right(_)) => true
+      case _                         => false
+    }
+  }
 
   /** `Rebuilt` logs nothing: the reload's summary line covers it. */
   enum Change {
@@ -419,5 +437,6 @@ private[runtime] object LiveSite {
       entries <- SignallingRef[IO].of(seeded)
       preferred <- Ref[IO].of(Option(defaultSlug).filter(_.nonEmpty))
       siteDefaults <- Ref[IO].of(defaults)
-    } yield new LiveSite(entries, preferred, siteDefaults, defaultSlug)
+      held <- SignallingRef[IO].of(Option.empty[String])
+    } yield new LiveSite(entries, preferred, siteDefaults, held, defaultSlug)
 }

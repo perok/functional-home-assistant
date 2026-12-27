@@ -45,15 +45,14 @@ start path. **A pushed slug is never reclaimed by a reload**: each slug records 
 the entrypoint or a push, and the registry applies an evaluated site from that record — which also
 makes an unchanged dashboard cost nothing.
 
-### Failure has two levels
+### An edit is one change of the site
 
-ADR 0018 stands; one entrypoint adds a level:
+One entrypoint compiles or it does not, so an edit is served whole or not at all (ADR 0018). A
+boot, with no version to fall back on, takes what it can:
 
-- **One dashboard fails to decode or validate** → only that slug fails. The site is decoded PER
-  SLUG, so one bad dashboard holds no other hostage.
-- **The entrypoint will not EVALUATE** → every slug the site owns shows that error, and membership
-  is left alone: the file no longer says what the dashboards are, so we keep what we know.
-- **At boot with nothing registered**, the failure goes under `dashboard`, which `/` resolves to.
+- **One dashboard fails to decode or validate** → only that slug shows the error. The site is
+  decoded per slug for this, and so that the message can name every dashboard at fault.
+- **The entrypoint will not evaluate** → the failure goes under `dashboard`, which `/` resolves to.
 
 The default slug is resolved per REQUEST against live membership, so deleting the default
 dashboard does not make `/` a 404. The add-on's `default_dashboard` option is gone: two ways to name

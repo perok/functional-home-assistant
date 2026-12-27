@@ -40,7 +40,7 @@ small fixed set of registered helpers.
   that reads no attribute never converts any (allocation halved).
 - **`attr` is CEL's own map type**, converting each attribute when first read and keeping it:
   cel-java converts a plain Java map on every read of `attr`, walking every attribute. Still needed
-  on cel-java 0.15.
+  on cel-java 0.16.
 - **cel-java's compile-time optimizers are declined**: no time gain on the shipped shapes, which
   read each attribute once (sharing is authored as `cel.bind`). Ask again if a hot shape repeats a
   subtree.

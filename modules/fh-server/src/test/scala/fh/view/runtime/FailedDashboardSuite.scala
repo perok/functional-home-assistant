@@ -318,12 +318,101 @@ class FailedDashboardSuite extends ServerHarness {
     }
   }
 
-  test("the source watcher repairs a broken dashboard and breaks it again") {
+  private def awaitHeld(ts: TestServer)(
+      pred: Option[String] => Boolean
+  ): IO[Unit] =
+    ts.site.held.waitUntil(pred).timeout(60.seconds)
+
+  private def served(ts: TestServer, slug: String): IO[RendererState] =
+    ts.site.liveFor(slug).flatMap(_.get.renderer.get)
+
+  test("the source watcher repairs a broken boot, and holds a broken edit") {
     booted(Broken).use { case (ws, ts) =>
-      ts.edit(ws / Site.EntryFile, kitchenSite()) *>
-        awaitState(ts, "dash")(_.isInstanceOf[RendererState.Ready]) *>
-        ts.edit(ws / Site.EntryFile, Broken) *>
-        awaitState(ts, "dash")(_.isInstanceOf[RendererState.Failed])
+      for {
+        _ <- ts.edit(ws / Site.EntryFile, kitchenSite())
+        _ <- awaitState(ts, "dash")(_.isInstanceOf[RendererState.Ready])
+        before <- served(ts, "dash")
+        _ <- ts.edit(ws / Site.EntryFile, Broken)
+        _ <- awaitHeld(ts)(_.isDefined)
+        during <- served(ts, "dash")
+        page <- ts.get(uri"/d/dash")
+        _ <- ts.edit(ws / Site.EntryFile, kitchenSite(title = "Fixed"))
+        _ <- awaitHeld(ts)(_.isEmpty)
+        _ <- awaitState(ts, "dash")(
+          _.rendererOf.exists(_.title == "Fixed".some)
+        )
+      } yield {
+        assert(during eq before, clue = during)
+        assertEquals(page.status, Status.Ok)
+      }
+    }
+  }
+
+  /** Evaluates, and does not compile: its CEL is not an expression. */
+  private val brokenSecond =
+    """  ["second"] {
+      |    title = "Second"
+      |    card = c.entityCard(dump.entities.light_kitchen).label(c.expr("value.state +"))
+      |  }""".stripMargin
+
+  test("one dashboard that does not compile holds the whole edit back") {
+    booted(kitchenSite(secondKey)).use { case (ws, ts) =>
+      for {
+        dash <- served(ts, "dash")
+        second <- served(ts, "second")
+        _ <- ts.edit(
+          ws / Site.EntryFile,
+          kitchenSite(brokenSecond, title = "Renamed", access = "public")
+        )
+        _ <- awaitHeld(ts)(_.exists(_.contains("dashboard 'second'")))
+        dashHeld <- served(ts, "dash")
+        secondHeld <- served(ts, "second")
+        access <- ts.site.permissionFor(Some("dash")).map(_.access)
+      } yield {
+        assert(dashHeld eq dash, clue = dashHeld)
+        assert(secondHeld eq second, clue = secondHeld)
+        assertNotEquals(access, Access.Public)
+      }
+    }
+  }
+
+  test("a boot with one dashboard broken serves the others") {
+    booted(kitchenSite(brokenSecond)).use { case (_, ts) =>
+      (served(ts, "dash"), served(ts, "second")).mapN { (dash, second) =>
+        assert(dash.isInstanceOf[RendererState.Ready], clue = dash)
+        assert(second.isInstanceOf[RendererState.Failed], clue = second)
+      }
+    }
+  }
+
+  test("an open page is told of a held edit, and what it shows stays") {
+    booted(kitchenSite()).use { case (ws, ts) =>
+      for {
+        seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
+        resp <- ts.gatedApp.run(
+          Request[IO](Method.GET, uri"/sse/dashboard/dash/patch?conn=k1")
+        )
+        _ <- resp.body
+          .through(ServerSentEvent.decoder[IO])
+          .evalMap(e => seen.update(_ :+ e))
+          .compile
+          .drain
+          .background
+          .surround(
+            fs2.Stream
+              .eval(ts.edit(ws / Site.EntryFile, Broken))
+              .append(
+                fs2.Stream
+                  .repeatEval(seen.get <* IO.sleep(10.millis))
+                  .find(_.exists(_.data.exists(_.contains("does not compile"))))
+                  .drain
+              )
+              .compile
+              .drain
+              .timeout(60.seconds)
+          )
+        told <- seen.get
+      } yield assert(!told.exists(reloadEvent), clue = told)
     }
   }
 
