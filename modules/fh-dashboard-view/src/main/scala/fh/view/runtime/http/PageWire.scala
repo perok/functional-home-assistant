@@ -154,6 +154,13 @@ private[runtime] object PageWire {
 
   val HaDownSignal: SignalId = SignalId.derived("_haDown")
 
+  /** When the copy this document is was stored, as text for the banner; empty
+    * in one the server answered. `sw.ts` fills it in and sets [[SseSignal]] to
+    * 1, finding both as [[PageShell.pageInto]] writes them; the stream's first
+    * patch clears it.
+    */
+  val StoredAtSignal: SignalId = SignalId.derived("_storedAt")
+
   /** The page's URL query, which `datastar.ts` keeps current ([[carriedVars]]).
     */
   val QuerySignal: SignalId = SignalId.derived("_query")

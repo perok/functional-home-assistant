@@ -83,8 +83,8 @@ const local buttonDef: nodeMod.CardDef = new {
 // `block-size:auto` lets a long label take a second line where BeerCSS pins
 // the height.
 //
-// It rests on the card surface and takes the accent only while `fh-active`; a
-// container painting its buttons by position must leave an active one alone.
+// It rests on the card surface and takes the accent only while `fh-active`, or
+// while it links to the page open (`fh-current-dashboard`); a container painting its buttons by position must leave an active one alone.
 // Inside a card it steps to the alternate surface, or it would vanish into it,
 // and its badge steps the other way.
 //
@@ -112,16 +112,16 @@ const local buttonCss: String = """
   .fh-card .fh-cell:is(.fh-button,button).fh-press{background:var(--fh-surface-alt);box-shadow:none}
   .fh-card .fh-press .fh-badge:not([aria-busy=true]){--fh-seat:var(--fh-surface)}
   .fh-press .fh-sub{color:var(--fh-text-dim)}
-  .fh-cell.fh-active:is(.fh-button,button){background:var(--fh-accent);color:var(--fh-on-accent)}
-  .fh-cell.fh-active.fh-press .fh-sub{color:inherit;opacity:.8}
+  .fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){background:var(--fh-accent);color:var(--fh-on-accent)}
+  .fh-cell:is(.fh-active,.fh-current-dashboard).fh-press .fh-sub{color:inherit;opacity:.8}
   /* `:is` outweighs a theme's own size for a round button. */
   .fh-cell:is(a,button).fh-circle{inline-size:var(--fh-pill-size);block-size:var(--fh-pill-size)}
   .fh-cell:is(.fh-button,button).fh-circle:not(.fh-chip){background:var(--fh-surface-alt);color:var(--fh-accent)}
-  .fh-cell.fh-active:is(.fh-button,button).fh-circle{background:var(--fh-accent);color:var(--fh-on-accent)}
+  .fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button).fh-circle{background:var(--fh-accent);color:var(--fh-on-accent)}
   .fh-cell:is(.fh-button,button).fh-press.fh-vertical{flex-direction:column;align-items:center;justify-content:center;
   gap:0;padding:.25rem;border-radius:1.25rem;text-align:center;font-size:var(--fh-vertical-font-size,.75rem);line-height:1.2;--fh-badge-size:2rem}
   .fh-press.fh-vertical .fh-badge:not([aria-busy=true]){--fh-seat:transparent}
-  .fh-active.fh-press.fh-vertical .fh-badge{color:inherit}
+  :is(.fh-active,.fh-current-dashboard).fh-press.fh-vertical .fh-badge{color:inherit}
   .fh-press.fh-vertical>.fh-text,.fh-press.fh-vertical .fh-lines{max-inline-size:100%;align-items:center}
   .fh-cell.fh-chip{background:var(--fh-surface);color:var(--fh-text);
   border-color:transparent;border-radius:999px;box-shadow:var(--fh-raise)}
@@ -129,8 +129,8 @@ const local buttonCss: String = """
   .fh-cell.fh-chip:not(.fh-circle){inline-size:fit-content}
   :is(.fh-card,.fh-popup) .fh-cell.fh-chip{background:var(--fh-surface-alt);box-shadow:none}
   .fh-cell.fh-chip:not([aria-busy=true])>i.mdi{color:var(--fh-accent)}
-  .fh-cell.fh-active.fh-chip{background:var(--fh-accent);color:var(--fh-on-accent)}
-  .fh-cell.fh-active.fh-chip:not([aria-busy=true])>i.mdi{color:inherit}
+  .fh-cell:is(.fh-active,.fh-current-dashboard).fh-chip{background:var(--fh-accent);color:var(--fh-on-accent)}
+  .fh-cell:is(.fh-active,.fh-current-dashboard).fh-chip:not([aria-busy=true])>i.mdi{color:inherit}
   """
 
 /// What a button and a pill share: the card, the tap, and what they show. Not

@@ -168,9 +168,7 @@ const local shellCss: String = """
 /// glyph sits in (`badge.pkl`), `--fh-badge-size` across (a button sizes it to
 /// itself); `fh-lines`, a title with its reading and second line under it;
 /// `fh-tile-card` and its `fh-tile` row, badge then lines then whatever the
-/// card ends on, which the tile and the switch share; `fh-current-dashboard`,
-/// a link to the dashboard already open, ringed rather than filled, since a
-/// fill means on.
+/// card ends on, which the tile and the switch share.
 ///
 /// A badge is the accent glyph on the plain seat, on or with no off (a
 /// sensor); a badge marked `fh-onoff` (one that can be off, `badge.pkl`) dims
@@ -227,7 +225,6 @@ const local sharedCss: String = """
   .fh-tile{display:flex;align-items:center;gap:.75rem;min-inline-size:0;
   padding:1rem;border-radius:inherit}
   .fh-tile>.fh-lines{flex:1 1 auto}
-  .fh-cell.fh-current-dashboard{outline:.125rem solid var(--fh-accent);outline-offset:-.125rem}
   """
 
 /// No pinch or double-tap zoom on touch (#306): a dashboard is an app surface

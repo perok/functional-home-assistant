@@ -117,7 +117,7 @@ same commit; ADRs that change the pipeline update it too.
      `error`. Only the stream retries.
    - **Service workers are blocked in `SmokeSuite`'s contexts** and should stay blocked:
      `fhRegisterSw` runs on localhost, which is a secure context, so otherwise a worker claims
-     every smoke page mid-test.
+     every smoke page mid-test. `OfflineSmokeSuite` is the one that runs it, in contexts of its own.
 7. Formatting (Scala only; there is no formatter for the Pkl sources) is handled by the
    `PreToolUse` hook in `.claude/settings.json`, which runs the standalone `scalafmt` CLI
    before every `git add`. `project.git = true` in `.scalafmt.conf` covers every tracked

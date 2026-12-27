@@ -333,10 +333,12 @@ private[runtime] object PageShell {
     // fires for every fetch — see the re-dispatch in `shell.ts`). A dead
     // transport freezes `haDown`, so the HA banner waits on `$_sse == 0`
     // (`theme.pkl`'s `offlineBanners`).
-    // 2 = gave up, 1 = trying, 0 = fine.
+    // 2 = gave up, 1 = trying, 0 = fine. A copy is trying until it is
+    // answered: a server that never answers at all fails nothing.
     val sseState =
       "evt.detail.type === 'retries-failed' ? 2 : " +
-        "(evt.detail.type === 'retrying' || evt.detail.type === 'error') ? 1 : 0"
+        "(evt.detail.type === 'retrying' || evt.detail.type === 'error' || " +
+        s"$$${PageWire.StoredAtSignal}) ? 1 : 0"
     // 2 latches: any later event classifies as 0, and a `finished` in the same
     // debounce window swallowed the failure before it painted. Only a reload
     // gets out, which is all that reconnects once retries are exhausted.
@@ -366,7 +368,7 @@ private[runtime] object PageShell {
     val varClear = "\n  " + PageShell.varShell(committed.keys)
     // `bannersTag` arrives with the theme's class rules applied.
     val connBanner =
-      s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
+      s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.StoredAtSignal}: '', ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
           .escapeJsString(restore.conn)}', ${PageWire.PathSignal}: '${PageShell
           .escapeHtml(
             PageShell.escapeJsString(url)
@@ -379,6 +381,7 @@ private[runtime] object PageShell {
          |     data-on-signal-patch="$$${PageWire.ToastSignal} && (fhToast($$${PageWire.ToastSignal}, $$${PageWire.ToastAtSignal}), $$${PageWire.ToastAtSignal} = 0, $$${PageWire.ToastSignal} = '')"
          |     data-on:$sseEvent="$$${PageWire.SseSignal} = $sseLatched">
          |  <div $hidden ${PageShell.PendingSweep}></div>
+         |  <div $hidden data-on:${PageWire.StreamEvent}__document="evt.detail.type.startsWith('datastar-patch') && ($$${PageWire.StoredAtSignal} = '')"></div>
          |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>$varClear
          |$bannersTag
          |</div>""".stripMargin

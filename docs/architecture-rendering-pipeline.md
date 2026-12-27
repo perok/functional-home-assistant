@@ -830,6 +830,7 @@ running server.
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |
 | a tap made before Datastar has run | `src/js/shell.ts` · `early`, made again on `datastar-ready` |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so the page being left cannot show an outage |
+| the last copy of a page, while the server cannot be reached (ADR 0014) | `src/js/sw.ts` · `page`, `store`, `revived`; `src/js/shell.ts` · `tellWorker` (a landing, a hidden page, an ordered reload); `lib/core/shell.pkl` · `stored`, `storedAt` for the banner |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets`; `runtime/http/PageShell.scala` · `pageInto`'s `rel=preload` + `<noscript>` pair |
 | the actual rendering | `runtime/render/Renderer.scala` · `renderHost` |
 | the document render | `runtime/render/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/render/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/http/Pages.scala` · `renderPage`; `runtime/http/PageShell.scala` · `pageInto` |

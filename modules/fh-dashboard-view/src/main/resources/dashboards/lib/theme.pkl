@@ -125,7 +125,7 @@ const mdiCdn: String =
 /// before Datastar loads.
 const local defaultOfflineBanners: String = #"""
     <div class="fh-offline fh-offline-sse" style="display:none" role="status" aria-live="assertive" data-show="\#(shell.streamDown)">
-      <span style="display:none" data-show="\#(shell.streamRetrying)">Reconnecting to the dashboard…</span>
+      <span style="display:none" data-show="\#(shell.streamRetrying)">Reconnecting to the dashboard… <span style="display:none" data-show="\#(shell.stored)">Showing <span data-text="\#(shell.storedAt)"></span>.</span></span>
       <span style="display:none" data-show="\#(shell.streamLost)">Dashboard connection lost. <button class="fh-offline-action" data-on:click="window.location.reload()">Reload</button></span>
     </div>
     <div class="fh-offline fh-offline-ha" style="display:none" role="status" aria-live="polite" data-show="\#(shell.haDown) && !(\#(shell.streamDown))">Home Assistant unavailable — reconnecting…</div>
@@ -153,7 +153,7 @@ open class Theme {
   /// The "connection lost" and "Home Assistant unavailable" banners, as markup:
   /// restyle or translate them here. Keep each `data-show` and its inline
   /// `display:none`; the conditions are `core/shell.pkl`'s (`streamRetrying`,
-  /// `streamLost`, `haDown`, …).
+  /// `streamLost`, `stored`, `haDown`, …).
   offlineBanners: String = defaultOfflineBanners
   /// `fh-` class -> the space-separated classes in its place. See "Your own
   /// class names in card markup" above.
