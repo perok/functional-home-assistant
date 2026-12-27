@@ -251,8 +251,6 @@ let landing: (() => void) | null = null
 
 /** The new page is in, and the address its own (`datastar.ts`). */
 window.fhLanded = () => {
-  // It came on the stream, so the worker saw no document for it.
-  tellWorker("store")
   restoreScroll(true)
   const done = landing
   landing = null
@@ -433,19 +431,6 @@ addEventListener("pagehide", () => {
   document.documentElement.classList.add("fh-leaving")
 })
 
-/** What `sw.ts` cannot see for itself: `store` is a page to keep a copy of,
- * `reload` a load the server ordered. */
-const tellWorker = (type: "store" | "reload") =>
-  navigator.serviceWorker?.controller?.postMessage({
-    type,
-    url: location.href.split("#")[0],
-  })
-
-// So the copy is close to what was last seen.
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) tellWorker("store")
-})
-
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
@@ -518,7 +503,10 @@ window.fhReload = (notice) => {
   } catch {
     /* storage unavailable — the reload still happens, unexplained */
   }
-  tellWorker("reload")
+  // A load the server ordered, which `sw.ts` cannot see for itself.
+  navigator.serviceWorker?.controller?.postMessage({
+    reload: location.href.split("#")[0],
+  })
   location.reload()
 }
 

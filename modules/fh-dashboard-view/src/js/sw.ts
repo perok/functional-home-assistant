@@ -21,8 +21,6 @@ const StoredHeader = "Fh-Stored"
 
 /** How long a page load may go unanswered before its copy is shown. */
 const PatienceMs = 3_000
-/** A copy younger than this is not fetched again. */
-const FreshMs = 60_000
 const StaticMs = 90 * 24 * 60 * 60 * 1000
 
 /** Only a page has it: not the login, the editor or a failed build's page.
@@ -74,12 +72,8 @@ const sweepStatic = async () => {
  * logout is not stored after it. */
 let cleared = 0
 
-/** The files a page names in its own markup. */
-const Named = /(?:src|href)="((?:web|assets)\/[^"]+)"/g
-
-/** One copy per path, the newest; the last key is the page stored last. Its
- * files with it: a page fetched here, or loaded before the worker had control,
- * can name some this worker never saw. */
+/** One copy per path, the newest; the last key is the page stored last. The
+ * page asks for its own files, which come by here too. */
 const store = async (url: string, server: Promise<Response>) => {
   const before = cleared
   const resp = await server
@@ -98,17 +92,6 @@ const store = async (url: string, server: Promise<Response>) => {
       },
     }),
   )
-  await Promise.all(
-    Array.from(html.matchAll(Named), ([, path]) =>
-      staticFile(new Request(new URL(path, self.registration.scope))),
-    ),
-  )
-}
-
-const refresh = async (url: string) => {
-  const copy = await (await caches.open(Pages)).match(url)
-  if (copy && Date.now() - storedAt(copy) < FreshMs) return
-  await store(url, fetch(url))
 }
 
 /** `18:04`, with the date when that is not today. */
@@ -201,9 +184,7 @@ self.addEventListener("fetch", (event) => {
 })
 
 self.addEventListener("message", (event) => {
-  const { type, url } = event.data as { type: string; url: string }
-  if (type === "reload") patience.set(url, Infinity)
-  if (type === "store") event.waitUntil(refresh(url).catch(() => {}))
+  patience.set((event.data as { reload: string }).reload, Infinity)
 })
 
 export {}

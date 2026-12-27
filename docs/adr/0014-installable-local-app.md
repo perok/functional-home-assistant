@@ -64,11 +64,9 @@ cached copy would still pay the page's boot. It needs a secure context, as the w
 - **A copy is used** when the load fails, when a proxy answers 502 or 504 with nothing behind it, or
   when nothing answered for three seconds. Not on 503, which is also our own answer and true. Only a
   page load is timed; the stream and every post pass through.
-- **It is stored** as a page loads, and on a message from the page: when a navigation lands, whose
-  page came on the stream so the worker saw no document, and when the page is hidden, so the copy is
-  close to what was last seen. That message costs the server a page render and a session nobody
-  adopts, at most once a minute per page. The files the page names are stored with it, since a page
-  fetched after an edit names some no open page has asked for.
+- **It is stored as a page loads, and never asked for.** The browser downloaded that page anyway, so
+  a copy costs the server nothing. A page a navigation brought came on the stream and has no copy: one
+  would take a second render of it. So the copy is as old as the last page load, which the banner says.
 - **Another address is a redirect, never other content under it.** With no copy of a page, the
   worker redirects to the one stored last, `no-store`. Its history and its stream go by its own
   address. The page first asked for is not swapped in later.
