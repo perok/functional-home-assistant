@@ -32,12 +32,15 @@ case class ServiceCall(
   * answers as a refusal (the toast test's trigger), after `callDelay`. Both
   * default off. `recorder` answers history per entity in place of the synthetic
   * line, for a test about what was asked for or how a failure lands.
+  * `coreState` is what HA first says of itself
+  * ([[FakeHomeAssistant.coreState]]).
   */
 final case class FakeConfig(
     callDelay: FiniteDuration = Duration.Zero,
     failCalls: Boolean = false,
     recorder: Option[(Instant, Instant, String) => IO[List[HistoryPoint]]] =
-      None
+      None,
+    coreState: String = "RUNNING"
 )
 
 /** Stubs the low-level WS API, the one seam
@@ -74,6 +77,8 @@ final class FakeHomeAssistant private (
     entitySubscribes: SignallingRef[IO, Vector[Option[List[String]]]],
     // See [[dropConnection]].
     generation: SignallingRef[IO, Int],
+    /** What `get_config` says of HA itself: `STARTING`, `RUNNING`, …. */
+    val coreState: Ref[IO, String],
     config: FakeConfig
 ) extends HAWSApiLowLevel[IO] {
 
@@ -123,6 +128,9 @@ final class FakeHomeAssistant private (
           )
           .flatMap(_ => delayedOrFailedResponse)
           .as(Json.obj())
+
+      case _: `get_config` =>
+        coreState.get.map(s => Json.obj("state" -> Json.fromString(s)))
 
       // Fixtures declare entities, never registry rows, so these are empty: a
       // faithful answer, since the dump's join runs from the state snapshot. A
@@ -320,6 +328,7 @@ object FakeHomeAssistant {
         Vector.empty[Option[List[String]]]
       )
       generation <- SignallingRef[IO].of(0)
+      coreState <- Ref[IO].of(config.coreState)
     } yield new FakeHomeAssistant(
       stateRef,
       queues,
@@ -329,6 +338,7 @@ object FakeHomeAssistant {
       eventSubscribes,
       entitySubscribes,
       generation,
+      coreState,
       config
     )
 }

@@ -4,9 +4,11 @@ import fh.view.model.SitePaths
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
-import fh.view.build.Site
-import fh.view.testkit.PklWorkspace
+import fh.view.build.{Pins, Site}
+import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace}
 import org.http4s.*
+
+import scala.concurrent.duration.*
 
 /** The startup path: a workspace whose entrypoint cannot evaluate still boots,
   * registers the failure (its error page at `/`), and the site's `default`
@@ -94,6 +96,40 @@ class ServerAppSuite extends DumpOnTimeout {
         assert(message.contains("@fh-dashboard/site.pkl"), clue = message)
         assert(body.contains("failed to build"), clue = body)
       }
+    }
+  }
+
+  test("a boot serves the last dump, and the home's own once HA has started") {
+    val starting = FakeConfig(coreState = "STARTING")
+    val fewer = HouseFixture.all.filterNot(_ == HouseFixture.kitchenLight)
+    val site =
+      """amends "@fh-dashboard/site.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |card = (c.column) { children { c.title(dump.entities.all.length.toString()) } }
+         |""".stripMargin
+    (for {
+      tmp <- IO.blocking(os.temp.dir(prefix = "fh-last-dump")).toResource
+      before <- IO.blocking {
+        val _ =
+          PklWorkspace.bootstrap(tmp, PklWorkspace.dumpOf(HouseFixture.all))
+        os.write.over(tmp / Site.EntryFile, site)
+        Pins.homeVersion(tmp)
+      }.toResource
+      booted <- TestServer.ofWorkspace(tmp, fewer, starting)
+    } yield (tmp, before, booted._1, booted._2)).use {
+      case (tmp, before, ts, prepared) =>
+        val pin = IO.blocking(Pins.homeVersion(tmp))
+        for {
+          _ <- pin.map(assertEquals(_, before))
+          _ = assertEquals(prepared.failed, Nil)
+          _ = assert(prepared.fromLastDump)
+          _ <- ts.fake.coreState.set("RUNNING")
+          moved <- pin
+            .delayBy(100.millis)
+            .iterateUntil(_ != before)
+            .timeout(20.seconds)
+        } yield assert(moved.isDefined, clue = moved)
     }
   }
 

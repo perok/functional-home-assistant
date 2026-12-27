@@ -20,6 +20,29 @@ import org.typelevel.log4cats.{Logger, LoggerFactory}
   */
 object DashboardBuild {
 
+  /** For a boot: the last dump while it can be served, so no page waits for
+    * Home Assistant to start (ADR 0010), else the live one. `true` for the last
+    * one, which a refresh must then follow.
+    */
+  def bootDumps(
+      api: HomeAssistantApi[IO],
+      dashboardsDir: os.Path,
+      bundledLib: Option[LibPackage.Artifacts],
+      loggerFactory: LoggerFactory[IO]
+  ): IO[Boolean] = {
+    val log = loggerFactory.getLoggerFromName(LoggerName)
+    IO.blocking(DumpPackage.isCurrent(dashboardsDir))
+      .flatTap(
+        if (_)
+          log.info(
+            "serving the last dump; the home is looked at once Home Assistant runs"
+          )
+        else
+          log.info("no dump to serve yet: waiting for Home Assistant") *>
+            prepareDumps(api, dashboardsDir, bundledLib, loggerFactory)
+      )
+  }
+
   /** Seed the live dump as the `@fh-home` package (ADR 0010); there is no loose
     * dump file.
     */

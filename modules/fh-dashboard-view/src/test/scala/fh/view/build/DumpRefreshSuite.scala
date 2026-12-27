@@ -2,8 +2,17 @@ package fh.view.build
 
 import fh.view.testkit.DumpOnTimeout
 
-import fh.view.testkit.{FixtureEntity, HouseFixture, PklWorkspace}
+import api.homeassistant.HomeAssistantApi
+import fh.view.testkit.{
+  FakeConfig,
+  FakeHomeAssistant,
+  FixtureEntity,
+  HouseFixture,
+  PklWorkspace
+}
 import io.circe.Json
+
+import scala.concurrent.duration.*
 
 /** Validate-then-swap ([[DumpRefresh]]): a changed home swaps in only when
   * every dashboard that builds today still builds. The swap moves the
@@ -63,6 +72,23 @@ class DumpRefreshSuite extends DumpOnTimeout {
       .filter(_.last.startsWith("fh-home@"))
       .map(_.last)
       .toSet
+
+  test("the home is not read before Home Assistant has started") {
+    for {
+      fake <- FakeHomeAssistant.create(
+        HouseFixture.all,
+        FakeConfig(coreState = "STARTING")
+      )
+      fetching <- RegistryDump.fetch(HomeAssistantApi.fromWs(fake)).start
+      early <- fake.entitySubscriptions.delayBy(500.millis)
+      _ <- fake.coreState.set("RUNNING")
+      _ <- fetching.joinWithNever.timeout(20.seconds)
+      late <- fake.entitySubscriptions
+    } yield {
+      assertEquals(early.size, 0)
+      assertEquals(late.size, 1)
+    }
+  }
 
   test("a byte-identical dump is a no-op") {
     val ws = stage()
