@@ -884,7 +884,7 @@ object ServerApp extends IOApp {
       minifier: Minifier
   ): IO[DumpRefresh.Result] =
     RegistryDump
-      .fetch(api)
+      .fetch(api, log.info(DashboardBuild.HaStarting))
       .flatTap(
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
       )

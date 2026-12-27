@@ -107,22 +107,27 @@ object RegistryDump {
       )
 
   /** Waits until Home Assistant has started: while it starts, whatever an
-    * integration has not set up yet is missing.
+    * integration has not set up yet is missing. `starting` is told once, and
+    * only when there is something to wait for.
     */
-  def fetch(api: HomeAssistantApi[IO]): IO[Json] =
-    awaitRunning(api) *> extraAttributes.flatMap(extra =>
+  def fetch(api: HomeAssistantApi[IO], starting: IO[Unit]): IO[Json] =
+    awaitRunning(api, starting) *> extraAttributes.flatMap(extra =>
       fetchWith(api, CapabilityAttributes ++ extra)
     )
 
   /** Polled: `homeassistant_started` can fall between the look at the state and
     * the subscription, and is then never sent again.
     */
-  private def awaitRunning(api: HomeAssistantApi[IO]): IO[Unit] =
+  private def awaitRunning(
+      api: HomeAssistantApi[IO],
+      starting: IO[Unit]
+  ): IO[Unit] =
     api.getConfigWS
       .map(_.hcursor.get[String]("state").toOption)
       .flatMap {
         case Some("RUNNING") | None => IO.unit
-        case Some(_) => IO.sleep(StartedPoll) >> awaitRunning(api)
+        case Some(_)                =>
+          starting *> IO.sleep(StartedPoll) >> awaitRunning(api, IO.unit)
       }
 
   private val StartedPoll = 2.seconds

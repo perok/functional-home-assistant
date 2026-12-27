@@ -3,6 +3,7 @@ package fh.view.build
 import fh.view.testkit.DumpOnTimeout
 
 import api.homeassistant.HomeAssistantApi
+import cats.effect.IO
 import fh.view.testkit.{
   FakeConfig,
   FakeHomeAssistant,
@@ -75,16 +76,25 @@ class DumpRefreshSuite extends DumpOnTimeout {
 
   test("the home is not read before Home Assistant has started") {
     for {
+      told <- IO.ref(0)
       fake <- FakeHomeAssistant.create(
         HouseFixture.all,
         FakeConfig(coreState = "STARTING")
       )
-      fetching <- RegistryDump.fetch(HomeAssistantApi.fromWs(fake)).start
-      early <- fake.entitySubscriptions.delayBy(500.millis)
+      fetch = RegistryDump
+        .fetch(HomeAssistantApi.fromWs(fake), told.update(_ + 1))
+      fetching <- fetch.start
+      // Past a second look, which must not tell it again.
+      early <- fake.entitySubscriptions.delayBy(2500.millis)
       _ <- fake.coreState.set("RUNNING")
       _ <- fetching.joinWithNever.timeout(20.seconds)
       late <- fake.entitySubscriptions
+      waited <- told.get
+      _ <- fetch
+      after <- told.get
     } yield {
+      assertEquals(waited, 1)
+      assertEquals(after, 1, "told of a wait there was none of")
       assertEquals(early.size, 0)
       assertEquals(late.size, 1)
     }
