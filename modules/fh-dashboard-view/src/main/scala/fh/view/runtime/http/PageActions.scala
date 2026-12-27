@@ -124,7 +124,8 @@ private[runtime] final class PageActions(
       (renderer, key, conn) =>
         inSession(
           slug,
-          IO.pure(renderer),
+          _.showing(slug).toList,
+          _ => IO.pure(renderer),
           conn,
           actionRefused(
             req,
@@ -137,7 +138,7 @@ private[runtime] final class PageActions(
             Some(key.pendingSignal)
           ),
           actionRefused(req, _, Some(key.pendingSignal))
-        )(steps.setVar(_, key, d.value))
+        )((_, r, part) => steps.setVar(r, key, d.value)(part))
     )
 
   private def pressed(
@@ -236,7 +237,7 @@ private[runtime] final class PageActions(
       req: Request[IO],
       asked: Option[String]
   )(
-      f: Renderer => PagePart => IO[Session.PartStep[Unit]]
+      f: PageActions.OnPart
   ): IO[Response[IO]] = {
     def lost(slug: String)(why: String) =
       logger.info(s"Back reloaded a page on '$slug': $why") *>
@@ -274,12 +275,16 @@ private[runtime] final class PageActions(
       conn: String,
       lost: String => IO[Response[IO]]
   )(
-      f: Renderer => PagePart => IO[Session.PartStep[Unit]]
+      f: PageActions.OnPart
   ): IO[Response[IO]] =
     gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
       inSession(
         slug,
-        site.rendererFor(slug).flatMap(_.liftTo[IO](LiveSite.notServed(slug))),
+        _.parts.toList,
+        part =>
+          site
+            .rendererFor(part.slug)
+            .flatMap(_.liftTo[IO](LiveSite.notServed(part.slug))),
         conn,
         gone = NoContent(),
         left = NoContent(),
@@ -288,55 +293,65 @@ private[runtime] final class PageActions(
       )(f)
     )
 
-  /** `f` as one step of `conn`'s session, once the request is admitted. No
-    * session for `conn` is `gone`; one on another dashboard, which its page
-    * went to since, is `left`; any other refusal is `refuse`, with its message.
-    * `page` is what an `f` that ran changes of the page itself.
+  /** `f` on each of `parts` as one step of `conn`'s session, once the request
+    * is admitted. No session for `conn` is `gone`; one on another dashboard,
+    * which its page went to since, is `left`; any other refusal is `refuse`,
+    * with its message. `page` is what an `f` that ran changes of the page
+    * itself.
     */
   private def inSession(
       slug: String,
-      served: IO[Renderer],
+      parts: SessionState => List[PagePart],
+      served: PagePart => IO[Renderer],
       conn: String,
       gone: IO[Response[IO]],
       left: IO[Response[IO]],
       refuse: String => IO[Response[IO]],
       page: SessionState => SessionState = identity
   )(
-      f: Renderer => PagePart => IO[Session.PartStep[Unit]]
+      f: PageActions.OnPart
   ): IO[Response[IO]] =
-    served
-      .flatMap { renderer =>
-        // Only the stream makes a session: a press carries too little of the
-        // page to rebuild one (ADR 0024).
-        sessions.get(conn).flatMap {
-          case None          => gone
-          case Some(session) =>
-            session
-              .run(was =>
-                was
-                  .showing(slug)
-                  .fold(IO.pure(Session.Step(was, Nil, left)))(part =>
-                    steps.checked(renderer, part).flatMap { s =>
-                      // Pressed on the page the old renderer painted, which may
-                      // have meant something else by it: repainted, not run.
-                      steps.swapAnswer(
-                        RendererState.Ready(renderer),
-                        s
-                      ) match
-                        case Some(swap) =>
-                          swap.map(
-                            _.copy(answer =
-                              refuse(PageActions.DashboardChangedMessage)
-                            ).in(was)
-                          )
-                        case None =>
-                          f(renderer)(s)
-                            .map(_.copy(answer = NoContent()).in(page(was)))
-                    }
+    // Only the stream makes a session: a press carries too little of the page
+    // to rebuild one (ADR 0024).
+    sessions
+      .get(conn)
+      .flatMap {
+        case None          => gone
+        case Some(session) =>
+          session
+            .run(was =>
+              if (was.showing(slug).isEmpty)
+                IO.pure(Session.Step(was, Nil, left))
+              else
+                parts(was)
+                  .traverse(part =>
+                    served(part)
+                      .flatMap(r => steps.checked(r, part).tupleLeft(r))
                   )
-              )
-              .flatten
-        }
+                  .flatMap { on =>
+                    // Pressed on what the old renderer painted, which may have
+                    // meant something else by it: repainted, not run.
+                    on.collectFirstSome((r, s) =>
+                      steps.swapAnswer(RendererState.Ready(r), was, s)
+                    ) match
+                      case Some(swap) =>
+                        swap.map(
+                          _.copy(answer =
+                            refuse(PageActions.DashboardChangedMessage)
+                          )
+                        )
+                      case None =>
+                        on.traverse((r, s) => f(was, r, s))
+                          .map(done =>
+                            Session.Step(
+                              done.map(_.next).foldLeft(page(was))(_.put(_)),
+                              done.flatMap(_.frames),
+                              NoContent()
+                            )
+                          )
+                  }
+            )
+            .flatten
       }
       // A 4xx becomes a refusal; a 5xx is our bug and stays with
       // [[FHError.handle]] rather than showing the user an internal message.
@@ -436,14 +451,14 @@ private[runtime] final class PageActions(
         .map(_.some)
         .timeoutTo(windows.linger, IO.none)
       same <- sameBuild
-      shown <- stream.traverse(_.serving.get.map(_.live.slug))
+      shown <- stream.traverse(_.serving.get.map(_.page.slugs))
       _ <- stream.traverse_(
         _.outlet.put(
           Vector(
             Datastar.patchSignals(
               PageActions
                 .lateSignals(
-                  node.filter(_ => same && shown.contains(slug)),
+                  node.filter(_ => same && shown.exists(_.exists(_ == slug))),
                   message,
                   at
                 )
@@ -468,6 +483,10 @@ private[runtime] final class PageActions(
 }
 
 private[runtime] object PageActions {
+
+  /** What a post does to one part of its page. */
+  type OnPart =
+    (SessionState, Renderer, PagePart) => IO[Session.PartStep[Unit]]
 
   val WrongSlugMessage: String =
     "connection belongs to another dashboard"

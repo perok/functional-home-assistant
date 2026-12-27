@@ -1,14 +1,17 @@
 package fh.view.runtime.http
 
 import scala.util.chaining.*
-import cats.effect.{IO, Resource}
+import cats.data.NonEmptyList
+import cats.effect.{FiberIO, IO, Resource}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
-import fh.view.runtime.decide.{Shared, VarKey, Viewing}
-import fh.view.runtime.render.{Renderer, Sink}
+import fh.view.FHError
+import fh.view.runtime.decide.{Shared, Viewing}
+import fh.view.runtime.render.{PageHead, Renderer, Sink}
 import fh.view.runtime.session.{
   LiveSite,
-  LiveSlug,
+  Reached,
+  ServedPart,
   RendererState,
   Session,
   PagePart,
@@ -48,107 +51,102 @@ private[runtime] final class Pages(
 ) {
 
   def pageResponse(slug: String, req: Request[IO]): IO[Response[IO]] =
-    site.liveFor(slug).flatMap {
+    site.pageOf(slug).flatMap {
       case None       => PageShell.notServedPage(slug, req)
-      case Some(live) => pageFor(slug, live, req)
+      case Some(page) =>
+        (page.served, page.inner.renderer.get, IO.randomUUID.map(_.toString))
+          .flatMapN {
+            case (_, RendererState.Failed(message), _) =>
+              PageShell.errorPage(slug, message, req)
+            case (Some(parts), _, conn) =>
+              parts.zipWithIndex
+                .traverse((on, place) => opened(on, place, req))
+                .flatMap(renderPage(slug, _, conn, req))
+            // Only a dashboard fails; the site fails with its frame.
+            case (None, _, _) =>
+              IO.raiseError(
+                FHError.unavailable(s"the frame of '$slug' is not live")
+              )
+          }
     }
 
-  private def pageFor(
-      slug: String,
-      live: LiveSlug,
+  /** One part as the document paints it. The document is the first send, a
+    * painting at the part's own first number.
+    */
+  private def opened(
+      on: ServedPart,
+      place: Int,
       req: Request[IO]
-  ): IO[Response[IO]] =
-    (live.renderer.get, IO.randomUUID.map(_.toString)).flatMapN {
-      (state, conn) =>
-        state match
-          case RendererState.Failed(message) =>
-            PageShell.errorPage(slug, message, req)
-          case RendererState.Ready(renderer) =>
-            // The renderer's own snapshot: its number is below the marker of
-            // any renderer installed after it.
-            snapshots
-              .snapshot(live, renderer)
-              .flatMap(pageOn(slug, renderer, conn, req))
-    }
-
-  private def pageOn(
-      slug: String,
-      renderer: Renderer,
-      conn: String,
-      req: Request[IO]
-  )(snap: Shared): IO[Response[IO]] = {
-    // Narrowed to declarations: an undeclared URL key would become a
-    // signal name in the opening frame. A refused one is dropped, not a
-    // 400: a link outlives the layout it was copied from.
-    val initialValues = renderer.initialValuesFor(snap.states)
-    val (choices, refused) = renderer.adopt(
-      initialValues,
-      Map.empty,
-      PageWire
-        .varChoicesOf(req)
-        .view
-        .filterKeys(renderer.vars.defaults.contains)
-        .toMap
-    )
-    IO.whenA(refused.nonEmpty)(
-      logger.warn(
-        s"a link carried choices no reader takes, ignored: ${refused.mkString("; ")}"
+  ): IO[Pages.Part] = {
+    val renderer = on.renderer
+    // The renderer's own snapshot: its number is below the marker of any
+    // renderer installed after it.
+    snapshots.snapshot(on.live, renderer).flatMap { snap =>
+      // Narrowed to declarations: an undeclared URL key would become a
+      // signal name in the opening frame. A refused one is dropped, not a
+      // 400: a link outlives the layout it was copied from.
+      val initialValues = renderer.initialValuesFor(snap.states)
+      val (choices, refused) = renderer.adopt(
+        initialValues,
+        Map.empty,
+        PageWire
+          .varChoicesOf(req)
+          .view
+          .filterKeys(renderer.vars.defaults.contains)
+          .toMap
       )
-    ) *> renderPage(
-      slug,
-      renderer,
-      conn,
-      req,
-      choices,
-      initialValues,
-      snap
-    )
+      val part = PagePart
+        .on(on.live.slug, place)
+        .copy(
+          vars = choices,
+          initialValues = initialValues,
+          checkedBy = Some(renderer.generation)
+        )
+        .painted(renderer.generation, snap.version)
+      val viewer = renderer.viewer(part, snap)
+      for {
+        _ <- IO.whenA(refused.nonEmpty)(
+          logger.warn(
+            s"a link carried choices no reader takes, ignored: ${refused.mkString("; ")}"
+          )
+        )
+        // Decided before the head: the walk reaches decisions at once, where a
+        // slot's answers it waits for below. The session starts with what they
+        // decided; the walk's own are its alone.
+        decided <- snapshots.decidedFor(renderer, snap, viewer)(
+          renderer.fetchesForPage(_, viewer.env)
+        )
+        (reads, shared) = decided
+        _ <- steps.warnAnomalies(renderer, viewer.env)
+      } yield Pages.Part(
+        renderer,
+        part.decided(viewer),
+        part.sent,
+        shared,
+        snapshots.answer(reads, viewer.env)
+      )
+    }
   }
 
-  /** The dashboard document for a `Ready` slug. The document mints this
-    * client's session: it is the first send, and the numbers it was painted at
-    * are what its stream resumes from.
+  /** The document of a page. It mints this client's session: it is the first
+    * send, and the numbers it was painted at are what its stream resumes from.
     */
   private def renderPage(
       slug: String,
-      renderer: Renderer,
+      parts: NonEmptyList[Pages.Part],
       conn: String,
-      req: Request[IO],
-      choices: Map[VarKey, String],
-      initialValues: Map[VarKey, String],
-      // What the document is walked at, and its number.
-      snap: Shared
+      req: Request[IO]
   ): IO[Response[IO]] = {
-    // The document is the first send, a painting at its own first number.
-    val opened = PagePart
-      .on(slug)
-      .copy(
-        vars = choices,
-        initialValues = initialValues,
-        checkedBy = Some(renderer.generation)
-      )
-      .painted(renderer.generation, snap.version)
-    val viewer = renderer.viewer(opened, snap)
-    val env = viewer.env
+    val head = PageHead(parts.map(_.renderer))
+    val inner = head.inner
     val editMode = req.uri.query.params.get("edit").contains("1")
     for {
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
-      navigable <- site.navOf(renderer)
-      // Decided before the head: the walk reaches decisions at once, where a
-      // slot's answers it waits for below. The session starts with what they
-      // decided; the walk's own are its alone.
-      decidedPage <- snapshots.decidedFor(renderer, snap, viewer)(
-        renderer.fetchesForPage(_, env)
-      )
-      (reads, shared) = decidedPage
+      navigable <- site.navOf(inner)
       session <- Session
-        .create(
-          SessionState.of(opened.decided(viewer)),
-          supervisor,
-          logger
-        )
+        .create(SessionState(parts.map(_.state), None), supervisor, logger)
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- sessions.reapAfter(
@@ -161,14 +159,13 @@ private[runtime] final class Pages(
       // Captured now: the walk runs when the body is pulled, after this `for`
       // returns, and would otherwise open its own trace (#75).
       parentSpan <- tracer.currentSpanContext
-      _ <- steps.warnAnomalies(renderer, env)
       restore = PageWire.Restore(
         conn,
         Some(
           PageWire.Cursor(
-            renderer.reloadHash,
-            renderer.patchHash,
-            List(opened.sent)
+            head.reloadHash,
+            head.patchHash,
+            parts.toList.map(_.sent)
           )
         )
       )
@@ -177,17 +174,19 @@ private[runtime] final class Pages(
       // `CompletableFuture`, not a `Deferred`: the waiter is the synchronous
       // walk on a blocking thread. Cancelled with the body, or a walk parked
       // on it never wakes.
-      pending = new java.util.concurrent.CompletableFuture[FetchSnapshot]()
-      fetch <- snapshots
-        .answer(reads, env)
-        .attempt
-        .flatMap { r =>
-          IO {
-            val _ = r.fold(pending.completeExceptionally, pending.complete)
+      fetching <- parts.traverse { part =>
+        val pending =
+          new java.util.concurrent.CompletableFuture[FetchSnapshot]()
+        part.answers.attempt
+          .flatMap { r =>
+            IO {
+              val _ = r.fold(pending.completeExceptionally, pending.complete)
+            }
           }
-        }
-        .onCancel(IO(pending.cancel(false)).void)
-        .start
+          .onCancel(IO(pending.cancel(false)).void)
+          .start
+          .map((part, pending, _))
+      }
       // The walk writes straight into the response body, so a render holds
       // one node rather than the page and the head arrives first. This
       // `IO.blocking` is why a suite that fetches documents runs on the real
@@ -203,35 +202,53 @@ private[runtime] final class Pages(
               Pages.PageChunkBytes
             )
             var painted = 0
+            def paint(left: List[Pages.Pending])(sink: Sink): Unit =
+              left match
+                case Nil                      => ()
+                case (part, pending, _) :: in =>
+                  // Out of the buffer, or what is written waits for the
+                  // answers too.
+                  if (!pending.isDone) w.flush()
+                  painted += part.renderer
+                    .renderBodyInto(
+                      sink,
+                      part.shared,
+                      Viewing(Pages.awaitAnswers(pending)),
+                      paint(in)
+                    )
+                    .painted
             PageShell.pageInto(
               Sink.streaming(w),
               slug,
               sink => {
-                // Out of the buffer, or the head waits for the answers too.
-                if (!pending.isDone) w.flush()
-                painted = renderer.renderPageInto(
-                  sink,
-                  shared,
-                  Viewing(Pages.awaitAnswers(pending))
-                )
+                head.styleTags.foreach(sink.append)
+                paint(fetching.toList)(sink)
               },
               PageShell.moduleTags(
-                renderer.modulesShown(shared),
-                renderer.modules
+                parts.toList
+                  .flatMap(p => p.renderer.modulesShown(p.shared))
+                  .toSet,
+                head.modules
               ),
-              renderer.themeColorTags,
-              renderer.bannersTag,
-              renderer.stylesheets.map(assets.rewrite),
-              renderer.deferredStylesheets.map(assets.rewrite),
-              renderer.scripts.map(assets.rewrite),
-              renderer.inlineScripts,
-              renderer.title,
+              inner.themeColorTags,
+              inner.bannersTag,
+              inner.stylesheets.map(assets.rewrite),
+              inner.deferredStylesheets.map(assets.rewrite),
+              inner.scripts.map(assets.rewrite),
+              head.inlineScripts,
+              inner.title,
               Server.ingressPrefixOf(req),
               restore,
               editMode,
               haDown = !live,
-              committed = renderer.vars.committed(initialValues ++ choices),
-              initialValues = PageShell.initialSeeds(renderer, initialValues),
+              committed = PageWire.committed(
+                parts.map(p => p.renderer -> p.state)
+              ),
+              initialValues = parts.toList
+                .flatMap(p =>
+                  PageShell.initialSeeds(p.renderer, p.state.initialValues)
+                )
+                .toMap,
               path = PageWire.pathOf(req),
               navigable = navigable
             )
@@ -255,7 +272,7 @@ private[runtime] final class Pages(
             logger.warn(e)(s"page render for '$slug' failed mid-walk")
           case _ => IO.unit
         }
-        .onFinalize(fetch.cancel)
+        .onFinalize(fetching.traverse_(_._3.cancel))
       resp <- Ok(body)
     } yield resp
       .withContentType(`Content-Type`(MediaType.text.html))
@@ -264,6 +281,24 @@ private[runtime] final class Pages(
 }
 
 private[runtime] object Pages {
+
+  /** A part of the page ready to be painted: `state` is what its session starts
+    * with, `sent` the number it is painted at.
+    */
+  private final case class Part(
+      renderer: Renderer,
+      state: PagePart,
+      sent: Reached,
+      shared: Shared,
+      answers: IO[FetchSnapshot]
+  )
+
+  /** One whose answers are on their way, and the fiber getting them. */
+  private type Pending = (
+      Part,
+      java.util.concurrent.CompletableFuture[FetchSnapshot],
+      FiberIO[Unit]
+  )
 
   def awaitAnswers(
       pending: java.util.concurrent.CompletableFuture[FetchSnapshot]

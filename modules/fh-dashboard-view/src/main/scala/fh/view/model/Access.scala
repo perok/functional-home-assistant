@@ -8,7 +8,7 @@ import io.circe.derivation.ConfiguredDecoder
   * `lib/core/access.pkl`. The build folds the site default in, so it arrives
   * resolved.
   */
-enum Access derives ConfiguredDecoder, CanEqual:
+enum Access extends Admits derives ConfiguredDecoder, CanEqual:
 
   /** No login, for a wall tablet. */
   case Public
@@ -29,5 +29,24 @@ enum Access derives ConfiguredDecoder, CanEqual:
     case Admin         => user.exists(_.is_admin)
     case Users(ids)    => user.exists(u => ids.contains(u.id))
 
+  def rules: List[Access] = List(this)
+
 object Access:
   val default: Access = Access.Authenticated
+
+/** Who gets in: one dashboard's rule, or what a page made of several asks. */
+trait Admits:
+  def permits(user: Option[HaUser]): Boolean
+
+  /** Every rule in it, for saying why somebody is refused. */
+  def rules: List[Access]
+
+/** By any of `paths`, each the rules of a page's parts, which all have to
+  * permit. Never "the strictest": `Admin` and `Users` have no order.
+  */
+final case class Admission(paths: List[List[Access]]) extends Admits
+    derives CanEqual:
+  def permits(user: Option[HaUser]): Boolean =
+    paths.exists(_.forall(_.permits(user)))
+
+  def rules: List[Access] = paths.flatten.distinct

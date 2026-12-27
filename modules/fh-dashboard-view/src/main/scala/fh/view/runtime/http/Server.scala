@@ -9,6 +9,7 @@ import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls, StateStore}
 import fh.view.runtime.render.{Datastar, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,
+  LivePage,
   LiveSlug,
   Navigation,
   Outlet,
@@ -194,12 +195,13 @@ class Server(
         .pathOfPost(req)
         .flatTraverse(slugAt)
         .flatMap(asked =>
-          taps.withSession(req, asked)(renderer =>
+          taps.withSession(req, asked)((page, renderer, part) =>
             steps.fromHistory(
               renderer,
               PageWire.varChoicesOf(req),
-              PageWire.backOf(req)
-            )
+              PageWire.backOf(req),
+              last = part.place == page.innermost.place
+            )(part)
           )
         )
   }
@@ -336,14 +338,11 @@ class Server(
       // A reload mints a fresh `conn`, so without this the replaced session
       // lingers a whole window, its values kept in every decision cache.
       _ <- PageWire.prevConnOf(req).filterNot(_ == conn).traverse_(retire)
-      liveOpt <- site.liveFor(slug)
+      pageOpt <- site.pageOf(slug)
       // Only for a stream that will run: nothing else gives a session back.
-      adopted <- liveOpt.traverse(live =>
-        adoptOrMint(slug, conn).tupleLeft(live)
+      adopted <- pageOpt.traverse(page =>
+        adoptOrMint(page, conn).tupleLeft(page)
       )
-      rendererOpt <- liveOpt
-        .traverse(_.renderer.get)
-        .map(_.flatMap(_.rendererOf))
       _ <- PageWire
         .cursorAnomaly(req)
         .traverse_(w => logger.warn(w))
@@ -354,10 +353,10 @@ class Server(
       // read could disagree (slug removed in between) and answer a 200 empty
       // SSE. Nothing is registered yet — that is bracketed to `stream`.
       resp <- adopted match
-        case None                        => NotFound().map(refusedStream(req))
-        case Some((l, (session, epoch))) =>
+        case None => NotFound().map(refusedStream(req))
+        case Some((page, (session, epoch))) =>
           SignallingRef[IO]
-            .of(Server.Serving(l, allowed))
+            .of(Server.Serving(page, allowed))
             .map(PageStream(req, outlet, epoch, _))
             .flatMap { pageStream =>
               val opened = (Stream.exec(
@@ -366,7 +365,7 @@ class Server(
                     .span("dashboard.stream.open", Attribute("fh.slug", slug))
                     .use(span =>
                       session
-                        .run(steps.opening(slug, l, session, req, rendererOpt))
+                        .run(steps.opening(page, session, req))
                         .flatMap(opened =>
                           span.addAttributes(opened.attributes)
                         )
@@ -376,11 +375,16 @@ class Server(
                 outlet.frames
                   .concurrently(
                     pageStream.serving.discrete.switchMap(c =>
-                      Server
-                        .paced(c.live.doorbell.discrete.changes, windows.gap)(
-                          steps.pull(c.live, session),
-                          outlet.drained
+                      Stream
+                        .emits(c.page.parts.toList)
+                        .map(live =>
+                          Server
+                            .paced(live.doorbell.discrete.changes, windows.gap)(
+                              steps.pull(live, session),
+                              outlet.drained
+                            )
                         )
+                        .parJoinUnbounded
                     )
                   )
                   .merge(haDownOf(session))
@@ -431,7 +435,11 @@ class Server(
                 Server
                   .untilRevoked(
                     pageStream.serving.discrete
-                      .switchMap(c => c.allowed.merge(ruleMoved(c.live)))
+                      .switchMap(c =>
+                        c.page.parts
+                          .map(ruleMoved)
+                          .foldLeft(c.allowed)(_ merge _)
+                      )
                   )(stream)
                   // A second stream for one session displaces the first: two
                   // sharing one position would each skip what the other was sent.
@@ -498,13 +506,13 @@ class Server(
     * page's.
     */
   private[runtime] def swap(conn: String, to: Navigation): IO[Boolean] =
-    (sessions.get(conn), sessions.streamOf(conn), site.liveFor(to.slug))
+    (sessions.get(conn), sessions.streamOf(conn), site.pageOf(to.slug))
       .flatMapN {
-        case (Some(session), Some(stream), Some(live)) =>
+        case (Some(session), Some(stream), Some(page)) =>
           gate.streamAccess(stream.request, Some(to.slug)).flatMap {
             case Right(allowed) =>
               session
-                .run(swapped(session, stream, to, live, allowed))
+                .run(swapped(session, stream, to, page, allowed))
                 .recover { case e if Session.isEnded(e) => false }
             case Left(_) => IO.pure(false)
           }
@@ -520,21 +528,24 @@ class Server(
       session: Session,
       stream: PageStream,
       to: Navigation,
-      live: LiveSlug,
+      page: LivePage,
       allowed: Stream[IO, Boolean]
   )(s: SessionState): IO[Session.Step[Boolean]] =
     (
       session.tenure.get,
-      stream.serving.get.flatMap(_.live.renderer.get),
-      live.renderer.get
+      stream.serving.get.flatMap(_.page.served),
+      page.served
     ).flatMapN { (tenure, from, target) =>
-      (from.rendererOf, target.rendererOf) match
+      (from, target) match
+        // The one root replaces the other by its id, which a page opened
+        // before the site had a frame does not share.
         case (Some(f), Some(t))
             if tenure == Tenure.Held(stream.epoch) &&
-              f.reloadHash == t.reloadHash =>
+              f.last.renderer.reloadHash == t.last.renderer.reloadHash &&
+              f.head.renderer.rootId == t.head.renderer.rootId =>
           steps
-            .navigate(session, to, live, f, t)(s)
-            .flatTap(_ => stream.serving.set(Server.Serving(live, allowed)))
+            .navigate(session, to, page, f, t)(s)
+            .flatTap(_ => stream.serving.set(Server.Serving(page, allowed)))
             .map(_.copy(answer = true))
         case _ => IO.pure(Session.Step(s, Nil, false))
     }
@@ -629,7 +640,7 @@ class Server(
     * so its opening repaints (bytes, never staleness). The reaper may win the
     * race with the adopt for the same reason.
     */
-  private def adoptOrMint(slug: String, conn: String): IO[(Session, Int)] =
+  private def adoptOrMint(page: LivePage, conn: String): IO[(Session, Int)] =
     sessions
       .get(conn)
       .flatMap(_.flatTraverse(s => s.adopt.map(_.map(s -> _))))
@@ -638,7 +649,11 @@ class Server(
         // A session minted by its own stream is Held(1) from birth.
         case None =>
           Session
-            .create(SessionState.on(slug), supervisor, logger)
+            .create(
+              SessionState.on(page.slugs.head, page.slugs.tail*),
+              supervisor,
+              logger
+            )
             .flatTap(_.adopt)
             .flatTap(reapUnregistered(conn, _))
             .map(_ -> 1)
@@ -680,11 +695,11 @@ class Server(
 
 object Server {
 
-  /** What a page's stream serves now: the dashboard its session shows, and the
-    * page's access to it.
+  /** What a page's stream serves now: what its session shows, and the page's
+    * access to it.
     */
   private[runtime] final case class Serving(
-      live: LiveSlug,
+      page: LivePage,
       allowed: Stream[IO, Boolean]
   )
 

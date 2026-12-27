@@ -43,8 +43,8 @@ enum Tenure derives CanEqual {
   * rule for a per-client record''': written only where bytes are sent to this
   * client, never from what another client or a shared structure believes.
   *
-  *   - `slug`: that dashboard. A navigation moves it with everything under it
-  *     ([[startingOn]]).
+  *   - `slug`: that dashboard, or the site's frame. A navigation starts new
+  *     parts ([[SessionState.startingOn]]).
   *   - `place`: where it is in [[SessionState.parts]], which names its numbers
   *     in the cursor. A part keeps its place for its life.
   *   - `vars`: the viewer's node-variable choices, here because a pull has no
@@ -112,13 +112,6 @@ final case class PagePart(
     copy(own = k, log = log.written(keys, k))
   }
 
-  /** Nothing yet painted of `slug`, on the page this session has. `own` goes
-    * on, so no number the page echoes from before can pass for one of the
-    * painting to come ([[Opening.ofPage]]).
-    */
-  private[runtime] def startingOn(slug: String): PagePart =
-    PagePart.on(slug, place).copy(own = own)
-
   /** How far this session has processed both logs. */
   private[runtime] def processed: Reached = Reached(position, own)
 
@@ -135,7 +128,7 @@ object PagePart {
 
 /** What one client's session knows of its page.
   *
-  *   - `parts`: the dashboards it shows, outermost first; one today.
+  *   - `parts`: what it shows, outermost first ([[LivePage]]).
   *   - `back`: the token of the last Back committed, which the next opening
   *     answers again: its commit may have had no stream to ride.
   */
@@ -144,7 +137,9 @@ final case class SessionState(
     back: Option[String] = None
 ) {
 
-  /** The one a navigation replaces, and the page's own path names. */
+  def slugs: NonEmptyList[String] = parts.map(_.slug)
+
+  /** The dashboard the page's path names. */
   def innermost: PagePart = parts.last
 
   def showing(slug: String): Option[PagePart] = parts.find(_.slug == slug)
@@ -153,9 +148,15 @@ final case class SessionState(
   private[runtime] def put(part: PagePart): SessionState =
     copy(parts = parts.map(p => if (p.place == part.place) part else p))
 
-  /** On another dashboard, whose page has answered no Back. */
-  private[runtime] def startingOn(slug: String): SessionState =
-    put(innermost.startingOn(slug)).copy(back = None)
+  /** Nothing yet painted of another page, `slugs`, which has answered no Back.
+    * `own` goes on, so no number the page echoes from before can pass for one
+    * of the painting to come ([[Opening.ofPage]]).
+    */
+  private[runtime] def startingOn(slugs: NonEmptyList[String]): SessionState = {
+    val own = parts.toList.map(_.own).max
+    val on = SessionState.on(slugs.head, slugs.tail*)
+    on.copy(parts = on.parts.map(_.copy(own = own)))
+  }
 }
 
 /** What a session's DOM was painted under. A step under any other installed
@@ -179,9 +180,10 @@ enum Painter {
 }
 
 object SessionState {
-  def on(slug: String): SessionState = of(PagePart.on(slug))
-
-  def of(part: PagePart): SessionState = SessionState(NonEmptyList.one(part))
+  def on(slug: String, within: String*): SessionState =
+    SessionState(
+      NonEmptyList(slug, within.toList).zipWithIndex.map(PagePart.on(_, _))
+    )
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the
@@ -469,8 +471,8 @@ object Session {
 }
 
 /** A page's stream: the request that opened it (its cookies decide access to
-  * each dashboard it serves), the epoch it holds the page's session at, and the
-  * dashboard it serves now, which only a step of that session moves.
+  * each page it serves), the epoch it holds the page's session at, and the page
+  * it serves now, which only a step of that session moves.
   */
 final class PageStream private[runtime] (
     val request: Request[IO],

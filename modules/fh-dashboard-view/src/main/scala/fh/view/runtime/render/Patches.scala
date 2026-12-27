@@ -1,5 +1,6 @@
 package fh.view.runtime.render
 
+import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.syntax.traverse.*
 import cats.syntax.traverseFilter.*
@@ -408,37 +409,39 @@ private[runtime] object Patches {
         renderer.renderMemberTraced(id, shared, viewing).map(_.html)
     )
 
-  /** The page, as a page load paints it: one morph. */
-  private[runtime] def repaint(
+  /** A part of the page as it is to be painted. */
+  private[runtime] final case class Painting(
       renderer: Renderer,
       shared: Shared,
       viewing: Viewing
-  ): List[SseFrame] =
-    painted(renderer, shared, viewing)(
-      Datastar.patchWritten(s"#${renderer.rootId}")
-    )
+  )
+
+  /** The outermost of `parts` with the rest in it, as a page load paints them:
+    * one morph.
+    */
+  private[runtime] def repaint(parts: NonEmptyList[Painting]): List[SseFrame] =
+    painted(parts)(Datastar.patchWritten(s"#${parts.head.renderer.rootId}"))
 
   /** Another dashboard's page, with `head`: the head elements that changed
     * ([[PageShell.Head]]) and the variable shell ([[Navigated.landedShell]]).
     * Replaced, not morphed, since node ids are per dashboard and a morph would
     * hand one dashboard's focus, input value or scroll to the other's node of
-    * that id. By its id: every page's root is `core/page.pkl`'s `root`.
+    * that id. By its outermost root's id, which both pages have
+    * ([[Server.swap]]).
     */
   private[runtime] def landing(
-      renderer: Renderer,
-      shared: Shared,
-      viewing: Viewing,
+      parts: NonEmptyList[Painting],
       head: String
   ): List[SseFrame] =
-    painted(renderer, shared, viewing)(Datastar.landingWritten(head))
+    painted(parts)(Datastar.landingWritten(head))
 
-  private def painted(renderer: Renderer, shared: Shared, viewing: Viewing)(
+  private def painted(parts: NonEmptyList[Painting])(
       patch: (Sink => List[Map[SignalId, SlotValue]]) => (
           SseFrame,
           List[Map[SignalId, SlotValue]]
       )
   ): List[SseFrame] = {
-    val (morph, seeds) = patch(renderer.renderBodyInto(_, shared, viewing))
+    val (morph, seeds) = patch(paintInto(parts, _))
     // The seeds alone are not enough: the morph re-applies a seed only when
     // its text changed, so on a page that missed frames (a forgotten session,
     // a restart) a value that moved and came back stayed where the frames
@@ -446,6 +449,24 @@ private[runtime] object Patches {
     val values =
       seeds.iterator.flatten.map((name, v) => name -> SlotValue.json(v)).toMap
     morph :: Option.when(values.nonEmpty)(Patch.Signals(values).toSse).toList
+  }
+
+  private def paintInto(
+      parts: NonEmptyList[Painting],
+      out: Sink
+  ): List[Map[SignalId, SlotValue]] = {
+    var within = List.empty[Map[SignalId, SlotValue]]
+    val Painting(renderer, shared, viewing) = parts.head
+    val own = renderer.renderBodyInto(
+      out,
+      shared,
+      viewing,
+      sink =>
+        NonEmptyList
+          .fromList(parts.tail)
+          .foreach(rest => within = paintInto(rest, sink))
+    )
+    own.seeds ++ within
   }
 
   /** Merges adjacent morphs and adjacent signal frames, never across an insert

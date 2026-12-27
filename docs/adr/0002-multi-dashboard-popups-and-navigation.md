@@ -38,7 +38,7 @@ says "popup":
 - **Only the open popup can be reached.** `data-fh-modal` on its root (`src/js/modal.ts`) makes the rest
   of the page card `inert` and holds the focus while the element is on the page; closing gives the focus
   back to what opened it. By presence, not by the variable's value, so a name no popup has cannot lock
-  the page. A repaint keeps `inert` because the frame carries `data-preserve-attr`. The dialog is
+  the page. A repaint keeps `inert` because what is blocked carries `data-preserve-attr`. The dialog is
   named by its title, else its entity, else its id.
 
 So a popup is decided as any pick over a variable is: a case no viewer shows costs nothing, opening
@@ -115,24 +115,41 @@ when a navigation lands — never in the URL, so a shared link does not land mid
 A tab group is one `tabs` card whose panel is a match over its variable; **no tabs logic in the
 backend** — the runtime reads only structural fills and variables, never a card name.
 
-### The page is a card, and the frame is a card in it
+### A page is the site's frame with a dashboard in it
 
-Every dashboard hangs from the **page card** (`core/page.pkl`), which `entry.pkl` builds with two
-nodes slots: `body` and `popups`. The body is a **frame card** (`c.frame`): a column at least the
-screen's height, a `<header>`, the dashboard's card in `<main>` and a labelled `<nav>`. The bars
-are siblings of `<main>`, sticky at the screen's edges, so the theme's padding on `<main>` never
-moves them, whether the page scrolls or not (#794). A dashboard writes `card = c.frame(…).nav(…)`
-for bars; `entry.pkl` puts a plain frame round any other card, so every page has one `<main>`, and
-refuses a frame below the top, which would be a second. Its ids are fixed (`frame`, the card `c`,
-the bars `h` and `n`), so adding one moves no id.
+A site declares one frame (`site.pkl`'s `frame`: a `header`, a `nav`, their label), and a dashboard
+is what its `<main>` shows. The two are **parts** of one page, outermost first, each a compiled
+dashboard of its own: renderer, step, doorbell, state, calls and access rule. The frame goes under
+the slug `_site`, which is no page. One renderer for the whole site was the alternative: any edit
+would then repaint every open page, one dashboard that does not compile would take the others with
+it at a boot (ADR 0018), and access and calls (ADR 0023) would need checking per region.
 
-The bars are a card's, not the page's: the page knows a body and popups, and a dashboard without
-bars carries none on the wire. Nor are they the theme's: a theme reaches the frame only through
-`classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`). All a theme-written frame ever added was a
-container class on `<main>`, and a frame a theme could rewrite was one a theme could break by
-dropping a hole. Because the popup host is a node, a restored popup is flash-free. The backend
-holds **zero** frame HTML: the document shell around the page (head, Datastar, per-request wiring)
-is all that is Scala's.
+- **The session holds the parts and one queue** (ADR 0012). What the page receives is ordered by the
+  order the steps ran in; a queue per part would need a second rule for that, and a Back is answered
+  once, after every part took its variables.
+- **A part is painted into the hole of the one outside it**, `{{{inner}}}` in the frame's card, the
+  one card that may name it. From the first part that cannot go on, everything within it repaints.
+- **Ids.** A dashboard's are its own (`root`, `c`, `popups`). The frame's all start `site_`, added
+  when it compiles (`Dashboard.framed`), and a dashboard's id that starts so is refused, so the two
+  never meet, nor do their variables in the URL.
+- **The head is worked out from the whole list** (`PageHead`), each card's CSS and script once, with
+  the title of the dashboard. The frame wears the dashboard's theme, since class names are swapped
+  for a theme's at compile: it is compiled once per theme in use, `_site` in the site's and
+  `_site.<slug>` for a dashboard with its own.
+
+Both parts hang from a **page card** (`core/page.pkl`), with the nodes slots `body` and `popups`, so
+each collects and hosts its own popups. A dashboard's popup is then inside `<main>`, so what an open
+one blocks is found level by level, from the popup up to the page (`modal.ts`): at each, the
+siblings that carry `data-preserve-attr="inert"`, which is also what keeps a repaint from lifting it.
+
+The frame's card is a column at least the screen's height: a `<header>`, `<main>` and a labelled
+`<nav>`. The bars are siblings of `<main>`, sticky at the screen's edges, so the theme's padding on
+`<main>` never moves them, whether the page scrolls or not (#794). A site that sets no bars has the
+same frame without them, so there is one path and one `<main>`. The bars are not the theme's: a
+theme reaches the frame only through `classes` (`fh-main`, `fh-frame-top`, `fh-frame-bottom`), since
+a frame a theme could rewrite was one a theme could break by dropping a hole. Because the popup host
+is a node, a restored popup is flash-free. The backend holds **zero** frame HTML: the document shell
+around the page (head, Datastar, per-request wiring) is all that is Scala's.
 
 The page scrolls, not `<main>`: a scrolling `<main>` would let an in-content `.stick("top")` stick
 below the header, but it stops a phone's address bar collapsing and moves the per-dashboard scroll
@@ -163,5 +180,7 @@ what should stay below the header is placed in it, and the header grows to hold 
   having navigated in place, so removing the navigate's click leaves every link a plain load. A
   per-device opt-out back to page loads is deferred (#732).
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
-- A bar of links between dashboards is a frame card's `nav` (#794), drawn by each dashboard's page;
-  one the swap leaves in place is #732.
+- A bar of links between dashboards is the site's `frame { nav = … }`. A navigation replaces both
+  parts; one that leaves the frame in place is #732.
+- Two parts pull on their own doorbells, so a value both show can arrive in two sends, and for a
+  moment they differ. Both end on the latest.

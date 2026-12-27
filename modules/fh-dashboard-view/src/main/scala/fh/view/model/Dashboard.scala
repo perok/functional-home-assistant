@@ -816,6 +816,15 @@ case class Dashboard(
     access: Option[Access] = None
 ):
 
+  def isFrame: Boolean = Dashboard.isFrameSlug(slug)
+
+  /** The site's frame as this dashboard is shown in it: one frame for all that
+    * wear the site's theme, else one in this dashboard's own, since class names
+    * are the theme's at compile.
+    */
+  def frameSlug: String =
+    if (theme.isEmpty) Dashboard.FrameSlug else s"${Dashboard.FrameSlug}.$slug"
+
   /** Every registered card, not only those used: pruning would have to account
     * for unshown cases and set clauses (ADR 0020's open work). Distinct, since
     * a card's variants (`button`, `buttonLink`) share one stylesheet.
@@ -1203,12 +1212,11 @@ object Dashboard:
       )
 
   private def cardCssOf(cards: Map[String, CardDef]): String =
-    cards.toList
-      .sortBy(_._1)
-      .map(_._2.css)
-      .filter(_.nonEmpty)
-      .distinct
-      .mkString("\n")
+    cardCssOf(cards.view.mapValues(_.css).toList)
+
+  /** By card name, whichever part of a page each came from. */
+  def cardCssOf(sheets: List[(String, String)]): String =
+    sheets.sortBy(_._1).map(_._2).filter(_.nonEmpty).distinct.mkString("\n")
 
   private def cardScriptsOf(cards: Map[String, CardDef]): List[CardScript] =
     cards.toList
@@ -1262,6 +1270,49 @@ object Dashboard:
     case Templates.View.Has    => s"{{#$slot.has}}…{{/$slot.has}}"
     case Templates.View.Signal => s"{{$slot.signal}}"
     case v                     => s"{{{$slot.${v.spelling}}}}"
+
+  /** The card of the site's frame, and the hole it alone has: where the walk
+    * writes the dashboard shown ([[Renderer.renderBodyInto]]).
+    */
+  val FrameCard: String = "frame"
+  val InnerHole: String = "inner"
+
+  /** The site's frame among the dashboards served, which no path names. */
+  val FrameSlug: String = "_site"
+
+  def isFrameSlug(slug: String): Boolean =
+    slug == FrameSlug || slug.startsWith(s"$FrameSlug.")
+
+  /** What every id in the site's frame starts with, so none is a dashboard's:
+    * both are in one document.
+    */
+  val FrameIdPrefix: String = "site_"
+
+  /** `d`, decoded from the site's `frame`, as the part of a page it is. With no
+    * rule of its own it asks nothing more than the dashboard in it does.
+    */
+  def framed(d: Dashboard): Dashboard =
+    d.copy(
+      slug = FrameSlug,
+      access = d.access.orElse(Some(Access.Public)),
+      card = prefixed(d.card)
+    )
+
+  // The unnamed take theirs from the nearest named above, which the root is.
+  private def prefixed(n: LayoutNode): LayoutNode = n match
+    case c: LayoutNode.Component =>
+      c.copy(
+        id = c.id.map(FrameIdPrefix + _),
+        slots = c.slots.view.mapValues {
+          case Slot.Nodes(Fill.Nodes(ch)) =>
+            Slot.Nodes(Fill.Nodes(ch.map(_.map(prefixed))))
+          case Slot.Nodes(s: Fill.Set) =>
+            Slot.Nodes(
+              s.copy(members = s.members.view.mapValues(_.map(prefixed)).toMap)
+            )
+          case v => v
+        }.toMap
+      )
 
   /** The slot the server reads itself, so no template need name it. */
   def readByRenderer(slot: String): Boolean = slot == SubjectSlot

@@ -44,21 +44,25 @@ class SmokeFixtureSuite extends munit.FunSuite {
     )
   }
 
-  test("the layout-fill fixture builds, its bars in its frame") {
+  test("the layout-fill fixture builds, its bars in the site's frame") {
     List(2, 60).foreach { rows =>
-      val d = SmokeDashboard.layoutFill(rows)
-      d.validated.left
-        .foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
-      val frame = walk(d.card).find(_.card == "frame")
+      val (d, site) = SmokeDashboard.layoutFill(rows)
+      List(d, site).foreach(
+        _.validated.left
+          .foreach(e => fail(s"${d.slug}: ${e.mkString("; ")}"))
+      )
+      val frame = walk(site.card).find(_.card == "frame")
       assertEquals(
-        List("header", "main", "nav").map(r =>
+        List("header", "nav").map(r =>
           frame.toList.flatMap(_.regions(r).flatMap(walk).take(1).flatMap(_.id))
         ),
-        List(List("h"), List("c"), List("n"))
+        List(List("site_h"), List("site_n"))
       )
-      val cells = walk(d.card).flatMap(
-        _.cell.toList.flatMap(c => c.layout ++ c.classes.keys)
-      )
+      val cells = List(d, site)
+        .flatMap(p => walk(p.card))
+        .flatMap(
+          _.cell.toList.flatMap(c => c.layout ++ c.classes.keys)
+        )
       assertEquals(
         cells.filter(Set("fh-grow", "fh-stretch")).sorted,
         List("fh-grow", "fh-grow", "fh-stretch"),

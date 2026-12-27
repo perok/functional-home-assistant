@@ -19,9 +19,9 @@ local function page(node: nodeMod.Node): pageMod.Page = new { body = node }
 
 facts {
   ["the page is root, holding the body and the popup host popups"] {
-    page(new Leaf { id = "frame" }).id == "root"
-    page(new Leaf { id = "frame" }).regions["body"][0].id == "frame"
-    page(new Leaf { id = "frame" }).regions["popups"][0].id == "popups"
-    page(new Leaf { id = "frame" }).cardDef.template == "{{{body}}}{{{popups}}}"
+    page(new Leaf { id = "c" }).id == "root"
+    page(new Leaf { id = "c" }).regions["body"][0].id == "c"
+    page(new Leaf { id = "c" }).regions["popups"][0].id == "popups"
+    page(new Leaf { id = "c" }).cardDef.template.endsWith("{{{body}}}</div>{{{popups}}}")
   }
 }

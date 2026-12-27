@@ -38,8 +38,20 @@ class MinifierSuite extends DumpOnTimeout {
   private val noTool: IO[Minifier.Tool] =
     IO.raiseError(new AssertionError("the minifier was started"))
 
+  private def ofDefaultSite(key: String): Json =
+    PklFixture.defaultSite.hcursor
+      .downField(key)
+      .focus
+      .getOrElse(fail(s"the default site sets no $key"))
+
   private lazy val siteDefaults =
-    Some(Site.Defaults(PklFixture.defaultSiteTheme, Access.default))
+    Some(
+      Site.Defaults(
+        PklFixture.defaultSiteTheme,
+        Access.default,
+        PklFixture.defaultSiteFrame
+      )
+    )
 
   private def compiled(json: Json) =
     DashboardBuild.decode(json, siteDefaults)
@@ -128,6 +140,7 @@ class MinifierSuite extends DumpOnTimeout {
   ) {
     val site = Json.obj(
       "theme" -> Json.obj(),
+      "frame" -> ofDefaultSite("frame"),
       "dashboards" -> Json.obj("good" -> wire, "bad" -> brokenWire)
     )
     stored(os.temp.dir())
@@ -147,15 +160,9 @@ class MinifierSuite extends DumpOnTimeout {
   test(
     "a site is minified in one batch, its theme once for every dashboard"
   ) {
-    val siteTheme = PklFixture
-      .eval("fixture-site", "amends \"@fh-dashboard/site.pkl\"\n")
-      .value
-      .hcursor
-      .downField("theme")
-      .focus
-      .getOrElse(fail("the default site sets no theme"))
     val site = Json.obj(
-      "theme" -> siteTheme,
+      "theme" -> ofDefaultSite("theme"),
+      "frame" -> ofDefaultSite("frame"),
       "dashboards" -> Json.obj("a" -> wire, "b" -> wire)
     )
     for {

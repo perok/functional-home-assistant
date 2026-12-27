@@ -13,23 +13,25 @@ import fh.view.testkit.DashboardBuilders.col
 final class Scene private (
     private val children: Vector[LayoutNode],
     private val prebuilt: Option[Dashboard],
-    private val extras: Vector[FixtureEntity]
+    private val extras: Vector[FixtureEntity],
+    /** The site's frame, shown around the dashboard. */
+    val frame: Dashboard
 ) {
 
   /** Only meaningful for [[Scene.empty]]; a prebuilt dashboard fixes its
     * layout.
     */
   def card(node: LayoutNode): Scene =
-    new Scene(children :+ node, prebuilt, extras)
+    new Scene(children :+ node, prebuilt, extras, frame)
 
   /** Also a resolution source: it supplies a referenced entity the registry
     * lacks, or overrides a seeded state.
     */
   def entity(e: FixtureEntity): Scene =
-    new Scene(children, prebuilt, extras :+ e)
+    new Scene(children, prebuilt, extras :+ e, frame)
 
   def entities(es: FixtureEntity*): Scene =
-    new Scene(children, prebuilt, extras ++ es)
+    new Scene(children, prebuilt, extras ++ es, frame)
 
   def dashboard: Dashboard =
     prebuilt.getOrElse(FixtureDashboard.build(col(children*)))
@@ -58,10 +60,14 @@ object Scene {
   private val registry: Map[String, FixtureEntity] =
     HouseFixture.all.map(e => e.entityId -> e).toMap
 
-  def empty: Scene = new Scene(Vector.empty, None, Vector.empty)
+  def empty: Scene =
+    new Scene(Vector.empty, None, Vector.empty, PklFixture.defaultSiteFrame)
 
-  def of(dashboard: Dashboard): Scene =
-    new Scene(Vector.empty, Some(dashboard), Vector.empty)
+  def of(
+      dashboard: Dashboard,
+      frame: Dashboard = PklFixture.defaultSiteFrame
+  ): Scene =
+    new Scene(Vector.empty, Some(dashboard), Vector.empty, frame)
 
   /** Slot `entityId`s, subject `entity_id`s and set candidates, across the
     * layout and every case.

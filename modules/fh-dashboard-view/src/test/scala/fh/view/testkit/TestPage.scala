@@ -3,9 +3,9 @@ package fh.view.testkit
 import fh.view.model.{Dashboard, LayoutNode}
 
 /** The page `entry.pkl` builds around a dashboard, for a fixture built in
-  * Scala: the library's own page and frame cards, taken from a built snippet,
-  * with the fixture's card in the frame's `<main>` (named as the library names
-  * it, unless it names its own).
+  * Scala: the library's own page card, taken from a built snippet, with the
+  * fixture's card in it (named as the library names it, unless it names its
+  * own).
   */
 object TestPage:
 

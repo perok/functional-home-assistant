@@ -83,9 +83,10 @@ private[runtime] final case class ByteValues(
 /** A walk's accumulator: how many nodes with a rendering of their own it
   * painted, and every signal its bytes seeded, a map per node. A fill or
   * repaint sends those as a frame, since a morph re-applies a seed only where
-  * its text changed.
+  * its text changed. `inner` writes the part of the page in this one, where the
+  * site's frame has its hole ([[Dashboard.InnerHole]]).
   */
-private[runtime] final class Trace {
+private[runtime] final class Trace(val inner: Sink => Unit = _ => ()) {
   var painted = 0
   private val seeded = List.newBuilder[Map[SignalId, SlotValue]]
   def seed(signals: Map[SignalId, SlotValue]): Unit =
@@ -121,6 +122,8 @@ class Renderer(val validated: Dashboard.Validated) {
   // Here, not beside the renderer, so a reload swaps rule and dashboard as one
   // value.
   val access: Access = validated.access
+
+  private val framing = validated.dashboard.isFrame
 
   val themeClasses: ThemeClasses = dashboard.theme.classes
   private val cells = new CellPaint(themeClasses)
@@ -985,15 +988,20 @@ class Renderer(val validated: Dashboard.Validated) {
     themeColorTags
   }
 
-  def inlineScripts: List[String] =
-    Option.when(Renderer.pageScripts(dashboard).nonEmpty)(scriptSet).toList
+  // What [[PageHead]] merges over a page's parts.
+  private[runtime] lazy val cardScripts: List[String] =
+    dashboard.cardScripts.map(Renderer.scriptEntry)
+  private[runtime] lazy val themeScripts: List[String] =
+    dashboard.theme.setups.map(Renderer.scriptEntry)
+  private[runtime] lazy val cardSheets: List[(String, String)] =
+    dashboard.cards.view.mapValues(_.css).toList
 
   /** The card and theme scripts this page runs, as the set `fhScripts`
     * (`shell.ts`) makes the page run: a page load's head, and every
     * [[patchHash]] patch, so an edit or another dashboard swaps them in without
     * a reload.
     */
-  val scriptSet: String = Renderer.scriptSet(Renderer.pageScripts(dashboard))
+  val scriptSet: String = Renderer.scriptSet(cardScripts ++ themeScripts)
 
   /** What any card of this dashboard needs, painted yet or not. */
   val modules: List[ClientModule] = Renderer.modulesOf(dashboard)
@@ -1006,10 +1014,15 @@ class Renderer(val validated: Dashboard.Validated) {
     * navigation between dashboards wearing one theme sends only the css that
     * differs ([[PageShell.head]]).
     */
-  val styleTags: List[String] = List(
+  val styleTags: List[String] = styleTagsOver(dashboard.cardCss)
+
+  private[runtime] def styleTagsWith(
+      sheets: List[(String, String)]
+  ): List[String] = styleTagsOver(Dashboard.cardCssOf(sheets))
+
+  private def styleTagsOver(cardCss: String): List[String] = List(
     dashboard.theme.tokensTag,
-    CompiledTheme
-      .styleTag(Renderer.CssStyleId, dashboard.css, dashboard.cardCss),
+    CompiledTheme.styleTag(Renderer.CssStyleId, dashboard.css, cardCss),
     dashboard.theme.stylesTag
   )
 
@@ -1025,35 +1038,35 @@ class Renderer(val validated: Dashboard.Validated) {
   ): Traced =
     traced(dashboard.card, shared, viewing)
 
-  /** [[renderBodyTraced]] walked into `out`, answering the signals it seeded.
+  /** [[renderBodyTraced]] walked into `out`, answering what it seeded and
+    * painted, nothing of what `inner` wrote.
     */
   private[runtime] def renderBodyInto(
       out: Sink,
       shared: Shared,
-      viewing: Viewing
-  ): List[Map[SignalId, SlotValue]] = {
-    val trace = new Trace
+      viewing: Viewing,
+      inner: Sink => Unit = _ => ()
+  ): Trace = {
+    val trace = new Trace(inner)
     tracedInto(out, dashboard.card, shared, viewing, trace)
-    trace.seeds
+    trace
   }
 
   private[runtime] def pageBytesHint: Int =
     themeStyleTag.length + Renderer.NodeBytesHint * nodeCount(dashboard.card) +
       4096
 
-  /** The document path: the page walked straight into `out`, returning how many
-    * nodes with a rendering of their own it painted. A restored popup is the
-    * page's case like any other, so a refresh does not paint the dialog late.
+  /** A page of this dashboard alone, walked straight into `out` with its styles
+    * as a document is ([[Pages]]), returning how many nodes with a rendering of
+    * their own it painted.
     */
   private[runtime] def renderPageInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
   ): Int = {
-    val trace = new Trace
     val _ = out.append(themeStyleTag)
-    tracedInto(out, dashboard.card, shared, viewing, trace)
-    trace.painted
+    renderBodyInto(out, shared, viewing).painted
   }
 
   /** A node rendered from the state by the full walk, never from its byte-slot
@@ -1413,10 +1426,16 @@ class Renderer(val validated: Dashboard.Validated) {
                   .membersOf(SetId.of(id, s), shared)
                   .foreach(m => child(m.node))
               }
+          val placed =
+            if (framing && c.card == Dashboard.FrameCard)
+              holes + (Dashboard.InnerHole -> { (_: java.io.Writer) =>
+                trace.inner(buf)
+              })
+            else holes
           Templates.run(
             tpl,
             buf,
-            NodeContext(resolved, form, buf, cells, holes)
+            NodeContext(resolved, form, buf, cells, placed)
           )
         }
 
@@ -1945,12 +1964,11 @@ object Renderer {
   private def modulesOf(dashboard: Ready.Dashboard): List[ClientModule] =
     dashboard.cards.values.toList.flatMap(_.modules).distinct.sortBy(_.entry)
 
-  private[runtime] def scriptSet(scripts: List[CardScript]): String =
-    scripts
-      .map(c =>
-        s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
-      )
-      .mkString("fhScripts([", ",", "]);")
+  private[runtime] def scriptSet(entries: List[String]): String =
+    entries.mkString("fhScripts([", ",", "]);")
+
+  private[runtime] def scriptEntry(c: CardScript): String =
+    s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
 
   private def fingerprint(s: String): String =
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)

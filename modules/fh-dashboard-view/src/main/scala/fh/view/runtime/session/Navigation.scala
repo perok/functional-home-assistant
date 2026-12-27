@@ -1,7 +1,8 @@
 package fh.view.runtime.session
 
 import fh.view.runtime.http.{PageShell, PageWire}
-import fh.view.runtime.render.{Datastar, Renderer, SseFrame}
+import fh.view.runtime.render.{Datastar, PageHead, Renderer, SseFrame}
+import cats.data.NonEmptyList
 import cats.effect.IO
 import io.circe.Json
 import org.http4s.{Request, Uri}
@@ -36,12 +37,12 @@ private[runtime] final case class Navigation(
     s"fhLeave(${Json.fromString(path).noSpaces}, $push)"
 }
 
-/** A navigation's opening: the dashboard whose head the page has (none when
-  * unsure: the whole head is sent), and where the new page can navigate to in
-  * turn ([[PageWire.NavSignal]]).
+/** A navigation's opening: the head the page has (none when unsure: the whole
+  * head is sent), and where the new page can navigate to in turn
+  * ([[PageWire.NavSignal]]).
   */
 private[runtime] final case class Navigated(
-    leaving: Option[Renderer],
+    leaving: Option[PageHead],
     to: Navigation,
     nav: Json
 ) {
@@ -53,9 +54,9 @@ private[runtime] final case class Navigated(
     * the root, since a page that reconnects between the two is given the
     * dashboard its path names ([[Server.slugOf]]).
     */
-  def landedShell(renderer: Renderer): String =
+  def landedShell(page: NonEmptyList[Renderer]): String =
     PageShell.varShell(
-      renderer.vars.defaults.keys,
+      page.toList.flatMap(_.vars.defaults.keys),
       init = Some(
         s"$$${PageWire.PathSignal} = ${Json.fromString(to.path).noSpaces}; " +
           s"fhLanded(${Json.fromString(to.slug).noSpaces})"
@@ -65,13 +66,13 @@ private[runtime] final case class Navigated(
   /** The other signals a page load seeds; the ask ended, since the path is
     * committed.
     */
-  def landingSignals(renderer: Renderer, s: PagePart): SseFrame =
+  def landingSignals(page: NonEmptyList[(Renderer, PagePart)]): SseFrame =
     Datastar.patchSignals(
       Map(
         PageWire.PathAskSignal -> Json.fromString(""),
         PageWire.NavSignal -> nav
-      ) ++ PageShell
-        .initialSeeds(renderer, s.initialValues)
+      ) ++ page.toList
+        .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
         .map((k, v) => k.initialValueSignal -> Json.fromString(v))
     )
 }

@@ -97,9 +97,27 @@ object DashboardBuild {
       v <- compile(d)
     } yield v.withAccess(site.fold(Access.default)(_.access))
 
+  /** The frame `v`, decoded alone, is shown in, where the site's own is not it:
+    * [[Site.decode]] makes the others.
+    */
+  def frameOf(
+      v: Dashboard.Validated,
+      site: Site.Defaults,
+      minifier: Minifier,
+      serving: Iterable[Dashboard.Validated]
+  ): IO[Option[Dashboard.Validated]] =
+    Option
+      .unless(v.dashboard.theme.isEmpty)(site.frameOf(v.dashboard))
+      .traverse { f =>
+        compiler(List(f), site.theme, Set.empty, minifier, serving)
+          .flatMap(_(f))
+          .map(_.withAccess(site.access))
+      }
+
   /** `v` under the site's settings as they are now; itself when nothing moved.
     * In a theme that does not compile it keeps the one it wears, since the
-    * access must follow regardless.
+    * access must follow regardless. A frame is the site's now, in the theme it
+    * wears.
     */
   def rejoin(
       v: Dashboard.Validated,
@@ -107,7 +125,9 @@ object DashboardBuild {
       minifier: Minifier,
       serving: Iterable[Dashboard.Validated]
   ): IO[Dashboard.Validated] = {
-    val d = v.dashboard
+    val d =
+      if (!v.dashboard.isFrame) v.dashboard
+      else site.frame.copy(slug = v.dashboard.slug, theme = v.dashboard.theme)
     val dressed = reused(d, site.theme, Some(v)).fold(
       compiler(List(d), site.theme, Set.empty, minifier, serving)
         .flatMap(_(d))

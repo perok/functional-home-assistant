@@ -6,7 +6,7 @@ import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.smoke.BrowserSuite.asJsBoolean
-import fh.view.testkit.HouseFixture
+import fh.view.testkit.{HouseFixture, PklFixture}
 
 /** Only an open popup can be reached (`src/js/modal.ts`, ADR 0002): the focus
   * goes in, stays in and comes back out, whatever patches the page behind it.
@@ -42,6 +42,28 @@ class PopupFocusSmokeSuite extends SmokeSuite {
     List(HouseFixture.kitchenLight)
   )
 
+  private val framed = TestServer.served(
+    PklFixture.buildDashboard(
+      "popup-framed",
+      """amends "@fh-dashboard/entry.pkl"
+        |import "@fh-dashboard/components.pkl" as c
+        |access = c.access.public
+        |card = c.button("In the dashboard", c.view.popup("d", c.title("Of the dashboard")))
+        |""".stripMargin
+    ),
+    Nil,
+    frame = PklFixture
+      .buildSite(
+        "home",
+        """amends "@fh-dashboard/site.pkl"
+          |import "@fh-dashboard/components.pkl" as c
+          |frame { nav = c.button("In the bar", c.view.popup("b", c.title("Of the bar"))) }
+          |dashboards { ["home"] { card = c.title("Home") } }
+          |""".stripMargin
+      )
+      ._2
+  )
+
   private def dialog(page: Page) = page.locator("dialog.fh-popup")
 
   private def button(page: Page, text: String) =
@@ -64,7 +86,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
           """() => {
             |  const a = document.activeElement
             |  return a.closest('dialog.fh-popup') ? 'popup'
-            |    : a.closest('#frame') ? 'dashboard: ' + a.textContent.trim() : 'neither'
+            |    : a.closest('#site_frame') ? 'dashboard: ' + a.textContent.trim() : 'neither'
             |}""".stripMargin
         )
         .toString
@@ -108,7 +130,9 @@ class PopupFocusSmokeSuite extends SmokeSuite {
 
   private def behindIsInert(page: Page): IO[Boolean] =
     IO.blocking(
-      page.evaluate("() => document.getElementById('frame').inert").asJsBoolean
+      page
+        .evaluate("() => document.querySelector('#root > .fh-page').inert")
+        .asJsBoolean
     )
 
   test("a repaint leaves the dashboard blocked") {
@@ -120,7 +144,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
           page
             .evaluate(
               """async () => {
-                |  const frame = document.getElementById('frame')
+                |  const frame = document.querySelector('#root > .fh-page')
                 |  frame.dataset.mark = 'old'
                 |  const html = await (await fetch(location.href)).text()
                 |  const root = new DOMParser().parseFromString(html, 'text/html')
@@ -130,7 +154,7 @@ class PopupFocusSmokeSuite extends SmokeSuite {
                 |    el: document.body,
                 |    argsRaw: { selector: '#root', elements: root },
                 |  }}))
-                |  return 'mark' in document.getElementById('frame').dataset
+                |  return 'mark' in document.querySelector('#root > .fh-page').dataset
                 |}""".stripMargin
             )
             .asJsBoolean
@@ -188,6 +212,39 @@ class PopupFocusSmokeSuite extends SmokeSuite {
         "Details" -> "Kitchen",
         "After" -> "second"
       ).traverse_((opener, name) => named(page, opener, name))
+    }
+  }
+
+  /** The dashboard's popup is inside the frame's `<main>`, so the bars are not
+    * its siblings: each level up to the page has its own to block.
+    */
+  test(
+    "a dashboard's popup blocks the site's bars, and a bar's the dashboard"
+  ) {
+    withPageOn(framed) { (page, _) =>
+      def inert(text: String): IO[Boolean] = IO.blocking(
+        button(page, text)
+          .evaluate("e => e.closest('[inert]') !== null")
+          .asJsBoolean
+      )
+      for {
+        before <- (inert("In the bar"), inert("In the dashboard")).tupled
+        _ <- openWithKey(page, "In the dashboard", "Of the dashboard")
+        ofDashboard <- inert("In the bar")
+        _ <- press(page, "Escape") *> closed(page)
+        _ <- eventually(inert("In the bar"))(!_)
+        _ <- openWithKey(page, "In the bar", "Of the bar")
+        ofBar <- inert("In the dashboard")
+        _ <- press(page, "Escape") *> closed(page)
+        _ <- eventually(inert("In the dashboard"))(!_)
+      } yield {
+        assertEquals(before, (false, false))
+        assert(
+          ofDashboard,
+          "the bar was reachable behind the dashboard's popup"
+        )
+        assert(ofBar, "the dashboard was reachable behind the bar's popup")
+      }
     }
   }
 }

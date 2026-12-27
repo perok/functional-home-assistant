@@ -1,5 +1,5 @@
-/// The page: the card every dashboard's tree hangs from (ADR 0002). `entry.pkl`
-/// builds it; an author never writes one.
+/// The page: the card every dashboard's tree hangs from, and the site's frame's
+/// (ADR 0002). `components/popup.pkl` builds it; an author never writes one.
 module core.page
 
 import "group.pkl" as groupMod
@@ -10,8 +10,8 @@ const local bodySlot: slotMod.NodesSlot = slotMod.nodes("body")
 const local popupsSlot: slotMod.NodesSlot = slotMod.nodes("popups")
 
 /// The node `root`: the dashboard's tree and the element `popups` an open
-/// popup is shown in, nothing else. What frames the dashboard is a card in
-/// [[body]] (`components/base/frame.pkl`).
+/// popup is shown in, nothing else. What frames it is the site's
+/// (`components/base/frame.pkl`).
 class Page extends nodeMod.Node {
   id = "root"
   card = "page"
@@ -19,8 +19,13 @@ class Page extends nodeMod.Node {
   /// What the `popups` element holds: `components/popup.pkl`'s choice.
   hidden popupsFill: groupMod.Content = new Listing {}
   cardDef = new nodeMod.CardDef {
+    classes = "fh-page"
     layoutCell = false
-    template = "\(bodySlot)\(popupsSlot)"
+    // An open popup makes the body `inert` (`src/js/modal.ts`), which a repaint
+    // must keep. Neither has a box: the card in it is laid out by what holds
+    // the page.
+    template = #"<div class="fh-page" data-preserve-attr="inert">\#(bodySlot)</div>\#(popupsSlot)"#
+    css = ".fh-page{display:contents}"
   }
   slots {
     bodySlot.of(new Listing { body })

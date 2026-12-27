@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, StateChange}
 import fh.view.runtime.http.PageShell
-import fh.view.runtime.render.{Renderer, SseFrame, VarEnv}
+import fh.view.runtime.render.{PageHead, Renderer, SseFrame, VarEnv}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -640,7 +640,7 @@ class RendererSuite extends munit.FunSuite {
   }
 
   test(
-    "the page card holds the frame, the card in its main, and the popup host"
+    "the page card holds the card and the popup host"
   ) {
     val d = TestPage.around(
       Dashboard(
@@ -654,13 +654,13 @@ class RendererSuite extends munit.FunSuite {
     val markup = page.substring(page.lastIndexOf("</style>"))
     assert(
       markup.contains(
-        """<main class="fh-main"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></main>"""
+        """<div class="fh-page" data-preserve-attr="inert"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></div>"""
       ),
       markup
     )
     val ids =
       """ id="([^"]+)"""".r.findAllMatchIn(markup).map(_.group(1)).toList
-    assertEquals(ids, List("root", "frame", "c", "c_0", "popups"), markup)
+    assertEquals(ids, List("root", "c", "c_0", "popups"), markup)
   }
 
   test("slot default applies when value is missing, empty, or JSON null") {
@@ -1023,7 +1023,12 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     def sent(r: Renderer, leaving: Option[Renderer]) = {
-      val h = PageShell.head(r, "to", identity, leaving)
+      val h = PageShell.head(
+        PageHead.of(r),
+        "to",
+        identity,
+        leaving.map(PageHead.of)
+      )
       def text(f: Option[SseFrame]) =
         f.fold("")(f => new String(f.bytes.toArray, "UTF-8"))
       text(h.sheets) + h.elements + text(h.scripts)
@@ -1720,7 +1725,7 @@ class RendererSuite extends munit.FunSuite {
     assert(
       r.renderBody(states)
         .contains(
-          """<main class="fh-main"><div class="fh-cell fh-ifhost fh-cols-full" id="c"></div></main>"""
+          """<div class="fh-page" data-preserve-attr="inert"><div class="fh-cell fh-ifhost fh-cols-full" id="c"></div></div>"""
         ),
       clue = r.renderBody(states)
     )

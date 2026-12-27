@@ -556,41 +556,47 @@ object SmokeDashboard {
       HouseFixture.dumpWith(alpha, beta)
     )
 
-  def layoutFill(rows: Int): Dashboard =
-    PklFixture.buildDashboard(
+  /** A dashboard and the site's frame with both its bars. */
+  def layoutFill(rows: Int): (Dashboard, Dashboard) =
+    PklFixture.buildSite(
       s"smoke-layout-fill-$rows",
-      s"""amends "@fh-dashboard/entry.pkl"
+      s"""amends "@fh-dashboard/site.pkl"
          |
          |import "@fh-dashboard/components.pkl" as c
          |
-         |title = "Smoke Layout Fill"
-         |
          |$fontPinnedTheme
          |
-         |card = c.frame((c.column) {
-         |  children {
-         |    (c.row) { children { (c.column) { children { c.label("Tall"); c.label("Tall") } }; c.label("Stretched").stretch() } }
-         |    (c.title("Mid")) { end = List(c.label("Button")); align = "center" }
-         |    (c.title("Lined")) { end = List(c.label("B")); divider = true; align = "center" }
-         |    (c.title("Left")) { end = List(c.label("B")); divider = true }.cellClass("left")
-         |    (c.title("Right")) { end = List(c.label("B")); align = "right" }.cellClass("right")
-         |    (c.row) {
-         |      children {
-         |        for (l in List("A", "A longer label")) { c.button(l, c.view.navigate("smoke-layout-fill-$rows")).cellClass("wrapped") }
-         |      }
-         |    }.wrap()
-         |    for (i in IntSeq(1, $rows)) { c.label("Row " + i.toString()) }
-         |  }
-         |}.grow())
-         |  .header((c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap())
-         |  .nav((c.row) {
+         |frame {
+         |  header = (c.row) { children { c.title("Head"); c.spacer; c.label("End") } }.wrap()
+         |  nav = (c.row) {
          |    children {
          |      for (l in List("A", "A longer label", "Mid")) {
          |        c.button(l, c.view.navigate("smoke-layout-fill-$rows")).icon("mdi:home").vertical().maxWidth("6rem")
          |      }
          |    }
-         |  }.justify("center"))
-         |""".stripMargin,
-      HouseFixture.transformedDump
+         |  }.justify("center")
+         |}
+         |
+         |dashboards {
+         |  ["smoke-layout-fill-$rows"] {
+         |    title = "Smoke Layout Fill"
+         |    card = (c.column) {
+         |      children {
+         |        (c.row) { children { (c.column) { children { c.label("Tall"); c.label("Tall") } }; c.label("Stretched").stretch() } }
+         |        (c.title("Mid")) { end = List(c.label("Button")); align = "center" }
+         |        (c.title("Lined")) { end = List(c.label("B")); divider = true; align = "center" }
+         |        (c.title("Left")) { end = List(c.label("B")); divider = true }.cellClass("left")
+         |        (c.title("Right")) { end = List(c.label("B")); align = "right" }.cellClass("right")
+         |        (c.row) {
+         |          children {
+         |            for (l in List("A", "A longer label")) { c.button(l, c.view.navigate("smoke-layout-fill-$rows")).cellClass("wrapped") }
+         |          }
+         |        }.wrap()
+         |        for (i in IntSeq(1, $rows)) { c.label("Row " + i.toString()) }
+         |      }
+         |    }.grow()
+         |  }
+         |}
+         |""".stripMargin
     )
 }
