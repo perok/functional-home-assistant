@@ -6,6 +6,7 @@ import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
 import "../hass.pkl"
 import "base/tile.pkl" as tileMod
+import "its.pkl" as itsMod
 import "moreinfo.pkl"
 
 /// Icon, label, value (the state or an attribute, unit appended; a scene's or a
@@ -29,6 +30,9 @@ open class EntityCard extends tileMod.Tile {
   reading = slotMod.valueSlot(value ?? slotMod.readingOf(entity))
   glyph = icons.glyphOf(entity, icon)
   active = slotMod.activeOf(entity) ?? false
+  local holder: itsMod.Holder = let (e = entity) new { entity = e }
+  shownEnd = itsMod.resolved(end.toList(), holder)
+  shownBottom = itsMod.resolved(bottom.toList(), holder)
   // Each option is also a chainable method,
   // `c.entityCard(x).tapAction(c.tap.toggle(x)).label("Office")`, emitting the
   // same JSON as the amend form.

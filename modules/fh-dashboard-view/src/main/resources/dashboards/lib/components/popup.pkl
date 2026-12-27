@@ -28,7 +28,7 @@ class OpenPopup extends tapMod.SetVar {
   /// What the popup holds.
   hidden body: nodeMod.LayoutNode
   /// The popup's header, before its close: a text, or a title with buttons of
-  /// its own (`(c.title("Etasjer")) { end = List(…) }`).
+  /// its own (`(c.title("Etasjer")) { end { … } }`).
   hidden title: popupBase.Title? = null
   /// What a screen reader calls the popup where [[title]] is null.
   hidden name: String = value!!

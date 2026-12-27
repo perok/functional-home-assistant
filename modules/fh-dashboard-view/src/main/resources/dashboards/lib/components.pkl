@@ -20,11 +20,14 @@ import "core/node.pkl" as nodeMod
 import "core/slot.pkl" as slotMod
 import "core/simple.pkl" as simpleMod
 import "core/text.pkl" as coreTextMod
+import "core/icon.pkl" as icons
 import "core/tap.pkl" as tapMod
 import "core/predicate.pkl" as pred
 import "core/access.pkl" as accessMod
 import "layout.pkl" as layoutMod
 import "components/base/text.pkl" as textMod
+import "components/base/card.pkl" as cardMod
+import "components/base/icon.pkl" as iconMod
 import "components/entity.pkl" as entityMod
 import "components/control.pkl" as control
 import "components/base/button.pkl" as buttonMod
@@ -66,7 +69,7 @@ hidden tap: tapVerbs = tapVerbs
 /// `c.view.popup("detail", body)`, `c.view.navigate("under")`.
 hidden view: viewVerbs = viewVerbs
 
-/// What the card's OWN entity offers, for its buttons: `c.its.toggle`,
+/// What the card's OWN entity offers, for its places: `c.its.toggle`,
 /// `c.its.mainControl`, `c.its.colourWheel`. Each names no target and shows
 /// nothing where the entity cannot do it (ADR 0015).
 hidden its: itsMod = itsMod
@@ -85,12 +88,12 @@ hidden light: lightMod = lightMod
 /// `c.lock.controls(l)`, `c.lock.openLatch(l)`.
 hidden lock: lockMod = lockMod
 
-/// Progress bars, for a tile's features: `c.bar.percent(e)`,
+/// Progress bars, for a card's `bottom`: `c.bar.percent(e)`,
 /// `c.bar.remaining(left, total)`.
 hidden bar: barMod = barMod
 
 /// History cards: `c.history.chart(s)`, and a window bar over charts,
-/// `(c.history.chooser) { children { c.history.chart(s).fromChooser() } }`.
+/// `c.history.chooser(new { c.history.chart(s).fromChooser() })`.
 /// What a chart reads is a provider's (`providers.pkl`).
 hidden history: historyMod = historyMod
 
@@ -126,10 +129,14 @@ typealias Grid = layoutMod.Grid
 typealias Edge = nodeMod.Edge
 typealias Popup = popupBase.Popup
 typealias TapAction = tapMod.TapAction
+/// What a card's `start`, `end` or `bottom` takes: a tap, a card or a `c.its` button.
+typealias Placed = buttonMod.Placed
 /// A value expression: a reading, a condition, or CEL (`c.expr`).
 typealias Expr = slotMod.Expr
 typealias SectionTitle = textMod.SectionTitle
 typealias Label = textMod.Label
+typealias Card = cardMod.Card
+typealias Icon = iconMod.Icon
 /// `"normal"`, `"dim"`, `"error"` or `"warning"`.
 typealias Tone = coreTextMod.Tone
 typealias EntityCard = entityMod.EntityCard
@@ -150,13 +157,22 @@ typealias SlideAxis = sliderMod.SlideAxis
 /// dashboard, `.textOverflow(…)` for one card.
 typealias TextOverflow = coreTextMod.Overflow
 
-// ---- amendable base instances: `(c.row) { children { … } }` ----
+// ---- containers: `c.row(new { … })`, and to amend, `(c.row) { … }` ----
 
 hidden row: layoutMod.Row = layoutMod.row
 hidden column: layoutMod.Column = layoutMod.column
 /// The 12-column grid, the default top-level container.
 hidden grid: layoutMod.Grid = layoutMod.grid
-/// Space that takes what its row or column leaves: `(c.row) { children { a; c.spacer; b } }`.
+/// Cards side by side: `c.row(new { a; b })`.
+function row(xs: Listing<nodeMod.LayoutNode>): layoutMod.Row = layoutMod.row(xs)
+/// Cards under each other: `c.column(new { a; b })`.
+function column(xs: Listing<nodeMod.LayoutNode>): layoutMod.Column = layoutMod.column(xs)
+/// Cards on the 12-column grid: `c.grid(new { a; b })`.
+function grid(xs: Listing<nodeMod.LayoutNode>): layoutMod.Grid = layoutMod.grid(xs)
+/// A card of your own, a column on a card's surface:
+/// `c.card(new { c.title("Heating"); c.label("Away") })`.
+function card(xs: Listing<nodeMod.LayoutNode>): cardMod.Card = cardMod.card(xs)
+/// Space that takes what its row or column leaves: `c.row(new { a; c.spacer; b })`.
 hidden spacer: nodeMod.LayoutNode = layoutMod.spacer
 /// `(c.tabs) { tabs { ["Lights"] { ... } } }`.
 hidden tabs: tabsMod.Tabs = tabsMod.tabs
@@ -186,6 +202,8 @@ hidden informative: Mixin<entityMod.EntityCard> = moreinfo.informative
 function title(t: String|slotMod.Reading): textMod.SectionTitle = textMod.title(t)
 /// A line of text in a tone: `c.label("Away until Monday")`, or live, as [[title]].
 function label(t: String|slotMod.Reading): textMod.Label = textMod.label(t)
+/// An icon in its round seat: `c.icon("mdi:fan").active(c.isOn(fan))`.
+function icon(i: icons.Icon): iconMod.Icon = iconMod.icon(i)
 /// HA-like entity card: icon, label and value.
 function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard(e)
 /// An entity's id and every attribute it reports.
@@ -211,8 +229,9 @@ function entitySlider(a: sliderMod.SlideAxis): sliderMod.EntitySlider =
 function progress(sensor: hass.SensorEntity): progressMod.ProgressCard =
   let (d = defaults) (progressMod.progress(sensor)) { defaults = d }
 /// One main-control switch over the light sliders beneath it:
-/// `(c.controlChooser) { children { c.entitySlider(l).fromChooser() } }`.
+/// `c.controlChooser(new { c.entitySlider(l).fromChooser() })`.
 hidden controlChooser: selectMod.Chooser = sliderMod.controlChooser
+function controlChooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = sliderMod.controlChooser(xs)
 /// A node variable named `name`, for a node's `vars` and a [[select]] below
 /// it: `local shade = c.variable("shade")`.
 function variable(name: String): varMod.Variable =
@@ -223,8 +242,8 @@ function variable(name: String): varMod.Variable =
 function select(t: selectMod.Target): selectMod.Select = selectMod.select(t)
 /// A select of a node variable over the cards beneath it, declaring the
 /// variable at its first option or `.defaultingTo(…)`:
-/// `(c.chooser(c.select(view).options(List("simple", "detail")))) { children { … } }`.
-function chooser(s: selectMod.Select): selectMod.Chooser = selectMod.chooser(s)
+/// `c.chooser(c.select(view).options(List("simple", "detail")), new { … })`.
+function chooser(s: selectMod.Select, xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = selectMod.chooser(s, xs)
 /// A section shown while `p` holds over live state.
 function iff(p: slotMod.Expr|Boolean|varMod.ValueIs): iffMod.If = iffMod.iff(p)
 /// `c.expr(#"str(math.round(num(value.state) * 10.0) / 10.0) + ' V'"#)`.
@@ -260,6 +279,8 @@ hidden entitySlider: (hass.Entity) -> sliderMod.EntitySlider = (e) -> entitySlid
 const modules: List<Module> = List(
   layoutMod,
   textMod,
+  cardMod,
+  iconMod,
   entityMod,
   buttonMod,
   switchMod,

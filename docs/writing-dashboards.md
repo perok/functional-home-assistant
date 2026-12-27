@@ -3,6 +3,14 @@
 This guide is for people who write dashboards in Pkl. To add a new kind of
 card, see [Writing your own components](writing-components.md).
 
+What you can count on:
+
+- You need card names, your own entities and `{ }`. No HTML or CSS.
+- Any card goes in any row, column, tab, popup, set or place, and a function of
+  your own that returns cards is as good as one of ours.
+- When no card shows what you want, put parts on a [`c.card`](#a-card-of-your-own-from-parts).
+  After that comes a card with HTML of its own.
+
 Your dashboards live in one folder. With the add-on that is
 `<ha config>/fh-dashboards/`:
 
@@ -44,24 +52,22 @@ brings the new one without touching your files.
 
   `c.frame` puts bars at the screen's edges, if you want some (below). Any other
   card works too, and a site with a single page needs no islands:
-  `card = (c.grid) { children { ... } }`.
+  `card = c.grid(new { ... })`.
 - **An island can hold islands of its own.** Put a `c.islands` among its cards,
   and what the address names next is shown there:
 
   ```pkl
   ["upstairs"] {
-    card = (c.column) {
-      children {
-        c.title("Upstairs")                        // on all the pages below
-        (c.islands) {
-          default = "bedroom"
-          islands {
-            ["bedroom"] { card = ... }             // /d/upstairs/bedroom
-            ["office"] = import("office.pkl")      // /d/upstairs/office
-          }
+    card = c.column(new {
+      c.title("Upstairs")                        // on all the pages below
+      (c.islands) {
+        default = "bedroom"
+        islands {
+          ["bedroom"] { card = ... }             // /d/upstairs/bedroom
+          ["office"] = import("office.pkl")      // /d/upstairs/office
         }
       }
-    }
+    })
   }
   ```
 
@@ -93,7 +99,8 @@ brings the new one without touching your files.
 
   Only `site.pkl` sets a theme; every island wears it. The palettes belong to
   the default one. A theme of your own, `theme =
-  import("theme-mine.pkl").theme`, replaces it and them.
+  import("theme-mine.pkl").theme`, replaces it and them
+  ([writing one](writing-components.md#a-theme-of-your-own)).
 
   Text on a slider's fill takes a dark or a light shade of the fill, whichever
   reads, so a label stays readable on a warm white lamp and on a deep blue one.
@@ -131,12 +138,10 @@ brings the new one without touching your files.
 
   ```pkl
   card = (c.frame) {
-    nav = (c.row) {
-      children {
-        c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
-        c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
-      }
-    }.justify("center")
+    nav = c.row(new {
+      c.button("Home", c.view.navigate("home")).icon("mdi:home").vertical().maxWidth("7rem")
+      c.button("Upstairs", c.view.navigate("upstairs")).icon("mdi:home-floor-2").vertical().maxWidth("7rem")
+    }).justify("center")
 
     main = (c.islands) {
       islands {
@@ -239,13 +244,100 @@ settings. Those are live. You can put one in a card,
 `c.entityCard(e).secondary(e.min)`, and it follows Home Assistant, but you
 cannot compare it in Pkl.
 
+## Rows, columns and grids
+
+```pkl
+card = c.column(new {
+  c.title("Kitchen")
+  c.row(new {
+    c.entityButton(dump.lights.tak)
+    c.entityButton(dump.lights.benk)
+  }).justify("center")
+  for (l in hass.lights(dump.areas.kjokken.all)) { c.entitySlider(l) }
+})
+```
+
+`c.row` puts cards side by side, `c.column` under each other, and `c.grid` on
+12 columns, a card taking 4 of them unless `.columns(n)` or `.fullWidth()` says
+otherwise. One card per line, no commas, and `for` and `when` work inside. What
+changes the container comes after it: `.justify("center")`, `.grow()`.
+
+To set something with no builder, amend the container in parentheses:
+`(c.column(new { … })) { id = "lights" }`. The longer form,
+`(c.column) { id = "lights"; children { … } }`, means the same.
+
+## Adding to a card
+
+Cards have named places for more:
+
+| Place | Where | On |
+|---|---|---|
+| `start` | before the text | a title |
+| `end` | beside the text | a title, an entity card, a slider |
+| `bottom` | under the text, the card's full width | an entity card |
+
+```pkl
+(c.entityCard(dump.entities.printer)) {
+  end { c.tap.toggle(dump.switches.printer) }
+  bottom { c.bar.percent(dump.entities.sensor_printer_progress) }
+}
+```
+
+- A place takes any card, and a tap, which shows as a round button.
+- `c.its.toggle`, `c.its.colourWheel` and `c.its.mainControl` mean the card's own
+  entity, so one line serves a whole list of lights. What the entity cannot do
+  shows nothing.
+- **`end { x }` adds** to what the card has there already, and
+  **`end = new Listing { x }` replaces it**. A light's slider has the switch
+  between brightness and colour in its `end`: the first keeps it, the second
+  leaves it out. `c.lock.controls(l)` has its buttons in its `bottom`.
+
+## A card of your own, from parts
+
+`c.card` is a column on a card's surface. Put any cards on it:
+
+```pkl
+c.card(new {
+  (c.title("Heating")) {
+    start { c.icon("mdi:radiator").active(c.isOn(heater)) }
+    end { c.tap.toggle(heater) }
+  }
+  c.label(c.exprOf(heater, "string(value.attr.temperature) + ' °C'"))
+  c.entitySlider(lamp)
+  c.entityCard(dump.sensors.stue_temp)
+})
+```
+
+A card on another card draws no surface of its own, so all of them fit. A slider
+and a button take a darker shade, so they still show. The small ones that are
+made for this:
+
+| Part | Shows |
+|---|---|
+| `c.title("…")` | a heading, with `start` and `end` |
+| `c.label("…")` | a line of text |
+| `c.icon("mdi:fan")` | an icon in its round seat; `.active(…)` lights it |
+| `c.bar.percent(e)` | a progress bar |
+| `c.button("…", tap)`, `c.pill(tap)` | something to press |
+| `c.select(…)` | one of several values |
+
+Texts and icons can be read live ([below](#text-and-icons-that-follow-home-assistant)).
+To use the same card for several rooms, make it a function:
+
+```pkl
+local function room(a) = c.card(new {
+  c.title(a.area_name)
+  for (l in hass.lights(a.all)) { c.entitySlider(l) }
+})
+```
+
 ## Showing whichever entities match
 
 For a fixed list, spread it into a card's children. Every entity always
 shows:
 
 ```pkl
-(c.column) { children { ...dump.lights.all.map((l) -> c.entitySlider(l)) } }
+c.column(new { ...dump.lights.all.map((l) -> c.entitySlider(l)) })
 ```
 
 When which ones show should follow their state, use a set instead. This is
@@ -278,10 +370,10 @@ q.from(dump.lights.all)
   conditions do not need four cases:
 
   ```pkl
-  .render((t) -> (c.column) { children {
+  .render((t) -> c.column(new {
     c.entityCard(t)
     c.iff(q.entity(dump.entities.binary_sensor_vindu).stateIs("on")).then(c.title("Window open"))
-  } })
+  }))
   ```
 - `.orderBy(q.asc(q.prop("friendly_name")))` orders them and `.limit(n)` caps
   how many show.
@@ -383,18 +475,16 @@ and `c.tap.lights.on/off/toggle` are the light shortcuts. The target can be:
   `light/*` service cannot take a switch; use a `homeassistant/*` service to
   mix domains. A set that could never hold anything fails the build.
 
-A section title can carry buttons before it (`start`) and after it (`end`): a
-tap shows as a pill in its own look, or give it any card. A room's lights off,
-lit while any is on, else on:
+A room's lights off, lit while any is on, else on, in the section title's `end`:
 
 ```pkl
 local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
 (c.title("Stue")) {
-  end = List(
+  end {
     c.iff(lit.any())
       .then(c.pill(c.tap.lights.off(dump.areas.stue)).active(true))
       .`else`(c.pill(c.tap.lights.on(dump.areas.stue)))
-  )
+  }
 }
 ```
 
@@ -482,11 +572,11 @@ Each is a *variable*:
   ready-made, each with the cards that follow it:
 
   ```pkl
-  (c.history.chooser) { children { c.history.chart(s).fromChooser() } }
+  c.history.chooser(new { c.history.chart(s).fromChooser() })
 
-  (c.controlChooser) { children {
+  c.controlChooser(new {
     q.from(dump.lights.all).render((l) -> c.entitySlider(l).fromChooser()).build()
-  } }
+  })
   ```
 
   Press `7d` and every chart redraws at a week; press colour and every light
@@ -526,11 +616,9 @@ Each is a *variable*:
   ```pkl
   local view = c.variable("view")
 
-  (c.chooser(c.select(view).options(List("simple", "detail")))) {
-    children {
-      c.iff(view.valueIs("detail")).then(c.history.chart(dump.sensors.ute)).`else`(c.title("Ute"))
-    }
-  }
+  c.chooser(c.select(view).options(List("simple", "detail")), new {
+    c.iff(view.valueIs("detail")).then(c.history.chart(dump.sensors.ute)).`else`(c.title("Ute"))
+  })
   ```
 
   To put the select somewhere other than above its cards, declare the
@@ -617,16 +705,16 @@ Each is a *variable*:
 A popup is a dialog over the page, opened by a tap:
 
 ```pkl
-c.button("Help", c.view.popup("help", new c.Column { children {
+c.button("Help", c.view.popup("help", c.column(new {
   c.title("How this board works")
   c.button("Close", c.view.closePopup())
-} }))
+})))
 ```
 
 - **Its header holds the close button**, after a title if you give it one:
   `(c.view.popup("help", body)) { title = "How this board works" }`. The
   title can be a section title with buttons of its own:
-  `title = (c.title("Etasjer")) { end = List(…) }`. A screen reader announces
+  `title = (c.title("Etasjer")) { end { … } }`. A screen reader announces
   the popup by its title, so give one of your own a title.
 - **The id is the popup's name.** Any number of buttons may open `"help"`
   with the same body; two different bodies under one id are a build error

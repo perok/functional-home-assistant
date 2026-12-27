@@ -1,0 +1,29 @@
+/// An icon in the round seat a card's own sits in, as a part.
+module components.base.icon
+
+import "../../core/badge.pkl" as badgeMod
+import "../../core/icon.pkl" as icons
+import "../../core/node.pkl" as nodeMod
+
+/// The icon. [[active]] lights it, as a card's.
+class Icon extends nodeMod.ActiveNode {
+  card = "icon"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-part-icon"
+    template = badgeMod.seat("", "\(badgeMod.icon)", "")
+    // As wide as its seat, whatever its container gives a cell.
+    css = """
+      .fh-cell.fh-part-icon{display:flex;flex:0 0 auto;inline-size:auto;align-self:center}
+      """
+  }
+  hidden icon: icons.Icon
+  slots {
+    badgeMod.iconOf(icons.glyph(icon))
+    ...badgeMod.slots(active)
+  }
+  /// `c.icon("mdi:fan").active(c.isOn(fan))`.
+  function active(a: nodeMod.BooleanInput): this = (this) { active = a }
+}
+
+/// `c.icon("mdi:fan")`, or a reading of a name.
+function icon(i: icons.Icon): Icon = let (g = i) new Icon { icon = g }

@@ -25,7 +25,7 @@
 /// (`PklLibraryTestSuite` checks every card), so these are all your `styles`
 /// and [[classes]] need: `.fh-grid`/`.fh-row`/`.fh-col`, every card's root
 /// `.fh-cell` (a tab's root is its bare `<a>`), a query set's `.fh-group` (always a passthrough),
-/// `.fh-cols-<1..12>`/`.fh-cols-full`, `.fh-start`, `.fh-card`, `.fh-section`, a head between buttons `.fh-head`,
+/// `.fh-cols-<1..12>`/`.fh-cols-full`, `.fh-start`, a card's surface `.fh-card`, `.fh-section`, a head between buttons `.fh-head`,
 /// a labelled button's `.fh-press` and an icon-only one's `.fh-circle`, a link
 /// button's `.fh-button`, `.fh-chip`, a tile's `.fh-tile` row, the toggle's
 /// `.fh-switch` (a `<label>` round a checkbox and a `<span>`), the shared glyph
@@ -44,6 +44,9 @@
 /// the card's CSS (`theme-beer.pkl` keeps a disabled slider's fill coloured
 /// against BeerCSS's grey). What they do leave to a theme:
 ///
+///   - Nothing of a card's surface: the base paints `.fh-card` from the `--fh-*`
+///     variables, and leaves it off a card on another one, so restyle the first
+///     and keep the second bare.
 ///   - The slider's track. Draw the span as the fill: `--fh-fill` on it is the
 ///     fill's distance from the right edge. The base paints its colour,
 ///     `--fh-fill-colour`, and the text of `.fh-slider-head` over it, so leave

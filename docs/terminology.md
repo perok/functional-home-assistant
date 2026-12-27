@@ -352,11 +352,17 @@ site's pages: a column at least the screen's height holding a `header`, `<main>`
 the site's `c.islands`, and a `nav`, the bars outside `<main>`'s padding. An ordinary card. Always "the
 frame card": a bare *frame* is a store's or a stream's batch (below). ADR 0002.
 
+**Part** — a card used on another card's surface (`c.card(new { … })`), where it draws none of its
+own. Any card can be one; `c.icon`, `c.label` and `c.title` have no surface to begin with. ADR 0015.
+
+**Place** — a named spot in a card an author can put more in: `start`, `end`, `bottom`. A hidden
+`Listing` of cards, taps and `c.its` items, which the card shows through a nodes slot. ADR 0015.
+
 **Nodes slot** — a slot whose value is nodes, where a value slot's is a reading or a literal. A card
-module declares the handle (`const local features = slotMod.nodes("features")`), its template
-places it as a raw hole, `\(features)` printing `{{{features}}}`, once and outside every section,
-and each node fills it (`slots { features.of(nodes) }`). The handle is a `NodesSlot`, which has
-only what its kind needs, so `features.bind` is a Pkl error at the line. A value slot and a nodes
+module declares the handle (`const local bottomSlot = slotMod.nodes("bottom")`), its template
+places it as a raw hole, `\(bottomSlot)` printing `{{{bottom}}}`, once and outside every section,
+and each node fills it (`slots { bottomSlot.of(nodes) }`). The handle is a `NodesSlot`, which has
+only what its kind needs, so `bottomSlot.bind` is a Pkl error at the line. A value slot and a nodes
 slot share one namespace, as a template's names do, and one wire map, `slots`, each entry
 carrying its `kind`.
 

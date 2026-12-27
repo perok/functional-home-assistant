@@ -1144,6 +1144,61 @@ class PklBuildSuite extends munit.FunSuite {
     )
   }
 
+  // What the guides say each role can do, as the author would write it (ADR
+  // 0015): neither a template nor CEL in the first two.
+  test("a room's card is a function of parts") {
+    val d = PklFixture.snippet(
+      """local function room(name, lights) = c.card(new {
+        |  (c.title(name)) {
+        |    start { c.icon("mdi:sofa") }
+        |    end { c.tap.toggle(lights.first) }
+        |  }
+        |  for (l in lights) { c.entitySlider(l) }
+        |})
+        |card = c.column(new { room("Sofa", dump.lights.all); room("Hall", dump.lights.all) })
+        |""".stripMargin
+    )
+    assert(
+      Set("card", "icon", "sectionHead", "slider").subsetOf(d.cards.keySet),
+      clue = d.cards.keySet
+    )
+  }
+
+  test("a shipped card takes more beside and under its text") {
+    val d = PklFixture.snippet(
+      """card = (c.entityCard(dump.lights.all.first)) {
+        |  end { c.its.toggle }
+        |  bottom { c.label("Reading lamp"); c.row(new { c.toggle(dump.lights.all.first) }) }
+        |}
+        |""".stripMargin
+    )
+    assert(
+      Set("tile", "button", "label", "switch").subsetOf(d.cards.keySet),
+      clue = d.cards.keySet
+    )
+  }
+
+  test("a theme of one's own is the default one amended") {
+    val tmp = os.temp.dir()
+    copyLib(tmp)
+    os.write(
+      tmp / "mine.pkl",
+      s"""import "@fh-dashboard/theme-beer.pkl" as beer
+         |theme = (beer.theme) {
+         |  palette = "dusk"
+         |  styles = super.styles + ".fh-card{border-radius:0}"
+         |}
+         |""".stripMargin
+    )
+    val styles = evalProj(tmp, "mine.pkl").toOption
+      .flatMap(
+        _.value.hcursor.downField("theme").get[String]("styles").toOption
+      )
+      .getOrElse("")
+    assert(styles.endsWith(".fh-card{border-radius:0}"), clue = styles)
+    assert(styles.contains("--fh-raise"), clue = styles)
+  }
+
   test("a dashboard's registry is the cards it uses, and so is its CSS") {
     val dashboard = PklFixture.buildDashboard(
       "used",
@@ -1186,6 +1241,8 @@ class PklBuildSuite extends munit.FunSuite {
       "fhgrid",
       "sectionTitle",
       "sectionHead",
+      "card",
+      "icon",
       "label",
       "tile",
       "entityInfo",
@@ -2020,7 +2077,7 @@ class PklBuildSuite extends munit.FunSuite {
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |a: hass.GenericEntity = new { entity_id = "light.a"; domain = "light" }
         |cover: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
-        |node = (c.entitySlider(light).withSubSliders(List(a, cover).map((m) -> c.entitySlider(m).readout("percent")))) { icon = "mdi:lightbulb-group"; buttons = List(c.pill(c.tap.call("homeassistant/toggle", light)).icon("mdi:power")) }
+        |node = (c.entitySlider(light).withSubSliders(List(a, cover).map((m) -> c.entitySlider(m).readout("percent")))) { icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call("homeassistant/toggle", light)).icon("mdi:power") } }
         |""".stripMargin
     )
     assertEquals(group.card, "slider")

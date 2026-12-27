@@ -4,6 +4,7 @@
 module components.slider
 
 import "../core/icon.pkl" as icons
+import "../core/node.pkl" as nodeMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
@@ -208,9 +209,11 @@ class EntitySlider extends sliderBase.Slider {
   commit = commitTap
   press = if (toggleOnly) toggleTap else null
 
-  /// The main control switch alone: its place among the buttons is the
-  /// author's, and without one there is none.
-  buttons = List(itsMod.mainControl)
+  /// Starts with the main control switch: `end { c.its.colourWheel }` keeps it
+  /// and adds after it, `end = new Listing { c.its.toggle }` leaves it out, and
+  /// the slider is then its first control's plain row. On a light with main
+  /// controls they are on the pill over its track.
+  end { itsMod.mainControl }
 
   /// The main controls a light given as itself has, in the order they are
   /// offered: brightness, then each capability. A capability axis
@@ -218,11 +221,11 @@ class EntitySlider extends sliderBase.Slider {
   hidden availableControls: List<itsMod.MainControl> =
     if (on is hass.LightEntity && on.brightness != null) on.axes.map((a) -> a.name) as List<itsMod.MainControl>
     else List()
-  /// The main control switch among [[buttons]], if any.
+  /// The main control switch in [[end]], if any.
   hidden switchSpec: itsMod.MainControlSwitch? =
-    let (ss = buttons.filter((b) -> b is itsMod.MainControlSwitch))
+    let (ss = end.toList().filter((b) -> b is itsMod.MainControlSwitch))
       if (ss.length > 1)
-        throw("c.entitySlider(\(entity.entity_id)) has \(ss.length) main control switches among its buttons; one switch picks one head.")
+        throw("c.entitySlider(\(entity.entity_id)) has \(ss.length) main control switches in its `end`; one switch picks one head.")
       else if (ss.isEmpty) null
       else ss[0] as itsMod.MainControlSwitch
   /// [[fromChooser]]: the control is the nearest chooser's, not this slider's.
@@ -233,9 +236,9 @@ class EntitySlider extends sliderBase.Slider {
     else if (switchSpec.only == null) availableControls
     else switchSpec.only!!.filter((m) -> availableControls.contains(m))
   /// This slider's own head as the given control's axis, dimmed and disabled
-  /// for a control a group's row lacks. On a slider with a pill, the buttons
-  /// are the pill's.
-  function controlHead(m: itsMod.MainControl, dim: Boolean, keepButtons: Boolean): sliderBase.SliderHead =
+  /// for a control a group's row lacks. On a slider with a pill, [[end]] is the
+  /// pill's.
+  function controlHead(m: itsMod.MainControl, dim: Boolean, keepEnd: Boolean): sliderBase.SliderHead =
     let (self = this)
     let (a = (on as hass.LightEntity).axes.find((x) -> x.name == m))
       (self) {
@@ -246,7 +249,9 @@ class EntitySlider extends sliderBase.Slider {
         greyed = dim
         disabled = if (dim) true else self.disabled
         // Without its switch, so the head is one axis.
-        buttons = if (keepButtons) self.buttons.filter((b) -> !(b is itsMod.MainControlSwitch)) else List()
+        end =
+          if (keepEnd) self.end.toList().filter((x) -> !(x is itsMod.MainControlSwitch)).toListing()
+          else new Listing {}
       }.headNode
   hidden following: Boolean = chosenAbove && !availableControls.isEmpty
   controls =
@@ -295,9 +300,7 @@ class EntitySlider extends sliderBase.Slider {
   hidden holder: itsMod.Holder =
     let (e = entity) let (cs = if (declaresControl) offeredControls else List())
       new itsMod.Holder { entity = e; mainControls = cs }
-  shownButtons =
-    let (h = holder)
-      buttons.map((b) -> if (b is itsMod.ItsButton) b.resolve(h) else b)
+  shownEnd = itsMod.resolved(end.toList(), holder)
   /// One control left by the switch that is not brightness: the slider is that axis.
   headNode =
     if (!following && offeredControls.length == 1 && offeredControls[0] != "brightness")
@@ -336,17 +339,16 @@ class EntitySlider extends sliderBase.Slider {
     (this) { members = sliders.toListing() }
   /// `.icon(null)` renders no badge.
   function icon(i: icons.Icon?): this = (this) { icon = i }
-  /// `.buttons(List(c.its.toggle, c.its.mainControl, c.its.colourWheel))`: on
-  /// a light with main controls they are on its pill. Without
-  /// `c.its.mainControl` the slider has one, its plain row.
-  function buttons(xs: List<sliderBase.SliderButton?>): this =
-    (this) { buttons = xs }
   function secondary(s: slotMod.Secondary): this = (this) { secondary = s }
 }
 
 /// One switch over the light sliders beneath it that are
 /// [[EntitySlider.fromChooser]]: press colour and each shows its colour head.
-hidden controlChooser: selectMod.Chooser = selectMod.chooser(itsMod.controlSelect(itsMod.allControls, "buttons"))
+///
+///     c.controlChooser(new { c.entitySlider(l).fromChooser() })
+function controlChooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = (controlChooser) { children = xs }
+hidden controlChooser: selectMod.Chooser =
+  selectMod.chooser(itsMod.controlSelect(itsMod.allControls, "buttons"), new {})
 
 /// `c.entitySlider(l)` switches between the main controls the light has, opening
 /// on brightness unless `defaults.light.opensOn` or [[EntitySlider.opensOn]]

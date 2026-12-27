@@ -142,7 +142,7 @@ object SmokeDashboard {
          |
          |card = (c.column) {
          |  children {
-         |    c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey}).buttons(List(c.pill(c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power")))
+         |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) { end = new Listing { c.pill(c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power") } }
          |  }
          |}
          |""".stripMargin
@@ -306,8 +306,7 @@ object SmokeDashboard {
          |
          |card = (c.grid) {
          |  children {
-         |    c.entitySlider(l)
-         |      .buttons(List(c.tap.toggle(l), c.its.mainControl.style("dropdown"), c.view.colourWheel(l.colour)))
+         |    (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); c.its.mainControl.style("dropdown"); c.view.colourWheel(l.colour) } }
          |  }
          |}
          |""".stripMargin,
@@ -347,7 +346,7 @@ object SmokeDashboard {
          |local head = dump.entities.${colourLamp.dumpKey}
          |card = (c.grid) {
          |  children {
-         |    c.entitySlider(head).buttons(List(c.tap.toggle(head), c.its.mainControl)).withSubSliders(List(
+         |    (c.entitySlider(head)) { end = new Listing { c.tap.toggle(head); c.its.mainControl } }.withSubSliders(List(
          |      c.entitySlider(dump.entities.${colourLamp2.dumpKey}).readout("percent").icon(null).fromChooser(),
          |      c.entitySlider(dump.entities.${groupDimmer.dumpKey}).readout("percent").icon(null).fromChooser()
          |    ))
@@ -373,7 +372,7 @@ object SmokeDashboard {
          |local head = dump.entities.${groupDimmer.dumpKey}
          |card = (c.column) {
          |  children {
-         |    c.entitySlider(head).buttons(List(c.tap.toggle(head))).secondary("Kitchen").withSubSliders(List(
+         |    (c.entitySlider(head)) { end = new Listing { c.tap.toggle(head) } }.secondary("Kitchen").withSubSliders(List(
          |      c.entitySlider(dump.entities.${colourLamp.dumpKey}).readout("percent").icon(null),
          |      c.entitySlider(dump.entities.${colourLamp2.dumpKey}).readout("percent").icon(null)
          |    ))
@@ -570,10 +569,10 @@ object SmokeDashboard {
          |    card = (c.column) {
          |      children {
          |        (c.row) { children { (c.column) { children { c.label("Tall"); c.label("Tall") } }; c.label("Stretched").stretch() } }
-         |        (c.title("Mid")) { end = List(c.label("Button")); align = "center" }
-         |        (c.title("Lined")) { end = List(c.label("B")); divider = true; align = "center" }
-         |        (c.title("Left")) { end = List(c.label("B")); divider = true }.cellClass("left")
-         |        (c.title("Right")) { end = List(c.label("B")); align = "right" }.cellClass("right")
+         |        (c.title("Mid")) { end { c.label("Button") }; align = "center" }
+         |        (c.title("Lined")) { end { c.label("B") }; divider = true; align = "center" }
+         |        (c.title("Left")) { end { c.label("B") }; divider = true }.cellClass("left")
+         |        (c.title("Right")) { end { c.label("B") }; align = "right" }.cellClass("right")
          |        (c.row) {
          |          children {
          |            for (l in List("A", "A longer label")) { c.button(l, c.view.navigate("smoke-layout-fill-$rows")).cellClass("wrapped") }

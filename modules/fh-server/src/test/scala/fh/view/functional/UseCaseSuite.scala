@@ -646,7 +646,8 @@ class UseCaseSuite extends DumpOnTimeout {
         fail("two cardDefs under one name built")
       )
     assert(
-      err.contains("card 'gauge' has 2 different cardDefs"),
+      err.contains("card 'gauge' has 2 different versions") &&
+        err.contains("give one its own"),
       clue = err
     )
   }

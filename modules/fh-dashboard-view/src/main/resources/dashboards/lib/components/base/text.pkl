@@ -4,7 +4,6 @@ module components.base.text
 import "../../core/node.pkl" as nodeMod
 import "../../core/slot.pkl" as slotMod
 import "../../core/text.pkl" as textMod
-import "../../core/tap.pkl" as tapMod
 import "button.pkl" as buttonMod
 
 const local labelSlot: slotMod.Slot = slotMod.slot("label")
@@ -21,12 +20,8 @@ const local headDef: nodeMod.CardDef = new {
   template = #"<div class="fh-head-start">\#(startSlot)</div>\#(labelSlot.ifSet(#"<h2 class="fh-section fh-head-title \#(textMod.BOX)">\#(textMod.liveRun(labelSlot))</h2>"#))<div class="fh-head-end">\#(endSlot)</div>"#
 }
 
-/// A button beside a title: a tap, shown as a pill in the tap's own look, or
-/// any card.
-typealias TitleButton = tapMod.TapAction|nodeMod.LayoutNode
-
-/// A title, with buttons before it ([[start]]) and after it ([[end]]):
-/// `(c.title(a.area_name)) { end = List(c.tap.lights.toggle(a)) }`.
+/// A title, with places before it ([[start]]) and after it ([[end]]):
+/// `(c.title(a.area_name)) { end { c.tap.lights.toggle(a) } }`.
 class SectionTitle extends nodeMod.Node {
   variants = new Mapping {
     ["sectionTitle"] = new nodeMod.CardDef {
@@ -40,10 +35,10 @@ class SectionTitle extends nodeMod.Node {
   cardDef = variants!![card]
   /// A reading names its entity: `c.title(c.exprOf(e, "'Now ' + value.state"))`.
   hidden text: String|slotMod.Reading
-  /// The buttons before the text.
-  hidden start: List<TitleButton> = List()
-  /// The buttons after the text.
-  hidden end: List<TitleButton> = List()
+  /// Before the text.
+  hidden start: Listing<buttonMod.Placed?> = new {}
+  /// After the text.
+  hidden end: Listing<buttonMod.Placed?> = new {}
   /// Where the text sits: `(c.title("Stue")) { align = "center" }`. Centred, it
   /// stays so whatever buttons sit beside it.
   hidden align: "left"|"center"|"right" = "left"
@@ -57,14 +52,10 @@ class SectionTitle extends nodeMod.Node {
   slots {
     slotMod.secondary(labelSlot, if (text == "") null else text)
     when (card == "sectionHead") {
-      startSlot.of(pills(start))
-      endSlot.of(pills(end))
+      startSlot.of(buttonMod.placed(start.toList()))
+      endSlot.of(buttonMod.placed(end.toList()))
     }
   }
-}
-
-const local function pills(xs: List<TitleButton>): Listing<nodeMod.LayoutNode> = new {
-  for (b in xs) { if (b is tapMod.TapAction) buttonMod.pill(b) else b as nodeMod.LayoutNode }
 }
 
 /// A title as a call: `c.title("Active now")`.

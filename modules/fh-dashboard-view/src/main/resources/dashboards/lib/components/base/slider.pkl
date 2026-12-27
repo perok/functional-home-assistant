@@ -1,5 +1,5 @@
 /// A value slider that knows nothing about Home Assistant: a track over a
-/// range, a label line with an optional badge and readout, buttons at the right
+/// range, a label line with an optional badge and readout, a place at the end
 /// of the line, and optional member rows under it. HA's slider is
 /// `components/slider.pkl`'s `EntitySlider`, which only fills these.
 module components.base.slider
@@ -200,21 +200,7 @@ class ControlHead {
   head: SliderHead
 }
 
-/// One of a slider's [[Slider.buttons]]: a tap, shown as a pill in its look;
-/// a node, such as a pill or a `c.select`; or a [[nodeMod.SubjectButton]]. A null is
-/// no button.
-typealias SliderButton = tapMod.TapAction|nodeMod.LayoutNode|nodeMod.SubjectButton
-
-const local function pillsOf(bs: List<SliderButton?>): Listing<nodeMod.LayoutNode> =
-  bs.filterNonNull()
-    .map((b) ->
-      if (b is nodeMod.SubjectButton) throw("A c.its button is about the slider's own entity, and this slider has none.")
-      else if (b is tapMod.TapAction) buttonMod.pill(b)
-      else b as nodeMod.LayoutNode)
-    .toListing()
-
-
-/// The buttons at the track's end, the switch between the main controls among
+/// A slider's `end` at the track's end, the switch between the main controls among
 /// them: one pill over every head, so it stays put while they swap.
 class SliderPill extends nodeMod.Node {
   card = "sliderPill"
@@ -225,8 +211,8 @@ class SliderPill extends nodeMod.Node {
     classes = "fh-slider-pill"
     template = "\(slotMod.childrenSlot)"
   }
-  hidden buttons: List<SliderButton?>
-  slots { slotMod.childrenSlot.of(pillsOf(buttons)) }
+  hidden end: List<buttonMod.Placed?>
+  slots { slotMod.childrenSlot.of(buttonMod.placed(end)) }
 }
 
 /// A slider's head as one of several, chosen by [[controlVar]], with the pill
@@ -260,7 +246,7 @@ class SliderControls extends nodeMod.Node {
 ///   (c.entitySlider(dump.entities.light_lys)) {
 ///     icon = "mdi:lightbulb-group"
 ///     secondary = c.exprOf(dump.entities.sensor_kitchen_temp, #"value.state + ' °C'"#)
-///     buttons = List(c.tap.toggle(dump.entities.light_lys))
+///     end { c.tap.toggle(dump.entities.light_lys) }
 ///     members { c.entitySlider(a).readout("percent") c.entitySlider(b).readout("percent") }
 ///   }
 ///
@@ -312,13 +298,13 @@ open class Slider extends nodeMod.Node {
   /// Whether the commit's busy look shows. The guard and the input freeze stay
   /// either way; each head action also honours its own tap's `busyVisual`.
   hidden busyVisual: Boolean = true
-  /// The pills at the right of the head, in this order (#151): a tap is a pill
-  /// in its look. On a slider that declares [[controlVar]] they are on the
-  /// pill, the switch between its [[controls]] among them.
-  hidden buttons: List<SliderButton?> = List()
-  /// [[buttons]] as shown, its [[nodeMod.SubjectButton]]s filled in by a
-  /// subclass that knows an entity.
-  hidden shownButtons: List<SliderButton?> = buttons
+  /// At the right of the head, in this order (#151). On a slider that declares
+  /// [[controlVar]] it is on the pill, the switch between its [[controls]] in
+  /// it.
+  hidden end: Listing<buttonMod.Placed?> = new {}
+  /// [[end]] as shown, its [[nodeMod.SubjectButton]]s filled in by a subclass
+  /// that knows an entity.
+  hidden shownEnd: List<buttonMod.Placed?> = end.toList()
   /// The member rows, in the default nodes slot beside the head's.
   hidden members: Listing<nodeMod.LayoutNode> = new {}
   /// The entity a reading that names none reads — see `Button.subject`.
@@ -401,19 +387,19 @@ open class Slider extends nodeMod.Node {
       slots { ...headSlots }
       inputs = headInputs.toMapping()
       textNodes = new Listing { (new SliderText {}) { slots { ...textSlots }; inputs = textInputs.toMapping() } }
-      actionNodes = pillsOf(shownButtons)
+      actionNodes = buttonMod.placed(shownEnd)
     }
   slots {
     groupSlot.setIf(!members.isEmpty)
     headNodesSlot.of(new Listing {
       when (controls.length > 1) {
         let (cs = controls.map((m) -> (m) { head = overMembers.apply(m.head) }))
-        let (bs = shownButtons) let (pill = declaresControl)
+        let (es = shownEnd) let (pill = declaresControl)
           new SliderControls {
             controls = cs
             children {
               when (pill) {
-                new SliderPill { buttons = bs }
+                new SliderPill { end = es }
               }
             }
           }
@@ -424,9 +410,6 @@ open class Slider extends nodeMod.Node {
     slotMod.childrenSlot.of(members)
   }
 
-  /// `.buttons(List(c.tap.toggle(l), c.view.colourWheel(l.colour!!)))`.
-  function buttons(xs: List<SliderButton?>): this =
-    (this) { buttons = xs }
   function busyVisual(b: Boolean): this = (this) { busyVisual = b }
   function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
   // The track is the wrapper, its input and a trailing `<span>` the theme draws
@@ -594,6 +577,11 @@ const local sliderCss: String = """
   appearance:none;-webkit-appearance:none;cursor:pointer}
   .fh-slider-body{display:contents}
   .fh-slider-members:empty{display:none}
+  /* On another card a slider steps to the alternate surface as a button does,
+     with a button's height and ends. Before the member rows' rules, which weigh
+     the same and win. */
+  .fh-card .fh-slider-card{background:var(--fh-surface-alt);border-radius:1.5rem;overflow:hidden}
+  :where(.fh-card) .fh-slider-card .fh-slider-head{padding-block:.375rem;--fh-head-pad:.5rem}
   /* A slider holding sliders: the master's fill is the whole card's
      background, behind the rows, so the group reads as one control. */
   .fh-slider-group{overflow:hidden}

@@ -58,6 +58,6 @@ class Popup extends nodeMod.Node {
       if (title == null) name
       else if (heading.text is slotMod.Reading) (heading.text as slotMod.Reading) { reads = "onRender" }
       else heading.text)
-    headSlot.of(new Listing { (heading) { end = heading.end.add(close) } })
+    headSlot.of(new Listing { (heading) { end { close } } })
   }
 }

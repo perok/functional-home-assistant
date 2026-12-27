@@ -44,7 +44,13 @@ subclass rather than a function, because a Pkl function has no default arguments
 forgets the entity, so every later builder would name it again. A card with no single subject (a
 progress bar over a part and a whole) is plain functions over the base card.
 
-A recipe that is a familiar card with features is a subclass of that card, not a card of its own,
+**What each role can count on.** A dashboard author's and a card author's lists open their guides.
+Ours: a home's setup is never something the library has to know; a base card knows no Home
+Assistant and the entity's only fills it in; and the HTML inside a card can change without breaking a
+dashboard. **The line between a card author and us is the wire**: a card is made of slots, readings,
+conditions, variables, sets, taps and providers, and only a new kind of one of those needs Scala.
+
+A recipe that is a familiar card with more in its places is a subclass of that card, not a card of its own,
 so a page showing it beside other tiles carries one tile card.
 
 Shared inputs keep one meaning across tiers: `secondary` is HA's name for the line below a card's
@@ -58,6 +64,32 @@ builds its position, fill and readout from one attribute, which the base cannot 
 not compose). Its drag commits through a call with a key and no value (ADR 0016). What makes a
 slider about an entity — its axes, fills and readout names — stays HA.
 
+### Parts, and named places
+
+Between using a card and writing a template, an author composes, two ways:
+
+- **A card of parts.** `c.card` is a column with a surface, and a card inside a card draws none
+  (`core/css.pkl`'s `.fh-card .fh-card`), so every shipped card is a part and none has a second
+  version. A control (a button, a slider) steps to `--fh-surface-alt` there, in its own CSS. The
+  surface is the base's, from `--fh-*`, so it is there under any theme.
+- **A place in a shipped card**: `start`, `end` and `bottom`, the same three on every card that has
+  them. No middle: that is the card's own text, or a `c.card`. A place is typed `Listing<Placed?>`
+  (`base/button.pkl`: a tap, a card, a `c.its` item), a hidden property the card turns into a nodes
+  slot. **It is a `Listing`, and has no builder that sets it**, so `end { x }` adds to what the card
+  put there and `end = new Listing { x }` replaces it, both plain Pkl. A library card that fills a
+  place does it by amending too.
+
+Both are promises that hold while a template changes. Extending a card's class depends on that
+template, so it stays with the classes already open.
+
+A part is a node round the `core/` markup the shipped cards use (`badge.seat`), so the two look the
+same; the shipped cards are not rebuilt out of parts, since each part is a node and a tile is on a
+page too often for that.
+
+**A container is a call**, `c.column(new { a; b })`, the only shape that takes bare elements: a typed
+object's body takes properties alone (ADR 0006). It is a method beside the amendable
+`hidden column`, whose `(c.column) { children { … } }` gives the same object.
+
 ### Grouped where grouping reads better
 
 `c.tap.*` (what a click does in HA), `c.view.*` (what a click only shows), `c.its.*`, a domain's
@@ -67,25 +99,25 @@ in front of the names an author wants first buys nothing.
 
 ### `c.its`: what the card's own entity offers
 
-A component that holds a list of buttons takes them in two forms. A BUILDING BLOCK names its target
+A card's place takes a button in two forms. A BUILDING BLOCK names its target
 (`c.tap.toggle(l)`, `c.view.colourWheel(l.colour)`) and works anywhere. A `c.its` item names none
 and means "this card's own entity":
 
 ```pkl
-c.entitySlider(light).buttons(List(c.its.toggle, c.its.mainControl, c.its.colourWheel))
+(c.entitySlider(light)) { end { c.its.toggle; c.its.colourWheel } }
 ```
 
-- **Named for the relation, not the component**, so one namespace serves every card that grows a
-  buttons list.
+- **Named for the relation, not the component**, so one namespace serves every card with a
+  place.
 - **One the entity cannot do shows nothing**, so one list serves a loop over mixed lights; the cost
   is the editor check a building block gives on a single named light, which is why both exist.
-- An item is neither a tap nor a node, so a card not about an entity refuses it by type.
+- An item is neither a tap nor a node, and a card about no entity refuses it at the build.
 
 Each item resolves against a `Holder` — the card's subject and whatever else the card knows — to a
 building block, or to nothing. **Adding an item**: a class in `its.pkl` whose `resolve` returns an
 existing building block, and a `const` for it; something no card hands yet is a field on `Holder`,
-defaulted empty. **Adding a card that takes them**: type its base card's list to accept them, and
-resolve each in the HA subclass before the base sees it. The control names are each domain's
+defaulted empty. **Adding a card that takes them**: its base
+card has a place, and the HA subclass resolves it (`itsMod.resolved`) before the base sees it. The control names are each domain's
 (`hass.LightControl`), so `.options(List("colour"))` is checked in the editor.
 
 ### Your components: the workspace's `components.pkl` and `defaults`

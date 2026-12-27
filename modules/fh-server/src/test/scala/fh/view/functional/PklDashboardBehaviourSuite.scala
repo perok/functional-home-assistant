@@ -52,7 +52,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
        |card = (c.column) {
        |  children {
        |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) {
-       |      buttons = List(c.pill(c.tap.call("light/toggle", entity)).icon("mdi:power"))
+       |      end { c.pill(c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power") }
        |    }
        |  }
        |}
@@ -200,7 +200,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
          |card = (c.column) {
          |  children {
          |    c.title(c.exprOf(lamp, "'Bare ' + value.state"))
-         |    (c.title(c.exprOf(lamp, "'Head ' + value.state"))) { end = List(c.tap.toggle(lamp)) }
+         |    (c.title(c.exprOf(lamp, "'Head ' + value.state"))) { end { c.tap.toggle(lamp) } }
          |    c.label(c.exprOf(lamp, "'Label ' + value.state"))
          |    c.entityCard(lamp).icon(c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'"))
          |  }
