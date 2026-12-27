@@ -127,6 +127,30 @@ backend** — the runtime reads only structural fills and variables, never a car
 
 ### A page is a chain of islands
 
+What the decisions below follow from, and what a later idea is held to:
+
+1. **An island is a card that is self-contained**: it and all in it can be swapped without touching what is
+   around it. So it is built, served, failing and let into on its own, once, wherever it stands, and an edit
+   repaints it and nothing around it. The site is the outermost one. All else, the bars and a tab bar too, is an
+   ordinary card.
+2. **The URL says what a page shows.** One key per level, outermost first, so a page is a chain. Only a link
+   changes it, and a link names the whole path.
+3. **An island lives while it is shown.** For each viewer, going to one opens it as a page load does, and leaving
+   it ends it: its choices, its open popup and what it was sent go with it. The islands around it live on. So what
+   should outlast an island is declared around it, or is in the URL. An edit is no new life: it repaints the
+   island where it stands, with its choices. The server keeps each island compiled and following Home Assistant
+   shown or not, once for everyone, and renders nothing of it until somebody goes there.
+4. **What is outside is seen inside, never the other way.** An island reads the variables around it and knows
+   nothing of what stands in it but the hole.
+5. **One owner per fact.** The island that declares a variable holds its value and decides what it may be;
+   those inside read it, and show their fallback where they have no case for it (ADR 0033).
+6. **What a whole page shares is the site's**: the theme, and the access rule where no island sets one.
+7. **Access only narrows on the way in.** Every island on the path that sets a rule has to let the viewer in.
+8. **A page changes as one.** One session with one queue, so what a change moves arrives together, whichever
+   islands show it.
+9. **A mistake is told at the build, at its line where Pkl can**, and nothing is swapped in until the whole
+   site compiles. A boot, which has nothing earlier to show, serves the islands that do.
+
 The site is an **island**, the root, and an island can hold others: its `c.islands` shows one of them,
 and the path names one per level. `/d/upstairs/bedroom` is the root, `upstairs` in it and `bedroom` in
 that. They are the **parts** of one page, outermost first, each compiled on its own: renderer, step,
@@ -220,4 +244,4 @@ what should stay below the header is placed in it, and the header grows to hold 
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
 - A bar of links between islands is the `nav` of the site's `c.frame`, and no navigation replaces it.
 - A pull is the page's: it waits for the slowest of its parts' steps, so a change two of them show
-  arrives in both at once. A press sends its own part first, and the pull after it the others.
+  arrives in both at once. A choice reaches all its parts in one step too.

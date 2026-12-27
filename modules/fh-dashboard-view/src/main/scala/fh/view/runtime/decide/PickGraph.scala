@@ -113,9 +113,15 @@ private[runtime] final class PickGraph(
 
   /** A value no case takes and no otherwise catches shows nothing; every value
     * passed `refusals` or `validate`, so that is a guard, which this reports.
+    * But for those `open` to any: an island around this one holds the variable.
     */
-  def selectionAnomalies(env: VarEnv): List[String] =
-    panelChoices(env).toList.sortBy(_._1).collect { case (_, Left(w)) => w }
+  def selectionAnomalies(
+      env: VarEnv,
+      open: NodeId => Boolean = _ => false
+  ): List[String] =
+    panelChoices(env).toList.sortBy(_._1).collect {
+      case (gid, Left(w)) if !open(gid) => w
+    }
 
   // `env` is total over declarations and `validate` puts the variable in scope
   // at the host, so every such pick has an entry.

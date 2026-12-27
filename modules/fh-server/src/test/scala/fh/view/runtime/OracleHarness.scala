@@ -39,11 +39,13 @@ abstract class OracleHarness extends HedgehogSuite {
       frame: Option[Dashboard] = None,
       holder: Option[Dashboard] = None
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
+    val held = holder.map(inside(frame.toList*))
+    val placed = inside(frame.toList ++ held*)(d)
     TestServer
       .resource(
-        holder.getOrElse(d),
+        held.getOrElse(placed),
         entry.entities,
-        others = holder.as(d).toList,
+        others = held.as(placed).toList,
         historyClock = stopped,
         root = frame,
         paths = holder.map(h =>
@@ -61,6 +63,15 @@ abstract class OracleHarness extends HedgehogSuite {
           .sequence
           .map(ts -> _)
       )
+
+  /** `d` as the build leaves it inside `outer`, outermost first. */
+  protected def inside(outer: Dashboard*)(d: Dashboard): Dashboard =
+    d.copy(around =
+      outer
+        .map(_.scopeInside)
+        .foldLeft(Map.empty[String, Dashboard.InScope])(_ ++ _)
+        .filter((name, _) => d.readsAround(name))
+    )
 
   private def only(d: Dashboard) =
     SitePaths.Hole(Map(d.slug -> d.slug), Some(d.slug))
@@ -266,9 +277,9 @@ abstract class OracleHarness extends HedgehogSuite {
                       val d = either(variants, n % 4 < 2)
                       val h = a.holder.map(either(_, n % 8 < 4))
                       val f = either(a.frame, n % 2 == 0)
-                      install(f.copy(theme = d.theme)) *> h.traverse_(
-                        install
-                      ) *> install(d)
+                      install(f.copy(theme = d.theme)) *>
+                        h.traverse_(h => install(inside(f)(h))) *>
+                        install(inside(f :: h.toList*)(d))
                 }
               case Step.Back(v)    => viewers(v).back
               case Step.Forward(v) => viewers(v).forward
@@ -318,6 +329,52 @@ object OracleHarness {
        |        }
        |      })
        |      .build()
+       |  }
+       |}
+       |""".stripMargin
+  )
+
+  /** Reads `mode` and `level` of the islands around it, in every way a node
+    * can, and chooses the first: `c` only some of the site's builds take, and
+    * `b` no window here does.
+    */
+  val reading = FixtureEntries.Entry(
+    "oracle-reading",
+    s"""amends "@fh-dashboard/entry.pkl"
+       |
+       |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/query.pkl" as q
+       |import "@fh-dashboard/providers/history.pkl" as h
+       |import "@fh-home/dump.pkl" as dump
+       |
+       |local mode = c.variable("mode")
+       |local level = c.variable("level")
+       |local view = c.variable("view")
+       |local kitchen = dump.entities.light_kitchen
+       |
+       |card = (c.column) {
+       |  children {
+       |    c.select(mode).options(List("a", "b", "c"))
+       |    c.iff(mode.valueIs("a"))
+       |      .then(c.toggle(kitchen))
+       |      .elif(level.valueIs("2"))
+       |      .then(c.title("Two"))
+       |    c.iff(mode.valueIs("b"))
+       |      .then(c.title("Mode b"))
+       |      .elif(q.entity(kitchen).stateIs("on"))
+       |      .then(c.title("Lit"))
+       |    q.from(dump.lights.all)
+       |      .where(q.any(List(mode.valueIs("a"), q.eq(q.stateProp, "on"))))
+       |      .render((e) -> c.toggle(e))
+       |      .build()
+       |    c.history.chart(dump.entities.sensor_outside_temp).over((p) ->
+       |      p.history.chosen(mode, new Mapping { ["a"] = h.presets["1h"]; ["c"] = h.presets["7d"] }))
+       |    (c.chooser(c.select(view).options(List("1h", "7d")))) {
+       |      children {
+       |        c.history.chart(dump.entities.sensor_outside_temp).over((p) -> p.history.chosen(view, h.presets))
+       |        c.iff(q.any(List(view.valueIs("7d"), level.valueIs("2")))).then(c.title("Either"))
+       |      }
+       |    }
        |  }
        |}
        |""".stripMargin

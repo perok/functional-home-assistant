@@ -29,26 +29,45 @@ string convention in the browser, or buried in a CEL string, could not be.
 4. A nested declaration of the same name shadows the outer one for its own subtree, unless the outer
    one is `notShadowed()`: then the nested one is a build error.
 5. A node sees its own declarations.
-6. The page starts with an empty scope. A case of a choice — a tab panel, an `If` branch, a popup —
-   starts with the scope of the node whose choice it is a case of; a popup's is the page's.
+6. The site starts with an empty scope, and an island with that of the `c.islands` it stands in, so it
+   sees what the islands around it declare there. A case of a choice — a tab panel, an `If` branch, a popup —
+   starts with the scope of the node whose choice it is a case of; a popup's is its island's page card.
 7. A candidate set's members read the scope at the set. A node inside a clause declares for its
    member alone: each member's copy is its own declarer.
-8. A read with no declarer is a build error naming the node and the variable.
+8. A read with no declarer is a build error naming the node and the variable. So is an island in two places
+   that reads a variable declared differently around each.
 9. A value is per viewer, kept on the session and addressed by declarer and name, so a write to an
    inner declaration cannot move a reader of an outer one.
 10. Only a viewer's choice writes a value — a press of a declared choice, a `v.` link, or what a
-    reconnect carries — and every reader must accept it, or the write is refused.
+    reconnect carries — and every reader in the island that declares it must accept it, or the write is
+    refused. An island inside never refuses one.
 
 Rules 2–6 are lexical scoping: where a node stands decides, never where it is shown. Rule 6 keeps
 that true for popups, which open from many places and inherit from the page, never their opener. Letting one
 see more is #896.
+
+### Across islands
+
+An island is compiled on its own (ADR 0002), and still reads the variables around it. `PlacedIslands` hands
+it the declarations in scope at its place (`Dashboard.around`), only those it reads, so an edit of one
+rebuilds the islands reading it and no other.
+
+- **The island that declares a variable holds its value**, alone: it checks a value, writes the URL param and
+  commits the signal. The parts inside get the value laid over their own (`PagePart.within`), as `page_path`
+  is, so no two of them can disagree, and one opened by a navigation has it at once.
+- **A choice is one step of the session**, over every part of the page from the outside in, wherever it was
+  pressed. The commit goes last, after what each part repaints (ADR 0025).
+- **An island inside has to do with any value**, since it can be edited or swapped without the island around it:
+  with no case for one it shows its fallback, or nothing, and a fetch with no window for it has no answer.
+  So the site never depends on what stands in it.
+- **`notShadowed()` is a rule within one island**: every page card declares `popups`, each island its own.
 
 ### Declaration
 
 A declaration holds a name, a value before anyone chooses (or **no value**, `{}` on the wire,
 since a Pkl `null` property is dropped), whether a choice is mirrored into the URL and pushed as a
 history entry (ADR 0005), and an optional initial transform. **No type and no list of allowed
-values**: every reader is the authority on what it takes (see Why not).
+values**: every reader in its island is the authority on what it takes (see Why not).
 
 **An initial transform** is CEL over one entity, run as the session opens; a result every reader
 takes becomes that session's starting value, under the viewer's choices and over the default. A
@@ -75,7 +94,7 @@ inside the fetch snapshot, so answers and the values they were fetched for are o
 **It arrives three ways and passes one check**: a press of a declared choice; `v.<declarer>.<name>`
 on the page URL; and a reconnect's committed values and URL query, which a forgotten session adopts
 (a history variable is taken from the URL — after Back, the URL leads). Each is checked
-against every declared reader; a refused press answers with a refusal (ADR 0024), a refused URL
+against every reader in the declarer's island; a refused press answers with a refusal (ADR 0024), a refused URL
 value or carry is dropped alone, and a session's values are checked again the first time they meet
 a new renderer. A choice naming no declaration is inert, not an error — a stale link.
 
@@ -141,7 +160,5 @@ since a decision asks its fetches every version, whoever is viewing.
 ## Future work
 
 - **A type, if a variable ever needs one, must be a real one** (`ValueType`), not string enums.
-- **An author declaring on the page**, so a control in a header can steer charts in a sibling
-  column. Not built: composition covers the case that exists.
 - **A global namespace or a root reference** past a nearer declaration would be Pkl sugar over the
   root's id — never a second resolution rule.

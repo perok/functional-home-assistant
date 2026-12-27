@@ -3,9 +3,9 @@ package fh.view.runtime
 import cats.effect.{Deferred, IO, Ref, Resource}
 import cats.syntax.all.*
 import fh.view.build.Site
-import fh.view.model.{Dashboard, SitePaths}
+import fh.view.model.{Dashboard, NodeId, SitePaths}
 import fh.view.model.SitePaths.Hole
-import fh.view.runtime.decide.Shared
+import fh.view.runtime.decide.{Shared, VarKey}
 import fh.view.runtime.homeassistant.{Frame, StoreState}
 import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.Renderer
@@ -538,6 +538,186 @@ class IslandChainSuite extends ServerHarness {
     }
   }
 
+  private def press(ts: TestServer, page: Open, path: String, node: String) =
+    html(ts, path)
+      .map(TestServer.pressIn(_, node).getOrElse(fail(s"no press on $node")))
+      .flatMap(url =>
+        ts.postResult(
+          url,
+          body = s"""{"${PageWire.ConnSignal}":"${page.conn}"}"""
+        )
+      )
+
+  private val Mode = VarKey(NodeId.derived("site_all"), "mode")
+
+  private def held(ts: TestServer, page: Open): IO[List[Option[String]]] =
+    ts.sessions
+      .get(page.conn)
+      .flatMap(_.get.state)
+      .map(_.parts.toList.map(_.values.get(Mode)))
+
+  test("a choice in one island moves all that read it, and is committed last") {
+    server(moded) { ts =>
+      for {
+        page <- open(ts, "d/up/room")
+        fromSite <- page.sent(press(ts, page, "d/up/room", "site_night"))(
+          s"""${Mode.committedSignal}":"night""""
+        )
+        inside <- held(ts, page)
+        fromRoom <- page.sent(press(ts, page, "d/up/room", "day"))(
+          s"""${Mode.committedSignal}":"day""""
+        )
+        after <- held(ts, page)
+      } yield {
+        // The site's own, the floor's and the room's.
+        for (text <- List("The site at night", "Up at night", "Room at night"))
+          assert(fromSite.contains(text), clue = (text, fromSite))
+        assertEquals(
+          Mode.committedSignal.r.findAllIn(fromSite).size,
+          1,
+          clue = fromSite
+        )
+        assert(
+          fromSite.indexOf(Mode.committedSignal) >
+            fromSite.lastIndexOf("at night"),
+          clue = fromSite
+        )
+        assertEquals(inside, List.fill(3)(Some("night")))
+        for (text <- List("The site by day", "Up by day", "Room by day"))
+          assert(fromRoom.contains(text), clue = (text, fromRoom))
+        assertEquals(after, List.fill(3)(Some("day")))
+      }
+    }
+  }
+
+  test("an island gone to opens at the value chosen, as one loaded does") {
+    server(moded) { ts =>
+      for {
+        page <- open(ts, "d/home")
+        _ <- page.sent(press(ts, page, "d/home", "site_night"))("night")
+        in <- goTo(ts, page, "d/up/room")
+        loaded <- html(ts, s"d/up/room?${Mode.urlParam}=night")
+      } yield {
+        for (
+          sent <- List(in, loaded); text <- List("Up at night", "Room at night")
+        )
+          assert(sent.contains(text), clue = (text, sent))
+        assert(!in.contains("The site at night"), clue = in)
+        assertEquals(
+          s"""data-fh-url:mode""".r.findAllIn(loaded).size,
+          1,
+          clue = loaded
+        )
+      }
+    }
+  }
+
+  test("an island's own choices end as it is left, those around it live on") {
+    // `level` is the room's, `mode` the site's.
+    val source = moded
+      .replace(
+        "card = (c.column) {\n                  children {",
+        """card = (c.column) {
+        |                  vars { level.defaultingTo("low") }
+        |                  children {
+        |                    (c.button("High", level.choose("high"))) { id = "high" }
+        |                    c.iff(level.valueIs("high")).then(c.title("Room high")).`else`(c.title("Room low"))""".stripMargin
+      )
+      .replace(
+        "local mode = c.variable(\"mode\")",
+        "local mode = c.variable(\"mode\")\nlocal level = c.variable(\"level\")"
+      )
+    server(source) { ts =>
+      for {
+        page <- open(ts, "d/up/room")
+        high <- page.sent(press(ts, page, "d/up/room", "high"))("high")
+        _ <- page.sent(press(ts, page, "d/up/room", "site_night"))("night")
+        _ <- goTo(ts, page, "d/home")
+        back <- goTo(ts, page, "d/up/room")
+      } yield {
+        assert(high.contains("Room high"), clue = high)
+        assert(back.contains("Room low"), clue = back)
+        assert(!back.contains("Room high"), clue = back)
+        assert(back.contains("Room at night"), clue = back)
+      }
+    }
+  }
+
+  test("the island declaring a variable alone refuses a value of it") {
+    server(moded) { ts =>
+      for {
+        page <- open(ts, "d/up/room")
+        refused <- press(ts, page, "d/up/room", "never")
+        still <- held(ts, page)
+        // The site takes it, and the room has no case for it.
+        dusk <- page.sent(press(ts, page, "d/up/room", "dusk"))("dusk")
+        now <- held(ts, page)
+        fresh <- html(ts, s"d/up/room?${Mode.urlParam}=dusk")
+        dropped <- html(ts, s"d/up/room?${Mode.urlParam}=never")
+      } yield {
+        assert(
+          refused._2.contains("'never' is not a value 'mode' can take"),
+          clue = refused
+        )
+        assertEquals(still, List.fill(3)(None))
+        assert(dusk.contains("The site at dusk"), clue = dusk)
+        assertEquals(now, List.fill(3)(Some("dusk")))
+        for (gone <- List("Room by day", "Room at night"))
+          assert(!fresh.contains(gone), clue = fresh)
+        assert(dropped.contains("Room by day"), clue = dropped)
+      }
+    }
+  }
+
+  test("Back takes every island back to the entry's value") {
+    server(moded) { ts =>
+      for {
+        page <- open(ts, "d/up/room")
+        _ <- page.sent(press(ts, page, "d/up/room", "site_night"))("night")
+        back <- page.sent(
+          ts.postAnswer(
+            "sse/history",
+            body = s"""{"${PageWire.ConnSignal}":"${page.conn}"}""",
+            headers = Headers(Header.Raw(PageWire.BackHeader, "t1"))
+          )
+        )("t1")
+        after <- held(ts, page)
+      } yield {
+        for (text <- List("The site by day", "Up by day", "Room by day"))
+          assert(back.contains(text), clue = (text, back))
+        assertEquals(after, List.fill(3)(None))
+      }
+    }
+  }
+
+  test("an edit of the default moves the islands that read it") {
+    edited(moded) { (ws, ts) =>
+      for {
+        page <- open(ts, "d/up/room")
+        sent <- page.sent(
+          ts.edit(
+            ws / Site.EntryFile,
+            moded.replace("defaultingTo(\"day\")", "defaultingTo(\"night\")")
+          )
+        )("Room at night")
+        // A push reads it where the island stands.
+        pushed <- pushed(
+          ts,
+          "room",
+          """amends "@fh-dashboard/entry.pkl"
+            |import "@fh-dashboard/components.pkl" as c
+            |card = c.iff(c.variable("mode").valueIs("night")).then(c.title("Pushed at night"))
+            |""".stripMargin
+        )
+        loaded <- html(ts, "d/up/room")
+      } yield {
+        assert(sent.contains("The site at night"), clue = sent)
+        assertEquals(pushed._1, Status.Ok, clue = pushed)
+        assert(loaded.contains("Pushed at night"), clue = loaded)
+      }
+    }
+  }
+
   test("a Back asked at a path the page has left changes nothing") {
     server() { ts =>
       for {
@@ -563,6 +743,56 @@ class IslandChainSuite extends ServerHarness {
 }
 
 object IslandChainSuite {
+
+  /** A site with a `mode`, which its card, `up` and the room in that each read;
+    * only the site's own has no case for `never`, and the room none for `dusk`.
+    */
+  private val moded: String =
+    """amends "@fh-dashboard/site.pkl"
+      |import "@fh-dashboard/components.pkl" as c
+      |import "@fh-dashboard/core/node.pkl" as nodeMod
+      |import "@fh-dashboard/core/group.pkl" as groupMod
+      |
+      |local mode = c.variable("mode")
+      |local function said(who: String) = new Mapping<String, nodeMod.LayoutNode> {
+      |  ["day"] = c.title("\(who) by day")
+      |  ["night"] = c.title("\(who) at night")
+      |}
+      |local function choose(at: String) = (c.button(at, mode.choose(at))) { id = at }
+      |
+      |card = (c.column) {
+      |  id = "all"
+      |  vars { mode.defaultingTo("day").inHistory() }
+      |  children {
+      |    choose("night")
+      |    groupMod.inner("div", "said", nodeMod.match(mode.value, (said("The site")) {
+      |      ["dusk"] = c.title("The site at dusk")
+      |    }))
+      |    (c.islands) { default = "home"; islands {
+      |      ["home"] { card = c.title("Home") }
+      |      ["up"] {
+      |        card = (c.column) {
+      |          children {
+      |            groupMod.inner("div", "said", nodeMod.match(mode.value, said("Up")))
+      |            (c.islands) { islands {
+      |              ["room"] {
+      |                card = (c.column) {
+      |                  children {
+      |                    groupMod.inner("div", "said", nodeMod.match(mode.value, said("Room")))
+      |                    choose("day")
+      |                    choose("dusk")
+      |                    choose("never")
+      |                  }
+      |                }
+      |              }
+      |            } }
+      |          }
+      |        }
+      |      }
+      |    } }
+      |  }
+      |}
+      |""".stripMargin
 
   /** `rules`: the `access` of the islands that set one. */
   private def house(rules: Map[String, String] = Map.empty): String = {

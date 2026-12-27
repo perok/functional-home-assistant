@@ -19,7 +19,7 @@ abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
     (both._1 :: around.toList.flatMap(a =>
       a.frame._1 :: a.holder.map(_._1).toList
     ))
-      .flatMap(TestRenderer(_).watchedEntities)
+      .flatMap(_.watchedEntities)
       .toSet
       .intersect(e.entities.map(_.entityId).toSet)
   property(
@@ -163,6 +163,74 @@ class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
             holder("", """c.title("Before")""")
           )
         )
+      )
+    )
+  }
+}
+
+/** Three parts reading one variable, which the site's card declares: a choice
+  * is made from each, and its reloads move the default, and a case the site
+  * takes that the others may not have. `level`, the one between's, is read by
+  * the dashboard alone, together with the site's.
+  */
+class OracleSharedVariableSuite
+    extends OracleProperties(OracleHarness.reading) {
+
+  override protected lazy val around: Option[Around] = {
+    def frame(default: String, more: String) =
+      PklFixture
+        .buildSite(
+          "home",
+          s"""amends "@fh-dashboard/site.pkl"
+             |
+             |import "@fh-dashboard/components.pkl" as c
+             |import "@fh-dashboard/core/node.pkl" as nodeMod
+             |import "@fh-dashboard/core/group.pkl" as groupMod
+             |import "@fh-home/dump.pkl" as dump
+             |
+             |local mode = c.variable("mode")
+             |
+             |card = (c.frame) {
+             |  vars { mode.defaultingTo("$default").inHistory() }
+             |  header = c.select(mode).options(List("a", "b"))
+             |  nav = groupMod.inner("div", "shown", nodeMod.match(mode.value, new Mapping {
+             |    ["a"] = c.toggle(dump.entities.light_kitchen)
+             |    ["b"] = c.title("B")
+             |    $more
+             |  }))
+             |  main = (c.islands) { islands { ["home"] { card = c.title("Home") } } }
+             |}
+             |""".stripMargin
+        )
+        ._2
+    def holder(before: String) =
+      Dashboard.holder(
+        PklFixture.buildDashboard(
+          "floor",
+          s"""amends "@fh-dashboard/entry.pkl"
+             |
+             |import "@fh-dashboard/components.pkl" as c
+             |
+             |local mode = c.variable("mode")
+             |local level = c.variable("level")
+             |
+             |card = (c.column) {
+             |  vars { level.defaultingTo("1") }
+             |  children {
+             |    $before
+             |    c.select(level).options(List("1", "2"))
+             |    c.iff(mode.valueIs("a")).then(c.title("Floor a"))
+             |    (c.islands) {}
+             |  }
+             |}
+             |""".stripMargin,
+          OracleHarness.reading.dump
+        )
+      )
+    Some(
+      Around(
+        (frame("a", """["c"] = c.title("C")"""), frame("b", "")),
+        Some((holder(""), holder("""c.title("Before")""")))
       )
     )
   }

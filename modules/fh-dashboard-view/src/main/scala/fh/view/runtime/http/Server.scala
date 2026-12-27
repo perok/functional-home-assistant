@@ -182,13 +182,12 @@ class Server(
     case req @ POST -> Root / "sse" / "navigate" => navigate(req)
     case req @ POST -> Root / "sse" / "history"  =>
       taps.withSession(req, PageWire.pathOfPost(req).flatMap(PagePath.of))(
-        (page, renderer, part) =>
+        (_, renderer, part, outer) =>
           steps.fromHistory(
             renderer,
             PageWire.varChoicesOf(req),
-            PageWire.backOf(req),
-            last = part.place == page.innermost.place
-          )(part)
+            PageWire.backOf(req)
+          )(part, outer)
       )
   }
 

@@ -1,6 +1,7 @@
 package fh.view.runtime.session
 
-import cats.data.NonEmptyList
+import cats.Traverse
+import cats.data.{NonEmptyList, StateT}
 import cats.effect.{Deferred, IO, Outcome}
 import cats.effect.kernel.Ref
 import fs2.Stream
@@ -55,6 +56,8 @@ enum Tenure derives CanEqual {
   *   - `initialValues`: where the document opened a variable that has an
   *     initial transform, decided once from the state it was rendered on. Not a
   *     choice: no `v.` param, and a reconnect does not carry it.
+  *   - `around`: what the parts around it hold ([[PagePart.within]]), whose
+  *     variables its cards read as they do its own.
   *   - `position`, `sent`: the last store number this session processed, and
   *     the last [[Reached]] it put on its wire, the most its client can echo.
   *     They differ when a processed change sent nothing.
@@ -83,7 +86,8 @@ final case class PagePart(
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
-    decisions: SessionDecisions = SessionDecisions.none
+    decisions: SessionDecisions = SessionDecisions.none,
+    around: Map[VarKey, String] = Map.empty
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -125,13 +129,35 @@ final case class PagePart(
   private[runtime] def processed: Reached = Reached(position, own)
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
-    * the declared value under both. Over all of it, what no viewer chooses.
+    * the declared value under both. Over all of it, what the parts around it
+    * hold and what no viewer chooses.
     */
   def values: Map[VarKey, String] =
-    (initialValues ++ vars).updated(Dashboard.PathKey, path.text)
+    (initialValues ++ vars ++ around).updated(Dashboard.PathKey, path.text)
+
+  /** As it is with `outer` around it, none for the outermost or where that has
+    * not changed: a value is held by the part declaring it alone, so no two can
+    * disagree.
+    */
+  private[runtime] def within(outer: Option[PagePart]): PagePart =
+    outer.fold(this)(o => copy(around = o.values))
 }
 
 object PagePart {
+
+  /** `f` on each of `parts`, outermost first, given what it left of the one
+    * before ([[PagePart.within]]).
+    */
+  private[runtime] def inward[G[_]: Traverse, A, B](parts: G[(A, PagePart)])(
+      f: (A, PagePart, Option[PagePart]) => IO[(PagePart, B)]
+  ): IO[G[(PagePart, B)]] =
+    parts
+      .traverse((on, part) =>
+        StateT((outer: Option[PagePart]) =>
+          f(on, part, outer).map(done => Some(done._1) -> done)
+        )
+      )
+      .runA(None)
 
   /** `slug` alone on a page of its own name. */
   def on(slug: String): PagePart = at(slug, PagePath(List(slug)), 0)

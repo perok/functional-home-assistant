@@ -61,9 +61,12 @@ private[runtime] final class Pages(
             case (_, RendererState.Failed(message), _) =>
               PageShell.errorPage(page.inner.slug, message, req)
             case (Some(parts), _, conn) =>
-              parts
-                .zip(SessionState.on(page).parts)
-                .traverse(opened(_, _, req))
+              PagePart
+                .inward(parts.zip(SessionState.on(page).parts))(
+                  (on, part, outer) =>
+                    opened(on, part.within(outer), req).map(p => p.state -> p)
+                )
+                .map(_.map(_._2))
                 .flatMap(renderPage(page, _, conn, req))
             // One failed since the page was looked up.
             case (None, _, _) =>
@@ -121,7 +124,7 @@ private[runtime] final class Pages(
           renderer.fetchesForPage(_, viewer.env)
         )
         (reads, shared) = decided
-        _ <- steps.warnAnomalies(renderer, viewer.env)
+        _ <- steps.warnAnomalies(renderer, part)
       } yield Pages.Part(
         renderer,
         part.decided(viewer),

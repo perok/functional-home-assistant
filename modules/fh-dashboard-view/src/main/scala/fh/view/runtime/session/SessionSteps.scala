@@ -12,8 +12,7 @@ import fh.view.runtime.render.{
   PageHead,
   Patches,
   Renderer,
-  SseFrame,
-  VarEnv
+  SseFrame
 }
 import fh.view.FHError
 import fh.view.fetch.FetchSnapshot
@@ -177,16 +176,14 @@ private[runtime] final class SessionSteps(
         case None         => reload(base).map(Opening.Reload -> _)
         case Some(served) =>
           for {
-            parts <- served.zip(base.parts).traverse { (on, part) =>
-              checked(on.renderer, part)
-                .flatMap(adoptCarriedVars(_, on.renderer, req))
-                .flatTap(s =>
-                  warnAnomalies(
-                    on.renderer,
-                    on.renderer.vars.env(s.values)
-                  )
-                )
-            }
+            parts <- PagePart
+              .inward(served.zip(base.parts))((on, part, outer) =>
+                checked(on.renderer, part.within(outer))
+                  .flatMap(adoptCarriedVars(_, on.renderer, req))
+                  .flatTap(warnAnomalies(on.renderer, _))
+                  .tupleRight(())
+              )
+              .map(_.map(_._1))
             up <- healthy.get
             found <- served.zip(parts).traverse { (on, s) =>
               val by = on.renderer.generation
@@ -297,7 +294,7 @@ private[runtime] final class SessionSteps(
     // before its commit (OracleSuite: Lose, Press, Forget). So every variable
     // is logged, and what each decides is sent again.
     val moved = s.painter match
-      case Painter.Unpainted => renderer.vars.defaults.keys.toList
+      case Painter.Unpainted => renderer.vars.keys.toList
       case _                 => Nil
     for {
       at <- snapshots.snapshot(on.live, renderer)
@@ -377,10 +374,11 @@ private[runtime] final class SessionSteps(
           .take(kept)
           .map(VarKey.ParamPrefix + _.renderer.validated.dashboard.idPrefix)
     for {
-      moved <- page.parts.zip(serving).traverse { (part, on) =>
+      moved <- PagePart.inward(serving.zip(page.parts)) { (on, part, outer) =>
         if (part.place < kept)
+          val now = part.within(outer)
           entry
-            .fold(IO.pure(part))(atEntry(on.renderer, _, part))
+            .fold(IO.pure(now))(atEntry(on.renderer, _, now))
             .flatMap(commitVars(on.renderer, left(part.place), _))
             .map(step => step.next -> step.frames)
         else
@@ -413,7 +411,7 @@ private[runtime] final class SessionSteps(
     } yield Session.Step(
       opened.next,
       Datastar.script(to.leaveCall(params)) ::
-        moved.toList.flatMap(_._2) ++ opened.frames,
+        SessionSteps.commitsLast(moved.toList.map(_._2)) ++ opened.frames,
       ()
     )
   }
@@ -473,9 +471,11 @@ private[runtime] final class SessionSteps(
           for {
             // What is chosen NOW, not what this stream connected with: presses
             // since have moved the session's variables.
-            painted <- served.zip(was.parts).toList.drop(place).traverse {
-              (on, part) => checked(on.renderer, part).flatMap(painting(on, _))
-            }
+            painted <- PagePart.inward(
+              served.zip(was.parts).toList.drop(place)
+            )((on, part, outer) =>
+              checked(on.renderer, part.within(outer)).flatMap(painting(on, _))
+            )
             next = painted.map(_._1).foldLeft(was)(_.put(_))
             page = PageHead(served.map(_.renderer))
             stale = served.zip(was.parts).exists { (on, part) =>
@@ -483,12 +483,14 @@ private[runtime] final class SessionSteps(
                 case Painter.By(p, _) => p.patchHash != on.renderer.patchHash
                 case _                => false
             }
-            // A value the edit refused is the declared one again, which the
-            // page's committed signal and its URL mirror must follow.
-            reset = served.zip(was.parts.zip(next.parts)).toList.collect {
-              case (on, (before, after)) if before.values != after.values =>
-                on.renderer.vars.committed(after.values)
-            }
+            // Whatever moved them, the edit having refused a value or declared
+            // another default, the page's committed signals and their URL
+            // mirrors must follow.
+            held = served
+              .zip(next.parts)
+              .toList
+              .drop(place)
+              .map((on, part) => on.renderer.vars.committed(part.values))
           } yield Session.Step(
             next,
             (if (stale)
@@ -503,7 +505,7 @@ private[runtime] final class SessionSteps(
                     SessionSteps.holeOf(served.map(_.renderer), painted.size)
                   )
                 ) ++
-              reset
+              held
                 .map(c => Datastar.patchSignals(VarKey.committedSignals(c))) :+
               // The hashes as well: a swap can move them.
               PageWire.cursorSignals(page, next.parts),
@@ -525,28 +527,43 @@ private[runtime] final class SessionSteps(
         snapshots.answer(reads, viewer.env).map(_ -> shared)
       )
 
-  /** Set a node variable for this viewer and send what it moves (issue #209,
-    * [[commitVars]]).
+  /** This viewer's choice of `key`, on each of the parts `page` in turn: made
+    * on the one declaring it ([[setVar]]), followed by those in it that see it.
+    */
+  def choose(key: VarKey, chosen: Option[String])(
+      page: List[(Renderer, PagePart)],
+      renderer: Renderer,
+      s: PagePart,
+      outer: Option[PagePart]
+  ): IO[Session.PartStep[Unit]] = {
+    val now = s.within(outer)
+    if (renderer.vars.defaults.contains(key))
+      setVar(renderer, key, chosen, page.exists(_._1.vars.isRead(key)))(now)
+    else if (renderer.vars.moved(s.values, now.values).isEmpty)
+      IO.pure(Session.StepOf(now, Nil, ()))
+    else commitVars(renderer, s, now)
+  }
+
+  /** Set a node variable of this part for this viewer and send what it moves
+    * (issue #209, [[commitVars]]). `read`: by some part of the page.
     *
     * The untrusted value is checked ([[Renderer.refusals]]) before it is kept.
     * `None` drops the choice, so the variable holds what it opened at again.
     * Committed last even when no bytes moved: the commit ends the pending ask
     * (ADR 0025).
     */
-  def setVar(
+  private def setVar(
       renderer: Renderer,
       key: VarKey,
-      chosen: Option[String]
+      chosen: Option[String],
+      read: Boolean
   )(s: PagePart): IO[Session.PartStep[Unit]] = {
     val proposed = chosen.fold(s.vars - key)(v => s.vars + (key -> v))
     for {
       snap <- snapshots.snapshotOf(s.slug, renderer)
       viewer = renderer.viewer(s, snap)
       shown <- declarersShown(renderer, snap, viewer, List(key))
-      _ <- IO.raiseWhen(
-        (renderer.vars.readersOf(key).isEmpty &&
-          renderer.vars.picksDecidedBy(key).isEmpty) || !shown(key)
-      )(
+      _ <- IO.raiseUnless(read && shown(key))(
         FHError.notFound(
           s"no node this viewer is shown reads the variable '${key.name}' declared on '${key.declarer}'"
         )
@@ -566,16 +583,17 @@ private[runtime] final class SessionSteps(
     * 0005) is read again as a page load reads it, a refused value dropped, and
     * whatever moved is re-rendered as a press would. One the entry does not
     * show has no parameter there to read, so it keeps its value: a popup
-    * reopens as it was left. Run for each part of the page; `last` answers.
+    * reopens as it was left. Run for each part of the page, each `outer` as the
+    * one before left it; the outermost, whose frames go last
+    * ([[SessionSteps.commitsLast]]), answers.
     */
   def fromHistory(
       renderer: Renderer,
       url: Map[VarKey, String],
-      back: Option[String],
-      last: Boolean
-  )(s: PagePart): IO[Session.PartStep[Unit]] =
+      back: Option[String]
+  )(s: PagePart, outer: Option[PagePart]): IO[Session.PartStep[Unit]] =
     for {
-      at <- atEntry(renderer, url, s)
+      at <- atEntry(renderer, url, s.within(outer))
       step <- commitVars(
         renderer,
         s,
@@ -589,7 +607,9 @@ private[runtime] final class SessionSteps(
               .view
               .filterKeys(renderer.vars.inHistory)
               .toMap
-          ) ++ Option.when(last)(PageWire.BackSignal -> Json.fromString(b))
+          ) ++ Option.when(outer.isEmpty)(
+            PageWire.BackSignal -> Json.fromString(b)
+          )
         )
       )
     } yield step
@@ -651,10 +671,7 @@ private[runtime] final class SessionSteps(
       asked: Set[VarKey] = Set.empty,
       answer: Map[SignalId, Json] = Map.empty
   ): IO[Session.PartStep[Unit]] = {
-    val before = renderer.vars.committed(s.values)
-    val after = renderer.vars.committed(chosen.values)
-    // A press of what is already chosen is no change.
-    val moved = after.keys.filter(k => before.get(k) != after.get(k)).toList
+    val moved = renderer.vars.moved(s.values, chosen.values)
     for {
       live <- site
         .liveFor(s.slug)
@@ -676,7 +693,11 @@ private[runtime] final class SessionSteps(
       PageWire.commitFrames(
         patches,
         next,
-        after.view.filterKeys(asked ++ moved).toMap,
+        renderer.vars
+          .committed(chosen.values)
+          .view
+          .filterKeys(asked ++ moved)
+          .toMap,
         answer
       ),
       ()
@@ -738,11 +759,18 @@ private[runtime] final class SessionSteps(
         ).as(s.copy(initialValues = starts, vars = kept))
       case _ => IO.pure(s)
 
-  def warnAnomalies(renderer: Renderer, env: VarEnv): IO[Unit] =
-    renderer.picks.selectionAnomalies(env).traverse_(w => logger.warn(w))
+  def warnAnomalies(renderer: Renderer, s: PagePart): IO[Unit] =
+    renderer.anomalies(s).traverse_(w => logger.warn(w))
 }
 
 private[runtime] object SessionSteps {
+
+  /** One step's frames of each part, outermost first, in the order they go: the
+    * innermost's first, so a variable's commit, its declarer's, follows what it
+    * moved in the parts inside (ADR 0025).
+    */
+  def commitsLast(parts: List[List[SseFrame]]): List[SseFrame] =
+    parts.reverse.flatten
 
   /** What a painting is known by: a renderer's stamp, or the failure. */
   private def stampOf(installed: RendererState): AnyRef =

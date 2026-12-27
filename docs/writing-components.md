@@ -316,7 +316,8 @@ slots {
 ```
 
 Each viewer sees their own value, and a pick redraws the card for that viewer
-alone. A node above the card must declare the variable, or the build fails.
+alone. A node above the card, or around the island it is in, must declare the
+variable, or the build fails.
 
 Because the value is the viewer's, only a plain value slot of a card that holds
 no other cards may read one. The build refuses it in a signal slot (and so in

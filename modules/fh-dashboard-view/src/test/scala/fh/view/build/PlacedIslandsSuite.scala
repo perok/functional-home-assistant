@@ -230,6 +230,182 @@ class PlacedIslandsSuite extends DumpOnTimeout {
     )
   }
 
+  /** `up` holding `room`, both under a site whose card declares `mode`. */
+  private def reading(
+      room: String,
+      up: String = "",
+      site: String = "vars { mode.defaultingTo(\"day\") }",
+      more: String = ""
+  ): String =
+    s"""local mode = c.variable("mode")
+       |local reads = c.iff(mode.valueIs("day")).then(c.title("Day")).`else`(c.title("Night"))
+       |local reader: entry = (entry) { name = "reader"; card = $room }
+       |card = (c.column) {
+       |  id = "all"
+       |  $site
+       |  children { (c.islands) { islands {
+       |    ["up"] {
+       |      card = (c.column) {
+       |        id = "all"
+       |        $up
+       |        children { (c.islands) { islands { ["room"] = reader } } }
+       |      }
+       |    }
+       |    $more
+       |  } } }
+       |}""".stripMargin
+
+  private def failures(d: Site.Decoded): Map[String, String] =
+    d.islands.collect { case (n, Left(e)) => n -> e }.toMap
+
+  /** The node declaring what `reader` reads as `mode`. */
+  private def declarer(d: Site.Decoded): Option[String] =
+    d.islands.toMap
+      .apply("reader")
+      .fold(fail(_), _.dashboard.around.get("mode"))
+      .map(_.declarer)
+
+  test("an island reads a variable of those around it, the nearest first") {
+    val nearer = "vars { mode.defaultingTo(\"day\") }"
+    for {
+      far <- decodedSite(reading("reads"))
+      near <- decodedSite(reading("reads", up = nearer))
+      own <- decodedSite(
+        reading(s"(c.column) { $nearer; children { reads } }")
+      )
+      // Unread, it is no part of the island.
+      unread <- decodedSite(reading("""c.title("Room")"""))
+      // Read there and declared below: the nearer hides it from its own alone.
+      both <- decodedSite(
+        reading(
+          s"(c.column) { children { reads; (c.column) { $nearer; children { reads } } } }"
+        )
+      )
+    } yield {
+      for (d <- List(far, near, own, unread, both))
+        assertEquals(failures(d), Map.empty[String, String])
+      assertEquals(
+        List(far, near, own, unread, both).map(declarer),
+        List(Some("site_all"), Some("up_all"), None, None, Some("site_all"))
+      )
+    }
+  }
+
+  test(
+    "one read or chosen that nothing around the island declares is refused"
+  ) {
+    List(
+      "reads",
+      """c.button("Night", mode.choose("night"))""",
+      """c.history.chart(dump.entities.sensor_outside_temp).fromChooser()"""
+    ).traverse_(card =>
+      decodedSite(reading(card, site = "")).map { d =>
+        assertEquals(failures(d).keySet, Set("reader"), clue = card)
+        assert(
+          failures(d)("reader").matches("(?s).*variable '(mode|window)'.*"),
+          clue = d.islands
+        )
+      }
+    )
+  }
+
+  // What the site declares is not seen beside its `c.islands`.
+  test("a variable declared beside the islands is not around them") {
+    decodedSite(
+      """local mode = c.variable("mode")
+        |card = (c.column) { children {
+        |  (c.column) { vars { mode.defaultingTo("day") } }
+        |  (c.islands) { islands { ["room"] { card = c.iff(mode.valueIs("day")).then(c.title("Day")) } } }
+        |} }""".stripMargin
+    ).map(d => assertEquals(failures(d).keySet, Set("room")))
+  }
+
+  test("an island in two places reads one declaration, or is refused") {
+    def twice(declared: String) =
+      s"""["down"] {
+         |  card = (c.column) {
+         |    id = "all"
+         |    $declared
+         |    children { (c.islands) { islands { ["room"] = reader } } }
+         |  }
+         |}""".stripMargin
+    val own = "vars { mode.defaultingTo(\"day\") }"
+    for {
+      same <- decodedSite(reading("reads", more = twice("")))
+      apart <- decodedSite(reading("reads", more = twice(own)))
+      nowhere <- decodedSite(
+        reading("reads", up = own, site = "", more = twice(""))
+      )
+      unread <- decodedSite(reading("""c.title("Room")""", more = twice(own)))
+    } yield {
+      for (d <- List(same, unread))
+        assertEquals(failures(d), Map.empty[String, String])
+      assertEquals(failures(apart).keySet, Set("reader"))
+      assert(
+        failures(apart)("reader").contains(
+          "'mode', which 'down_all' declares at 'down/room' and 'site_all' at 'up/room'"
+        ),
+        clue = failures(apart)
+      )
+      assert(
+        failures(nowhere)("reader")
+          .contains("which nothing around it declares at 'down/room'"),
+        clue = failures(nowhere)
+      )
+    }
+  }
+
+  test("what an island has no case for is no fault of the site's value") {
+    decodedSite(
+      reading(
+        """c.history.chart(dump.entities.sensor_outside_temp)
+          |  .over((p) -> p.history.chosen(mode, p.history.presets))""".stripMargin
+      )
+    ).map(d => assertEquals(failures(d), Map.empty[String, String]))
+  }
+
+  test("an edit of a declaration rebuilds the islands reading it, no other") {
+    val other = """["other"] = room"""
+    def site(default: String) =
+      evaluated(
+        reading(
+          "reads",
+          site = s"vars { mode.defaultingTo(\"$default\") }",
+          more = other
+        )
+      )
+    for {
+      before <- site("day").flatMap(Site.decode(_))
+      live = before.islands.collect { case (n, Right(v)) => n -> v }.toMap
+      _ = assertEquals(live.size, 4, clue = before.islands)
+      after <- site("night").flatMap(Site.decode(_, live = live))
+    } yield assertEquals(
+      after.islands.collect {
+        case (n, Right(v)) if v.dashboard ne live(n).dashboard => n
+      }.toSet,
+      Set(Dashboard.RootSlug, "reader")
+    )
+  }
+
+  test("an island whose holder does not decode says so") {
+    evaluated(reading("reads"))
+      .map(
+        _.hcursor
+          .downField(Site.IslandsKey)
+          .downField("up")
+          .withFocus(_ => io.circe.Json.obj())
+          .top
+          .get
+      )
+      .flatMap(Site.decode(_))
+      .map(d =>
+        assert(
+          failures(d)("reader").contains("island 'up' does not build"),
+          clue = failures(d)
+        )
+      )
+  }
+
   test("a site with an island inside itself is refused") {
     IO.blocking(
       PklFixture

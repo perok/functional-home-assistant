@@ -164,7 +164,8 @@ calls CSS custom properties the same, so a bare "vars" in prose is ambiguous thr
 Three words go with it, and they are not interchangeable:
 
 - **Declarer** — the node whose `vars` a reference resolved to. Resolution is by NAME up the
-  ancestor chain, so a node declaring nothing is transparent and the NEAREST declarer wins.
+  ancestor chain, so a node declaring nothing is transparent and the NEAREST declarer wins. The chain goes on
+  through the islands around, from the `c.islands` each stands in; the declarer's island holds the value.
 - **Reference** (`v.value`, a `Choice.Chosen`'s `by` as `p.history.chosen` writes it) — a read
   of one, as opposed to a value written down (`Choice.Fixed`). The distinction is the access story rather than a convenience:
   only a declared variable is writable, so a value written down has nowhere for a write to land.
@@ -481,7 +482,7 @@ names its numbers in the cursor (`p0`). The queue and the stream are the page's.
 language's `Part`, which is what a reading takes of an entity. ADR 0002, 0012.
 
 **Viewer values** — a part's node-variable values, the viewer's choices over the initial values
-(`PagePart.values`): what a derivation reading a variable is worked out and kept per, so
+with those of the islands around it that it reads laid over (`PagePart.values`): what a derivation reading a variable is worked out and kept per, so
 sessions on equal values share one result.
 
 **Key** — one thing a host shows: the `Ix` of its root, a set member's clause root or a pick's

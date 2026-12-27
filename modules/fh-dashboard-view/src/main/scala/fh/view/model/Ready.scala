@@ -284,8 +284,8 @@ object Ready:
       (
         node(i, i.root),
         d.calls.toList.traverse((id, decl) => call(decl).map(id -> _)),
-        d.varScopes.values.toList
-          .flatMap(_.values.flatMap(_.declaration.initialTransform))
+        i.all.toList
+          .flatMap(i.node(_).vars.flatMap(_.initialTransform))
           .map(_.celKey)
           .distinct
           .traverse(k => scope.program(k).map(k -> _)),
