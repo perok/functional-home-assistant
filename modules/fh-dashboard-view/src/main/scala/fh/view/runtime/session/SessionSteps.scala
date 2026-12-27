@@ -146,11 +146,11 @@ private[runtime] final class SessionSteps(
     * navigation never landed.
     *
     * A stale theme or title is patched in front of what the parts are sent
-    * ([[PageShell.headPatches]]); a navigation, which always repaints (its
-    * request has no cursor), carries its head in its landing
-    * ([[Patches.landing]]). Either ends with the numbers of the snapshots it
-    * read and the session-wide signals ([[PageWire.openingSignals]]): a banner
-    * frame lost in flight is restated there too.
+    * ([[PageShell.headPatches]]); a navigation carries its head in the landing
+    * of the parts it repaints ([[Opening.ofNavigation]], [[Patches.landing]]).
+    * Either ends with the numbers of the snapshots it read and the session-wide
+    * signals ([[PageWire.openingSignals]]): a banner frame lost in flight is
+    * restated there too.
     */
   def opening(
       page: LivePage,
@@ -183,12 +183,15 @@ private[runtime] final class SessionSteps(
               )
             }
             newest <- stateStore.version
-            openings = Opening.ofPage(
-              served.last.renderer.reloadHash,
-              PageWire.cursorOf(req),
-              found,
-              newest
-            )
+            openings =
+              if (navigated.isDefined) Opening.ofNavigation(found)
+              else
+                Opening.ofPage(
+                  served.last.renderer.reloadHash,
+                  PageWire.cursorOf(req),
+                  found,
+                  newest
+                )
             step <-
               if (openings.exists(_ == Opening.Reload))
                 reload(base.copy(parts = parts))
@@ -313,11 +316,13 @@ private[runtime] final class SessionSteps(
       .painted(on.renderer.generation, snap.version) ->
       Patches.Painting(on.renderer, shared, Viewing(fragments))
 
-  /** The page goes to `to`: what it leaves saved, and `target`'s opening. One
-    * step, so nothing of the page left is sent after it, and a page that loses
-    * any of it still shows the other whole ([[opening]]). `from` is what served
-    * the one left, whose head the page has unless an edit's repaint never
-    * reached it.
+  /** The page goes to `to`: what it leaves saved, and `target`'s opening. The
+    * outermost parts both pages are in stay ([[SessionState.goingTo]]), told of
+    * the dashboard they now show and, on a Back, moved to the entry's
+    * variables. One step, so nothing of the page left is sent after it, and a
+    * page that loses any of it still shows the other whole ([[opening]]).
+    * `from` is what served the one left, whose head the page has unless an
+    * edit's repaint never reached it.
     */
   def navigate(
       session: Session,
@@ -332,15 +337,36 @@ private[runtime] final class SessionSteps(
           case Painter.By(stamp, _) => stamp.patchHash == on.renderer.patchHash
           case _                    => false
       }
-    val page = s.startingOn(target.slugs)
+    // Only what this page shows as it is served now, or its DOM is not the one
+    // the target's part would start from. Never the last: it is what changes.
+    val kept = s.parts
+      .zip(serving)
+      .toList
+      .take(serving.size - 1)
+      .takeWhile((part, on) =>
+        part.slug == on.live.slug && part.paintedBy(on.renderer.generation)
+      )
+      .size
+    val page = s.goingTo(target.slugs, kept)
+    val entry = Option.unless(to.push)(PageWire.varChoicesOf(to.query))
     for {
-      // Where a page load would open its variables, before the URL's choices.
-      parts <- page.parts.zip(serving).traverse { (part, on) =>
-        snapshots
-          .snapshot(on.live, on.renderer)
-          .map(snap =>
-            part.copy(initialValues = on.renderer.initialValuesFor(snap.states))
-          )
+      moved <- s.parts.zip(page.parts).zip(serving).traverse {
+        case ((before, part), on) =>
+          if (part.place < kept)
+            entry
+              .fold(IO.pure(part))(atEntry(on.renderer, _, part))
+              .flatMap(commitVars(on.renderer, before, _))
+              .map(step => step.next -> step.frames)
+          else
+            // Where a page load would open its variables, before the URL's
+            // choices.
+            snapshots
+              .snapshot(on.live, on.renderer)
+              .map(snap =>
+                part.copy(initialValues =
+                  on.renderer.initialValuesFor(snap.states)
+                ) -> Nil
+              )
       }
       nav <- site.navOf(serving.last.renderer)
       // The page's cursor and choices are of the page it leaves, so the
@@ -356,10 +382,11 @@ private[runtime] final class SessionSteps(
             nav
           )
         )
-      )(page.copy(parts = parts))
+      )(page.copy(parts = moved.map(_._1)))
     } yield Session.Step(
       opened.next,
-      Datastar.script(to.leaveCall) :: opened.frames,
+      Datastar.script(to.leaveCall(keepsFrame = kept > 0)) ::
+        moved.toList.flatMap(_._2) ++ opened.frames,
       ()
     )
   }
@@ -500,7 +527,7 @@ private[runtime] final class SessionSteps(
       }
       // Not `decided(viewer)`: what the check made is the pull's to log, at
       // a number after the one it reads from.
-      step <- commitVars(renderer, s, proposed, List(key))
+      step <- commitVars(renderer, s, s.copy(vars = proposed), Set(key))
     } yield step
   }
 
@@ -515,7 +542,33 @@ private[runtime] final class SessionSteps(
       url: Map[VarKey, String],
       back: Option[String],
       last: Boolean
-  )(s: PagePart): IO[Session.PartStep[Unit]] = {
+  )(s: PagePart): IO[Session.PartStep[Unit]] =
+    for {
+      at <- atEntry(renderer, url, s)
+      step <- commitVars(
+        renderer,
+        s,
+        at,
+        // Every history value by the time the token comes: the page compares
+        // them with the entry.
+        answer = back.fold(Map.empty)(b =>
+          VarKey.committedSignals(
+            renderer.vars
+              .committed(at.values)
+              .view
+              .filterKeys(renderer.vars.inHistory)
+              .toMap
+          ) ++ Option.when(last)(PageWire.BackSignal -> Json.fromString(b))
+        )
+      )
+    } yield step
+
+  /** `s` at a history entry's variables, `url`: [[fromHistory]]'s rule. */
+  private def atEntry(
+      renderer: Renderer,
+      url: Map[VarKey, String],
+      s: PagePart
+  ): IO[PagePart] = {
     val inHistory = renderer.vars.inHistory
     val (entry, refused) = renderer.adopt(
       s.initialValues,
@@ -537,22 +590,7 @@ private[runtime] final class SessionSteps(
         renderer.viewer(s.copy(vars = entry), snap),
         absent.keys.toList
       )
-      proposed = entry ++ absent.filterNot((k, _) => shown(k))
-      before = renderer.vars.committed(s.values)
-      after = renderer.vars.committed(s.initialValues ++ proposed)
-      step <- commitVars(
-        renderer,
-        s,
-        proposed,
-        after.keys.filter(k => before.get(k) != after.get(k)).toList,
-        // Every history value by the time the token comes: the page compares
-        // them with the entry.
-        back.fold(Map.empty)(b =>
-          VarKey.committedSignals(after.view.filterKeys(inHistory).toMap) ++
-            Option.when(last)(PageWire.BackSignal -> Json.fromString(b))
-        )
-      )
-    } yield step
+    } yield s.copy(vars = entry ++ absent.filterNot((k, _) => shown(k)))
   }
 
   /** Which of `keys` `viewer` is shown the declarer of. */
@@ -569,21 +607,23 @@ private[runtime] final class SessionSteps(
       }
       .map(_._1)
 
-  /** Keep `proposed`, already checked: `keys` are changes to this session's own
-    * sources, logged at the next number and sent as any change is
-    * ([[changed]]), with the HA changes already waiting. Unpaced. Committed
-    * last even when no bytes moved: the commit ends the pending ask (ADR 0025).
+  /** Go from `s` to `chosen`, `s` at other values, already checked: those that
+    * moved, and the `asked` ones, are changes to this session's own sources,
+    * logged at the next number and sent as any change is ([[changed]]), with
+    * the HA changes already waiting. Unpaced. Committed last even when no bytes
+    * moved: the commit ends the pending ask (ADR 0025).
     */
   private def commitVars(
       renderer: Renderer,
       s: PagePart,
-      proposed: Map[VarKey, String],
-      keys: List[VarKey],
+      chosen: PagePart,
+      asked: Set[VarKey] = Set.empty,
       answer: Map[SignalId, Json] = Map.empty
   ): IO[Session.PartStep[Unit]] = {
     val before = renderer.vars.committed(s.values)
-    val after = renderer.vars.committed(s.initialValues ++ proposed)
-    val moved = keys.filter(k => before.get(k) != after.get(k))
+    val after = renderer.vars.committed(chosen.values)
+    // A press of what is already chosen is no change.
+    val moved = after.keys.filter(k => before.get(k) != after.get(k)).toList
     for {
       live <- site
         .liveFor(s.slug)
@@ -591,11 +631,9 @@ private[runtime] final class SessionSteps(
           _.liftTo[IO](LiveSite.notServed(s.slug))
         )
       at <- snapshots.snapshot(live, renderer)
-      chosen = s.copy(vars = proposed)
       read <- changed(
         live,
         renderer,
-        // A press of what is already chosen is no change.
         if (moved.isEmpty) chosen
         else chosen.ownEvent(moved.map(SourceKey.Var(_))),
         at,
@@ -607,7 +645,7 @@ private[runtime] final class SessionSteps(
       PageWire.commitFrames(
         patches,
         next,
-        after.view.filterKeys(keys.toSet).toMap,
+        after.view.filterKeys(asked ++ moved).toMap,
         answer
       ),
       ()

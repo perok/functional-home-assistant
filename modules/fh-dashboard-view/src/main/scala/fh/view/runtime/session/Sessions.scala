@@ -6,6 +6,7 @@ import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
+import fh.view.model.Dashboard
 import fh.view.runtime.decide.{
   SessionDecisions,
   SourceKey,
@@ -44,7 +45,7 @@ enum Tenure derives CanEqual {
   * client, never from what another client or a shared structure believes.
   *
   *   - `slug`: that dashboard, or the site's frame. A navigation starts new
-  *     parts ([[SessionState.startingOn]]).
+  *     parts, but for the ones both pages are in ([[SessionState.goingTo]]).
   *   - `place`: where it is in [[SessionState.parts]], which names its numbers
   *     in the cursor. A part keeps its place for its life.
   *   - `vars`: the viewer's node-variable choices, here because a pull has no
@@ -65,6 +66,8 @@ enum Tenure derives CanEqual {
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what this DOM was painted under, and at which number
   *     ([[Painter]]).
+  *   - `shows`: the dashboard shown in it, on a part that is a frame: what its
+  *     cards read as `dashboard_slug` ([[Dashboard.ShownKey]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
   */
@@ -79,7 +82,8 @@ final case class PagePart(
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
-    decisions: SessionDecisions = SessionDecisions.none
+    decisions: SessionDecisions = SessionDecisions.none,
+    shows: Option[String] = None
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -112,13 +116,19 @@ final case class PagePart(
     copy(own = k, log = log.written(keys, k))
   }
 
+  private[runtime] def paintedBy(renderer: Renderer.Stamp): Boolean =
+    painter match
+      case Painter.By(p, _) => p eq renderer
+      case _                => false
+
   /** How far this session has processed both logs. */
   private[runtime] def processed: Reached = Reached(position, own)
 
   /** What this viewer is shown: a choice, else the start; [[VarGraph]] fills
-    * the declared value under both.
+    * the declared value under both. Over all of it, what no viewer chooses.
     */
-  def values: Map[VarKey, String] = initialValues ++ vars
+  def values: Map[VarKey, String] =
+    initialValues ++ vars ++ shows.map(Dashboard.ShownKey -> _)
 }
 
 object PagePart {
@@ -152,10 +162,24 @@ final case class SessionState(
     * `own` goes on, so no number the page echoes from before can pass for one
     * of the painting to come ([[Opening.ofPage]]).
     */
-  private[runtime] def startingOn(slugs: NonEmptyList[String]): SessionState = {
+  private[runtime] def startingOn(slugs: NonEmptyList[String]): SessionState =
+    goingTo(slugs, kept = 0)
+
+  /** [[startingOn]] `slugs`, the outermost `kept` parts as they are but for the
+    * dashboard they show.
+    */
+  private[runtime] def goingTo(
+      slugs: NonEmptyList[String],
+      kept: Int
+  ): SessionState = {
     val own = parts.toList.map(_.own).max
     val on = SessionState.on(slugs.head, slugs.tail*)
-    on.copy(parts = on.parts.map(_.copy(own = own)))
+    on.copy(parts = on.parts.map { p =>
+      parts.toList
+        .lift(p.place)
+        .filter(_ => p.place < kept)
+        .fold(p.copy(own = own))(_.copy(shows = p.shows))
+    })
   }
 }
 
@@ -182,7 +206,11 @@ enum Painter {
 object SessionState {
   def on(slug: String, within: String*): SessionState =
     SessionState(
-      NonEmptyList(slug, within.toList).zipWithIndex.map(PagePart.on(_, _))
+      NonEmptyList(slug, within.toList).zipWithIndex.map((s, place) =>
+        PagePart
+          .on(s, place)
+          .copy(shows = within.lastOption.filter(_ => place < within.size))
+      )
     )
 }
 

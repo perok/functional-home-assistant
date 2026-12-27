@@ -482,9 +482,9 @@ const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
 const anchorClick: String = onclick.ifSet(#" data-on:click="\#(onclick.raw)""#)
 
 /// `current`, true on the dashboard a navigate goes to, for a card's anchor to
-/// place `fh-current-dashboard` and `aria-current="page"` under. Read once per renderer,
-/// which is one dashboard, so it costs no signal; the build cannot answer it,
-/// since a module does not know its slug.
+/// place `fh-current-dashboard` and `aria-current="page"` under. Read once per renderer
+/// in a dashboard, and per page in the site's frame, where `dashboard_slug` is the
+/// one shown; the build cannot answer it, since a module does not know its slug.
 const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
   when (t.page != null) {
     navPath.of("d/" + t.page!!)

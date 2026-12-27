@@ -153,6 +153,8 @@ object Cel {
     CelOptionalLibrary.INSTANCE
   )
 
+  val DashboardSlug: String = "dashboard_slug"
+
   private val cel: dev.cel.bundle.Cel = CelFactory
     .plannerCelBuilder()
     .setTypeProvider(types)
@@ -161,7 +163,7 @@ object Cel {
     // Spread as-is, the intersection erases to its first type: a
     // `CelCompilerLibrary[]`, and a ClassCastException at init.
     .addRuntimeLibraries(libraries.map(l => l: CelRuntimeLibrary)*)
-    .addVar("dashboard_slug", SimpleType.STRING)
+    .addVar(DashboardSlug, SimpleType.STRING)
     .addVar("time_zone", SimpleType.STRING)
     .addFunctions(str, num)
     .build()
@@ -172,8 +174,10 @@ object Cel {
     */
   private val timeZone: String = java.time.ZoneId.systemDefault.getId
 
-  /** Every expression may read these, so a named input may not take one. */
-  val fixedNames: Set[String] = Set("value", "dashboard_slug", "time_zone")
+  /** Every expression may read these, so a named input may not take one. The
+    * site's frame alone binds [[DashboardSlug]], to the dashboard shown in it.
+    */
+  val fixedNames: Set[String] = Set("value", DashboardSlug, "time_zone")
 
   /** A CEL source and the typed names it compiles against: the named inputs it
     * reads, empty for nearly every slot, and the type its `value` is declared
@@ -298,7 +302,8 @@ object Cel {
     else
       compilers.getOrElseUpdate(
         (env, value),
-        (value.map("value" -> _).toList ++ env)
+        // Declared for every expression already, as the text it is bound to.
+        (value.map("value" -> _).toList ++ env.filterNot(_._1 == DashboardSlug))
           .foldLeft(cel.toCompilerBuilder()) { case (b, (name, ty)) =>
             b.addVar(name, celType(ty))
           }
@@ -448,10 +453,11 @@ object Cel {
       values: Map[String, Object]
   ) extends CelVariableResolver {
     def find(name: String): Optional[Object] = name match {
-      case "value"          => Optional.of(value)
-      case "dashboard_slug" => Optional.of[Object](slug)
-      case "time_zone"      => Optional.of[Object](timeZone)
-      case other            =>
+      case "value"       => Optional.of(value)
+      case DashboardSlug =>
+        Optional.of[Object](values.getOrElse(DashboardSlug, slug))
+      case "time_zone" => Optional.of[Object](timeZone)
+      case other       =>
         values.get(other).fold(Optional.empty[Object]())(Optional.of(_))
     }
   }

@@ -59,8 +59,13 @@ private[runtime] final class Pages(
             case (_, RendererState.Failed(message), _) =>
               PageShell.errorPage(slug, message, req)
             case (Some(parts), _, conn) =>
-              parts.zipWithIndex
-                .traverse((on, place) => opened(on, place, req))
+              parts
+                .zip(
+                  SessionState
+                    .on(parts.head.live.slug, parts.tail.map(_.live.slug)*)
+                    .parts
+                )
+                .traverse(opened(_, _, req))
                 .flatMap(renderPage(slug, _, conn, req))
             // Only a dashboard fails; the site fails with its frame.
             case (None, _, _) =>
@@ -75,7 +80,7 @@ private[runtime] final class Pages(
     */
   private def opened(
       on: ServedPart,
-      place: Int,
+      unpainted: PagePart,
       req: Request[IO]
   ): IO[Pages.Part] = {
     val renderer = on.renderer
@@ -95,8 +100,7 @@ private[runtime] final class Pages(
           .filterKeys(renderer.vars.defaults.contains)
           .toMap
       )
-      val part = PagePart
-        .on(on.live.slug, place)
+      val part = unpainted
         .copy(
           vars = choices,
           initialValues = initialValues,

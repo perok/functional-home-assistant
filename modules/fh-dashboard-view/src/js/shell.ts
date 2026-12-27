@@ -28,7 +28,7 @@ declare global {
       nav: unknown,
       back?: boolean,
     ) => boolean
-    fhLeave: (path: string, push: boolean) => void
+    fhLeave: (path: string, push: boolean, kept: string) => void
     fhLanded: (slug: string) => void
     fhDragged: () => void
     fhPressed: () => void
@@ -37,7 +37,7 @@ declare global {
       deferred: string[],
       colors: [string, string][],
     ) => void
-    fhUrlReset?: (url: URL, push: boolean) => void
+    fhUrlReset?: (url: URL, push: boolean, kept: string) => void
     fhUrlLanded?: () => void
     fhBackAnswered?: (answer: unknown) => void
   }
@@ -260,12 +260,12 @@ let navigating = false
 let landing: (() => void) | null = null
 
 /** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
-window.fhLeave = (path, push) => {
+window.fhLeave = (path, push, kept) => {
   saveScroll()
-  window.fhUrlReset?.(new URL(path, document.baseURI), push)
+  window.fhUrlReset?.(new URL(path, document.baseURI), push, kept)
 }
 
-/** Its last: the new root is in. */
+/** Its last: the new dashboard is in. */
 window.fhLanded = (slug) => {
   window.fhUrlLanded?.()
   restoreScroll(slug, true)

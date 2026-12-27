@@ -49,6 +49,9 @@ private[runtime] enum RepaintReason {
 
   /** The part it is in repaints, and it with that. */
   case InRepainted
+
+  /** Another dashboard's, which the page navigated to. */
+  case Navigated
 }
 
 private[runtime] object Opening {
@@ -75,20 +78,33 @@ private[runtime] object Opening {
       newest: Long
   ): NonEmptyList[Opening] =
     if (cursor.exists(_.reloadHash != reloadHash)) found.map(_ => Reload)
-    else {
-      val alone = found.map(f =>
-        ofPart(f, cursor.flatMap(_.sendOf(f.part.place)), newest)
+    else
+      within(
+        found
+          .map(f => ofPart(f, cursor.flatMap(_.sendOf(f.part.place)), newest))
       )
-      NonEmptyList(
-        alone.head,
-        alone.tail
-          .scanLeft(alone.head) {
-            case (Repaint(_), _) => Repaint(RepaintReason.InRepainted)
-            case (_, own)        => own
-          }
-          .tail
+
+  /** On the page's own stream, where nothing sent is lost: a part the target
+    * shares with the page left goes on, the rest are painted.
+    */
+  def ofNavigation(found: NonEmptyList[Found]): NonEmptyList[Opening] =
+    within(
+      found.map(f =>
+        if (f.part.paintedBy(f.serving)) Resume(None)
+        else Repaint(RepaintReason.Navigated)
       )
-    }
+    )
+
+  private def within(alone: NonEmptyList[Opening]): NonEmptyList[Opening] =
+    NonEmptyList(
+      alone.head,
+      alone.tail
+        .scanLeft(alone.head) {
+          case (Repaint(_), _) => Repaint(RepaintReason.InRepainted)
+          case (_, own)        => own
+        }
+        .tail
+    )
 
   private def ofPart(
       found: Found,

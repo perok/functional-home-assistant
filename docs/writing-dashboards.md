@@ -100,8 +100,10 @@ brings the new one without touching your files.
   }
   ```
 
-  A pressed button lights the moment it is pressed, its icon spinning if the
-  page takes a while. `header` is the same at the top of the screen, and
+  The button of the page you are on is lit. A pressed one lights the moment it
+  is pressed, its icon spinning if the page takes a while. The bars stay as
+  they are while the page between them changes: a popup opened from a bar stays
+  open, unless the new page has a theme of its own. `header` is the same at the top of the screen, and
   `navLabel = "Floors"` is what a screen reader calls the bar (`"Pages"` by
   default). The bars take any card: live ones, a popup's button, a choice.
   `frame { access = … }` asks a rule of everybody, on top of the dashboard's
