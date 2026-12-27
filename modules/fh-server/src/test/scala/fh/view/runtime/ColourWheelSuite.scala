@@ -45,7 +45,7 @@ class ColourWheelSuite extends DumpOnTimeout {
        |card = (c.column) {
        |  local l = dump.entities.${lamp.dumpKey}
        |  children {
-       |    c.entitySlider(l).buttons(List(c.its.mainControl.options(List("brightness", "colourTemp")), c.view.colourWheel(l.colour)))
+       |    (c.entitySlider(l)) { end = new Listing { c.its.mainControl.options(List("brightness", "colourTemp")); c.view.colourWheel(l.colour) } }
        |  }
        |}
        |""".stripMargin

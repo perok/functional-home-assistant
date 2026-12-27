@@ -7,6 +7,18 @@ For writing the dashboards themselves, see
 You do not need to change any Scala. A component is a Pkl class. You write the
 HTML, say which values it needs, and the server does the rest.
 
+What you can count on:
+
+- You need HTML and CSS, and slots for the values. Not how an update is sent, and
+  not the HTML inside another card.
+- Your card goes wherever ours do, and can hold ours.
+- A card is made of what the server already knows: slots, readings, conditions,
+  variables, sets and taps. A new kind of one of those is a request to us; a new
+  card never is.
+
+Often you need no HTML: see
+[a card from parts](writing-dashboards.md#a-card-of-your-own-from-parts).
+
 ---
 
 ## The idea in one minute
@@ -54,7 +66,8 @@ Four things are going on:
   editor too. Give it a name none of the card's own properties has: inside the
   class, a property of the same name wins.
 - `card = "banner"` is the card's name. It has to be unique across every
-  component module the site loads.
+  component module the site loads; two cards of one name fail the build, which
+  says to rename one.
 - `cardDef` is the shared half: the HTML, shared by every banner. `\(message)`
   writes the hole, `{{message}}`.
 - `slots { message.of(text) }` is the per-copy half: what this particular
@@ -150,11 +163,9 @@ Import your module and use the card:
 import "components.pkl" as c
 import "mycards.pkl" as mine
 
-card = (c.column) {
-  children {
-    mine.banner("Hello")
-  }
-}
+card = c.column(new {
+  mine.banner("Hello")
+})
 ```
 
 There is nothing to register: the build finds each card on the nodes that use
@@ -505,17 +516,23 @@ Anything the author puts in `children` is rendered and dropped in at
 `slotMod.nodes("name")`, place it in the template, and fill it in `slots`:
 
 ```pkl
-const local features = slotMod.nodes("features")
+import "@fh-dashboard/components/base/button.pkl" as buttonMod
+
+const local bottomSlot = slotMod.nodes("bottom")
 
 class Panel extends nodeMod.Node {
   card = "panel"
-  hidden extras: Listing<nodeMod.LayoutNode> = new {}
+  hidden bottom: Listing<buttonMod.Placed?> = new {}
   cardDef = new nodeMod.CardDef {
-    template = "<div class=\"panel\">\(slotMod.childrenSlot)</div>\(features)"
+    template = "<div class=\"panel\">\(slotMod.childrenSlot)</div>\(bottomSlot)"
   }
-  slots { features.of(extras) }
+  slots { bottomSlot.of(buttonMod.placed(bottom.toList())) }
 }
 ```
+
+`Placed` is what our own cards' places take, a card or a tap, and `placed` makes a
+tap a pill. Use our names for yours, `start`, `end` and `bottom`, and keep it a
+`Listing`, so an author can add to what your card puts there.
 
 Place each nodes slot exactly once, outside any `{{#…}}` section; the build
 says so if you don't, and it names a slot a card lists but its template never
@@ -523,9 +540,9 @@ places. A nodes slot has no `.bind` or `.raw`: those belong to the plain
 slots. A plain slot cannot share a nodes slot's name.
 
 A nodes slot can hold a candidate set instead of cards you list:
-`features.of(q.from(…).where(…).render(…))`, the chain as it is. The members
+`members.of(q.from(…).where(…).render(…))`, the chain as it is. The members
 are placed straight into your card's root, which is why a set must be its
-card's **whole** template (`template = features.toString()`; the root, a `ul`
+card's **whole** template (`template = members.toString()`; the root, a `ul`
 if you set `tag = "ul"`, is the card's own, and `li` members are then valid
 HTML). A set beside other content in the template is a build error. When it
 sits among other content, put it in a `group` (`core/group.pkl`), a card that
@@ -595,6 +612,10 @@ cardDef = new nodeMod.CardDef {
 }
 ```
 
+Give the card's root our class for a surface, `classes = "fh-card my-banner"`, and
+it looks like the others: background, corners and shadow, none of them when it
+stands on another card.
+
 Three rules keep your card working under any theme:
 
 - Write **structure** — size, spacing, layout. Leave colours and fonts to the
@@ -643,6 +664,37 @@ make the second one use the first card instead.
 
 ---
 
+## A theme of your own
+
+A theme is colours and CSS laid over every card. To change the default one, amend
+it in a file of your own:
+
+```pkl
+// theme-mine.pkl
+import "@fh-dashboard/theme-beer.pkl" as beer
+
+theme = (beer.theme) {
+  palette = "dusk"
+  styles = super.styles + """
+
+    .fh-card{border-radius:0}
+    """
+}
+```
+
+and use it in `site.pkl`: `theme = import("theme-mine.pkl").theme`. Your rules come
+after everybody else's, so they win where they weigh the same.
+
+- **Colours** are the `--fh-*` variables, set on `:root`: `--fh-surface` is a
+  card, `--fh-page` what is behind it, `--fh-surface-alt` a button or a slider on
+  a card, `--fh-accent` what is on. One change reaches every card.
+- **Every card's surface is `.fh-card`.** Leave `.fh-card .fh-card` without one,
+  or a card made of parts gets boxes in it.
+- **The other `fh-` classes** a card promises to keep are listed at the top of
+  `theme.pkl` in the library; so is how to start from nothing
+  (`import "@fh-dashboard/theme.pkl"`, `new Theme {}`) or on another CSS
+  framework. A class not on that list can go in an update.
+
 ## Escaping: two kinds of hole
 
 - `\(name)` (`{{name}}`) escapes the value. Use this for anything a person
@@ -673,8 +725,8 @@ freely, but a line break *inside* an attribute value breaks it.
 **Put parentheses around anything you amend.** This is a Pkl rule, not ours:
 
 ```pkl
-(c.column) { children { ... } }   // works
-c.column { children { ... } }     // parse error
+(c.column) { id = "lights" }   // works
+c.column { id = "lights" }     // parse error
 ```
 
 **Never name a parameter after the property it sets.**

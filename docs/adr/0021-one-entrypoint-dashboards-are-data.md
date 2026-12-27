@@ -21,7 +21,7 @@ card = (c.frame) {
   main = (c.islands) {
     default = "home"
     islands {
-      ["home"] { title = "Home"; card = (c.grid) { children { … } } }
+      ["home"] { title = "Home"; card = c.grid(new { … }) }
       ["kitchen"] = import("kitchen.pkl")   // a module amending entry.pkl
     }
   }

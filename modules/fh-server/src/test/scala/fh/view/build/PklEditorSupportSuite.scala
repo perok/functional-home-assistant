@@ -146,6 +146,36 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       Status.Works
     ),
     Case(
+      "a card's builders in a container, a letter in",
+      "card = c.column(new { c.entityCard(light).la‸ })",
+      """bel("Hall")""",
+      Ask.Completion(Set("label")),
+      Status.Works
+    ),
+    Case(
+      "the components at the start of a line in a container",
+      "card = c.column(new { c.‸ })",
+      "entityCard(light)",
+      Ask.Completion(Set("entityCard")),
+      Status.Gap(
+        "nothing right after a dot that ends an element, a builder's too, in `children { … }` as well; it completes from the first letter"
+      )
+    ),
+    Case(
+      "the components in a container, a letter in",
+      "card = c.column(new { c.e‸ })",
+      "ntityCard(light)",
+      Ask.Completion(Set("entityCard")),
+      Status.Works
+    ),
+    Case(
+      "a card's places",
+      "card = (c.entityCard(light)) { ‸ }",
+      "end { c.its.toggle }",
+      Ask.Completion(Set("end = ", "bottom = ")),
+      Status.Works
+    ),
+    Case(
       "an entity's fields inside a CEL string",
       """card = c.entityCard(light).secondary(c.expr("value.‸"))""",
       "state",

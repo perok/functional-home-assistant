@@ -32,6 +32,9 @@ defines one semantic variable per job (`--fh-accent`, `--fh-surface-alt`, …), 
 token that means the same, and a theme re-points them. Cards cannot read HA's tokens directly:
 some colours they need have no HA equivalent.
 
+**A card's surface is the base's too** (`.fh-card`), so a card has one under every theme and one rule
+can take it away inside another card (ADR 0015).
+
 **Layers 1 and 2 assume no framework.** Where a framework's rule breaks a card (BeerCSS greying a
 disabled slider's fill), the fix is a rule in that framework's theme, in its terms, not a card rule
 built to outrank it: a card rule aimed at one framework is dead weight under every other, and it

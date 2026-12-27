@@ -42,7 +42,7 @@ class SliderControlSelectSuite extends DumpOnTimeout {
        |import "@fh-home/dump.pkl" as dump
        |
        |card = (c.column) {
-       |  children { c.entitySlider(dump.entities.${lamp.dumpKey}).buttons(List(c.its.mainControl.style("dropdown"))) }
+       |  children { (c.entitySlider(dump.entities.${lamp.dumpKey})) { end = new Listing { c.its.mainControl.style("dropdown") } } }
        |}
        |""".stripMargin
 

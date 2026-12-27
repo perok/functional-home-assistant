@@ -1,5 +1,5 @@
 /// What a component's OWN entity offers, for a component that holds an entity
-/// and a list of buttons: `c.its.toggle`, `c.its.mainControl`,
+/// and places for buttons: `c.its.toggle`, `c.its.mainControl`,
 /// `c.its.colourWheel`. Each names no target: the card holding it fills it in
 /// from its subject entity, and one the entity cannot do shows nothing, so one list
 /// serves mixed entities. The building blocks behind them name their target and
@@ -7,12 +7,13 @@
 /// `c.view.colourWheel(l.colour)`. ADR 0015 has the pattern and how a new host
 /// or a new item joins it.
 ///
-///     c.entitySlider(light).buttons(List(c.its.toggle, c.its.mainControl, c.its.colourWheel))
+///     (c.entitySlider(light)) { end { c.its.colourWheel } }
 module components.its
 
 import "../core/node.pkl" as nodeMod
 import "../core/tap.pkl" as tapMod
 import "../hass.pkl"
+import "base/button.pkl" as buttonMod
 import "base/slider.pkl" as sliderBase
 import "select.pkl" as selectMod
 import "tap.pkl" as tapVerbs
@@ -89,6 +90,10 @@ class MainControlSwitch extends ItsButton {
       if (cs.length < 2) null
       else controlSelect(cs, styleChoice)
 }
+
+/// A place's content with its [[ItsButton]]s filled in from `h`.
+const function resolved(xs: List<buttonMod.Placed?>, h: Holder): List<buttonMod.Placed?> =
+  xs.map((x) -> if (x is ItsButton) x.resolve(h) else x)
 
 const toggle: ToggleButton = new {}
 const mainControl: MainControlSwitch = new {}

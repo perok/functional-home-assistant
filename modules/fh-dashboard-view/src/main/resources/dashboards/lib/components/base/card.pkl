@@ -1,0 +1,19 @@
+/// A surface to put cards and parts on.
+module components.base.card
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+/// A column with a card's surface. A card on it draws none of its own
+/// (`core/css.pkl`'s `.fh-card .fh-card`).
+class Card extends nodeMod.Node {
+  card = "card"
+  cardDef = new nodeMod.CardDef {
+    tag = "article"
+    classes = "fh-card fh-col"
+    template = "\(slotMod.childrenSlot)"
+  }
+}
+
+/// `c.card(new { c.title("Heating"); c.label("Away") })`.
+function card(xs: Listing<nodeMod.LayoutNode>): Card = new Card { children = xs }

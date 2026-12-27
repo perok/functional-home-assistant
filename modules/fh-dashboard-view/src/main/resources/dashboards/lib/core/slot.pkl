@@ -297,9 +297,9 @@ const function slot(n: String): Slot = new { name = n }
 /// (ADR 0012).
 ///
 /// ```
-/// const local features = slotMod.nodes("features")
-/// template = "<div>…</div>\(features)"
-/// slots { features.of(featureNodes) }
+/// const local bottomSlot = slotMod.nodes("bottom")
+/// template = "<div>…</div>\(bottomSlot)"
+/// slots { bottomSlot.of(cards) }
 /// ```
 class NodesSlot extends AnySlot {
   kind: "Nodes" = "Nodes"

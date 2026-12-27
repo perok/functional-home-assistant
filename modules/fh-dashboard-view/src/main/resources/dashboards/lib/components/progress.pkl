@@ -74,7 +74,7 @@ class ProgressCard extends entityMod.EntityCard {
     if (status != null) new slotMod.Reading { entityId = status!!.entity_id }
     else null
   // A bar that is gone reads no history, and its empty cell collapses.
-  features =
+  bottom =
     let (bar: nodeMod.LayoutNode? =
       if (percent != null) barMod.percent(percent!!)
       else if (total != null && barMod.canCount(entity, total!!)) barMod.remaining(entity, total!!)

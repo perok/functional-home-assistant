@@ -6,24 +6,23 @@ someone writing their own cards, and for us. Showing and switching things is eas
 number, showing a live text or building a card out of parts is not.
 
 **State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
-(ADR 0010), and step 3.
+(ADR 0010), step 3, and step 6, whose decisions are in ADR 0015 and in the two guides.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
-1. steps 1 and 3
-2. step 6's parts: `c.card`, `c.icon`, the rule for a card in a card, and the places
-3. step 4's one vocabulary: the same option under the same name on every card
-4. step 2, then #804
-5. the rest: step 4's checked names, step 5, step 7
+1. steps 1, 3 and 6: built
+2. step 4's one vocabulary: the same option under the same name on every card
+3. step 2, then #804
+4. the rest: step 4's checked names, step 5, step 7
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
 
 ## What each role can count on
 
-Decided. The first two columns open their guides, the third goes into ADR 0015, each promise in the
-pull request that makes it true. Each is backed by a few small tasks kept as tests ("a speaker card
-with volume and source, without CEL").
+Decided. The first two columns open their guides and the third is in ADR 0015, each promise added in
+the pull request that makes it true. Each is backed by a few small tasks kept as tests
+(`PklBuildSuite`); "a speaker card with volume and source, without CEL" comes with step 2.
 
 | | Dashboard author | Card author | Us |
 |---|---|---|---|
@@ -115,77 +114,8 @@ Nothing is broken; three things cannot be written, or only by hand.
 
 ## 6. Your own card, between composing and writing a template
 
-| | What the author writes | Today |
-|---|---|---|
-| a | a function that returns existing cards | works |
-| b | a card built from parts, on a plain surface | no surface, no live text or icon |
-| c | parts added at a named place in a shipped card | a tile's `features`, a title's ends, a slider's `buttons` |
-| d | a shipped card with another look: its class extended | `EntityCard`, `Button` and the base cards only |
-| e | a template of one's own | works |
-
-**Decided:** b and c are made good, d stays with the cards that allow it now. A part or a place is a
-promise we can keep while the template inside changes; an extended class depends on that template.
-
-**A part** is a node that shows or does one thing, takes strings, readings and taps rather than an
-entity, and draws no surface of its own.
-
-| Part | State |
-|---|---|
-| heading `c.title`, text `c.label` | exist; live in step 3 |
-| icon in its seat `c.icon` | new, over `core/badge.pkl`'s `seat`, which the tile, switch and slider use |
-| bar `c.bar`, button and pill, select | exist |
-| minus and plus | step 2, made of the others |
-| the bare switch, an image | when a card needs one |
-
-```pkl
-(c.card) { children {
-  (c.title("Heating")) { end = List(c.tap.toggle(heater)) }
-  c.label(c.exprOf(heater, "string(value.attr.temperature) + ' °C'"))
-  c.select(heater.hvacModes!!)
-  c.entitySlider(lamp)
-} }
-```
-
-- **`c.card` is `c.column` with a surface**, written the same way.
-- **The surface is ours, not BeerCSS's.** Today it comes from the theme's styling of `<article>`, and
-  `.fh-card` has no rule of its own, so under another theme a card has none. `core/css.pkl` gets one
-  from the `--fh-*` colours, which a theme can paint over.
-- **A card inside a card drops its own surface**, so every shipped card is a part too and none needs
-  a second version. Today only buttons (`base/button.pkl`) and a slider's member rows do this, each
-  with rules of its own. One rule in `core/css.pkl` drops the surface; what a button or a member row
-  looks like on a card stays its own. Tried in a browser, light and
-  dark, with a slider, a switch, an entity card, a select and buttons.
-
-**Where they live.** No new folder:
-
-```
-core/              markup for whoever writes a template: badge.seat, text.run
-components/base/   parts and cards that know no Home Assistant: text, bar, button, + icon, + card
-components/        the same, filled from an entity: c.bar.percent(e), c.entityCard(e)
-components.pkl     all of them flat under `c`
-```
-
-A part is a node around the same `core/` markup a shipped card uses, so the two cannot drift. The
-shipped cards are not rebuilt out of parts: each part is a node of its own, and a tile is on a page
-too often for that. "Part" goes into `docs/terminology.md`, and the guide gets a page of them.
-
-c is #644. Also in this step: a theme guide, and an error for two versions of one card that says to
-give one its own name.
-
-**Decided: the places are `start`, `end` and `bottom`** (#644), the same on every card that has them,
-as `c.title` has the first two: `end` is beside the text, `bottom` under it at full width. Each takes
-any card, and a tap where a button fits, and writing in one adds to what the card put there. There is
-no middle: that is the card's own label, value and second line, or a `c.card`. A tile's `features`
-becomes `bottom` and a slider's `buttons` becomes `end`, wherever the slider draws it: on its row, or
-on the pill over its track.
-
-Each place is a `Listing`, so `end { x }` adds, after what the card has, and `end = new Listing { x }`
-replaces, both plain Pkl and both tried on a card that fills its own. Today's are partly `List`s, which
-cannot be added to, set by builders that replace (`.features(xs)`, `.buttons(xs)`, a title's
-`.end(xs)`); those builders go, so nothing replaces by accident. A card in the library that adds to a
-place does it the same way, so a lock keeps its buttons when an author adds a row. A slider's `end`
-starts with its own switch between controls: `end { x }` keeps it, and a slider without it replaces.
-`c.its` items work in a place of a card with an entity, as in `buttons` now.
+Built, but for the parts that wait: minus and plus (step 2), and the bare switch and an image (when a
+card needs one).
 
 ## 7. Our side
 

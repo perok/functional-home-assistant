@@ -104,7 +104,7 @@ the variable to what it opened at.
 
 ### The control, the tab bar, the highlight
 
-**A control is a node per value**: `c.chooser(c.select(v))` declares `v` and puts a `tab` node per
+**A control is a node per value**: `c.chooser(c.select(v), new { … })` declares `v` and puts a `tab` node per
 option above its readers, each a declared `SetVar` call (ADR 0023), so each has its own busy signal
 (ADR 0019). Neither a shipped chooser nor its reader's `.fromChooser()` takes the variable's name,
 so the pair cannot drift.

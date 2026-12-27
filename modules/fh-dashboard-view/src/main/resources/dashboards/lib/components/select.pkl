@@ -345,9 +345,9 @@ function select(t: Target): Select =
 /// variable at its first option, or at [[defaultingTo]], so its readers below
 /// follow each press. A nested chooser of the same variable shadows this one.
 ///
-///     (c.chooser(c.select(view).options(List("simple", "detail")))) {
-///       children { c.iff(view.valueIs("detail")).then(…) }
-///     }
+///     c.chooser(c.select(view).options(List("simple", "detail")), new {
+///       c.iff(view.valueIs("detail")).then(…)
+///     })
 class Chooser extends nodeMod.Node {
   hidden bar: Select(target is varMod.Variable)
   hidden defaultValue: varMod.Value = bar.choices.first.value
@@ -366,4 +366,5 @@ class Chooser extends nodeMod.Node {
   function defaultingTo(v: varMod.Value): this = let (self = this) let (d = v) (self) { defaultValue = d }
 }
 
-function chooser(s: Select): Chooser = new Chooser { bar = s }
+function chooser(s: Select, xs: Listing<nodeMod.LayoutNode>): Chooser =
+  new Chooser { bar = s; children = xs }

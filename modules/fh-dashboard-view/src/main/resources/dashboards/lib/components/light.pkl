@@ -17,7 +17,7 @@ import "slider.pkl" as sliderMod
 function controls(l: hass.LightEntity): layout.Column = new layout.Column {
   children {
     when (l.supportsBrightness) {
-      sliderMod.entitySlider(l).buttons(List())
+      (sliderMod.entitySlider(l)) { end = new Listing {} }
     } else {
       (entityMod.entityCard(l)) |> entityMod.tappable
     }

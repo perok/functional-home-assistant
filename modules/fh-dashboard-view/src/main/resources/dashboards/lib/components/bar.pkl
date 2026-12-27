@@ -1,6 +1,6 @@
-/// Progress bars from entities, for a tile's features or on their own:
+/// Progress bars from entities, for a tile's `bottom` or on their own:
 ///
-///     c.entityCard(printer).features(List(c.bar.percent(dump.entities.sensor_printer_progress)))
+///     (c.entityCard(printer)) { bottom { c.bar.percent(dump.entities.sensor_printer_progress) } }
 module components.bar
 
 import "../core/simple.pkl" as simpleMod
