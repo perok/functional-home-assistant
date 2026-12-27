@@ -3,6 +3,7 @@ package fh.view.smoke
 import cats.effect.IO
 import cats.syntax.all.*
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.options.ColorScheme
 import fh.view.runtime.TestServer
 import fh.view.testkit.FixtureEntries
 
@@ -79,6 +80,29 @@ class BareThemeSmokeSuite extends SmokeSuite {
       } *> eventually(ts.fake.recordedCalls)(_.nonEmpty).map(calls =>
         assertEquals(calls.map(_.service), Vector("toggle"))
       )
+    }
+  }
+
+  test("a button or a slider on a card can be told from it, light or dark") {
+    withPageOn(served, Some(width -> 1000)) { (page, _) =>
+      IO.blocking {
+        open(page, "parts")
+        for (scheme <- List(ColorScheme.LIGHT, ColorScheme.DARK)) {
+          page.emulateMedia(
+            new Page.EmulateMediaOptions().setColorScheme(scheme)
+          )
+          val step = page
+            .evaluate(
+              """() => { const rgb = e => getComputedStyle(e).backgroundColor.match(/\d+/g).slice(0, 3).map(Number);
+                |  const card = rgb(document.querySelector('article.fh-card'));
+                |  return Math.min(...[...document.querySelectorAll('.fh-card .fh-press,.fh-card .fh-slider-card')]
+                |    .map(e => Math.abs(rgb(e)[0] - card[0]))) }""".stripMargin
+            )
+            .toString
+            .toDouble
+          assert(step >= 16, clue = scheme -> step)
+        }
+      }
     }
   }
 

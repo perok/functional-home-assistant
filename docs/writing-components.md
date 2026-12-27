@@ -688,7 +688,8 @@ theme = (beer.theme) {
 and use it in `site.pkl`: `theme = import("theme-mine.pkl").theme`. Your rules come
 after everybody else's, so they win where they weigh the same.
 
-- **Colours** are the `--fh-*` variables, set on `:root`: `--fh-surface` is a
+- **Colours** are the `--fh-*` variables. Set them on `body`
+  (`body{--fh-accent:#7d5260}`), where the default theme does: `--fh-surface` is a
   card, `--fh-page` what is behind it, `--fh-surface-alt` a button or a slider on
   a card, `--fh-accent` what is on. One change reaches every card.
 - **Every card's surface is `.fh-card`.** Leave `.fh-card .fh-card` without one,

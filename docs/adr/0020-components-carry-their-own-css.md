@@ -43,8 +43,7 @@ hides the dependency from whoever writes the next theme. No theme's framework is
 themes and `site.pkl`, which picks the default (`PklLibraryTestSuite`).
 
 **What a card would otherwise get from a framework is the base's, in `:where()`**: a button without the
-browser's border, a tab bar, a popup's frame. It weighs nothing, so any theme's own rule wins and the
-default theme's pages did not move by a pixel when it came.
+browser's border, a tab bar, a popup's frame. It weighs nothing, so any theme's own rule wins.
 
 ### A theme gets its own class names into a card's markup by declaration
 

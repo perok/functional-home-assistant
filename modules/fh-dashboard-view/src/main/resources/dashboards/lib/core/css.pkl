@@ -201,6 +201,9 @@ const local sharedCss: String = """
   .fh-head-start+.fh-head-end{margin-inline-start:auto}
   .fh-head-start,.fh-head-end{display:flex;align-items:center;gap:.25rem}
   .fh-head-start:empty,.fh-head-end:empty{display:none}
+  /* A place is as wide as what is in it, so a full row there (an If's) would
+     push the rest off the card. */
+  :is(.fh-head-start,.fh-head-end,.fh-tile-end,.fh-slider-actions,.fh-slider-pill)>.fh-cols-full{flex-basis:auto}
   .fh-head-ruled>.fh-head-title{flex:0 1 auto}
   .fh-head-ruled:not(.fh-head-right)>.fh-head-end,
   .fh-head-ruled:is(.fh-head-center,.fh-head-right)>.fh-head-start{display:flex;flex:1 1 auto;justify-self:stretch;gap:.5rem}
