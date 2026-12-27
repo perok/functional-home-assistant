@@ -599,7 +599,13 @@ def sitePages(json: String): Option[List[String]] =
   io.circe.jawn
     .parse(json)
     .toOption
-    .flatMap(_.hcursor.downField("outermost").downField("islands").focus)
+    .flatMap(
+      _.hcursor
+        .downField("inside")
+        .downField("_site")
+        .downField("islands")
+        .focus
+    )
     .flatMap(_.asObject)
     .map(_.keys.toList.sorted)
 

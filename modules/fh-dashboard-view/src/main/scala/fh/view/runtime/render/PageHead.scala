@@ -4,8 +4,8 @@ import cats.data.NonEmptyList
 import fh.view.model.ClientModule
 
 /** The one document head of a page, over the renderers of its parts, outermost
-  * first. The theme and the title are the innermost's: the frame around it
-  * wears the same theme and has no title.
+  * first. The title is the innermost's, and so is the theme, every part's being
+  * the site's.
   */
 private[view] final class PageHead(parts: NonEmptyList[Renderer]) {
 

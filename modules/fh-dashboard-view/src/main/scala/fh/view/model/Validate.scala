@@ -1141,11 +1141,6 @@ private[model] object Validate:
             s"node id '$name' is inside a candidate set's clause, which is " +
               "rendered once per member — every member would claim the name"
           )
-        else if (!isFrame && name.startsWith(Dashboard.FrameIdPrefix))
-          List(
-            s"node id '$name' starts with '${Dashboard.FrameIdPrefix}', which " +
-              "the ids in the site's frame do — give it another name"
-          )
         else if (!name.matches("[A-Za-z0-9_]+"))
           List(
             s"node id '$name' is not a plain token ([A-Za-z0-9_]+) — ids are " +

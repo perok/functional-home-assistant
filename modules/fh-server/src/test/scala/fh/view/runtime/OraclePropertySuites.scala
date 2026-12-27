@@ -62,7 +62,7 @@ class OracleNestedSuite extends OracleProperties(OracleHarness.nested)
 
 class OracleLeaningSuite extends OracleProperties(OracleHarness.leaning)
 
-/** A page of two parts: the site's frame with a choice, a popup and live cards
+/** A page of two parts: the site's root with a choice, a popup and live cards
   * of its own around a dashboard's, each swapped by the reloads.
   */
 class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
@@ -86,7 +86,7 @@ class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
              |  }
              |}
              |
-             |frame {
+             |card = (c.frame) {
              |  header = (c.row) {
              |    vars { shown.defaultingTo("temp") }
              |    children {
@@ -97,9 +97,8 @@ class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
              |    }
              |  }
              |  nav = $nav
+             |  main = (c.islands) { islands { ["home"] { card = c.title("Home") } } }
              |}
-             |
-             |islands { ["home"] { card = c.title("Home") } }
              |""".stripMargin
         )
         ._2
@@ -131,10 +130,7 @@ class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
             s"""amends "@fh-dashboard/entry.pkl"
                |
                |import "@fh-dashboard/components.pkl" as c
-               |import "@fh-dashboard/theme.pkl" as th
                |import "@fh-home/dump.pkl" as dump
-               |
-               |theme = ${PklFixture.dummyTheme}
                |
                |local lamp = c.entityCard(dump.entities.light_kitchen)
                |local shown = c.variable("shown")
@@ -157,7 +153,7 @@ class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
             FixtureEntries.branches.dump
           )
         )
-    val frame = PklFixture.defaultSiteFrame
+    val frame = PklFixture.defaultSiteRoot
     Some(
       Around(
         (frame, frame),

@@ -11,7 +11,7 @@ import fh.view.runtime.render.{Renderer, SlotForm}
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.model.Dashboard
-import fh.view.testkit.{FixtureEntries, PklFixture}
+import fh.view.testkit.FixtureEntries
 import hedgehog.*
 import hedgehog.core.SuccessCount
 import hedgehog.munit.HedgehogSuite
@@ -53,7 +53,7 @@ class KeptDecisionsPropertySuite extends HedgehogSuite {
   }
 
   private def fixture(e: FixtureEntries.Entry): Fixture = {
-    val d = PklFixture.buildDashboard(e.slug, e.source, e.dump)
+    val d = e.dashboard
     Fixture(
       TestRenderer(d),
       d,

@@ -1,5 +1,4 @@
-/// Where the page's next island goes (ADR 0002). The site's frame holds one in
-/// its `<main>`.
+/// Where the page's next island goes (ADR 0002).
 module components.base.islands
 
 import "../../core/node.pkl" as nodeMod

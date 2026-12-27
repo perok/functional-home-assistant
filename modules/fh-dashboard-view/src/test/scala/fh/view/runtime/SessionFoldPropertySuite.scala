@@ -12,7 +12,7 @@ import fh.view.runtime.session.PagePart
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.model.NodeId
-import fh.view.testkit.{FixtureEntries, PklFixture}
+import fh.view.testkit.FixtureEntries
 import hedgehog.*
 import hedgehog.core.SuccessCount
 import hedgehog.munit.HedgehogSuite
@@ -30,7 +30,7 @@ class SessionFoldPropertySuite extends HedgehogSuite {
   private val entry = FixtureEntries.viewerDecisions
   private val mode = VarKey(NodeId.derived("c_0"), "mode")
   private lazy val dash =
-    PklFixture.buildDashboard(entry.slug, entry.source, entry.dump)
+    entry.dashboard
   private lazy val r = TestRenderer(dash)
   private lazy val base: Map[String, EntityState] =
     entry.entities.map(x => x.entityId -> x.toEntityState).toMap

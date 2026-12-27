@@ -1,51 +1,34 @@
-/// The site's frame (ADR 0002): a column at least the screen's height, the
-/// page's outermost island in its `<main>`, a header above and a nav below it,
-/// outside `<main>`'s padding and stuck to the screen's edges whether the page
-/// scrolls or not. `site.pkl`'s `frame` is one, and it is round every page.
+/// The frame round a site's pages (ADR 0002): a column at least the screen's
+/// height, `<main>` between a header and a nav, which are outside `<main>`'s
+/// padding and stuck to the screen's edges whether the page scrolls or not.
 module components.base.frame
 
-import "../../core/access.pkl" as accessMod
 import "../../core/node.pkl" as nodeMod
-import "../../core/page.pkl" as pageMod
 import "../../core/slot.pkl" as slotMod
-import "../popup.pkl" as popupMod
-import "islands.pkl" as islandsMod
 
 const local headerSlot: slotMod.NodesSlot = slotMod.nodes("header")
 const local mainSlot: slotMod.NodesSlot = slotMod.nodes("main")
 const local navSlot: slotMod.NodesSlot = slotMod.nodes("nav")
 const local navLabelSlot: slotMod.Slot = slotMod.slot("navLabel")
 
-/// What an author sets as `site.pkl`'s `frame`:
+/// The card of a `site.pkl` that has bars, or wants its pages in a `<main>`:
 ///
-///     frame { header = c.title("Home"); nav = floors }
-///
-/// Its cards and popups are its own, as an island's are, and it wears the
-/// theme of the island in it.
-class Frame {
-  /// A bar above the island that stays at the top of the screen.
+///     card = (c.frame) {
+///       header = c.title("Home")
+///       main = (c.islands) { islands { … } }
+///       nav = floors
+///     }
+class Frame extends nodeMod.Node {
+  card = "frame"
+  /// A bar that stays at the top of the screen.
   hidden header: nodeMod.Node? = null
-  /// A bar below the island that stays at the bottom of the screen: a row of
-  /// `c.view.navigate` buttons.
+  /// What the page is about.
+  hidden main: nodeMod.Node? = null
+  /// A bar that stays at the bottom of the screen: a row of `c.view.navigate`
+  /// buttons.
   hidden nav: nodeMod.Node? = null
   /// What a screen reader calls [[nav]].
   hidden navLabel: String = "Pages"
-  /// Who may see the bars, and so any page, whose islands have to admit them
-  /// too (#89). None by default: the islands' rules decide alone.
-  access: accessMod.Access? = null
-  fixed cards: Mapping<String, nodeMod.WireCard> = nodeMod.cardsIn(List(root))
-  fixed root: pageMod.Page =
-    let (f = this) popupMod.page(new FrameCard { header = f.header; nav = f.nav; navLabel = f.navLabel })
-}
-
-/// The card a [[Frame]] draws: the frame `frame`, its bars `h` and `n` unless
-/// they name themselves.
-class FrameCard extends nodeMod.Node {
-  id = "frame"
-  card = "frame"
-  hidden header: nodeMod.Node?
-  hidden nav: nodeMod.Node?
-  hidden navLabel: String
   cardDef = new nodeMod.CardDef {
     classes = "fh-frame"
     layoutCell = false
@@ -69,14 +52,12 @@ class FrameCard extends nodeMod.Node {
       """
   }
   slots {
-    headerSlot.of(withId(header, "h"))
-    mainSlot.of(new Listing { new islandsMod.Islands { id = "islands" } })
-    navSlot.of(withId(nav, "n"))
+    headerSlot.of(only(header))
+    mainSlot.of(only(main))
+    navSlot.of(only(nav))
     navLabelSlot.of(navLabel)
   }
 }
 
-const local function withId(node: nodeMod.Node?, fallback: String): Listing<nodeMod.LayoutNode> =
-  new Listing {
-    when (node != null) { if (node.id == null) (node) { id = fallback } else node }
-  }
+const local function only(node: nodeMod.Node?): Listing<nodeMod.LayoutNode> =
+  new Listing { when (node != null) { node } }

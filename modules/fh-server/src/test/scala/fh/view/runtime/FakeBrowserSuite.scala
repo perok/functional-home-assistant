@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity, PklFixture}
+import fh.view.testkit.{FakePage, FixtureEntries, FixtureEntity}
 
 /** The oracle's own controls: a page that was sent everything matches a fresh
   * one, and one that missed a frame does not, so a green oracle run means
@@ -17,7 +17,7 @@ class FakeBrowserSuite extends DumpOnTimeout {
 
   private lazy val sets = {
     val e = FixtureEntries.sets
-    PklFixture.buildDashboard(e.slug, e.source, e.dump)
+    e.dashboard
   }
 
   private def browser =

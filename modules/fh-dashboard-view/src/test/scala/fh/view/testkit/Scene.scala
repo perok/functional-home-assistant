@@ -14,7 +14,7 @@ final class Scene private (
     private val children: Vector[LayoutNode],
     private val prebuilt: Option[Dashboard],
     private val extras: Vector[FixtureEntity],
-    /** The site's frame, shown around the dashboard. */
+    /** The site's root, shown around the dashboard. */
     val frame: Dashboard
 ) {
 
@@ -61,11 +61,11 @@ object Scene {
     HouseFixture.all.map(e => e.entityId -> e).toMap
 
   def empty: Scene =
-    new Scene(Vector.empty, None, Vector.empty, PklFixture.defaultSiteFrame)
+    new Scene(Vector.empty, None, Vector.empty, PklFixture.defaultSiteRoot)
 
   def of(
       dashboard: Dashboard,
-      frame: Dashboard = PklFixture.defaultSiteFrame
+      frame: Dashboard = PklFixture.defaultSiteRoot
   ): Scene =
     new Scene(Vector.empty, Some(dashboard), Vector.empty, frame)
 

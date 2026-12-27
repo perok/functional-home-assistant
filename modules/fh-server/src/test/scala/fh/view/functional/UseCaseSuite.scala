@@ -76,9 +76,6 @@ class UseCaseSuite extends DumpOnTimeout {
        |
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
-       |import "@fh-dashboard/theme.pkl" as th
-       |
-       |theme = ${PklFixture.dummyTheme}
        |
        |card = (c.column) {
        |  children {
@@ -126,7 +123,8 @@ class UseCaseSuite extends DumpOnTimeout {
     os.write.over(
       ws / Site.EntryFile,
       """amends "@fh-dashboard/site.pkl"
-        |islands { ["mine"] = import("mine.pkl") }
+        |import "@fh-dashboard/components.pkl" as c
+        |card = (c.islands) { islands { ["mine"] = import("mine.pkl") } }
         |""".stripMargin
     )
     assert(used(), clue = "a module the entrypoint imports counted as unread")
@@ -521,9 +519,6 @@ class UseCaseSuite extends DumpOnTimeout {
          |
          |import "@fh-dashboard/components.pkl" as c
          |import "mycards.pkl" as mine
-         |import "@fh-dashboard/theme.pkl" as th
-         |
-         |theme = ${PklFixture.dummyTheme}
          |
          |card = mine.gauge("from my own component")
          |""".stripMargin
@@ -565,7 +560,7 @@ class UseCaseSuite extends DumpOnTimeout {
           // server log, so the rejection comes back on the wire.
           bogus <- push(
             "bogus",
-            """{"theme":{},"cards":{},"root":{"kind":"Component","card":"nosuchcard",
+            """{"cards":{},"root":{"kind":"Component","card":"nosuchcard",
               |"children":[],"wireSlots":{}}}""".stripMargin
           )
           bogusBody <- bogus.body.through(fs2.text.utf8.decode).compile.string
@@ -596,9 +591,6 @@ class UseCaseSuite extends DumpOnTimeout {
       s"""amends "@fh-dashboard/entry.pkl"
          |
          |import "@fh-dashboard/core/node.pkl" as nodeMod
-         |import "@fh-dashboard/theme.pkl" as th
-         |
-         |theme = ${PklFixture.dummyTheme}
          |
          |local class Badge extends nodeMod.Node {
          |  card = "badge"
@@ -637,9 +629,6 @@ class UseCaseSuite extends DumpOnTimeout {
          |import "@fh-dashboard/components.pkl" as c
          |import "@fh-dashboard/core/node.pkl" as nodeMod
          |import "mycards.pkl" as mine
-         |import "@fh-dashboard/theme.pkl" as th
-         |
-         |theme = ${PklFixture.dummyTheme}
          |
          |local class Other extends nodeMod.Node {
          |  card = "gauge"
@@ -672,12 +661,11 @@ class UseCaseSuite extends DumpOnTimeout {
       s"""amends "@fh-dashboard/site.pkl"
          |
          |import "@fh-dashboard/components.pkl" as c
-         |import "@fh-dashboard/theme.pkl" as th
          |
-         |islands {
-         |  ["one"] { theme = ${PklFixture.dummyTheme}; card = c.title("first") }
-         |  ["two"] { theme = ${PklFixture.dummyTheme}; card = c.title("second") }
-         |}
+         |card = (c.islands) { islands {
+         |  ["one"] { card = c.title("first") }
+         |  ["two"] { card = c.title("second") }
+         |} }
          |""".stripMargin
     )
     val site = SourceEval

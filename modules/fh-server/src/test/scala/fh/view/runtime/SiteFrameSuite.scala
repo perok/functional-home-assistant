@@ -3,40 +3,41 @@ package fh.view.runtime
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.{Site, SourceEval}
-import fh.view.model.{Dashboard, LayoutNode}
+import fh.view.model.Dashboard
 import fh.view.runtime.decide.SourceKey
 import fh.view.runtime.http.PageWire
-import fh.view.testkit.{
-  FixtureEntity,
-  HouseFixture,
-  PklWorkspace,
-  TestAuth,
-  TestCard
-}
+import fh.view.testkit.{FixtureEntity, HouseFixture, PklWorkspace, TestAuth}
 import org.http4s.{Method, Request, ServerSentEvent, Status, Uri}
 import org.http4s.implicits.*
 
 import scala.concurrent.duration.*
 
-/** The site's frame as a part of every page: who gets through it, and what it
-  * does to the site when it, or a dashboard's look, changes.
+/** The site's own island, a frame, as a part of every page: who gets through
+  * it, and what it does to the site when it changes.
   */
 class SiteFrameSuite extends ServerHarness {
 
-  private def site(settings: String, dashboards: String): String =
+  private def site(
+      bars: String,
+      dashboards: String,
+      settings: String = ""
+  ): String =
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
        |$settings
-       |islands {
+       |card = (c.frame) {
+       |  $bars
+       |  main = (c.islands) {
+       |    id = "islands"
+       |    islands {
        |$dashboards
+       |    }
+       |  }
        |}
        |""".stripMargin
 
   private val home = """  ["home"] { card = c.title("Home") }"""
-
-  private def homeWith(settings: String) =
-    s"""  ["home"] { card = c.title("Home"); $settings }"""
 
   private val litNav =
     "nav = c.toggle(dump.entities.light_kitchen)"
@@ -69,35 +70,12 @@ class SiteFrameSuite extends ServerHarness {
           .getOrElse(fail("no call in the bar", clues(html)))
       )
 
-  test("a frame that sets a rule asks it of every dashboard, public ones too") {
+  test("the site's rule is a default: who gets a dashboard gets the bars") {
     val source = site(
-      s"frame { access = c.access.admin; $litNav }",
-      homeWith("access = c.access.public")
-    )
-    booted(source).use { (_, ts) =>
-      for {
-        guest <- ts.auth.sessionFor(TestAuth.guest)
-        press <- pressOfFrame(ts)
-        nobody <- pageAs(ts, "home", None)
-        refused <- pageAs(ts, "home", Some(guest))
-        admin <- pageAs(ts, "home", Some(ts.auth.defaultSession))
-        pressed <- ts.post(press, as = Some(guest))
-        calls <- ts.fake.recordedCalls
-      } yield {
-        assertNotEquals(nobody, Status.Ok)
-        assertEquals(refused, Status.Forbidden)
-        assertEquals(admin, Status.Ok)
-        assertEquals(pressed, Status.Forbidden)
-        assertEquals(calls.size, 0)
-      }
-    }
-  }
-
-  test("a frame without a rule adds none: who gets a dashboard gets its bars") {
-    val source = site(
-      s"access = c.access.admin\nframe { $litNav }",
+      litNav,
       home + "\n" +
-        """  ["wall"] { access = c.access.public; card = c.title("Wall") }"""
+        """  ["wall"] { access = c.access.public; card = c.title("Wall") }""",
+      settings = "access = c.access.admin"
     )
     booted(source).use { (_, ts) =>
       for {
@@ -115,7 +93,7 @@ class SiteFrameSuite extends ServerHarness {
 
   test("who may open no dashboard may press nothing in the bars") {
     val source =
-      site(s"access = c.access.admin\nframe { $litNav }", home)
+      site(litNav, home, settings = "access = c.access.admin")
     booted(source).use { (_, ts) =>
       for {
         guest <- ts.auth.sessionFor(TestAuth.guest)
@@ -130,9 +108,9 @@ class SiteFrameSuite extends ServerHarness {
   }
 
   test("the frame is no page: not served, not listed, not a dashboard's key") {
-    booted(site(s"frame { $litNav }", home)).use { (_, ts) =>
+    booted(site(litNav, home)).use { (_, ts) =>
       for {
-        page <- pageAs(ts, Dashboard.FrameSlug, Some(ts.auth.defaultSession))
+        page <- pageAs(ts, Dashboard.RootSlug, Some(ts.auth.defaultSession))
         names <- ts.site.names
       } yield {
         assertEquals(page, Status.NotFound)
@@ -144,33 +122,14 @@ class SiteFrameSuite extends ServerHarness {
         val _ = PklWorkspace.bootstrap(dir)
         os.write.over(
           dir / Site.EntryFile,
-          site("", home.replace("home", Dashboard.FrameSlug))
+          site("", home.replace("home", Dashboard.RootSlug))
         )
-        SourceEval
-          .eval(dir, Site.EntryFile)
-          .fold(e => fail(e.toString), _.value)
-      }
-      .flatMap(Site.decode(_).attempt)
-      .map(r =>
+        val r = SourceEval.eval(dir, Site.EntryFile).map(_.value)
         assert(
-          r.left.exists(_.getMessage.contains(Dashboard.FrameSlug)),
+          r.left.exists(_.contains(s"the name '${Dashboard.RootSlug}'")),
           clue = r
         )
-      )
-  }
-
-  test("a dashboard's id may not start as the frame's do") {
-    val d = Dashboard(
-      cards = Map("box" -> TestCard("<b></b>")),
-      card = LayoutNode.Component(
-        "box",
-        id = Some(Dashboard.FrameIdPrefix + "bar")
-      )
-    )
-    assert(
-      d.validated.left.exists(_.exists(_.contains(Dashboard.FrameIdPrefix))),
-      clue = d.validated
-    )
+      }
   }
 
   private def reloadEvent(e: ServerSentEvent): Boolean =
@@ -213,20 +172,13 @@ class SiteFrameSuite extends ServerHarness {
     )(_.data.exists(_.contains(s""""${PageWire.NavSignal}"""")))
       .map(_.dropWhile(!_.data.exists(_.contains("fhLeave("))))
 
-  test("a navigation sends the frame again only where the target has its own") {
-    val source = site(
-      s"""import "@fh-dashboard/theme-beer.pkl" as beer
-         |frame { $litNav }""".stripMargin,
-      home + "\n" +
-        """  ["away"] { card = c.title("Away") }
-          |  ["dusk"] { card = c.title("Dusk"); theme = (beer.theme) { palette = "dusk" } }""".stripMargin
-    )
+  test("a navigation leaves the frame as it is") {
+    val source =
+      site(litNav, home + "\n" + """  ["away"] { card = c.title("Away") }""")
     booted(source).use { (_, ts) =>
       for {
         same <- landing(ts, "away")
         shown <- ts.sessions.get("k1").flatMap(_.get.state)
-        // The stream is gone, so this is a page of its own.
-        other <- landing(ts, "dusk")
       } yield {
         def sends(events: Vector[ServerSentEvent], text: String) =
           events.exists(_.data.exists(_.contains(text)))
@@ -236,15 +188,13 @@ class SiteFrameSuite extends ServerHarness {
         // In the frame's hole, which a page load writes as the landing does.
         assert(sends(same, """<div id="site_islands-in"""), clue = same)
         assert(!sends(same, """id="site_root""""), clue = same)
-        assert(sends(other, "Dusk") && sends(other, "Kitchen"), clue = other)
-        assert(sends(other, """id="site_root""""), clue = other)
       }
     }
   }
 
   test("a change two parts show reaches the page in one send") {
     val source = site(
-      s"frame { $litNav }",
+      litNav,
       """  ["home"] { card = c.toggle(dump.entities.light_kitchen) }"""
     )
     booted(source).use { (_, ts) =>
@@ -271,9 +221,9 @@ class SiteFrameSuite extends ServerHarness {
   test("versions published out of order leave no part behind the store") {
     // Two writers number a version each and publish in either order. A part
     // left at the older one would keep a pull waiting until the next change.
-    booted(site(s"frame { $litNav }", home)).use { (_, ts) =>
+    booted(site(litNav, home)).use { (_, ts) =>
       for {
-        parts <- List(Dashboard.FrameSlug, "home").traverse(ts.server.liveSlug)
+        parts <- List(Dashboard.RootSlug, "home").traverse(ts.server.liveSlug)
         _ <- (1 to 500).toList.traverse_(_ =>
           List
             .fill(4)(ts.store.changed(List(SourceKey.Dashboard("home"))))
@@ -293,42 +243,23 @@ class SiteFrameSuite extends ServerHarness {
   }
 
   test("an edit to the frame repaints an open page, bars and dashboard") {
-    booted(site("""frame { header = c.title("Before") }""", home)).use {
-      (ws, ts) =>
-        toldWhile(
-          ts,
-          ts.edit(
-            ws / Site.EntryFile,
-            site("""frame { header = c.title("After") }""", home)
-          )
-        )(_.data.exists(_.contains("After"))).map { told =>
-          assert(!told.exists(reloadEvent), clue = told)
-          assert(told.last.data.exists(_.contains("Home")), clue = told.last)
-        }
-    }
-  }
-
-  test("a dashboard given a theme of its own takes a frame in that theme") {
-    booted(site(s"frame { $litNav }", home)).use { (ws, ts) =>
+    booted(site("""header = c.title("Before")""", home)).use { (ws, ts) =>
       toldWhile(
         ts,
         ts.edit(
           ws / Site.EntryFile,
-          site(
-            s"""import "@fh-dashboard/theme-beer.pkl" as beer
-               |frame { $litNav }""".stripMargin,
-            homeWith("""theme = (beer.theme) { palette = "dusk" }""")
-          )
+          site("""header = c.title("After")""", home)
         )
-      )(e => reloadEvent(e) || e.data.exists(_.contains("_site.home/"))) *> ts
-        .page()
-        .map(html => assert(html.contains("sse/call/_site.home/"), clue = html))
+      )(_.data.exists(_.contains("After"))).map { told =>
+        assert(!told.exists(reloadEvent), clue = told)
+        assert(told.last.data.exists(_.contains("Home")), clue = told.last)
+      }
     }
   }
 
   // A transform the build refuses: Pkl evaluates it, the compile does not.
   private val brokenFrame =
-    """frame { header = (c.title("x")).cellStyle("--x", c.expr("nosuchname")) }"""
+    """header = (c.title("x")).cellStyle("--x", c.expr("nosuchname"))"""
 
   test("a frame that does not build shows its error, as a broken site does") {
     booted(site(brokenFrame, home)).use { (_, ts) =>
@@ -338,13 +269,12 @@ class SiteFrameSuite extends ServerHarness {
   }
 
   test("an edit that breaks the frame leaves the site as it was") {
-    booted(site("""frame { header = c.title("Kept") }""", home)).use {
-      (ws, ts) =>
-        toldWhile(
-          ts,
-          ts.edit(ws / Site.EntryFile, site(brokenFrame, home))
-        )(_.data.exists(_.contains(PageWire.ToastSignal))) *>
-          ts.page().map(html => assert(html.contains("Kept"), clue = html))
+    booted(site("""header = c.title("Kept")""", home)).use { (ws, ts) =>
+      toldWhile(
+        ts,
+        ts.edit(ws / Site.EntryFile, site(brokenFrame, home))
+      )(_.data.exists(_.contains(PageWire.ToastSignal))) *>
+        ts.page().map(html => assert(html.contains("Kept"), clue = html))
     }
   }
 }

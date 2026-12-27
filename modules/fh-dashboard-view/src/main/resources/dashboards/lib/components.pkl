@@ -108,9 +108,9 @@ hidden recipes: recipesMod.Recipes = new { defaults = module.defaults }
 /// gets the library's.
 hidden defaults: defaultsMod.Defaults = new {}
 
-/// Who may see a dashboard: `c.access.admin`, `c.access.public`,
-/// `c.access.users(List(dump.users.peri))`. On an entry's `access`, or on
-/// `site.pkl`'s for every dashboard (#89).
+/// Who may see an island: `c.access.admin`, `c.access.public`,
+/// `c.access.users(List(dump.users.peri))`. On its `access`, or on
+/// `site.pkl`'s for every page (#89).
 hidden access: accessMod = accessMod
 
 // ---- classes an author names ----
@@ -141,6 +141,7 @@ typealias Pill = buttonMod.Pill
 typealias Toggle = control.Toggle
 typealias Tabs = tabsMod.Tabs
 typealias Islands = islandsMod.Islands
+typealias Frame = frameMod.Frame
 typealias If = iffMod.If
 typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
@@ -165,6 +166,10 @@ hidden tabs: tabsMod.Tabs = tabsMod.tabs
 /// `upstairs` shows it at `/d/upstairs/bedroom`. A tap goes there with
 /// `c.view.navigate("upstairs/bedroom")`.
 hidden islands: Islands = new {}
+
+/// Bars at the screen's edges with the pages between them, for `site.pkl`'s
+/// `card`: `(c.frame) { header = …; main = (c.islands) { … }; nav = … }`.
+hidden frame: Frame = new {}
 
 // ---- mixins ----
 

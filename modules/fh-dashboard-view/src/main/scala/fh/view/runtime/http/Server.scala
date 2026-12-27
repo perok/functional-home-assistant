@@ -518,7 +518,7 @@ class Server(
     ).flatMapN { (tenure, from, target) =>
       (from, target) match
         // The one root replaces the other by its id, which a page opened
-        // before the site had a frame does not share.
+        // before the site had evaluated does not share.
         case (Some(f), Some(t))
             if tenure == Tenure.Held(stream.epoch) &&
               f.last.renderer.reloadHash == t.last.renderer.reloadHash &&

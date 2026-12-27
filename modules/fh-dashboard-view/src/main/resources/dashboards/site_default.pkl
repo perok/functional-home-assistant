@@ -7,7 +7,7 @@
 //
 // THIS FILE IS THE ONE ENTRYPOINT (ADR 0021), which is why it is named after
 // the SITE rather than after one page of it. Every island the instance serves
-// is a key in `islands` below, and the key is the route: `["home"]` serves
+// is a key in an `islands` below, and the key is the route: `["home"]` serves
 // at `/d/home`. Anything else in this directory is an ordinary module — a file
 // becomes an island only when a key points at it, e.g.
 // `["home"] = import("my-island.pkl")`.
@@ -37,76 +37,85 @@ import "components.pkl" as c
 import "@fh-dashboard/query.pkl" as q
 import "@fh-home/dump.pkl" as dump
 
-// The key served at `/`. Drop this line and the key named `dashboard` wins,
-// else the first key.
-default = "home"
+// What is round every page: bars at the screen's edges, if you want some, and
+// the islands in `main`, of which a page shows the one its URL names.
+card = (c.frame) {
+  // header = c.title("Home")
+  // nav = (c.row) { children { c.button("Home", c.view.navigate("home")) } }
 
-islands {
-  ["home"] {
-    title = "Home"
+  main = (c.islands) {
+    // The key served at `/`. Drop this line and the key named `dashboard` wins,
+    // else the first key.
+    default = "home"
 
-    // The GRID is the default container (HA "sections" feel): 12 columns, a
-    // card spanning 4 of them unless told otherwise, and full-width section
-    // titles breaking the flow. A query's members flow straight into the grid
-    // as if written one by one. Size a card with `.columns(n)` / `.fullWidth()`
-    // (the library's `core/css.pkl` holds the fh- layout contract).
-    card = (c.grid) {
-      children {
-        c.title("Lights").fullWidth()
-        // Lights that are on get a brightness slider; the rest a plain card.
-        // Both renderings ride the wire and the runtime picks per light, so a
-        // light changing swaps its own card and touches nothing else. The card
-        // needs no `tap`: `light/toggle` is what its domain implies (issue
-        // #106).
-        q.from(dump.lights.all)
-          .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
-          .`else`(c.entityCard)
-          .build()
-          .fullWidth()
+    islands {
+      ["home"] {
+        title = "Home"
 
-        c.title("Switches").fullWidth()
-        q.from(dump.switches.all).render(c.entityCard).build().fullWidth()
+        // The GRID is the default container (HA "sections" feel): 12 columns, a
+        // card spanning 4 of them unless told otherwise, and full-width section
+        // titles breaking the flow. A query's members flow straight into the grid
+        // as if written one by one. Size a card with `.columns(n)` / `.fullWidth()`
+        // (the library's `core/css.pkl` holds the fh- layout contract).
+        card = (c.grid) {
+          children {
+            c.title("Lights").fullWidth()
+            // Lights that are on get a brightness slider; the rest a plain card.
+            // Both renderings ride the wire and the runtime picks per light, so a
+            // light changing swaps its own card and touches nothing else. The card
+            // needs no `tap`: `light/toggle` is what its domain implies (issue
+            // #106).
+            q.from(dump.lights.all)
+              .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
+              .`else`(c.entityCard)
+              .build()
+              .fullWidth()
 
-        c.title("Low battery").fullWidth()
-        // `device_class` is registry data, so it SELECTS the candidates at
-        // build time and never reaches the runtime — `optional` because most
-        // sensors do not report one, and without it a name only some
-        // candidates carry is an error rather than a silent live attribute.
-        // The charge level is the sensor's own state, so that half stays live.
-        q.from(dump.sensors.all)
-          .where(q.eq(q.optional(q.prop("device_class")), "battery"))
-          .where(q.lt(q.stateProp, 20))
-          .render((e) -> (c.entityCard(e)) {
-            label = c.expr(#"value.attr[?'friendly_name'].orValue('') + ' — ' + value.state + '%'"#)
-            secondary = c.attr("device_class")
-          })
-          .build()
-          .fullWidth()
+            c.title("Switches").fullWidth()
+            q.from(dump.switches.all).render(c.entityCard).build().fullWidth()
+
+            c.title("Low battery").fullWidth()
+            // `device_class` is registry data, so it SELECTS the candidates at
+            // build time and never reaches the runtime — `optional` because most
+            // sensors do not report one, and without it a name only some
+            // candidates carry is an error rather than a silent live attribute.
+            // The charge level is the sensor's own state, so that half stays live.
+            q.from(dump.sensors.all)
+              .where(q.eq(q.optional(q.prop("device_class")), "battery"))
+              .where(q.lt(q.stateProp, 20))
+              .render((e) -> (c.entityCard(e)) {
+                label = c.expr(#"value.attr[?'friendly_name'].orValue('') + ' — ' + value.state + '%'"#)
+                secondary = c.attr("device_class")
+              })
+              .build()
+              .fullWidth()
+          }
+        }
       }
+
+      // A SECOND island is one more key. Inline, like `home` above:
+      //
+      //   ["kitchen"] {
+      //     title = "Kitchen"
+      //     card = (c.grid) { children { q.from(dump.lights.all).render(c.entityCard).build() } }
+      //   }
+      //
+      // …or in its own file, for a big one — write `kitchen.pkl` starting with
+      // `amends "@fh-dashboard/entry.pkl"` and point a key at it (note the CALL
+      // form of `import`, which is what works in a value position):
+      //
+      //   ["kitchen"] = import("kitchen.pkl")
+      //
+      // UNCOMMENT THE THREE LINES BELOW and every `*.dashboard.pkl` file you drop
+      // next to this one becomes an island named after it — `kitchen.dashboard.pkl`
+      // serves at /d/kitchen — with no line to add here. `import*` is Pkl's glob
+      // import: it is resolved every time this file is evaluated, so adding or
+      // deleting such a file adds or removes the island, live. Leave it
+      // commented to keep the list explicit; both styles work side by side.
+      //
+      //   for (path, dash in import*("*.dashboard.pkl")) {
+      //     [path.replaceAll(".dashboard.pkl", "")] = dash
+      //   }
     }
   }
-
-  // A SECOND island is one more key. Inline, like `home` above:
-  //
-  //   ["kitchen"] {
-  //     title = "Kitchen"
-  //     card = (c.grid) { children { q.from(dump.lights.all).render(c.entityCard).build() } }
-  //   }
-  //
-  // …or in its own file, for a big one — write `kitchen.pkl` starting with
-  // `amends "@fh-dashboard/entry.pkl"` and point a key at it (note the CALL
-  // form of `import`, which is what works in a value position):
-  //
-  //   ["kitchen"] = import("kitchen.pkl")
-  //
-  // UNCOMMENT THE THREE LINES BELOW and every `*.dashboard.pkl` file you drop
-  // next to this one becomes an island named after it — `kitchen.dashboard.pkl`
-  // serves at /d/kitchen — with no line to add here. `import*` is Pkl's glob
-  // import: it is resolved every time this file is evaluated, so adding or
-  // deleting such a file adds or removes the island, live. Leave it
-  // commented to keep the list explicit; both styles work side by side.
-  //
-  //   for (path, dash in import*("*.dashboard.pkl")) {
-  //     [path.replaceAll(".dashboard.pkl", "")] = dash
-  //   }
 }

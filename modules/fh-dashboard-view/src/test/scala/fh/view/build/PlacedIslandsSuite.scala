@@ -1,7 +1,7 @@
 package fh.view.build
 
 import cats.effect.IO
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, LayoutNode, PagePath, SitePaths, Theme}
 import fh.view.testkit.{DumpOnTimeout, PklFixture}
 
 /** What a site refuses of an island for where it stands: each through the real
@@ -10,6 +10,9 @@ import fh.view.testkit.{DumpOnTimeout, PklFixture}
 class PlacedIslandsSuite extends DumpOnTimeout {
 
   private def decoded(islands: String): IO[Site.Decoded] =
+    decodedSite(s"card = (c.islands) { islands {\n$islands\n} }")
+
+  private def decodedSite(body: String): IO[Site.Decoded] =
     IO.blocking(
       PklFixture
         .eval(
@@ -17,16 +20,12 @@ class PlacedIslandsSuite extends DumpOnTimeout {
           s"""amends "@fh-dashboard/site.pkl"
              |import "@fh-dashboard/components.pkl" as c
              |import "@fh-dashboard/entry.pkl"
-             |import "@fh-dashboard/theme-beer.pkl" as beer
              |import "@fh-dashboard/query.pkl" as q
              |import "@fh-home/dump.pkl"
              |
-             |local dusk = (beer.theme) { palette = "dusk" }
              |local room: entry = (entry) { card = c.title("Room") }
              |
-             |islands {
-             |$islands
-             |}
+             |$body
              |""".stripMargin
         )
         .value
@@ -39,35 +38,59 @@ class PlacedIslandsSuite extends DumpOnTimeout {
       assert(failed.head._2.contains(why), clue = failed)
     }
 
-  test("an island is compiled once, in the theme of the one around it") {
+  test("the site's card is an island of its own, first, round every page") {
     decoded(
-      """  ["up"] {
-        |    theme = dusk
-        |    card = (c.islands) { islands { ["room"] = room } }
-        |  }
+      """  ["up"] { card = (c.islands) { islands { ["room"] = room } } }
         |  ["home"] { card = c.title("Home") }""".stripMargin
     ).map { d =>
-      val built = d.islands.toMap
-        .map((n, r) => n -> r.fold(e => fail(e), identity))
-      assertEquals(built.keySet, Set("up", "home", "room"))
-      assertEquals(built("room").worn, built("up").worn)
-      assertNotEquals(built("room").worn, built("home").worn)
-      // One around each theme that stands in the site's own hole.
       assertEquals(
-        d.frames.map(_.dashboard.slug).toSet,
-        Set(Dashboard.FrameSlug, built("up").dashboard.frameSlug)
+        d.islands.map(_._1),
+        List(Dashboard.RootSlug, "home", "room", "up")
+      )
+      assert(d.islands.forall(_._2.isRight), clue = d.islands)
+      assertEquals(
+        d.paths.pages.map(p => p.path.text -> p.islands.toList),
+        List(
+          "home" -> List(Dashboard.RootSlug, "home"),
+          "up" -> List(Dashboard.RootSlug, "up"),
+          "up/room" -> List(Dashboard.RootSlug, "up", "room")
+        )
       )
     }
   }
 
-  test("a page wears one theme, the outermost island's") {
-    checkOnly("room", "set it on 'up'")(
-      """  ["up"] {
-        |    card = (c.islands) { islands { ["room"] = (room) { theme = dusk } } }
-        |  }""".stripMargin
-    ) *> checkOnly("room", "different themes")(
-      """  ["up"] { theme = dusk; card = (c.islands) { islands { ["room"] = room } } }
-        |  ["down"] { card = (c.islands) { islands { ["room"] = room } } }""".stripMargin
+  test("a site with no `c.islands` is one page, at /") {
+    decodedSite("""card = c.title("Alone")""").map { d =>
+      assertEquals(d.islands.map(_._1), List(Dashboard.RootSlug))
+      assert(d.islands.forall(_._2.isRight), clue = d.islands)
+      assertEquals(
+        d.paths.pages.map(p => p.path -> p.islands.toList),
+        List(PagePath.default -> List(Dashboard.RootSlug))
+      )
+    }
+  }
+
+  test("an island that carries a theme is refused: the site sets it") {
+    val alone = Dashboard(Map.empty, LayoutNode.Component("x"), slug = "up")
+      .copy(theme = Some(Theme()))
+    val placed = PlacedIslands(Map("up" -> Right(alone)), SitePaths.flat(None))
+    assert(
+      placed("up").left.exists(_.contains("the site's to set")),
+      clue = placed("up")
+    )
+  }
+
+  test("nor is the site's own `c.islands` where it can be hidden") {
+    decodedSite(
+      """card = c.button("Open", c.view.popup("p", (c.islands) { islands { ["room"] = room } }))"""
+    ).map(d =>
+      assert(
+        d.islands.toMap
+          .apply(Dashboard.RootSlug)
+          .left
+          .exists(_.contains("can be hidden")),
+        clue = d.islands
+      )
     )
   }
 
@@ -151,7 +174,7 @@ class PlacedIslandsSuite extends DumpOnTimeout {
             |  name = "loop"
             |  card = (c.islands) { islands { ["again"] = loop } }
             |}
-            |islands { ["loop"] = loop }
+            |card = (c.islands) { islands { ["loop"] = loop } }
             |""".stripMargin
         )
         .value

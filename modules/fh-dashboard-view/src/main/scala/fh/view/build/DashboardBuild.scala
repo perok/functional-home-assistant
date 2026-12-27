@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.runtime.render.CompiledTheme
 import fh.view.FHError
-import fh.view.model.{Access, Dashboard, Theme}
+import fh.view.model.{Dashboard, Theme}
 import io.circe.Json
 import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}
@@ -68,12 +68,11 @@ object DashboardBuild {
           .liftTo[IO]
       )
 
-  /** One dashboard, decoded, compiled and minified, with `site`'s theme and
-    * access where it sets none. `site` is `None` until the instance's site has
-    * evaluated: a dashboard with no theme is refused, and one with no access
-    * takes the restrictive [[Access.default]]. `sources` only locates bad
-    * transforms in their source. `serving` is what [[compiler]] takes; `placed`
-    * makes it fit where it is to stand ([[PlacedIslands.alone]]).
+  /** One dashboard, decoded, compiled and minified, in `site`'s theme, and with
+    * its access where it sets none. Refused while `site` is `None`, until the
+    * instance's site has evaluated. `sources` only locates bad transforms in
+    * their source. `serving` is what [[compiler]] takes; `placed` makes it fit
+    * where it is to stand ([[PlacedIslands.alone]]).
     */
   def decode(
       json: Json,
@@ -87,40 +86,21 @@ object DashboardBuild {
     for {
       d <- parse(json, slug)
         .flatMap(placed(_).leftMap(FHError.badCondition).liftTo[IO])
-      theme <- d.theme
-        .orElse(site.map(_.theme))
+      defaults <- site
         .toRight(
           FHError.badCondition(
-            "the dashboard sets no theme, and the site's is not known until " +
+            "the site's theme is not known until " +
               s"${Site.EntryFile} evaluates"
           )
         )
         .liftTo[IO]
-      compile <- compiler(List(d), theme, sources, minifier, serving)
+      compile <- compiler(List(d), defaults.theme, sources, minifier, serving)
       v <- compile(d)
-    } yield v.withAccess(site.fold(Access.default)(_.access))
-
-  /** The frame `v`, decoded alone, is shown in, where the site's own is not it:
-    * [[Site.decode]] makes the others.
-    */
-  def frameOf(
-      v: Dashboard.Validated,
-      site: Site.Defaults,
-      minifier: Minifier,
-      serving: Iterable[Dashboard.Validated]
-  ): IO[Option[Dashboard.Validated]] =
-    Option
-      .unless(v.dashboard.theme.isEmpty)(site.frameOf(v.dashboard))
-      .traverse { f =>
-        compiler(List(f), site.theme, Set.empty, minifier, serving)
-          .flatMap(_(f))
-          .map(_.withAccess(site.access))
-      }
+    } yield v.withAccess(defaults.access)
 
   /** `v` under the site's settings as they are now; itself when nothing moved.
     * In a theme that does not compile it keeps the one it wears, since the
-    * access must follow regardless. A frame is the site's now, in the theme it
-    * wears.
+    * access must follow regardless.
     */
   def rejoin(
       v: Dashboard.Validated,
@@ -128,9 +108,7 @@ object DashboardBuild {
       minifier: Minifier,
       serving: Iterable[Dashboard.Validated]
   ): IO[Dashboard.Validated] = {
-    val d =
-      if (!v.dashboard.isFrame) v.dashboard
-      else site.frame.copy(slug = v.dashboard.slug, theme = v.dashboard.theme)
+    val d = v.dashboard
     val dressed = reused(d, site.theme, Some(v)).fold(
       compiler(List(d), site.theme, Set.empty, minifier, serving)
         .flatMap(_(d))

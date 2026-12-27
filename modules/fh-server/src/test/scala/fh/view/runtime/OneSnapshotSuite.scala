@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.{Decided, Scope, Shared, SourceLog}
 import fh.view.runtime.homeassistant.{Frame, StoreState}
-import fh.view.testkit.{FixtureEntries, FixtureEntity, PklFixture}
+import fh.view.testkit.{FixtureEntries, FixtureEntity}
 
 import java.lang.ref.WeakReference
 import scala.concurrent.duration.*
@@ -45,7 +45,7 @@ class OneSnapshotSuite extends ServerHarness {
   ) {
     val e = FixtureEntries.branches
     TestServer
-      .resource(PklFixture.buildDashboard(e.slug, e.source, e.dump), e.entities)
+      .resource(e.dashboard, e.entities)
       .use { ts =>
         def picks(at: Shared) =
           (0 until 64).map(n => at.here.decided.branches.get(n, at.here))
@@ -82,7 +82,7 @@ class OneSnapshotSuite extends ServerHarness {
   ) {
     val e = FixtureEntries.progress
     TestServer
-      .resource(PklFixture.buildDashboard(e.slug, e.source, e.dump), e.entities)
+      .resource(e.dashboard, e.entities)
       .use { ts =>
         def gates(at: Shared) =
           (0 until 64).map(n => at.here.decided.gates.get(n, at.here))

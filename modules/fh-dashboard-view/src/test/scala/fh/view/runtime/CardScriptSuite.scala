@@ -5,10 +5,9 @@ import fh.view.runtime.render.Renderer
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
-import fh.view.build.{DashboardBuild, Minifier}
-import fh.view.model.CardScript
+import fh.view.build.{DashboardBuild, Minifier, Site}
+import fh.view.model.{Access, CardScript, Theme}
 import fh.view.testkit.{FixtureEntries, InlinePieces, PklFixture}
-import io.circe.Json
 import org.graalvm.polyglot.Context
 
 /** The shell's `fhScripts` running the library's own card scripts, as written
@@ -24,6 +23,9 @@ class CardScriptSuite extends DumpOnTimeout {
   private lazy val wire =
     PklFixture.eval(entry.slug, entry.source, entry.dump).value
 
+  private def site(theme: Theme = Theme()) =
+    Some(Site.Defaults(theme, Access.default))
+
   private def scriptsOf(pieces: List[(String, Minifier.Piece)]) =
     List("colourWheel", "slider").map(card =>
       CardScript(
@@ -38,13 +40,13 @@ class CardScriptSuite extends DumpOnTimeout {
 
   private val written: IO[List[CardScript]] =
     DashboardBuild
-      .decode(wire, None)
+      .decode(wire, site())
       .map(v => scriptsOf(InlinePieces.of(v)))
 
   private val minified: IO[List[CardScript]] =
     Minifier
       .stored(os.temp.dir())
-      .flatMap(m => DashboardBuild.decode(wire, None, minifier = m))
+      .flatMap(m => DashboardBuild.decode(wire, site(), minifier = m))
       .map(out => scriptsOf(InlinePieces.of(out)))
 
   /** A page with only what the shell and the scripts touch: the scripts'
@@ -117,16 +119,15 @@ class CardScriptSuite extends DumpOnTimeout {
       """const f = () => {};
         |document.addEventListener('keydown', f);
         |return () => document.removeEventListener('keydown', f);""".stripMargin
-    val themed = wire.hcursor
-      .downField("theme")
-      .withFocus(
-        _.mapObject(_.add("inlineScripts", Json.arr(Json.fromString(js))))
-      )
-      .top
-      .getOrElse(fail("no theme on the wire"))
     Minifier
       .stored(os.temp.dir())
-      .flatMap(m => DashboardBuild.decode(themed, None, minifier = m))
+      .flatMap(m =>
+        DashboardBuild.decode(
+          wire,
+          site(Theme(inlineScripts = List(js))),
+          minifier = m
+        )
+      )
       .map { out =>
         val body = InlinePieces
           .of(out)

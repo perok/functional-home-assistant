@@ -7,7 +7,7 @@ import fh.view.runtime.homeassistant.StoreState
 import fh.view.runtime.render.SseFrame
 import fh.view.runtime.session.{Session, PagePart}
 import fh.view.model.NodeId
-import fh.view.testkit.{FixtureEntries, FixtureEntity, PklFixture}
+import fh.view.testkit.{FixtureEntries, FixtureEntity}
 
 import scala.concurrent.duration.*
 
@@ -26,7 +26,7 @@ class ViewerDecisionsSuite extends ServerHarness {
   private val ordered = NodeId.derived("c_0_3")
 
   private val dash =
-    PklFixture.buildDashboard(entry.slug, entry.source, entry.dump)
+    entry.dashboard
 
   private def withKitchen(state: String): List[FixtureEntity] =
     entry.entities.map(e =>

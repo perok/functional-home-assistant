@@ -1,11 +1,10 @@
-/// One island: the card registry and the theme, so an entry sets `card`
-/// (and optionally `title`, `theme`, `access`) and nothing else.
+/// One island: an entry sets `card` (and optionally `title`, `access`) and
+/// nothing else.
 ///
-/// Reached through `site.pkl`'s `islands` or a `c.islands`, inline
-/// (`["home"] { card = ... }`) or as a module that amends this one and is
-/// imported into a key. The key is what the URL has, never the file name
-/// (ADR 0021).
-module entry
+/// Reached through a `c.islands`, inline (`["home"] { card = ... }`) or as a
+/// module that amends this one and is imported into a key. The key is what the
+/// URL has, never the file name (ADR 0021). `site.pkl` is one too, the outermost.
+open module entry
 
 import "components.pkl" as c
 import "core/access.pkl" as accessMod
@@ -15,7 +14,6 @@ import "core/page.pkl" as pageMod
 import "components/islands.pkl" as islandsMod
 import "components/popup.pkl" as popupMod
 import "core/text.pkl" as textMod
-import "theme.pkl" as themeMod
 
 /// Every card [[card]] and its popups use, read off their nodes. A card class
 /// of your own needs no registering:
@@ -47,15 +45,6 @@ css = cssMod.baseCss + "\n" + textMod.rootCss(textOverflow)
 /// library's label and not a copy of it. The tone is written, not a hole, so a
 /// theme's `fh-label-error` rule applies at compile.
 failedLabel = textMod.label("error", "{{text}}")
-
-/// This island's own theme; null wears the site's (`site.pkl`'s `theme`), or
-/// that of the outermost island it is inside, which alone may set one: a page
-/// wears one theme. The server, not this module, makes that choice. One of its
-/// own replaces the site's whole, so start it from a theme rather than amend nothing:
-/// `theme = (beer.theme) { palette = "sage" }`, with
-/// `import "@fh-dashboard/theme-beer.pkl" as beer`, or
-/// `theme = import("theme-mine.pkl").theme`, a module the site can share.
-theme: themeMod.Theme? = null
 
 /// The page `<title>` while this is the last island on its path; null falls
 /// back to the name.

@@ -95,9 +95,8 @@ page's `popups` is one: with one popup at a time, the browser's history is the s
   when a press overtook it (#806).
 - **A navigation in place is the URL's other writer**: it pushes the target's URL (unless Back
   already moved it) and drops what the mirrors recorded, and nothing is settled until the new page has
-  landed, so the old dashboard's params neither linger nor push. The site's frame goes on where both are in it, so its
-  params stay in the URL. The new dashboard's entries start a
-  list of their own, first the bare one, so Back from a bar's popup carried across closes it. Back across dashboards posts the navigation, carrying the target's query.
+  landed, so the old dashboard's params neither linger nor push. The parts both are in go on
+  (the site's bars), so their params stay in the URL. The new dashboard's entries start a list of their own, first the bare one, so Back from a bar's popup carried across closes it. Back across dashboards posts the navigation, carrying the target's query.
 
 ### Tiering discipline (do not blur it)
 

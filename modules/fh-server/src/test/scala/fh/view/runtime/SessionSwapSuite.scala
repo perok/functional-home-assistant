@@ -22,7 +22,7 @@ class SessionSwapSuite extends DumpOnTimeout {
   private def site(tabs: String*) =
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
-       |islands {
+       |card = (c.islands) { islands {
        |  ["dash"] {
        |    card = (c.tabs) {
        |      tabs {
@@ -32,7 +32,7 @@ class SessionSwapSuite extends DumpOnTimeout {
        |      }
        |    }
        |  }
-       |}
+       |} }
        |""".stripMargin
 
   private def booted(source: String): Resource[IO, (os.Path, TestServer)] =

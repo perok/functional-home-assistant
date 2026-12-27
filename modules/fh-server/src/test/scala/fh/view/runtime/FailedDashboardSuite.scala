@@ -425,7 +425,7 @@ class FailedDashboardSuite extends ServerHarness {
     // checked through the store's subscriber count.
     booted(kitchenSite()).use { case (ws, ts) =>
       for {
-        // The dashboard's, and the site's frame's.
+        // The dashboard's, and the site's root's.
         _ <- awaitSubscribers(ts.store, 2)
         _ <- ts.edit(ws / Site.EntryFile, kitchenSite(secondKey))
         _ <- awaitSlugs(ts.site)(_ == List("dash", "second"))
@@ -598,8 +598,7 @@ class FailedDashboardSuite extends ServerHarness {
         _ <- ServerApp.reloadSite(ws, site, imports)
         after <- site.permissionFor("dash")
       } yield {
-        // Its frame's rule, which asks nothing, and its own.
-        assertEquals(before.access.rules, List(Access.Public, Access.Admin))
+        assertEquals(before.access.rules, List(Access.Admin))
         assertEquals(after.access.rules, List(Access.Public))
       }
     }
@@ -642,7 +641,7 @@ class FailedDashboardSuite extends ServerHarness {
         )
         edited <- eval(first)
       } yield {
-        assertEquals(first.keySet, Set("dash", "second"))
+        assertEquals(first.keySet, Set(Dashboard.RootSlug, "dash", "second"))
         first.foreach((slug, v) =>
           assert(same(slug).ready eq v.ready, clue = slug)
         )
@@ -820,8 +819,9 @@ class FailedDashboardSuite extends ServerHarness {
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
-       |${if (default.isEmpty) "" else s"""default = "$default""""}
        |${if (access.isEmpty) "" else s"access = c.access.$access"}
+       |card = (c.islands) {
+       |${if (default.isEmpty) "" else s"""default = "$default""""}
        |islands {
        |  ["dash"] {
        |    title = "$title"
@@ -832,7 +832,7 @@ class FailedDashboardSuite extends ServerHarness {
        |    }
        |  }
        |$extra
-       |}
+       |} }
        |""".stripMargin
 
   /** By the `*.dashboard.pkl` glob, resolved on every evaluation, so a file
@@ -842,12 +842,12 @@ class FailedDashboardSuite extends ServerHarness {
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
-       |islands {
+       |card = (c.islands) { islands {
        |  ["dash"] { card = c.title(dump.entities.light_kitchen.entity_id) }
        |  for (path, dash in import*("*.dashboard.pkl")) {
        |    [path.replaceAll(".dashboard.pkl", "")] = dash
        |  }
-       |}
+       |} }
        |""".stripMargin
 
   private val atticDashboard =

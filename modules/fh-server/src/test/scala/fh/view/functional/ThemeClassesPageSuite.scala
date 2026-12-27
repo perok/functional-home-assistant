@@ -16,15 +16,16 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
   private val kitchen = HouseFixture.kitchenLight
   private val entities: List[FixtureEntity] = List(kitchen)
 
-  private def entry(themeRules: String): String =
+  private def themed(rules: String): String =
+    s"""theme = (import("@fh-dashboard/theme-beer.pkl").theme) { classes { $rules } }"""
+
+  private val entry: String =
     s"""amends "@fh-dashboard/entry.pkl"
        |
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-dashboard/core/slot.pkl" as slotMod
        |import "@fh-dashboard/core/simple.pkl" as simpleMod
        |import "@fh-home/dump.pkl" as dump
-       |
-       |theme = (import("@fh-dashboard/theme-beer.pkl").theme) { classes { $themeRules } }
        |
        |local kitchenOn = (simpleMod.stateIn(new Listing { "on" })) {
        |  entityId = dump.entities.${kitchen.dumpKey}.entity_id
@@ -50,7 +51,12 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
 
   private def page(themeRules: String): IO[String] =
     TestServer
-      .fromWorkspace("theme-classes", entry(themeRules), entities)
+      .fromWorkspace(
+        "theme-classes",
+        entry,
+        entities,
+        settings = themed(themeRules)
+      )
       .use(_.page())
       .timeout(60.seconds)
 
@@ -111,12 +117,6 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
        |import "@fh-dashboard/core/simple.pkl" as simpleMod
        |import "@fh-home/dump.pkl" as dump
        |
-       |theme = (import("@fh-dashboard/theme-beer.pkl").theme) { classes {
-       |  ["fh-boxed"] = "fh-boxed padded"
-       |  ["fh-lit"] = "fh-lit bright"
-       |  ["fh-offline"] = "fh-offline banner"
-       |} }
-       |
        |const local look = slotMod.cssClass("look")
        |const local said = slotMod.slot("said")
        |
@@ -148,7 +148,16 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
 
   private val valuesPage: IO[String] =
     TestServer
-      .fromWorkspace("theme-values", valuesEntry, entities)
+      .fromWorkspace(
+        "theme-values",
+        valuesEntry,
+        entities,
+        settings = themed(
+          """["fh-boxed"] = "fh-boxed padded"
+            |["fh-lit"] = "fh-lit bright"
+            |["fh-offline"] = "fh-offline banner"""".stripMargin
+        )
+      )
       .use(_.page())
       .timeout(60.seconds)
 
@@ -190,8 +199,14 @@ class ThemeClassesPageSuite extends DumpOnTimeout {
 
   test("replacing a class the runtime selects on fails the evaluation") {
     val e = intercept[RuntimeException](
-      PklFixture
-        .buildDashboard("theme-classes", entry("""["fh-cell"] = "s12""""))
+      PklFixture.buildSite(
+        "home",
+        s"""amends "@fh-dashboard/site.pkl"
+           |import "@fh-dashboard/components.pkl" as c
+           |${themed("""["fh-cell"] = "s12"""")}
+           |card = (c.islands) { islands { ["home"] { card = c.title("x") } } }
+           |""".stripMargin
+      )
     )
     assert(e.getMessage.contains("keepsFhCellAndFhGroup"), e.getMessage)
   }

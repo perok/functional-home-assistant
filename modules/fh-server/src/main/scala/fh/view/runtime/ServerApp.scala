@@ -549,9 +549,9 @@ object ServerApp extends IOApp {
     def content: Map[String, Either[String, LiveSite.Content]] =
       dashboards.view.mapValues(_.map(LiveSite.Content.of)).toMap
 
-    /** The dashboards', without the frames they are shown in. */
+    /** The islands', without the site's own. */
     def slugs: List[String] =
-      states.keys.toList.filterNot(Dashboard.isFrameSlug)
+      states.keys.toList.filterNot(_ == Dashboard.RootSlug)
 
     def built: List[(String, Renderer)] = states.toList.collect {
       case (slug, RendererState.Ready(r)) => slug -> r
@@ -594,7 +594,7 @@ object ServerApp extends IOApp {
             case Right((site, imports)) =>
               IO.pure(
                 Prepared(
-                  site.served.toMap,
+                  site.islands.toMap,
                   site.paths,
                   imports,
                   Some(site.defaults)
@@ -816,7 +816,7 @@ object ServerApp extends IOApp {
           for {
             // Held or not: the fix may be in a file only the edit imports.
             _ <- importsRef.set(watchedSet(dashboardsDir, imports))
-            applied <- site.applySite(decoded.served, decoded.paths)
+            applied <- site.applySite(decoded.islands, decoded.paths)
             _ <- applied.fold(logHeld(site, log))(_ =>
               site.settle(decoded.defaults, minifier)
             )

@@ -7,7 +7,7 @@ import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.fetch.{FetchSnapshot, Staged}
 import fh.view.model.{Dashboard, NodeId, SlotRead}
-import fh.view.testkit.{FixtureEntries, PklFixture, TextSnapshot}
+import fh.view.testkit.{FixtureEntries, TextSnapshot}
 
 /** What the test dashboards render, checked in: each one's body, every popup,
   * every choice's every case (shown or not, so none goes untested), and every
@@ -52,7 +52,7 @@ class RenderGoldenSuite extends munit.FunSuite {
   }
 
   private def golden(e: FixtureEntries.Entry): String = {
-    val d = PklFixture.buildDashboard(e.slug, e.source, e.dump)
+    val d = e.dashboard
     val r = Renderer(
       d.validated.fold(errs => fail(errs.mkString("; ")), identity)
     )

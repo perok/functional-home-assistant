@@ -29,8 +29,8 @@ abstract class OracleHarness extends HedgehogSuite {
   // history bucket their time axes differ.
   protected val stopped = IO.pure(java.time.Instant.now())
 
-  /** A server for `d`, in the site's `frame` where given one, and `n` browsers
-    * on it, opened in order.
+  /** A server for `d`, in the site's root where given one, and `n` browsers on
+    * it, opened in order.
     */
   protected def served(
       d: Dashboard,
@@ -45,7 +45,7 @@ abstract class OracleHarness extends HedgehogSuite {
         entry.entities,
         others = holder.as(d).toList,
         historyClock = stopped,
-        frame = frame,
+        root = frame,
         paths = holder.map(h =>
           SitePaths(
             Map(
@@ -66,7 +66,7 @@ abstract class OracleHarness extends HedgehogSuite {
     SitePaths.Hole(Map(d.slug -> d.slug), Some(d.slug))
 
   /** What stands around the dashboard on its page, and what a reload makes of
-    * each: the site's frame, and an island that shows it by default.
+    * each: the site's root, and an island that shows it by default.
     */
   protected final case class Around(
       frame: (Dashboard, Dashboard),
@@ -74,7 +74,7 @@ abstract class OracleHarness extends HedgehogSuite {
   )
 
   protected def build(e: FixtureEntries.Entry): Dashboard =
-    PklFixture.buildDashboard(e.slug, e.source, e.dump)
+    e.dashboard
 
   /** `e`'s card as the first tab of a tab bar, with and without a second tab
     * holding a card: tabs are chosen by index, so installing the second over
@@ -266,10 +266,9 @@ abstract class OracleHarness extends HedgehogSuite {
                       val d = either(variants, n % 4 < 2)
                       val h = a.holder.map(either(_, n % 8 < 4))
                       val f = either(a.frame, n % 2 == 0)
-                      val outer = h.getOrElse(d)
-                      install(
-                        f.copy(slug = outer.frameSlug, theme = outer.theme)
-                      ) *> h.traverse_(install) *> install(d)
+                      install(f.copy(theme = d.theme)) *> h.traverse_(
+                        install
+                      ) *> install(d)
                 }
               case Step.Back(v)    => viewers(v).back
               case Step.Forward(v) => viewers(v).forward
@@ -300,10 +299,7 @@ object OracleHarness {
        |
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-dashboard/query.pkl" as q
-       |import "@fh-dashboard/theme.pkl" as th
        |import "@fh-home/dump.pkl" as dump
-       |
-       |theme = ${PklFixture.dummyTheme}
        |
        |card = (c.column) {
        |  children {
@@ -338,10 +334,7 @@ object OracleHarness {
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-dashboard/core/simple.pkl" as simpleMod
        |import "@fh-dashboard/providers/history.pkl" as h
-       |import "@fh-dashboard/theme.pkl" as th
        |import "@fh-home/dump.pkl" as dump
-       |
-       |theme = ${PklFixture.dummyTheme}
        |
        |local a = c.variable("a")
        |local b = c.variable("b")

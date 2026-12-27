@@ -77,9 +77,9 @@ private[runtime] case class LiveSlug(
       .uncancelable
 }
 
-/** What one page shows, outermost first: the site's frame, then the islands on
-  * its `path`, which is written out to the last of them. A [[PagePart]] each,
-  * at its place here.
+/** What one page shows, outermost first: the root, then the islands on its
+  * `path`, which is written out to the last of them. A [[PagePart]] each, at
+  * its place here.
   */
 private[runtime] final case class LivePage(
     path: PagePath,
@@ -133,8 +133,7 @@ private[runtime] class LiveSite(
     entries.map(_.get(slug).map(_.live))
 
   /** What the page at `path` is made of. `None` where the path names no island.
-    * One that failed is the page alone, and there is no frame while no site has
-    * evaluated.
+    * One that failed is the page alone.
     */
   def pageOf(path: PagePath): IO[Option[LivePage]] =
     served.get.flatMap(s =>
@@ -151,17 +150,7 @@ private[runtime] class LiveSite(
                 place.path,
                 parts.find(_._2.rendererOf.isEmpty) match
                   case Some((failed, _)) => NonEmptyList.one(failed)
-                  case None              =>
-                    parts
-                      .map(_._1)
-                      .prependList(
-                        parts.head._2.rendererOf
-                          .flatMap(r =>
-                            s.entries.get(r.validated.dashboard.frameSlug)
-                          )
-                          .map(_.live)
-                          .toList
-                      )
+                  case None              => parts.map(_._1)
               )
             )
         )
@@ -198,9 +187,8 @@ private[runtime] class LiveSite(
     case Shown.Island(name) => permissionFor(name).map(_.access)
 
   /** What anyone may do on one island (issue #89), wherever it is shown: who
-    * may open a page it is on may press what it declares. So the frame is
-    * anybody's who may open some page, or one that asks nothing would let a
-    * stranger press its buttons in a house with no public dashboard.
+    * may open a page it is on may press what it declares. So the root is
+    * anybody's who may open some page.
     */
   def permissionFor(name: String): IO[Permission] =
     rendererFor(name).flatMap {
@@ -222,13 +210,7 @@ private[runtime] class LiveSite(
       places: SitePaths => List[SitePaths.Place]
   ): IO[List[NonEmptyList[Dashboard.Validated]]] =
     (served.get, serving).mapN((s, built) =>
-      places(s.paths).flatMap(
-        _.islands
-          .traverse(built.get)
-          .map(is =>
-            is.prependList(built.get(is.head.dashboard.frameSlug).toList)
-          )
-      )
+      places(s.paths).flatMap(_.islands.traverse(built.get))
     )
 
   def rendererFor(slug: String): IO[Option[Renderer]] =
@@ -241,8 +223,9 @@ private[runtime] class LiveSite(
     navigable(r.reloadHash)
       .map(paths => Json.fromValues(paths.map(Json.fromString)))
 
-  /** The islands, without the frames they are shown in. */
-  def names: IO[List[String]] = served.get.map(_.islands.toList.sorted)
+  /** The islands, without the site's own. */
+  def names: IO[List[String]] =
+    entries.map(e => (e.keySet - Dashboard.RootSlug).toList.sorted)
 
   /** `path` written out to the last island it shows. */
   def written(path: PagePath): IO[Option[PagePath]] =
@@ -252,9 +235,7 @@ private[runtime] class LiveSite(
   def paths: IO[List[PagePath]] =
     served.get.map(_.paths.all.map(_._1).filter(_ != PagePath.default))
 
-  /** What each slug serves now, frames included, so a reload validates only
-    * what changed.
-    */
+  /** What each slug serves now, so a reload validates only what changed. */
   def serving: IO[Map[String, Dashboard.Validated]] =
     entries.flatMap(
       _.toList
@@ -343,7 +324,7 @@ private[runtime] class LiveSite(
   ): IO[Option[List[Change]]] =
     entries.flatMap { current =>
       val broken = dashboards.collect { case (slug, Left(why)) =>
-        s"island '$slug': $why"
+        s"${Dashboard.called(slug)}: $why"
       }
       if (broken.nonEmpty && current.values.exists(_.compiled))
         hold(broken.mkString("\n")).as(None)
@@ -385,14 +366,8 @@ private[runtime] class LiveSite(
       _ <- installs.traverse_ { case (_, entry, state, _) =>
         entry.live.install(state)
       }
-    } yield installs.map {
-      case (slug, _, _, _) if Dashboard.isFrameSlug(slug) =>
-        Change.Rebuilt(slug)
-      case (_, _, _, change) => change
-    } ++ plan.removals.toList
-      .filterNot(Dashboard.isFrameSlug)
-      .sorted
-      .map(Change.Removed(_))
+    } yield installs.map(_._4) ++
+      plan.removals.toList.sorted.map(Change.Removed(_))
 
   /** The site on disk does not compile: what is served stays, membership and
     * settings included. A dashboard a broken boot left without a version shows
@@ -452,11 +427,8 @@ private[runtime] object LiveSite {
     */
   final case class Served(entries: Map[String, Entry], declared: SitePaths) {
 
-    val islands: Set[String] =
-      entries.keySet.filterNot(Dashboard.isFrameSlug)
-
     /** What was pushed alone stands among the site's own. */
-    lazy val paths: SitePaths = declared.of(islands)
+    lazy val paths: SitePaths = declared.of(entries.keySet)
 
     def adding(more: (String, Entry)*): Served = copy(entries = entries ++ more)
 
@@ -465,10 +437,7 @@ private[runtime] object LiveSite {
       page.parts.forall(l => entries.get(l.slug).exists(_.live eq l)) &&
         paths
           .at(page.path)
-          .exists(
-            _.islands.toList ==
-              page.slugs.toList.filterNot(Dashboard.isFrameSlug)
-          )
+          .exists(_.islands == page.slugs)
   }
 
   /** What a page of `parts` asks of who opens it: each part's own rule, and the
@@ -476,14 +445,11 @@ private[runtime] object LiveSite {
     * than those around it, so a public one does not ask for a login by what it
     * shows.
     */
-  def rulesOf(parts: NonEmptyList[Dashboard.Validated]): List[Access] = {
-    val (frame, islands) = parts.toList.partition(_.dashboard.isFrame)
-    def own(vs: List[Dashboard.Validated]) = vs.flatMap(_.dashboard.access)
-    own(frame) ++ (own(islands) match {
+  def rulesOf(parts: NonEmptyList[Dashboard.Validated]): List[Access] =
+    parts.toList.flatMap(_.dashboard.access) match {
       case Nil => List(parts.last.access)
       case set => set
-    })
-  }
+    }
 
   /** Only a `FromSite` slug may be reclaimed by a reload (ADR 0010), and one
     * whose content is unchanged is not re-installed: a write rotates the log
@@ -549,7 +515,10 @@ private[runtime] object LiveSite {
       current: Map[String, Entry],
       dashboards: List[(String, Either[String, Dashboard.Validated])]
   ): SitePlan = {
-    val installs = dashboards.sortBy(_._1).flatMap { case (slug, result) =>
+    // The root first, so an edit of it and of one in it repaints a page once.
+    val sorted =
+      dashboards.sortBy((slug, _) => (slug != Dashboard.RootSlug, slug))
+    val installs = sorted.flatMap { case (slug, result) =>
       val content = result.map(Content.of)
       current.get(slug) match {
         case Some(Entry(_, Origin.FromSite(was))) if was == content => None

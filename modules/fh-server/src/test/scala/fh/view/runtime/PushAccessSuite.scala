@@ -16,7 +16,7 @@ class PushAccessSuite extends DumpOnTimeout {
     s"""amends "@fh-dashboard/site.pkl"
        |import "@fh-dashboard/components.pkl" as c
        |$settings
-       |islands { ["home"] { card = c.title("hi") } }
+       |card = (c.islands) { islands { ["home"] { card = c.title("hi") } } }
        |""".stripMargin
 
   private def workspace(settings: String): os.Path = {

@@ -1,53 +1,31 @@
-/// The site's frame (`components/base/frame.pkl`): bars at the screen's edges
-/// around the `<main>` the server puts a dashboard's page in.
+/// The frame card (`components/base/frame.pkl`): bars at the screen's edges
+/// around the `<main>` a site's pages are in.
 ///
 /// Outside `lib/` for the usual reason — see `components.test.pkl`.
 amends "pkl:test"
 
-import "../../main/resources/dashboards/lib/site.pkl" as siteMod
 import "../../main/resources/dashboards/lib/components.pkl" as c
-import "../../main/resources/dashboards/lib/components/base/frame.pkl" as frameMod
 import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
 
-local function ids(n: nodeMod.Node, region: String): List<String?> =
-  n.regions[region].toList().map((k) -> k.id)
-
-local plain = siteMod.frame
-
-local barred = (siteMod) { frame { header = c.title("Top"); nav = c.label("Bottom") } }.frame
-
-local function card(f: frameMod.Frame): nodeMod.Node = f.root.regions["body"][0] as nodeMod.Node
+local barred = (c.frame) {
+  header = c.title("Top")
+  main = c.islands
+  nav = c.label("Bottom")
+}
 
 facts {
-  ["a frame is a page of its own, its card `frame`"] {
-    plain.root.id == "root"
-    ids(plain.root, "body") == List("frame")
-  }
-  ["the bars are h and n, unless they name themselves"] {
-    ids(card(barred), "header") == List("h")
-    ids(card(barred), "nav") == List("n")
-    ids(card((siteMod) { frame { nav = (c.row) { id = "floors" } } }.frame), "nav") == List("floors")
-  }
-  ["no bar set: both are empty"] {
-    ids(card(plain), "header") == List()
-    ids(card(plain), "nav") == List()
+  ["no part set: all are empty"] {
+    c.frame.regions.toMap().values.every((r) -> r.isEmpty)
   }
   ["the bars sit outside main, the nav a labelled landmark"] {
-    let (t = card(plain).cardDef.template)
+    let (t = c.frame.cardDef.template)
       t.indexOf("{{{header}}}") < t.indexOf("<main") && t.indexOf("{{{nav}}}") > t.indexOf("</main>")
-    card(plain).cardDef.template.contains(#"aria-label="{{navLabel}}">"#)
-    card(plain).slotsByName["navLabel"].value == "Pages"
+    c.frame.cardDef.template.contains(#"aria-label="{{navLabel}}">"#)
+    c.frame.slotsByName["navLabel"].value == "Pages"
   }
-  ["main holds the hole a dashboard is put in"] {
-    ids(card(plain), "main") == List("islands")
-    (card(plain).regions["main"][0] as nodeMod.Node).cardDef.template == "{{{inner}}}"
-  }
-  ["it sends the cards its bars use, and no other"] {
-    plain.cards.keys == Set("page", "frame", "islands", "group_div__false")
-    barred.cards.containsKey("sectionTitle")
-  }
-  ["a popup a bar opens is the frame's"] {
-    let (f = (siteMod) { frame { nav = c.button("More", c.view.popup("more", c.label("Hi"))) } }.frame)
-      f.cards.containsKey("popup")
+  ["each part is in its own place"] {
+    barred.regions["header"].toList() == List(c.title("Top"))
+    barred.regions["nav"].toList() == List(c.label("Bottom"))
+    (barred.regions["main"][0] as nodeMod.Node).cardDef.template == "{{{inner}}}"
   }
 }

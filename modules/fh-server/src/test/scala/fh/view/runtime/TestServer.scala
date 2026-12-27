@@ -672,9 +672,9 @@ object TestServer {
       otel: Telemetry.Otel = Telemetry.Otel.noop,
       // More dashboards on the same site, under their own slugs.
       others: List[Dashboard] = Nil,
-      // The site's; without one a page is the dashboard alone, as it is until
-      // a site has evaluated.
-      frame: Option[Dashboard] = None,
+      // The site's own island; without one a page is the dashboard alone, as it
+      // is until a site has evaluated.
+      root: Option[Dashboard] = None,
       // Where they stand; unsaid, all among the site's own.
       paths: Option[SitePaths] = None
   ): Resource[IO, TestServer] =
@@ -690,7 +690,7 @@ object TestServer {
               )
           ).map(_.withAccess(access))
         )
-        .flatMap(ds => framesOf(ds, frame).map(ds ++ _))
+        .flatMap(ds => root.traverse(rootFor(_, dashboard)).map(ds ++ _))
         .toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
       dir <- workspace.fold(tempDir("fh-workspace"))(Resource.pure)
@@ -720,10 +720,11 @@ object TestServer {
       entrySource: String,
       entities: List[FixtureEntity],
       config: FakeConfig = FakeConfig(),
-      historyClock: IO[java.time.Instant] = IO.realTimeInstant
+      historyClock: IO[java.time.Instant] = IO.realTimeInstant,
+      settings: String = ""
   ): Resource[IO, TestServer] =
     for {
-      tmp <- stageWorkspace(slug, entrySource, entities)
+      tmp <- stageWorkspace(slug, entrySource, entities, settings = settings)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       booted <- assemble(
         fake,
@@ -745,11 +746,13 @@ object TestServer {
       config: FakeConfig = FakeConfig(),
       // More dashboards on the same site, by slug; the first is the default.
       others: List[(String, String)] = Nil,
-      // What `site.pkl` sets beside its dashboards, `c` and `dump` imported.
-      settings: String = ""
+      // What `site.pkl` sets beside its card, `c` and `dump` imported.
+      settings: String = "",
+      // The frame's `header` and `nav`.
+      bars: String = ""
   ): Resource[IO, (TestServer, Uri)] =
     for {
-      tmp <- stageWorkspace(slug, entrySource, entities, others, settings)
+      tmp <- stageWorkspace(slug, entrySource, entities, others, settings, bars)
       fake <- FakeHomeAssistant.create(entities, config).toResource
       client <- cdnClient
       // What a browser is shown is what production serves: minified.
@@ -793,7 +796,8 @@ object TestServer {
       entrySource: String,
       entities: List[FixtureEntity],
       others: List[(String, String)] = Nil,
-      settings: String = ""
+      settings: String,
+      bars: String = ""
   ): Resource[IO, os.Path] =
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-workspace")).toResource
@@ -817,12 +821,15 @@ object TestServer {
                  |import "@fh-dashboard/components.pkl" as c
                  |import "@fh-home/dump.pkl" as dump
                  |
-                 |default = "$slug"
                  |$settings
+                 |card = (c.frame) {
+                 |$bars
+                 |main = (c.islands) {
+                 |default = "$slug"
                  |islands {
                  |""".stripMargin,
               "\n",
-              "\n}\n"
+              "\n}\n}\n}\n"
             )
         )
       }.toResource
@@ -837,7 +844,7 @@ object TestServer {
       entities: List[FixtureEntity],
       config: FakeConfig = FakeConfig(),
       windows: Server.SessionWindows = Server.SessionWindows.default,
-      frame: Dashboard = PklFixture.defaultSiteFrame
+      root: Dashboard = PklFixture.defaultSiteRoot
   ): Resource[IO, (TestServer, Uri)] =
     for {
       validated <- IO
@@ -846,7 +853,7 @@ object TestServer {
             .leftMap(errs => IllegalArgumentException(errs.mkString("; ")))
         )
         .toResource
-      frames <- framesOf(List(validated), Some(frame)).toResource
+      around <- rootFor(root, dashboard).toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
       dir <- tempDir("fh-workspace")
       client <- cdnClient
@@ -856,31 +863,25 @@ object TestServer {
       booted <- assemble(
         fake,
         dir,
-        startingWith(validated.withAccess(Access.Public) :: frames),
+        startingWith(List(validated, around).map(_.withAccess(Access.Public))),
         client,
         windows
       )
       bound <- bind(fake, dashboard.slug, booted)
     } yield bound
 
-  /** The site's `frame` for each of `ds`, as [[Site.decode]] makes them. */
-  private def framesOf(
-      ds: List[Dashboard.Validated],
-      frame: Option[Dashboard]
-  ): IO[List[Dashboard.Validated]] =
-    frame.toList
-      .flatMap(f =>
-        ds.map(_.dashboard)
-          .map(d => f.copy(slug = d.frameSlug, theme = d.theme))
-      )
-      .distinctBy(_.slug)
-      .traverse(f =>
-        IO.fromEither(
-          f.validated.leftMap(errs =>
-            IllegalArgumentException(s"the frame: ${errs.mkString("; ")}")
-          )
-        ).map(_.withAccess(Access.Public))
-      )
+  /** `root` as `Site` reads one: its rule is the site's default and not its
+    * own, and it wears the theme `d` does.
+    */
+  private def rootFor(root: Dashboard, d: Dashboard): IO[Dashboard.Validated] =
+    IO.fromEither(
+      root
+        .copy(theme = d.theme, access = None)
+        .validated
+        .leftMap(errs =>
+          IllegalArgumentException(s"the site's root: ${errs.mkString("; ")}")
+        )
+    )
 
   private final case class Booted(
       assembled: ServerApp.Assembled,
@@ -1055,7 +1056,7 @@ object TestServer {
             SitePaths.flat(validated.headOption.map(_.dashboard.slug))
           ),
           Set.empty,
-          None
+          validated.headOption.map(v => Site.Defaults(v.worn, v.access))
         )
       )
 

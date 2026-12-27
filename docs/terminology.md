@@ -324,7 +324,8 @@ given sensor's device by the names in `defaults.progress`, one sensor per role b
 the top chooses none. A name only narrows the shape a role requires. ADR 0013.
 
 **Island** — one tree of cards compiled on its own, with its own `access` and its own edits: what
-an author writes under a key of `islands`, in `site.pkl` or in a `c.islands`. Its **key** is its part
+an author writes under a key of a `c.islands`, and `site.pkl` itself, the **root island**, which is on
+every page and has no key. Its **key** is its part
 of the URL where it stands; its **name** is what the whole site knows it by, the key unless it sets
 one. An island that has a `c.islands` **holds** those in it. `Dashboard` in Scala, whose `slug` is the
 name; older prose says "dashboard" for it. "Dashboard" is the product, never one of these in new
@@ -341,19 +342,17 @@ prose, and `/d/` stays. ADR 0002, 0021.
 **Chrome** — the browser's (`ChromeColors`): the UI the *device* paints around our page, the URL
 bar, an installed app's status bar and splash. Not ours, and made of one colour per scheme, which
 we can only ask for (`<meta name="theme-color">`, the manifest's themeable members). ADR 0014.
-What we draw around every page is **the site's frame**.
+What we draw around every page is the site's own card, often **the frame card**.
 
 The vendor is a third thing again, and the reason the sentence "Chrome ignores the chrome colour
 in an installed app" needs writing out rather than shortening.
 
-**The site's frame** (`site.pkl`'s `frame`, `components/base/frame.pkl`) — what is round every
-page: a column at least the screen's height holding a `header`, `<main>`, where the outermost island
-goes, and a `nav`, the bars outside `<main>`'s padding and stuck to the screen's edges. A site that
-sets none has one without bars. It is compiled as an island is, under the name `_site`, with every
-id starting `site_`. Always "the site's frame" or, for the card that draws it, "the frame card": a
-bare *frame* is a store's or a stream's batch (below). ADR 0002.
+**The frame card** (`c.frame`, `components/base/frame.pkl`) — bars at the screen's edges round a
+site's pages: a column at least the screen's height holding a `header`, `<main>`, where the author puts
+the site's `c.islands`, and a `nav`, the bars outside `<main>`'s padding. An ordinary card. Always "the
+frame card": a bare *frame* is a store's or a stream's batch (below). ADR 0002.
 
-**Page** — everything one path shows, from the site's frame in: never one island. **Page path**
+**Page** — everything one path shows, from the root island in: never one island. **Page path**
 (`PagePath`) — the keys under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an
 expression is the path of the page an island is on, defaults filled in. ADR 0002.
 
@@ -369,7 +368,7 @@ the site's to know (`SitePaths.Hole`). Not a template's hole, a `{{name}}` in a 
 0022.
 
 **Page card** — the card a part's tree hangs from (`core/page.pkl`): the node `root`, its `body` slot
-the author's card `c` (the frame card in the site's frame, where every id starts `site_`) and its
+the author's card `c` (in the root island, where every id starts `site_`, often the frame card) and its
 `popups` slot the popup host, the node `popups`, which holds the match over the `popups` variable
 the node `root` declares. Library-written, so `root` and `popups` are not an author's ids, nor
 `popups` a variable below the page. A repaint morphs it whole. ADR 0002.
@@ -477,9 +476,8 @@ next one.
 
 **Part** — what a session knows of one island its page shows (`PagePart`): which, how far it has
 read, the values the viewer has chosen, what painted it. A session holds a list of them, outermost
-first (the site's frame, then the island each key of the path names), and a part's **place** in it
-names its numbers in the cursor (`p0`). The queue and the stream are the page's. A page no site has
-given a frame (an island pushed before `site.pkl` evaluated) has no frame part. Not the value
+first (the root, then the island each key of the path names), and a part's **place** in it
+names its numbers in the cursor (`p0`). The queue and the stream are the page's. Not the value
 language's `Part`, which is what a reading takes of an entity. ADR 0002, 0012.
 
 **Viewer values** — a part's node-variable values, the viewer's choices over the initial values

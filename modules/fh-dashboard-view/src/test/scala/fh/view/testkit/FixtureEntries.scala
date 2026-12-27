@@ -1,11 +1,12 @@
 package fh.view.testkit
 
+import fh.view.model.{Dashboard, Theme}
 import io.circe.Json
 
 /** Test-owned dashboards, not the shipped ones, which are free to evolve: one
   * concern each, so a change to one shape moves one file. Each has a wire
   * snapshot (`PklBuildSuite`) and a golden (`RenderGoldenSuite`); all but
-  * [[theme]] set a dummy theme, so theme CSS is out of scope.
+  * [[theme]] wear an empty theme, so theme CSS is out of scope.
   */
 object FixtureEntries {
 
@@ -13,8 +14,16 @@ object FixtureEntries {
   final case class Entry(
       slug: String,
       source: String,
-      extras: List[FixtureEntity] = Nil
+      extras: List[FixtureEntity] = Nil,
+      themed: Boolean = false
   ):
+    def dashboard: Dashboard =
+      PklFixture.buildDashboard(
+        slug,
+        source,
+        dump,
+        if (themed) PklFixture.defaultSiteTheme else Theme()
+      )
     def dump: Json = HouseFixture.dumpWith(extras*)
     def entities: List[FixtureEntity] = HouseFixture.all ++ extras
 
@@ -28,9 +37,6 @@ object FixtureEntries {
 
   private val header =
     s"""$imports
-       |import "@fh-dashboard/theme.pkl" as th
-       |
-       |theme = ${PklFixture.dummyTheme}
        |
        |local kitchen = dump.entities.light_kitchen
        |local temp = dump.entities.sensor_outside_temp
@@ -148,10 +154,10 @@ object FixtureEntries {
   val viewerDecisions: Entry = Entry(
     "viewer-decisions",
     header.replace(
-      "import \"@fh-dashboard/theme.pkl\" as th",
-      "import \"@fh-dashboard/theme.pkl\" as th\n" +
+      imports,
+      imports +
         "import \"@fh-dashboard/core/node.pkl\" as nodeMod\n" +
-        "import \"@fh-dashboard/core/slot.pkl\" as slotMod"
+        "import \"@fh-dashboard/core/slot.pkl\" as slotMod\n"
     ) +
       """
         |const local stateSlot = slotMod.slot("state")
@@ -411,7 +417,8 @@ object FixtureEntries {
         |    }
         |  }
         |}
-        |""".stripMargin
+        |""".stripMargin,
+    themed = true
   )
 
   val all: List[Entry] = List(
