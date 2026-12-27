@@ -373,6 +373,18 @@ facts {
     !cardsOf.apply(garage).contains("slider")
   }
 
+  ["a stepper sets what a slider on the same thing sets, by the axis' own press"] {
+    local guests: hass.InputNumberEntity = new { entity_id = "input_number.guests"; min = 0; max = 12 }
+    local s = c.stepper(guests)
+    s.commit == c.entitySlider(guests).commit
+    s.slotsByName["step"].value == 1
+    s.pressStep(5).slotsByName["step"].value == 5
+    c.stepper(kitchen).slotsByName["step"].value == 25
+    // An author's reason to refuse is added to "there is no number".
+    s.slotsByName["disabled"].value != s.disabled(c.isOn(kitchen)).slotsByName["disabled"].value
+    module.catch(() -> c.stepper(new hass.Colour { owner = kitchen }).slotsByName).contains("no more and less")
+  }
+
   ["a popup is named by its title, its entity, or its id"] {
     local name = (t) -> (t.carries.first as nodeMod.Node).slotsByName["name"].value
     name.apply((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"

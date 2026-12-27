@@ -37,6 +37,8 @@ import "components/base/bar.pkl" as barBaseMod
 import "components/bar.pkl" as barMod
 import "components/base/slider.pkl" as sliderBaseMod
 import "components/slider.pkl" as sliderMod
+import "components/base/stepper.pkl" as stepperBase
+import "components/stepper.pkl" as stepperMod
 import "components/base/tabs.pkl" as tabsMod
 import "components/base/iff.pkl" as iffMod
 import "components/base/popup.pkl" as popupBase
@@ -153,6 +155,7 @@ typealias If = iffMod.If
 typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
 typealias SlideAxis = sliderMod.SlideAxis
+typealias EntityStepper = stepperMod.EntityStepper
 /// `"wrap"`, `"clip"` or `"scroll"`: an entry's `textOverflow` for the whole
 /// dashboard, `.textOverflow(…)` for one card.
 typealias TextOverflow = coreTextMod.Overflow
@@ -222,6 +225,12 @@ function pill(a: tapMod.TapAction): buttonMod.Pill = buttonMod.pill(a)
 /// axis: `c.entitySlider(l.colourTemp)`.
 function entitySlider(a: sliderMod.SlideAxis): sliderMod.EntitySlider =
   let (d = defaults) (sliderMod.entitySlider(a)) { defaults = d }
+/// The slider's track alone, for a card's `bottom`:
+/// `(c.entityCard(l)) { bottom { c.thinSlider(l) } }`.
+function thinSlider(a: sliderMod.SlideAxis): sliderMod.EntitySlider = sliderMod.thinSlider(a)
+/// A minus and a plus around what it is set to, one button for a card's `end`,
+/// or the width of its `bottom`: `(c.entityCard(h)) { end { c.stepper(h) } }`.
+function stepper(a: sliderMod.SlideAxis): stepperMod.EntityStepper = stepperMod.stepper(a)
 /// An appliance mid-cycle, from its countdown or its percentage: the time left,
 /// what it is doing, and a bar. The rest is found beside the sensor on its
 /// device, by `defaults.progress`; `.percent`, `.total` and `.status` override
@@ -267,6 +276,8 @@ hidden entityCard: (hass.Entity) -> entityMod.EntityCard = entityMod.entityCard
 hidden toggle: (hass.Entity) -> control.Toggle = control.toggle
 // Through the method, which hands over `defaults`.
 hidden entitySlider: (hass.Entity) -> sliderMod.EntitySlider = (e) -> entitySlider(e)
+hidden thinSlider: (hass.Entity) -> sliderMod.EntitySlider = sliderMod.thinSlider
+hidden stepper: (hass.Entity) -> stepperMod.EntityStepper = stepperMod.stepper
 
 // ---- the library's index ----
 //
@@ -289,6 +300,8 @@ const modules: List<Module> = List(
   control,
   sliderBaseMod,
   sliderMod,
+  stepperBase,
+  stepperMod,
   tabsMod,
   iffMod,
   popupBase,

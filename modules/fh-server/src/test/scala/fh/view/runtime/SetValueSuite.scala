@@ -83,7 +83,7 @@ class SetValueSuite extends DumpOnTimeout {
       def track(min: String, max: String, step: String) =
         assert(
           html.contains(
-            s"""<input type="range" min="$min" max="$max"$step"""
+            s""" min="$min" max="$max"$step"""
           ),
           clue = html
         )

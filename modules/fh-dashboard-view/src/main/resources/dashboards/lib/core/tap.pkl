@@ -221,7 +221,7 @@ const errorSig: String = "_{{id}}__error"
 const local function followed(which: String): String = #"data-fh-tap="{{id}}\#(which)""#
 
 /// `fh-error` is the base stylesheet's to paint (`core/css.pkl`).
-const local function failedClass(sig: String): String =
+const function failedClass(sig: String): String =
   #"data-class:fh-error="$\#(sig)""#
 
 /// The whole in-flight and error contract for one control, as one splice. The
