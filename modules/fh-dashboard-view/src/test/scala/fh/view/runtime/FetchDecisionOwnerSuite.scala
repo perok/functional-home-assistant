@@ -5,7 +5,7 @@ import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, HeldAnswer, StoreState}
 import fh.view.runtime.render.{Patches, RenderCache, Renderer}
-import fh.view.runtime.session.{Reached, SessionState}
+import fh.view.runtime.session.{Reached, PagePart}
 import fh.view.fetch.{FetchKey, FetchSnapshot, Staged}
 import fh.view.history.Windows
 import fh.view.model.*
@@ -143,7 +143,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
   test("a page showing what was dropped asks for it at its next pull") {
     val dropped = roll(roll(first(), Some(some)), None)
     var asked = 0
-    val v = one.viewer(SessionState.on("d"), dropped)
+    val v = one.viewer(PagePart.on("d"), dropped)
     val sent = RenderCache.create
       .flatMap(
         Patches.resume(
@@ -168,7 +168,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
 
   test("a page reads a fetch only its slot's valueWhile reads") {
     val at = first()
-    val v = one.viewer(SessionState.on("d"), at)
+    val v = one.viewer(PagePart.on("d"), at)
     val html = one
       .decide(reads =>
         IO.pure(FetchSnapshot.of(reads.map(_ -> Staged(1L, some)).toMap))
@@ -260,7 +260,7 @@ class FetchDecisionOwnerSuite extends HedgehogSuite {
         )
       )
       val key = everywhere.vars.defaults.keys.head
-      val s = SessionState
+      val s = PagePart
         .on("d")
         .copy(vars = Map(key -> (if (tab) "1" else "0")))
       val drawn = everywhere

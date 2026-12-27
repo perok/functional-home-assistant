@@ -4,8 +4,8 @@ A site declares one frame (header, nav, `<main>`), and a dashboard is what `<mai
 another dashboard changes `<main>` and leaves the bars alone: they are not sent again, they stay
 live, and a popup or a drag in them survives.
 
-**State:** step 1 is built (`page-session`), since it is worth having alone. The rest waits for the
-questions at the end, question 1 above all.
+**State:** step 1 is built (`page-session`), step 2 is built (`page-parts`). All of it is
+wanted, nesting included. Step 3 waits for the two questions at the end.
 
 ## What it buys, and what it does not
 
@@ -16,10 +16,6 @@ questions at the end, question 1 above all.
 - **Nesting becomes possible** (`/d/<floor>/<room>`): the same split, once more.
 - **Not speed.** A navigation is 30–50 ms at the server, and most of the rest is sending and
   applying the dashboard's own HTML, which this does not shrink.
-
-If only the first point matters, a smaller change gives it: `site.pkl` gets a `frame`, and the build
-composes it into every dashboard. The runtime does not change, and a navigation still replaces the
-whole page. See question 1.
 
 ## The shape
 
@@ -45,7 +41,7 @@ waits for is the render cache, not HA.
 are the same from the outside in, and replace everything from the first that differs. It covers:
 
 - another dashboard: the frame stays, `<main>` is replaced;
-- a dashboard with another theme, or one with its own `c.frame`: everything is replaced, as today;
+- a dashboard with another theme: everything is replaced, as today;
 - an edit to a dashboard: its part repaints. An edit to the frame: the whole page does;
 - a reconnect: the outermost part that cannot resume repaints, with everything inside it.
 
@@ -125,9 +121,8 @@ if only the dashboard inside changed.
 page load. A frame that failed to build is treated as `site.pkl` failing to evaluate: every
 dashboard using it shows the error.
 
-**A dashboard with its own `c.frame`** keeps it, and its page is one part. The issue says to refuse
-it; allowing it means no workspace has to change on upgrade, and it is how one dashboard gets
-another header.
+**A dashboard with its own `c.frame`** is refused at build, as the issue says: one shape fewer.
+Keeping it would only have spared workspaces a change on upgrade, which is no concern yet.
 
 **Nesting.** The server's list has no fixed length and the comparison does not care about depth.
 Only two levels are built: `slugAt` still refuses a second path segment, and Pkl has no way to
@@ -148,7 +143,7 @@ dashboards {
 ```
 
 `frame` defaults to the plain one, so there is one path: `entry.pkl` stops wrapping, and the server
-always puts a dashboard without its own frame into the site's. A dashboard pushed alone takes the
+always puts a dashboard into the site's. A dashboard pushed alone takes the
 frame from the site it joins, as it does the theme (`Site.Defaults`).
 
 ## Steps
@@ -160,15 +155,14 @@ state its queue moves. The new session per navigation went, and with it a lock, 
 `conn` and two registry entries moved mid-stream. No parts yet: a list of one would be a shape with
 nothing using it.
 
-**2. Head and cursor from a list.** `SessionState` becomes a part, and the session's state a list of
-them. The head is worked out from a list of renderers, and the cursor carries a number per part.
-Still one part, so pages stay the same apart from the cursor's shape. A page open across the upgrade
-sends the old shape and is repainted.
-*Tests:* `OpeningSuite`'s table gets rows for two parts: inner resumes and outer repaints, and the
-reverse.
+**2. The session's state and the cursor as a list. Built.** The state is a list of `PagePart`, the
+cursor carries numbers per part, and `Opening.ofPage` answers for the whole list. Still one part, so
+pages stay the same apart from the cursor's shape; a page open across the upgrade repaints. The one
+head for several renderers moved to step 3: with one renderer there is nothing to merge.
 
 **3. The site's frame.** `frame` in `site.pkl`, on the wire once; `entry.pkl` stops wrapping; the
-frame's renderer per theme, its step, access and calls; its `<main>` hole, which writes the next
+frame's renderer per theme, its step, access and calls; the one head of the list (hashes, title,
+each card's CSS and script once); its `<main>` hole, which writes the next
 part; the `site_` prefix. A page now has two parts, pulls for both, and a navigation still replaces
 everything.
 *Tests:* the oracle gets a site with a frame that has live cards, a popup and a variable, plus edits
@@ -203,20 +197,17 @@ close #732 and open an issue for nesting.
 - **Back on a page with two parts** posts one query, and one step takes both parts' `v.` params from it,
   so the Back is answered once.
 
-## Questions
+## Questions, before step 3
 
-1. **All of it, or only the frame in Pkl?** The small version needs no runtime change and gives
-   "write the bars once". *Recommended: all of it if you want nesting or live bars that stay;
-   otherwise the small version.* Its `frame` in `site.pkl` is written the same way, but its build
-   step would be thrown away by step 3.
-2. **Should a dashboard with its own `c.frame` be allowed?** *Recommended: yes.* Refusing it is one
-   shape fewer, but breaks every workspace that wraps its own.
-3. **What should a viewer see whom the frame's access refuses?** *Recommended: a plain frame without
-   bars.* Letting the frame follow the dashboard's rule instead would let a public page's visitor
-   read and press whatever is in the bars.
-4. **Should a failed dashboard's error show inside the frame, with the nav still there?**
-   *Recommended: not in this plan.* The error page has no session, and mixing it in is a third kind
-   of part.
+1. **Whose access rule decides?** *Leaning: every part on the path must admit the viewer, the call
+   route included.* Not "the strongest rule": `admin` and `users(…)` have no order. A frame that
+   sets no rule adds none, so a public dashboard stays public. It replaces the plain frame for a
+   refused viewer under **Access** above; a fallback for one can be added later.
+2. **What does an edit that does not compile do?** Today it goes live as an error page (ADR 0018,
+   ADR 0021). *Proposed: the site compiles whole or nothing swaps, and open pages say that the last
+   edit failed; the error page is left for a boot with nothing that compiles.* One broken dashboard
+   then holds back edits to the others. A branch of its own before step 3, which loses its
+   failed-frame case by it.
 
 ## Out of scope
 

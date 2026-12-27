@@ -1,5 +1,6 @@
 package fh.view.runtime.session
 
+import cats.data.NonEmptyList
 import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.Renderer
 
@@ -24,6 +25,10 @@ private[runtime] enum Opening {
   * only these global reasons repaint.
   */
 private[runtime] enum RepaintReason {
+
+  /** Or one with no numbers for this part: a page open across an upgrade that
+    * changed the cursor's shape.
+    */
   case NoCursor
 
   /** The session painted nothing this server can resume: one minted for a
@@ -41,36 +46,67 @@ private[runtime] enum RepaintReason {
     * a number never sent.
     */
   case UnknownSend
+
+  /** The part it is in repaints, and it with that. */
+  case InRepainted
 }
 
 private[runtime] object Opening {
 
-  /** `marked`: the number the serving renderer's marker was logged at; a
-    * session that painted nothing resumes a page echoing it or later, up to
-    * `head`, from the shared log alone. `None` resumes no such page.
+  /** One part as a stream finds it. `marked`: the number the serving renderer's
+    * marker was logged at; a part that painted nothing resumes a page echoing
+    * it or later, up to the store's newest, from the shared log alone. `None`
+    * resumes no such page.
     */
-  def of(
-      serving: Option[Renderer.Stamp],
+  final case class Found(
+      part: PagePart,
+      serving: Renderer.Stamp,
+      marked: Option[Long]
+  )
+
+  /** What each part opens with, outermost first. A part that repaints takes
+    * everything in it along, and a reload is the whole page's: `reloadHash` is
+    * its one head's.
+    */
+  def ofPage(
+      reloadHash: String,
       cursor: Option[PageWire.Cursor],
-      s: SessionState,
-      marked: Option[Long],
-      head: Long
+      found: NonEmptyList[Found],
+      newest: Long
+  ): NonEmptyList[Opening] =
+    if (cursor.exists(_.reloadHash != reloadHash)) found.map(_ => Reload)
+    else {
+      val alone = found.map(f =>
+        ofPart(f, cursor.flatMap(_.sendOf(f.part.place)), newest)
+      )
+      NonEmptyList(
+        alone.head,
+        alone.tail
+          .scanLeft(alone.head) {
+            case (Repaint(_), _) => Repaint(RepaintReason.InRepainted)
+            case (_, own)        => own
+          }
+          .tail
+      )
+    }
+
+  private def ofPart(
+      found: Found,
+      echoed: Option[Reached],
+      newest: Long
   ): Opening =
-    serving.fold(Reload) { r =>
-      cursor match
-        case Some(c) if c.reloadHash != r.reloadHash => Reload
-        case None    => Repaint(RepaintReason.NoCursor)
-        case Some(c) =>
-          s.painter match
-            case Painter.By(p, painted) if p eq r =>
-              if (c.send.behind(painted) || s.sent.behind(c.send))
-                Repaint(RepaintReason.UnknownSend)
-              else Resume(Option.when(c.send.behind(s.sent))(c.send))
-            case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
-            // The marker is a store event: only the store's number meets it.
-            case Painter.Unpainted
-                if marked.exists(_ <= c.send.store) && c.send.store <= head =>
-              Resume(Some(c.send))
-            case _ => Repaint(RepaintReason.Unpainted)
+    echoed.fold(Repaint(RepaintReason.NoCursor)) { send =>
+      found.part.painter match
+        case Painter.By(p, painted) if p eq found.serving =>
+          val sent = found.part.sent
+          if (send.behind(painted) || sent.behind(send))
+            Repaint(RepaintReason.UnknownSend)
+          else Resume(Option.when(send.behind(sent))(send))
+        case Painter.By(_, _) => Repaint(RepaintReason.HeldElsewhere)
+        // The marker is a store event: only the store's number meets it.
+        case Painter.Unpainted
+            if found.marked.exists(_ <= send.store) && send.store <= newest =>
+          Resume(Some(send))
+        case _ => Repaint(RepaintReason.Unpainted)
     }
 }

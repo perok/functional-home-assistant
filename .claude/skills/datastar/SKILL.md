@@ -143,5 +143,5 @@ before writing the conclusion down.
   `Server.SseInclude`): `conn`, the resume cursor `_cursor.*`, the committed node variables. A new
   signal the reconnect must carry goes in that regex, or the server never sees it.
 - **`Server.cursorOf` reads the cursor all or nothing** (`_cursor`: `reloadHash`, `patchHash`,
-  `send`, `own`; ADR 0011), falling back to the URL's params, which are frozen at page render.
+  and per part of the page `p0`: `send`, `own`; ADR 0011), falling back to the URL's params, which are frozen at page render.
   Drop one field and every reconnect resumes from the page's first version.

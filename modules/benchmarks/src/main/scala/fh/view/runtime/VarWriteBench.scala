@@ -10,7 +10,7 @@ import fh.view.runtime.render.{
   SseFrame,
   VarEnv
 }
-import fh.view.runtime.session.Reached
+import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
 import cats.effect.IO
@@ -140,7 +140,7 @@ class VarWriteBench {
   ): List[SseFrame] =
     PageWire.commitFrames(
       patches,
-      Reached(rot.toLong, rot.toLong),
+      PagePart.on("d").copy(sent = Reached(rot.toLong, rot.toLong)),
       renderer.vars.committed(Map(key -> value)),
       Map.empty
     )

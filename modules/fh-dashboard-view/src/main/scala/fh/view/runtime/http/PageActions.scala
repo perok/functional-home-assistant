@@ -10,6 +10,7 @@ import fh.view.runtime.homeassistant.ServiceCalls
 import fh.view.runtime.render.{Datastar, Renderer}
 import fh.view.runtime.session.{
   LiveSite,
+  PagePart,
   RendererState,
   Session,
   SessionState,
@@ -235,7 +236,7 @@ private[runtime] final class PageActions(
       req: Request[IO],
       asked: Option[String]
   )(
-      f: Renderer => SessionState => IO[Session.Step[Unit]]
+      f: Renderer => PagePart => IO[Session.PartStep[Unit]]
   ): IO[Response[IO]] = {
     def lost(slug: String)(why: String) =
       logger.info(s"Back reloaded a page on '$slug': $why") *>
@@ -256,7 +257,7 @@ private[runtime] final class PageActions(
           sessions.get(conn).flatMap {
             case Some(session) =>
               session.state.flatMap(s =>
-                val slug = asked.getOrElse(s.slug)
+                val slug = asked.getOrElse(s.innermost.slug)
                 historyIn(req, slug, conn, lost(slug))(f)
               )
             case None =>
@@ -273,7 +274,7 @@ private[runtime] final class PageActions(
       conn: String,
       lost: String => IO[Response[IO]]
   )(
-      f: Renderer => SessionState => IO[Session.Step[Unit]]
+      f: Renderer => PagePart => IO[Session.PartStep[Unit]]
   ): IO[Response[IO]] =
     gate.handleRequirement(req, Requirement.FromDashboard(Some(slug)))(
       inSession(
@@ -282,13 +283,15 @@ private[runtime] final class PageActions(
         conn,
         gone = NoContent(),
         left = NoContent(),
-        lost
+        lost,
+        page = s => s.copy(back = PageWire.backOf(req).orElse(s.back))
       )(f)
     )
 
   /** `f` as one step of `conn`'s session, once the request is admitted. No
     * session for `conn` is `gone`; one on another dashboard, which its page
     * went to since, is `left`; any other refusal is `refuse`, with its message.
+    * `page` is what an `f` that ran changes of the page itself.
     */
   private def inSession(
       slug: String,
@@ -296,9 +299,10 @@ private[runtime] final class PageActions(
       conn: String,
       gone: IO[Response[IO]],
       left: IO[Response[IO]],
-      refuse: String => IO[Response[IO]]
+      refuse: String => IO[Response[IO]],
+      page: SessionState => SessionState = identity
   )(
-      f: Renderer => SessionState => IO[Session.Step[Unit]]
+      f: Renderer => PagePart => IO[Session.PartStep[Unit]]
   ): IO[Response[IO]] =
     served
       .flatMap { renderer =>
@@ -309,25 +313,27 @@ private[runtime] final class PageActions(
           case Some(session) =>
             session
               .run(was =>
-                if (was.slug != slug) IO.pure(Session.Step(was, Nil, left))
-                else
-                  steps.checked(renderer, was).flatMap { s =>
-                    // Pressed on the page the old renderer painted, which may
-                    // have meant something else by it: repainted, not run.
-                    steps.swapAnswer(
-                      RendererState.Ready(renderer),
-                      s
-                    ) match
-                      case Some(swap) =>
-                        swap.map(
-                          _.copy(answer =
-                            refuse(PageActions.DashboardChangedMessage)
+                was
+                  .showing(slug)
+                  .fold(IO.pure(Session.Step(was, Nil, left)))(part =>
+                    steps.checked(renderer, part).flatMap { s =>
+                      // Pressed on the page the old renderer painted, which may
+                      // have meant something else by it: repainted, not run.
+                      steps.swapAnswer(
+                        RendererState.Ready(renderer),
+                        s
+                      ) match
+                        case Some(swap) =>
+                          swap.map(
+                            _.copy(answer =
+                              refuse(PageActions.DashboardChangedMessage)
+                            ).in(was)
                           )
-                        )
-                      case None =>
-                        f(renderer)(s)
-                          .map(_.copy(answer = NoContent()))
-                  }
+                        case None =>
+                          f(renderer)(s)
+                            .map(_.copy(answer = NoContent()).in(page(was)))
+                    }
+                  )
               )
               .flatten
         }

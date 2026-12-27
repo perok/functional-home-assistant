@@ -5,7 +5,7 @@ import cats.syntax.all.*
 import fh.view.runtime.decide.{SessionDecisions, SourceKey, SourceLog, VarKey}
 import fh.view.runtime.homeassistant.StoreState
 import fh.view.runtime.render.SseFrame
-import fh.view.runtime.session.{Session, SessionState}
+import fh.view.runtime.session.{Session, PagePart}
 import fh.view.model.NodeId
 import fh.view.testkit.{FixtureEntries, FixtureEntity, PklFixture}
 
@@ -141,7 +141,7 @@ class ViewerDecisionsSuite extends ServerHarness {
         assert(sentA.contains("Neither"), clue = sentA)
         assert(!sentA.contains("Mode a"), clue = sentA)
         assertEquals(sentB, "")
-        assertEquals(stateA.map(_.vars), Some(Map(mode -> "b")))
+        assertEquals(stateA.map(_.innermost.vars), Some(Map(mode -> "b")))
       }
     }
   }
@@ -151,7 +151,7 @@ class ViewerDecisionsSuite extends ServerHarness {
     val states =
       withKitchen("off").map(e => e.entityId -> e.toEntityState).toMap
     val shared = r.shared(StoreState(states, 1L, SourceLog.empty))
-    def decideAll(s: SessionState): SessionDecisions = {
+    def decideAll(s: PagePart): SessionDecisions = {
       val v = r.viewer(s, shared)
       val at = shared.viewing(v)
       val _ = r.picks.chosen(at)
@@ -160,7 +160,7 @@ class ViewerDecisionsSuite extends ServerHarness {
       )
       v.result
     }
-    val onA = SessionState.on("d").copy(vars = Map(mode -> "a"))
+    val onA = PagePart.on("d").copy(vars = Map(mode -> "a"))
     val held = decideAll(onA)
     assertEquals(held.branches.keySet, Set(r.picks.numberOf(pick)))
     assertEquals(
@@ -194,7 +194,7 @@ class ViewerDecisionsSuite extends ServerHarness {
         _ <- ts.record(FixtureEntity("light.kitchen", "on"))
         _ <- onA.pull
         _ <- onB.pull
-        held <- sessions.traverse(_.state.map(_.decisions))
+        held <- sessions.traverse(_.state.map(_.innermost.decisions))
         live <- ts.server.liveSlug(ts.slug)
         installed <- live.renderer.get
         r = installed.rendererOf.get

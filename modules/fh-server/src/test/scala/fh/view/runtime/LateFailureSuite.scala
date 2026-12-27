@@ -183,7 +183,7 @@ class LateFailureSuite extends ServerHarness {
               told <- toasts(seen)
             } yield {
               assertEquals(
-                moved.map(_.slug),
+                moved.map(_.innermost.slug),
                 Some("second"),
                 s"navigated: $status"
               )

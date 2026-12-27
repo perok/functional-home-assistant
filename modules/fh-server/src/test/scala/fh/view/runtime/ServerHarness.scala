@@ -542,7 +542,9 @@ trait ServerHarness extends DumpOnTimeout {
           (store.current, sessions.forSlug("dashboard")).flatMapN {
             (now, all) =>
               all
-                .traverse(s => (s.tenure.get, s.state.map(_.position)).tupled)
+                .traverse(s =>
+                  (s.tenure.get, s.state.map(_.innermost.position)).tupled
+                )
                 .map(_.collect { case (_: Tenure.Held, at) => at })
                 .map(live => live.nonEmpty && live.forall(_ >= now.version))
           } <* IO.sleep(5.millis)

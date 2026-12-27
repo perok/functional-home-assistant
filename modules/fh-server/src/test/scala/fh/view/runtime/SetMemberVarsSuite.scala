@@ -132,9 +132,9 @@ class SetMemberVarsSuite extends DumpOnTimeout {
             "colour"
           )
           moved <- viewer.session.takeSent
-          chosen <- viewer.session.state.map(_.vars)
+          chosen <- viewer.session.state.map(_.innermost.vars)
           _ <- viewer.step(light("light.a", "off"))
-          away <- viewer.session.state.map(_.vars)
+          away <- viewer.session.state.map(_.innermost.vars)
           back <- viewer.step(a)
         } yield {
           val page = viewer.document.html
@@ -203,7 +203,7 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           )
           _ <- viewer.session.takeSent
           asCard <- viewer.step(light("light.a", "off"))
-          kept <- viewer.session.state.map(_.vars)
+          kept <- viewer.session.state.map(_.innermost.vars)
           asSlider <- viewer.step(a)
         } yield {
           assertEquals(chose._1, org.http4s.Status.NoContent, clue = chose)

@@ -97,9 +97,12 @@ class VarHistorySuite extends DumpOnTimeout {
         state <- v.session.state
       } yield {
         assertEquals(pressed.map(_._1), List.fill(3)(Status.NoContent))
-        assertEquals(before.vars, Map(tab -> "b", window -> "7d", pick -> "y"))
+        assertEquals(
+          before.innermost.vars,
+          Map(tab -> "b", window -> "7d", pick -> "y")
+        )
         assertEquals(status, Status.NoContent)
-        assertEquals(state.vars, Map(window -> "7d", pick -> "y"))
+        assertEquals(state.innermost.vars, Map(window -> "7d", pick -> "y"))
         assert(frames.contains("shown a"), frames)
         assert(frames.contains(s""""${tab.committedSignal}":"a""""), frames)
         assert(!frames.contains(window.committedSignal), frames)
@@ -122,7 +125,7 @@ class VarHistorySuite extends DumpOnTimeout {
         state <- v.session.state
       } yield {
         assertEquals(frames, Nil)
-        assertEquals(state.vars, Map(tab -> "b"))
+        assertEquals(state.innermost.vars, Map(tab -> "b"))
       }
     )
   }

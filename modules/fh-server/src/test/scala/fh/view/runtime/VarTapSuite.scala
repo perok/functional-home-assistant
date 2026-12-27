@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.{PageActions, PageWire}
 import fh.view.runtime.render.{Renderer, SseFrame}
-import fh.view.runtime.session.{Reached, Session}
+import fh.view.runtime.session.{PagePart, Session}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -237,7 +237,7 @@ class VarTapSuite extends ServerHarness {
         // A viewer who has chosen nothing gets the declared window.
         session <- ts.sessions.get(conn)
         result <- choose(ts, conn, "window", "7d")
-        chose <- session.traverse(_.state.map(_.vars))
+        chose <- session.traverse(_.state.map(_.innermost.vars))
         queued <- drain(session)
       } yield {
         assertEquals(result._1, Status.NoContent)
@@ -282,7 +282,7 @@ class VarTapSuite extends ServerHarness {
               _ <- release.complete(())
               _ <- first.joinWithNever
               _ <- second.joinWithNever
-              chose <- session.traverse(_.state.map(_.vars))
+              chose <- session.traverse(_.state.map(_.innermost.vars))
               queued <- drain(session)
             } yield {
               assertEquals(
@@ -386,7 +386,7 @@ class VarTapSuite extends ServerHarness {
         conn <- ts.load().map(_.conn)
         session <- ts.sessions.get(conn)
         result <- choose(ts, conn, "window", "4h")
-        chose <- session.traverse(_.state.map(_.vars))
+        chose <- session.traverse(_.state.map(_.innermost.vars))
         queued <- drain(session)
       } yield {
         val (status, body) = result
@@ -454,7 +454,7 @@ class VarTapSuite extends ServerHarness {
         _ <- choose(ts, conn, "window", "7d")
         _ <- drain(session)
         cleared <- ts.choose(conn, key, None)
-        chose <- session.traverse(_.state.map(_.vars))
+        chose <- session.traverse(_.state.map(_.innermost.vars))
         queued <- drain(session)
       } yield {
         assertEquals(cleared._1, Status.NoContent, clue = cleared)
@@ -572,7 +572,7 @@ class VarTapSuite extends ServerHarness {
           ).parTupled
           chose <- ts.sessions
             .get(conn)
-            .flatMap(_.traverse(_.state.map(_.vars)))
+            .flatMap(_.traverse(_.state.map(_.innermost.vars)))
         } yield assertEquals(
           chose.map(_.keySet.map(_.name)),
           Some(Set("w", "window"))
@@ -637,7 +637,7 @@ class VarTapSuite extends ServerHarness {
           _ <- client.drain
           chose <- ts.sessions
             .get("forgotten")
-            .flatMap(_.traverse(_.state.map(_.vars)))
+            .flatMap(_.traverse(_.state.map(_.innermost.vars)))
         } yield assertEquals(
           chose,
           Some(Map(VarKey(NodeId.derived("panel"), "window") -> "7d"))
@@ -663,7 +663,7 @@ class VarTapSuite extends ServerHarness {
           .flatMap(sseFrom(_)(isCursor))
         chose <- ts.sessions
           .get(doc.conn)
-          .flatMap(_.traverse(_.state.map(_.vars)))
+          .flatMap(_.traverse(_.state.map(_.innermost.vars)))
       } yield assertEquals(
         chose.flatMap(_.get(VarKey(NodeId.derived("panel"), "window"))),
         Some("7d")
@@ -752,14 +752,15 @@ class VarTapSuite extends ServerHarness {
       dash.validated.fold(e => sys.error(e.mkString("; ")), identity)
     )
     val declared = PageWire
-      .openingSignals(renderer, Map.empty, Reached(0L, 0L), haDown = false)
+      .openingSignals(renderer, PagePart.on("d"), haDown = false)
       .data
       .getOrElse("")
     val chosen = PageWire
       .openingSignals(
         renderer,
-        Map(VarKey(NodeId.derived("panel"), "window") -> "7d"),
-        Reached(0L, 0L),
+        PagePart
+          .on("d")
+          .copy(vars = Map(VarKey(NodeId.derived("panel"), "window") -> "7d")),
         haDown = false
       )
       .data

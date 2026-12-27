@@ -31,7 +31,7 @@ import fh.view.runtime.render.{
   Templates,
   VarEnv
 }
-import fh.view.runtime.session.Reached
+import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.TestCard
 import fh.view.fetch.FetchSnapshot
 import fh.view.runtime.RendererTestOps.*
@@ -1545,7 +1545,11 @@ class RenderBench {
       Patches
         .encode(
           patches :+ Addressed(
-            PageWire.cursorPatch(Reached(flipRot.toLong, flipRot.toLong))
+            PageWire.cursorPatch(
+              PagePart
+                .on("d")
+                .copy(sent = Reached(flipRot.toLong, flipRot.toLong))
+            )
           )
         )
         .foreach(f => bh.consume(f.bytes))

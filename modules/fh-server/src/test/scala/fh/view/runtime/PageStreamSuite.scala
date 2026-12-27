@@ -181,7 +181,7 @@ class PageStreamSuite extends ServerHarness {
         _ <- ts.record(FixtureEntity("sensor.b", "b-two"))
         events <- until(seen)(_.exists(mentions("b-two")))
         after <- ts.sessions.get(doc.conn)
-        shown <- after.traverse(_.state.map(_.slug))
+        shown <- after.traverse(_.state.map(_.innermost.slug))
         all <- ts.sessions.all
       } yield {
         assert(swapped)
@@ -252,7 +252,10 @@ class PageStreamSuite extends ServerHarness {
         _ <- ts.server.swap(doc.conn, to("second"))
         _ <- ts.record(FixtureEntity("sensor.a", "a-two"))
         kept <- retry(ts, doc, "d/first")
-        shown <- ts.sessions.get(doc.conn).flatMap(_.get.state).map(_.slug)
+        shown <- ts.sessions
+          .get(doc.conn)
+          .flatMap(_.get.state)
+          .map(_.innermost.slug)
       } yield {
         assertEquals(shown, "first")
         assert(kept.contains("a-two") && !kept.contains("b-one"), kept)
@@ -337,7 +340,7 @@ class PageStreamSuite extends ServerHarness {
         kept <- ts.sessions.get(doc.conn).flatMap(_.traverse(_.state))
       } yield {
         assertEquals(moved, false)
-        assertEquals(kept.map(_.slug), Some("first"))
+        assertEquals(kept.map(_.innermost.slug), Some("first"))
       }
     }
   }
@@ -458,7 +461,7 @@ class PageStreamSuite extends ServerHarness {
           assertNotEquals(_, Status.NoContent)
         )
         assert(!sent.exists(mentions("fhLeave(")), sent)
-        assertEquals(kept.map(_.slug), Some("first"))
+        assertEquals(kept.map(_.innermost.slug), Some("first"))
       }
     }
   }

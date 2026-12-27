@@ -54,6 +54,12 @@ that works — fill one host, not the body.
 | `patchHash` | and the patchable rest of it (theme CSS, `<title>`, the card scripts and modules)? | **head patches**, the card scripts as the set the page runs |
 | `send`, `own` | up to which shared change, and which of its session's own, is this DOM current? | what changed after them is **sent again**; a pair from before the painting, or never sent, **repaints** |
 
+The hashes are the page's, of its one head. The numbers are a **part's**, a part being one
+dashboard the page shows, under its place in the session's list (`_cursor.p0.send`): each part is
+rendered from its own dashboard's snapshot, so one number could not say how far both are. A part
+is resumed by its own (`Opening.ofPage`); one that cannot be repaints with everything in it, and
+leaves the one around it alone. A page has one part today.
+
 **Each owner numbers its own log.** The store numbers the shared sources' changes: an HA frame
 takes the next version in the update that writes the values and the log, and a send is rendered
 from the snapshot its slug's step published, which its number names — rendered from an earlier read, a change landing in between

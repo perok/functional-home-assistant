@@ -592,7 +592,7 @@ class ServerRoutesSuite extends ServerHarness {
       List(
         PageWire.ReloadHashSignal,
         PageWire.PatchHashSignal,
-        PageWire.SendSignal
+        PageWire.partField(0, PageWire.SendSignal)
       ).foreach(f =>
         assert(
           restored.contains(s"${PageWire.cursorParam(f)}="),

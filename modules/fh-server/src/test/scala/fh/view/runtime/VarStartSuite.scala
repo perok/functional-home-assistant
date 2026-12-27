@@ -193,7 +193,7 @@ class VarStartSuite extends DumpOnTimeout {
           state <- ts.sessions.get(v.conn).flatMap(_.traverse(_.state))
         } yield {
           assertEquals(
-            state.map(_.initialValues.values.toList),
+            state.map(_.innermost.initialValues.values.toList),
             Some(List("colour"))
           )
           assertEquals(v.page.query, "")
@@ -213,8 +213,11 @@ class VarStartSuite extends DumpOnTimeout {
       } yield {
         assert(!sent.contains("max=\"6500\""), sent)
         assert(fresh.contains("max=\"6500\""), fresh)
-        assertEquals(state.vars, Map.empty)
-        assertEquals(state.initialValues.values.toList, List("colour"))
+        assertEquals(state.innermost.vars, Map.empty)
+        assertEquals(
+          state.innermost.initialValues.values.toList,
+          List("colour")
+        )
       }
     }
   }

@@ -63,7 +63,7 @@ class NoValueSuite extends DumpOnTimeout {
         assert(chosen.contains(s""""${key.committedSignal}":"a""""), chosen)
         assert(!cleared.contains("shown a"), clue = cleared)
         assert(cleared.contains(s""""${key.committedSignal}":"""""), cleared)
-        assertEquals(state.vars.get(key), None)
+        assertEquals(state.innermost.vars.get(key), None)
       }
     )
   }

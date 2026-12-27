@@ -132,7 +132,11 @@ private[runtime] final class Snapshots(
                 .forSlug(slug)
                 .flatMap(
                   _.existsM(
-                    _.state.map(r.showsReader(SourceKey.Fetch(k), _, at))
+                    _.state.map(
+                      _.showing(slug).exists(
+                        r.showsReader(SourceKey.Fetch(k), _, at)
+                      )
+                    )
                   )
                 )
             )

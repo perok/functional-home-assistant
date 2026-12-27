@@ -8,7 +8,7 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.SlotForm
-import fh.view.runtime.session.SessionState
+import fh.view.runtime.session.PagePart
 import fh.view.runtime.RendererTestOps.ownNodes
 
 import fh.view.model.NodeId
@@ -73,7 +73,7 @@ class SessionFoldPropertySuite extends HedgehogSuite {
       version
     )
     var prev = r.shared(StoreState(states, version, log))
-    var session = SessionState.on("d")
+    var session = PagePart.on("d")
     val checks = List.newBuilder[Result]
 
     def read(everything: Boolean): Unit = {

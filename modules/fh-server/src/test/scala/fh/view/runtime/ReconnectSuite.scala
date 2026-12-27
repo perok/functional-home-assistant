@@ -59,7 +59,7 @@ class ReconnectSuite extends DumpOnTimeout {
       .get(a.conn)
       .flatMap(IO.fromOption(_)(IllegalStateException("no session")))
       .flatMap(_.state)
-      .map(_.sent)
+      .map(_.innermost.sent)
 
   test("nothing moved while down: the opening is its signals alone") {
     served(FixtureEntries.sets).use { (ts, a) =>
@@ -237,7 +237,7 @@ class ReconnectSuite extends DumpOnTimeout {
         session <- ts.sessions.get(a.conn).map(_.get)
         _ <- ts.record(FixtureEntity("light.kitchen", "off"))
         _ <- a.choose(tab, Some("1"))
-        position <- session.state.map(_.position)
+        position <- session.state.map(_.innermost.position)
         waiting <- ts.store.current.map(_.log.since(position + 1).toList)
         _ <- a.deliver
         r <- a.check

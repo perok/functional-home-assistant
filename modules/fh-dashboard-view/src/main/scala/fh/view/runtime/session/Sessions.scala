@@ -1,5 +1,6 @@
 package fh.view.runtime.session
 
+import cats.data.NonEmptyList
 import cats.effect.{Deferred, IO, Outcome}
 import cats.effect.kernel.Ref
 import fs2.Stream
@@ -38,12 +39,14 @@ enum Tenure derives CanEqual {
   case Reaped
 }
 
-/** What one client's session knows of the dashboard its page shows. '''The one
+/** What one client's session knows of one dashboard its page shows. '''The one
   * rule for a per-client record''': written only where bytes are sent to this
   * client, never from what another client or a shared structure believes.
   *
   *   - `slug`: that dashboard. A navigation moves it with everything under it
   *     ([[startingOn]]).
+  *   - `place`: where it is in [[SessionState.parts]], which names its numbers
+  *     in the cursor. A part keeps its place for its life.
   *   - `vars`: the viewer's node-variable choices, here because a pull has no
   *     request to read them off (issue #209). Every case the viewer is shown
   *     follows from them and the state ([[PickGraph.chosen]]), so only
@@ -64,11 +67,10 @@ enum Tenure derives CanEqual {
   *     ([[Painter]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
-  *   - `back`: the token of the last Back committed, which the next opening
-  *     answers again: its commit may have had no stream to ride.
   */
-final case class SessionState(
+final case class PagePart(
     slug: String,
+    place: Int,
     vars: Map[VarKey, String],
     position: Long,
     sent: Reached,
@@ -77,8 +79,7 @@ final case class SessionState(
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
-    decisions: SessionDecisions = SessionDecisions.none,
-    back: Option[String] = None
+    decisions: SessionDecisions = SessionDecisions.none
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -87,7 +88,7 @@ final case class SessionState(
   private[runtime] def painted(
       by: Renderer.Stamp,
       store: Long
-  ): SessionState = {
+  ): PagePart = {
     val next = ownEvent(Nil)
     val at = Reached(store, next.own)
     next.copy(
@@ -100,23 +101,23 @@ final case class SessionState(
   /** What `v`, a step of this session's owner, leaves: its decisions, and what
     * it found changed logged at the next own number.
     */
-  private[runtime] def decided(v: Viewer): SessionState = {
+  private[runtime] def decided(v: Viewer): PagePart = {
     val next = if (v.logged.isEmpty) this else ownEvent(v.logged)
     next.copy(decisions = v.result)
   }
 
   /** The next own number, `keys` logged at it. */
-  private[runtime] def ownEvent(keys: List[SourceKey]): SessionState = {
+  private[runtime] def ownEvent(keys: List[SourceKey]): PagePart = {
     val k = own + 1
     copy(own = k, log = log.written(keys, k))
   }
 
   /** Nothing yet painted of `slug`, on the page this session has. `own` goes
     * on, so no number the page echoes from before can pass for one of the
-    * painting to come ([[Opening.of]]).
+    * painting to come ([[Opening.ofPage]]).
     */
-  private[runtime] def startingOn(slug: String): SessionState =
-    SessionState.on(slug).copy(own = own)
+  private[runtime] def startingOn(slug: String): PagePart =
+    PagePart.on(slug, place).copy(own = own)
 
   /** How far this session has processed both logs. */
   private[runtime] def processed: Reached = Reached(position, own)
@@ -125,6 +126,36 @@ final case class SessionState(
     * the declared value under both.
     */
   def values: Map[VarKey, String] = initialValues ++ vars
+}
+
+object PagePart {
+  def on(slug: String, place: Int = 0): PagePart =
+    PagePart(slug, place, Map.empty, 0L, Reached(0L, 0L))
+}
+
+/** What one client's session knows of its page.
+  *
+  *   - `parts`: the dashboards it shows, outermost first; one today.
+  *   - `back`: the token of the last Back committed, which the next opening
+  *     answers again: its commit may have had no stream to ride.
+  */
+final case class SessionState(
+    parts: NonEmptyList[PagePart],
+    back: Option[String] = None
+) {
+
+  /** The one a navigation replaces, and the page's own path names. */
+  def innermost: PagePart = parts.last
+
+  def showing(slug: String): Option[PagePart] = parts.find(_.slug == slug)
+
+  /** With `part` in its place. */
+  private[runtime] def put(part: PagePart): SessionState =
+    copy(parts = parts.map(p => if (p.place == part.place) part else p))
+
+  /** On another dashboard, whose page has answered no Back. */
+  private[runtime] def startingOn(slug: String): SessionState =
+    put(innermost.startingOn(slug)).copy(back = None)
 }
 
 /** What a session's DOM was painted under. A step under any other installed
@@ -148,8 +179,9 @@ enum Painter {
 }
 
 object SessionState {
-  def on(slug: String): SessionState =
-    SessionState(slug, Map.empty, 0L, Reached(0L, 0L))
+  def on(slug: String): SessionState = of(PagePart.on(slug))
+
+  def of(part: PagePart): SessionState = SessionState(NonEmptyList.one(part))
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the
@@ -345,14 +377,25 @@ final class Session private (
 
 object Session {
 
-  /** One step of a session: the state it leaves, the frames that tell its
-    * client, in order, and the caller's answer.
+  /** One step: the state it leaves, the frames that tell its client, in order,
+    * and the caller's answer.
     */
-  final case class Step[A](
-      next: SessionState,
+  final case class StepOf[S, A](
+      next: S,
       frames: List[SseFrame],
       answer: A
   )
+
+  /** A step of a session, which its owner runs. */
+  type Step[A] = StepOf[SessionState, A]
+  val Step: StepOf.type = StepOf
+
+  /** What a step does to one part of the page. */
+  type PartStep[A] = StepOf[PagePart, A]
+
+  extension [A](step: PartStep[A])
+    def in(page: SessionState): Step[A] =
+      StepOf(page.put(step.next), step.frames, step.answer)
 
   private[runtime] enum Command {
     case Run[A](
@@ -418,7 +461,7 @@ object Session {
         // Only a bug: a step's own error is its caller's.
         case Outcome.Errored(e) =>
           session.state.flatMap(s =>
-            logger.error(e)(s"a session owner on '${s.slug}' stopped")
+            logger.error(e)(s"a session owner on '${s.innermost.slug}' stopped")
           )
         case _ => IO.unit
       } *> stopped.complete(()) *> session.refuseQueued).start
@@ -508,7 +551,9 @@ final class Sessions(
   def all: IO[Map[String, Session]] = ref.get
 
   def forSlug(slug: String): IO[List[Session]] =
-    ref.get.flatMap(_.values.toList.filterA(_.state.map(_.slug == slug)))
+    ref.get.flatMap(
+      _.values.toList.filterA(_.state.map(_.showing(slug).isDefined))
+    )
 }
 
 object Sessions {

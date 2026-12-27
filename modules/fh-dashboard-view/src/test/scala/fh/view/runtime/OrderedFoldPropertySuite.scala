@@ -8,7 +8,7 @@ import fh.view.runtime.homeassistant.{
   StoreState
 }
 import fh.view.runtime.render.Renderer
-import fh.view.runtime.session.SessionState
+import fh.view.runtime.session.PagePart
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
 import fh.view.testkit.DashboardBuilders.declared
@@ -50,7 +50,7 @@ class OrderedFoldPropertySuite extends HedgehogSuite {
     var version = 1L
     var log = SourceLog.empty.written(ids.toList.map(SourceKey.Entity(_)), 1L)
     var prev = r.shared(StoreState(states, version, log))
-    var held = SessionState.on("d")
+    var held = PagePart.on("d")
     val checks = List.newBuilder[Result]
 
     def read(): Unit = {
