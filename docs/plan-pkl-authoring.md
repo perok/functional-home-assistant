@@ -58,8 +58,9 @@ as an entity card's label does. Step 6 builds on this.
 
 ## 4. Silent mistakes, and one way to write things
 
-The rule proposed: **a name the library or this home does not know is refused, and an author who
-knows better says so.** No warnings, so nothing to show them in.
+**Decided:** Pkl refuses a name that is neither in the library nor in the dump, by its types. The
+server, after the build, only warns, since services and attributes come and go: a service named with
+`c.tap.service(…)`, or an attribute of a kind that lists none, which Home Assistant does not have now.
 
 Tried against pkl-lsp and a real home's service list (643 services in 98 domains) on 2026-12-27:
 
@@ -87,9 +88,11 @@ Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the sam
 same name on every card, errors without the library's own frames, and `.render(c.entityCard)`, which
 builds but which the editor marks as a type error.
 
-**To decide:** the rule. And what a boot does while Home Assistant is still starting, when a
-service may not be registered yet and the page naming it would not build: wait until it reports
-`RUNNING`, or keep the last dump's services until then.
+**To decide:** a boot. It takes the new dump as it comes, so a page naming something Home Assistant
+has not loaded yet does not build. Proposed: a boot follows `DumpRefresh`'s rule, where a new dump
+replaces the last one only if no page that builds today breaks. The page then builds on the last
+dump and the missing name is a warning. It covers entities too. A boot whose dump changed may cost
+an evaluation more; to be measured on the Pi.
 
 ## 5. Taps
 
