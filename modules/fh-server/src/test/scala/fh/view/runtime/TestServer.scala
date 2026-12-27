@@ -802,14 +802,16 @@ object TestServer {
   def ofWorkspace(
       workspace: os.Path,
       entities: List[FixtureEntity] = Nil,
-      config: FakeConfig = FakeConfig()
+      config: FakeConfig = FakeConfig(),
+      windows: Server.SessionWindows = Server.SessionWindows.default
   ): Resource[IO, (TestServer, ServerApp.Prepared)] =
     for {
       fake <- FakeHomeAssistant.create(entities, config).toResource
       booted <- assemble(
         fake,
         workspace,
-        ServerApp.prepareRenderers(_, workspace, None)
+        ServerApp.prepareRenderers(_, workspace, None),
+        windows = windows
       )
       slug <- booted.assembled.site.defaultPath.map(_.text).toResource
       ts <- inProcess(fake, slug, booted)
