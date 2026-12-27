@@ -17,9 +17,11 @@ class StepperSmokeSuite extends SmokeSuite {
       .of(dashboard)
       .entities(entry.extras.map { e =>
         if (e.entityId == "climate.heater")
-          e.copy(attributes = target.fold(e.attributes - "temperature")(t =>
-            e.attributes.updated("temperature", Json.fromDoubleOrNull(t))
-          ))
+          e.copy(attributes =
+            target.fold(e.attributes - "temperature")(t =>
+              e.attributes.updated("temperature", Json.fromDoubleOrNull(t))
+            )
+          )
         else e
       }*)
 
@@ -40,7 +42,10 @@ class StepperSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(page.waitForTimeout(900))
         calls <- ts.fake.recordedCalls
       } yield {
-        assertEquals(calls.map(c => c.domain -> c.service), Vector("climate" -> "set_temperature"))
+        assertEquals(
+          calls.map(c => c.domain -> c.service),
+          Vector("climate" -> "set_temperature")
+        )
         assertEquals(
           calls.head.serviceData.hcursor.downField("temperature").as[Double],
           Right(22.0)
