@@ -18,9 +18,10 @@ private[runtime] final class SiteFiles private (
     kept: List[(String, String)]
 ) {
 
-  /** These, where `renderers` are what they were made of; else made anew. Of two
-    * cards of one name the newer renderer's is taken: they differ while an edit
-    * is being installed, one dashboard at a time, and after a push of one alone.
+  /** These, where `renderers` are what they were made of; else made anew. Of
+    * two cards of one name the newer renderer's is taken: they differ while an
+    * edit is being installed, one dashboard at a time, and after a push of one
+    * alone.
     */
   def over(renderers: List[Renderer]): SiteFiles = {
     val (fresh, known) =
@@ -71,11 +72,9 @@ private[runtime] object SiteFiles {
     }
     new SiteFiles(
       renderers.map(_.generation),
-      made
-        .map { case (theme, (css, js)) =>
-          theme -> Pair(s"assets/${css._1}", s"assets/${js._1}")
-        }
-        .toMap,
+      made.map { case (theme, (css, js)) =>
+        theme -> Pair(s"assets/${css._1}", s"assets/${js._1}")
+      }.toMap,
       cards.flatMap(_._2.modules).distinct.sortBy(_.entry),
       (made.flatMap { case (_, (css, js)) => List(css, js) } ++ before)
         .distinctBy(_._1)
