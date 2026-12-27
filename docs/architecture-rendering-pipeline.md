@@ -385,8 +385,8 @@ target's theme gives it another): they keep their state, and `dashboard_slug`, t
 session sets in them (`PagePart.shows`), changes as any variable does. The rest starts over on the
 target and opens as a page load would, never resumed (`Opening.ofNavigation`). Its frames, in order:
 `fhLeave`, what the change of `dashboard_slug` reaches, what differs in the head, the landing (the
-changed head elements, the new root, replaced by id, and the page's `_path`, in one event), and the
-signals. The same step points the stream at the target's doorbell and access (`PageStream.serving`).
+changed head elements, the frame's hole with the target in it, replaced by id, and the page's `_path`,
+in one event; where the frame itself changes, its root), and the signals. The same step points the stream at the target's doorbell and access (`PageStream.serving`).
 
 - The step first checks that the stream still holds the session: with the stream gone, or the session
   taken by a reconnect, it does nothing and the page loads the target.
@@ -737,7 +737,7 @@ Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
     PageShell.pageInto    head + banners         // the page's fetches were started before the
                                                 // response and are awaited after this flush
       Renderer.renderPageInto  the frame's page card, an open popup walked in as its case;
-                               at its {{{inner}}} hole, the dashboard's the same way
+                               in its hole (`Renderer.inHole`), the dashboard's the same way
     PageShell.pageInto    scripts, the initial values, fhScroll
 ```
 

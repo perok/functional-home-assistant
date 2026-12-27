@@ -10,8 +10,10 @@ import "../../core/node.pkl" as nodeMod
 import "../../core/page.pkl" as pageMod
 import "../../core/slot.pkl" as slotMod
 import "../popup.pkl" as popupMod
+import "islands.pkl" as islandsMod
 
 const local headerSlot: slotMod.NodesSlot = slotMod.nodes("header")
+const local mainSlot: slotMod.NodesSlot = slotMod.nodes("main")
 const local navSlot: slotMod.NodesSlot = slotMod.nodes("nav")
 const local navLabelSlot: slotMod.Slot = slotMod.slot("navLabel")
 
@@ -50,8 +52,7 @@ class FrameCard extends nodeMod.Node {
     layoutCell = false
     // A dashboard's open popup makes the bars `inert` (`src/js/modal.ts`),
     // which a repaint must keep.
-    // `inner` is the server's: the page of the dashboard shown.
-    template = #"<header class="fh-frame-top" data-preserve-attr="inert">\#(headerSlot)</header><main class="fh-main">{{{inner}}}</main><nav class="fh-frame-bottom" data-preserve-attr="inert" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
+    template = #"<header class="fh-frame-top" data-preserve-attr="inert">\#(headerSlot)</header><main class="fh-main">\#(mainSlot)</main><nav class="fh-frame-bottom" data-preserve-attr="inert" aria-label="\#(navLabelSlot)">\#(navSlot)</nav>"#
     // `body` has no margin, or a bar would stop 8 px short of the edge; `main`
     // pads instead, under any theme's own rule. A bar states its own layout, a
     // column whose card spans it as `main` is, whatever a theme makes of
@@ -70,6 +71,7 @@ class FrameCard extends nodeMod.Node {
   }
   slots {
     headerSlot.of(withId(header, "h"))
+    mainSlot.of(new Listing { new islandsMod.Islands { id = "islands" } })
     navSlot.of(withId(nav, "n"))
     navLabelSlot.of(navLabel)
   }

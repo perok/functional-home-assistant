@@ -252,8 +252,10 @@ private[runtime] final class SessionSteps(
       (head, frames) = navigated.zip(painted) match
         case Some((n, parts)) =>
           val h = PageShell.head(page, slug, assets.rewrite, n.leaving)
+          val around = served.toList.dropRight(parts.size).lastOption
           (h.sheets.toList ++ h.scripts.toList) -> Patches.landing(
             parts,
+            around.flatMap(_.renderer.holeNode),
             h.elements + n.landedShell(served.map(_.renderer))
           )
         case None =>

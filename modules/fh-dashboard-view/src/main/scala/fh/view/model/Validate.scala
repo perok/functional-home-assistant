@@ -49,12 +49,7 @@ private[model] object Validate:
                 "whose children its hole shows instead — rename the slot"
             )
           val names = cardReads.get(cardName).flatMap(_.toOption)
-          val known = slotNames ++ Dashboard.injectedStatic ++
-            cd.regions ++ Option.when(
-              isFrame && cardName == Dashboard.FrameCard
-            )(
-              Dashboard.InnerHole
-            )
+          val known = slotNames ++ Dashboard.injectedStatic ++ cd.regions
           val unset = names.toList
             .flatMap(_.required)
             .filterNot(known)

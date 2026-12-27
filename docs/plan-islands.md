@@ -95,10 +95,10 @@ comparison of two pages from the outside in. Four things change.
 1. **One pull per page.** Today each part pulls at its own doorbell, so a value two of them show can
    arrive in two sends. A page's doorbells become one, and a pull waits until every part's step has
    reached the same version, then sends what they all owe as one.
-2. **The hole is a card's root.** `c.islands` is a card whose whole template is the hole, so its root
-   has an id, and a landing replaces that element with the new islands in it, rendered by the walk that
-   renders it on a page load. Today a landing replaces one page's root by the other through the id they
-   share, which two islands no longer do. It is also what makes going up work: the hole gets the
+2. **The hole has an element of its own.** `c.islands` is a card whose whole template is the hole, and
+   the server writes an element with an id around what it puts there. A landing replaces that element.
+   Before, it replaced one page's root by the other through the id they share, which two islands no
+   longer do. It is also what makes going up work: the hole gets the
    default, or nothing. A repaint of one island stays a morph at its own root, so focus and a drag
    survive it.
 3. **A page is named by its path**, not by a slug: `site.pageOf(path)`, the stream's URL, the gate, a
