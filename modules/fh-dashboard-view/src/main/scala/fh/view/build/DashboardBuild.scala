@@ -35,10 +35,10 @@ object DashboardBuild {
       .flatTap(
         if (_)
           log.info(
-            "serving the last dump; the home is looked at once Home Assistant runs"
+            "serving the last dump while the home is read again"
           )
         else
-          log.info("no dump to serve yet: waiting for Home Assistant") *>
+          log.info("no dump to serve yet: reading the home first") *>
             prepareDumps(api, dashboardsDir, bundledLib, loggerFactory)
       )
   }
@@ -51,23 +51,29 @@ object DashboardBuild {
       dashboardsDir: os.Path,
       bundledLib: Option[LibPackage.Artifacts] = None,
       loggerFactory: LoggerFactory[IO] = Logging.console
-  ): IO[Unit] =
-    RegistryDump.fetch(api).timed.flatMap { (fetched, dump) =>
-      val log = loggerFactory.getLoggerFromName(LoggerName)
-      log.info(s"registry fetched in ${fetched.toMillis} ms") *>
-        // Never fatal: one odd integration must not stop the dump.
-        PklDump
-          .warnings(dump)
-          .traverse_(w => log.warn(s"dump warning: $w")) *>
-        IO.blocking(
-          DumpPackage
-            .seedFromText(dashboardsDir, PklDump.render(dump), bundledLib)
-        ).timed
-          .flatMap { (seeded, lines) =>
-            lines.traverse_(log.info(_)) *>
-              log.info(s"dump rendered and seeded in ${seeded.toMillis} ms")
-          }
+  ): IO[Unit] = {
+    val log = loggerFactory.getLoggerFromName(LoggerName)
+    RegistryDump.fetch(api, log.info(HaStarting)).timed.flatMap {
+      (fetched, dump) =>
+        log.info(s"registry fetched in ${fetched.toMillis} ms") *>
+          // Never fatal: one odd integration must not stop the dump.
+          PklDump
+            .warnings(dump)
+            .traverse_(w => log.warn(s"dump warning: $w")) *>
+          IO.blocking(
+            DumpPackage
+              .seedFromText(dashboardsDir, PklDump.render(dump), bundledLib)
+          ).timed
+            .flatMap { (seeded, lines) =>
+              lines.traverse_(log.info(_)) *>
+                log.info(s"dump rendered and seeded in ${seeded.toMillis} ms")
+            }
     }
+  }
+
+  /** What the log says when a read of the home has to wait. */
+  val HaStarting: String =
+    "Home Assistant is still starting: the home is read once it has"
 
   /** `bundledLib` is needed only for the first dump on a fresh workspace. */
   def evaluate(
