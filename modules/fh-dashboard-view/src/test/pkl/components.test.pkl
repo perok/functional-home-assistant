@@ -128,7 +128,7 @@ local class OwnSlots extends nodeMod.Node {
 /// The bar a progress card shows, inside the `c.iff` that shows it only while
 /// it runs.
 local function barOf(card: c.ProgressCard): barBaseMod.ProgressBar =
-  let (f = card.features[0]) (if (f is iffMod.If) f.`then`[0] else f) as barBaseMod.ProgressBar
+  let (f = card.bottom[0]) (if (f is iffMod.If) f.`then`[0] else f) as barBaseMod.ProgressBar
 
 // Every class in the library, so a new card's builders are in.
 local libClasses: List<reflect.Class> =
@@ -360,7 +360,7 @@ facts {
     head.apply(bare).cardDef.template.contains("{{#label.has}}<h2")
     ends.apply(bare).length == 1
     local withButtons = ((c.view.popup("floors", c.title("x"))) {
-      title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
+      title = (c.title("Etasjer")) { end { c.tap.toggle(kitchen) } }
     }).carries.first
     ends.apply(withButtons).map((n) -> n.card) == List("button", "button")
     // The library's own pill, last, round and named for a screen reader.
@@ -579,7 +579,7 @@ facts {
     !card.slotsByName.containsKey("service")
     // Its features: Lock and Unlock side by side (HA's `lock-commands`), then
     // the latch. Fixed presses, not one that reads the state.
-    local features = card.regions["features"].toList()
+    local features = card.regions["bottom"].toList()
     local buttons = (features[0] as nodeMod.Node).regions["children"].toList()
       .map((n) -> n as nodeMod.Node)
     buttons.map((b) -> b.declared["tap"].service) == List("lock/lock", "lock/unlock")
@@ -628,18 +628,59 @@ facts {
       .every((cls) -> cls.startsWith("fh-"))
   }
 
-  ["a tile's features sit in its <article>, beside its tap rather than inside it"] {
+  ["a place adds to what the card put there with braces, and replaces it with ="] {
+    local cardsIn = (n: nodeMod.Node, place: String) -> n.regions[place].toList().map((x) -> (x as nodeMod.Node).card)
+    local lock = c.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 }) as c.EntityCard
+    cardsIn.apply((lock) { bottom { c.label("Back door") } }, "bottom") == List("fhrow", "button", "label")
+    cardsIn.apply((lock) { bottom = new Listing { c.label("Back door") } }, "bottom") == List("label")
+    cardsIn.apply((c.title("Stue")) { end { c.label("a") } } |> new Mixin<c.SectionTitle> { end { c.label("b") } }, "end")
+      == List("label", "label")
+    // Its own switch between main controls stays, first.
+    (c.entitySlider(kitchen)) { end { c.tap.toggle(kitchen) } }.end.length == 2
+  }
+
+  ["a place takes a tap, a card, a c.its button and nothing"] {
+    local tile = (c.entityCard(kitchen)) { end { c.its.toggle; c.tap.toggle(kitchen); null; c.label("x") } }
+    local end = tile.regions["end"].toList()
+    end.map((n) -> (n as nodeMod.Node).card) == List("button", "button", "label")
+    end[0] == end[1]
+    // A card about no entity has nothing to fill one in from.
+    module.catch(() -> (c.title("Stue")) { end { c.its.toggle } }.regions["end"].toList())
+      .contains("this card has none")
+  }
+
+  ["a container as a call is the container amended"] {
+    c.column(new { c.label("a"); c.row(new { c.label("b") }).justify("center") })
+      == (c.column) { children { c.label("a"); (c.row) { justify = "center"; children { c.label("b") } } } }
+    c.grid(new { c.label("a") }) == (c.grid) { children { c.label("a") } }
+    c.controlChooser(new { c.label("a") }) == (c.controlChooser) { children { c.label("a") } }
+    c.card(new { c.label("a") }).children.length == 1
+  }
+
+  ["an icon part lights as a card's does"] {
+    c.icon("mdi:fan").slotsByName["icon"].value == "mdi mdi-fan"
+    !c.icon("mdi:fan").slotsByName.containsKey("onoff")
+    c.icon("mdi:fan").active(c.isOn(kitchen)).slotsByName["onoff"].value == true
+  }
+
+  ["two cards with one name are refused, saying to rename one"] {
+    local a = (c.label("x")) { card = "gauge"; cardDef = new nodeMod.CardDef { template = "a" } }
+    local b = (c.label("x")) { card = "gauge"; cardDef = new nodeMod.CardDef { template = "b" } }
+    module.catch(() -> nodeMod.cardsIn(List(a, b)).toMap()).contains(#"give one its own, `card = "my-gauge"`"#)
+  }
+
+  ["what a tile holds sits in its <article>, beside its tap rather than inside it"] {
     // BeerCSS paints a card box only on `<article>`; a `<div class="card">`
     // left the lock floating on the page background.
     local t = c.cards["tile"].template
     c.cards["tile"].tag == "article"
     c.cards["tile"].classes == "fh-card fh-entity fh-tile-card"
-    // The tap is the ROW's, and the features region opens after the row has
-    // closed: nested inside it, one press would post the latch AND the tile's
+    // The tap is the ROW's, and the places open after the row has closed:
+    // nested inside it, one press would post the latch AND the tile's
     // tap.
     local row = t.indexOf(#"<div class="fh-tile"#)
     t.indexOf("data-on:click") > row
-    t.contains("</span></div>{{{features}}}")
+    t.contains(#"</span></div><div class="fh-tile-end">{{{end}}}</div>{{{bottom}}}"#)
     !t.take(row).contains("data-on:click")
     // Dimmed on the row too, so a tile refusing a press leaves its latch alone.
     !t.take(row).contains("fh-disabled")
@@ -648,7 +689,7 @@ facts {
     local f = c.lock.controls(new hass.LockEntity { entity_id = "lock.front"; supported_features = 1 })
       as nodeMod.Node
     f.card == "tile"
-    f.regions["features"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
+    f.regions["bottom"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
   }
 
   ["a tab is lit while the bar's variable holds its index"] {
@@ -1205,9 +1246,9 @@ facts {
     ha.cardDef == byHand.cardDef
     ha.slots == byHand.slots
     ha.children == byHand.children
-    // Its buttons are the base's too: each tap a pill in its own look.
-    local bs = List(c.tap.toggle(kitchen), c.view.moreInfo(kitchen))
-    ha.buttons(bs).children == byHand.buttons(bs).children
+    // Its end is the base's too: each tap a pill in its own look.
+    local xs = new Listing { c.tap.toggle(kitchen); c.view.moreInfo(kitchen) }
+    (ha) { end = xs }.children == (byHand) { end = xs }.children
   }
 
   ["a button's cell is the same whichever order its builders run in"] {
@@ -1284,7 +1325,7 @@ facts {
 
   ["a title holds its buttons at its end, a tap as a pill in the tap's look"] {
     c.title("Kjøkken").card == "sectionTitle"
-    local head = (c.title("Kjøkken")) { start = List(c.label("x")); end = List(c.tap.toggle(kitchen)) }
+    local head = (c.title("Kjøkken")) { start { c.label("x") }; end { c.tap.toggle(kitchen) } }
     head.card == "sectionHead"
     head.regions["start"].toList().map((n) -> n.card) == List("label")
     head.regions["end"].toList().map((n) -> n.card) == List("button")
@@ -1292,7 +1333,7 @@ facts {
     local tpl = head.cardDef.template
     tpl.indexOf("{{{start}}}") < tpl.indexOf("<h2")
     tpl.indexOf("</h2>") < tpl.indexOf("{{{end}}}")
-    ((c.title("Kjøkken")) { end = List(c.tap.toggle(kitchen)) }).regions["start"].isEmpty
+    ((c.title("Kjøkken")) { end { c.tap.toggle(kitchen) } }).regions["start"].isEmpty
   }
 
   ["a button's size is a class token a theme can map"] {
@@ -1399,10 +1440,7 @@ facts {
     // busy-guarded element per node, and the busy signal is named after the
     // node — so two buttons sharing the head's id could only ever arm one of
     // them, and pressing either would disable both.
-    local row = c.entitySlider(kitchen).buttons(List(
-      c.tap.toggle(kitchen),
-      c.pill(c.view.moreInfo(kitchen)).icon("mdi:information")
-    ))
+    local row = (c.entitySlider(kitchen)) { end = new Listing { c.tap.toggle(kitchen); c.pill(c.view.moreInfo(kitchen)).icon("mdi:information") } }
     local acts = row.regions["head"][0].regions["actions"]
     acts.length == 2
     // In the order given.
@@ -1504,7 +1542,7 @@ facts {
 
   ["a programme length is the bar's whole when there is one"] {
     local dishwasher = c.progress(remainingMin).total(programMin)
-    dishwasher.features.length == 1
+    dishwasher.bottom.length == 1
     local bar = barOf(dishwasher)
     (bar.slotsByName["value"].value as slotMod.Reading).entityId == "sensor.timetoend"
     (bar.slotsByName["of"].value as slotMod.Reading).entityId == "sensor.programduration"
@@ -1547,7 +1585,7 @@ facts {
     // ...and it is still a card: the label survives.
     c.progress(months).slotsByName.containsKey("label")
     // ...and no bar, which would divide months by minutes.
-    c.progress(months).total(programMin).features.isEmpty
+    c.progress(months).total(programMin).bottom.isEmpty
     module.catch(() -> c.bar.remaining(months, programMin).slots)
       .contains("fixed length")
   }
@@ -1575,9 +1613,9 @@ facts {
   }
 
   ["any entity tile takes a bar as a feature"] {
-    local printer = c.entityCard(outside).features(List(c.bar.percent(outside)))
+    local printer = (c.entityCard(outside)) { bottom { c.bar.percent(outside) } }
     printer.card == "tile"
-    printer.regions["features"].toList().map((n) -> (n as nodeMod.Node).card) == List("progressBar")
+    printer.regions["bottom"].toList().map((n) -> (n as nodeMod.Node).card) == List("progressBar")
   }
 
   ["a state-dependent tap refuses the press while the entity is mid-move"] {
@@ -1693,7 +1731,7 @@ facts {
     defaults.apply(s) == Map("control", "brightness")
     // The switch is a cycling select of `control`: each face chooses the next, so a
     // tap steps round.
-    local steps = (s.shownButtons[0] as selectMod.VarSelectCycle).optionNodes
+    local steps = (s.shownEnd[0] as selectMod.VarSelectCycle).optionNodes
       .map((n) -> n.declared["tap"] as slotMod.SetVarCall)
     steps.length == 3
     steps.every((d) -> d.variable == "control")
@@ -1702,30 +1740,30 @@ facts {
     !c.entitySlider(dimmer).declaresControl
     !c.entitySlider(lamp.colourTemp!!).declaresControl
     // No switch among the buttons: the plain row.
-    local plain = c.entitySlider(lamp).buttons(List(c.tap.toggle(lamp)))
+    local plain = (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp) } }
     !plain.declaresControl
     plain.headNode.declared["tap"].data.keys == Set("brightness")
     // The switch's options: these, in this order, where the light has them.
-    local picked = c.entitySlider(lamp).buttons(List(c.its.mainControl.options(List("colour", "colourTemp"))))
+    local picked = (c.entitySlider(lamp)) { end = new Listing { c.its.mainControl.options(List("colour", "colourTemp")) } }
     picked.controls.map((m) -> m.value) == List("colour", "colourTemp")
     // One left is that axis, with no switch.
-    local hueOnly = c.entitySlider(lamp).buttons(List(c.its.mainControl.options(List("colour"))))
+    local hueOnly = (c.entitySlider(lamp)) { end = new Listing { c.its.mainControl.options(List("colour")) } }
     !hueOnly.declaresControl
     hueOnly.headNode.declared["tap"].data.keys == Set("hs_color")
     // One switch picks one head.
-    module.catch(() -> c.entitySlider(lamp).buttons(List(c.its.mainControl, c.its.mainControl)).declaresControl)
+    module.catch(() -> (c.entitySlider(lamp)) { end = new Listing { c.its.mainControl; c.its.mainControl } }.declaresControl)
       .contains("c.entitySlider(light.lamp) has 2 main control switches")
     // Rendered once per member of a set, each member declares its own
     // `control` (#556).
     local inSet = q.from(List(lamp)).render((e) -> c.entitySlider(e)).fill()
     (inSet.members["light.lamp"] as c.EntitySlider).declaresControl
     // A light with none of them keeps its plain row: one list serves mixed lights.
-    local narrowed = c.entitySlider(dimmer).buttons(List(c.its.mainControl.options(List("colour"))))
+    local narrowed = (c.entitySlider(dimmer)) { end = new Listing { c.its.mainControl.options(List("colour")) } }
     !narrowed.declaresControl
     narrowed.headNode.declared["tap"].data.keys == Set("brightness")
     // A plug has no main controls at all, and is still the toggle row.
     local plug: hass.LightEntity = new { entity_id = "light.plug"; colourModes { "onoff" } }
-    c.entitySlider(plug).buttons(List(c.its.mainControl.options(List("brightness", "colourTemp")))).headNode.slotsByName["toggle"].value == true
+    (c.entitySlider(plug)) { end = new Listing { c.its.mainControl.options(List("brightness", "colourTemp")) } }.headNode.slotsByName["toggle"].value == true
   }
 
   ["a slider following a chooser has no switch of its own"] {
@@ -1790,11 +1828,11 @@ facts {
     startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.colour, lamp.colourTemp)))!!.transform.startsWith("(value.attr[?'color_mode'].orValue('') in ['hs'")
     startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.brightness, lamp.colour))) == null
     // An axis the switch does not offer is not tried.
-    startOf.apply(c.entitySlider(lamp).opensOn(List(lamp.colour)).buttons(List(c.its.mainControl.options(List("brightness", "colourTemp"))))) == null
+    startOf.apply((c.entitySlider(lamp).opensOn(List(lamp.colour))) { end = new Listing { c.its.mainControl.options(List("brightness", "colourTemp")) } }) == null
     // Nothing declared, nothing to start: a dimmer, an axis alone, a plain row.
     startOf.apply(c.entitySlider(dimmer)) == null
     startOf.apply(c.entitySlider(lamp.colour!!)) == null
-    startOf.apply(c.entitySlider(lamp).buttons(List(c.tap.toggle(lamp)))) == null
+    startOf.apply((c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp) } }) == null
     // The declared value stays the first control: what a refused start keeps.
     defaults.apply(c.entitySlider(lamp)) == Map("control", "brightness")
   }
@@ -1879,14 +1917,14 @@ facts {
     // By default each row is its own: a colour row has a pill of its own.
     local apart = c.entitySlider(lamp).withSubSliders(List(c.entitySlider(lamp), c.entitySlider(dimmer)))
     local apartRows = apart.members.toList().map((r) -> r as c.EntitySlider)
-    apartRows[0].declaresControl && apartRows[0].shownButtons.filterNonNull().any((b) -> b is selectMod.Select)
+    apartRows[0].declaresControl && apartRows[0].shownEnd.filterNonNull().any((b) -> b is selectMod.Select)
     !apartRows[1].declaresControl
     // `.fromChooser()` on each row: the head's switch switches them all.
     local g = c.entitySlider(lamp).withSubSliders(List(c.entitySlider(lamp).fromChooser(), c.entitySlider(dimmer).fromChooser()))
     g.declaresControl
     local rows = g.members.toList().map((r) -> r as c.EntitySlider)
     // The rows read the head's variable rather than declaring their own.
-    rows.every((r) -> !r.declaresControl && r.shownButtons.filterNonNull().isEmpty && r.controls.map((m) -> m.value) == List("brightness", "colourTemp", "colour"))
+    rows.every((r) -> !r.declaresControl && r.shownEnd.filterNonNull().isEmpty && r.controls.map((m) -> m.value) == List("brightness", "colourTemp", "colour"))
     rows[0].controls.map((m) -> m.head.declared["tap"].data.keys) == List(Set("brightness"), Set("color_temp_kelvin"), Set("hs_color"))
     // The dimmer stands in with its brightness, dimmed and disabled.
     rows[1].controls.map((m) -> m.head.slotsByName.containsKey("greyed")) == List(false, true, true)
@@ -1926,11 +1964,11 @@ facts {
     withLatch.card == "tile"
     // The latch is the tile's feature, outside its tappable row: inside it,
     // one press would post `lock/open` and the tile's own `lock/lock` together.
-    withLatch.regions["features"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
+    withLatch.regions["bottom"].toList().map((n) -> (n as nodeMod.Node).card) == List("fhrow", "button")
     // No capability, no latch: a plain lock has Lock and Unlock and nothing
     // more.
     c.lock.controls(plainLock).card == "tile"
-    (c.lock.controls(plainLock) as nodeMod.Node).regions["features"].toList()
+    (c.lock.controls(plainLock) as nodeMod.Node).regions["bottom"].toList()
       .map((n) -> (n as nodeMod.Node).card) == List("fhrow")
   }
 

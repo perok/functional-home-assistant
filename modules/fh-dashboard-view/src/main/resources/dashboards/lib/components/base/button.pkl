@@ -13,6 +13,23 @@ import "../../core/text.pkl" as textMod
 import "../../core/icon.pkl" as icons
 
 /// What a pressable card says when it has nothing to press.
+/// What goes in a card's named place (`start`, `end`, `bottom`): a tap, shown
+/// as a pill in its look; any card; or a `c.its` button, about the entity of the
+/// card holding it. A null is left out. A place is a `Listing`, so an author's
+/// `end { x }` adds to what the card put there and `end = new Listing { x }`
+/// replaces it (ADR 0015).
+typealias Placed = tapMod.TapAction|nodeMod.LayoutNode|nodeMod.SubjectButton
+
+/// The nodes a place's content is shown as.
+const function placed(xs: Collection<Placed?>): Listing<nodeMod.LayoutNode> =
+  xs.filter((x) -> x != null)
+    .map((x) ->
+      if (x is nodeMod.SubjectButton) throw("A c.its button is about its card's own entity, and this card has none.")
+      else if (x is tapMod.TapAction) pill(x)
+      else x as nodeMod.LayoutNode)
+    .toList()
+    .toListing()
+
 const function noAction(ctor: String): String =
   "\(ctor): nothing happens on click — pass an action (`c.tap.toggle(e)`, "
     + "`c.tap.call(service, target)`), or use `c.entityButton(e)` for an entity "

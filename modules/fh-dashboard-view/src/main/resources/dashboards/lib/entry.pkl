@@ -19,7 +19,7 @@ import "core/text.pkl" as textMod
 /// of your own needs no registering:
 ///
 ///   import "mycards.pkl" as mine
-///   card = (c.column) { children { mine.gauge(...) } }
+///   card = c.column(new { mine.gauge(...) })
 cards = nodeMod.cardsOf(nodes)
 
 /// Every node of this island's tree, walked once.

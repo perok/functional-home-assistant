@@ -42,6 +42,10 @@ case at once.
 | the dump's entities | completion | `card = c.entityCard(dump.entities.‸)` | works |  |
 | an entity's kind on hover | hover | `card = c.entityCard(dump.entities.lig‸ht_kitchen)` | **gap** | the hover names the dump's class per entity (`E_light_kitchen`), not the kind it extends |
 | what an island inside another can set | completion | `card = (c.islands) { islands { ["room"] { ‸ } } }` | works |  |
+| a card's builders in a container, a letter in | completion | `card = c.column(new { c.entityCard(light).la‸ })` | works |  |
+| the components at the start of a line in a container | completion | `card = c.column(new { c.‸ })` | **gap** | nothing right after a dot that ends an element, a builder's too, in `children { … }` as well; it completes from the first letter |
+| the components in a container, a letter in | completion | `card = c.column(new { c.e‸ })` | works |  |
+| a card's places | completion | `card = (c.entityCard(light)) { ‸ }` | works |  |
 | an entity's fields inside a CEL string | completion | `card = c.entityCard(light).secondary(c.expr("value.‸"))` | **gap** | CEL is a string to Pkl: nothing inside it completes |
 | a CEL typo, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(c.expr("value.stat‸"))` | **gap** | CEL compiles in the build's validate, which the editor does not run |
 <!-- end of cases -->

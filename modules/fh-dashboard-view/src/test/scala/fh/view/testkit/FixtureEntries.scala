@@ -68,6 +68,36 @@ object FixtureEntries {
     List(SmokeDashboard.switchLight, SmokeDashboard.longNameLight)
   )
 
+  /** What an author composes without a template or CEL of their own: a card of
+    * parts, and a shipped card with more in its places.
+    */
+  val parts: Entry = Entry(
+    "parts",
+    header +
+      s"""
+        |local lamp = dump.entities.light_living_room
+        |local lock = dump.entities.lock_front_door
+        |card = c.column(new {
+        |  c.card(new {
+        |    (c.title("Evening")) { start { c.icon("mdi:sofa").active(c.isOn(lamp)) }; end { c.tap.toggle(lamp) } }
+        |    c.label("Lamps and warmth")
+        |    c.entitySlider(kitchen)
+        |    c.entityCard(temp)
+        |    c.toggle(lamp)
+        |    c.row(new { c.entityButton(kitchen); c.pill(c.tap.toggle(lamp)).label("Lamp") })
+        |    c.card(new { c.label("A card in a card") })
+        |  })
+        |  (c.entityCard(kitchen)) {
+        |    end { c.its.toggle }
+        |    bottom { c.entitySlider(kitchen).readout("percent"); c.entityCard(temp) }
+        |  }
+        |  (c.lock.controls(lock) as c.EntityCard) { bottom { c.label("Shuts itself at ten") } }
+        |  (c.entitySlider(kitchen)) { end { c.its.toggle } }
+        |  c.card(new { c.entitySlider(kitchen).withSubSliders(List(c.entitySlider(lamp))) })
+        |})
+        |""".stripMargin
+  )
+
   /** What a tap does: a call, on an entity and on a set, more-info, two popups,
     * a navigation, and a lock's own buttons.
     */
@@ -126,11 +156,9 @@ object FixtureEntries {
         |    c.iff(q.entity(kitchen).stateIs("on"))
         |      .then(c.toggle(kitchen))
         |      .`else`(c.title("Off"))
-        |    (c.chooser(c.select(view).options(List("simple", "detail")))) {
-        |      children {
-        |        c.iff(view.valueIs("detail")).then(c.title("Detail")).`else`(c.title("Simple"))
-        |      }
-        |    }
+        |    c.chooser(c.select(view).options(List("simple", "detail")), new {
+        |      c.iff(view.valueIs("detail")).then(c.title("Detail")).`else`(c.title("Simple"))
+        |    })
         |  }
         |}
         |""".stripMargin
@@ -186,21 +214,19 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    (c.chooser(c.select(mode).options(List("a", "b")))) {
-        |      children {
-        |        c.iff(mode.valueIs("a"))
-        |          .then(c.title("Mode a"))
-        |          .elif(q.entity(kitchen).stateIs("on"))
-        |          .then(c.toggle(kitchen))
-        |          .`else`(c.title("Neither"))
-        |        q.from(List(hall, porch))
-        |          .where(q.any(List(mode.valueIs("a"), q.eq(q.stateProp, "on"))))
-        |          .render((e) -> c.toggle(e))
-        |          .build()
-        |        new Attic { entityId = attic.entity_id; gate = mode.valueIs("b") }
-        |        ordered.render((e) -> c.toggle(e)).build()
-        |      }
-        |    }
+        |    c.chooser(c.select(mode).options(List("a", "b")), new {
+        |      c.iff(mode.valueIs("a"))
+        |        .then(c.title("Mode a"))
+        |        .elif(q.entity(kitchen).stateIs("on"))
+        |        .then(c.toggle(kitchen))
+        |        .`else`(c.title("Neither"))
+        |      q.from(List(hall, porch))
+        |        .where(q.any(List(mode.valueIs("a"), q.eq(q.stateProp, "on"))))
+        |        .render((e) -> c.toggle(e))
+        |        .build()
+        |      new Attic { entityId = attic.entity_id; gate = mode.valueIs("b") }
+        |      ordered.render((e) -> c.toggle(e)).build()
+        |    })
         |  }
         |}
         |""".stripMargin,
@@ -308,7 +334,7 @@ object FixtureEntries {
         |  children {
         |    c.entitySlider(kitchen)
         |    c.entitySlider(kitchen).readout("percent")
-        |    c.entitySlider(kitchen).buttons(List(c.pill(c.tap.call("light/toggle", kitchen)).icon("mdi:power")))
+        |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call("light/toggle", kitchen)).icon("mdi:power") } }
         |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
         |  }
         |}
@@ -328,8 +354,7 @@ object FixtureEntries {
         |card = (c.grid) {
         |  children {
         |    c.entitySlider(l).opensOn(List(l.colourTemp, l.colour))
-        |    c.entitySlider(l)
-        |      .buttons(List(c.tap.toggle(l), c.its.mainControl.style("dropdown"), c.view.colourWheel(l.colour)))
+        |    (c.entitySlider(l)) { end = new Listing { c.tap.toggle(l); c.its.mainControl.style("dropdown"); c.view.colourWheel(l.colour) } }
         |  }
         |}
         |""".stripMargin,
@@ -349,11 +374,11 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    c.entitySlider(lamp).buttons(List(c.tap.toggle(lamp), c.its.mainControl)).withSubSliders(List(
+        |    (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl } }.withSubSliders(List(
         |      c.entitySlider(lamp2).readout("percent").icon(null).fromChooser(),
         |      c.entitySlider(dimmer).readout("percent").icon(null).fromChooser()
         |    ))
-        |    c.entitySlider(dimmer).buttons(List(c.tap.toggle(dimmer))).secondary("Kitchen").withSubSliders(List(
+        |    (c.entitySlider(dimmer)) { end = new Listing { c.tap.toggle(dimmer) } }.secondary("Kitchen").withSubSliders(List(
         |      (c.entitySlider(lamp).readout("percent").icon(null)) { label = "${SmokeDashboard.longName}" },
         |      c.entitySlider(lamp2).readout("percent").icon(null)
         |    ))
@@ -423,6 +448,7 @@ object FixtureEntries {
 
   val all: List[Entry] = List(
     cards,
+    parts,
     taps,
     branches,
     viewerDecisions,

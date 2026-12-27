@@ -72,7 +72,7 @@ const wireRenderer: JsonRenderer = new {
 }
 
 /// A button the card holding it fills in from its subject entity (`c.its`), so
-/// it names no target. A card takes them in its buttons and resolves them before
+/// it names no target. A card takes them in its places and resolves them before
 /// its base card sees them; a base card knows no entity, and refuses one left
 /// unresolved. ADR 0015.
 open class SubjectButton {}
@@ -136,7 +136,7 @@ abstract class LayoutNode {
   /// Grow no wider than `size` (any CSS length): a bar's buttons share the
   /// row equally up to it, and `justify` places what is left.
   ///
-  ///     (c.row) { children { for (…) { c.button(…).maxWidth("7rem") } } }.justify("center")
+  ///     c.row(new { for (…) { c.button(…).maxWidth("7rem") } }).justify("center")
   function maxWidth(size: String): this = cellStyle("--fh-max-width", size)
   /// Stay on screen while the page scrolls, at that edge, for as long as the
   /// surrounding box is. A bar on the screen's edge is the frame card's `header`
@@ -221,7 +221,7 @@ abstract class Node extends LayoutNode {
   hidden variants: Mapping<String, CardDef>? = null
   // The structural check mirrors `LayoutNode.Component.liveEntitiesAsBytes`.
   /// What this node's card places by name: `slots { label.of(…) }` for a value
-  /// ([[slotMod.Slot]]), `slots { features.of(…) }` for nodes
+  /// ([[slotMod.Slot]]), `slots { bottomSlot.of(…) }` for nodes
   /// ([[slotMod.NodesSlot]]). A value slot with no value is not set; a nodes
   /// slot is listed whether or not it holds any, which is how its card declares
   /// it. [[wireSlots]] is what reaches the backend.
@@ -375,7 +375,7 @@ class CardDef {
   /// inside a section may be absent, and every slot the node sets must be
   /// named here. The build checks both. A template places a slot through its
   /// handle ([[slotMod.Slot]]: `\(label)`, `label.bind`, `label.ifSet(…)`) and
-  /// a nodes slot through its own (`\(features)`), once and outside every
+  /// a nodes slot through its own (`\(bottomSlot)`), once and outside every
   /// section. No `__ifmissing`, which leaves a signal as the last element of
   /// its name left it: [[slotMod.keeps]].
   template: String(!contains("__ifmissing"))
@@ -537,7 +537,7 @@ const function cardsOf(nodes: List<Node>): Mapping<String, WireCard> =
       let (defs = ns.map((n) -> n.cardDef).distinct)
       let (declared = ns.map((n) -> n.nodesDeclared).distinct)
         if (defs.length != 1)
-          throw("card '\(name)' has \(defs.length) different cardDefs: two card classes claim the name, or a cardDef reads its own node")
+          throw("card '\(name)' has \(defs.length) different versions on this page. Two card classes have the name: give one its own, `card = \"my-\(name)\"`. Or a cardDef reads its own node, where every node of a card shares one: put what differs in a slot.")
         else if (declared.length != 1)
           throw("card '\(name)' has \(declared.length) different sets of nodes slots: its class must list the same ones in `slots` on every node")
         else

@@ -149,9 +149,8 @@ const windowVar: varMod.Variable = new { name = "window" }
 /// A window bar over the charts beneath it: press `7d` and every
 /// [[HistoryChart.fromChooser]] in this subtree redraws at a week.
 ///
-///     (c.history.chooser) {
-///       children { c.history.chart(sensor).fromChooser() }
-///     }
+///     c.history.chooser(new { c.history.chart(sensor).fromChooser() })
+function chooser(xs: Listing<nodeMod.LayoutNode>): selectMod.Chooser = (chooser) { children = xs }
 hidden chooser: selectMod.Chooser =
-  selectMod.chooser(selectMod.select(windowVar).options(historyProv.presets.keys.toList()))
+  selectMod.chooser(selectMod.select(windowVar).options(historyProv.presets.keys.toList()), new {})
     .defaultingTo("24h")

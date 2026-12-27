@@ -41,7 +41,7 @@ import "@fh-home/dump.pkl" as dump
 // the islands in `main`, of which a page shows the one its URL names.
 card = (c.frame) {
   // header = c.title("Home")
-  // nav = (c.row) { children { c.button("Home", c.view.navigate("home")) } }
+  // nav = c.row(new { c.button("Home", c.view.navigate("home")) })
 
   main = (c.islands) {
     // The key served at `/`. Drop this line and the key named `dashboard` wins,
@@ -57,47 +57,45 @@ card = (c.frame) {
         // titles breaking the flow. A query's members flow straight into the grid
         // as if written one by one. Size a card with `.columns(n)` / `.fullWidth()`
         // (the library's `core/css.pkl` holds the fh- layout contract).
-        card = (c.grid) {
-          children {
-            c.title("Lights").fullWidth()
-            // Lights that are on get a brightness slider; the rest a plain card.
-            // Both renderings ride the wire and the runtime picks per light, so a
-            // light changing swaps its own card and touches nothing else. The card
-            // needs no `tap`: `light/toggle` is what its domain implies (issue
-            // #106).
-            q.from(dump.lights.all)
-              .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
-              .`else`(c.entityCard)
-              .build()
-              .fullWidth()
+        card = c.grid(new {
+          c.title("Lights").fullWidth()
+          // Lights that are on get a brightness slider; the rest a plain card.
+          // Both renderings ride the wire and the runtime picks per light, so a
+          // light changing swaps its own card and touches nothing else. The card
+          // needs no `tap`: `light/toggle` is what its domain implies (issue
+          // #106).
+          q.from(dump.lights.all)
+            .caseOf(q.eq(q.stateProp, "on"), c.entitySlider)
+            .`else`(c.entityCard)
+            .build()
+            .fullWidth()
 
-            c.title("Switches").fullWidth()
-            q.from(dump.switches.all).render(c.entityCard).build().fullWidth()
+          c.title("Switches").fullWidth()
+          q.from(dump.switches.all).render(c.entityCard).build().fullWidth()
 
-            c.title("Low battery").fullWidth()
-            // `device_class` is registry data, so it SELECTS the candidates at
-            // build time and never reaches the runtime — `optional` because most
-            // sensors do not report one, and without it a name only some
-            // candidates carry is an error rather than a silent live attribute.
-            // The charge level is the sensor's own state, so that half stays live.
-            q.from(dump.sensors.all)
-              .where(q.eq(q.optional(q.prop("device_class")), "battery"))
-              .where(q.lt(q.stateProp, 20))
-              .render((e) -> (c.entityCard(e)) {
-                label = c.expr(#"value.attr[?'friendly_name'].orValue('') + ' — ' + value.state + '%'"#)
-                secondary = c.attr("device_class")
-              })
-              .build()
-              .fullWidth()
-          }
-        }
+          c.title("Low battery").fullWidth()
+          // `device_class` is registry data, so it SELECTS the candidates at
+          // build time and never reaches the runtime — `optional` because most
+          // sensors do not report one, and without it a name only some
+          // candidates carry is an error rather than a silent live attribute.
+          // The charge level is the sensor's own state, so that half stays live.
+          q.from(dump.sensors.all)
+            .where(q.eq(q.optional(q.prop("device_class")), "battery"))
+            .where(q.lt(q.stateProp, 20))
+            .render((e) -> (c.entityCard(e)) {
+              label = c.expr(#"value.attr[?'friendly_name'].orValue('') + ' — ' + value.state + '%'"#)
+              secondary = c.attr("device_class")
+            })
+            .build()
+            .fullWidth()
+        })
       }
 
       // A SECOND island is one more key. Inline, like `home` above:
       //
       //   ["kitchen"] {
       //     title = "Kitchen"
-      //     card = (c.grid) { children { q.from(dump.lights.all).render(c.entityCard).build() } }
+      //     card = c.grid(new { q.from(dump.lights.all).render(c.entityCard).build() })
       //   }
       //
       // …or in its own file, for a big one — write `kitchen.pkl` starting with

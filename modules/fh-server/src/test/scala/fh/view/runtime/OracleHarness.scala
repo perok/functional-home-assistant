@@ -369,12 +369,10 @@ object OracleHarness {
        |      .build()
        |    c.history.chart(dump.entities.sensor_outside_temp).over((p) ->
        |      p.history.chosen(mode, new Mapping { ["a"] = h.presets["1h"]; ["c"] = h.presets["7d"] }))
-       |    (c.chooser(c.select(view).options(List("1h", "7d")))) {
-       |      children {
-       |        c.history.chart(dump.entities.sensor_outside_temp).over((p) -> p.history.chosen(view, h.presets))
-       |        c.iff(q.any(List(view.valueIs("7d"), level.valueIs("2")))).then(c.title("Either"))
-       |      }
-       |    }
+       |    c.chooser(c.select(view).options(List("1h", "7d")), new {
+       |      c.history.chart(dump.entities.sensor_outside_temp).over((p) -> p.history.chosen(view, h.presets))
+       |      c.iff(q.any(List(view.valueIs("7d"), level.valueIs("2")))).then(c.title("Either"))
+       |    })
        |  }
        |}
        |""".stripMargin

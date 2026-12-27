@@ -49,9 +49,9 @@ function lockButtons(l: hass.LockEntity): layout.Row = new layout.Row {
   }
 }
 
-/// The tile with [[lockButtons]] as its feature, and the latch under them when
+/// The tile with [[lockButtons]] under it, and the latch under them when
 /// the lock reports `OPEN`, as HA's area dashboards compose a lock. The
-/// features sit outside the tile's tappable row; the tile opens more-info,
+/// buttons sit outside the tile's tappable row; the tile opens more-info,
 /// which shows [[moreInfoCard]]. Read off the entity: a one-bit capability has
 /// no group to pass (ADR 0013).
 function controls(l: hass.LockEntity): nodeMod.LayoutNode = withControls(entityMod.entityCard(l), l)
@@ -62,4 +62,9 @@ function moreInfoCard(l: hass.LockEntity): nodeMod.LayoutNode =
   withControls((entityMod.entityCard(l)) { tapAction = null }, l)
 
 local function withControls(card: entityMod.EntityCard, l: hass.LockEntity): nodeMod.LayoutNode =
-  card.features(List(lockButtons(l)) + (if (l.supportsOpen) List(openLatch(l)) else List()))
+  (card) {
+    bottom {
+      lockButtons(l)
+      when (l.supportsOpen) { openLatch(l) }
+    }
+  }
