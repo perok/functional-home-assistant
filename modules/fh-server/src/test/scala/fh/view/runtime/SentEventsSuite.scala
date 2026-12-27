@@ -77,7 +77,7 @@ class SentEventsSuite extends ServerHarness {
   test("each operation sends what it is recorded to") {
     val workspace = Resource.eval(IO.blocking {
       val ws = os.temp.dir()
-      val _ = PklWorkspace.bootstrap(ws)
+      val _ = PklWorkspace.bootstrap(ws, PklWorkspace.dumpOf(entities))
       os.write.over(ws / Site.EntryFile, site("Lamps"))
       ws
     })

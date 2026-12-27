@@ -230,6 +230,9 @@ only then is it swapped in. If the new dump *would* break a dashboard, the swap
 is skipped and a warning is logged; fix the dashboard and refresh again from
 the `/edit` editor.
 
+After a restart your pages start from the last dump, and what changed in the
+meantime comes in the same way once Home Assistant itself has started.
+
 A few things an entity reports change all the time: its own icon (a phone's
 battery), and `min` and `max` on a sensor, where they are readings rather than
 settings. Those are live. You can put one in a card,

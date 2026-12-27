@@ -1,6 +1,7 @@
 package fh.view.testkit
 
-import fh.view.build.{AddonBootstrap, DumpPackage, LibPackage}
+import fh.view.build.{AddonBootstrap, DumpPackage, LibPackage, PklDump}
+import io.circe.Json
 
 /** A package-form workspace (ADR 0010) through the production
   * [[AddonBootstrap]]: `lib/` seeded as the `@fh-dashboard` package,
@@ -36,6 +37,16 @@ object PklWorkspace {
     )
     log
   }
+
+  /** The dump of a home with these entities, no areas or floors. */
+  def dumpOf(entities: List[FixtureEntity]): String =
+    PklDump.render(
+      Json.obj(
+        "areas" -> Json.obj(),
+        "floors" -> Json.obj(),
+        "entities" -> Json.fromFields(entities.map(_.toDumpEntry))
+      )
+    )
 
   /** `dumpText` matters only if a probe uses `@fh-home/dump.pkl`. Returns the
     * isolated cache dir the workspace's `moduleCacheDir` points at.

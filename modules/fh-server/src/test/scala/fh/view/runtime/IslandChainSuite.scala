@@ -44,7 +44,8 @@ class IslandChainSuite extends ServerHarness {
     Resource
       .eval(IO.blocking {
         val ws = os.temp.dir()
-        val _ = PklWorkspace.bootstrap(ws)
+        val _ =
+          PklWorkspace.bootstrap(ws, PklWorkspace.dumpOf(HouseFixture.all))
         os.write.over(ws / Site.EntryFile, source)
         ws
       })

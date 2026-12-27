@@ -15,6 +15,8 @@ import cats.syntax.all.*
 import ha.runtime.definitions.{DeviceId, ReadableEntityId}
 import io.circe.{Json, JsonObject}
 
+import scala.concurrent.duration.*
+
 /** What the authoring layer can see; [[PklDump]] decides how it is typed.
   *
   * Registries, not a Jinja template through `/api/template`: that truncates at
@@ -104,10 +106,26 @@ object RegistryDump {
         )
       )
 
+  /** Waits until Home Assistant has started: while it starts, whatever an
+    * integration has not set up yet is missing.
+    */
   def fetch(api: HomeAssistantApi[IO]): IO[Json] =
-    extraAttributes.flatMap(extra =>
+    awaitRunning(api) *> extraAttributes.flatMap(extra =>
       fetchWith(api, CapabilityAttributes ++ extra)
     )
+
+  /** Polled: `homeassistant_started` can fall between the look at the state and
+    * the subscription, and is then never sent again.
+    */
+  private def awaitRunning(api: HomeAssistantApi[IO]): IO[Unit] =
+    api.getConfigWS
+      .map(_.hcursor.get[String]("state").toOption)
+      .flatMap {
+        case Some("RUNNING") | None => IO.unit
+        case Some(_) => IO.sleep(StartedPoll) >> awaitRunning(api)
+      }
+
+  private val StartedPoll = 2.seconds
 
   private def fetchWith(
       api: HomeAssistantApi[IO],
