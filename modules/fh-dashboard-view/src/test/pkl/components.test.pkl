@@ -2015,6 +2015,14 @@ facts {
     !c.entitySlider(kitchen).headNode.slotsByName.containsKey("disabled")
   }
 
+  ["a slider takes an axis of any domain, and says so for an entity without a row"] {
+    local volume: hass.GenericEntity = new { entity_id = "number.volume"; domain = "number" }
+    local axis = new hass.Axis { owner = volume; name = "value"; attr = "level"; service = "number/set_value"; key = "value"; min = 0; max = 10 }
+    c.entitySlider(axis).headNode.declared["tap"].service == "number/set_value"
+    c.entitySlider(axis).rangeMax == 10
+    module.catch(() -> c.entitySlider(volume).headNode).contains("give it the hass.Axis to set")
+  }
+
   ["a chart stage's params are typed on the wire, and an unset one is absent"] {
     // The JSON `ChartStyleSuite` decodes: a number, not a string, and no null.
     new JsonRenderer { omitNullProperties = true; indent = "" }

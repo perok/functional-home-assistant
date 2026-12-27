@@ -5,9 +5,10 @@
 /// colour bridges and the few rules that name something BeerCSS owns.
 ///
 /// `theme { palette = "dusk" }` picks one of its palettes
-/// (`theme-beer-palettes.pkl`). Retune by amending: `theme { md3Light {
-/// ["primary"] = "#7d5260" } }`, or the HA tokens, which win over the MD3 roles
-/// they are laid on, with `theme { tokens { ["primary-color"] = "#..." } }`.
+/// (`theme-beer-palettes.pkl`). Retune one colour with the HA token, in both
+/// schemes: `theme { tokens { ["primary-color"] = "#..." }; tokensDark {
+/// ["primary-color"] = "#..." } }`. The tokens are laid over `md3Light` and
+/// `md3Dark`, so amending those moves only the roles no token sets.
 ///
 /// The palette is emitted at body specificity, all three class states in every
 /// selector, because BeerCSS has no `prefers-color-scheme` query and sets

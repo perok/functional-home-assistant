@@ -82,8 +82,14 @@ brings the new one without touching your files.
   by Home Assistant's names, on top of any palette:
 
   ```pkl
-  theme { palette = "dusk"; tokens { ["primary-color"] = "#7d5260" } }
+  theme {
+    palette = "dusk"
+    tokens { ["primary-color"] = "#7d5260" }       // light
+    tokensDark { ["primary-color"] = "#efb8c8" }   // dark
+  }
   ```
+
+  Set both: a palette has its own colour for the dark, and keeps it otherwise.
 
   Only `site.pkl` sets a theme; every island wears it. The palettes belong to
   the default one. A theme of your own, `theme =
@@ -195,8 +201,20 @@ overrides a default with its own builder, e.g. `.opensOn(List())`.
 
 `import "@fh-dashboard/components.pkl" as c` works too, and gets the library's
 defaults instead of yours. A new workspace starts with `components.pkl`; an
-older one does not, so create it with the three lines above when you want
+older one does not, so create it with the lines above when you want
 defaults.
+
+Cards of your own go in a file beside it, `import "mycards.pkl" as my`, and are
+used as `my.banner("Hello")` ([writing components](writing-components.md)).
+`components.pkl` itself cannot hold them. To use a card somebody else wrote,
+copy its file here and import it the same way.
+
+The guide below uses two more names. Import them in a file that uses them:
+
+```pkl
+import "@fh-dashboard/query.pkl" as q      // sets and conditions: q.from, q.entity
+import "@fh-dashboard/hass.pkl"            // picks by kind: hass.lights(dump.areas.stue.all)
+```
 
 ## Your entities
 

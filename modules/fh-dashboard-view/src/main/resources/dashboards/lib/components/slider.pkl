@@ -65,16 +65,19 @@ typealias SlideAxis = hass.Entity|hass.Axis
 /// Anything else is a reading; see [[EntitySlider.readout]].
 typealias Readout = "state"|"percent"|"none"
 
-/// A slider on an entity whose domain has a [[domainAxes]] row; any other is a
-/// build error at the dashboard line. The card is [[sliderBase.Slider]].
+/// A slider on an axis of any entity, or on an entity whose domain has a
+/// [[domainAxes]] row; any other is a build error. The card is
+/// [[sliderBase.Slider]].
 class EntitySlider extends sliderBase.Slider {
   /// What this slider drives. `on` and `entity` default to each other, so
   /// either one is enough.
   hidden on: SlideAxis = entity
-  hidden entity: hass.Entity(domainAxes.containsKey(domain)) =
+  hidden entity: hass.Entity =
     if (on is hass.Axis) on.owner else on
   hidden axis: hass.Axis =
-    if (on is hass.Axis) on else let (e = entity) (domainAxes[e.domain]!!) { owner = e }
+    if (on is hass.Axis) on
+    else let (e = entity)
+      (domainAxes.getOrNull(e.domain) ?? throw("c.entitySlider(\(e.entity_id)): a slider knows what to set on a \(domainAxes.keys.join(", ")); for any other entity give it the hass.Axis to set")) { owner = e }
   /// The hue's track and marker, a look of this card's.
   hidden hue: Boolean = on is hass.Colour
   /// A list element no simple shape reaches, so such an axis reads through CEL.

@@ -5,30 +5,14 @@ looked at in a browser) found the structure sound and the gaps below, for a dash
 someone writing their own cards, and for us. Showing and switching things is easy; setting a
 number, showing a live text or building a card out of parts is not.
 
-**State:** the unused demo modules are deleted. Step 1 is ready to build. Steps 2 to 7 say what is
+**State:** the unused demo modules are deleted. Step 1 is built. Next is the boot rule in step 4, on its own. Steps 2 to 7 say what is
 still to decide; a step is built only once its open points are settled.
 
 Each step is its own pull request, stacked in this order.
 
 ## 1. Bugs, wrong comments, the guides
 
-- **`.fullWidth()` and `.columns(n)` do nothing on a title or a label in a grid.** `.fh-text`'s
-  `flex` (`core/text.pkl`) beats `.fh-cols-*`'s `flex-basis` (`core/css.pkl`), since both classes
-  sit on one element. The starter site's headings land beside its cards. Test: in a browser, every
-  card takes the width it is given in a grid.
-- **A complete custom `hass.Axis` is refused**, since `components/slider.pkl` checks the entity's
-  domain against its own table even when an axis is given.
-- **The guide's colour example changes light mode only.** It must set `tokens` and `tokensDark`.
-- **`theme-beer.pkl`'s header advises amending `md3Light`**, which has no effect.
-- **Wrong comments:** `components/lock.pkl` (a lock's card opens more-info), `core/node.pkl` (a
-  line about layout nodes on `SubjectButton`), `query.pkl` (nested sets work), `hass.pkl` (`jammed`
-  has its icon), `lib/PklProject` (`./lib`), ADR 0006 (`ref`, `replaceAll`, where the theme sits).
-- **`writing-dashboards.md`** never shows the imports for `q` and `hass`. It gains them, and says
-  that your own cards are `import "mine.pkl" as my`: adding them to `c` would need `extends`, which
-  ends editor completion through it (ADR 0015).
-- **Card packages** are no longer suggested in the workspace's `PklProject`: a package must be
-  built against exactly the library the instance runs, and two library versions in one site are
-  ordered by their hashes. The guide says to copy the file. Real library versions reopen this.
+Built.
 
 ## 2. Setting a value: numbers and selects
 
@@ -88,10 +72,10 @@ Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the sam
 same name on every card, errors without the library's own frames, and `.render(c.entityCard)`, which
 builds but which the editor marks as a type error.
 
-**To decide:** a boot. The rule that a new dump replaces the last one only if no page that builds
+**Decided:** a boot, built on its own ahead of the rest of this step. The rule that a new dump replaces the last one only if no page that builds
 today breaks (`DumpRefresh`) holds while the server runs, but a boot skips it: `prepareDumps` pins
 whatever Home Assistant has at that moment, and the stored site JSON (`SiteEvalCache`) is keyed on
-that dump, so a dump that came up short also misses the stored JSON. Proposed, with what exists:
+that dump, so a dump that came up short also misses the stored JSON. Instead:
 
 1. A boot serves the last pinned dump, whose site JSON is stored, so nothing is evaluated.
 2. Once Home Assistant reports `RUNNING`, the new dump goes through `DumpRefresh` as any other.

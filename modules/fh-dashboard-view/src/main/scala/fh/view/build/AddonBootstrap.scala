@@ -293,12 +293,11 @@ object AddonBootstrap {
       |///
       |/// By default your dashboards track the @fh-dashboard version the add-on
       |/// bundles. To PIN a specific version — so an add-on upgrade never moves
-      |/// what you build against — or to add a third-party card package, add a
-      |/// `dependencies` block that overrides the base default, e.g.:
+      |/// what you build against — add a `dependencies` block that overrides the
+      |/// base default:
       |///
       |///   dependencies {
       |///     ["fh-dashboard"] { uri = "package://fh.invalid/fh-dashboard@1.0.0-g0123456789ab" }
-      |///     // ["their-cards"] { uri = "package://pkg.pkl-lang.org/.../1.0.0" }
       |///   }
       |amends ".fh/base.pkl"
       |""".stripMargin
