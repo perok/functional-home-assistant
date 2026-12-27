@@ -107,8 +107,9 @@ class re-declares the group non-null**, so a dashboard naming one entity passes 
 straight to a card, while the same value through `List<LightEntity>` must still be guarded.
 
 **A group a slider can drive is an `Axis`**: it carries where its value is read, how it is written,
-its range and when the entity is on it now, as data — so the card holds no light branches, and a
-new axis is a class here. **Each group holds its `owner`**, so a card takes the group alone:
+its range, step and unit and when the entity is on it now, as data — so the card holds no domain
+branches, and a new axis is a class here. The one a slider on the entity ITSELF drives is
+`Entity.mainAxis`: a thermostat's target, a player's volume, a number's value. **Each group holds its `owner`**, so a card takes the group alone:
 `c.entitySlider(l.colourTemp)` names the entity once, fails in the editor (a nullability mismatch)
 on a light without the capability, and is discovered by completion on `l.`.
 
@@ -170,12 +171,15 @@ Three levels; the difference is how much a dashboard knows:
 | `lock` | **Modelled** — `supportsOpen` off the feature bit; `LockState` + `LockEntityFeature` vendored | [lock](https://developers.home-assistant.io/docs/core/entity/lock) |
 | `sensor` | **Modelled** — `device_class`/`state_class`/`unit_of_measurement`/`options` typed; `isNumeric`/`isInstant`/`durationSeconds` derived | [sensor](https://developers.home-assistant.io/docs/core/entity/sensor) |
 | `binary_sensor` | **Modelled** — `device_class` typed, `onMeans` derived | [binary_sensor](https://developers.home-assistant.io/docs/core/entity/binary-sensor) |
-| `climate` | **Modelled** — `hvacModes` and `presets` groups (`hass.Options`); `ClimateEntityFeature` not vendored yet | [climate](https://developers.home-assistant.io/docs/core/entity/climate) |
-| `fan` | **Modelled** — a `presets` group; a `domainAxes` row drives its percentage | [fan](https://developers.home-assistant.io/docs/core/entity/fan) |
-| `switch`, `number`, `select` | Typed | [entity index](https://developers.home-assistant.io/docs/core/entity) |
+| `climate` | **Modelled** — `target` (an `Axis`, off the feature bit), `hvacModes` and `presets` groups (`hass.Options`); `ClimateEntityFeature` not vendored yet | [climate](https://developers.home-assistant.io/docs/core/entity/climate) |
+| `fan` | **Modelled** — a `presets` group; a `domainAxes` row (its `mainAxis`) drives its percentage | [fan](https://developers.home-assistant.io/docs/core/entity/fan) |
+| `number`, `input_number` | **Modelled** — `NumberLike`: range, step and unit, set through `mainAxis` | [number](https://developers.home-assistant.io/docs/core/entity/number) |
+| `select`, `input_select` | **Modelled** — `SelectLike`: `choices` (`hass.Options`) | [select](https://developers.home-assistant.io/docs/core/entity/select) |
+| `media_player` | **Modelled** — `volume` (an `Axis`) and a `sources` group; `volume` is on every player, since its feature bits change with what it plays, so one missing at build proves nothing | [media_player](https://developers.home-assistant.io/docs/core/entity/media-player) |
+| `switch` | Typed | [entity index](https://developers.home-assistant.io/docs/core/entity) |
 | `scene`, `script`, `button`, `input_button` | Typed, with a selector and namespace each — the domains a tap fires (`hass.Activatable`) | [scene](https://developers.home-assistant.io/docs/core/entity/scene) |
 | `cover` | Generic, with a `domainAxes` row so `c.entitySlider` drives it | [cover](https://developers.home-assistant.io/docs/core/entity/cover) |
-| `media_player`, `vacuum`, `lawn_mower`, `water_heater`, `humidifier`, `alarm_control_panel`, `valve`, `remote`, `siren`, `camera`, `weather` | Generic — **bitmask domains**, the next candidates: each has an `*EntityFeature` to vendor as `light`'s was | [entity index](https://developers.home-assistant.io/docs/core/entity) |
+| `vacuum`, `lawn_mower`, `water_heater`, `humidifier`, `alarm_control_panel`, `valve`, `remote`, `siren`, `camera`, `weather` | Generic — **bitmask domains**, the next candidates: each has an `*EntityFeature` to vendor as `light`'s was | [entity index](https://developers.home-assistant.io/docs/core/entity) |
 | everything else (`text`, `date`, `event`, `todo`, `update`, …, helpers) | Generic — no feature bitmask; `device_class` is most of what they have | [entity index](https://developers.home-assistant.io/docs/core/entity) |
 
 ### Adding a domain

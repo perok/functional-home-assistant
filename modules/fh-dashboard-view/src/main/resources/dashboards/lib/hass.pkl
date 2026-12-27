@@ -64,6 +64,10 @@ abstract class Entity {
   /// the dump entities; groups nest. Empty for a plain entity.
   hidden members: List<Entity> = List()
 
+  /// What a slider on the entity itself sets; null where its domain has nothing
+  /// to set.
+  hidden mainAxis: Axis? = let (self = this) domainAxes.getOrNull(domain).ifNonNull((a) -> (a) { owner = self })
+
   /// This entity's attribute `attrName`, read live.
   function live(attrName: String): Live =
     (simpleMod.attr(attrName)) { entityId = entity_id }
@@ -121,11 +125,18 @@ open class Axis {
   /// Its main-control name, which is also its value in the slider's `control`
   /// variable.
   name: String
-  attr: String
+  /// The attribute it is read from; null is the state.
+  attr: String?
   service: String
   key: String
-  min: Int
-  max: Int
+  min: Number
+  max: Number
+  /// The finest change it takes.
+  step: Number = 1
+  /// What follows the number where it is read out, its space included.
+  unit: String = ""
+  /// How a slider on it reads out by itself.
+  shown: "state"|"percent"|"level" = "state"
   /// The attribute is a list and the value this element of it: the hue at
   /// `hs_color[0]`.
   element: Int? = null
@@ -133,6 +144,58 @@ open class Axis {
   sentWith: Int? = null
   /// When the entity is on this axis now. Null is always.
   inUseWhen: AttrIn? = null
+}
+
+/// What the entity itself sets, for the domains where that says everything. A
+/// light's is its [[Brightness]], which an `onoff` light lacks as a group but
+/// still commits through.
+const domainAxes: Mapping<String, Axis> = new {
+  ["light"] = new Brightness {}
+  ["cover"] = new Axis { name = "position"; attr = "current_position"; service = "cover/set_cover_position"; key = "position"; min = 0; max = 100 }
+  ["fan"] = new Axis { name = "percentage"; attr = "percentage"; service = "fan/set_percentage"; key = "percentage"; min = 0; max = 100 }
+}
+
+/// What a `number` or an `input_number` holds: its state.
+class NumberValue extends Axis {
+  owner: NumberLike
+  name = "value"
+  attr = null
+  service = "\(owner.domain)/set_value"
+  key = "value"
+  min = owner.min
+  max = owner.max
+  step = owner.step
+  unit = owner.unit_of_measurement.ifNonNull((u) -> " " + u) ?? ""
+  shown = "level"
+}
+
+/// The temperature a thermostat is set to. HA's own range and step where the
+/// entity reports none; never finer than half a degree, whatever it says.
+class ClimateTarget extends Axis {
+  owner: ClimateEntity
+  target_temp_step: Number = 0.5
+  name = "target"
+  attr = "temperature"
+  service = "climate/set_temperature"
+  key = "temperature"
+  min = 7
+  max = 35
+  step = if (target_temp_step < 0.5) 0.5 else target_temp_step
+  unit = "°"
+  shown = "level"
+}
+
+/// A media player's volume, which HA counts from 0 to 1.
+class Volume extends Axis {
+  owner: MediaPlayerEntity
+  name = "volume"
+  attr = "volume_level"
+  service = "media_player/volume_set"
+  key = "volume_level"
+  min = 0
+  max = 1
+  step = 0.01
+  shown = "percent"
 }
 
 /// Present only on lights that dim; derived from the colour modes, since the
@@ -157,6 +220,7 @@ class ColourTemp extends Axis {
   attr = "color_temp_kelvin"
   service = "light/turn_on"
   key = "color_temp_kelvin"
+  unit = " K"
   min = min_kelvin
   max = max_kelvin
   inUseWhen = new { attr = "color_mode"; values = List("color_temp") }
@@ -186,11 +250,20 @@ class Effects extends Options {
   key = "effect"
 }
 
-/// A `select` entity's options: the state is the chosen one.
+/// A `select`'s or an `input_select`'s options: the state is the chosen one.
 class SelectOptions extends Options {
-  owner: SelectEntity
-  service = "select/select_option"
+  owner: SelectLike
+  service = "\(owner.domain)/select_option"
   key = "option"
+}
+
+/// What a media player can play from, the one in use in `source`.
+class Sources extends Options {
+  owner: MediaPlayerEntity
+  name = "sources"
+  attr = "source"
+  service = "media_player/select_source"
+  key = "source"
 }
 
 /// A climate entity's `hvac_modes`: the state is the one it is in.
@@ -228,6 +301,7 @@ class Colour extends Axis {
   attr = "hs_color"
   service = "light/turn_on"
   key = "hs_color"
+  unit = "°"
   min = 0
   max = 360
   element = 0
@@ -377,8 +451,23 @@ open class SwitchEntity extends Entity {
   domain: "switch" = "switch"
 }
 
-open class NumberEntity extends Entity {
+/// A number that can be set: an integration's or a helper's.
+abstract class NumberLike extends Entity {
+  hidden min: Number = 0
+  hidden max: Number = 100
+  hidden step: Number = 1
+  hidden unit_of_measurement: String? = null
+  mainAxis = let (self = this) new NumberValue { owner = self }
+}
+
+/// developers.home-assistant.io/docs/core/entity/number
+open class NumberEntity extends NumberLike {
   domain: "number" = "number"
+}
+
+/// A helper number, defined in HA rather than by an integration.
+open class InputNumberEntity extends NumberLike {
+  domain: "input_number" = "input_number"
 }
 
 /// developers.home-assistant.io/docs/core/entity/climate
@@ -389,6 +478,9 @@ open class ClimateEntity extends Entity {
   domain: "climate" = "climate"
   hidden hvacModes: HvacModes? = null
   hidden presets: ClimatePresets? = null
+  /// Null on one that only takes a range to stay within.
+  hidden target: ClimateTarget? = null
+  mainAxis = target
 }
 
 /// developers.home-assistant.io/docs/core/entity/fan
@@ -397,13 +489,34 @@ open class FanEntity extends Entity {
   hidden presets: FanPresets? = null
 }
 
-open class SelectEntity extends Entity {
-  domain: "select" = "select"
+/// developers.home-assistant.io/docs/core/entity/media-player
+///
+/// Not modelled: what it is playing, and the feature bits, of which some come
+/// and go as it plays, so `volume` is on every player and HA refuses it where
+/// the volume is fixed.
+open class MediaPlayerEntity extends Entity {
+  domain: "media_player" = "media_player"
+  hidden volume: Volume = let (self = this) new Volume { owner = self }
+  hidden sources: Sources? = null
+  mainAxis = volume
+}
 
-  /// What it can be set to, in the integration's order.
+/// A choice that can be set: an integration's or a helper's.
+abstract class SelectLike extends Entity {
+  /// What it can be set to, in its own order.
   hidden options: Listing<String> = new Listing {}
   /// The same, as the choice `c.select(s)` reads.
   hidden choices: SelectOptions = let (self = this) new SelectOptions { owner = self; list = self.options }
+}
+
+/// developers.home-assistant.io/docs/core/entity/select
+open class SelectEntity extends SelectLike {
+  domain: "select" = "select"
+}
+
+/// A helper choice, defined in HA rather than by an integration.
+open class InputSelectEntity extends SelectLike {
+  domain: "input_select" = "input_select"
 }
 
 /// developers.home-assistant.io/docs/core/entity/scene
@@ -523,8 +636,9 @@ function climates(scope: List<Entity>): List<ClimateEntity> =
 function fans(scope: List<Entity>): List<FanEntity> =
   scope.filter((e) -> e is FanEntity) as List<FanEntity>
 
-/// The entities no selector claims. A number or select lands here despite its
-/// typed class: nothing has wanted every number in the house as a group yet.
+/// The entities no selector claims. A number, a select or a media player lands
+/// here despite its typed class: nothing has wanted every number in the house as
+/// a group yet.
 function generic(scope: List<Entity>): List<Entity> =
   scope.filter((e) ->
     !(e is LightEntity) && !(e is LockEntity)

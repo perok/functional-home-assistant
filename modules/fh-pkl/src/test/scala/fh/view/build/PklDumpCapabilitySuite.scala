@@ -162,4 +162,66 @@ class PklDumpCapabilitySuite extends munit.FunSuite {
     assert(src.contains("fan_modes"), clue = src)
     assert(!src.contains("hvacModes"), clue = src)
   }
+
+  test("a number carries its range, step and unit, of the domain's own type") {
+    List("number" -> "NumberEntity", "input_number" -> "InputNumberEntity")
+      .foreach { case (domain, tpe) =>
+        val src = PklDump.render(
+          dump(
+            entity(
+              s"$domain.a",
+              "min" -> Json.fromInt(-5),
+              "max" -> Json.fromDoubleOrNull(7.5),
+              "step" -> Json.fromDoubleOrNull(0.5),
+              "unit_of_measurement" -> Json.fromString("min")
+            )
+          )
+        )
+        assert(src.contains(s"extends hass.$tpe"), clue = src)
+        List(
+          "min = -5",
+          "max = 7.5",
+          "step = 0.5",
+          """unit_of_measurement = "min""""
+        )
+          .foreach(f => assert(src.contains(f), clue = (f, src)))
+        assert(!src.contains("min: "), clue = src)
+      }
+  }
+
+  test("a thermostat has a target only where HA takes one") {
+    def src(features: Int) = PklDump.render(
+      dump(
+        entity(
+          "climate.a",
+          "supported_features" -> Json.fromInt(features),
+          "min_temp" -> Json.fromInt(5),
+          "max_temp" -> Json.fromInt(30)
+        )
+      )
+    )
+    assert(
+      src(1 | 16).contains(
+        "hidden target: hass.ClimateTarget = new { owner = e_climate_a; min = 5; max = 30 }"
+      ),
+      clue = src(17)
+    )
+    // Only a range to keep within.
+    assert(!src(2 | 16).contains("ClimateTarget"), clue = src(18))
+  }
+
+  test("a player's sources and a helper's options are choices") {
+    val player = PklDump.render(
+      dump(entity("media_player.a", "source_list" -> strings("TV", "Radio")))
+    )
+    assert(
+      player.contains("hidden sources: hass.Sources = new {"),
+      clue = player
+    )
+    val helper = PklDump.render(
+      dump(entity("input_select.a", "options" -> strings("x", "y")))
+    )
+    assert(helper.contains("extends hass.InputSelectEntity"), clue = helper)
+    assert(helper.contains("options = "), clue = helper)
+  }
 }

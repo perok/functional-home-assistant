@@ -121,6 +121,12 @@ class WithUnit extends Simple {
   unit: slotMod.Operand
 }
 
+/// The value as a number, for a state, which HA sends as text. Text that is
+/// none (`unknown`) is no value.
+class NumberStep extends Simple {
+  kind: "Number" = "Number"
+}
+
 class Percent extends Simple {
   kind: "Percent" = "Percent"
   min: slotMod.Operand

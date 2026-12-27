@@ -56,7 +56,7 @@ step before it is read (a `Run` takes no value in), so a check follows cheap rea
 
 **`null` comes from two places only.** An entity read: an entity the store lacks, an attribute the
 entity does not report, a JSON `null`. And a step with no result: `First` over an empty list,
-`Percent`, `Fill` and `Duration` over text that is not a number, a failed `Check`, CEL returning
+`Number`, `Percent`, `Fill` and `Duration` over text that is not a number, a failed `Check`, CEL returning
 `null`. A `once`
 read is of *which entity this is* (a service picked by its domain), which it is whether or not
 the store holds it, so it reads the entity's identity and never gives `null`.

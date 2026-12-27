@@ -18,6 +18,7 @@ import "button.pkl" as buttonMod
 // has an input of the same name.
 const local minSlot: slotMod.Slot = slotMod.number("min")
 const local maxSlot: slotMod.Slot = slotMod.number("max")
+const local stepSlot: slotMod.Slot = slotMod.number("step")
 const local valueSlot: slotMod.Slot = slotMod.number("value")
 const local fillSlot: slotMod.Slot = slotMod.slot("fill")
 const local fillColorSlot: slotMod.Slot = slotMod.slot("fillColor")
@@ -29,6 +30,8 @@ const local actionsNodesSlot: slotMod.NodesSlot = slotMod.nodes("actions")
 const local headNodesSlot: slotMod.NodesSlot = slotMod.nodes("head")
 const local panelNodesSlot: slotMod.NodesSlot = slotMod.nodes("panel")
 const local dragPercent: slotMod.Slot = slotMod.bool("dragPercent")
+const local dragLevel: slotMod.Slot = slotMod.bool("dragLevel")
+const local unitSlot: slotMod.Slot = slotMod.slot("unit")
 const local hueTrackSlot: slotMod.Slot = slotMod.bool("hueTrack")
 const local kelvinTrackSlot: slotMod.Slot = slotMod.bool("kelvinTrack")
 const local greyedSlot: slotMod.Slot = slotMod.bool("greyed")
@@ -44,6 +47,12 @@ const local function posFrom(v: String): String =
   "((\(v) - \(minSlot)) * 100 / (\(maxSlot) - \(minSlot)))"
 
 const local dragPos: String = posFrom("evt.target.value")
+
+// The value as [[Slider.dragShows]] says it follows the drag, for `at`, in JS. The
+// unit is read off the input: spliced into the JS it would need quoting twice.
+const local function dragValue(at: String, input: String, before: String): String =
+  dragPercent.ifSet(stateSlot.ifSignal(before + stateSlot.assign("Math.round(\(posFrom(at))) + ' %'")))
+    + dragLevel.ifSet(stateSlot.ifSignal(before + stateSlot.assign("(\(at)) + \(input).dataset.unit")))
 
 /// A hue track's marker is painted in the hue under it, the same `hsl` the
 /// server's `fillColor` sends, so a drag recolours it before any commit.
@@ -75,7 +84,7 @@ const local rollbackToCommitted: String =
   let (committed = valueSlot.jsValue)
     "$\(slideSig) = \(committed)" +
       fillSlot.ifSignal(", " + fillSlot.assign("(100 - \(posFrom(committed))) + '%'")) +
-      dragPercent.ifSet(stateSlot.ifSignal(", " + stateSlot.assign("Math.round(\(posFrom(committed))) + ' %'"))) +
+      dragValue(committed, "el.querySelector('input')", ", ") +
       hueTrackSlot.ifSet(fillColorSlot.ifSignal(", \(hueMarker(committed))")) +
       kelvinTrackSlot.ifSet(fillColorSlot.ifSignal(", \(kelvinMarker(committed))"))
 
@@ -98,7 +107,7 @@ const local trackClasses: String =
 // where they follow the position.
 const local dragPaint: String =
   fillSlot.ifSignal(fillSlot.assign("(100 - \(dragPos)) + '%'"))
-    + dragPercent.ifSet(stateSlot.ifSignal("; " + stateSlot.assign("Math.round(\(dragPos)) + ' %'")))
+    + dragValue("evt.target.value", "evt.target", "; ")
     + hueTrackSlot.ifSet(fillColorSlot.ifSignal("; \(hueMarker("evt.target.value"))"))
     + kelvinTrackSlot.ifSet(fillColorSlot.ifSignal("; \(kelvinMarker("evt.target.value"))"))
 
@@ -114,7 +123,7 @@ const local commitOnRelease: String =
   "\(tapMod.refusalGuard)\(tapMod.busyGuardChange)\(tapMod.post(tapMod.tapCall, List(slide)))"
 
 const local rangeInput: String = """
-  <input type="range" min="\(minSlot)" max="\(maxSlot)" value="\(valueSlot)"
+  <input type="range" min="\(minSlot)" max="\(maxSlot)"\(stepSlot.ifSet(#" step="\#(stepSlot)""#))\(dragLevel.ifSet(#" data-unit="\#(unitSlot)""#)) value="\(valueSlot)"
         \(valueSlot.bind)
         \(slotMod.keeps(Map("slide", valueSlot.jsValue)))
         data-bind="\(slideSig)"
@@ -264,6 +273,8 @@ open class Slider extends nodeMod.Node {
   hidden active: nodeMod.BooleanInput = false
   hidden rangeMin: Number
   hidden rangeMax: Number
+  /// The finest change a drag makes.
+  hidden rangeStep: Number = 1
   /// Where the device is, as the input's number. Server-written; the drag moves
   /// [[slideSig]] and adopts this.
   hidden position: slotMod.Reading
@@ -279,9 +290,11 @@ open class Slider extends nodeMod.Node {
   hidden value: (String|slotMod.Reading)? = null
   /// [[value]] as shown, for a subclass where a String means more than itself.
   hidden shownValue: (String|slotMod.Reading)? = value
-  /// Whether a drag also moves the value: only a percentage is a function of
-  /// the position.
-  hidden valueFollowsDrag: Boolean = false
+  /// How a drag moves the value before the entity answers: as the position in
+  /// percent, or as the number itself with [[unit]] after it. Null leaves it.
+  hidden dragShows: ("percent"|"level")? = null
+  /// What follows a dragged number, as [[value]] writes it.
+  hidden unit: String = ""
   /// What a release posts: a call with a key and no value, which the drag
   /// supplies.
   hidden commit: tapMod.Call? = null
@@ -342,7 +355,10 @@ open class Slider extends nodeMod.Node {
         }, slotMod.asStyle("--fh-fill-colour"))
     else fillColorSlot.of(fillDefault)
     // Section flags, because one `cardDef` serves every slider on the page.
-    dragPercent.setIf(valueFollowsDrag)
+    dragPercent.setIf(dragShows == "percent")
+    dragLevel.setIf(dragShows == "level")
+    when (dragShows == "level") { unitSlot.of(unit) }
+    when (rangeStep != 1) { stepSlot.of(rangeStep) }
     toggleSlot.setIf(press != null)
     valueRestSlot.of(valueRest)
     hueTrackSlot.setIf(hueTrack)

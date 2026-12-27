@@ -342,6 +342,81 @@ object FixtureEntries {
     List(SmokeDashboard.switchLight)
   )
 
+  /** What is set to a number or a choice, per domain, and the more-info that
+    * holds the same.
+    */
+  val settings: Entry = Entry(
+    "settings",
+    header +
+      """
+        |card = (c.column) {
+        |  children {
+        |    c.entitySlider(dump.entities.number_pump_delay)
+        |    c.entitySlider(dump.entities.input_number_guests)
+        |    c.entitySlider(dump.climates.heater.target)
+        |    c.entitySlider(dump.entities.media_player_speaker)
+        |    c.select(dump.entities.input_select_house_mode)
+        |    c.select(dump.entities.media_player_speaker.sources).style("dropdown")
+        |    c.entityCard(dump.entities.number_pump_delay)
+        |    c.entityCard(dump.entities.input_select_house_mode)
+        |  }
+        |}
+        |""".stripMargin,
+    List(
+      FixtureEntity(
+        "number.pump_delay",
+        "1.5",
+        Map(
+          "min" -> Json.fromDoubleOrNull(0),
+          "max" -> Json.fromDoubleOrNull(10),
+          "step" -> Json.fromDoubleOrNull(0.5),
+          "unit_of_measurement" -> Json.fromString("min")
+        )
+      ),
+      FixtureEntity(
+        "input_number.guests",
+        "4.0",
+        Map(
+          "min" -> Json.fromInt(0),
+          "max" -> Json.fromInt(12),
+          "step" -> Json.fromInt(1)
+        )
+      ),
+      FixtureEntity(
+        "climate.heater",
+        "heat",
+        Map(
+          "supported_features" -> Json.fromInt(1),
+          "min_temp" -> Json.fromInt(5),
+          "max_temp" -> Json.fromInt(30),
+          "target_temp_step" -> Json.fromDoubleOrNull(0.1),
+          "temperature" -> Json.fromDoubleOrNull(20.5),
+          "current_temperature" -> Json.fromDoubleOrNull(19.8)
+        )
+      ),
+      FixtureEntity(
+        "media_player.speaker",
+        "playing",
+        Map(
+          "volume_level" -> Json.fromDoubleOrNull(0.25),
+          "source_list" -> Json
+            .arr(Json.fromString("Radio"), Json.fromString("TV")),
+          "source" -> Json.fromString("TV")
+        )
+      ),
+      FixtureEntity(
+        "input_select.house_mode",
+        "home",
+        Map(
+          "options" -> Json.arr(
+            Json.fromString("home"),
+            Json.fromString("away")
+          )
+        )
+      )
+    )
+  )
+
   /** A colour light's main controls: opened on its mode, and switched from a
     * dropdown beside the colour wheel.
     */
@@ -457,6 +532,7 @@ object FixtureEntries {
     progress,
     charts,
     sliders,
+    settings,
     lightControls,
     sliderGroups,
     layout,

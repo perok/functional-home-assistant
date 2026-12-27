@@ -3,7 +3,7 @@
 /// chosen, and where the options come from:
 ///
 ///     c.select(shade).options(List("pale", "deep")).style("dropdown")  // a node variable
-///     c.select(dump.entities.select_robot_mode)                        // a select entity's options
+///     c.select(dump.entities.select_robot_mode)                        // a select's or an input_select's options
 ///     c.select(lamp.effects!!).style("cycle")                          // a light's effects
 ///     c.select(heater.hvacModes)                                       // any other hass.Options
 ///
@@ -34,8 +34,9 @@ import "base/tabs.pkl" as tabsMod
 
 typealias SelectStyle = "buttons"|"dropdown"|"cycle"
 
-/// What `c.select` takes: a `select` entity stands for its own options.
-typealias Target = varMod.Variable|hass.Options|hass.SelectEntity
+/// What `c.select` takes: a `select` or an `input_select` stands for its own
+/// options.
+typealias Target = varMod.Variable|hass.Options|hass.SelectLike
 
 /// What a select chooses for, once `c.select` has resolved an entity to its
 /// options.
@@ -140,9 +141,8 @@ abstract class Select extends nodeMod.Node {
         new EntityOption {
           label = ch.label
           icon = ch.icon
-          active = entityChosen(t, ch.value)
           tapAction = entityCall(t, pick.value)
-        }
+        }.cellClassWhen("fh-chosen", entityChosen(t, ch.value))
 
   /// Each option's node, in order.
   hidden optionNodes: List<nodeMod.LayoutNode> =
@@ -161,6 +161,7 @@ class SelectButtons extends Select {
   cardDef = new nodeMod.CardDef {
     classes = "fh-tabs fh-select"
     template = "\(slotMod.childrenSlot)"
+    css = tabsMod.barCss
   }
 }
 
@@ -185,7 +186,7 @@ const local menuCss: String = """
   display:flex;flex-direction:column;min-inline-size:100%;padding-block:.25rem;border-radius:.75rem;
   background:var(--fh-surface);box-shadow:0 .25rem 1rem rgba(0,0,0,.25)}
   .fh-select-list a{display:block;padding:.5rem 1rem;white-space:nowrap;cursor:pointer;color:var(--fh-text)}
-  .fh-select-list :is(a.fh-chosen,a.fh-active){font-weight:600;background:var(--fh-surface-alt)}
+  .fh-select-list a.fh-chosen{font-weight:600;background:var(--fh-surface-alt)}
   """
 
 // Over an entity every face is sent and the server marks the chosen one: its
@@ -310,9 +311,9 @@ const local labelSlot: slotMod.Slot = slotMod.slot("label")
 const local glyphSlot: slotMod.Slot = slotMod.cssClass("glyph")
 const local chosenSlot: slotMod.Slot = slotMod.slot("chosen")
 
-/// One option of a select over an entity: `fh-active` while the entity holds
-/// this value, decided by the server, so the first HTML is right.
-class EntityOption extends nodeMod.ActiveNode {
+/// One option of a select over an entity, wearing the open tab's `fh-chosen`
+/// while the entity holds this value.
+class EntityOption extends nodeMod.Node {
   card = "selectEntityOption"
   cardDef = new nodeMod.CardDef {
     // An anchor straight under the bar or the list, as a tab is, and no layout
@@ -322,9 +323,6 @@ class EntityOption extends nodeMod.ActiveNode {
     classes = "fh-select-opt"
     attrs = #"title="\#(labelSlot)" \#(tapMod.pressAttrs)"#
     template = glyphSlot.ifTrueElse(#"<i class="\#(glyphSlot)"></i>"#, "\(labelSlot)")
-    css = """
-      .fh-select .fh-select-opt.fh-active{font-weight:600}
-      """
   }
   hidden label: String
   hidden icon: String? = null
@@ -339,7 +337,7 @@ class EntityOption extends nodeMod.ActiveNode {
 
 /// `c.select(target)`: buttons until `.style(…)` says otherwise.
 function select(t: Target): Select =
-  new SelectButtons { target = if (t is hass.SelectEntity) t.choices else t }
+  new SelectButtons { target = if (t is hass.SelectLike) t.choices else t }
 
 /// A select over a node variable, above the cards beneath it: it declares the
 /// variable at its first option, or at [[defaultingTo]], so its readers below

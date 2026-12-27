@@ -49,6 +49,10 @@ object Steps {
         a match
           case unit: String if v.nonEmpty => v + " " + unit
           case _                          => v
+      case Step.Number =>
+        number(value) match
+          case Some(v) if !v.isNaN && !v.isInfinite => v
+          case _                                    => null
       // Operands without an `Option`: this runs per resolve of every slider
       // track, and two `Some`s and their boxes each time showed in RenderBench.
       case Step.Percent(_, _) =>
