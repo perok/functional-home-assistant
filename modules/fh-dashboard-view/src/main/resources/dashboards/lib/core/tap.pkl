@@ -31,6 +31,8 @@ const tappable: slotMod.Slot = slotMod.bool("tappable")
 const busy: slotMod.Slot = slotMod.bool("busy")
 const busyVisual: slotMod.Slot = slotMod.bool("busyVisual")
 const current: slotMod.Slot = slotMod.bool("current")
+/// Set on an anchor to somewhere else ([[link]]).
+const newTab: slotMod.Slot = slotMod.bool("newTab")
 /// The path a navigate goes to, which the build holds to a page there is, and
 /// which [[navSpinner]] reads as `jsValue`.
 const navPath: slotMod.Slot = slotMod.slot("navPath")
@@ -77,8 +79,9 @@ class Call extends Press {
   /// state ([[stateService]]), which the server runs again at the press.
   service: slotMod.Reading|String
   /// Named by the tap, never borrowed from the card, so a card may show one
-  /// entity and act on another, or on a room.
-  target: Target
+  /// entity and act on another, or on a room. Null for a service that takes
+  /// none ([[run]]).
+  target: Target?
   /// What HA gets as the call's data, by HA's field name.
   data: Mapping<String, CallValue|slotMod.Expr> = new {}
   /// What the target leaves out, HA resolving it at every call ([[exclude]]).
@@ -86,7 +89,8 @@ class Call extends Press {
   /// The target without `x`: an entity, a room, a floor, or a set, whose
   /// members present at the press are left out. HA 2026.11 or later.
   function exclude(x: Target|pred.TallyOf): this =
-    let (self = this) (self) { excluding { if (x is pred.TallyOf) x.count() else x as Target } }
+    if (target == null) throw("exclude: the call names no target to leave anything out of.")
+    else let (self = this) (self) { excluding { if (x is pred.TallyOf) x.count() else x as Target } }
   /// `call("light/turn_on", l).with("effect", "colorloop")`, or
   /// `.with("hs_color", List(120, 100))`. HA gets the value as typed here.
   function with(key: String, value: CallValue): this =
@@ -327,7 +331,9 @@ const local function serviceOf(c: Call): slotMod.ServiceCall = new {
     if (c.service is slotMod.Reading && c.target is hass.Entity)
       (c.service as slotMod.Reading) { entityId = (c.target as hass.Entity).entity_id }
     else c.service
-  target = new Mapping { [targetKey(c.target)] = new Listing { targetId(c.target) } }
+  target = new Mapping {
+    when (c.target != null) { [targetKey(c.target!!)] = new Listing { targetId(c.target!!) } }
+  }
   exclude =
     let (xs = c.excluding.toList())
       new Mapping {
@@ -420,12 +426,18 @@ const function call(action: String|hass.Service, on: Target): Call =
     if (kinds.isEmpty) List()
     else ids.filter((id) -> !(if (asked.domains == null) kinds else kinds.add("group")).contains(id.split(".").first)))
     if (asked.target == "none")
-      throw("call(\"\(asked.name)\", …): the service does not act on anything named, so HA would refuse the call.")
+      throw("call(\"\(asked.name)\", …): the service does not act on anything named, so HA would refuse the call: `c.tap.run(service)`.")
     else if (on is pred.Tally && on.candidates.isEmpty)
       throw("call(\"\(asked.name)\", …): the set has no candidates, so the call would act on nothing.")
     else if (!stray.isEmpty)
       throw("call(\"\(asked.name)\", …): \(stray.join(", ")) \(if (stray.length == 1) "is" else "are") not \(kinds.join(" or ")).\(if (asked.domains == null) " Only a homeassistant/* service takes any domain." else "")")
     else new Call { service = asked.name; target = on }
+
+/// A service that acts on nothing named, as `homeassistant/restart`.
+const function run(asked: hass.Service): Call =
+  if (asked.target == "needed")
+    throw("run(\"\(asked.name)\"): the service must be told what to act on: `c.tap.call(service, target)`.")
+  else new { service = asked.name; target = null }
 
 /// `e`'s domain's own service where `hass/actions.pkl` names one, else HA's
 /// `homeassistant/toggle`.
@@ -477,6 +489,23 @@ class Navigate extends Click {
       else "fhNavigate(\(path), evt, $conn, $_nav) && (\(ask))"
 }
 
+/// An address outside the dashboard: a web page, another app. No quotes or
+/// spaces, so it goes into markup and script as it is.
+typealias Address = String(matches(Regex(#"((https?|homeassistant)://|mailto:|tel:)[^\s"'<>`\\]+"#)))
+
+/// Open `address` in a new tab, so the dashboard stays where it is.
+const function link(address: Address): Link = new {
+  href = address
+  icon = "mdi:open-in-new"
+  label = "Open"
+}
+
+/// A [[link]]: an anchor writes its `href`, a card whose root cannot be one
+/// places its `onclick`.
+class Link extends Click {
+  onclick = "window.open('\(href)','_blank','noopener')"
+}
+
 /// A navigate's pending ask: the path a press asked for, until the page it
 /// opens lands. `page_path`'s own (`Dashboard.PathKey`), so page-wide: one
 /// navigation is out at a time.
@@ -489,13 +518,15 @@ const local function jsString(s: String): String =
 /// navigate's repaint click unless it is a page load.
 const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
   ...currentSlots(t)
+  newTab.setIf(t is Link)
   when (t is Navigate && !t.byPageLoad) {
     onclick.of(t.onclick)
   }
 }
 
 /// What an anchor writes for [[anchorSlots]]'s click.
-const anchorClick: String = onclick.ifSet(#" data-on:click="\#(onclick.raw)""#)
+const anchorClick: String =
+  onclick.ifSet(#" data-on:click="\#(onclick.raw)""#) + newTab.ifSet(#" target="_blank" rel="noopener""#)
 
 /// `current`, true while the page is at the path a navigate goes to or inside it.
 /// The browser follows it off the path's own signals, the ask first, as a tab

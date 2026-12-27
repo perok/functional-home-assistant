@@ -50,6 +50,11 @@ function activate(x: hass.Activatable): core.Call =
 function call(service: hass.Service, target: core.Target|q.EntitySet): core.Call =
   core.call(service, lowered(target))
 
+/// `service`, for one that acts on nothing named:
+/// `c.tap.run(dump.services.homeassistant.restart)`. Ask first with
+/// `c.view.confirm`.
+function run(service: hass.Service): core.Call = core.run(service)
+
 /// A service by its name, for one the dump does not have: a script written
 /// later, an integration not set up yet. Nothing checks the name before the
 /// press; the server's log says when Home Assistant has no such service.

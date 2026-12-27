@@ -26,6 +26,15 @@ function moreInfo(e: hass.Entity): core.SetVar =
 /// keeping what the two pages share; `.pageLoad()` always loads it as a new page.
 function navigate(path: String): core.Navigate = core.navigate(path)
 
+/// Open a web page or another app, in a new tab: `c.view.link("https://…")`.
+function link(address: core.Address): core.Link = core.link(address)
+
+/// Ask before `tap` is sent: a popup with `question`, a button that sends it
+/// and one that does not. Either closes it.
+///
+///     c.button("Restart", c.view.confirm("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+function confirm(question: String, tap: core.Press): popupMod.OpenPopup = popupMod.confirming(question, tap)
+
 /// Open the popup `popupId`, holding `body`: `c.view.popup("help", c.title("…"))`,
 /// or `new c.Column { … }` for several cards. Any number of taps may open it,
 /// each giving the same body; its cards' ids start with `popupId`. A header

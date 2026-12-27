@@ -11,6 +11,8 @@ import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
 import "../core/variable.pkl" as varMod
 import "../hass.pkl"
+import "../layout.pkl" as layout
+import "base/button.pkl" as buttonMod
 import "base/popup.pkl" as popupBase
 
 /// The id of the open popup, none while closed. Each choice is a history entry,
@@ -40,6 +42,28 @@ class OpenPopup extends tapMod.SetVar {
 /// its more-info, and whatever was chosen inside it.
 const function popup(popupId: varMod.Value, content: nodeMod.LayoutNode): OpenPopup =
   new OpenPopup { value = popupId; body = content }
+
+/// The popup asking `question` before `yes` is sent, under `above`. The buttons
+/// close it: an answer is all it is for.
+const function confirm(
+  popupId: varMod.Value, question: String, yes: tapMod.Press, yesLabel: String, above: Listing<nodeMod.LayoutNode>
+): OpenPopup =
+  (popup(popupId, new layout.Column {
+    children {
+      ...above
+      buttonMod.button(yesLabel, yes).cellClass(popupBase.CLOSES)
+      buttonMod.button("Cancel", closePopup())
+    }
+  })) { title = question }
+
+/// [[confirm]] for any tap, looking like it on the button that asks. The id is
+/// of what is asked, so two buttons asking the same share one popup.
+const function confirming(question: String, yes: tapMod.Press): OpenPopup =
+  (confirm("confirm_\((question + yes.decl.toString()).md5)", question, yes, yes.label ?? "Yes", new {})) {
+    icon = yes.icon
+    label = yes.label
+    lit = yes.lit
+  }
 
 /// A popup id derived from `e`, for the library's own: `moreinfo_light_kitchen`.
 const function idFor(kind: String, e: hass.Entity): varMod.Value =

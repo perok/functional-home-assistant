@@ -6,7 +6,7 @@ someone writing their own cards, and for us. Showing and switching things is eas
 number, showing a live text or building a card out of parts is not.
 
 **State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
-(ADR 0010), step 3, step 4's one vocabulary, step 6, whose decisions are in ADR 0015 and in the two
+(ADR 0010), step 3, step 4's one vocabulary, step 5, step 6, whose decisions are in ADR 0015 and in the two
 guides, and step 8.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
@@ -14,7 +14,7 @@ guides, and step 8.
 1. steps 1, 3, 6 and 8: built
 2. step 4's one vocabulary, the same option under the same name on every card: built
 3. step 2, then the climate card out of #804: built
-4. step 4's checked names: built; then step 5
+4. step 4's checked names, then step 5: built
 5. the gauge (step 9), if there is time; step 7 last
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
@@ -63,14 +63,14 @@ the log would warn about dashboards that are right.
 
 ## 5. Taps
 
-Nothing is broken; three things cannot be written, or only by hand.
+Built (ADR 0002, 0016):
 
-- **A link out:** `c.view.navigate("https://…")` is refused as an unknown page. It gets a verb of
-  its own, so a misspelled page is still refused.
-- **A service without a target**, as a restart: `c.tap.call` demands one. With step 4 the service
-  itself says whether it takes one; about half do not.
-- **A confirmation** is a popup written by hand, as the lock's latch does it
-  (`components/lock.pkl`). `.confirm("Open the door?")` on a tap would build that popup.
+- **A link out** is `c.view.link("https://…")`. `navigate` still refuses what is no page, so a
+  misspelled one is told.
+- **A service without a target**, as a restart, is `c.tap.run(service)`; one that must be told what
+  to act on is refused there, as one that takes no target is by `c.tap.call`.
+- **A confirmation** is `c.view.confirm("Open the door?", tap)`, which the lock's latch uses too. Not
+  a method on the tap: a tap lives in `core/`, which knows no popup.
 
 **Later:** one press that does two things, as turning the lights off and closing the popup. A Home
 Assistant script covers what happens in Home Assistant.
