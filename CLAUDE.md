@@ -349,6 +349,7 @@ as standing review criteria, not a one-time cleanup that's now "done".
   in `Patches`) — that's usually the biggest testability win available. Mutation stays where
   performance genuinely demands it (`Renderer.identityCache`, per-slug diff caches, mustache.java
   Java interop) — this is not a blanket "no mutable state" rule.
+- **Removing code is usually a better sign than adding it.**
 - **Name recurring implicit concepts.** If the same shape (a `(String, String)` tuple, a
   hand-rebuilt URI/path string, a re-derived precondition) shows up re-interpolated or re-checked
   in several places (`PackageRef` in `fh.view.build` is the existing example — one value type now
