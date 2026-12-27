@@ -114,7 +114,16 @@ class Server(
     logger
   )
   private val admin =
-    AdminRoutes(gate, site, snapshots, dumpRefresh, minifier)
+    AdminRoutes(
+      gate,
+      site,
+      snapshots,
+      dumpRefresh,
+      minifier,
+      supervisor,
+      windows.answer,
+      logger
+    )
 
   val routes: HttpRoutes[IO] =
     pageRoutes <+> SystemPklRoutes(gate, systemPkl).routes <+> admin.routes

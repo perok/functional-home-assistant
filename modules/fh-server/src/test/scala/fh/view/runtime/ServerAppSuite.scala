@@ -4,11 +4,16 @@ import fh.view.model.SitePaths
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
+import cats.syntax.all.*
+import fh.view.runtime.http.Server
+import fh.view.telemetry.Logging
+import fs2.concurrent.SignallingRef
 import fh.view.build.{Pins, Site}
 import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace}
 import org.http4s.*
 
 import scala.concurrent.duration.*
+import org.http4s.syntax.literals.*
 
 /** The startup path: a workspace whose entrypoint cannot evaluate still boots,
   * registers the failure (its error page at `/`), and the site's `default`
@@ -116,7 +121,12 @@ class ServerAppSuite extends DumpOnTimeout {
         os.write.over(tmp / Site.EntryFile, site)
         Pins.homeVersion(tmp)
       }.toResource
-      booted <- TestServer.ofWorkspace(tmp, fewer, starting)
+      booted <- TestServer.ofWorkspace(
+        tmp,
+        fewer,
+        starting,
+        Server.SessionWindows.default.copy(answer = 200.millis)
+      )
     } yield (tmp, before, booted._1, booted._2)).use {
       case (tmp, before, ts, prepared) =>
         val pin = IO.blocking(Pins.homeVersion(tmp))
@@ -124,6 +134,15 @@ class ServerAppSuite extends DumpOnTimeout {
           _ <- pin.map(assertEquals(_, before))
           _ = assertEquals(prepared.failed, Nil)
           _ = assert(prepared.fromLastDump)
+          asked <- ts.run(
+            Request[IO](
+              Method.POST,
+              uri"/system/dump/refresh"
+            )
+          )
+          answer <- asked.as[String]
+          _ = assertEquals(answer, """{"status":"waiting"}""")
+          _ <- pin.map(assertEquals(_, before))
           _ <- ts.fake.coreState.set("RUNNING")
           moved <- pin
             .delayBy(100.millis)
@@ -131,6 +150,24 @@ class ServerAppSuite extends DumpOnTimeout {
             .timeout(20.seconds)
         } yield assert(moved.isDefined, clue = moved)
     }
+  }
+
+  test("the refresh after a boot is tried on each connection until one works") {
+    for {
+      log <- Logging.console.create
+      healthy <- SignallingRef[IO].of(true)
+      tries <- SignallingRef[IO].of(0)
+      refresh = tries
+        .updateAndGet(_ + 1)
+        .flatMap(n => IO.raiseError(Exception("dropped")).whenA(n == 1))
+      reached = (n: Int) =>
+        tries.discrete.find(_ >= n).compile.drain.timeout(10.seconds)
+      running <- ServerApp.refreshOnceConnected(healthy, refresh, log).start
+      _ <- reached(1)
+      _ <- healthy.set(false) *> IO.sleep(50.millis) *> healthy.set(true)
+      _ <- running.joinWithNever.timeout(10.seconds)
+      n <- tries.get
+    } yield assertEquals(n, 2)
   }
 
   private def allFailed: Resource[IO, (ServerApp.Prepared, HttpApp[IO])] =

@@ -162,7 +162,8 @@ as the trail.
 while it starts, whatever an integration has not set up yet is missing, and a dump taken then would
 be short. **A boot waits for neither**: it serves the last pinned dump, whose evaluation is the
 cached one below, and the home as it is now comes in by the same validate-then-swap, once even with
-the registry watch off. A boot waits for Home Assistant only when the last dump cannot be served:
+the registry watch off, tried on each connection until it succeeds. The on-demand route answers after
+10 s that the refresh goes on, since a proxy cuts a longer wait. A boot waits for Home Assistant only when the last dump cannot be served:
 there is none, or a library upgrade came with this start, since a dump's text is written for one
 library and is not repackaged under another.
 
