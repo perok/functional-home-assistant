@@ -306,14 +306,11 @@ class UiSmokeSuite extends SmokeSuite {
     }
   }
 
-  /** `--_end` on the track's span is the distance from the right edge, so a
-    * drag right lowers it. It is the card's `--fh-fill` through theme-beer's
-    * bridge, so this reads what BeerCSS paints.
-    */
+  /** The fill's distance from the right edge, so a drag right lowers it. */
   private def fillEnd(page: Page): IO[String] = IO.blocking(
     page
       .evaluate(
-        "getComputedStyle(document.querySelector('.fh-slider>span')).getPropertyValue('--_end')"
+        "getComputedStyle(document.querySelector('.fh-slider-fill')).getPropertyValue('--fh-fill')"
       )
       .toString
       .trim
@@ -584,7 +581,7 @@ class UiSmokeSuite extends SmokeSuite {
         back <- eventually(IO.blocking(slider.inputValue()))(_ == before)
         fill <- IO.blocking(
           page
-            .locator(".fh-slider>span")
+            .locator(".fh-slider-fill")
             .first()
             .evaluate("e => e.style.getPropertyValue('--fh-fill')")
             .toString

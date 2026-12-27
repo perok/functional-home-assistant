@@ -35,13 +35,15 @@ some colours they need have no HA equivalent.
 **A card's surface is the base's too** (`.fh-card`), so a card has one under every theme and one rule
 can take it away inside another card (ADR 0015).
 
-**Layers 1 and 2 assume no framework.** Where a framework's rule breaks a card (BeerCSS greying a
-disabled slider's fill), the fix is a rule in that framework's theme, in its terms, not a card rule
+**Nothing outside a theme knows which theme is used**, and every card is usable under `new Theme {}`
+(`BareThemeSmokeSuite`). The five rules this takes are in `theme.pkl`, where a theme's author reads
+them. Where a framework's rule breaks a card (BeerCSS pinning a button's height), the fix is a rule in that framework's theme, in its terms, not a card rule
 built to outrank it: a card rule aimed at one framework is dead weight under every other, and it
-hides the dependency from whoever writes the next theme. A base or card rule may still defend
-generically (a `block-size:auto` against any theme's button height) and name a framework as the
-example. What a card needs a theme to provide, such as drawing the slider's track, is listed for
-theme authors in `theme.pkl` ("What the base leaves to you").
+hides the dependency from whoever writes the next theme. No theme's framework is named outside the
+themes and `site.pkl`, which picks the default (`PklLibraryTestSuite`).
+
+**What a card would otherwise get from a framework is the base's, in `:where()`**: a button without the
+browser's border, a tab bar, a popup's frame. It weighs nothing, so any theme's own rule wins.
 
 ### A theme gets its own class names into a card's markup by declaration
 
@@ -61,8 +63,8 @@ is what makes "the core kit renders under any theme" true.
 
 - **Each layer is written readable and served minified**, with cross-rule restructuring off, since
   merging rules would reorder the cascade the layers depend on.
-- **The markup is framework-shaped; its classes are all ours.** Templates keep the semantic
-  structure BeerCSS styles (ADR 0026), but every class a template writes or a card's CSS selects is
+- **The markup is semantic; its classes are all ours.** A tag is chosen for what it means, which is
+  also what BeerCSS styles (ADR 0026), and every class a template writes or a card's CSS selects is
   an `fh-` one, checked per card; the theme puts the framework's classes beside them.
 - **A card's structural rule must outrank whatever a theme puts on the same element**, through
   `fh-` selectors alone (`.fh-slider-body>.fh-slider`, not `.fh-slider`), or it goes inert with

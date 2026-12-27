@@ -6,11 +6,11 @@ someone writing their own cards, and for us. Showing and switching things is eas
 number, showing a live text or building a card out of parts is not.
 
 **State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
-(ADR 0010), step 3, and step 6, whose decisions are in ADR 0015 and in the two guides.
+(ADR 0010), step 3, step 6, whose decisions are in ADR 0015 and in the two guides, and step 8.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
-1. steps 1, 3 and 6: built
+1. steps 1, 3, 6 and 8: built
 2. step 4's one vocabulary: the same option under the same name on every card
 3. step 2, then #804
 4. the rest: step 4's checked names, step 5, step 7
@@ -126,3 +126,11 @@ card needs one).
 - A new card is registered in six places; see which can be derived.
 
 **To decide:** each when it is reached. Only the `c.examples` move changes what an author can write.
+
+## 8. Nothing outside a theme knows the theme
+
+Built. The five rules are in `theme.pkl`, the reasons in ADR 0020, and BeerCSS 5.0.4 without its script
+in ADR 0026.
+
+Left for later: BeerCSS 5 can be loaded piece by piece, and the slider no longer uses it. The whole
+stylesheet is 17 KB gzipped, so it is worth it only if a page's load says so.

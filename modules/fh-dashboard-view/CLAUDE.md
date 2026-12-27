@@ -291,8 +291,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   nullable value) and why each failed.
   Customers: `tile`'s `value` (text), a live `secondary` on any card (text), and all four of
   the slider's moving slots — `state`
-  (text), `value` (`attr:value`), `fill` (`style:--fh-fill`, on the track's `<span>`, which
-  theme-beer turns into BeerCSS's `--_end`) and
+  (text), `value` (`attr:value`), `fill` (`style:--fh-fill`, on the track's `.fh-slider-fill`) and
   `fillColor` (`style:--fh-fill-colour`), both also on the label line, whose text takes a
   colour from the fill up to its edge. The slider's `value` is SERVER-ONLY (ADR 0025): the input is
   `data-bind`-ed to a separate client-owned `_<id>__slide`, because `data-on-signal-patch` fires on

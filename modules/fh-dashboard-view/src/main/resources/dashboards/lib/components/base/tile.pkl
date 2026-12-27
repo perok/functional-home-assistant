@@ -26,8 +26,7 @@ open class Tile extends nodeMod.ActiveNode {
     // ROW's, which holds neither place, so a press there never also posts the
     // tile's and a refused tile does not dim its latch.
     // The glyph in the shared badge, which is also the spinner's host, then the
-    // title with its reading and second line under it. A `div`, not BeerCSS's
-    // `<header>`, which is a 4rem app-bar grid.
+    // title with its reading and second line under it.
     tag = "article"
     classes = "fh-card fh-entity fh-tile-card"
     template = """

@@ -63,7 +63,14 @@ class Tabs extends nodeMod.Node {
       """
     // The panel must not be a box, so the tab's own layout reaches the
     // surrounding column.
-    css = ".fh-tab-panel{display:contents}"
+    css = """
+      .fh-tab-panel{display:contents}
+      /* In `:where`, so any theme's own bar wins. */
+      :where(.fh-tabs){display:flex;white-space:nowrap;overflow-x:auto;border-block-end:.0625rem solid var(--fh-border)}
+      :where(.fh-tabs>a){position:relative;flex:1 1 auto;padding:.75rem 1rem;text-align:center;color:var(--fh-text-dim);cursor:pointer}
+      :where(.fh-tabs>.fh-chosen){color:var(--fh-accent)}
+      :where(.fh-tabs>.fh-chosen)::before{content:"";position:absolute;inset:auto 0 0;block-size:.125rem;background:var(--fh-accent)}
+      """
   }
   layoutClasses { "fh-cols-full" }
   hidden tabCases: Mapping<varMod.Value, Listing<nodeMod.LayoutNode>> =

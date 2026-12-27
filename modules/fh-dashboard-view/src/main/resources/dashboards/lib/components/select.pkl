@@ -155,7 +155,7 @@ abstract class Select extends nodeMod.Node {
 }
 
 /// One button per option, the chosen one lit: a chooser's bar.
-/// A `div`, not a `nav`: under a `nav`, BeerCSS makes every `.tabs > a` the bar's full width.
+/// Not a `nav`: it sets a value here, and goes nowhere.
 class SelectButtons extends Select {
   card = "selectButtons"
   cardDef = new nodeMod.CardDef {

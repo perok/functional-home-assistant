@@ -55,6 +55,40 @@ class PartsSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("an If in a place leaves room for what is beside it") {
+    val places = TestServer.servedWorkspace(
+      "home",
+      """amends "@fh-dashboard/entry.pkl"
+        |import "@fh-dashboard/components.pkl" as c
+        |import "@fh-home/dump.pkl" as dump
+        |local k = dump.entities.light_kitchen
+        |local lit = c.iff(c.isOn(k)).then(c.label("lit"))
+        |access = c.access.public
+        |card = c.column(new {
+        |  (c.title("Title")) { start { lit; c.icon("mdi:fan") }; end { lit; c.tap.toggle(k) } }
+        |  (c.entityCard(k)) { end { lit; c.its.toggle } }
+        |  (c.entitySlider(k)) { end { lit; c.its.toggle } }
+        |})
+        |""".stripMargin,
+      FixtureEntries.parts.entities
+    )
+    withPageOn(places, Some(420 -> 1000)) { (page, _) =>
+      IO.blocking {
+        settle(page)
+        assertEquals(
+          eval(
+            page,
+            """() => { const ps = [...document.querySelectorAll('.fh-head-start,.fh-head-end,.fh-tile-end,.fh-slider-actions')]
+              |    .filter(p => p.children.length > 1);
+              |  return ps.length + ':' + ps.filter(p => p.lastElementChild.getBoundingClientRect().right >
+              |    p.getBoundingClientRect().right + 1).map(p => p.className).join() }""".stripMargin
+          ),
+          "4:"
+        )
+      }
+    }
+  }
+
   test("end is beside a card's text, bottom under it at its width") {
     withPageOn(served, Some(420 -> 1400)) { (page, _) =>
       IO.blocking {

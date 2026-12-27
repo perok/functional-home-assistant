@@ -31,7 +31,8 @@ const light: Mapping<String, String> = new {
 // Only the tokens that differ in dark mode; the rest inherit from `light`.
 const dark: Mapping<String, String> = new {
   ["primary-background-color"] = "#111111"
-  ["secondary-background-color"] = "#1c1c1c"
+  // HA's is #1c1c1c, which a button on a card cannot be told from.
+  ["secondary-background-color"] = "#333333"
   ["card-background-color"] = "#1e1e1e"
   ["primary-text-color"] = "#e1e1e1"
   ["secondary-text-color"] = "#9e9e9e"

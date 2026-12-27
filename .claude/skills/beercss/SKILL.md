@@ -55,9 +55,6 @@ wrapper's whole `style.cssText`, over what the server sent, and the light/dark b
 not needed, since the palettes follow the device in CSS. So nothing in BeerCSS's docs that needs
 `ui(...)` works here: snackbars, menus and dialogs it opens, ripples, `updateMode`.
 
-BeerCSS's `.slider>input:disabled~span:not([class]){background:var(--outline)}` greys a disabled row's
-fill over the card's colour; `theme-beer.pkl` puts it back.
-
 `.button`/`button` is `inline-flex` + **`box-sizing:content-box`**, so it sizes
 to its label and a plain `inline-size:100%` overflows by its 2rem of padding.
 The button card makes a labelled button (`.fh-press`) fill its layout cell with
@@ -70,13 +67,7 @@ it works on any background. `.chip` is the opposite primitive and is already
 `border-box`, content-sized and pill-shaped. It is what the `pill` card renders,
 on the same surface, paired with an `fh-hug` cell.
 
-`.slider.max` is `position:absolute;inset:0` — the whole card IS the slider, so
-anything drawn over it (`.slider-head`) needs `pointer-events:none` or it
-becomes a dead strip. It also ships `touch-action:none` + `cursor:grab`; the
-slider card overrides both (`pan-y` so a slider card still scrolls, `ew-resize`
-because the control only moves sideways), and its `cardDef.script`
-(`sliderTouchScript` in `components/base/slider.pkl`) decides when a touch is a
-drag rather than a scroll.
+The slider card uses none of BeerCSS's `.slider` (ADR 0020): its track, input and fill are its own.
 
 Dashboard BEHAVIOR stays with Datastar/backend: dialogs are transient
 `<dialog open>` fragments patched into `#popups`, tab switching is our surface
