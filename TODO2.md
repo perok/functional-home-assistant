@@ -105,8 +105,8 @@ query-scoped dynamic re-renders, column layout — were removed; git history has
 - [x] "show if" / conditional visibility. **Done, and as branches rather than visibility** —
       ``c.iff(p).then(card).`else`(card)`` builds an `If`, which is the tabs machinery with a
       quantified condition over live entity state instead of a click: the inactive branch is not
-      rendered and receives no updates. Demo entry: `pkl-if.dashboard.pkl`. What is still missing
-      is `elif` (see TODO.md).
+      rendered and receives no updates. What is still missing is
+      `elif` (see TODO.md).
 - [ ] Event coalescing under state_changed bursts: debounce/batch, collapsing repeated touches
       of the same node into one render+push (already flagged as FUTURE in Server.scala). Do
       after the shared-fanout refactor — it changes where batching goes.
