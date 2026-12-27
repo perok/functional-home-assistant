@@ -373,6 +373,14 @@ facts {
     !cardsOf.apply(garage).contains("slider")
   }
 
+  ["an attribute a light cannot have is refused, one it can is not"] {
+    module.catch(() -> c.entityCard(kitchen).value("brigtness").slots).contains("no attribute 'brigtness'")
+    c.entityCard(kitchen).value("color_mode").slotsByName.containsKey("value")
+    c.entityCard(kitchen).value("friendly_name").slotsByName.containsKey("value")
+    // A kind that lists none is not held to a list.
+    c.entityCard(outside).value("anything").slotsByName.containsKey("value")
+  }
+
   ["a stepper sets what a slider on the same thing sets, by the axis' own press"] {
     local guests: hass.InputNumberEntity = new { entity_id = "input_number.guests"; min = 0; max = 12 }
     local s = c.stepper(guests)
@@ -1199,7 +1207,7 @@ facts {
     power.slotsByName["name"].value == "Toggle"
     // A toggle's pill is lit while its entity is on; other calls' are not.
     power.liveClasses["fh-active"].entityId == kitchen.entity_id
-    c.pill(c.tap.call("light/turn_on", kitchen).with("effect", "x")).label("x").active == false
+    c.pill(c.tap.call(c.tap.service("light/turn_on"), kitchen).with("effect", "x")).label("x").active == false
     // A tap with no icon shows its label; an author's label is always shown.
     local evening: hass.SceneEntity = new { entity_id = "scene.kveld"; friendly_name = "Kveld" }
     c.pill(c.tap.activate(evening)).slotsByName["label"].value == "Kveld"
@@ -1296,7 +1304,7 @@ facts {
       }
       value = simpleMod.state()
       fillDefault = "var(--fh-default-color)"
-      commit = c.tap.call("light/turn_on", kitchen).postingChecked("brightness", (sliderBase.slide) { type = "int" }, simpleMod.within(1, 255))
+      commit = c.tap.call(c.tap.service("light/turn_on"), kitchen).postingChecked("brightness", (sliderBase.slide) { type = "int" }, simpleMod.within(1, 255))
       subject = kitchen.entity_id
       active = slotMod.activeOf(kitchen)!!
     }
@@ -1721,15 +1729,15 @@ facts {
   }
 
   ["an area tap has no state to be inert on"] {
-    local b = c.button("Stue av", c.tap.call("light/turn_off", stue))
+    local b = c.button("Stue av", c.tap.call(c.tap.service("light/turn_off"), stue))
     b.declared["tap"].target.keys == Set("area_id")
     b.declared["tap"].target["area_id"].toList() == List(stue.area_id)
     !b.slotsByName.containsKey("tapDisabled")
   }
 
   ["a typed verb is `call` with the service filled in"] {
-    c.tap.lights.off(stue) == c.tap.call("light/turn_off", stue)
-    c.tap.lights.toggle(kitchen) == c.tap.call("light/toggle", kitchen)
+    c.tap.lights.off(stue) == c.tap.call(c.tap.service("light/turn_off"), stue)
+    c.tap.lights.toggle(kitchen) == c.tap.call(c.tap.service("light/toggle"), kitchen)
     // The entity card's default, spelled for any card: the domain's service, or
     // more-info where there is none.
     c.tap.default(kitchen) == c.tap.toggle(kitchen)
@@ -1741,10 +1749,10 @@ facts {
     local night: hass.ScriptEntity = new { entity_id = "script.night" }
     local restart: hass.ButtonEntity = new { entity_id = "button.restart" }
     local bell: hass.InputButtonEntity = new { entity_id = "input_button.bell" }
-    c.tap.activate(kveld) == c.tap.call("scene/turn_on", kveld)
-    c.tap.activate(night) == c.tap.call("script/turn_on", night)
-    c.tap.activate(restart) == c.tap.call("button/press", restart)
-    c.tap.activate(bell) == c.tap.call("input_button/press", bell)
+    c.tap.activate(kveld) == c.tap.call(c.tap.service("scene/turn_on"), kveld)
+    c.tap.activate(night) == c.tap.call(c.tap.service("script/turn_on"), night)
+    c.tap.activate(restart) == c.tap.call(c.tap.service("button/press"), restart)
+    c.tap.activate(bell) == c.tap.call(c.tap.service("input_button/press"), bell)
     c.tap.activate(kveld).with("transition", "2").data["transition"] == "2"
   }
 
@@ -1760,17 +1768,17 @@ facts {
 
   ["a value-carrying tap is the same call carrying its value as typed"] {
     // The page never spells a value: the server sends what the call declares.
-    local plain = c.tap.call("light/turn_on", kitchen)
+    local plain = c.tap.call(c.tap.service("light/turn_on"), kitchen)
     plain.service == "light/turn_on"
     plain.data.isEmpty
-    local valued = c.tap.call("light/turn_on", kitchen).with("effect", "Color loop")
+    local valued = c.tap.call(c.tap.service("light/turn_on"), kitchen).with("effect", "Color loop")
     valued.service == "light/turn_on"
     valued.target == kitchen
     valued.data.toMap() == Map("effect", "Color loop")
-    c.tap.call("a/b", kitchen).with("k", 128).data["k"] == 128
-    c.tap.call("a/b", kitchen).with("k", true).data["k"] == true
-    c.tap.call("a/b", kitchen).with("k", List(120, 100)).data["k"] == List(120, 100)
-    c.tap.call("a/b", kitchen).with("k", 1).with("j", 2).data.keys == Set("k", "j")
+    c.tap.call(c.tap.service("a/b"), kitchen).with("k", 128).data["k"] == 128
+    c.tap.call(c.tap.service("a/b"), kitchen).with("k", true).data["k"] == true
+    c.tap.call(c.tap.service("a/b"), kitchen).with("k", List(120, 100)).data["k"] == List(120, 100)
+    c.tap.call(c.tap.service("a/b"), kitchen).with("k", 1).with("j", 2).data.keys == Set("k", "j")
   }
 
 

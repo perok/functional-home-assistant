@@ -14,7 +14,7 @@ guides, and step 8.
 1. steps 1, 3, 6 and 8: built
 2. step 4's one vocabulary, the same option under the same name on every card: built
 3. step 2, then the climate card out of #804: built
-4. step 4's checked names, then step 5
+4. step 4's checked names: built; then step 5
 5. the gauge (step 9), if there is time; step 7 last
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
@@ -54,35 +54,12 @@ Built.
 
 ## 4. Silent mistakes, and one way to write things
 
-**Decided:** Pkl refuses a name that is neither in the library nor in the dump, by its types. The
-server, after the build, only warns, since services and attributes come and go: a service named with
-`c.tap.service(…)`, or an attribute of a kind that lists none, which Home Assistant does not have now.
+Built. The names are in ADR 0013, and `docs/pkl-editor-support.md` has what the editor flags while
+typing. A service added or removed makes a new dump; what that costs on the Pi is to be measured.
 
-Tried against pkl-lsp and a real home's service list (643 services in 98 domains) on 2026-12-27:
-
-| Mistake | How it is refused | Flagged while typing |
-|---|---|---|
-| A misspelled service | services are names in the dump, `dump.services.light.turn_on` | yes, and completed |
-| A service as a bare string | `c.tap.call` takes a `hass.Service`; `c.tap.service("my_thing/do")` makes one | yes |
-| A service on the wrong kind of entity | the service carries the domains it acts on | at build |
-| `c.tap.toggle(sensor)` | the argument is a union of the kinds that toggle | yes |
-| The same for a kind with no class yet (`weather`) | `hass/actions.pkl` has no row for it | at build |
-| A set with no `.render(…)` | only what `render` returns has `build` | yes |
-| A misspelled theme token | the key is a union of the tokens we read, and completed | yes |
-| A misspelled attribute, `.value("brigtness")` | the check a query already makes, for the domains that list theirs | at build |
-
-- **Not a union of service names.** `c.tap.call` is the library's, which cannot see a home's dump,
-  so a union could only hold the services we ship a list of. A misspelling would also print the
-  whole union: 16 KB for this home, where a missing name in the dump prints "Did you mean".
-- **The fields a service takes are not checked:** Home Assistant's own list is not complete.
-- **Cost:** 93 KB on a dump of 1.4 MB, no difference seen in evaluation time on the dev machine; to
-  be measured on the Pi. A service added or removed makes a new dump, checked as any other is.
-- **Tokens:** a whole Home Assistant theme can no longer be pasted in as it is. What we do not read
-  had no effect; a variable of one's own goes in `styles`.
-
-Beside it: one vocabulary (built: every condition combines, and an option has one name on every
-card, ADR 0015), errors without the library's own frames, and `.render(c.entityCard)`, which
-builds but which the editor marks as a type error.
+**Not built:** a warning for an attribute of a kind that lists none and that Home Assistant does not
+have now. A light that is off, or anything unavailable, lacks attributes it has a moment later, so
+the log would warn about dashboards that are right.
 
 ## 5. Taps
 

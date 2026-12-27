@@ -96,6 +96,8 @@ brings the new one without touching your files.
   ```
 
   Set both: a palette has its own colour for the dark, and keeps it otherwise.
+  The names are the ones that change something, offered as you type; any other
+  is refused.
 
   Only `site.pkl` sets a theme; every island wears it. The palettes belong to
   the default one. A theme of your own, `theme =
@@ -379,7 +381,8 @@ q.from(dump.lights.all)
   ```
 - `.orderBy(q.asc(q.prop("friendly_name")))` orders them and `.limit(n)` caps
   how many show.
-- `.build()` ends the chain. The result is a card like any other (a `group`
+- `.build()` ends the chain, once `.render(…)` or `.caseOf(…)` has said what the
+  members look like. The result is a card like any other (a `group`
   holding the members), so `.fullWidth()` and `.cellClassWhen(…)` and the rest
   apply. Your own card whose whole template is one slot takes the chain
   without `.build()`: `members.of(q.from(…).render(…))`
@@ -487,8 +490,21 @@ programme's length before it starts.
 
 ## What a button can act on
 
-A tap names its own target. `c.tap.call(service, target)` runs any HA service,
-and `c.tap.lights.on/off/toggle` are the light shortcuts. The target can be:
+A tap names its own target. `c.tap.lights.on/off/toggle` are the light
+shortcuts, and `c.tap.call(service, target)` runs any service your Home Assistant
+has. The dump names them all, so they are offered as you type, and a misspelled
+one or a light service on a switch is refused when the dashboard builds:
+
+```pkl
+c.button("Party", c.tap.call(dump.services.light.turn_on, lamp).with("effect", "colorloop"))
+```
+
+Where a name is also a word of Pkl's, write it in backticks:
+`` dump.services.`switch`.turn_on ``. A service the dump does not have yet is
+`c.tap.service("my_thing/do")`: nothing checks that name, but the log warns when
+Home Assistant has no such service.
+
+The target can be:
 
 - **an entity**: `c.tap.lights.off(dump.lights.taklys)`
 - **an area or a floor**: `c.tap.lights.off(dump.areas.stue)`. HA works out

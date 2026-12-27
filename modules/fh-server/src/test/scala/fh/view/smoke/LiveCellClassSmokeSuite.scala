@@ -36,7 +36,7 @@ class LiveCellClassSmokeSuite extends SmokeSuite {
          |  children {
          |    // The label is BYTES, so a rename re-renders this node while the
          |    // class's own signal stands still.
-         |    ((c.button("", c.tap.call("light/toggle", dump.entities.${kitchen.dumpKey}))) {
+         |    ((c.button("", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey}))) {
          |      label = c.exprOf(dump.entities.${kitchen.dumpKey}, "value.attr[?'friendly_name'].orValue('')")
          |    }).cellClassWhen("warm", kitchenOn)
          |    (c.button("Lock", c.tap.toggle(dump.entities.${lock.dumpKey}))) {
@@ -61,7 +61,7 @@ class LiveCellClassSmokeSuite extends SmokeSuite {
          |
          |card = (c.column) {
          |  children {
-         |    ((c.button("", c.tap.call("light/toggle", dump.entities.${kitchen.dumpKey}))) {
+         |    ((c.button("", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey}))) {
          |      label = c.exprOf(dump.entities.${kitchen.dumpKey}, "value.attr[?'friendly_name'].orValue('')")
          |    }).cellStyle("--fh-level", (simpleMod.attr("brightness")) {
          |      entityId = dump.entities.${kitchen.dumpKey}.entity_id

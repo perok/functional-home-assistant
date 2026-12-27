@@ -277,12 +277,12 @@ function moreInfoBody(e: hass.Entity): layoutMod.Column = moreinfo.moreInfoBody(
 
 // ---- constructors as values, for a query's render positions ----
 
-hidden entityCard: (hass.Entity) -> entityMod.EntityCard = entityMod.entityCard
-hidden toggle: (hass.Entity) -> control.Toggle = control.toggle
+hidden entityCard: (pred.Addressed) -> entityMod.EntityCard = (e) -> entityCard(e as hass.Entity)
+hidden toggle: (pred.Addressed) -> control.Toggle = (e) -> toggle(e as hass.Entity)
 // Through the method, which hands over `defaults`.
-hidden entitySlider: (hass.Entity) -> sliderMod.EntitySlider = (e) -> entitySlider(e)
-hidden thinSlider: (hass.Entity) -> sliderMod.EntitySlider = sliderMod.thinSlider
-hidden stepper: (hass.Entity) -> stepperMod.EntityStepper = stepperMod.stepper
+hidden entitySlider: (pred.Addressed) -> sliderMod.EntitySlider = (e) -> entitySlider(e as hass.Entity)
+hidden thinSlider: (pred.Addressed) -> sliderMod.EntitySlider = (e) -> thinSlider(e as hass.Entity)
+hidden stepper: (pred.Addressed) -> stepperMod.EntityStepper = (e) -> stepper(e as hass.Entity)
 
 // ---- the library's index ----
 //

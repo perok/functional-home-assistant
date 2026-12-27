@@ -34,9 +34,9 @@ function default(e: hass.Entity): core.TapAction =
 function activate(x: hass.Activatable): core.Call =
   (core.byDomain(x)!!) { label = x.friendly_name ?? x.entity_id }
 
-/// `service` on `target`, for any service with no typed verb here. Carry one
-/// value with `.with(key, value)`:
-/// `c.tap.call("light/turn_on", l).with("effect", "colorloop")`.
+/// `service` on `target`, for any service with no typed verb here. The dump
+/// names every one there is; carry values with `.with(key, value)`:
+/// `c.tap.call(dump.services.light.turn_on, l).with("effect", "colorloop")`.
 ///
 /// An area or floor reaches every entity HA puts there when the call runs, so
 /// a light added to the room later is included (issue #389). A set reaches the
@@ -44,11 +44,18 @@ function activate(x: hass.Activatable): core.Call =
 /// the same members:
 ///
 ///     local lit = q.from(hass.lights(dump.areas.stue.all)).where(q.eq(q.stateProp, "on"))
-///     c.button("Stue av", c.tap.call("light/turn_off", lit))
+///     c.button("Stue av", c.tap.call(dump.services.light.turn_off, lit))
 ///       .secondary(c.expr(#"string(lit) + ' on'"#))
 ///       .inputs(new Mapping { ["lit"] = lit.count() })
-function call(service: String, target: core.Target|q.EntitySet): core.Call =
+function call(service: hass.Service, target: core.Target|q.EntitySet): core.Call =
   core.call(service, lowered(target))
+
+/// A service by its name, for one the dump does not have: a script written
+/// later, an integration not set up yet. Nothing checks the name before the
+/// press; the server's log says when Home Assistant has no such service.
+///
+///     c.tap.call(c.tap.service("my_thing/do"), l)
+function service(named: String): hass.Service = new { name = named }
 
 const local function lowered(t: core.Target|q.EntitySet): core.Target =
   if (t is q.EntitySet) t.count() else t

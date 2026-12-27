@@ -77,7 +77,7 @@ local globbedSite = (siteMod) {
 }
 
 local themedSite = (siteMod) {
-  theme { palette = "dusk"; tokens { ["ha-card-border-radius"] = "4px" } }
+  theme { palette = "dusk"; tokens { ["divider-color"] = "#444444" } }
   card = c.title("x")
 }
 

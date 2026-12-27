@@ -32,6 +32,7 @@ class PklEditorSupportSuite extends DumpOnTimeout {
        |import "@fh-dashboard/core/node.pkl" as nodeMod
        |import "@fh-dashboard/core/slot.pkl" as slotMod
        |import "@fh-dashboard/query.pkl" as q
+       |import "@fh-dashboard/theme.pkl" as themeMod
        |import "@fh-home/dump.pkl" as dump
        |
        |local light = dump.entities.${HouseFixture.kitchenLight.dumpKey}
@@ -190,6 +191,48 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       Status.Gap(
         "CEL compiles in the build's validate, which the editor does not run"
       )
+    ),
+    Case(
+      "the home's services",
+      "card = c.button(\"On\", c.tap.call(dump.services.light.‸))",
+      "turn_on, light",
+      Ask.Completion(Set("turn_on", "turn_off")),
+      Status.Works
+    ),
+    Case(
+      "a misspelled service, flagged before the build",
+      "card = c.button(\"On\", c.tap.call(dump.services.light.turn_o‸m, light))",
+      "",
+      Ask.Diagnostic("turn_om"),
+      Status.Works
+    ),
+    Case(
+      "a service as a plain string, flagged before the build",
+      """card = c.button("On", c.tap.call("light/turn‸_on", light))""",
+      "",
+      Ask.Diagnostic("Service"),
+      Status.Works
+    ),
+    Case(
+      "a set with no `render`, flagged before the build",
+      "card = q.from(dump.lights.all).bui‸ld()",
+      "",
+      Ask.Diagnostic("build"),
+      Status.Works
+    ),
+    Case(
+      "a misspelled theme token, flagged before the build",
+      """card = c.title((new themeMod.Theme { tokens { ["primry‸-color"] = "red" } }).tokens["primary-color"])""",
+      "",
+      Ask.Diagnostic("primry"),
+      Status.Works
+    ),
+    Case(
+      "a card's name as what a set renders, not flagged",
+      "card = q.from(dump.lights.all).render(c.entity‸Card).build()",
+      "",
+      Ask.Clean,
+      Status.Works
     )
   )
 
@@ -261,6 +304,9 @@ object PklEditorSupportSuite {
     /** Some diagnostic of the module mentions this. */
     case Diagnostic(contains: String)
 
+    /** The module has no diagnostic but the header's unused names. */
+    case Clean
+
   enum Status derives CanEqual:
     case Works
     case Gap(why: String)
@@ -282,6 +328,7 @@ object PklEditorSupportSuite {
         case Ask.Hover(_)      => "hover"
         case Ask.Definition(_) => "definition"
         case Ask.Diagnostic(_) => "diagnostic"
+        case Ask.Clean         => "no diagnostic"
       val (status, why) = k.status match
         case Status.Works    => ("works", "")
         case Status.Gap(why) => ("**gap**", why)
@@ -365,15 +412,34 @@ object PklEditorSupportSuite {
           Answer(uris.exists(_.endsWith(endsWith)), uris.mkString(", "))
         }
       case Ask.Diagnostic(contains) =>
-        lsp.diagnosticsFor(uri, 15.seconds).map { d =>
-          val messages = d.toList
-            .flatMap(_.hcursor.downField("diagnostics").values.toList.flatten)
-            .flatMap(_.hcursor.downField("message").as[String].toOption)
+        messages(uri).map(ms =>
           Answer(
-            messages.exists(_.contains(contains)),
-            messages.mkString(" / ")
+            ms.exists(_.exists(_.contains(contains))),
+            ms.toList.flatten.mkString(" / ")
           )
-        }
+        )
+      case Ask.Clean =>
+        messages(uri).map(ms =>
+          Answer(
+            ms.exists(_.forall(_.startsWith("Unused"))),
+            ms.fold("no answer")(_.mkString(" / "))
+          )
+        )
+
+    /** `None` when pkl-lsp said nothing at all. */
+    private def messages(uri: String): IO[Option[List[String]]] =
+      lsp
+        .diagnosticsFor(uri, 15.seconds)
+        .map(
+          _.map(
+            _.hcursor
+              .downField("diagnostics")
+              .values
+              .toList
+              .flatten
+              .flatMap(_.hcursor.downField("message").as[String].toOption)
+          )
+        )
 
     private def strings(c: ACursor): String =
       c.as[String]

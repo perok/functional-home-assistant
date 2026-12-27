@@ -12,7 +12,7 @@ import io.circe.*
 import io.circe.derivation.ConfiguredEncoder
 import io.circe.syntax.*
 import cats.syntax.all.*
-import perok.ha.{GetStatesData, ServiceDomain, ServicesData}
+import perok.ha.GetStatesData
 
 import java.time.Instant
 
@@ -151,11 +151,11 @@ object client {
         with CommandResponse.AsResult[Unit] derives ConfiguredEncoder
 
     // https://developers.home-assistant.io/docs/api/websocket#fetching-service-actions
+    // By domain, then by service. Left as JSON: an integration describes its
+    // own services, and one odd description must not cost the others.
     case class `get_services`()
         extends CommandPhase
-        with CommandResponse.AsResult[List[ServiceDomain]](using
-          DocumentJson.circeDecoderFor(using ServicesData.schema).map(_.value)
-        ) derives ConfiguredEncoder
+        with CommandResponse.AsResult[Json] derives ConfiguredEncoder
 
     // https://developers.home-assistant.io/docs/api/websocket#fetching-states
     // Same representation as REST `/api/states`, hence the shared schema.

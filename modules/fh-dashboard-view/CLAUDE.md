@@ -365,7 +365,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   by a default derived from its OWN entity: its domain's service where it has one, more-info where
   it does not — and more-info for a `lock` too, whose Lock/Unlock buttons are what act
   (`hass/actions.pkl`'s `cardOpensMoreInfo`, `c.lock.controls`) — and `tapAction = null` to opt out entirely. Every route is a build-time literal except the
-  four `CallByState` domains. `c.tap.call("homeassistant/toggle", e)` is the explicit escape hatch,
+  four `CallByState` domains. `c.tap.call(dump.services.homeassistant.toggle, e)` is the explicit escape hatch,
   and a `c.button`/`c.pill` with no action, or a `c.entityButton`/`c.toggle` whose domain implies none, is a BUILD error rather than a
   post HA rejects), capability-conditional composition off the dump's groups
   (`c.entitySlider(l.colourTemp)` / `c.entitySlider(l.colour)` (the hue) / `c.select(l.effects)` — a card takes the capability GROUP, which

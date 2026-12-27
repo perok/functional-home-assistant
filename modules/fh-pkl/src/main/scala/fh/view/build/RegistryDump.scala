@@ -142,11 +142,21 @@ object RegistryDump {
       api.configDeviceRegistryList.map(_.values.toList),
       api.configAreaRegistryList,
       api.configFloorRegistryList,
-      api.configAuthList
-    ).flatMapN((states, registry, devices, areas, floors, accounts) =>
+      api.configAuthList,
+      api.getServices
+    ).flatMapN((states, registry, devices, areas, floors, accounts, services) =>
       IO.blocking(
         transform(
-          build(states, registry, devices, areas, floors, accounts, carried)
+          build(
+            states,
+            registry,
+            devices,
+            areas,
+            floors,
+            accounts,
+            carried,
+            services
+          )
         )
       )
     )
@@ -171,7 +181,8 @@ object RegistryDump {
       areas: List[Area],
       floors: List[Floor],
       accounts: List[HaAccount] = Nil,
-      carried: Set[String] = CapabilityAttributes
+      carried: Set[String] = CapabilityAttributes,
+      services: Json = Json.obj()
   ): Json = {
     val byEntityId: Map[String, RegistryEntity] =
       registry.map(e => ReadableEntityId.toString(e.entity_id) -> e).toMap
@@ -272,8 +283,43 @@ object RegistryDump {
             "is_owner" -> Json.fromBoolean(a.is_owner)
           )
         }
-      )
+      ),
+      "services" -> serviceFacts(services)
     )
+  }
+
+  /** `domain -> service -> {target, domains}` of HA's `get_services`. Without a
+    * `target`, HA may still take an `entity_id` field; and an integration that
+    * describes nothing has said nothing, so it is allowed either way.
+    */
+  private def serviceFacts(byDomain: Json): Json = {
+    def facts(service: Json): Json = {
+      val c = service.hcursor
+      val fields = c.downField("fields").keys.fold(Set.empty[String])(_.toSet)
+      c.get[Json]("target").toOption.filter(_.isObject) match {
+        case Some(target) =>
+          val kinds = target.hcursor
+            .get[List[Json]]("entity")
+            .getOrElse(Nil)
+            .map(_.hcursor.get[List[String]]("domain").getOrElse(Nil))
+          // One entry that names no domain takes any.
+          val domains =
+            if (kinds.exists(_.isEmpty)) Nil else kinds.flatten.distinct.sorted
+          Json.obj(
+            "target" -> Json.fromString("needed"),
+            "domains" -> Json.fromValues(domains.map(Json.fromString))
+          )
+        case None =>
+          val target =
+            if (fields.contains("entity_id") || fields.isEmpty) "allowed"
+            else "none"
+          Json.obj("target" -> Json.fromString(target))
+      }
+    }
+    Json.fromFields(for {
+      (domain, services) <- byDomain.asObject.toList.flatMap(_.toList)
+      named <- services.asObject.toList
+    } yield domain -> Json.fromJsonObject(named.mapValues(facts)))
   }
 
   /** `_2`, `_3`, ... on a repeat; input order decides who keeps the bare slug,

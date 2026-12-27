@@ -13,7 +13,21 @@ import "hass/lock.pkl" as hassLock
 import "hass/sensor.pkl" as hassSensor
 import "hass/binary_sensor.pkl" as hassBinarySensor
 
+/// Attributes Home Assistant itself puts on an entity of any kind.
+const local ANY_REPORTS: Set<String> = Set(
+  "assumed_state", "attribution", "device_class", "entity_picture", "friendly_name", "icon", "supported_features")
+
 typealias EntityId = String(matches(Regex(#"[a-z_0-9]+\.[a-z0-9_]+"#)))
+
+/// Something Home Assistant can be asked to do: `dump.services.light.turn_on`.
+class Service {
+  /// `"light/turn_on"`.
+  name: String(matches(Regex(#"[a-z0-9_]+/[a-z0-9_]+"#)))
+  /// Whether a call must say what it acts on, may, or cannot.
+  target: "needed"|"allowed"|"none" = "allowed"
+  /// The kinds of entity it acts on, empty for any; null where HA does not say.
+  domains: List<String>? = null
+}
 
 // Capability attributes (device_class, supported_color_modes, min/max, …) are
 // not declared here: they sit on the per-entity class the dump generates, only
@@ -59,6 +73,12 @@ abstract class Entity {
   /// light). Empty means "domain not modelled", which `query.pkl` does not
   /// check against.
   hidden volatileAttrs: Mapping<String, String> = new {}
+
+  /// Whether this entity can have an attribute `attrName`, as far as the dump
+  /// says: always, for a kind that lists none.
+  function mayReport(attrName: String): Boolean =
+    volatileAttrs.isEmpty || volatileAttrs.containsKey(attrName)
+      || ANY_REPORTS.contains(attrName) || hasProperty(attrName)
 
   /// The entities this one drives (a light group's bulbs), as references to
   /// the dump entities; groups nest. Empty for a plain entity.

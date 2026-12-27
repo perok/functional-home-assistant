@@ -107,6 +107,44 @@ class RegistryDumpSuite extends munit.FunSuite {
   private def field(dump: Json, key: String, name: String): Json =
     entityOf(dump, key).hcursor.downField(name).focus.getOrElse(Json.Null)
 
+  test("a service says whether it takes a target, and of which kinds") {
+    val services = io.circe.parser
+      .parse("""{
+        "light": { "turn_on": {
+          "fields": {"effect": {}},
+          "target": {"entity": [{"domain": ["light"], "supported_features": [4]}]}
+        } },
+        "homeassistant": {
+          "toggle": { "fields": {}, "target": {} },
+          "restart": { "description": "Restarts", "fields": {"safe_mode": {}} },
+          "update_entity": { "fields": {"entity_id": {"required": true}} }
+        },
+        "mixed": { "do": { "target": {"entity": [{"domain": ["b", "a"]}, {"integration": "x"}]} } },
+        "python_script": { "mine": { "name": "", "fields": {} } },
+        "odd": 3
+      }""")
+      .fold(throw _, identity)
+    val facts = RegistryDump
+      .transform(
+        RegistryDump.build(Map.empty, Nil, Nil, Nil, Nil, services = services)
+      )
+      .hcursor
+      .downField("services")
+    def of(domain: String, service: String) = {
+      val c = facts.downField(domain).downField(service)
+      (
+        c.get[String]("target").toOption,
+        c.get[List[String]]("domains").toOption
+      )
+    }
+    assertEquals(of("light", "turn_on"), (Some("needed"), Some(List("light"))))
+    assertEquals(of("homeassistant", "toggle"), (Some("needed"), Some(Nil)))
+    assertEquals(of("mixed", "do"), (Some("needed"), Some(Nil)))
+    assertEquals(of("homeassistant", "restart"), (Some("none"), None))
+    assertEquals(of("homeassistant", "update_entity"), (Some("allowed"), None))
+    assertEquals(of("python_script", "mine"), (Some("allowed"), None))
+  }
+
   test("an entity with state but no registry row is kept") {
     val dump = RegistryDump.build(
       states = Map("sun.sun" -> full()),

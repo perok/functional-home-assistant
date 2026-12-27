@@ -14,8 +14,8 @@ open class Palette {
   md3Light: Mapping<String, String>
   md3Dark: Mapping<String, String>
   /// HA's tokens; `tokensDark` is what differs in the dark.
-  tokens: Mapping<String, String> = tokenPalette.light
-  tokensDark: Mapping<String, String> = tokenPalette.dark
+  tokens: Mapping<tokenPalette.Token, String> = tokenPalette.light
+  tokensDark: Mapping<tokenPalette.Token, String> = tokenPalette.dark
 }
 
 /// One whose HA tokens are its own MD3 roles, so the two never disagree. The
@@ -25,7 +25,7 @@ class Md3Palette extends Palette {
   tokensDark { ...fromRoles(md3Dark, "surface-container") }
 }
 
-const local function fromRoles(md3: Mapping<String, String>, card: String): Mapping<String, String> = new {
+const local function fromRoles(md3: Mapping<String, String>, card: String): Mapping<tokenPalette.Token, String> = new {
   ["primary-color"] = md3["primary"]
   ["text-primary-color"] = md3["on-primary"]
   ["primary-background-color"] = md3["surface"]

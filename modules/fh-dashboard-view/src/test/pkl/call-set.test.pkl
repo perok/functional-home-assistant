@@ -33,19 +33,19 @@ local function setOf(n: nodeMod.Node): Mapping =
 
 facts {
   ["a set call targets the set it filters"] {
-    let (b = c.button("Av", c.tap.call("light/turn_off", lit)))
+    let (b = c.button("Av", c.tap.call(c.tap.service("light/turn_off"), lit)))
       b.declared["tap"].target.keys == Set("entity_id")
       && (setOf(b)["candidates"] as Listing).toList() == List("light.taklys", "light.lampe")
   }
   ["a guard naming another entity rides in the tally"] {
-    let (g = (setOf(c.button("Av", c.tap.call("light/turn_off", litByDay)))["when"] as Mapping)["light.lampe"] as Mapping)
+    let (g = (setOf(c.button("Av", c.tap.call(c.tap.service("light/turn_off"), litByDay)))["when"] as Mapping)["light.lampe"] as Mapping)
       ((g["steps"] as Listing).toList().single as Mapping)["kind"] == "AllOf"
       && ((g["source"] as Mapping)["items"] as Listing).toList().any((p) ->
         ((p as Mapping)["steps"] as Listing).toList().map((s) -> (s as Mapping)["kind"]) == List("Compare", "Not")
         && ((p as Mapping)["source"] as Mapping)["of"] == "sun.sun")
   }
   ["equal sets declare equal calls, different ones do not"] {
-    let (declOf = (s: q.EntitySet) -> c.button("Av", c.tap.call("light/turn_off", s)).declared["tap"])
+    let (declOf = (s: q.EntitySet) -> c.button("Av", c.tap.call(c.tap.service("light/turn_off"), s)).declared["tap"])
       declOf.apply(lit) == declOf.apply(q.from(List(taklys, lampe)).where(q.eq(q.stateProp, "on")))
       && declOf.apply(lit) != declOf.apply(litByDay)
   }
@@ -81,14 +81,14 @@ facts {
       && d.exclude["entity_id"].toList() == List("light.taklys", "light.lampe")
   }
   ["a set of another domain is a build error, naming the strays"] {
-    module.catch(() -> c.tap.call("light/turn_off", q.from(List(taklys, bryter))))
+    module.catch(() -> c.tap.call(c.tap.service("light/turn_off"), q.from(List(taklys, bryter))))
       .contains("switch.bryter is not light")
   }
   ["homeassistant/* takes any domain"] {
-    c.tap.call("homeassistant/turn_off", q.from(List(taklys, bryter))).target is pred.Tally
+    c.tap.call(c.tap.service("homeassistant/turn_off"), q.from(List(taklys, bryter))).target is pred.Tally
   }
   ["a set the build emptied is a build error"] {
-    module.catch(() -> c.tap.call("light/turn_off", q.from(List(taklys)).where(false)))
+    module.catch(() -> c.tap.call(c.tap.service("light/turn_off"), q.from(List(taklys)).where(false)))
       .contains("no candidates")
   }
   ["an excluded set of areas is its tally, under area_id"] {
@@ -99,7 +99,7 @@ facts {
         == List("soverom")
   }
   ["a set of floors targets floor_id, whatever the service's domain"] {
-    let (d = c.button("Av", c.tap.call("light/turn_off", q.from(List(etasje)).where(night))).declared["tap"])
+    let (d = c.button("Av", c.tap.call(c.tap.service("light/turn_off"), q.from(List(etasje)).where(night))).declared["tap"])
       d.target.keys == Set("floor_id")
   }
   ["an entity set carries no kind"] {

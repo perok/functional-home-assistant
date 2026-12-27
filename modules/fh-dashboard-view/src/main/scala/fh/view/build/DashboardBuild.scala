@@ -5,7 +5,7 @@ import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.runtime.render.CompiledTheme
 import fh.view.FHError
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.{CallDecl, Dashboard, Theme}
 import io.circe.Json
 import fh.view.telemetry.Logging
 import org.typelevel.log4cats.{Logger, LoggerFactory}
@@ -69,6 +69,25 @@ object DashboardBuild {
                 log.info(s"dump rendered and seeded in ${seeded.toMillis} ms")
             }
     }
+  }
+
+  /** The services `dashboards` call that the home does not have: only
+    * `c.tap.service("…")` can name one. `dump` is [[RegistryDump.fetch]]'s.
+    */
+  def unknownServices(
+      dump: Json,
+      dashboards: Iterable[Dashboard]
+  ): List[String] = {
+    val known = for {
+      domains <- dump.hcursor.downField("services").focus.flatMap(_.asObject)
+    } yield domains.toList.flatMap((domain, services) =>
+      services.asObject.toList.flatMap(_.keys).map(s => s"$domain/$s")
+    )
+    val called = dashboards.toList
+      .flatMap(_.calls.values)
+      .collect { case s: CallDecl.Service => s.service.literal }
+      .flatten
+    called.distinct.sorted.filterNot(known.getOrElse(Nil).contains)
   }
 
   /** What the log says when a read of the home has to wait. */

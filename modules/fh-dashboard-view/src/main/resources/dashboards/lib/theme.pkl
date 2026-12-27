@@ -147,9 +147,9 @@ const local defaultOfflineBanners: String = #"""
 open class Theme {
   /// HA-named tokens, emitted as `:root` properties; every `--fh-*` variable
   /// falls back to them.
-  tokens: Mapping<String, String> = tokenPalette.light
+  tokens: Mapping<tokenPalette.Token, String> = tokenPalette.light
   /// The tokens that differ under `prefers-color-scheme: dark`.
-  tokensDark: Mapping<String, String> = tokenPalette.dark
+  tokensDark: Mapping<tokenPalette.Token, String> = tokenPalette.dark
   stylesheets: Listing<String> = new {}
   /// Loaded off the critical path, so only for a sheet whose absence leaves the
   /// layout intact (an icon font). A text font stays in [[stylesheets]]:

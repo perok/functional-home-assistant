@@ -40,7 +40,8 @@ final case class FakeConfig(
     failCalls: Boolean = false,
     recorder: Option[(Instant, Instant, String) => IO[List[HistoryPoint]]] =
       None,
-    coreState: String = "RUNNING"
+    coreState: String = "RUNNING",
+    services: Json = Json.obj()
 )
 
 /** Stubs the low-level WS API, the one seam
@@ -143,6 +144,8 @@ final class FakeHomeAssistant private (
         IO.pure(Nil)
       case _: `config/floor_registry/list` =>
         IO.pure(Nil)
+      case _: `get_services` =>
+        IO.pure(config.services)
       // Suites that care about users seed them through the dump they build.
       case _: `config/auth/list` =>
         IO.pure(Nil)
