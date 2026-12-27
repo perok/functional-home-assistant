@@ -83,7 +83,7 @@ object PklFixture {
     decodeDashboard(
       slug,
       built.value.hcursor
-        .downField(Site.DashboardsKey)
+        .downField(Site.IslandsKey)
         .downField(slug)
         .focus
         .getOrElse(sys.error(s"the site names no dashboard '$slug'")),

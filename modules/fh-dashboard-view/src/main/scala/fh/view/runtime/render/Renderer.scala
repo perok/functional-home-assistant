@@ -1036,6 +1036,21 @@ class Renderer(val validated: Dashboard.Validated) {
       .find(_.card == Dashboard.IslandsCard)
       .map(_.id)
 
+  /** The cells beside the way to [[holeNode]], which a popup of an island in it
+    * covers (`src/js/modal.ts`).
+    */
+  private val besideHole: Set[NodeId] = {
+    val index = dashboard.index
+    def beside(ix: Ix): List[Ix] = index.parent(ix).toList.flatMap { around =>
+      val region = index.step(ix).map(_.region)
+      index
+        .children(around)
+        .filter(c => c != ix && index.step(c).map(_.region) == region) ++
+        beside(around)
+    }
+    holeNode.toList.flatMap(index.ixsOf).flatMap(beside).map(index.id).toSet
+  }
+
   /** What a repaint morphs over the root, with the signals baked into it. */
   private[runtime] def renderBodyTraced(
       shared: Shared,
@@ -1589,6 +1604,7 @@ class Renderer(val validated: Dashboard.Validated) {
         slot -> signal
       }.toMap,
       id = id,
+      besideHole = besideHole(id),
       signalSeed = Datastar.seedFor(named.map(_._3)),
       ownRendering = ownRenderingOf(c),
       // Once, not per paint: it walks the subtree.
@@ -1836,16 +1852,19 @@ object Renderer {
 
   /** What stands in the hole `node`, in an element that is the server's and not
     * the card's: a landing replaces it whole, with no renderer of the island
-    * around it. A `-` is in no node id.
+    * around it.
     */
   private[runtime] def inHole[A](node: NodeId, out: Sink)(
       fill: Sink => A
   ): A = {
-    out.write(s"""<div id="$node-in" class="fh-inner">""")
+    out.write(s"""<div id="${holeId(node)}" class="fh-inner">""")
     val a = fill(out)
     out.write("</div>")
     a
   }
+
+  /** A `-` is in no node id. */
+  private[runtime] def holeId(node: NodeId): String = s"$node-in"
 
   /** Whether `g` is the dashboard's, the step's to work out: one reading a
     * variable is each session's (ADR 0034).

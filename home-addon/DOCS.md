@@ -19,7 +19,7 @@ Install the add-on and start it, then open **FH Dashboard** in the sidebar.
 
 On first start the add-on puts a starter workspace in
 `<ha config>/fh-dashboards/`, where the Samba, SSH and File editor add-ons
-can reach it. `site.pkl` there lists every dashboard you serve, and
+can reach it. `site.pkl` there names every page you serve, and
 `components.pkl` holds the defaults every card starts from.
 
 To write dashboards, read
@@ -261,7 +261,7 @@ The dashboards are also available on host port 8080 if you map it in the
 add-on's network configuration. You log in there with your Home Assistant
 account, and the editor and the `/system` admin pages need an admin.
 
-Only a dashboard with `access = c.access.public` is open to anyone who can
+Only a page with `access = c.access.public` is open to anyone who can
 reach the port, its buttons included. That is what `public` is for, such as a
 wall tablet.
 

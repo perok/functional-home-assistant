@@ -5,6 +5,7 @@ import fh.view.testkit.Sets
 import fh.view.testkit.Conds
 
 import fh.view.model.{
+  SitePaths,
   SortTerm,
   Access,
   CallDecl,
@@ -72,6 +73,7 @@ class WireShapeSuite extends munit.FunSuite {
         |import "@fh-dashboard/providers/history.pkl" as historyProv
         |import "@fh-dashboard/components/base/chart.pkl" as chartMod
         |import "@fh-dashboard/theme.pkl" as themeMod
+        |import "@fh-dashboard/components/islands.pkl" as islandsMod
         |
         |// The wire shape is spread across the library's modules, and reflection
         |// sees only what a module DECLARES — the facade declares no classes at
@@ -79,7 +81,7 @@ class WireShapeSuite extends munit.FunSuite {
         |// "does this module own the ancestor" true across a module boundary
         |// (`Node extends LayoutNode` spans two files).
         |local mods: List<Module> =
-        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, chartMod, themeMod) + c.modules
+        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, chartMod, themeMod, islandsMod) + c.modules
         |local own: Map<String, reflect.Class> =
         |  mods.fold(Map(), (acc, m) -> acc + reflect.Module(m).classes)
         |
@@ -207,6 +209,10 @@ class WireShapeSuite extends munit.FunSuite {
     // input, which carries its own.
     for (cls <- List("Cmp", "Count", "First", "PAnd", "POr", "PNot", "PConst"))
       check(cls, Conds.always, scalaOnly = Set("default", "dependsOn"))
+  }
+
+  test("what stands in an island's hole agrees on both sides") {
+    check("Hole", SitePaths.Hole.empty)
   }
 
   test("ordering and layout-cell shapes agree on both sides") {

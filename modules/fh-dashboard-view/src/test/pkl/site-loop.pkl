@@ -1,0 +1,11 @@
+/// An island that leads back to itself, for `islands.test.pkl`.
+amends "../../main/resources/dashboards/lib/entry.pkl"
+
+import "../../main/resources/dashboards/lib/components.pkl" as c
+
+name = "loop"
+card = (c.islands) {
+  islands {
+    ["back"] { card = (c.islands) { islands { ["again"] = import("site-loop.pkl") } } }
+  }
+}

@@ -49,7 +49,7 @@ class HouseBench {
       PklWorkspace.bootstrap(ws, PklDump.render(HouseShape.transformedDump))
     os.write.over(ws / Site.EntryFile, AddonBootstrap.starterSite)
     val (site, _) = DashboardBuild.evalSite(ws).unsafeRunSync()
-    val home = site.dashboards
+    val home = site.islands
       .collectFirst { case ("home", d) => d }
       .getOrElse(sys.error("the starter site has no `home`"))
       .fold(sys.error, identity)
@@ -81,7 +81,8 @@ class HouseBench {
 
   private def repaintFrames() =
     Patches.repaint(
-      cats.data.NonEmptyList.one(Patches.Painting(renderer, shared, viewing))
+      cats.data.NonEmptyList.one(Patches.Painting(renderer, shared, viewing)),
+      hole = None
     )
 
   @Benchmark

@@ -41,6 +41,7 @@ case at once.
 | a value slot's builder on a nodes slot, flagged before the build | diagnostic | `card = new Probe { slots { panel.bi‸nd } }` | works |  |
 | the dump's entities | completion | `card = c.entityCard(dump.entities.‸)` | works |  |
 | an entity's kind on hover | hover | `card = c.entityCard(dump.entities.lig‸ht_kitchen)` | **gap** | the hover names the dump's class per entity (`E_light_kitchen`), not the kind it extends |
+| what an island inside another can set | completion | `card = (c.islands) { islands { ["room"] { ‸ } } }` | works |  |
 | an entity's fields inside a CEL string | completion | `card = c.entityCard(light).secondary(c.expr("value.‸"))` | **gap** | CEL is a string to Pkl: nothing inside it completes |
 | a CEL typo, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(c.expr("value.stat‸"))` | **gap** | CEL compiles in the build's validate, which the editor does not run |
 <!-- end of cases -->

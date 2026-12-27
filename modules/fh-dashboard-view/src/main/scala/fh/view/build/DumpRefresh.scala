@@ -67,14 +67,14 @@ object DumpRefresh {
               case Left(_)  => Nil
             }
           case Right((staged, _)) =>
-            val broken = staged.dashboards.collect { case (slug, Left(err)) =>
+            val broken = staged.islands.collect { case (slug, Left(err)) =>
               slug -> err
             }
             if (broken.isEmpty) IO.pure(Nil)
             else
               current.map { now =>
                 val building = now.toOption
-                  .map(_._1.dashboards.collect { case (slug, Right(_)) =>
+                  .map(_._1.islands.collect { case (slug, Right(_)) =>
                     slug
                   })
                   .getOrElse(Nil)

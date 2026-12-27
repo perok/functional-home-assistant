@@ -28,7 +28,7 @@ class SiteFrameSuite extends ServerHarness {
        |import "@fh-dashboard/components.pkl" as c
        |import "@fh-home/dump.pkl" as dump
        |$settings
-       |dashboards {
+       |islands {
        |$dashboards
        |}
        |""".stripMargin

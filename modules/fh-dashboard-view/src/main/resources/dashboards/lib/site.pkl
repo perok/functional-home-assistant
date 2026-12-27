@@ -1,12 +1,12 @@
 /// The one entrypoint (ADR 0021): a workspace's `site.pkl` amends this and
-/// names every dashboard it serves. A dashboard is data here, so a hundred can
-/// come from a loop, and adding one is an edit that hot-reloads.
+/// names every island it serves. An island is data here, so a hundred can come
+/// from a loop, and adding one is an edit that hot-reloads.
 ///
 ///     amends "@fh-dashboard/site.pkl"
 ///     import "components.pkl" as c   // the workspace's, amending ours
 ///
 ///     default = "home"
-///     dashboards {
+///     islands {
 ///       ["home"] { title = "Home"; card = (c.grid) { children { ... } } }
 ///       ["kitchen"] = import("kitchen.pkl")   // a module that amends entry.pkl
 ///     }
@@ -20,36 +20,55 @@ import "core/node.pkl" as nodeMod
 import "theme.pkl" as themeMod
 import "theme-beer.pkl" as beerMod
 import "components/base/frame.pkl" as frameMod
+import "components/islands.pkl" as islandsMod
 
-/// Every dashboard, keyed by slug — the key is the route (`/d/<slug>`). Amend
-/// a key into existence (`["home"] { card = ... }`), or assign a module that
-/// amends `entry.pkl` with the CALL form, `import("kitchen.pkl")`; the
-/// declaration form does not parse here. A comprehension works too:
+/// What the site's frame can show, one at a time, by key — the key is the URL
+/// (`/d/<key>`). Amend a key into existence (`["home"] { card = ... }`), or
+/// assign a module that amends `entry.pkl` with the CALL form,
+/// `import("kitchen.pkl")`; the declaration form does not parse here. A
+/// comprehension works too:
 /// `for (f in dump.floors.all) { [f.floor_id] { card = floorCard(f) } }`.
-dashboards: Mapping<String, entry> = new { default = (_) -> (entry) {} }
+///
+/// An island can hold islands of its own, with a `c.islands` among its cards.
+hidden islands: Mapping<islandsMod.Key, entry> = new { default = (_) -> (entry) {} }
 
-/// The slug served at `/`. Null, or a slug not in [[dashboards]], means the
-/// key `dashboard`, else the first key.
-default: String? = null
+/// The key shown at `/`. Null, or a key not in [[islands]], means the key
+/// `dashboard`, else the first key.
+hidden default: String? = null
 
-/// Who may see every dashboard that does not set its own `access` (#89). A
-/// logged-in HA user by default, since every dashboard shows somebody's home.
-/// `c.access.public` makes a page open to anyone who can reach this server,
+/// Who may see a page no island of which sets its own `access` (#89). A
+/// logged-in HA user by default, since every page shows somebody's home.
+/// `c.access.public` makes them open to anyone who can reach this server,
 /// with buttons that still act on the home.
 access: accessMod.Access = accessMod.authenticated
 
-/// The theme of every dashboard that does not set its own: `theme { palette =
+/// The theme of every island that does not set its own: `theme { palette =
 /// "dusk" }` picks a palette of the default one, `theme =
-/// import("theme-mine.pkl").theme` another theme. A dashboard's own `theme`
+/// import("theme-mine.pkl").theme` another theme. An island's own `theme`
 /// replaces it whole, so to share part of one, keep it in a module both
 /// import.
 theme: themeMod.Theme = beerMod.theme
 
-/// What every dashboard is shown in: a column the screen's height with the
-/// dashboard in its `<main>`, and bars at the screen's edges where you give it
-/// some.
+/// What every page is shown in: a column the screen's height with the island in
+/// its `<main>`, and bars at the screen's edges where you give it some.
 ///
 ///     frame { nav = floors }   // a row of c.view.navigate buttons
 frame: frameMod.Frame = new {}
 
-output { renderer = nodeMod.wireRenderer }
+/// Every island there is, by name, those inside another included.
+hidden fixed every: Map<String, entry> = islandsMod.every(islands)
+
+output {
+  // The islands flat, each once wherever it stands, and beside them which stand
+  // in the site's own hole and which in whose: what an island holds is not a
+  // part of it, so adding one repaints no page that is open.
+  value = new Dynamic {
+    access = module.access
+    theme = module.theme
+    frame = module.frame
+    islands = module.every
+    outermost = islandsMod.hole(module.default, module.islands)
+    inside = module.every.mapValues((_, e) -> islandsMod.holeOf(e)).filter((_, h) -> h != null)
+  }
+  renderer = nodeMod.wireRenderer
+}

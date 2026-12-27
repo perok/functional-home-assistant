@@ -1,16 +1,16 @@
 // The starter site, seeded as `site.pkl` into a workspace that has no
 // entrypoint of its own (add-on first boot or a fresh local
 // `dashboard-local-dev`) — from then on it is YOURS to edit; every change
-// hot-reloads, including adding or removing a dashboard. Bundled straight into
+// hot-reloads, including adding or removing an island. Bundled straight into
 // the jar's own resources ([[AddonBootstrap]]), so there is no seed directory
 // to keep in sync or copy into the image.
 //
 // THIS FILE IS THE ONE ENTRYPOINT (ADR 0021), which is why it is named after
-// the SITE rather than after a dashboard. Every dashboard the instance serves
-// is a key in `dashboards` below, and the key is the route: `["home"]` serves
+// the SITE rather than after one page of it. Every island the instance serves
+// is a key in `islands` below, and the key is the route: `["home"]` serves
 // at `/d/home`. Anything else in this directory is an ordinary module — a file
-// becomes a dashboard only when a key points at it, e.g.
-// `["home"] = import("my-dashboard.pkl")`.
+// becomes an island only when a key points at it, e.g.
+// `["home"] = import("my-island.pkl")`.
 //
 // It names NO concrete entity: every section is a query over one of the dump's
 // house-wide lists (`dump.lights.all`, `dump.switches.all`, `dump.sensors.all`, `dump.entities.all`),
@@ -37,11 +37,11 @@ import "components.pkl" as c
 import "@fh-dashboard/query.pkl" as q
 import "@fh-home/dump.pkl" as dump
 
-// The slug served at `/`. Drop this line and the key named `dashboard` wins,
+// The key served at `/`. Drop this line and the key named `dashboard` wins,
 // else the first key.
 default = "home"
 
-dashboards {
+islands {
   ["home"] {
     title = "Home"
 
@@ -86,7 +86,7 @@ dashboards {
     }
   }
 
-  // A SECOND dashboard is one more key. Inline, like `home` above:
+  // A SECOND island is one more key. Inline, like `home` above:
   //
   //   ["kitchen"] {
   //     title = "Kitchen"
@@ -100,10 +100,10 @@ dashboards {
   //   ["kitchen"] = import("kitchen.pkl")
   //
   // UNCOMMENT THE THREE LINES BELOW and every `*.dashboard.pkl` file you drop
-  // next to this one becomes a dashboard named after it — `kitchen.dashboard.pkl`
+  // next to this one becomes an island named after it — `kitchen.dashboard.pkl`
   // serves at /d/kitchen — with no line to add here. `import*` is Pkl's glob
   // import: it is resolved every time this file is evaluated, so adding or
-  // deleting such a file adds or removes the dashboard, live. Leave it
+  // deleting such a file adds or removes the island, live. Leave it
   // commented to keep the list explicit; both styles work side by side.
   //
   //   for (path, dash in import*("*.dashboard.pkl")) {

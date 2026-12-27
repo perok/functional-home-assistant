@@ -1276,7 +1276,7 @@ class PklBuildSuite extends munit.FunSuite {
     )
     val built = PklFixture.eval("site", AddonBootstrap.starterSite, dump)
     val home = built.value.hcursor
-      .downField("dashboards")
+      .downField("islands")
       .downField("home")
       .focus
       .getOrElse(fail("the starter names no dashboard 'home'"))
@@ -2648,7 +2648,7 @@ class PklBuildSuite extends munit.FunSuite {
       "starter",
       bareWire(
         site.hcursor
-          .downField("dashboards")
+          .downField("islands")
           .downField("home")
           .focus
           .getOrElse(fail("the starter names no dashboard 'home'"))

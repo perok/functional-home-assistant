@@ -526,7 +526,11 @@ const local function wireSlotMap(slots: Listing<slotMod.AnySlot>, nodesSlots: Li
 /// their classes, so a card class registers by being used, from any module.
 /// Every node of one card must carry the same `cardDef`.
 const function cardsIn(roots: List<LayoutNode>): Mapping<String, WireCard> =
-  roots.flatMap((r) -> nodesUnder(r))
+  cardsOf(roots.flatMap((r) -> nodesUnder(r)))
+
+/// [[cardsIn]] over nodes already walked ([[nodesUnder]]).
+const function cardsOf(nodes: List<Node>): Mapping<String, WireCard> =
+  nodes
     .groupBy((n) -> n.card)
     .mapValues((name, ns) ->
       let (defs = ns.map((n) -> n.cardDef).distinct)

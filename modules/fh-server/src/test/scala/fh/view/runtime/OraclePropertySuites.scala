@@ -12,12 +12,13 @@ import hedgehog.core.SuccessCount
   */
 abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
 
-  /** The site's frame around it, and what a reload makes of that. */
-  protected def frames: Option[(Dashboard, Dashboard)] = None
+  protected def around: Option[Around] = None
 
   private lazy val both = variants(e)
   private lazy val watched =
-    (both._1 :: frames.map(_._1).toList)
+    (both._1 :: around.toList.flatMap(a =>
+      a.frame._1 :: a.holder.map(_._1).toList
+    ))
       .flatMap(TestRenderer(_).watchedEntities)
       .toSet
       .intersect(e.entities.map(_.entityId).toSet)
@@ -26,7 +27,7 @@ abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
     _.copy(testLimit = SuccessCount(20))
   ) {
     for steps <- genStep(watched.size.max(1)).list(Range.linear(1, 15)).forAll
-    yield run(both, e, steps, frames)
+    yield run(both, e, steps, around)
   }
 }
 
@@ -66,7 +67,7 @@ class OracleLeaningSuite extends OracleProperties(OracleHarness.leaning)
   */
 class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
 
-  override protected lazy val frames: Option[(Dashboard, Dashboard)] = {
+  override protected lazy val around: Option[Around] = {
     def frame(nav: String) =
       PklFixture
         .buildSite(
@@ -98,15 +99,73 @@ class OracleSiteFrameSuite extends OracleProperties(FixtureEntries.taps) {
              |  nav = $nav
              |}
              |
-             |dashboards { ["home"] { card = c.title("Home") } }
+             |islands { ["home"] { card = c.title("Home") } }
              |""".stripMargin
         )
         ._2
     Some(
-      (
-        frame("""c.button("More", c.view.popup("more", more))"""),
-        frame(
-          """(c.row) { children { c.entityCard(dump.entities.light_kitchen); c.button("More", c.view.popup("more", more)) } }"""
+      Around(
+        (
+          frame("""c.button("More", c.view.popup("more", more))"""),
+          frame(
+            """(c.row) { children { c.entityCard(dump.entities.light_kitchen); c.button("More", c.view.popup("more", more)) } }"""
+          )
+        )
+      )
+    )
+  }
+}
+
+/** A page of three parts: an island with tabs, a popup, a variable's branch and
+  * live cards of its own between the frame and the dashboard. What an edit
+  * takes from it is a tab a viewer may be on, and moves the ids after it.
+  */
+class OracleIslandsSuite extends OracleProperties(FixtureEntries.branches) {
+
+  override protected lazy val around: Option[Around] = {
+    def holder(tab: String, before: String) =
+      Dashboard
+        .holder(
+          PklFixture.buildDashboard(
+            "floor",
+            s"""amends "@fh-dashboard/entry.pkl"
+               |
+               |import "@fh-dashboard/components.pkl" as c
+               |import "@fh-dashboard/theme.pkl" as th
+               |import "@fh-home/dump.pkl" as dump
+               |
+               |theme = ${PklFixture.dummyTheme}
+               |
+               |local lamp = c.entityCard(dump.entities.light_kitchen)
+               |local shown = c.variable("shown")
+               |local more = (c.column) {
+               |  children { lamp; c.button("Close", c.view.closePopup()) }
+               |}
+               |
+               |card = (c.column) {
+               |  vars { shown.defaultingTo("lamp") }
+               |  children {
+               |    (c.tabs) { tabs { ["one"] { lamp }; $tab } }
+               |    $before
+               |    c.select(shown).options(List("lamp", "none"))
+               |    (c.islands) {}
+               |    c.iff(shown.valueIs("lamp")).then(lamp)
+               |    c.button("More", c.view.popup("more", more))
+               |  }
+               |}
+               |""".stripMargin,
+            FixtureEntries.branches.dump
+          )
+        )
+    val frame = PklFixture.defaultSiteFrame
+    Some(
+      Around(
+        (frame, frame),
+        Some(
+          (
+            holder("""["two"] { c.title("Two") }""", ""),
+            holder("", """c.title("Before")""")
+          )
         )
       )
     )

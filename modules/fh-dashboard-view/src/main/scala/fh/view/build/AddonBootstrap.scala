@@ -69,7 +69,7 @@ object AddonBootstrap {
         log +=
           s"${loose.length} other *.pkl here are ordinary modules " +
             s"(${loose.mkString(", ")}) — serve one by naming it in " +
-            s"${Site.EntryFile}: dashboards { [\"home\"] = import(\"${loose.head}\") }"
+            s"${Site.EntryFile}: islands { [\"home\"] = import(\"${loose.head}\") }"
       // With the starter only, which imports it: nothing else does, so an older
       // workspace gets none and a deleted one stays deleted.
       if (!os.exists(dashboardsDir / ComponentsFile)) {

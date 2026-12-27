@@ -1,9 +1,10 @@
-/// One dashboard: the card registry and the theme, so an entry sets `card`
+/// One island: the card registry and the theme, so an entry sets `card`
 /// (and optionally `title`, `theme`, `access`) and nothing else.
 ///
-/// Reached through `site.pkl`'s `dashboards`, inline (`["home"] { card = ... }`)
-/// or as a module that amends this one and is imported into a key. The slug is
-/// the key, never the file name (ADR 0021).
+/// Reached through `site.pkl`'s `islands` or a `c.islands`, inline
+/// (`["home"] { card = ... }`) or as a module that amends this one and is
+/// imported into a key. The key is what the URL has, never the file name
+/// (ADR 0021).
 module entry
 
 import "components.pkl" as c
@@ -11,6 +12,7 @@ import "core/access.pkl" as accessMod
 import "core/css.pkl" as cssMod
 import "core/node.pkl" as nodeMod
 import "core/page.pkl" as pageMod
+import "components/islands.pkl" as islandsMod
 import "components/popup.pkl" as popupMod
 import "core/text.pkl" as textMod
 import "theme.pkl" as themeMod
@@ -20,7 +22,15 @@ import "theme.pkl" as themeMod
 ///
 ///   import "mycards.pkl" as mine
 ///   card = (c.column) { children { mine.gauge(...) } }
-cards = nodeMod.cardsIn(List(root))
+cards = nodeMod.cardsOf(nodes)
+
+/// Every node of this island's tree, walked once.
+local nodes: List<nodeMod.Node> = nodeMod.nodesUnder(root)
+
+/// The `c.islands` of this island, for the islands inside it; null for none.
+/// The server refuses a second one.
+hidden fixed inner: islandsMod.Islands? =
+  nodes.findOrNull((n) -> n is islandsMod.Islands) as islandsMod.Islands?
 
 /// What every card here does with a label longer than its box: `wrap`, `clip`
 /// (the default) or `scroll` (`core/text.pkl`). One card differs with
@@ -38,19 +48,28 @@ css = cssMod.baseCss + "\n" + textMod.rootCss(textOverflow)
 /// theme's `fh-label-error` rule applies at compile.
 failedLabel = textMod.label("error", "{{text}}")
 
-/// This dashboard's own theme; null wears the site's (`site.pkl`'s `theme`),
-/// and the server, not this module, makes that choice. One of its own replaces
-/// the site's whole, so start it from a theme rather than amend nothing:
+/// This island's own theme; null wears the site's (`site.pkl`'s `theme`), or
+/// that of the outermost island it is inside, which alone may set one: a page
+/// wears one theme. The server, not this module, makes that choice. One of its
+/// own replaces the site's whole, so start it from a theme rather than amend nothing:
 /// `theme = (beer.theme) { palette = "sage" }`, with
 /// `import "@fh-dashboard/theme-beer.pkl" as beer`, or
 /// `theme = import("theme-mine.pkl").theme`, a module the site can share.
 theme: themeMod.Theme? = null
 
-/// The page `<title>`; null falls back to the slug.
+/// The page `<title>` while this is the last island on its path; null falls
+/// back to the name.
 title: String? = null
 
-/// Who may see this dashboard (#89); null inherits the site's rule. HA is the
-/// identity provider (`core/access.pkl`).
+/// What this island goes by in the whole site; null is its key. Only needed
+/// where two different ones have one key, a `bathroom` on each floor: the key,
+/// and so the URL, stays.
+hidden name: String? = null
+
+/// Who may see this island and what is inside it (#89), beside the rules of
+/// those around it. Null asks nothing more than they do, or the site's rule
+/// where none of them sets one. HA is the identity provider
+/// (`core/access.pkl`).
 ///
 ///     access = c.access.public                       // a hallway tablet
 ///     access = c.access.admin                        // the admin-only one
@@ -59,7 +78,7 @@ access: accessMod.Access? = null
 
 /// The root of the layout tree. Forgetting it reports "Tried to read property
 /// `card` but its value is undefined" with the caret on THIS line, not yours;
-/// the trailing "rendering path `dashboards[<slug>]…`" names the dashboard.
+/// the trace above it names the island.
 hidden card: c.Node
 
 /// The page card around [[card]], what the wire holds; `root` and `popups` are

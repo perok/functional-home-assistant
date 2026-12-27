@@ -58,10 +58,35 @@ class PopupFocusSmokeSuite extends SmokeSuite {
         """amends "@fh-dashboard/site.pkl"
           |import "@fh-dashboard/components.pkl" as c
           |frame { nav = c.button("In the bar", c.view.popup("b", c.title("Of the bar"))) }
-          |dashboards { ["home"] { card = c.title("Home") } }
+          |islands { ["home"] { card = c.title("Home") } }
           |""".stripMargin
       )
       ._2
+  )
+
+  private val nested = TestServer.servedWorkspace(
+    "popup-nested",
+    """amends "@fh-dashboard/entry.pkl"
+      |import "@fh-dashboard/components.pkl" as c
+      |access = c.access.public
+      |card = (c.column) {
+      |  children {
+      |    (c.row) { children { c.button("In the floor", c.view.popup("f", c.title("Of the floor"))) } }
+      |    (c.row) {
+      |      children {
+      |        c.button("Beside", c.view.popup("f", c.title("Of the floor")))
+      |        (c.islands) {
+      |          default = "room"
+      |          islands {
+      |            ["room"] { card = c.button("In the room", c.view.popup("r", c.title("Of the room"))) }
+      |          }
+      |        }
+      |      }
+      |    }
+      |  }
+      |}
+      |""".stripMargin,
+    Nil
   )
 
   private def dialog(page: Page) = page.locator("dialog.fh-popup")
@@ -212,6 +237,41 @@ class PopupFocusSmokeSuite extends SmokeSuite {
         "Details" -> "Kitchen",
         "After" -> "second"
       ).traverse_((opener, name) => named(page, opener, name))
+    }
+  }
+
+  test("a popup of an island inside another covers and blocks the one around") {
+    withPageOn(nested) { (page, _) =>
+      def blocked(text: String): IO[(Boolean, Boolean)] = IO.blocking {
+        val b = button(page, text)
+        val inert = b.evaluate("e => e.closest('[inert]') !== null").asJsBoolean
+        val covered = b
+          .evaluate(
+            """e => {
+              |  const r = e.getBoundingClientRect()
+              |  const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+              |  return !e.contains(at)
+              |}""".stripMargin
+          )
+          .asJsBoolean
+        (inert, covered)
+      }
+      val both = List("In the floor", "Beside")
+      for {
+        before <- both.traverse(blocked)
+        _ <- openWithKey(page, "In the room", "Of the room")
+        ofRoom <- both.traverse(blocked)
+        _ <- press(page, "Escape") *> closed(page)
+        _ <- both.traverse_(b => eventually(blocked(b))(_ == (false, false)))
+        _ <- openWithKey(page, "Beside", "Of the floor")
+        ofFloor <- blocked("In the room")
+        _ <- press(page, "Escape") *> closed(page)
+        _ <- eventually(blocked("In the room"))(_ == (false, false))
+      } yield {
+        assertEquals(before, both.as((false, false)))
+        assertEquals(ofRoom, both.as((true, true)))
+        assertEquals(ofFloor, (true, true))
+      }
     }
   }
 

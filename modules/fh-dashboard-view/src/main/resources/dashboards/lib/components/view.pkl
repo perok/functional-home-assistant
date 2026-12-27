@@ -22,9 +22,9 @@ import "wheel.pkl" as wheelMod
 function moreInfo(e: hass.Entity): core.SetVar =
   (moreinfo.moreInfo(e)) { icon = "mdi:information-outline"; label = "Details" }
 
-/// Go to dashboard `slug`: in place, keeping the page up, where the target
-/// shares this dashboard's theme; `.pageLoad()` always loads it as a new page.
-function navigate(slug: String): core.Navigate = core.navigate(slug)
+/// Go to the page at `path`, `"kitchen"` or `"upstairs/bedroom"`: in place,
+/// keeping what the two pages share; `.pageLoad()` always loads it as a new page.
+function navigate(path: String): core.Navigate = core.navigate(path)
 
 /// Open the popup `popupId`, holding `body`: `c.view.popup("help", c.title("…"))`,
 /// or `new c.Column { … }` for several cards. Any number of taps may open it,

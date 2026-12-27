@@ -215,7 +215,7 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 | Scope | One per | What lives there |
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
-| Per slug | dashboard, and the site's frame in each theme worn | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
+| Per slug | island, and the site's frame in each theme worn | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
 | Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the site's frame, then each island on the path; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
 
 **A page is several of the per-slug scope, and one pull.** Its path says which (`SitePaths.at`: the
@@ -224,7 +224,10 @@ waits until every part's step has published the same version (`Snapshots.togethe
 they all owe as one send, which ends with the numbers of the parts in it (`_cursor.p0`,
 `_cursor.p1`, …): a value two parts show moves in both at once. A
 reconnect asks each part, outermost first, whether it can go on (`Opening.ofPage`); the first that
-cannot repaints with everything inside it. A change only one island reads rings no other bell.
+cannot repaints with everything inside it, into the hole it stands in (`SessionSteps.holeOf`,
+`Patches.repaint`). A change only one island reads rings no other bell. Since a page waits for every
+part, a step that raises may not just end: its island starts over with a fresh renderer, a swap as an
+edit makes, and one that cannot start is `Failed` (`Snapshots.stepFor`).
 
 There is exactly ONE store and ONE upstream subscription. Dashboards are views over one shared
 state, never separate feeds.
@@ -784,6 +787,9 @@ running server.
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
+| which islands there are, and which stands in which | `lib/components/islands.pkl` · `every`, `holeOf` (the walk), `lib/site.pkl` (the wire); `model/SitePaths.scala` · `from`, which refuses a circle; `build/PlacedIslands.scala`, what one owes the others on its pages (ids, the theme) |
+| what keeps two islands' ids apart | `model/Dashboard.scala` · `holder`, `idPrefix` |
+| what an open popup blocks | `src/js/modal.ts`; the cells beside a hole, `runtime/render/Renderer.scala` · `besideHole` |
 | which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), set by `runtime/session/Sessions.scala` · `PagePart.values` |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |

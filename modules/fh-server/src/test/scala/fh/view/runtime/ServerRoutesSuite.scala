@@ -271,7 +271,7 @@ class ServerRoutesSuite extends ServerHarness {
         resp.headers.get[`Content-Type`].map(_.mediaType),
         Some(MediaType.text.html)
       )
-      assert(body.contains("No dashboard '&lt;b&gt;nowhere'"), clue = body)
+      assert(body.contains("No page '&lt;b&gt;nowhere'"), clue = body)
       assert(body.contains("""<a href="./">"""), clue = body)
     }
   }

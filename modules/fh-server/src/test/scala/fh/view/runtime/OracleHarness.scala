@@ -5,7 +5,7 @@ import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.runtime.render.Renderer
 import fh.view.runtime.session.RendererState
-import fh.view.model.{CallDecl, CallId, Dashboard, PagePath}
+import fh.view.model.{CallDecl, CallId, Dashboard, PagePath, SitePaths}
 import fh.view.testkit.{FakePage, FixtureEntity, FixtureEntries, PklFixture}
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite
@@ -36,14 +36,24 @@ abstract class OracleHarness extends HedgehogSuite {
       d: Dashboard,
       entry: FixtureEntries.Entry,
       n: Int,
-      frame: Option[Dashboard] = None
+      frame: Option[Dashboard] = None,
+      holder: Option[Dashboard] = None
   ): Resource[IO, (TestServer, Vector[FakeBrowser])] =
     TestServer
       .resource(
-        d,
+        holder.getOrElse(d),
         entry.entities,
+        others = holder.as(d).toList,
         historyClock = stopped,
-        frame = frame
+        frame = frame,
+        paths = holder.map(h =>
+          SitePaths(
+            Map(
+              SitePaths.Site -> only(h),
+              h.slug -> only(d)
+            )
+          )
+        )
       )
       .flatMap(ts =>
         Vector
@@ -51,6 +61,17 @@ abstract class OracleHarness extends HedgehogSuite {
           .sequence
           .map(ts -> _)
       )
+
+  private def only(d: Dashboard) =
+    SitePaths.Hole(Map(d.slug -> d.slug), Some(d.slug))
+
+  /** What stands around the dashboard on its page, and what a reload makes of
+    * each: the site's frame, and an island that shows it by default.
+    */
+  protected final case class Around(
+      frame: (Dashboard, Dashboard),
+      holder: Option[(Dashboard, Dashboard)] = None
+  )
 
   protected def build(e: FixtureEntries.Entry): Dashboard =
     PklFixture.buildDashboard(e.slug, e.source, e.dump)
@@ -160,11 +181,17 @@ abstract class OracleHarness extends HedgehogSuite {
       variants: (Dashboard, Dashboard),
       entry: FixtureEntries.Entry,
       steps: List[Step],
-      // The site's, which a reload moves on its own, with the dashboard, or not
-      // at all, by turns.
-      frames: Option[(Dashboard, Dashboard)] = None
+      // A reload moves each on its own, with the others, or not at all, by
+      // turns.
+      around: Option[Around] = None
   ): Result =
-    served(variants._1, entry, 2, frames.map(_._1))
+    served(
+      variants._1,
+      entry,
+      2,
+      around.map(_.frame._1),
+      around.flatMap(_.holder.map(_._1))
+    )
       .use { (ts, viewers) =>
         val byId = entry.entities.map(e => e.entityId -> e).toMap
         val page = ts.site
@@ -178,6 +205,11 @@ abstract class OracleHarness extends HedgehogSuite {
           if (first) vs._1 else vs._2
         for {
           first <- page
+          // A part missing would leave the property to the others.
+          _ = assertEquals(
+            first.size,
+            1 + List(around, around.flatMap(_.holder)).flatten.size
+          )
           // A refresh, the reference, opens a start again, which the live
           // page never follows: an entity only a start reads stays still.
           startOnly = first
@@ -228,14 +260,16 @@ abstract class OracleHarness extends HedgehogSuite {
                 FakeBrowser.forgetAll(ts, viewers.toList)
               case Step.Reload =>
                 reloads.updateAndGet(_ + 1).flatMap { n =>
-                  frames match
-                    case None     => install(either(variants, n % 2 == 0))
-                    case Some(fs) =>
+                  around match
+                    case None    => install(either(variants, n % 2 == 0))
+                    case Some(a) =>
                       val d = either(variants, n % 4 < 2)
-                      val f = either(fs, n % 2 == 0)
+                      val h = a.holder.map(either(_, n % 8 < 4))
+                      val f = either(a.frame, n % 2 == 0)
+                      val outer = h.getOrElse(d)
                       install(
-                        f.copy(slug = d.frameSlug, theme = d.theme)
-                      ) *> install(d)
+                        f.copy(slug = outer.frameSlug, theme = outer.theme)
+                      ) *> h.traverse_(install) *> install(d)
                 }
               case Step.Back(v)    => viewers(v).back
               case Step.Forward(v) => viewers(v).forward

@@ -1,0 +1,88 @@
+/// Islands inside islands (`components/islands.pkl`): how `site.pkl` makes one
+/// flat list of them, each once, with which stands in which beside it.
+///
+/// Outside `lib/` for the usual reason — see `components.test.pkl`.
+amends "pkl:test"
+
+import "../../main/resources/dashboards/lib/site.pkl" as siteMod
+import "../../main/resources/dashboards/lib/components.pkl" as c
+import "../../main/resources/dashboards/lib/components/islands.pkl" as islandsMod
+import "../../main/resources/dashboards/lib/entry.pkl"
+
+local house = (siteMod) {
+  default = "upstairs"
+  islands {
+    ["upstairs"] {
+      card = (c.column) {
+        children {
+          c.title("Upstairs")
+          (c.islands) {
+            default = "bedroom"
+            islands {
+              ["bedroom"] { card = c.title("Bedroom") }
+              ["kitchen"] = import("site-kitchen.pkl")
+            }
+          }
+        }
+      }
+    }
+    ["downstairs"] { card = (c.islands) { islands { ["kitchen"] = import("site-kitchen.pkl") } } }
+    ["energy"] { card = c.title("Energy") }
+  }
+}
+
+local function room(text: String): entry = (entry) { card = c.title(text) }
+
+// A floor whose only island is `held`, at `bath`.
+local function floor(held: entry): entry =
+  (entry) { card = (c.islands) { islands { ["bath"] = held } } }
+
+local function floors(up: entry, down: entry): siteMod =
+  (siteMod) { islands { ["up"] = floor(up); ["down"] = floor(down) } }
+
+local function failure(s: siteMod): String = module.catch(() -> s.every.keys)
+
+facts {
+  ["every island is in the list once, wherever it stands"] {
+    house.every.keys == Set("upstairs", "downstairs", "energy", "bedroom", "kitchen")
+    house.every["kitchen"].title == "Kitchen"
+  }
+  ["beside it, what stands in the site and in each island that holds some"] {
+    let (site = house.output.value.outermost)
+      site.default == "upstairs" && site.islands.keys == Set("upstairs", "downstairs", "energy")
+    house.output.value.inside.keys == Set("upstairs", "downstairs")
+    house.output.value.inside["upstairs"].default == "bedroom"
+    house.output.value.inside["upstairs"].islands.keys == Set("bedroom", "kitchen")
+    house.output.value.inside["downstairs"].default == null
+  }
+  ["an island holds nothing of those inside it"] {
+    house.output.text.split("Bedroom").length == 2
+    house.output.text.split("\"title\":\"Kitchen\"").length == 2
+  }
+  ["one named island has one content: a key alone is not enough on two floors"] {
+    failure(floors(room("Up"), room("Down"))).contains("two islands have the name 'bath'")
+    floors(room("Same"), room("Same")).every.keys == Set("up", "down", "bath")
+    let (named = floors((room("Up")) { name = "bath_up" }, room("Down")))
+      named.every.keys == Set("up", "down", "bath_up", "bath")
+        && named.output.value.inside["up"].islands["bath"] == "bath_up"
+  }
+  // What an island holds is hidden from `==`, so it is compared on its own.
+  ["two that differ only in what they hold are two"] {
+    failure(floors(floor((room("A")) { name = "a" }), floor((room("A")) { name = "b" })))
+      .contains("two islands have the name 'bath'")
+  }
+  ["an island that leads back to itself ends the walk"] {
+    let (s = (siteMod) { islands { ["loop"] = import("site-loop.pkl") } })
+      s.every.keys == Set("loop", "back") && s.output.value.inside["back"].islands["again"] == "loop"
+  }
+  ["a default names one of the keys beside it, and a key is one part of a URL"] {
+    module.catch(() -> (c.islands) { default = "bedrom"; islands { ["bedroom"] = room("x") } }.default)
+      .contains("containsKey")
+    module.catch(() -> (c.islands) { islands { ["a/b"] = room("x") } }.islands).contains("contains(\"/\")")
+    module.catch(() -> (siteMod) { islands { [""] = room("x") } }.islands).contains("isEmpty")
+    List(".", "..", "a?b", "a#b", "50%").every((k) ->
+      module.catch(() -> (siteMod) { islands { [k] = room("x") } }.islands).contains("matches"))
+    List("første etasje", "v1.2", "...", "a-b_c").every((k) ->
+      (siteMod) { islands { [k] = room("x") } }.every.keys == Set(k))
+  }
+}

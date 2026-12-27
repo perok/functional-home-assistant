@@ -142,6 +142,13 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       )
     ),
     Case(
+      "what an island inside another can set",
+      """card = (c.islands) { islands { ["room"] { ‸ } } }""",
+      """card = c.title("Room")""",
+      Ask.Completion(Set("card = ", "title = ")),
+      Status.Works
+    ),
+    Case(
       "an entity's fields inside a CEL string",
       """card = c.entityCard(light).secondary(c.expr("value.‸"))""",
       "state",
