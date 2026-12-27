@@ -148,7 +148,7 @@ analysis; the cache packages are not files under the workspace. So **the library
 version**: an edit to it takes effect on a restart or `fh push`, which seed a new version. That is
 the cost of one resolution mode, and the norm for a deployed add-on.
 
-### Refreshing the dump while running
+### Refreshing the dump
 
 The dump changes when the *home* changes, so it has its own trigger — HA registry events (debounced)
 and an admin-only on-demand route — feeding one **validate-then-swap**: build the new dump, evaluate
@@ -157,6 +157,15 @@ breaks. A dashboard already broken does not veto. The automatic ones start at le
 last one ended, reconnects included; three changes within an hour log a warning naming the entities
 and properties that moved, since each change evaluates the whole site. The previous immutable version stays in the cache
 as the trail.
+
+**The home is read only once Home Assistant has started** (`RegistryDump.fetch` waits for `RUNNING`):
+while it starts, whatever an integration has not set up yet is missing, and a dump taken then would
+be short. **A boot waits for neither**: it serves the last pinned dump, whose evaluation is the
+cached one below, and the home as it is now comes in by the same validate-then-swap, once even with
+the registry watch off, tried on each connection until it succeeds. The on-demand route answers after
+10 s that the refresh goes on, since a proxy cuts a longer wait. A boot waits for Home Assistant only when the last dump cannot be served:
+there is none, or a library upgrade came with this start, since a dump's text is written for one
+library and is not repackaged under another.
 
 An evaluation is **cached on disk**, keyed on the content of every module it reads (workspace files
 by path, packages by version) and the pkl-core version, because on a Pi one evaluation is seconds:

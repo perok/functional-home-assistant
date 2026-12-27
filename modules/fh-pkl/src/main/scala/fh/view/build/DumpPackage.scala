@@ -2,7 +2,7 @@ package fh.view.build
 
 import io.circe.Json
 
-import scala.util.Using
+import scala.util.{Try, Using}
 
 /** The dump as a content-versioned package, `fh-home@1.0.0-g<hash>`, and the
   * only form it takes (ADR 0010). The hash covers the zip and the declared lib
@@ -101,6 +101,16 @@ object DumpPackage {
           .map(e => new String(z.getInputStream(e).readAllBytes(), "UTF-8"))
       }
     } yield text
+
+  /** Whether the pinned dump can be served as it is: cached, and packaged
+    * against the library in use, which an upgrade replaces.
+    */
+  def isCurrent(dashboardsDir: os.Path): Boolean =
+    Try(
+      pinnedText(dashboardsDir)
+        .flatMap(versionFor(dashboardsDir, _))
+        .exists(Pins.homeVersion(dashboardsDir).contains)
+    ).getOrElse(false)
 
   /** `None` without a pin, or before its metadata is cached. */
   private def libPin(dashboardsDir: os.Path): Option[LibPin] =

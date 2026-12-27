@@ -46,7 +46,10 @@ class SiteFrameSuite extends ServerHarness {
     for {
       ws <- Resource.eval(IO.blocking {
         val dir = os.temp.dir()
-        val _ = PklWorkspace.bootstrap(dir)
+        val _ = PklWorkspace.bootstrap(
+          dir,
+          PklWorkspace.dumpOf(HouseFixture.all)
+        )
         os.write.over(dir / Site.EntryFile, source)
         dir
       })

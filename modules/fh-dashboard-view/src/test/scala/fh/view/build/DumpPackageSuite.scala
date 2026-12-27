@@ -70,6 +70,20 @@ class DumpPackageSuite extends munit.FunSuite {
     assertEquals(DumpPackage.seedFromText(ws, dump), Nil)
   }
 
+  test("the pinned dump can be served until the library is another") {
+    val (ws, cache) = stage()
+    assert(!DumpPackage.isCurrent(ws), "no dump yet")
+    val _ = DumpPackage.seedFromText(ws, dump, Some(bundled))
+    assert(DumpPackage.isCurrent(ws))
+
+    val upgraded = os.temp.dir() / "lib"
+    os.copy(bundledLib, upgraded)
+    os.write.append(upgraded / "tokens.pkl", "\n// a newer library\n")
+    val _ =
+      PklWorkspace.bootstrapInto(ws, LibPackage.build(upgraded), cache)
+    assert(!DumpPackage.isCurrent(ws), "packaged against the old library")
+  }
+
   test("a changed dump mints a NEW version; the old snapshot stays") {
     val (ws, cache) = stage()
     val _ = DumpPackage.seedFromText(ws, dump, Some(bundled))

@@ -4,9 +4,16 @@ import fh.view.model.SitePaths
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
-import fh.view.build.Site
-import fh.view.testkit.PklWorkspace
+import cats.syntax.all.*
+import fh.view.runtime.http.Server
+import fh.view.telemetry.Logging
+import fs2.concurrent.SignallingRef
+import fh.view.build.{Pins, Site}
+import fh.view.testkit.{FakeConfig, HouseFixture, PklWorkspace}
 import org.http4s.*
+
+import scala.concurrent.duration.*
+import org.http4s.syntax.literals.*
 
 /** The startup path: a workspace whose entrypoint cannot evaluate still boots,
   * registers the failure (its error page at `/`), and the site's `default`
@@ -95,6 +102,72 @@ class ServerAppSuite extends DumpOnTimeout {
         assert(body.contains("failed to build"), clue = body)
       }
     }
+  }
+
+  test("a boot serves the last dump, and the home's own once HA has started") {
+    val starting = FakeConfig(coreState = "STARTING")
+    val fewer = HouseFixture.all.filterNot(_ == HouseFixture.kitchenLight)
+    val site =
+      """amends "@fh-dashboard/site.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |card = (c.column) { children { c.title(dump.entities.all.length.toString()) } }
+         |""".stripMargin
+    (for {
+      tmp <- IO.blocking(os.temp.dir(prefix = "fh-last-dump")).toResource
+      before <- IO.blocking {
+        val _ =
+          PklWorkspace.bootstrap(tmp, PklWorkspace.dumpOf(HouseFixture.all))
+        os.write.over(tmp / Site.EntryFile, site)
+        Pins.homeVersion(tmp)
+      }.toResource
+      booted <- TestServer.ofWorkspace(
+        tmp,
+        fewer,
+        starting,
+        Server.SessionWindows.default.copy(answer = 200.millis)
+      )
+    } yield (tmp, before, booted._1, booted._2)).use {
+      case (tmp, before, ts, prepared) =>
+        val pin = IO.blocking(Pins.homeVersion(tmp))
+        for {
+          _ <- pin.map(assertEquals(_, before))
+          _ = assertEquals(prepared.failed, Nil)
+          _ = assert(prepared.fromLastDump)
+          asked <- ts.run(
+            Request[IO](
+              Method.POST,
+              uri"/system/dump/refresh"
+            )
+          )
+          answer <- asked.as[String]
+          _ = assertEquals(answer, """{"status":"waiting"}""")
+          _ <- pin.map(assertEquals(_, before))
+          _ <- ts.fake.coreState.set("RUNNING")
+          moved <- pin
+            .delayBy(100.millis)
+            .iterateUntil(_ != before)
+            .timeout(20.seconds)
+        } yield assert(moved.isDefined, clue = moved)
+    }
+  }
+
+  test("the refresh after a boot is tried on each connection until one works") {
+    for {
+      log <- Logging.console.create
+      healthy <- SignallingRef[IO].of(true)
+      tries <- SignallingRef[IO].of(0)
+      refresh = tries
+        .updateAndGet(_ + 1)
+        .flatMap(n => IO.raiseError(Exception("dropped")).whenA(n == 1))
+      reached = (n: Int) =>
+        tries.discrete.find(_ >= n).compile.drain.timeout(10.seconds)
+      running <- ServerApp.refreshOnceConnected(healthy, refresh, log).start
+      _ <- reached(1)
+      _ <- healthy.set(false) *> IO.sleep(50.millis) *> healthy.set(true)
+      _ <- running.joinWithNever.timeout(10.seconds)
+      n <- tries.get
+    } yield assertEquals(n, 2)
   }
 
   private def allFailed: Resource[IO, (ServerApp.Prepared, HttpApp[IO])] =

@@ -5,7 +5,8 @@ looked at in a browser) found the structure sound and the gaps below, for a dash
 someone writing their own cards, and for us. Showing and switching things is easy; setting a
 number, showing a live text or building a card out of parts is not.
 
-**State:** the unused demo modules are deleted. Step 1 is built. Next is the boot rule in step 4, on its own. Steps 2 to 7 say what is
+**State:** the unused demo modules are deleted. Step 1 is built, and so is
+the boot that serves the last dump (ADR 0010). Steps 2 to 7 say what is
 still to decide; a step is built only once its open points are settled.
 
 Each step is its own pull request, stacked in this order.
@@ -71,19 +72,6 @@ Tried against pkl-lsp and a real home's service list (643 services in 98 domains
 Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the same option under the
 same name on every card, errors without the library's own frames, and `.render(c.entityCard)`, which
 builds but which the editor marks as a type error.
-
-**Decided:** a boot, built on its own ahead of the rest of this step. The rule that a new dump replaces the last one only if no page that builds
-today breaks (`DumpRefresh`) holds while the server runs, but a boot skips it: `prepareDumps` pins
-whatever Home Assistant has at that moment, and the stored site JSON (`SiteEvalCache`) is keyed on
-that dump, so a dump that came up short also misses the stored JSON. Instead:
-
-1. A boot serves the last pinned dump, whose site JSON is stored, so nothing is evaluated.
-2. Once Home Assistant reports `RUNNING`, the new dump goes through `DumpRefresh` as any other.
-3. Only a first boot, with no dump to serve, waits for Home Assistant.
-
-A refresh waits for `RUNNING` always, not only at boot, so a Home Assistant restart is covered too.
-To check when building: an add-on upgrade brings a new library, which the last dump is packaged
-against again.
 
 ## 5. Taps
 

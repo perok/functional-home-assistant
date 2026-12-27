@@ -488,7 +488,13 @@ object ServerApp extends IOApp {
             refreshDump,
             log
           ).compile.drain.background.void
-        else Resource.unit[IO]
+        else
+          refreshOnceConnected(
+            feed.healthy,
+            refreshDump.void,
+            log
+          ).background.void
+            .whenA(prepared.fromLastDump)
       // What makes a revocation in HA reach a dashboard nobody is touching.
       _ <- revalidateSessions(
         authSessions,
@@ -551,7 +557,9 @@ object ServerApp extends IOApp {
       paths: SitePaths,
       imports: Set[os.Path],
       // `None` when the entrypoint did not evaluate.
-      defaults: Option[Site.Defaults]
+      defaults: Option[Site.Defaults],
+      // Built from the last dump, not the home as it is now.
+      fromLastDump: Boolean = false
   ) {
 
     lazy val states: Map[String, RendererState] =
@@ -573,7 +581,7 @@ object ServerApp extends IOApp {
     }
   }
 
-  /** Seed the dump and evaluate `site.pkl`; shared with `TestServer`. Nothing
+  /** Settle the dump and evaluate `site.pkl`; shared with `TestServer`. Nothing
     * is fatal: an entrypoint that will not evaluate registers one failed
     * dashboard under [[SitePaths.DefaultKey]], so `/` still shows the error.
     */
@@ -591,42 +599,45 @@ object ServerApp extends IOApp {
       tracer
         .span("dashboard.prepare.dump")
         .surround(
-          DashboardBuild.prepareDumps(
+          DashboardBuild.bootDumps(
             feed.api,
             dashboardsDir,
             bundledLib,
             loggerFactory
           )
-        ) *>
-        tracer
-          .span("dashboard.prepare.eval")
-          .surround(DashboardBuild.evalSite(dashboardsDir, log, minifier))
-          .attempt
-          .flatMap {
-            case Right((site, imports)) =>
-              IO.pure(
-                Prepared(
-                  site.islands.toMap,
-                  site.paths,
-                  imports,
-                  Some(site.defaults)
+        )
+        .flatMap(fromLastDump =>
+          tracer
+            .span("dashboard.prepare.eval")
+            .surround(DashboardBuild.evalSite(dashboardsDir, log, minifier))
+            .attempt
+            .flatMap {
+              case Right((site, imports)) =>
+                IO.pure(
+                  Prepared(
+                    site.islands.toMap,
+                    site.paths,
+                    imports,
+                    Some(site.defaults)
+                  )
                 )
-              )
-            case Left(err) =>
-              IO.pure(
-                Prepared(
-                  Map(SitePaths.DefaultKey -> Left(Site.messageOf(err))),
-                  SitePaths.flat(None),
-                  Set(dashboardsDir / Site.EntryFile),
-                  None
+              case Left(err) =>
+                IO.pure(
+                  Prepared(
+                    Map(SitePaths.DefaultKey -> Left(Site.messageOf(err))),
+                    SitePaths.flat(None),
+                    Set(dashboardsDir / Site.EntryFile),
+                    None
+                  )
                 )
-              )
-          }
-          .flatTap { prepared =>
-            prepared.failed.traverse_ { case (slug, message) =>
-              log.error(s"Island '$slug' failed to build: $message")
             }
-          }
+            .flatTap { prepared =>
+              prepared.failed.traverse_ { case (slug, message) =>
+                log.error(s"Island '$slug' failed to build: $message")
+              }
+            }
+            .map(_.copy(fromLastDump = fromLastDump))
+        )
     }
   }
 
@@ -942,6 +953,28 @@ object ServerApp extends IOApp {
   }
 
   private val RegistryQuiet = 5.seconds
+
+  /** The refresh after a boot where no registry event brings another: tried
+    * again on each connection until one succeeds, since Home Assistant drops
+    * the connection when it restarts.
+    */
+  private[runtime] def refreshOnceConnected(
+      healthy: Signal[IO, Boolean],
+      refresh: IO[Unit],
+      log: SelfAwareStructuredLogger[IO]
+  ): IO[Unit] =
+    healthy.discrete
+      .filter(identity)
+      .switchMap(_ =>
+        Stream.eval(
+          refresh
+            .onError(log.error(_)("dump refresh after boot failed"))
+            .attempt
+        )
+      )
+      .find(_.isRight)
+      .compile
+      .drain
 
   private def fs2Path(p: os.Path): Path = Path.fromNioPath(p.toNIO)
 

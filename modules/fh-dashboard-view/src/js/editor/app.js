@@ -160,6 +160,7 @@ dumpBtn.addEventListener("click", async () => {
     if (r.status === "unchanged") setMsg("dump refresh: home unchanged")
     else if (r.status === "swapped") setMsg("dump refreshed ✓" + (r.backup ? " (old kept as " + r.backup + ")" : ""))
     else if (r.status === "rejected") setMsg("dump refresh rejected: " + r.errors.map((e) => e.slug + ": " + e.error).join(" | "))
+    else if (r.status === "waiting") setMsg("dump refresh goes on; it waits for Home Assistant if that is starting. The log tells how it ended")
     else setMsg("dump refresh: unexpected response")
   } catch (e) {
     setMsg("dump refresh failed: " + e.message)

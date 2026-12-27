@@ -21,7 +21,7 @@ import fh.view.runtime.session.{
   Tenure
 }
 import fh.view.auth.{AuthSessions, HaOAuth}
-import fh.view.build.{Minifier, PklDump, Site}
+import fh.view.build.{Minifier, Site}
 import fh.view.model.{Access, CallDecl, Dashboard, SitePaths, VarValue}
 import fh.view.telemetry.{Logging, Meters, Telemetry}
 import fh.view.testkit.{
@@ -34,7 +34,6 @@ import fh.view.testkit.{
 }
 import fs2.concurrent.{Signal, SignallingRef}
 import fs2.io.file.{Path, Watcher}
-import io.circe.Json
 import org.http4s.*
 import org.http4s.client.Client
 import org.http4s.dsl.io.*
@@ -734,10 +733,9 @@ object TestServer {
     * and runtime meet with only the HA socket stubbed.
     *
     * The entry is its own module, named under `slug` by the one entrypoint (ADR
-    * 0021). `prepareDumps` re-fetches the dump from the fake's
-    * `render_template`, so the dashboard is authored against, built from and
-    * rendered with one source of state; `entities` must cover every
-    * `dump.entities.<key>` it references.
+    * 0021). The dump and the fake are both made of `entities`, so the dashboard
+    * is authored against, built from and rendered with one source of state;
+    * they must cover every `dump.entities.<key>` it references.
     */
   def fromWorkspace(
       slug: String,
@@ -803,14 +801,17 @@ object TestServer {
     */
   def ofWorkspace(
       workspace: os.Path,
-      entities: List[FixtureEntity] = Nil
+      entities: List[FixtureEntity] = Nil,
+      config: FakeConfig = FakeConfig(),
+      windows: Server.SessionWindows = Server.SessionWindows.default
   ): Resource[IO, (TestServer, ServerApp.Prepared)] =
     for {
-      fake <- FakeHomeAssistant.create(entities).toResource
+      fake <- FakeHomeAssistant.create(entities, config).toResource
       booted <- assemble(
         fake,
         workspace,
-        ServerApp.prepareRenderers(_, workspace, None)
+        ServerApp.prepareRenderers(_, workspace, None),
+        windows = windows
       )
       slug <- booted.assembled.site.defaultPath.map(_.text).toResource
       ts <- inProcess(fake, slug, booted)
@@ -827,13 +828,7 @@ object TestServer {
     for {
       tmp <- IO.blocking(os.temp.dir(prefix = "fh-workspace")).toResource
       _ <- IO.blocking {
-        // `prepareDumps` re-seeds an identical dump, a no-op pin move.
-        val dumpJson = Json.obj(
-          "areas" -> Json.obj(),
-          "floors" -> Json.obj(),
-          "entities" -> Json.fromFields(entities.map(_.toDumpEntry))
-        )
-        val _ = PklWorkspace.bootstrap(tmp, PklDump.render(dumpJson))
+        val _ = PklWorkspace.bootstrap(tmp, PklWorkspace.dumpOf(entities))
         val all = (slug -> entrySource) :: others
         all.foreach((s, source) => os.write.over(tmp / s"$s-entry.pkl", source))
         os.write.over(
