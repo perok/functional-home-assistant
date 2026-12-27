@@ -160,7 +160,6 @@ browser ones included. The architecture doc's §7 lists all three.
 | `resources/dashboards/lib/PklProject` | The `@fh-dashboard` package manifest — the shared lib, packaged into the cache by `LibPackage`. (The top-level consumer `PklProject` + `home/` are gone: workspaces are bootstrapped package-form; the repo `lib/` is bundled-lib SOURCE, not a path-form checkout.) |
 | `resources/dashboards/site_default.pkl` | The seeded starter SITE — what a fresh workspace's `site.pkl` is ([[AddonBootstrap.starterSite]], read off the jar's own resources) |
 | `resources/dashboards/components_default.pkl` | The seeded workspace `components.pkl` ([[AddonBootstrap.starterComponents]]): amends the facade and sets the user's `defaults` (`lib/components/defaults.pkl`). Every workspace file imports it as `c`. **Adding a default — read ADR 0015's "Your components" first**: a card carries the whole object and the facade and recipes hand it over, so a facade-only default would miss the library's own sections |
-| `resources/dashboards/pkl-demo.pkl`, `pkl-tabs.pkl` | Demo modules — a key of `islands` has to point at one for it to be served |
 | `src/test/.../PklBuildSuite.scala` | The Pkl track's main safety net (fake dumps, full pipeline) |
 | `src/test/.../WireShapeSuite.scala` | The wire shape is declared TWICE — a Pkl class in the library's modules, a Scala case class in `Dashboard.scala` — and nothing made them agree; the snapshots only noticed when a fixture happened to exercise the drifted field. This reflects over both (`pkl:reflect` vs `productElementNames`) and names the mismatch. Compares NAMES not types on purpose; a documented asymmetry is excluded with its reason (`Reading.valueWhileSlot`, which the wire nests on the template slot as `valueWhile`) |
 
@@ -197,7 +196,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
 - **Phase discipline**: leaf templates escape `{{slot}}` values; container templates splice their
   children unescaped at a raw hole named after the nodes slot, `{{{children}}}` (`slotMod.nodes("x")`); other raw author values (action
   URLs, ids) use `{{{...}}}`. Pkl sources live in `src/main/resources/dashboards/` (the seeded
-  starter + demo modules, plus `lib/*.pkl`); the dump is a cache package (never on disk in the repo) and
+  starter, plus `lib/*.pkl`); the dump is a cache package (never on disk in the repo) and
   `dashboard.json` is generated + gitignored.
 - Interactivity uses the WS `call_service` command (added to `ha-api`'s `CommandPhase` +
   `HomeAssistantApi.callService`). `POST /sse/call/:slug/:callId?node=<id>` presses a call the
