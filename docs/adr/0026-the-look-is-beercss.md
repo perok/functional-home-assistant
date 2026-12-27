@@ -85,8 +85,8 @@ glyph, so it must not hold up the first paint.
   matters.
 - **BeerCSS reaches a card only through the theme's class rules.** A card emits
   `fh-` classes alone, and theme-beer's `classes` adds BeerCSS's beside them
-  (`fh-tabs` -> `fh-tabs tabs`, `fh-slider` -> `fh-slider slider max`; ADR
-  0020). One leak is left: BeerCSS also matches class SUBSTRINGS
+  (`fh-tabs` -> `fh-tabs tabs`; ADR
+  0020). The slider takes nothing from it: its track is the card's own. One leak is left: BeerCSS also matches class SUBSTRINGS
   (`[class*=-round]` sets `border-radius !important`; also `margin`, `-text`,
   `-padding`, `-width`, `divider`, `blur`, `ripple`), so a new `fh-` name must
   contain none of them unless it means BeerCSS's.

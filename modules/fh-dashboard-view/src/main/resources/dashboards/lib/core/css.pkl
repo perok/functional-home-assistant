@@ -8,8 +8,7 @@ import "text.pkl" as textMod
 
 /// One semantic variable per job, defaulting to the HA token that means the
 /// same thing; a theme re-points them to its framework's roles. A card says
-/// `var(--fh-text-dim)`, never a Material role that exists only because BeerCSS
-/// is loaded.
+/// `var(--fh-text-dim)`, never a name only one theme has.
 ///
 /// Three carry literals because neither HA nor a framework names the role:
 /// `--fh-default-color`, the paint where a card must assume a colour the device
@@ -75,11 +74,12 @@ const local paletteVars: String = """
 /// three: one setting only the width hands a row's `1 1 0` on to its own cells
 /// (`layout.test.pkl`).
 const layoutCss: String = """
+  :where(body){font-family:system-ui,sans-serif;background:var(--fh-page);color:var(--fh-text)}
   .fh-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--fh-gap,1rem)}
   .fh-grid>*{--fh-cell-width:auto;--fh-cell-flex:0 1 calc((100% + var(--fh-gap,1rem)) * 4 / 12 - var(--fh-gap,1rem));--fh-cell-align-self:stretch}
   .fh-grid.fh-start{justify-content:flex-start}
   .fh-group{display:contents}
-  :where(.fh-cell){flex:var(--fh-cell-flex,0 1 auto);min-width:0;align-self:var(--fh-cell-align-self,stretch);width:var(--fh-cell-width,auto)}
+  :where(.fh-cell){box-sizing:border-box;flex:var(--fh-cell-flex,0 1 auto);min-width:0;align-self:var(--fh-cell-align-self,stretch);width:var(--fh-cell-width,auto)}
   """ + colSpans + """
 
   .fh-cols-full{flex-basis:100%}
@@ -162,8 +162,7 @@ const local shellCss: String = """
 /// (a section title's): its `fh-head-title` between
 /// `fh-head-start` and `fh-head-end`. Either heading is at the left unless
 /// `fh-head-center` or `fh-head-right`; centred, the sides are equal, so a
-/// button beside it never moves the text. `fh-head-ruled` (not "divider":
-/// BeerCSS flattens any `[class*=divider]`) draws a line across the free
+/// button beside it never moves the text. `fh-head-ruled` draws a line across the free
 /// space, on both sides of a centred text; `fh-badge`, the round seat a card's
 /// glyph sits in (`badge.pkl`), `--fh-badge-size` across (a button sizes it to
 /// itself); `fh-lines`, a title with its reading and second line under it;
@@ -183,7 +182,7 @@ const local shellCss: String = """
 ///
 /// Prefixed, because these share the cascade with the theme's framework, whose
 /// single-word utilities can be `!important`. Sizes are absolute, because a
-/// bare `<h2>` takes BeerCSS's display scale (45px against a 14px card).
+/// bare `<h2>` may be a theme's display scale (45px against a 14px card).
 const local sharedCss: String = """
   .fh-reading{color:var(--fh-text-dim)}
   .fh-sub{font-size:.8em;color:var(--fh-text-dim)}

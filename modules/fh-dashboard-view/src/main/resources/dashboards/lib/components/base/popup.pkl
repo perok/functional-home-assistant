@@ -30,11 +30,13 @@ class Popup extends nodeMod.Node {
     classes = "fh-popup-backdrop"
     attrs = #"data-fh-modal="'{{id}}'" data-on:click="evt.target === el && \#(closeIt)" data-on:keydown__window="evt.key === 'Escape' && \#(closeIt)""#
     template = #"<dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="\#(nameSlot)">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
-    // The frame is the theme's `<dialog>`. The close is in the header's flow, never
+    // The close is in the header's flow, never
     // over the body: floated in the corner, it covered the first row. The
     // backdrop stops a tap beside it reaching the page, and `data-fh-modal` a key
     // (`src/js/modal.ts`), whose focus on the dialog itself is not worth a ring.
     css = """
+      :where(dialog.fh-popup){position:fixed;inset:0;margin:auto;block-size:fit-content;max-block-size:90vh;
+      overflow:auto;box-sizing:border-box;padding:1.5rem;border:0;border-radius:1.75rem;background:var(--fh-surface);color:var(--fh-text)}
       .fh-popup-backdrop{position:fixed;inset:0;z-index:100;background:var(--fh-scrim)}
       dialog.fh-popup{max-inline-size:min(90vw,32rem);z-index:101}
       dialog.fh-popup:focus{outline:none}

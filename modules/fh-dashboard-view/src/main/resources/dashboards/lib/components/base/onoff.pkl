@@ -21,8 +21,7 @@ const local labelSlot: slotMod.Slot = slotMod.slot("label")
 const local checked: slotMod.Slot = slotMod.slot("checked")
 const local switched: slotMod.Slot = slotMod.slot("switched")
 
-/// `fh-switch`, BeerCSS's `.switch` under the default theme: a checkbox styled
-/// as an MD3 switch. It must show which state it is in, so [[on]] is a live
+/// `fh-switch`, a checkbox a theme may draw as a switch. It must show which state it is in, so [[on]] is a live
 /// reading. No href arm: a checkbox cannot be an `<a>`.
 ///
 /// Its badge's on look is [[active]], a boolean reading: [[on]] is a string the
@@ -44,6 +43,7 @@ open class Switch extends nodeMod.ActiveNode {
     // never shrink the switch off the card.
     css = """
       .fh-tile>.fh-switch{flex:0 0 auto}
+      :where(.fh-switch>input){inline-size:1.25rem;block-size:1.25rem;accent-color:var(--fh-accent);cursor:pointer}
       """
   }
   hidden label: (String|slotMod.Reading)? = null

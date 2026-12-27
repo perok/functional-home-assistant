@@ -6,7 +6,7 @@
 /// `theme = import("theme-mine.pkl").theme` — the call form, since
 /// `(import "x").theme` does not parse — and may amend it. Every property has a
 /// working default, so `new Theme {}` is a whole theme: the HA tokens, no
-/// framework, the bare frame.
+/// framework, and every card usable as it stands.
 ///
 /// ## A theme is the third CSS layer (ADR 0020)
 ///
@@ -35,23 +35,33 @@
 /// and the slider's `.fh-slider-card`/`.fh-slider-head`/`.fh-slider-icon`/
 /// `.fh-slider-actions`/`.fh-slider-body`/`.fh-slider-members`/`.fh-slider-group`,
 /// `.fh-slider-master` on the row over a group's members.
-/// Its track is `.fh-slider`, a range input and a class-less `<span>`.
+/// Its track is `.fh-slider`, holding a range input and the `.fh-slider-fill`.
 ///
-/// ## What the base leaves to you
+/// ## What a theme and a card owe each other
 ///
-/// The base and the cards assume no framework: a rule your framework has that
-/// breaks a card is fixed in your `styles`, in your framework's terms, never in
-/// the card's CSS (`theme-beer.pkl` keeps a disabled slider's fill coloured
-/// against BeerCSS's grey). What they do leave to a theme:
+/// Nothing outside a theme knows which theme is used:
 ///
-///   - Nothing of a card's surface: the base paints `.fh-card` from the `--fh-*`
+///   1. Every card is usable under `new Theme {}`.
+///   2. A theme relies on the `fh-` classes above and the `--fh-*` variables,
+///      never on a card's tags or on what stands in what.
+///   3. A theme may style bare tags, and undoes in its own `styles` what that
+///      breaks in a card (`theme-beer.pkl` frees the height of a button).
+///   4. A card's tags are chosen for what they mean, not for how a framework
+///      draws them.
+///   5. A theme's script may decorate. It never writes a value, a state or a
+///      class the server sends.
+///
+/// What a card needs no theme for is written in `:where()`, which any rule of
+/// yours beats: a button's box, a tab bar, a popup's frame, the page's font.
+///
+/// ## What to know before restyling
+///
+///   - A card's surface: the base paints `.fh-card` from the `--fh-*`
 ///     variables, and leaves it off a card on another one, so restyle the first
 ///     and keep the second bare.
-///   - The slider's track. Draw the span as the fill: `--fh-fill` on it is the
-///     fill's distance from the right edge. The base paints its colour,
-///     `--fh-fill-colour`, and the text of `.fh-slider-head` over it, so leave
-///     both alone. The track wrapper's inline `style` is yours; the card puts
-///     nothing there.
+///   - The slider's `.fh-slider-fill` ends `--fh-fill` from the right edge, in
+///     `--fh-fill-colour`, and the text of `.fh-slider-head` changes colour at
+///     that edge, so leave all three alone.
 ///   - A badge's seat. To recolour it, set `--fh-seat` on `.fh-badge`, not
 ///     `background`: the base draws the seat's rim from it, and a transparent
 ///     seat has none.

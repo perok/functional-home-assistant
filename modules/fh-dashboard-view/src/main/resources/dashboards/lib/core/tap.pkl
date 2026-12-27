@@ -232,7 +232,7 @@ const guard: String = guardMechanism + guardLook
 const guardMechanism: String = busy.ifSet(" " + followed(""))
 
 /// Separate from [[guardMechanism]] for a card whose acting element is not its
-/// visible one: a BeerCSS switch hides its `<input>`, so an outline there is
+/// visible one: a theme's switch may hide its `<input>`, so an outline there is
 /// one nobody sees.
 const guardLook: String =
   busyVisual.ifSetElse(" " + inFlightOrRefused(busySig) + " " + failedClass(errorSig), refusedClass)

@@ -6,15 +6,14 @@ someone writing their own cards, and for us. Showing and switching things is eas
 number, showing a live text or building a card out of parts is not.
 
 **State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
-(ADR 0010), step 3, and step 6, whose decisions are in ADR 0015 and in the two guides.
+(ADR 0010), step 3, step 6, whose decisions are in ADR 0015 and in the two guides, and step 8.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
-1. steps 1, 3 and 6: built
-2. step 8: nothing outside a theme knows the theme
-3. step 4's one vocabulary: the same option under the same name on every card
-4. step 2, then #804
-5. the rest: step 4's checked names, step 5, step 7
+1. steps 1, 3, 6 and 8: built
+2. step 4's one vocabulary: the same option under the same name on every card
+3. step 2, then #804
+4. the rest: step 4's checked names, step 5, step 7
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
@@ -130,42 +129,8 @@ card needs one).
 
 ## 8. Nothing outside a theme knows the theme
 
-Decided: **nothing we ship outside a theme knows which theme is used.** What a card needs from one
-is a general rule in `theme.pkl`, written without naming a framework:
+Built. The five rules are in `theme.pkl`, the reasons in ADR 0020, and BeerCSS 5.0.4 without its script
+in ADR 0026.
 
-1. **Works bare.** Every card is usable with `new Theme {}`.
-2. **Cards to theme.** A theme relies on the documented `fh-` classes and `--fh-*` variables only,
-   never on a card's tags or nesting.
-3. **Theme to cards.** A theme may restyle bare tags, and undoes in its own `styles` what that
-   breaks in a card.
-4. **Tags are chosen for meaning.** A `nav` or a `header` where it is one, whatever a framework does
-   to it; `theme-beer.pkl` carries the undo rules.
-5. **Scripts.** A theme's script may decorate, and never writes a value, a state or a class the
-   server sends.
-
-What breaks them today: the slider's track is BeerCSS's markup, down to a `<span>` that must have no
-class; its fill is unrounded because `beer.min.js` recomputes it; `block-size:auto` and
-`position:static` in cards answer BeerCSS's own rules; tabs, tiles and the slider's label line avoid
-`nav` and `header` because BeerCSS lays those out; some 15 comments name it.
-
-**The slider's track is no exception to rule 2.** A browser has no common way to colour the filled
-part of a range input, so a slider needs an element for it. That element gets an `fh-` class and our
-own CSS, and a theme restyles it as it does anything else.
-
-Two tests hold it: no framework is named outside the theme files and `site.pkl`, and the test
-dashboards work in a browser under `new Theme {}`.
-
-**BeerCSS is at 4.0.23, the newest is 5.0.4** (2026-12-24). Tried on 2026-12-27 with the browser suites:
-
-- Every behaviour test passes. All 15 pictures move by 0.5 to 2 %: letter spacing went from 0.0313 to
-  0.0125 rem, so text is slightly narrower.
-- It stopped padding every parent of a class containing `margin`, and stopped resetting `padding` on
-  every element.
-- Without `beer.min.js` the same tests pass and the 16 pictures are byte for byte the same: the slider
-  paints its own drag, and the palettes set every colour that depends on the script's `dark` class.
-  That is 18.7 KB (5.9 KB gzipped) less to load, and rule 5 holds without an effort. Not covered by a
-  test: a real touch screen, where the script also takes the focus off a slider after a drag.
-- It can now be loaded piece by piece. The whole stylesheet is 88 KB, 17 KB gzipped.
-
-**To decide:** whether the upgrade, without the script, goes in first, so the undo rules are written
-once and against 5.0.4.
+Left for later: BeerCSS 5 can be loaded piece by piece, and the slider no longer uses it. The whole
+stylesheet is 17 KB gzipped, so it is worth it only if a page's load says so.

@@ -616,7 +616,7 @@ Give the card's root our class for a surface, `classes = "fh-card my-banner"`, a
 it looks like the others: background, corners and shadow, none of them when it
 stands on another card.
 
-Three rules keep your card working under any theme:
+Four rules keep your card working under any theme:
 
 - Write **structure** — size, spacing, layout. Leave colours and fonts to the
   theme where you can.
@@ -625,6 +625,9 @@ Three rules keep your card working under any theme:
 - Don't target a framework's own rules. If the default theme's framework breaks
   your card (a grey it paints, a height it pins), fix it in the theme's
   `styles`, where that framework is loaded, not in your card's CSS.
+- Look at your card once under a bare theme: `theme = new themeMod.Theme {}` in
+  `site.pkl`, with `import "@fh-dashboard/theme.pkl" as themeMod`. If it works
+  there, it works under any.
 
 All your cards' CSS is in one stylesheet for the whole site, whichever page they
 are on. So name your classes for the card (`banner-title`, not `title`): two
@@ -692,7 +695,8 @@ after everybody else's, so they win where they weigh the same.
   or a card made of parts gets boxes in it.
 - **The other `fh-` classes** a card promises to keep are listed at the top of
   `theme.pkl` in the library; so is how to start from nothing
-  (`import "@fh-dashboard/theme.pkl"`, `new Theme {}`) or on another CSS
+  (`import "@fh-dashboard/theme.pkl" as themeMod`, `new themeMod.Theme {}`, which every
+  card works under) or on another CSS
   framework. A class not on that list can go in an update.
 
 ## Escaping: two kinds of hole

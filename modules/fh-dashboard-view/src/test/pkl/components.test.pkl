@@ -834,7 +834,7 @@ facts {
       .filter((_, v) -> !v.isEmpty)
     foreign == Map()
     // Nor a framework's private custom property; the theme points its own at
-    // the card's (`--_end` at `--fh-fill`).
+    // the card's.
     c.cards.toMap().values.every((d) -> !d.template.contains("--_") && !d.css.contains("--_"))
     // Nor the object form of a class binding, which the rewrite does not read.
     c.cards.toMap().values.every((d) -> !d.template.contains(#"data-class="{"#))
@@ -848,7 +848,8 @@ facts {
     // choice now (`core/text.pkl`), so what each card owes is the ROOM to carry
     // it out: a button free to grow down, and a switch that never shrinks.
     cards["button"].css.contains("min-block-size:var(--fh-press-size,3rem)")
-    cards["button"].css.contains("block-size:auto")
+    // Freed by the theme whose framework pins it.
+    beerMod.theme.styles.contains(".fh-cell.fh-press{--fh-press-size:var(--_size);block-size:auto}")
     cards["switch"].css.contains(".fh-tile>.fh-switch{flex:0 0 auto}")
     // ...and the class those rules name is really in the markup. Matched
     // WITHOUT the closing bracket: the element carries bindings now, and this

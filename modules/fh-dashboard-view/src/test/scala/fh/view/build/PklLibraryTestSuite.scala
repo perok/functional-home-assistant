@@ -66,6 +66,23 @@ class PklLibraryTestSuite extends munit.FunSuite {
     }
   }
 
+  /** ADR 0020. `site.pkl` picks the default theme, by its module's name. */
+  test("no framework is named outside the themes") {
+    val lib =
+      os.pwd / "modules" / "fh-dashboard-view" / "src" / "main" / "resources" / "dashboards" / "lib"
+    val named = os
+      .walk(lib)
+      .filter(f => f.ext == "pkl" && !f.last.startsWith("theme"))
+      .flatMap(f =>
+        os.read
+          .lines(f)
+          .filterNot(l => f == lib / "site.pkl" && l.contains("beerMod"))
+          .filter(_.toLowerCase.nn.contains("beer"))
+          .map(l => s"${f.relativeTo(lib)}: ${l.trim}")
+      )
+    assertEquals(named.toList, Nil)
+  }
+
   /** `TestResults` has no renderer outside the CLI; a bare "3 failures" sends
     * the reader back to a tool they do not have.
     */

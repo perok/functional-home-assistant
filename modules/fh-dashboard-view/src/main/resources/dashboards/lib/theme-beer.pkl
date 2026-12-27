@@ -1,7 +1,7 @@
 /// The BeerCSS Material 3 theme (ADR 0026), the default. BeerCSS styles
 /// semantic elements (`<article>`, `<button>`, `<dialog>`), which is what the
 /// cards emit, and `classes` puts its own classes beside the cards' `fh-` ones
-/// (`fh-slider` -> `slider max`), so `styles` carries only paint (ADR 0020): two
+/// (`fh-tabs` -> `tabs`), so `styles` carries only paint (ADR 0020): two
 /// colour bridges and the few rules that name something BeerCSS owns.
 ///
 /// `theme { palette = "dusk" }` picks one of its palettes
@@ -68,7 +68,6 @@ class BeerTheme extends themeMod.Theme {
     ["fh-circle"] = "fh-circle circle small"
     ["fh-chip"] = "fh-chip chip"
     ["fh-switch"] = "fh-switch switch"
-    ["fh-slider"] = "fh-slider slider max"
     ["fh-tabs"] = "fh-tabs tabs"
     ["fh-chosen"] = "fh-chosen active"
   }
@@ -135,8 +134,9 @@ class BeerTheme extends themeMod.Theme {
     .shape>i.mdi{filter:none;color:var(--on-primary)}
     /* Only the header badge has no box of its own; `.shape` defaults to 3.5rem. */
     .fh-icon-shape.shape{inline-size:var(--fh-badge-size,2.25rem);block-size:var(--fh-badge-size,2.25rem)}
-    /* A button's height is BeerCSS's per size class, through its private knob. */
-    .fh-cell.fh-press{--fh-press-size:var(--_size)}
+    /* A button's height is BeerCSS's per size class, through its private knob;
+       `auto`, so a long label takes a second line. */
+    .fh-cell.fh-press{--fh-press-size:var(--_size);block-size:auto}
     /* BeerCSS shrinks a chip's glyph to 1.25rem; a round pill is an icon
        button and keeps its 1.5rem. */
     .chip.circle>i{--_size:1.5rem}
@@ -144,12 +144,8 @@ class BeerTheme extends themeMod.Theme {
       /* The morph is the mask's own `<animate>`, which CSS cannot reach. */
       .shape.loading-indicator{mask-image:none;border-radius:50%}
     }
-    /* The track fill is the card's `--fh-fill`, on the span where BeerCSS reads
-       `--_end`. */
-    .fh-slider>span:not([class]){--_end:var(--fh-fill)}
-    /* BeerCSS greys the span after a disabled input: a disabled row's fill,
-       and any slider's while its change is out. The fill keeps its colour. */
-    .fh-slider.slider>input:disabled~span:not([class]){background:var(--fh-fill-colour)}
+    /* BeerCSS positions every element, so a wrapper would be the track's box. */
+    .fh-slider-controls,.fh-slider-controls-panel{position:static}
     """
 }
 
