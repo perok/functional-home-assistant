@@ -11,7 +11,7 @@ number, showing a live text or building a card out of parts is not.
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
 1. steps 1 and 3
-2. step 6's parts: `c.card`, `c.icon`, the rule for a card in a card (the places' names later)
+2. step 6's parts: `c.card`, `c.icon`, the rule for a card in a card, and the places
 3. step 4's one vocabulary: the same option under the same name on every card
 4. step 2, then #804
 5. the rest: step 4's checked names, step 5, step 7
@@ -147,9 +147,13 @@ entity, and draws no surface of its own.
 ```
 
 - **`c.card` is `c.column` with a surface**, written the same way.
+- **The surface is ours, not BeerCSS's.** Today it comes from the theme's styling of `<article>`, and
+  `.fh-card` has no rule of its own, so under another theme a card has none. `core/css.pkl` gets one
+  from the `--fh-*` colours, which a theme can paint over.
 - **A card inside a card drops its own surface**, so every shipped card is a part too and none needs
   a second version. Today only buttons (`base/button.pkl`) and a slider's member rows do this, each
-  with rules of its own; one rule in `core/css.pkl` replaces them. Tried in a browser, light and
+  with rules of its own. One rule in `core/css.pkl` drops the surface; what a button or a member row
+  looks like on a card stays its own. Tried in a browser, light and
   dark, with a slider, a switch, an entity card, a select and buttons.
 
 **Where they live.** No new folder:
@@ -172,7 +176,16 @@ give one its own name.
 as `c.title` has the first two: `end` is beside the text, `bottom` under it at full width. Each takes
 any card, and a tap where a button fits, and writing in one adds to what the card put there. There is
 no middle: that is the card's own label, value and second line, or a `c.card`. A tile's `features`
-becomes `bottom` and a slider's `buttons` becomes `end`.
+becomes `bottom` and a slider's `buttons` becomes `end`, wherever the slider draws it: on its row, or
+on the pill over its track.
+
+Each place is a `Listing`, so `end { x }` adds, after what the card has, and `end = new Listing { x }`
+replaces, both plain Pkl and both tried on a card that fills its own. Today's are partly `List`s, which
+cannot be added to, set by builders that replace (`.features(xs)`, `.buttons(xs)`, a title's
+`.end(xs)`); those builders go, so nothing replaces by accident. A card in the library that adds to a
+place does it the same way, so a lock keeps its buttons when an author adds a row. A slider's `end`
+starts with its own switch between controls: `end { x }` keeps it, and a slider without it replaces.
+`c.its` items work in a place of a card with an entity, as in `buttons` now.
 
 ## 7. Our side
 
