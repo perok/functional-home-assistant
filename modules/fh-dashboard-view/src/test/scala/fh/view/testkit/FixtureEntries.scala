@@ -387,6 +387,9 @@ object FixtureEntries {
         "heat",
         Map(
           "supported_features" -> Json.fromInt(1),
+          "hvac_modes" -> Json
+            .arr(Json.fromString("off"), Json.fromString("heat")),
+          "hvac_action" -> Json.fromString("heating"),
           "min_temp" -> Json.fromInt(5),
           "max_temp" -> Json.fromInt(30),
           "target_temp_step" -> Json.fromDoubleOrNull(0.1),
@@ -417,7 +420,9 @@ object FixtureEntries {
     )
   )
 
-  /** The small controls, in the places a card has for them. */
+  /** The small controls, in the places a card has for them, among them a
+    * speaker card with volume and source: no template and no CEL.
+    */
   val steppers: Entry = Entry(
     "steppers",
     header +
@@ -430,9 +435,10 @@ object FixtureEntries {
         |    (c.entityCard(heater).value("current_temperature")) { end { c.stepper(heater) } }
         |    (c.entityCard(heater).value("current_temperature")) { bottom { c.stepper(heater) } }
         |    (c.entityCard(guests)) { end { c.stepper(guests).pressStep(2) } }
-        |    (c.entityCard(dump.entities.media_player_speaker)) { bottom { c.thinSlider(dump.entities.media_player_speaker) } }
+        |    (c.entityCard(dump.entities.media_player_speaker)) { bottom { c.thinSlider(dump.entities.media_player_speaker); c.select(dump.entities.media_player_speaker.sources).style("dropdown") } }
         |    (c.entityCard(kitchen)) { end { c.stepper(kitchen) }; bottom { c.thinSlider(kitchen) } }
         |    c.stepper(dump.entities.number_pump_delay)
+        |    c.climate.controls(heater)
         |  }
         |}
         |""".stripMargin,

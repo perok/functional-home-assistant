@@ -587,13 +587,28 @@ Two smaller controls set the same numbers, inside another card:
 ```pkl
 (c.entityCard(heater)) { end { c.stepper(heater) } }              // − 21.5° +
 (c.entityCard(dump.entities.media_player_stue)) {
-  bottom { c.thinSlider(dump.entities.media_player_stue) }
+  bottom {
+    c.thinSlider(dump.entities.media_player_stue)
+    c.select(dump.entities.media_player_stue.sources).style("dropdown")
+  }
 }
 ```
 
 `c.stepper` is as wide as it needs to be in an `end`, and the card's width in a
 `bottom`. Quick presses add up and are sent once, a moment after the last.
 `.pressStep(5)` changes how much one press adds.
+
+For a heater, `c.climate.controls(h)` is the whole card: the room's temperature
+and what the heater is doing, with the target and the mode under them. It turns
+bluer the colder the room is and more orange the warmer, and is plain when the
+heater is off:
+
+```pkl
+for (h in hass.climates(dump.floors.underetasje.all)) { c.climate.controls(h) }
+```
+
+Any card can have a colour of its own that way: `.tint(…)` takes a CSS colour or
+a reading of one, and `c.climate.tint(h)` is the heater card's.
 
 ## Choosing one of several values
 

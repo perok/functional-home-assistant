@@ -48,6 +48,7 @@ import "components/islands.pkl" as islandsMod
 import "components/its.pkl" as itsMod
 import "components/light.pkl" as lightMod
 import "components/lock.pkl" as lockMod
+import "components/climate.pkl" as climateMod
 import "components/moreinfo.pkl" as moreinfo
 import "components/progress.pkl" as progressMod
 import "components/tap.pkl" as tapVerbs
@@ -89,6 +90,10 @@ hidden light: lightMod = lightMod
 
 /// `c.lock.controls(l)`, `c.lock.openLatch(l)`.
 hidden lock: lockMod = lockMod
+
+/// A heater or a thermostat: `c.climate.controls(h)`, and `c.climate.tint(h)`
+/// for a card of your own.
+hidden climate: climateMod = climateMod
 
 /// Progress bars, for a card's `bottom`: `c.bar.percent(e)`,
 /// `c.bar.remaining(left, total)`.
