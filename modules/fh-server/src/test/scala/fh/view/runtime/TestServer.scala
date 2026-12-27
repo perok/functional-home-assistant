@@ -31,7 +31,6 @@ import io.circe.Json
 import org.http4s.*
 import org.http4s.client.Client
 import org.http4s.dsl.io.*
-import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.implicits.*
 import org.http4s.jdkhttpclient.JdkHttpClient
 import org.http4s.server.websocket.WebSocketBuilder2
@@ -968,14 +967,11 @@ object TestServer {
   ): Resource[IO, (TestServer, Uri)] =
     for {
       ts <- inProcess(fake, slug, booted)
-      bound <- EmberServerBuilder
-        .default[IO]
-        .withHost(host"127.0.0.1")
-        .withPort(port"0")
+      bound <- ServerApp
+        .listening(host"127.0.0.1", port"0")
         .withHttpWebSocketApp(wsb =>
           through(booted.assembled.app(wsb), ts.link)
         )
-        .withShutdownTimeout(0.seconds)
         .build
     } yield (ts, bound.baseUri)
 

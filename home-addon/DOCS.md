@@ -313,7 +313,11 @@ Do not add `proxy_ignore_headers X-Accel-Buffering`. The add-on sends that
 header to make nginx pass each update on at once; with it ignored, compressed
 updates arrive seconds late.
 
-To check it, open a dashboard with the browser's developer tools on the Network
+Do not set `tcp_nodelay off` either. It is on unless you turn it off, in Nginx
+Proxy Manager too, and without it the end of a page or an update can arrive
+40 ms late. The add-on sets the same on its side.
+
+To check the compression, open a dashboard with the browser's developer tools on the Network
 tab. Both the page and the request named `patch` should have the response
 header `content-encoding: gzip`.
 

@@ -206,6 +206,17 @@ not backed off**: a fixed minimum period cannot spin (a peer that accepts and cl
 reconnected 91,070 times in two seconds), and escalation would keep the dashboard dark after an HA
 restart that has already finished.
 
+### Nothing written waits for more
+
+The server's sockets have `TCP_NODELAY` on (`ServerApp.listening`), which Ember leaves off. TCP otherwise
+holds a small write back while an earlier one is unconfirmed (Nagle's algorithm), and the other end
+confirms a lone one only after about 40 ms (delayed ACK). A page and a stream's event are both several
+small writes, so the last of them waited out that time: a third of page loads from the Pi over a LAN,
+and every one on a loopback connection kept open (`NoDelaySuite`). The price is a few more small packets.
+
+It covers this server's own sends. A proxy in front has its own connection to the browser, and those we know
+do the same by default: nginx (`tcp_nodelay on`), and Home Assistant's ingress, which is Python's asyncio.
+
 ## No resume on the HA side
 
 `subscribe_entities` reopens with the full state of its set, and the store logs only content that
