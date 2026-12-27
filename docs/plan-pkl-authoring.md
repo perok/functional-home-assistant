@@ -19,6 +19,26 @@ number, showing a live text or building a card out of parts is not.
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
 
+## What each role can count on
+
+Decided. The first two columns open their guides, the third goes into ADR 0015, each promise in the
+pull request that makes it true. Each is backed by a few small tasks kept as tests ("a speaker card
+with volume and source, without CEL").
+
+| | Dashboard author | Card author | Us |
+|---|---|---|---|
+| **Has to know** | card names, their own entities, `{ }` | plus HTML and CSS, and slots for values | plus how a value reaches the page |
+| **Never has to know** | HTML, CSS, CEL for common things, ids | Scala, how updates are sent, another card's HTML | a home's setup |
+| **Can add** | pages, popups, functions that return cards | new cards, with their own HTML, CSS and script | new kinds of what travels to the server |
+| **Can combine** | any card in any row, column, tab, popup, set or place | theirs goes wherever ours do, and holds ours | a base card knows no Home Assistant; the entity's only fills it in |
+| **Can change** | text, icon, tap, places and size, on every card where they make sense | everything in their own card | the HTML inside a card, breaking no dashboard |
+| **When it is not enough** | `c.card` with parts, then a card of their own | a request to us | a new kind on the wire |
+| **When it is wrong** | the editor shows it, or the build names their line | the build names the card and the slot | a test fails |
+
+**The line between a card author and us is the wire.** A card is made of what the server already
+knows: value and nodes slots, readings and their steps, conditions, variables, sets, taps and
+providers. A new kind of any of those needs Scala, so it is ours; a new card never does.
+
 ## 1. Bugs, wrong comments, the guides
 
 Built.
@@ -148,7 +168,11 @@ too often for that. "Part" goes into `docs/terminology.md`, and the guide gets a
 c is #644. Also in this step: a theme guide, and an error for two versions of one card that says to
 give one its own name.
 
-**To decide:** the names of the places (#644).
+**Decided: the places are `start`, `end` and `bottom`** (#644), the same on every card that has them,
+as `c.title` has the first two: `end` is beside the text, `bottom` under it at full width. Each takes
+any card, and a tap where a button fits, and writing in one adds to what the card put there. There is
+no middle: that is the card's own label, value and second line, or a `c.card`. A tile's `features`
+becomes `bottom` and a slider's `buttons` becomes `end`.
 
 ## 7. Our side
 
