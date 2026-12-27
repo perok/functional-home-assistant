@@ -6,7 +6,7 @@ import cats.effect.kernel.Ref
 import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
-import fh.view.model.Dashboard
+import fh.view.model.{Dashboard, PagePath}
 import fh.view.runtime.decide.{
   SessionDecisions,
   SourceKey,
@@ -66,13 +66,14 @@ enum Tenure derives CanEqual {
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what this DOM was painted under, and at which number
   *     ([[Painter]]).
-  *   - `shows`: the dashboard shown in it, on a part that is a frame: what its
-  *     cards read as `dashboard_slug` ([[Dashboard.ShownKey]]).
+  *   - `path`: the page's, the same on each of its parts: what their cards read
+  *     as `page_path` ([[Dashboard.PathKey]]).
   *   - `decisions`: the decisions of the session's scope, those reading its
   *     variables, as its last step left them ([[Renderer.viewer]]).
   */
 final case class PagePart(
     slug: String,
+    path: PagePath,
     place: Int,
     vars: Map[VarKey, String],
     position: Long,
@@ -82,8 +83,7 @@ final case class PagePart(
     checkedBy: Option[AnyRef] = None,
     painter: Painter = Painter.Unpainted,
     log: SourceLog = SourceLog.empty,
-    decisions: SessionDecisions = SessionDecisions.none,
-    shows: Option[String] = None
+    decisions: SessionDecisions = SessionDecisions.none
 ) {
 
   /** A repaint of everything from the store's snapshot `store`, an own event:
@@ -128,12 +128,16 @@ final case class PagePart(
     * the declared value under both. Over all of it, what no viewer chooses.
     */
   def values: Map[VarKey, String] =
-    initialValues ++ vars ++ shows.map(Dashboard.ShownKey -> _)
+    (initialValues ++ vars).updated(Dashboard.PathKey, path.text)
 }
 
 object PagePart {
-  def on(slug: String, place: Int = 0): PagePart =
-    PagePart(slug, place, Map.empty, 0L, Reached(0L, 0L))
+
+  /** `slug` alone on a page of its own name. */
+  def on(slug: String): PagePart = at(slug, PagePath(List(slug)), 0)
+
+  def at(slug: String, path: PagePath, place: Int): PagePart =
+    PagePart(slug, path, place, Map.empty, 0L, Reached(0L, 0L))
 }
 
 /** What one client's session knows of its page.
@@ -149,7 +153,10 @@ final case class SessionState(
 
   def slugs: NonEmptyList[String] = parts.map(_.slug)
 
-  /** The dashboard the page's path names. */
+  /** Written out to the last island ([[LivePage.path]]). */
+  def path: PagePath = parts.head.path
+
+  /** The last island on the page's path. */
   def innermost: PagePart = parts.last
 
   def showing(slug: String): Option[PagePart] = parts.find(_.slug == slug)
@@ -158,27 +165,24 @@ final case class SessionState(
   private[runtime] def put(part: PagePart): SessionState =
     copy(parts = parts.map(p => if (p.place == part.place) part else p))
 
-  /** Nothing yet painted of another page, `slugs`, which has answered no Back.
-    * `own` goes on, so no number the page echoes from before can pass for one
-    * of the painting to come ([[Opening.ofPage]]).
+  /** Nothing yet painted of another page, which has answered no Back. `own`
+    * goes on, so no number the page echoes from before can pass for one of the
+    * painting to come ([[Opening.ofPage]]).
     */
-  private[runtime] def startingOn(slugs: NonEmptyList[String]): SessionState =
-    goingTo(slugs, kept = 0)
+  private[runtime] def startingOn(page: LivePage): SessionState =
+    goingTo(page, kept = 0)
 
-  /** [[startingOn]] `slugs`, the outermost `kept` parts as they are but for the
-    * dashboard they show.
+  /** [[startingOn]] `page`, the outermost `kept` parts as they are but for the
+    * path.
     */
-  private[runtime] def goingTo(
-      slugs: NonEmptyList[String],
-      kept: Int
-  ): SessionState = {
+  private[runtime] def goingTo(page: LivePage, kept: Int): SessionState = {
     val own = parts.toList.map(_.own).max
-    val on = SessionState.on(slugs.head, slugs.tail*)
+    val on = SessionState.on(page)
     on.copy(parts = on.parts.map { p =>
       parts.toList
         .lift(p.place)
         .filter(_ => p.place < kept)
-        .fold(p.copy(own = own))(_.copy(shows = p.shows))
+        .fold(p.copy(own = own))(_.copy(path = p.path))
     })
   }
 }
@@ -204,14 +208,11 @@ enum Painter {
 }
 
 object SessionState {
-  def on(slug: String, within: String*): SessionState =
-    SessionState(
-      NonEmptyList(slug, within.toList).zipWithIndex.map((s, place) =>
-        PagePart
-          .on(s, place)
-          .copy(shows = within.lastOption.filter(_ => place < within.size))
-      )
-    )
+  def on(slug: String): SessionState =
+    SessionState(NonEmptyList.one(PagePart.on(slug)))
+
+  def on(page: LivePage): SessionState =
+    SessionState(page.slugs.zipWithIndex.map(PagePart.at(_, page.path, _)))
 }
 
 /** Where a page stands: every shared change up to `store`, numbered by the

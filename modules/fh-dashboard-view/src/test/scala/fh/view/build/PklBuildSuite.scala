@@ -1895,11 +1895,11 @@ class PklBuildSuite extends munit.FunSuite {
     // A CEL may read no entity: it has no source, and its compile says whether
     // it reads one.
     assertEquals(
-      node(""".secondary(c.expr("dashboard_slug"))""")
+      node(""".secondary(c.expr("page_path"))""")
         .bound("secondary")
         .expr
         .source,
-      Value.Cel("dashboard_slug")
+      Value.Cel("page_path")
     )
   }
 

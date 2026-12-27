@@ -3,7 +3,7 @@ package fh.view.build
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.FHError
-import fh.view.model.{Access, Dashboard, Theme}
+import fh.view.model.{Access, Dashboard, SitePaths, Theme}
 import fh.view.telemetry.Logging
 import io.circe.Json
 import org.typelevel.log4cats.Logger
@@ -40,12 +40,13 @@ object Site {
   }
 
   /** Slug-sorted, so logs and the default-slug fallback are stable. `frames`:
-    * the site's frame, in each theme a dashboard that built wears.
+    * the site's frame, in each theme a dashboard that built wears. `paths`:
+    * where each stands.
     */
   case class Decoded(
       dashboards: List[(String, Either[String, Dashboard.Validated])],
       frames: List[Dashboard.Validated],
-      default: Option[String],
+      paths: SitePaths,
       defaults: Defaults
   ) {
     def slugs: List[String] = dashboards.map(_._1)
@@ -142,10 +143,12 @@ object Site {
         } yield Decoded(
           built,
           framed.map(_.withAccess(Access.Public)),
-          json.asObject
-            .flatMap(_(DefaultKey))
-            .flatMap(_.asString)
-            .filter(_.nonEmpty),
+          SitePaths.flat(
+            json.asObject
+              .flatMap(_(DefaultKey))
+              .flatMap(_.asString)
+              .filter(_.nonEmpty)
+          ),
           defaults
         )
     }

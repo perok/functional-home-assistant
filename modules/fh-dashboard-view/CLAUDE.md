@@ -216,11 +216,10 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   `seen` that differs from the server's own answer refuses the press, naming the field. A tap
   names its own target (`tap.Call.target`), never the card's. The resulting state change flows
   back over the persistent SSE stream. A module does not know its own slug, so the renderer
-  supplies it: `dashboard_slug` (a CEL binding) in a tap's transform, `{{dashboardSlug}}` (a
-  Mustache var) in a card's own template — two spellings because there are genuinely two phases,
-  each named after the one that fills it. Every SERVICE tap takes the second: `tapMod.post`
-  assembles the URL in the card's template, the only place that can name `{{id}}` (ADR 0017).
-  The CEL spelling is left to a navigate's current-page check. The slug is applied in
+  supplies it, as `{{dashboardSlug}}` in a card's own template: `tapMod.post`
+  assembles the URL there, the only place that can name `{{id}}` (ADR 0017).
+  Where the PAGE is, an expression reads as `page_path` (`upstairs/bedroom`, ADR 0002): a
+  variable the session sets, which is how a navigate's link is lit. The slug is applied in
   `DashboardBuild.decode` BEFORE validation, so a `Validated` is final and a `fh push --slug`
   rename cannot leave a compiled tap URL naming the old dashboard.
   Back/Forward's `POST /sse/history` + the page's query (ADR 0005) is gated on the dashboard of

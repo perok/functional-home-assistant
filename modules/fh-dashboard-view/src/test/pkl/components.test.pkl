@@ -1225,7 +1225,7 @@ facts {
 
   ["a link to a dashboard can tell it is the open one, without a signal"] {
     // Every card that can render a navigate as a link places the mark, read
-    // once from the slug the renderer serves.
+    // from the page's path: lit at the link's own and at all inside it.
     local links = List(
       c.button("Home", c.view.navigate("home")),
       c.pill(c.view.navigate("home")).label("Home"),
@@ -1233,7 +1233,7 @@ facts {
     )
     links.every((n) ->
       let (s = n.slotsByName["current"]) let (cur = s.value as slotMod.Reading)
-        (cur.source as slotMod.CelRead).src == "dashboard_slug == 'home'" && cur.steps.isEmpty
+        (cur.source as slotMod.CelRead).src == "page_path == 'home' || page_path.startsWith('home/')" && cur.steps.isEmpty
           && s.type == "bool" && s.signal == null)
     List("buttonLink").every((k) ->
       let (d = c.cards[k])
@@ -1243,7 +1243,7 @@ facts {
     !c.button("x", c.tap.toggle(kitchen)).slotsByName.containsKey("current")
     // A slug is a key the author wrote, so a quote in it stays in the string.
     (c.button("x", c.view.navigate("it's")).slotsByName["current"].value as slotMod.Reading).source.src
-      == #"dashboard_slug == 'it\'s'"#
+      == #"page_path == 'it\'s' || page_path.startsWith('it\'s/')"#
     // Ringed, not filled: a fill already means on.
     cssMod.baseCss.contains(".fh-cell.fh-current-dashboard{outline:")
   }

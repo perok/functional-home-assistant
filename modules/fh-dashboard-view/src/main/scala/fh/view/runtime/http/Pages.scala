@@ -6,9 +6,11 @@ import cats.effect.{FiberIO, IO, Resource}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.FHError
+import fh.view.model.PagePath
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.{PageHead, Renderer, Sink}
 import fh.view.runtime.session.{
+  LivePage,
   LiveSite,
   Reached,
   ServedPart,
@@ -50,27 +52,25 @@ private[runtime] final class Pages(
     logger: Logger[IO]
 ) {
 
-  def pageResponse(slug: String, req: Request[IO]): IO[Response[IO]] =
-    site.pageOf(slug).flatMap {
-      case None       => PageShell.notServedPage(slug, req)
+  def pageResponse(path: PagePath, req: Request[IO]): IO[Response[IO]] =
+    site.pageOf(path).flatMap {
+      case None       => PageShell.notServedPage(path.text, req)
       case Some(page) =>
         (page.served, page.inner.renderer.get, IO.randomUUID.map(_.toString))
           .flatMapN {
             case (_, RendererState.Failed(message), _) =>
-              PageShell.errorPage(slug, message, req)
+              PageShell.errorPage(page.inner.slug, message, req)
             case (Some(parts), _, conn) =>
               parts
-                .zip(
-                  SessionState
-                    .on(parts.head.live.slug, parts.tail.map(_.live.slug)*)
-                    .parts
-                )
+                .zip(SessionState.on(page).parts)
                 .traverse(opened(_, _, req))
-                .flatMap(renderPage(slug, _, conn, req))
-            // Only a dashboard fails; the site fails with its frame.
+                .flatMap(renderPage(page, _, conn, req))
+            // One failed since the page was looked up.
             case (None, _, _) =>
               IO.raiseError(
-                FHError.unavailable(s"the frame of '$slug' is not live")
+                FHError.unavailable(
+                  s"'${page.path.text}' is not live — reload the page"
+                )
               )
           }
     }
@@ -136,7 +136,7 @@ private[runtime] final class Pages(
     * send, and the numbers it was painted at are what its stream resumes from.
     */
   private def renderPage(
-      slug: String,
+      page: LivePage,
       parts: NonEmptyList[Pages.Part],
       conn: String,
       req: Request[IO]
@@ -223,7 +223,8 @@ private[runtime] final class Pages(
                     .painted
             PageShell.pageInto(
               Sink.streaming(w),
-              slug,
+              page.path,
+              page.inner.slug,
               sink => {
                 head.styleTags.foreach(sink.append)
                 paint(fetching.toList)(sink)
@@ -253,7 +254,7 @@ private[runtime] final class Pages(
                   PageShell.initialSeeds(p.renderer, p.state.initialValues)
                 )
                 .toMap,
-              path = PageWire.pathOf(req),
+              url = PageWire.pathOf(req),
               navigable = navigable
             )
             // Flush, not close: `readOutputStream` owns the stream.
@@ -273,7 +274,9 @@ private[runtime] final class Pages(
         // it is only logged.
         .onFinalizeCase {
           case Resource.ExitCase.Errored(e) =>
-            logger.warn(e)(s"page render for '$slug' failed mid-walk")
+            logger.warn(e)(
+              s"page render for '${page.path.text}' failed mid-walk"
+            )
           case _ => IO.unit
         }
         .onFinalize(fetching.traverse_(_._3.cancel))

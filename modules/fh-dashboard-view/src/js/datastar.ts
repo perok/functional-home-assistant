@@ -80,9 +80,9 @@ attribute({
 
 const mirrors = new Map<string, number>()
 let generation = 0
-/** What the params of the site's frame start with, while a navigation keeps it. */
-let kept = ""
-const keeps = (key: string) => kept !== "" && key.startsWith(kept)
+/** What the params of the parts the last navigation kept start with. */
+let kept: string[] = []
+const keeps = (key: string) => kept.some((prefix) => key.startsWith(prefix))
 
 /** What each param should say. One whose last mirror left says nothing, and is
  * dropped from here once the URL does not name it. */
@@ -248,12 +248,12 @@ let away = false
 
 /** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
  * URL without writing, since a release would drop a param from the NEW URL,
- * and the target's URL is pushed as its own entry unless Back moved to it. The
- * site's frame goes on, its params in the new URL too, where the page keeps it.
+ * and the target's URL is pushed as its own entry unless Back moved to it. What
+ * the page keeps of itself goes on, its params in the new URL too.
  */
-window.fhUrlReset = (url, push, prefix) => {
+window.fhUrlReset = (url, push, prefixes) => {
   generation++
-  kept = prefix
+  kept = prefixes
   away = true
   for (const m of [mirrors, wanted])
     for (const key of [...m.keys()]) if (!keeps(key)) m.delete(key)

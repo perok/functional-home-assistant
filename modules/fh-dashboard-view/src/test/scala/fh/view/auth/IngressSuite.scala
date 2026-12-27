@@ -6,7 +6,7 @@ import api.homeassistant.ws.domain.{HaAccount, HaUser}
 import cats.effect.IO
 import cats.syntax.all.*
 import com.comcast.ip4s.{ipv4, port, Ipv4Address, SocketAddress}
-import fh.view.model.Access
+import fh.view.model.{Access, Shown}
 import fs2.Stream
 import org.http4s.headers.Authorization
 import org.http4s.implicits.*
@@ -158,7 +158,7 @@ class IngressSuite extends DumpOnTimeout {
       request: Request[IO]
   ): IO[Stream[IO, Boolean]] =
     IO.deferred[Stream[IO, Boolean]].flatMap { slot =>
-      g.handleStream(request, Some("kitchen"))(s =>
+      g.handleStream(request, Shown.Island("kitchen"))(s =>
         slot.complete(s).as(Response[IO]())
       ) *> slot.get
     }

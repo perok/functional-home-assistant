@@ -3,6 +3,7 @@ package fh.view.runtime.http
 import cats.effect.IO
 import fh.view.auth.{AuthGate, Requirement}
 import fh.view.build.{PklBuild, Site}
+import fh.view.model.PagePath
 import io.circe.Json
 import org.http4s.*
 import org.http4s.dsl.io.*
@@ -21,8 +22,8 @@ final class EditorRoutes(
     gate: AuthGate,
     pklLspJar: Option[os.Path],
     // Per request: both change while the entrypoint is edited.
-    defaultSlug: IO[String],
-    liveSlugs: IO[List[String]]
+    defaultPath: IO[PagePath],
+    paths: IO[List[PagePath]]
 ) {
 
   /** Admin over the whole group, so a route added later inherits it (ADR 0023).
@@ -45,11 +46,12 @@ final class EditorRoutes(
           )
         )
 
-      // From the runtime: a slug is a key in the entrypoint (ADR 0021).
+      // From the runtime: a path is keys in the entrypoint (ADR 0021).
       case GET -> Root / "edit" / "dashboards" =>
         (
-          liveSlugs
-            .map(slugs => Json.arr(slugs.map(Json.fromString)*).noSpaces)
+          paths
+            .map(ps => Json.fromValues(ps.map(_.text).map(Json.fromString)))
+            .map(_.noSpaces)
             .flatMap(
               Ok(_).map(
                 _.withContentType(`Content-Type`(MediaType.application.json))
@@ -101,12 +103,12 @@ final class EditorRoutes(
           val base = Server.ingressPrefixOf(req).fold("/")(p => s"$p/")
 
           (for {
-            slug <- defaultSlug
+            home <- defaultPath
             body <- resp.bodyText.compile.string
           } yield {
             val config = Json
               .obj(
-                "defaultSlug" -> Json.fromString(slug),
+                "defaultPath" -> Json.fromString(home.text),
                 "basePath" -> Json.fromString(base)
               )
               .noSpaces

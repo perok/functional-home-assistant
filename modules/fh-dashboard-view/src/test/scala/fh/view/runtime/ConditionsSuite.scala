@@ -310,7 +310,7 @@ class ConditionsSuite extends munit.FunSuite {
       n <- -1 to size + 1
     } {
       val full = Evaluator
-        .compile(ValueExpr(Value.Present(ids, guards)), Evaluator.Scope(""))
+        .compile(ValueExpr(Value.Present(ids, guards)), Evaluator.Scope())
         .fold(
           m => fail(m.message),
           _.run(null, states, Evaluator.unanswered)
@@ -445,7 +445,7 @@ class ConditionsSuite extends munit.FunSuite {
   }
 
   test("one scope builds each CEL program once") {
-    val scope = Evaluator.Scope("")
+    val scope = Evaluator.Scope()
     val k = Cel.Key("value == 'on'", Nil, Some(ValueType.Text))
     assert(Conds.compiled(scope.program(k)) eq Conds.compiled(scope.program(k)))
   }

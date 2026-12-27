@@ -68,22 +68,25 @@ site default on `site.pkl`. `public` is what a wall tablet needs. `users` is lit
 listed is refused. Precedence is resolved once, at build, so the validated dashboard carries its
 rule.
 
-**Every part of a page must let the viewer in** (`Admission`): the site's frame and the dashboard in
-it, for the page, its stream and every call. Not "the strictest rule": `admin` and `users(…)` have no
-order. A frame that sets no rule adds none, the site's default included, so a public dashboard stays
-public with its bars; one that sets a rule asks it of every dashboard. A call in a bar is the
-frame's, `sse/call/_site/<id>`: it is admitted to whoever may open one of the dashboards the frame
-is round, so a site with no public dashboard has no bar to press from outside. A plain frame for a
-viewer the frame's own rule refuses could be added; today they are refused the page.
+**Every part of a page must let the viewer in** (`Admission`): the site's frame and each island on the
+path, for the page and its stream. Not "the strictest rule": `admin` and `users(…)` have no order. A
+part that sets no rule adds none, so a public island stays public with the bars round it, and one that
+sets a rule asks it of everything inside it. The site's default is asked where no island on the path
+sets a rule (`LiveSite.rulesOf`).
+
+**A call is its island's, wherever that is shown**: `sse/call/bedroom/<id>` is admitted to whoever may
+open one of the pages the island is on. So a bar of the frame, which is on every page, is nobody's to
+press from outside on a site with no public page. A plain frame for a viewer an outer part's own rule
+refuses could be added; today they are refused the page.
 
 **Admission is not a one-time event.** A stream runs for hours, so it is interrupted by the *same*
 predicate the door used: logging out, revocation in HA or losing a role reaches an open dashboard.
 A revoked stream says goodbye with the page's reload signal, so the tab is sent to login rather
 than left showing the house. Only a cookie session can be withdrawn, so only a cookie-admitted
 stream watches the store (watching for an ingress or bearer request looped the page forever).
-The rule itself moves too: when the `access` of a dashboard or of the frame changes, or a dashboard
-leaves the site, every page open on it reloads and meets the gate again (`Server.ruleMoved`). A page that reconnects to a
-stream it is refused is told to reload as well, not left retrying.
+The rule itself moves too: when the `access` of any part of an open page changes, or its path no
+longer names the same islands, it reloads and meets the gate again (`LiveSite.moved`). A page that
+reconnects to a stream it is refused is told to reload as well, not left retrying.
 
 **Revalidation is one background sweep**: a session older than HA's access-token life is refreshed
 and its role re-read. ANY answer from HA other than a refreshed token ends the session — a bug of
@@ -144,9 +147,9 @@ build, and a variable only picks among its listed windows. The set a dashboard m
 (`referencedEntities`) is deliberately narrower than the set it subscribes to (`watchedEntities`,
 ADR 0030), which also walks what merely decides; neither may be merged into the other.
 
-**The slug is supplied, not authored**, since a module does not know its own: `{{dashboardSlug}}`
-for a card's template (every call's URL), `dashboard_slug` for CEL. A dashboard is validated under
-the slug it is served as, so a `--slug` rename cannot leave a compiled tap posting elsewhere.
+**The slug is supplied, not authored**, since a module does not know its own: `{{dashboardSlug}}` in a
+card's template, which is every call's URL. A dashboard is validated under the slug it is served as,
+so a `--slug` rename cannot leave a compiled tap posting elsewhere.
 
 ## Rejected
 

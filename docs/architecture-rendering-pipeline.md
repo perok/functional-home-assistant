@@ -163,7 +163,7 @@ flowchart TB
 
   GATE["AuthGate — a route (or route GROUP) declares its Requirement (ADR 0023)<br/>one rule per dashboard; the CALLER picks the refusal (orLogIn on a page, plain elsewhere)<br/>handleStream also cuts a running stream when the rule stops holding<br/>a call is admitted by its declared id, and only on a node that places it"]
   VAR["node variable (ADR 0033)<br/>a declared SetVar call, POST call/&lt;slug&gt;/&lt;callId&gt;?node= · or v. on the page URL<br/>· or Back/Forward, POST history/&lt;slug&gt; + the page query (ADR 0005)<br/>ONE check, Renderer.refusals: every reader parses,<br/>and reads only an entity this dashboard shows<br/>a tab press and a popup's open are one: each moves the pick it decides<br/>a popup's close is Back<br/>a conn this process has forgotten is REFUSED, said so; only the stream rebuilds it; Back on one, or on a page an edit replaced, reloads at its URL (ADR 0024)<br/>the variable is the session's own source: logged in its own log at the next number,<br/>then an unpaced pull, the HA changes waiting included; commits LAST"]
-  SESS["Sessions registry<br/>conn maps to one SessionState its owner moves, a PagePart per part of the page,<br/>the site's frame then the dashboard in it:<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
+  SESS["Sessions registry<br/>conn maps to one SessionState its owner moves, a PagePart per part of the page,<br/>the site's frame then each island on the path:<br/>its own log (its variables' changes),<br/>position (last number processed), sent (last put on the wire),<br/>vars (this viewer's choices),<br/>initialValues (where the document opened a variable)"]
   LOG[("SOURCE LOG, in the store's state — one per process<br/>source key -&gt; the version it last changed at, latest wins<br/>no values, no dashboard, no screen")]
 
   HA --> PUMP --> STORE --> CH --> SYNC --> BELL
@@ -216,14 +216,15 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
 | Per slug | dashboard, and the site's frame in each theme worn | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
-| Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the site's frame, then the dashboard in its `<main>`; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
+| Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the site's frame, then each island on the path; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
 
-**A page is two of the per-slug scope, and one pull.** Any part's doorbell wakes it (`Server`). It
+**A page is several of the per-slug scope, and one pull.** Its path says which (`SitePaths.at`: the
+frame, then an island in the hole of the one before it). Any part's doorbell wakes it (`Server`). It
 waits until every part's step has published the same version (`Snapshots.together`), then sends what
 they all owe as one send, which ends with the numbers of the parts in it (`_cursor.p0`,
-`_cursor.p1`): a value two parts show moves in both at once. A
+`_cursor.p1`, …): a value two parts show moves in both at once. A
 reconnect asks each part, outermost first, whether it can go on (`Opening.ofPage`); the first that
-cannot repaints with everything inside it. A change only the dashboard reads rings no other bell.
+cannot repaints with everything inside it. A change only one island reads rings no other bell.
 
 There is exactly ONE store and ONE upstream subscription. Dashboards are views over one shared
 state, never separate feeds.
@@ -339,8 +340,9 @@ flowchart LR
 ### A browser opens a dashboard
 
 ```
-GET /d/:slug
-  a Failed slug serves the error page, whose recover stream reloads it on a fix (ADR 0018);
+GET /d/<path>                                 // /d/upstairs/bedroom; / is the site's default
+  which islands it names, outermost first, the defaults filled in (SitePaths.at; ADR 0002)
+  one of them Failed serves its error page, whose recover stream reloads it on a fix (ADR 0018);
     only a boot makes one, since an edit that does not compile changes nothing served
   read each variable's start from the store, once, under the URL's `v.` choices (ADR 0033)
   render the WHOLE page from the current snapshot (§6a)
@@ -349,8 +351,8 @@ GET /d/:slug
   register it, reaped if no stream adopts it within AdoptionWindow
   the page carries as signals: the cursor, conn, and haDown READ FROM `healthy`
 
-GET /sse/dashboard/:slug/patch
-  the dashboard is the one of the session `conn` names, else the URL's
+GET /sse/dashboard/<path>/patch
+  the page is the one the browser says it is at (`_path`), else the URL's
   an open page refused (404, 401) is told to reload, or the bundle would retry for days
   retire the session `?prev=` names, unless a stream HOLDS it (a duplicated tab)
   adopt the session `conn` names, or mint one under the same id if it is gone:
@@ -376,22 +378,24 @@ Fresh ──(a stream adopts)──▸ Held(1) ──(that stream ends)──▸
 Every transition names the tenure it expects to replace, so a reaper cannot race a stream: both
 decide on the same ref. A later stream displaces an earlier one by taking the next epoch.
 
-### Going to another dashboard
+### Going to another page
 
-`POST /sse/navigate`, when both dashboards share a `reloadHash`; anything else is a page load (ADR
+`POST /sse/navigate`, when both pages share a `reloadHash`; anything else is a page load (ADR
 0002). The page keeps its stream, `conn` and session; the navigation is one step of that session
-(`Server.swap`, `SessionSteps.navigate`). The parts both pages share stay (the site's frame, unless the
-target's theme gives it another): they keep their state, and `dashboard_slug`, the one variable the
-session sets in them (`PagePart.shows`), changes as any variable does. The rest starts over on the
+(`Server.swap`, `SessionSteps.navigate`). The two pages are compared from the outside in, and the
+parts up to the first that differs stay: they keep their state, and `page_path`, the one variable the
+session sets (`Dashboard.PathKey`), changes as any variable does. The rest starts over on the
 target and opens as a page load would, never resumed (`Opening.ofNavigation`). Its frames, in order:
-`fhLeave`, what the change of `dashboard_slug` reaches, what differs in the head, the landing (the
-changed head elements, the frame's hole with the target in it, replaced by id, and the page's `_path`,
-in one event; where the frame itself changes, its root), and the signals. The same step points the stream at the target's doorbell and access (`PageStream.serving`).
+`fhLeave`, what the change of `page_path` reaches, what differs in the head, the landing (the
+changed head elements, the hole of the last part that stays with what is now in it, replaced by id,
+and the page's `_path`, in one event; where the frame itself changes, its root), and the signals. A
+page with nothing left to paint (up to where only a default stood, or the default's own path) lands
+without elements of an island. The same step points the stream at the target's doorbells and access (`PageStream.serving`).
 
 - The step first checks that the stream still holds the session: with the stream gone, or the session
   taken by a reconnect, it does nothing and the page loads the target.
-- What was asked on the dashboard left compares its slug with the state's: a pull and a Back do
-  nothing, a press is refused.
+- What was asked on the page left finds another one: a Back names the path it was asked at and does
+  nothing where the page has moved on, a press on an island no longer shown is refused.
 - A landing lost with its stream leaves the session ahead of its page. The reconnect names the
   page's `_path`, and the opening starts the session over there (`SessionState.startingOn`).
 
@@ -737,7 +741,7 @@ Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
     PageShell.pageInto    head + banners         // the page's fetches were started before the
                                                 // response and are awaited after this flush
       Renderer.renderPageInto  the frame's page card, an open popup walked in as its case;
-                               in its hole (`Renderer.inHole`), the dashboard's the same way
+                               in its hole (`Renderer.inHole`), the next part's the same way
     PageShell.pageInto    scripts, the initial values, fhScroll
 ```
 
@@ -775,16 +779,17 @@ running server.
 
 | Box | Code |
 |---|---|
-| a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromDashboard`/`FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/http/Server.scala`, and once for all of `runtime/http/AdminRoutes.scala` |
+| a route's own auth rule | `auth/AuthGate.scala` · `Requirement` (`FromSite`, a page or one island, `model/Access.scala` · `Shown`; `FromAccess`, with `Requirement.Admin = FromAccess(Access.Admin)` — a public route is simply not wrapped), `accessFor`, `saySo`/`orLogIn`, `handleRequirement`, `loginRedirect`, `safeNext`; declared at each route in `runtime/http/Server.scala`, and once for all of `runtime/http/AdminRoutes.scala` |
 | one rule over a whole surface | `auth/AuthGate.scala` · `require`; used by `runtime/http/EditorRoutes.scala` and `runtime/http/AdminRoutes.scala` (all admin) |
 | a stream that stops being allowed | `auth/AuthGate.scala` · `handleStream`; `auth/AuthSessions.scala` · `watch` |
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
-| the slug inside an action URL | `runtime/decide/Cel.scala` · the `dashboard_slug` binding (in the site's frame the variable `Dashboard.ShownKey`); `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`, the template copy); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
+| the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
+| which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), set by `runtime/session/Sessions.scala` · `PagePart.values` |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
 | logged-in people, and cutting a live stream | `auth/AuthSessions.scala` · `AuthSessions` (a `SignallingRef`), `watch`, `SessionStore` (`.fh/sessions.json`) |
 | the login flow | `auth/HaOAuth.scala` · `authorizeUri`, `exchange`, `refresh`, `revoke`; `auth/AuthRoutes.scala` |
 | HA disowning a session | `runtime/ServerApp.scala` · `revalidateOnce` (one sweep) and `revalidateSessions` (immediate, then every 5 min); `auth/AuthSessions.scala` · `stale`, `renew`, `remove` |
-| which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/session/LiveSite.scala` · `LiveSite.permissionFor` |
+| which rule a dashboard carries | `model/Access.scala` · `Access.permits`; `build/Site.scala` · `decode` folds the site default; `model/Dashboard.scala` · `Validated.access`; `runtime/session/LiveSite.scala` · `LiveSite.admits`, `permissionFor`, `rulesOf` |
 | feed → store | `runtime/homeassistant/HaFeed.scala` · `pump`, `runConnection` |
 | store + frames topic | `runtime/homeassistant/StateStore.scala` · `update`, `frames`, `Frame`, `StateChange` (`Moved`, `Removed`) |
 | the source logs, each numbered by its owner | `runtime/decide/SourceLog.scala` · `written`, `since`; the store's in `runtime/homeassistant/StateStore.scala` · `StoreState.log`, a session's in `runtime/session/Sessions.scala` · `SessionState.log`, `own`, `ownEvent`; the pair a cursor carries, `Reached` |
@@ -792,7 +797,7 @@ running server.
 | what the store logs | `runtime/homeassistant/StateStore.scala` · `StoreState.watched`, `Watched`, `StateStore.moved`, `watch`, `unwatch`; registered by `runtime/session/Snapshots.scala` · `stepFor` |
 | per-slug step | `runtime/session/Snapshots.scala` · `stepFor`; `runtime/http/Server.scala` · `dashboardSteps`; `runtime/render/Renderer.scala` · `step`, `reads`; `runtime/decide/MemberGraph.scala` · `derive` |
 | per-slug live state | `runtime/session/LiveSite.scala` · `RendererState` (`Ready`/`Failed`) in `LiveSlug.renderer`; `runtime/ServerApp.scala` · `reloadSite` sets every slug's state on re-eval |
-| which slugs exist, where each came from, and which is `/` | `runtime/session/LiveSite.scala` · `LiveSite` (`applySite`/`failSite`/`installPushed`/`defaultSlug`), the pure `planSite`, `Origin`, `defaultSlugFor`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
+| which slugs exist, where each came from, and which is `/` | `runtime/session/LiveSite.scala` · `LiveSite` (`applySite`/`hold`/`installPushed`/`defaultPath`), the pure `planSite`, `Origin`; `model/SitePaths.scala` · `of`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/session/LiveSite.scala` · `LiveSlug.doorbell` |
 | a page's parts, and its one head | `runtime/session/LiveSite.scala` · `pageOf`, `LivePage`; `runtime/render/PageHead.scala`; the frame compiled per theme, `build/Site.scala` · `frameOf`, `model/Dashboard.scala` · `framed` |
 | a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`, `encode`; `runtime/decide/MemberGraph.scala` · `steps` |
@@ -812,7 +817,7 @@ running server.
 | the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/http/PageShell.scala` · `headCall`, in every `patchHash` patch |
 | a navigation's head, only what changed | `runtime/http/PageShell.scala` · `head` over `Navigated.leaving`; its elements ride in the landing (`runtime/render/Patches.scala` · `landing`); `runtime/render/Renderer.scala` · `styleTags` |
 | a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo); `runtime/render/Renderer.scala` · `scriptSet`; `runtime/http/PageShell.scala` · `headPatches` |
-| scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by slug), inlined via `runtime/http/PageShell.scala` · `ShellScript` |
+| scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by the page's path), inlined via `runtime/http/PageShell.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/render/Renderer.scala` · `themeColorTags`; `resources/pwa/manifest.webmanifest` for a cold launch |
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |
 | a tap made before Datastar has run | `src/js/shell.ts` · `early`, made again on `datastar-ready` |

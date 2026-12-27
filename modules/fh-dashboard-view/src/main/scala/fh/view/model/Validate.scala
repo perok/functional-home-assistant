@@ -398,10 +398,7 @@ private[model] object Validate:
             s"$nodeId: input '$name' is not a name an expression " +
               "can read — letters, digits and '_', not starting with a digit"
           )
-        else if (
-          Cel.fixedNames.contains(name) &&
-          !(isFrame && name == Cel.DashboardSlug)
-        )
+        else if (Cel.fixedNames.contains(name) || name == PagePath.Name)
           List(
             s"$nodeId: input '$name' would hide the '$name' every " +
               "expression already reads — rename it"
@@ -422,7 +419,7 @@ private[model] object Validate:
           )
       } ++ (
         checked.map((_, n, s) =>
-          (s"slot '$n'", s.expr, ValueExpr.env(c.inputs))
+          (s"slot '$n'", s.expr, ValueExpr.env(c.readable))
         ) ++ c.inputs.toList
           .sortBy(_._1)
           .map((n, v) => (s"input '$n'", v, Nil))
@@ -627,7 +624,12 @@ private[model] object Validate:
         }
         .toList
         .sorted ++ vars.sortBy(_.name).flatMap { d =>
-        above
+        Option
+          .when(d.name == PagePath.Name)(
+            s"$nodeId: the variable '${d.name}' is the page's path, which " +
+              "the page itself sets — name it something else"
+          )
+          .toList ++ above
           .get(d.name)
           .map(declarer =>
             s"$nodeId: the variable '${d.name}' is declared by '$declarer' " +
@@ -1295,7 +1297,7 @@ private[model] object Validate:
       regionNameErrors ++
       failedLabelErrors ++
       unboundConditions ++
-      walk(index.root, Map.empty)
+      walk(index.root, Map(PagePath.Name -> None))
     if errors.nonEmpty then Left(errors)
     else
       (compiled.toList.traverse((n, c) => c.map(n -> _)), label)

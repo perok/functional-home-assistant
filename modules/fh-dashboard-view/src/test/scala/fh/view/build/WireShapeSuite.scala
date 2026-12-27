@@ -293,7 +293,7 @@ class WireShapeSuite extends munit.FunSuite {
     // Scala's `inputs` is Pkl's `wireInputs`: Pkl's `inputs` is the hidden one.
     check(
       "CelRead",
-      Value.Cel("dashboard_slug"),
+      Value.Cel("page_path"),
       scalaOnly = Set("inputs"),
       pklOnly = Set("wireInputs")
     )

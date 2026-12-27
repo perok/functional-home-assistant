@@ -26,7 +26,7 @@ class ClockTimeExprSuite extends munit.FunSuite {
   }
 
   private def clock(state: String): String =
-    Cel.run(inOslo, EntityState("scene.kveld", state, Map.empty), "d")
+    Cel.run(inOslo, EntityState("scene.kveld", state, Map.empty))
 
   test("an instant reads as the local clock time, summer and winter") {
     assertEquals(clock("2026-10-12T16:03:11.552123+00:00"), "18:03")

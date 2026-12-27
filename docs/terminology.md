@@ -347,11 +347,15 @@ sets none has one without bars. It is compiled as a dashboard is, under the slug
 id starting `site_`. Always "the site's frame" or, for the card that draws it, "the frame card": a
 bare *frame* is a store's or a stream's batch (below). ADR 0002.
 
-**Part** (`PagePart`) — one of the compiled dashboards a page is made of, outermost first: the site's
-frame, then the dashboard in its `<main>`. Each has its own renderer, numbers and choices; the
+**Page** — everything one path shows, from the site's frame in. **Page path** (`PagePath`) — the keys
+under `/d/` that name it, one per level: `upstairs/bedroom`. `page_path` in an expression is the path
+of the page an island is on, defaults filled in. ADR 0002.
+
+**Part** (`PagePart`) — one of the compiled islands a page is made of, outermost first: the site's
+frame, then the one each key of the path names. Each has its own renderer, numbers and choices; the
 session, its queue and its stream are the page's. It stands in the **hole** of the part around it: the
 node of the card `islands` (`Renderer.holeNode`), in an element the server writes. A page no site has given a frame (a dashboard
-pushed before `site.pkl` evaluated) has one part. ADR 0002, 0012.
+pushed before `site.pkl` evaluated) has no frame part. ADR 0002, 0012.
 
 ---
 

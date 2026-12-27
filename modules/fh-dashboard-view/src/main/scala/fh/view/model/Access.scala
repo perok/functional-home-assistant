@@ -50,3 +50,10 @@ final case class Admission(paths: List[List[Access]]) extends Admits
     paths.exists(_.forall(_.permits(user)))
 
   def rules: List[Access] = paths.flatten.distinct
+
+/** What of the site a request is about: a page, which every island on its path
+  * has to admit, or one island wherever it is shown, which a press on it is.
+  */
+enum Shown derives CanEqual:
+  case Page(path: PagePath)
+  case Island(name: String)

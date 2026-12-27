@@ -1,6 +1,6 @@
 package fh.view.runtime
 
-import fh.view.runtime.session.LiveSite
+import fh.view.model.SitePaths
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
@@ -46,40 +46,12 @@ class ServerAppSuite extends DumpOnTimeout {
     assert(two.left.exists(_.contains("my, workspace")), clue = two)
   }
 
-  test("defaultSlugFrom: the site's default wins, even a failed one") {
-    // A broken default stays the default: its error page is the fix path.
-    assertEquals(
-      ServerApp.defaultSlugFrom(Some("broken"), List("a", "broken")),
-      "broken"
-    )
-    assertEquals(
-      ServerApp.defaultSlugFrom(Some("b"), List("b", "dashboard")),
-      "b"
-    )
-    assertEquals(
-      ServerApp.defaultSlugFrom(Some("nope"), List("a", "b")),
-      "a"
-    )
-  }
-
-  test("defaultSlugFrom: membership order, never build status") {
-    // A failed one serves its error page, so nothing is gained by preferring a
-    // buildable one.
-    assertEquals(
-      ServerApp.defaultSlugFrom(None, List("a", "dashboard", "c")),
-      "dashboard"
-    )
-    assertEquals(ServerApp.defaultSlugFrom(None, List("b", "a")), "a")
-    // A site that never evaluated: the name its failure is registered under.
-    assertEquals(ServerApp.defaultSlugFrom(None, Nil), LiveSite.DefaultSlug)
-  }
-
   test("a broken entrypoint registers one failed dashboard") {
     allFailed.use { case (prepared, _) =>
       IO {
         assertEquals(prepared.built, Nil)
         // Nothing evaluated, so one failure under the name the root looks for.
-        assertEquals(prepared.failed.map(_._1), List(LiveSite.DefaultSlug))
+        assertEquals(prepared.failed.map(_._1), List(SitePaths.DefaultKey))
         assert(prepared.failed.forall(_._2.nonEmpty))
       }
     }
@@ -90,7 +62,7 @@ class ServerAppSuite extends DumpOnTimeout {
       val failedMsg = prepared.failed.head._2
       for {
         root <- get(app, "/")
-        broken <- get(app, s"/d/${LiveSite.DefaultSlug}")
+        broken <- get(app, s"/d/${SitePaths.DefaultKey}")
         unknown <- get(app, "/d/unknown")
         base <- get(app, "/system/pkl/base.pkl")
         edit <- get(app, "/edit")

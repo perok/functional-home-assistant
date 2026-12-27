@@ -19,7 +19,7 @@ class CelMacrosSuite extends munit.FunSuite {
   )
 
   private def eval(src: String): String =
-    Cel.run(Cel.parse(src).fold(fail(_), identity), light, "home")
+    Cel.run(Cel.parse(src).fold(fail(_), identity), light)
 
   test("has() tells a present attribute from a missing one") {
     assertEquals(eval("has(value.attr.brightness)"), "true")

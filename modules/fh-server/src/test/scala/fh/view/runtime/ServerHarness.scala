@@ -48,6 +48,7 @@ import fh.view.model.{
   Dashboard,
   LayoutNode,
   Op,
+  SitePaths,
   Value,
   ValueExpr,
   TemplateSlot
@@ -596,7 +597,7 @@ trait ServerHarness extends DumpOnTimeout {
       site <- LiveSite.of(
         Map("dashboard" -> ref),
         Map.empty,
-        "dashboard",
+        SitePaths.flat(None),
         None
       )
       _ <- Server

@@ -48,7 +48,7 @@ import java.time.Instant
 class FetchSlotSuite extends DumpOnTimeout {
 
   private object compile:
-    private val walk = Ready.Compile(Evaluator.Scope(""))
+    private val walk = Ready.Compile(Evaluator.Scope())
     def component(c: LayoutNode.Component): Ready.Component = {
       val i = TreeIndex.of(c)
       Conds.compiled(walk.node(i, i.root))
