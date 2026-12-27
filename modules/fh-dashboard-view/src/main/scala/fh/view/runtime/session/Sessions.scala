@@ -8,6 +8,7 @@ import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
 import fh.view.model.{Dashboard, PagePath}
+import io.circe.Json
 import fh.view.runtime.decide.{
   SessionDecisions,
   SourceKey,
@@ -172,11 +173,13 @@ object PagePart {
   *   - `back`: the token of the last Back committed, which the next opening
   *     answers again: its commit may have had no stream to ride.
   *   - `head`: the document head it was last sent.
+  *   - `nav`: where it was last told it can go ([[PageWire.NavSignal]]).
   */
 final case class SessionState(
     parts: NonEmptyList[PagePart],
     back: Option[String] = None,
-    private[runtime] val head: Option[PageHead] = None
+    private[runtime] val head: Option[PageHead] = None,
+    private[runtime] val nav: Option[Json] = None
 ) {
 
   def slugs: NonEmptyList[String] = parts.map(_.slug)
@@ -208,6 +211,7 @@ final case class SessionState(
     val on = SessionState.on(page)
     on.copy(
       head = head,
+      nav = nav,
       parts = on.parts.map { p =>
         parts.toList
           .lift(p.place)

@@ -397,16 +397,40 @@ private[runtime] object PageWire {
       page: NonEmptyList[(Renderer, PagePart)],
       haDown: Boolean,
       backs: List[String] = Nil
-  ): Map[SignalId, Json] = {
-    val values = committed(page)
+  ): Map[SignalId, Json] =
     cursorValues(head, page.map(_._2)) ++
       Map(
         HaDownSignal -> Json.fromBoolean(haDown),
         BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
+      ) ++ settled(committed(page))
+
+  /** A navigation's receipt, on a stream that has told the page the rest: the
+    * cursor, the path, and the variables of the parts painted, the last
+    * `painted` of `page`. What a part that stays was moved to, its own commit
+    * says.
+    */
+  def landingSignals(
+      head: PageHead,
+      page: NonEmptyList[(Renderer, PagePart)],
+      painted: Int
+  ): Map[SignalId, Json] = {
+    val fresh = page.toList.takeRight(painted)
+    cursorValues(head, page.map(_._2)) ++
+      settled(
+        fresh
+          .flatMap((r, s) => r.vars.committed(s.values))
+          .toMap
+          .updated(Dashboard.PathKey, page.last._2.path.text)
       ) ++
-      VarKey.committedSignals(values) ++
-      values.keys.map(k => k.pendingSignal -> Json.fromString(""))
+      fresh
+        .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
+        .map((k, v) => k.initialValueSignal -> Json.fromString(v))
   }
+
+  /** `values` as committed, and every ask for one ended. */
+  private def settled(values: Map[VarKey, String]): Map[SignalId, Json] =
+    VarKey.committedSignals(values) ++
+      values.keys.map(k => k.pendingSignal -> Json.fromString(""))
 
   /** What a variable change sends: its `patches`, received once the commit is,
     * which carries the send's number when it patched.

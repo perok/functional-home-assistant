@@ -1,8 +1,6 @@
 package fh.view.runtime.session
 
-import fh.view.runtime.http.{PageShell, PageWire}
-import fh.view.runtime.render.Renderer
-import cats.data.NonEmptyList
+import fh.view.runtime.http.PageWire
 import cats.effect.IO
 import fh.view.model.{PagePath, SignalId}
 import io.circe.Json
@@ -35,18 +33,4 @@ private[runtime] final case class Navigation(
     */
   def pathSignal: Map[SignalId, Json] =
     Map(PageWire.PathSignal -> Json.fromString(path.url))
-}
-
-/** A navigation's opening: where the new page can navigate to in turn
-  * ([[PageWire.NavSignal]]).
-  */
-private[runtime] final case class Navigated(nav: Json) {
-
-  /** What a page load seeds that no other opening restates. */
-  def landingSignals(
-      parts: NonEmptyList[(Renderer, PagePart)]
-  ): Map[SignalId, Json] =
-    Map(PageWire.NavSignal -> nav) ++ parts.toList
-      .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
-      .map((k, v) => k.initialValueSignal -> Json.fromString(v))
 }

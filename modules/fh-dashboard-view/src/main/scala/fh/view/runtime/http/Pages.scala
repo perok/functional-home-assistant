@@ -154,7 +154,11 @@ private[runtime] final class Pages(
       head <- steps.headOf(inner)
       session <- Session
         .create(
-          SessionState(parts.map(_.state), head = Some(head)),
+          SessionState(
+            parts.map(_.state),
+            head = Some(head),
+            nav = Some(navigable)
+          ),
           supervisor,
           logger
         )

@@ -169,7 +169,7 @@ class SiteFrameSuite extends ServerHarness {
         "sse/navigate",
         body = s"""{"${PageWire.ConnSignal}":"k1","path":"d/$to"}"""
       ).void
-    )(_.data.exists(_.contains(s""""${PageWire.NavSignal}"""")))
+    )(_.data.exists(_.contains(s""""${Dashboard.PathKey.pendingSignal}"""")))
       .map(
         _.dropWhile(!_.data.exists(_.contains(s""""${PageWire.PathSignal}"""")))
       )

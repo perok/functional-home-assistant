@@ -354,7 +354,7 @@ class PageStreamSuite extends ServerHarness {
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/second")
         events <- until(seen)(
-          _.exists(mentions(s""""${PageWire.NavSignal}""""))
+          _.exists(mentions(s""""${Dashboard.PathKey.pendingSignal}""""))
         )
       } yield {
         assertEquals(status, Status.NoContent)
@@ -363,7 +363,7 @@ class PageStreamSuite extends ServerHarness {
           s""""${PageWire.PathSignal}":"d/second"""",
           s"""<title id="${PageShell.TitleId}">""",
           "b-one",
-          s""""${PageWire.NavSignal}""""
+          s""""${Dashboard.PathKey.pendingSignal}""""
         ).map(sent.indexOf(_))
         assert(order.forall(_ >= 0), clue = (order, sent))
         assertEquals(order, order.sorted, clue = sent)
@@ -396,7 +396,7 @@ class PageStreamSuite extends ServerHarness {
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/restyled")
         events <- until(seen)(
-          _.exists(mentions(s""""${PageWire.NavSignal}""""))
+          _.exists(mentions(s""""${Dashboard.PathKey.pendingSignal}""""))
         )
       } yield {
         // The page knows it can repaint there.
@@ -421,7 +421,7 @@ class PageStreamSuite extends ServerHarness {
         _ <- seen.set(Vector.empty)
         status <- navigate(ts, doc.conn, "d/scripted")
         events <- until(seen)(
-          _.exists(mentions(s""""${PageWire.NavSignal}""""))
+          _.exists(mentions(s""""${Dashboard.PathKey.pendingSignal}""""))
         )
         sent = events.flatMap(_.data).mkString("\n")
         file = "assets/(site-[0-9a-f]+[.]js)".r

@@ -405,7 +405,8 @@ page's `_path` and the values its HTML reads, with what the change of `page_path
 stay; the landing (the title, and what else of the head differs from the one the page was last sent
 (`SessionState.head`), with the hole of the last part that stays with what is now in
 it, replaced by id, in one event; where no part stays, the root); the receipt, which commits the new
-part's variables and `page_path`. A page with nothing left to paint (up to where only a default stood, or
+part's variables and `page_path`, and restates nothing the stream has told the page already
+(`PageWire.landingSignals`). A page with nothing left to paint (up to where only a default stood, or
 the default's own path) lands without HTML. The browser takes `_path` for its address at the receipt
 (`datastar.ts`, `arrive`), and holds what arrives while the view transition is putting the landing in
 (`shell.ts`). The same step points the stream at the target's doorbells and access (`PageStream.serving`).
@@ -848,7 +849,7 @@ running server.
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |
 | a tap made before Datastar has run | `src/js/shell.ts` · `early`, made again on `datastar-ready` |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so the page being left cannot show an outage |
-| the last copy of a page, while the server cannot be reached (ADR 0014) | `src/js/sw.ts` · `page`, `store`, `revived`; `src/js/shell.ts` · `tellWorker` (a landing, a hidden page, an ordered reload); `lib/core/shell.pkl` · `stored`, `storedAt` for the banner |
+| the last copy of a page, while the server cannot be reached (ADR 0014) | `src/js/sw.ts` · `page`, `store`, `revived`; `src/js/shell.ts` · `fhReload`, which tells it of an ordered one; `lib/core/shell.pkl` · `stored`, `storedAt` for the banner |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets`; `runtime/http/PageShell.scala` · `pageInto`'s `rel=preload` + `<noscript>` pair |
 | the actual rendering | `runtime/render/Renderer.scala` · `renderHost` |
 | the document render | `runtime/render/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/render/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/http/Pages.scala` · `renderPage`; `runtime/http/PageShell.scala` · `pageInto` |

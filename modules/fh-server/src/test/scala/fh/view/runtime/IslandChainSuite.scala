@@ -110,7 +110,7 @@ class IslandChainSuite extends ServerHarness {
         "sse/navigate",
         body = s"""{"${PageWire.ConnSignal}":"${page.conn}","path":"$path"}"""
       ).map(assertEquals(_, Status.NoContent, clue = path))
-    )(s""""${PageWire.NavSignal}"""")
+    )(s""""${Dashboard.PathKey.pendingSignal}"""")
 
   private def shown(ts: TestServer, page: Open): IO[(String, List[String])] =
     ts.sessions

@@ -153,13 +153,15 @@ private[runtime] final class SessionSteps(
     * of the parts it repaints ([[Opening.ofNavigation]], [[Patches.landing]]).
     * Either ends with the numbers of the snapshots it read and the session-wide
     * signals ([[PageWire.openingSignals]]): a banner frame lost in flight is
-    * restated there too.
+    * restated there too. A navigation's stream lost nothing, so it restates
+    * none of that ([[PageWire.landingSignals]]).
     */
   def opening(
       page: LivePage,
       session: Session,
       req: Request[IO],
-      navigated: Option[Navigated] = None
+      // What a navigation tells of where the page can go next.
+      navigated: Option[Json] = None
   )(was: SessionState): IO[Session.Step[SessionSteps.Opened]] =
     val base =
       if (was.slugs == page.slugs && was.path == page.path) was
@@ -208,7 +210,7 @@ private[runtime] final class SessionSteps(
                   up,
                   req,
                   navigated
-                ) <* session.haDown.set(Some(!up))
+                ) <* session.haDown.set(Some(!up)).whenA(navigated.isEmpty)
           } yield SessionSteps.of(openings) -> step
       }
       .map((sent, step) => SessionSteps.Opened.of(sent)(step))
@@ -220,7 +222,7 @@ private[runtime] final class SessionSteps(
       cursor: Option[PageWire.Cursor],
       up: Boolean,
       req: Request[IO],
-      navigated: Option[Navigated]
+      navigated: Option[Json]
   ): IO[Session.Step[Unit]] = {
     for {
       page <- headOf(served.last.renderer)
@@ -240,7 +242,11 @@ private[runtime] final class SessionSteps(
             // Asked above: a reload is the whole page's.
             case Opening.Reload => IO.pure(s -> Right(Send.empty))
       }
-      next = was.copy(parts = sent.map(_._1), head = Some(page))
+      next = was.copy(
+        parts = sent.map(_._1),
+        head = Some(page),
+        nav = navigated.orElse(was.nav)
+      )
       shown = served.map(_.renderer).zip(next.parts)
       painted = sent.toList.flatMap(_._2.left.toOption)
       hole = SessionSteps.holeOf(served.map(_.renderer), painted.size)
@@ -263,17 +269,20 @@ private[runtime] final class SessionSteps(
     } yield Session.Step(
       next,
       head ++ sent.toList.foldMap(_._2.getOrElse(Send.empty)) ++ repainted ++
-        Send(receipt =
-          // With the variables: a stream that died between a press's patch and
-          // its commit left them disagreeing.
-          PageWire.openingSignals(
-            page,
-            shown,
-            haDown = !up,
-            // The request's own can predate a Back committed since.
-            was.back.toList :+ PageWire.backAskOf(req)
-          ) ++ navigated.fold(Map.empty)(_.landingSignals(shown))
-        ),
+        Send(receipt = navigated match
+          case Some(nav) =>
+            PageWire.landingSignals(page, shown, painted.size) ++
+              Option.unless(was.nav.contains(nav))(PageWire.NavSignal -> nav)
+          case None =>
+            // With the variables: a stream that died between a press's patch
+            // and its commit left them disagreeing.
+            PageWire.openingSignals(
+              page,
+              shown,
+              haDown = !up,
+              // The request's own can predate a Back committed since.
+              was.back.toList :+ PageWire.backAskOf(req)
+            )),
       ()
     )
   }
@@ -378,7 +387,7 @@ private[runtime] final class SessionSteps(
         target,
         session,
         to.openingRequest,
-        Some(Navigated(nav))
+        Some(nav)
       )(page.copy(parts = moved.map(_._1)))
     } yield Session.Step(
       opened.next,
