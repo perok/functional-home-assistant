@@ -3,7 +3,7 @@ package fh.view.smoke
 import cats.effect.IO
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.BoundingBox
-import fh.view.testkit.{Scene, SmokeDashboard}
+import fh.view.testkit.{PklFixture, Scene, SmokeDashboard}
 
 /** The site's header and nav at the screen's edges around a card that grows,
   * measured in a browser: what the classes mean is CSS, which the Pkl facts
@@ -171,6 +171,28 @@ class LayoutFillSmokeSuite extends SmokeSuite {
         assertEqualsDouble(centre(text), centre(head), 1.0)
         assertEqualsDouble(middle(text), middle(head), 1.0)
         assertEqualsDouble(middle(text), middle(button), 1.0)
+      }
+    }
+  }
+
+  test("a title in a grid takes the width it is given, else its text's") {
+    val titles = PklFixture.snippet(
+      """card = (c.grid) {
+        |  children {
+        |    c.title("Full").fullWidth().cellClass("full-title")
+        |    c.title("Half").columns(6).cellClass("half-title")
+        |    c.title("Own").cellClass("own-title")
+        |  }
+        |}.cellClass("sized")""".stripMargin
+    )
+    withPage(Scene.of(titles), Some(1000 -> height)) { (page, _) =>
+      IO.blocking {
+        val grid = box(page, ".sized")
+        assertEqualsDouble(box(page, ".full-title").width, grid.width, 1.0)
+        val half = box(page, ".half-title").width
+        assert(half > grid.width * 0.45 && half < grid.width * 0.5, s"$half")
+        val own = box(page, ".own-title").width
+        assert(own < grid.width * 0.2, s"$own")
       }
     }
   }

@@ -1,16 +1,13 @@
 /// The Pkl package that IS the `lib/` authoring library — the domain schema
 /// (`hass.pkl`), the card classes (`components.pkl`), the theme contract +
 /// implementations, tokens, and the entry base module. Entries depend on it
-/// under the alias `@fh-dashboard` (see the sibling consumer `PklProject`), so
-/// an entry writes `import "@fh-dashboard/components.pkl"` instead of embedding
-/// a file path or the `/system/pkl/` http URL (ADR 0010).
+/// under the alias `@fh-dashboard`, so an entry writes
+/// `import "@fh-dashboard/components.pkl"`.
 ///
-/// This is a *purely local* dependency: the monorepo's consumer `PklProject`
-/// maps `@fh-dashboard` to `./lib`, so `@fh-dashboard/...` resolves to these
-/// files with NO network and NO published registry (the resolve is in-process —
-/// `ProjectDependenciesResolver`, see `PklBuild.resolveProjectDeps`). The
-/// `baseUri`/`packageZipUrl` below are the identity a *published* package would
-/// carry; until then they are never fetched.
+/// The server packages this directory into the pkl cache under a version taken
+/// from its content (`LibPackage`), which is what a workspace's `PklProject`
+/// binds (ADR 0010). Nothing is published: `baseUri` and `packageZipUrl` are
+/// the package's identity, never fetched.
 amends "pkl:Project"
 
 package {

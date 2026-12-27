@@ -1,6 +1,6 @@
 /// Lock composition: the tile, and the latch a lock reporting
 /// `LockEntityFeature.OPEN` adds beyond lock and unlock. A lock's ordinary card
-/// is `c.entityCard(l)`, whose default tap already locks or unlocks by state.
+/// is `c.entityCard(l)`, whose tap opens more-info (`hass/actions.pkl`).
 /// What is not modelled is listed on [[hass.LockEntity]].
 module components.lock
 

@@ -14,7 +14,7 @@
 ///       .where(q.eq(q.stateProp, "on"))
 ///       .render((e) -> c.entitySlider(e))
 ///
-/// Not here yet: a set nested inside a member, and `min`/`max` over a property.
+/// Not here yet: `min`/`max` over a property.
 module query
 
 import "core/group.pkl" as groupMod
