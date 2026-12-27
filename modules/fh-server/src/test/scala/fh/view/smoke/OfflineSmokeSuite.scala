@@ -234,36 +234,28 @@ class OfflineSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a page reached only through a link is stored") {
+  test("only a page load is stored: a link and a hidden page ask for nothing") {
     onSite { (site, ctx) =>
       for {
         page <- ready(site, ctx, "/d/home")
         _ <- conn(page).flatMap(site.ts.awaitPageStream)
-        _ <- IO.blocking {
-          val _ = page.evaluate("() => { window.__same = true }")
-          page.getByText("Away").click()
-        }
-        _ <- shows(page, "Away page")
-        _ <- IO.blocking(
-          assertEquals(page.evaluate("() => window.__same"), true: Any)
+        loads <- Ref[IO].of(0)
+        _ <- site.behind(app =>
+          HttpApp[IO](req =>
+            loads
+              .update(_ + 1)
+              .whenA(req.uri.path.renderString.startsWith("/d/")) *>
+              app.run(req)
+          )
         )
-        _ <- stored(page, "/d/away")
-        _ <- site.stop
-        _ <- go(page, s"${site.url}/d/away")
+        _ <- IO.blocking(page.getByText("Away").click())
         _ <- shows(page, "Away page")
-      } yield ()
-    }
-  }
-
-  test("the first visit ever is stored when the page is hidden") {
-    onSite { (site, ctx) =>
-      for {
-        page <- open(ctx, s"${site.url}/d/home")
-        _ <- controlled(page)
-        before <- copies(page)
-        _ = assertEquals(before, Nil)
         _ <- hide(page)
-        _ <- stored(page, "/d/home")
+        // Nothing says that a request did NOT come.
+        _ <- IO.sleep(1.second)
+        asked <- loads.get
+        kept <- copies(page)
+        _ = assertEquals((asked, kept), (0, List("/d/home")))
       } yield ()
     }
   }
@@ -444,9 +436,7 @@ class OfflineSmokeSuite extends SmokeSuite {
         // Nothing says that a store did NOT happen.
         _ <- IO.sleep(1.second)
         left <- copies(page)
-        // Home is: the page left asked for it anew, and this server has no
-        // login to refuse it.
-        _ = assert(!left.contains("/d/away"), clue = left)
+        _ = assertEquals(left, Nil)
       } yield ()
     }
   }

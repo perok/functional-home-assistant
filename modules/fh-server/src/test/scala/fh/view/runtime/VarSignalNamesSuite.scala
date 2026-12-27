@@ -52,7 +52,7 @@ class VarSignalNamesSuite extends DumpOnTimeout {
           .toList
         assertEquals(keys.map(_.name).sorted, List("tab", "window"), html)
         keys.foreach { key =>
-          // The mirror, the shell's seeds and clear, and every button's ask
+          // The mirror, the shell's seeds, and every button's ask
           // before its press.
           assert(
             html.contains(
@@ -64,11 +64,6 @@ class VarSignalNamesSuite extends DumpOnTimeout {
           )
           assert(html.contains(s"${key.committedSignal}: '"), clue = key)
           assert(html.contains(s"${key.pendingSignal}: ''"), clue = key)
-          assert(
-            html
-              .contains(s"$$${key.committedSignal} == $$${key.pendingSignal}"),
-            key
-          )
           assert(
             s"""\\$$${key.pendingSignal} = '[^']*'; @post\\('sse/call/""".r
               .findFirstIn(html)
@@ -129,7 +124,6 @@ class VarSignalNamesSuite extends DumpOnTimeout {
             ),
             clue = key
           )
-          assert(html.contains(key.pendingClear), clue = key)
         }
         // Both on the one cell: the mirrors are keyed, so neither drops.
         assertEquals(keys.map(_._1.declarer).distinct.size, 1)
@@ -143,7 +137,7 @@ class VarSignalNamesSuite extends DumpOnTimeout {
   test("an open popup reads only the signals the server writes") {
     // The dashboard's, and the site's root's.
     val popups = List(
-      Dashboard.PageRootId,
+      NodeId.derived("reads_popups_root"),
       NodeId.derived("site_" + Dashboard.PageRootId)
     ).map(VarKey(_, "popups")) :+ Dashboard.PathKey
     val withPopup =
@@ -161,8 +155,8 @@ class VarSignalNamesSuite extends DumpOnTimeout {
          |""".stripMargin
     val reads = s"""\\$$(${VarKey.SignalPrefix}[A-Za-z0-9_]+)""".r
     TestServer
-      .fromWorkspace("var-popups", withPopup, Nil)
-      .use(_.page("?v.popups=help"))
+      .fromWorkspace("reads-popups", withPopup, Nil)
+      .use(_.page("?v.reads_popups_root.popups=help"))
       .timeout(60.seconds)
       .map { html =>
         assert(html.contains("""<dialog open class="fh-popup""""), html)

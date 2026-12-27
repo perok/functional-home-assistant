@@ -32,7 +32,7 @@ const busy: slotMod.Slot = slotMod.bool("busy")
 const busyVisual: slotMod.Slot = slotMod.bool("busyVisual")
 const current: slotMod.Slot = slotMod.bool("current")
 /// The path a navigate goes to, which the build holds to a page there is, and
-/// which [[currentLive]] and [[navSpinner]] read as `jsValue`.
+/// which [[navSpinner]] reads as `jsValue`.
 const navPath: slotMod.Slot = slotMod.slot("navPath")
 
 /// A [[Press]] or a [[Click]], rendered in one place ([[tapRoute]]).
@@ -374,7 +374,7 @@ const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
 /// The path `t` goes to, for the build to check. Its card need not place it.
 const local function linkSlots(t: TapAction): Listing<slotMod.Slot> = new {
   when (t.page != null) {
-    navPath.of("d/" + t.page!!)
+    navPath.of(t.page!!)
   }
 }
 
@@ -460,19 +460,19 @@ class Navigate extends Click {
   /// This navigate, always loading the target as a new document.
   function pageLoad(): this = (this) { byPageLoad = true }
   // `location.assign` ignores <base href>, so the URL is built here. The ask
-  // ([[navAsk]]) is set only when `fhNavigate` takes the click: a modifier
+  // ([[navAskSig]]) is set only when `fhNavigate` takes the click: a modifier
   // click opens a tab and this page stays where it is.
   onclick =
     let (path = jsString("d/" + page!!))
-      if (byPageLoad) "\(navAsk) = \(path); window.location.assign(new URL(\(path),document.baseURI))"
-      else "fhNavigate(\(path), evt, $conn, $_nav) && (\(navAsk) = \(path))"
+    let (ask = "$\(navAskSig) = " + jsString(page!!))
+      if (byPageLoad) "\(ask); window.location.assign(new URL(\(path),document.baseURI))"
+      else "fhNavigate(\(path), evt, $conn, $_nav) && (\(ask))"
 }
 
 /// A navigate's pending ask: the path a press asked for, until the page it
-/// opens lands (`Navigated.landingSignals` clears it); `_path` is the committed
-/// one. Page-wide, since one navigation is out at a time.
-const local navAskSig: String = "_path__pending"
-const navAsk: String = "$\(navAskSig)"
+/// opens lands. `page_path`'s own (`Dashboard.PathKey`), so page-wide: one
+/// navigation is out at a time.
+const local navAskSig: String = "_var_page__page_path__pending"
 
 const local function jsString(s: String): String =
   "'" + s.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
@@ -489,19 +489,18 @@ const function anchorSlots(t: TapAction): Listing<slotMod.Slot> = new {
 /// What an anchor writes for [[anchorSlots]]'s click.
 const anchorClick: String = onclick.ifSet(#" data-on:click="\#(onclick.raw)""#)
 
-/// `current`, true while the page is at the path a navigate goes to or inside it,
-/// for a card's anchor to place `fh-current-dashboard` and `aria-current="page"`
-/// under.
+/// `current`, true while the page is at the path a navigate goes to or inside it.
+/// The browser follows it off the path's own signals, the ask first, as a tab
+/// follows its variable (ADR 0025), so a navigation sends nothing for a link.
 const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
   ...linkSlots(t)
   when (t.page != null) {
     (current) {
       value = new slotMod.Reading {
-        source = let (path = t.page!!.replaceAll("\\", "\\\\").replaceAll("'", "\\'"))
-          new slotMod.CelRead {
-            src = "page_path == '\(path)' || page_path.startsWith('\(path)/')"
-          }
+        source = new slotMod.VarRead { name = "page_path" }
+        steps { new simpleMod.InsideStep { path = t.page!! } }
       }
+      signal = slotMod.asClass("fh-current-dashboard")
     }
   }
 }
@@ -511,14 +510,12 @@ const function currentSlots(t: TapAction): Listing<slotMod.Slot> = new {
 const currentClass: String = current.ifTrue("fh-current-dashboard")
 const currentAttr: String = current.ifTrue(#" aria-current="page""#)
 
-/// [[currentClass]] kept live for the ask, as a tab lights the one pressed
-/// (ADR 0025): while [[navAsk]] is out, the path it names is the current one;
-/// otherwise the renderer's answer. On the anchor beside the class.
+/// Both kept live, on the anchor beside them.
 const currentLive: String =
-  navPath.ifSet(#" data-class:fh-current-dashboard="\#(navAsk) ? (\#(navAsk) + '/').startsWith(\#(navPath.jsValue) + '/') : \#(current.ifTrueElse("true", "false"))""#)
+  current.ifSet(current.bind + #" data-attr:aria-current="\#(current.jsValue) ? 'page' : null""#)
 
 /// The spinner on the glyph of the dashboard asked for, once the ask has been
 /// out a moment ([[slowCopy]]): a tap's, on the page-wide ask. Both halves, so it stops
 /// the moment the ask ends.
 const navSpinner: String =
-  navPath.ifSet(busySpinnerWhen(navAskSig, "\(navAsk) === \(navPath.jsValue) && \(navAsk)_slow === \(navPath.jsValue)"))
+  navPath.ifSet(" " + busySpinnerWhen(navAskSig, "$\(navAskSig) === \(navPath.jsValue) && $\(navAskSig)_slow === \(navPath.jsValue)"))

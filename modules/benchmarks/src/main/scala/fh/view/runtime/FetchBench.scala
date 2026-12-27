@@ -2,11 +2,11 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey, Viewing}
 import fh.view.runtime.render.{
-  Addressed,
   Patch,
   Patches,
   RenderCache,
   Renderer,
+  Send,
   Sink,
   VarEnv
 }
@@ -112,7 +112,7 @@ class FetchBench {
     def pulled(keys: List[SourceKey]) = {
       val asked = List.newBuilder[SlotRead]
       val sent = pull(keys, asked ++= _)
-      (sent.map(_.patch), asked.result())
+      (sent.html, asked.result())
     }
     val (plain, plainAsked) = pulled(plainKeys)
     if (morphs(plain) != 1 || plainAsked.nonEmpty)
@@ -144,7 +144,7 @@ class FetchBench {
   private def pull(
       keys: List[SourceKey],
       asked: List[SlotRead] => Unit = _ => ()
-  ): List[Addressed] =
+  ): Send =
     Patches
       .resume(
         renderer,

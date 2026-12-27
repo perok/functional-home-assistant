@@ -10,10 +10,10 @@ import fh.view.runtime.homeassistant.{
 }
 import fh.view.runtime.http.{AssetCache, PageWire, Server}
 import fh.view.runtime.render.{
-  Addressed,
   Patches,
   RenderCache,
   Renderer,
+  Send,
   SseFrame,
   VarEnv
 }
@@ -178,7 +178,7 @@ trait ServerHarness extends DumpOnTimeout {
       vars: List[VarKey] = Nil,
       fetched: FetchSnapshot = FetchSnapshot.empty,
       ticked: List[fh.view.fetch.FetchKey] = Nil
-  ): List[Addressed] = {
+  ): Send = {
     val own = ticked.map(SourceKey.Fetch(_)) ++ vars.map(SourceKey.Var(_))
     val (at, keys, from) =
       if (was.isEmpty)
@@ -420,8 +420,7 @@ trait ServerHarness extends DumpOnTimeout {
     def name: String = e.eventType.getOrElse("")
   }
 
-  def events(out: List[Addressed]): List[SseFrame] =
-    out.map(_.patch.toSse)
+  def events(out: Send): List[SseFrame] = out.frames
 
   val Elements = "datastar-patch-elements"
 

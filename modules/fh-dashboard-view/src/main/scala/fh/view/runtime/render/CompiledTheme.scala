@@ -25,24 +25,21 @@ final class CompiledTheme(
   def deferredStylesheets: List[String] = authored.deferredStylesheets
   def scripts: List[String] = authored.scripts
 
-  val tokensTag: String = {
+  val tokensCss: String = {
     def vars(tokens: Map[String, String]): String =
       tokens.toList
         .sortBy(_._1)
         .map { case (name, value) => s"--$name:$value;" }
         .mkString
-    CompiledTheme.styleTag(
-      Renderer.TokensStyleId,
+    val light =
       if (authored.tokens.isEmpty) ""
-      else s":root{color-scheme:light dark;${vars(authored.tokens)}}",
+      else s":root{color-scheme:light dark;${vars(authored.tokens)}}"
+    val dark =
       if (authored.tokensDark.isEmpty) ""
       else
         s"@media (prefers-color-scheme:dark){:root{${vars(authored.tokensDark)}}}"
-    )
+    light + dark
   }
-
-  val stylesTag: String =
-    CompiledTheme.styleTag(Renderer.ThemeStyleId, styles)
 
   /** In an element of their own, so a head patch replaces them;
     * `display:contents` lays them out as if unwrapped.
@@ -73,11 +70,4 @@ final class CompiledTheme(
   /** Beside the cards' in the page's set. `theme:` is no card name. */
   val setups: List[CardScript] =
     inlineScripts.zipWithIndex.map((body, i) => CardScript(s"theme:$i", body))
-}
-
-object CompiledTheme {
-
-  /** Always the element, even empty: a later head patch needs a target. */
-  def styleTag(id: String, parts: String*): String =
-    parts.filter(_.nonEmpty).mkString(s"""<style id="$id">""", "", "</style>")
 }

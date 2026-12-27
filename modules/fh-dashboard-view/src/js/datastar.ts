@@ -13,7 +13,9 @@
 import {
   attribute,
   effect,
+  getPath,
   mergePatch,
+  root,
   startPeeking,
   stopPeeking,
 } from "./vendor/datastar/datastar.js"
@@ -55,12 +57,7 @@ attribute({
   returnsValue: true,
   apply({ rx, mods }) {
     let held: string | null = null
-    const mine = generation
-    // A mirror of the page a navigation left records nothing more: its
-    // dashboard's ids can be the new page's too (`fhUrlReset`).
-    const left = () => mine !== generation && !(held !== null && keeps(held))
     const stop = effect(() => {
-      if (left()) return
       const [key, raw, declared] = rx() as [string, unknown, string?]
       const shown = raw == null ? "" : String(raw)
       if (held !== key) {
@@ -73,16 +70,12 @@ attribute({
     })
     return () => {
       stop()
-      if (held !== null && !left()) release(held)
+      if (held !== null) release(held)
     }
   },
 })
 
 const mirrors = new Map<string, number>()
-let generation = 0
-/** What the params of the parts the last navigation kept start with. */
-let kept: string[] = []
-const keeps = (key: string) => kept.some((prefix) => key.startsWith(prefix))
 
 /** What each param should say. One whose last mirror left says nothing, and is
  * dropped from here once the URL does not name it. */
@@ -131,11 +124,11 @@ function wantedUrl(bare = false): URL {
  * never has to leave the dashboard to get there.
  *
  * Nothing while a Back or a `jump` is under way, which a write would cancel or
- * land in the wrong entry, nor while the page is on its way to another
- * dashboard: each calls this again when it ends.
+ * land in the wrong entry, nor while Back has moved the address to a page not
+ * here yet: each calls this again when it ends.
  */
 function settle(mayJump = true) {
-  if (back || jump !== null || away || location.pathname !== here) return
+  if (back || jump !== null || location.pathname !== here) return
   dirty = false
   const view = viewNow()
   const views = viewsHere()
@@ -160,11 +153,15 @@ const push = (fhViews: string[], url: URL) => history.pushState({ fhViews }, "",
 /** Once per batch, at its end: its element patches can bring or take a
  * popup's mirrors before `popups` itself is committed, and an entry for the
  * step between is one Back would stop at. Every batch ends with the cursor or
- * a commit (`PageWire.commitFrames`). */
+ * a commit (`Send`). */
 document.addEventListener("datastar-fetch", (e: Event) => {
   const { type, argsRaw } = (e as CustomEvent<{ type: string; argsRaw?: { signals?: string } }>).detail
   if (type === "datastar-patch-signals" && /"_(cursor|var_)/.test(argsRaw?.signals ?? ""))
-    queueMicrotask(() => dirty && settle())
+    queueMicrotask(() => {
+      const landed = arrive()
+      if (dirty) settle()
+      if (landed) window.fhLanded()
+    })
 })
 document.addEventListener("datastar-ready", () => queueMicrotask(settle))
 
@@ -217,7 +214,7 @@ function endBack() {
 window.addEventListener("popstate", () => {
   syncQuery()
   // Another dashboard's entry: `PageShell.backCall` navigates there.
-  if (away || location.pathname !== here) return
+  if (location.pathname !== here) return
   if (endJump()) return settle()
   back = `${Date.now().toString(36)}.${++asks}`
   mergePatch({ _backAsk: back })
@@ -241,35 +238,48 @@ document.addEventListener("datastar-fetch", (e: Event) => {
     endBack()
 })
 
-/** The dashboard whose entries `settle` writes. */
+/** The page whose entries `settle` writes. */
 let here = location.pathname
-/** Between a navigation's start and its landing. */
-let away = false
 
-/** A navigation's start (`fhLeave`): the leaving page's mirrors let go of the
- * URL without writing, since a release would drop a param from the NEW URL,
- * and the target's URL is pushed as its own entry unless Back moved to it. What
- * the page keeps of itself goes on, its params in the new URL too.
- */
-window.fhUrlReset = (url, push, prefixes) => {
-  generation++
-  kept = prefixes
-  away = true
-  for (const m of [mirrors, wanted])
-    for (const key of [...m.keys()]) if (!keeps(key)) m.delete(key)
-  for (const [key, value] of new URLSearchParams(location.search))
-    if (keeps(key)) url.searchParams.set(key, value)
+/** The address follows the server's `_path` (`PageWire.PathSignal`). It comes
+ * ahead of a navigation's HTML and this is called at its receipt, so the page it
+ * names is in, and an entry of its own is pushed unless Back moved to it. The
+ * mirrors of what left have let go by now and those of what stayed have not,
+ * so `settle` gives it the params it should have. Whether a page landed. */
+function arrive(): boolean {
+  const { pathname } = new URL(String(peek("_path")), document.baseURI)
+  if (pathname === here) return false
   endJump()
   back = null
-  if (push) history.pushState(null, "", url)
-  syncQuery()
+  if (location.pathname !== pathname) history.pushState(null, "", pathname)
+  here = pathname
+  dirty = true
+  return true
 }
 
-/** Its landing. The opening behind it settles, once it has committed. */
-window.fhUrlLanded = () => {
-  here = location.pathname
-  away = false
+function peek(signal: string): unknown {
+  startPeeking()
+  try {
+    return getPath(signal)
+  } finally {
+    stopPeeking()
+  }
 }
+
+/** Empties a variable's ask once its commit agrees (ADR 0025), whichever of the
+ * two moved. Compared, not cleared by the commit's own send, so tap A's answer
+ * cannot clear tap B's ask. */
+document.addEventListener("datastar-signal-patch", (e: Event) => {
+  const Ask = "__pending"
+  for (const key of Object.keys((e as CustomEvent<object>).detail)) {
+    if (!key.startsWith("_var_")) continue
+    const committed = key.endsWith(Ask) ? key.slice(0, -Ask.length) : key
+    const ask = committed + Ask
+    if (!(ask in root)) continue
+    const asked = peek(ask)
+    if (asked !== "" && asked == peek(committed)) mergePatch({ [ask]: "" })
+  }
+})
 
 /** `_query` (`PageWire.QuerySignal`) is the URL's query, carried on the stream so a
  * session the server forgot takes its history variables from the URL. A committed

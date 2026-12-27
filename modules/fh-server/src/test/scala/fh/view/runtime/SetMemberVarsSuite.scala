@@ -128,7 +128,7 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           chose <- write(
             ts,
             viewer.document.conn,
-            keyOf("c_1_light_a"),
+            keyOf("set_member_vars_c_1_light_a"),
             "colour"
           )
           moved <- viewer.session.takeSent
@@ -147,15 +147,18 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           assertEquals(chose._1, org.http4s.Status.NoContent, clue = chose)
           // Only light.a's choice moved, and only its head was sent: the
           // slider above the set and light.b declare `control` too.
-          assertEquals(chosen, Map(keyOf("c_1_light_a") -> "colour"))
+          assertEquals(
+            chosen,
+            Map(keyOf("set_member_vars_c_1_light_a") -> "colour")
+          )
           val sent = moved.flatMap(_.data).mkString("\n")
-          assert(sent.contains("c_1_light_a_head"), sent)
-          assert(!sent.contains("c_1_light_b"), sent)
-          assert(!sent.contains("\"c_0"), sent)
+          assert(sent.contains("set_member_vars_c_1_light_a_head"), sent)
+          assert(!sent.contains("set_member_vars_c_1_light_b"), sent)
+          assert(!sent.contains("\"set_member_vars_c_0"), sent)
           assertEquals(away, chosen)
           // Back in the set, light.a shows the control chosen before it left.
           val arrived = back.flatMap(_.data).mkString("\n")
-          assert(arrived.contains("c_1_light_a"), arrived)
+          assert(arrived.contains("set_member_vars_c_1_light_a"), arrived)
           assert(arrived.contains("fh-track-hue"), arrived)
         }
       }
@@ -166,25 +169,32 @@ class SetMemberVarsSuite extends DumpOnTimeout {
     TestServer
       .fromWorkspace("set-member-vars", entry, List(a, b))
       .use { ts =>
-        ts.page(s"?${keyOf("c_1_light_a").urlParam}=colour").map { page =>
-          val heads = """max="360"""".r.findAllMatchIn(page).map(_.start)
-          val (memberA, memberB) =
-            (
-              page.indexOf("""id="c_1_light_a""""),
-              page.indexOf("""id="c_1_light_b"""")
+        ts.page(s"?${keyOf("set_member_vars_c_1_light_a").urlParam}=colour")
+          .map { page =>
+            val heads = """max="360"""".r.findAllMatchIn(page).map(_.start)
+            val (memberA, memberB) =
+              (
+                page.indexOf("""id="set_member_vars_c_1_light_a""""),
+                page.indexOf("""id="set_member_vars_c_1_light_b"""")
+              )
+            assert(0 <= memberA && memberA < memberB, clue = page)
+            assertEquals(
+              heads.toList.map(i => memberA < i && i < memberB),
+              List(true),
+              clue = page
             )
-          assert(0 <= memberA && memberA < memberB, clue = page)
-          assertEquals(
-            heads.toList.map(i => memberA < i && i < memberB),
-            List(true),
-            clue = page
-          )
-          for (d <- List("c_0", "c_1_light_a", "c_1_light_b"))
-            assert(
-              page.contains(s"""data-fh-url:control="['v.$d.control'"""),
-              page
+            for (
+              d <- List(
+                "set_member_vars_c_0",
+                "set_member_vars_c_1_light_a",
+                "set_member_vars_c_1_light_b"
+              )
             )
-        }
+              assert(
+                page.contains(s"""data-fh-url:control="['v.$d.control'"""),
+                page
+              )
+          }
       }
       .timeout(60.seconds)
   }
@@ -198,7 +208,7 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           chose <- write(
             ts,
             viewer.document.conn,
-            keyOf("c_0_light_a"),
+            keyOf("set_member_vars_c_0_light_a"),
             "colour"
           )
           _ <- viewer.session.takeSent
@@ -209,11 +219,14 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           assertEquals(chose._1, org.http4s.Status.NoContent, clue = chose)
           // Off, light.a is a card: still in the set, with no `control`.
           val card = asCard.flatMap(_.data).mkString("\n")
-          assert(card.contains("c_0_light_a"), card)
+          assert(card.contains("set_member_vars_c_0_light_a"), card)
           assert(!card.contains("fh-track-hue"), card)
-          assertEquals(kept, Map(keyOf("c_0_light_a") -> "colour"))
+          assertEquals(
+            kept,
+            Map(keyOf("set_member_vars_c_0_light_a") -> "colour")
+          )
           val back = asSlider.flatMap(_.data).mkString("\n")
-          assert(back.contains("c_0_light_a"), back)
+          assert(back.contains("set_member_vars_c_0_light_a"), back)
           assert(back.contains("fh-track-hue"), back)
         }
       }
@@ -229,7 +242,7 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           wrote <- write(
             ts,
             viewer.document.conn,
-            keyOf("c_0_light_a", "view"),
+            keyOf("set_member_vars_c_0_light_a", "view"),
             "detail"
           )
           frames <- viewer.session.takeSent
@@ -240,8 +253,8 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           assertEquals(wrote._1, org.http4s.Status.NoContent, clue = wrote)
           val sent = frames.flatMap(_.data).mkString("\n")
           assertEquals("Detail".r.findAllMatchIn(sent).size, 1, clue = sent)
-          assert(sent.contains("c_0_light_a"), sent)
-          assert(!sent.contains("c_0_light_b"), sent)
+          assert(sent.contains("set_member_vars_c_0_light_a"), sent)
+          assert(!sent.contains("set_member_vars_c_0_light_b"), sent)
         }
       }
       .timeout(60.seconds)
@@ -260,7 +273,7 @@ class SetMemberVarsSuite extends DumpOnTimeout {
           wrote <- write(
             ts,
             viewer.document.conn,
-            keyOf("c_0_light_a"),
+            keyOf("set_member_vars_c_0_light_a"),
             "colour"
           )
           swapped <- viewer.session.takeSent

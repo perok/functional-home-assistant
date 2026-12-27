@@ -8,7 +8,7 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.model.PagePath
 import fh.view.runtime.decide.{Shared, Viewing}
-import fh.view.runtime.render.{PageHead, Renderer, Sink}
+import fh.view.runtime.render.{Renderer, Sink}
 import fh.view.runtime.session.{
   LivePage,
   LiveSite,
@@ -144,16 +144,24 @@ private[runtime] final class Pages(
       conn: String,
       req: Request[IO]
   ): IO[Response[IO]] = {
-    val head = PageHead(parts.map(_.renderer))
-    val inner = head.inner
+    val inner = parts.last.renderer
     val editMode = req.uri.query.params.get("edit").contains("1")
     for {
       // Read once: the banner rendered and the value recorded as told must
       // agree, or the stream repeats it or skips a real change.
       live <- healthy.get
       navigable <- site.navOf(inner)
+      head <- steps.headOf(inner)
       session <- Session
-        .create(SessionState(parts.map(_.state), None), supervisor, logger)
+        .create(
+          SessionState(
+            parts.map(_.state),
+            head = Some(head),
+            nav = Some(navigable)
+          ),
+          supervisor,
+          logger
+        )
         .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- sessions.reapAfter(
@@ -228,10 +236,7 @@ private[runtime] final class Pages(
               Sink.streaming(w),
               page.path,
               page.inner.slug,
-              sink => {
-                head.styleTags.foreach(sink.append)
-                paint(fetching.toList)(sink)
-              },
+              paint(fetching.toList),
               PageShell.moduleTags(
                 parts.toList
                   .flatMap(p => p.renderer.modulesShown(p.shared))
@@ -239,12 +244,8 @@ private[runtime] final class Pages(
                 head.modules
               ),
               inner.themeColorTags,
-              inner.bannersTag,
-              inner.stylesheets.map(assets.rewrite),
-              inner.deferredStylesheets.map(assets.rewrite),
+              head,
               inner.scripts.map(assets.rewrite),
-              head.inlineScripts,
-              inner.title,
               Server.ingressPrefixOf(req),
               restore,
               editMode,

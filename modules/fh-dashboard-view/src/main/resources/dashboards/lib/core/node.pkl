@@ -365,7 +365,7 @@ class CardDef {
   /// The root's other attributes, as markup. Not `id`, `class`, `style` or
   /// `data-signals`, which the root carries already: the browser keeps only the
   /// first of two.
-  attrs: String(!contains(Regex(#"(?<![\w:-])(id|class|style|data-signals)="#))) = ""
+  attrs: String(!contains(Regex(#"(?<![\w:-])(id|class|style|data-signals)="#)) && !contains("__ifmissing")) = ""
   /// `false` for a root that must not be a layout box: no `fh-cell` class, and
   /// no [[LayoutNode.columns]] and the like. A [[TabButton]] under
   /// `.fh-tabs > a` would otherwise take a `.fh-col`'s full-width cell.
@@ -376,8 +376,9 @@ class CardDef {
   /// named here. The build checks both. A template places a slot through its
   /// handle ([[slotMod.Slot]]: `\(label)`, `label.bind`, `label.ifSet(…)`) and
   /// a nodes slot through its own (`\(features)`), once and outside every
-  /// section.
-  template: String
+  /// section. No `__ifmissing`, which leaves a signal as the last element of
+  /// its name left it: [[slotMod.keeps]].
+  template: String(!contains("__ifmissing"))
   /// The CSS this card's markup needs to work, emitted ahead of the theme's
   /// `styles` (ADR 0020). Colour goes through the `--fh-*` variables, never a
   /// framework's role name; a rule on a class the card does not emit belongs in

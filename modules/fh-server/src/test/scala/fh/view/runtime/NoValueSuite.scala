@@ -33,7 +33,7 @@ class NoValueSuite extends DumpOnTimeout {
       |}
       |""".stripMargin
 
-  private val key = VarKey(NodeId.derived("c"), "pick")
+  private val key = VarKey(NodeId.derived("novalue_c"), "pick")
 
   private def served[A](f: TestServer => IO[A]): IO[A] =
     TestServer

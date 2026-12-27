@@ -112,6 +112,18 @@ passes the suites.
     after `n` is sent again, so every part of a send must end the same however often it is applied:
     a signal, a morph, a fill and a leave do; placing a member does not, so after a lost send a host
     is filled (ADR 0011).
+12. **Every send has one shape** (`Send`): the signals its HTML reads, the HTML, the receipt (the
+    number and what a choice commits). A pull, a fill, a repaint and a navigation differ in what they
+    hold, never in how they are sent.
+13. **A value travels once per send**, as a signal. Only a page load has values in its HTML, since a
+    browser without JS reads that one.
+14. **What a control keeps starts with the control** (`slotMod.keeps`, ADR 0017), so no send has to
+    know that a drag or a spinner left something behind.
+15. **An id means one thing on a page.** Every island's start with its name, and islands share only the
+    hole they stand in, so the signals of a page on its way cannot reach the one it replaces.
+16. **What only an edit can change is a file**, named by its content and kept by the browser, never part
+    of the stream: the styles and scripts of every card on the site (`SiteFiles`, ADR 0020). A send names
+    them only to a page that has others.
 
 **Directions not taken**, so that no part of one slips back in:
 
@@ -148,7 +160,7 @@ flowchart TB
     OPEN["openingPatches<br/>resume ▸ repaint ▸ reload<br/>narrowest that is still correct"]
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
     PULL["SessionSteps.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>at THIS session's values"]
-    SIGS["Patches.signalFrame<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the send's NUMBER merges into it when no<br/>element patch separates them"]
+    SIGS["Send: signals ▸ HTML ▸ receipt<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the receipt (the send's NUMBER, a choice's commit)<br/>merges into it when there is no HTML between"]
     MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with haDown and keepAlive"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM<br/>…and re-evaluates the bound elements"]
   end
@@ -296,7 +308,7 @@ create ONE StateStore
 evaluate the ONE entrypoint, site.pkl       // slug -> dashboard (ADR 0021), decoded per slug: a
                                             // broken dashboard registers as Failed, never
                                             // stops the boot
-  minify every inline CSS/JS piece          // content-addressed on disk; only an unseen piece
+  minify every authored CSS/JS piece         // content-addressed on disk; only an unseen piece
                                             // runs the minifier (modules/minify-wasm)
   compile each distinct theme once, and each slug in the theme it wears
 create the Sessions registry and the LiveSite holding every slug
@@ -388,19 +400,25 @@ decide on the same ref. A later stream displaces an earlier one by taking the ne
 (`Server.swap`, `SessionSteps.navigate`). The two pages are compared from the outside in, and the
 parts up to the first that differs stay: they keep their state, and `page_path`, the one variable the
 session sets (`Dashboard.PathKey`), changes as any variable does. The rest starts over on the
-target and opens as a page load would, never resumed (`Opening.ofNavigation`). Its frames, in order:
-`fhLeave`, what the change of `page_path` reaches, what differs in the head, the landing (the
-changed head elements, the hole of the last part that stays with what is now in it, replaced by id,
-and the page's `_path`, in one event; where no part stays, the root), and the signals. A
-page with nothing left to paint (up to where only a default stood, or the default's own path) lands
-without elements of an island. The same step points the stream at the target's doorbells and access (`PageStream.serving`).
+target and opens as a page load would, never resumed (`Opening.ofNavigation`). It is one `Send`: the
+page's `_path` and the values its HTML reads, with what the change of `page_path` reaches in the parts that
+stay; the landing (the title, and what else of the head differs from the one the page was last sent
+(`SessionState.head`), with the hole of the last part that stays with what is now in
+it, replaced by id, in one event; where no part stays, the root); the receipt, which commits the new
+part's variables and `page_path`, and restates nothing the stream has told the page already
+(`PageWire.landingSignals`). A page with nothing left to paint (up to where only a default stood, or
+the default's own path) lands without HTML. The browser takes `_path` for its address at the receipt
+(`datastar.ts`, `arrive`), and holds what arrives while the view transition is putting the landing in
+(`shell.ts`). The same step points the stream at the target's doorbells and access (`PageStream.serving`).
 
 - The step first checks that the stream still holds the session: with the stream gone, or the session
   taken by a reconnect, it does nothing and the page loads the target.
 - What was asked on the page left finds another one: a Back names the path it was asked at and does
   nothing where the page has moved on, a press on an island no longer shown is refused.
 - A landing lost with its stream leaves the session ahead of its page. The reconnect names the
-  page's `_path`, and the opening starts the session over there (`SessionState.startingOn`).
+  page's `_path`, and the opening starts the session over there (`SessionState.startingOn`). Where the
+  path arrived and its receipt did not, the committed `page_path` differs from it and the cursor's
+  numbers are not taken (`PageWire.cursorAt`): a repaint.
 
 ### A press and its feedback
 
@@ -655,10 +673,10 @@ woke for. A slow client gets one frame with the newest value, not a backlog. The
 (`SessionWindows.gap`, 0 today) widens the same fold; a variable's change is not held by it.
 
 **A signal slot's value stays out of the HTML** (ADR 0017), so a key only signal slots read works
-out no HTML and sends one `datastar-patch-signals` frame for the batch. The wholesale renders (page,
-repaint, fill) use the DOCUMENT form: the value inline, plus a seed on the node's root, so an element
-is right before any frame reaches it. The frame goes FIRST in a batch: a placed member is in the
-patch form with no seed, and a binding whose first read finds nothing is dropped for good
+out no HTML and sends one `datastar-patch-signals` frame for the batch. Only a page load is in the
+DOCUMENT form, the value inline plus a seed on the node's root. **Everything on the stream is one
+`Send`**: the signals, then the HTML in the PATCH form, then the receipt. The signals go FIRST: the
+HTML carries no value, and a binding whose first read finds nothing is dropped for good
 (`KNOWN-ISSUES.md`; `DatastarMorphContractSuite`).
 
 **A display signal is named by what it READS** (`_e.<domain>.<object_id>.<transform>`), so one entity
@@ -743,7 +761,7 @@ copy of the page exists on this machine.
 ```
 Pages.renderPage     fs2.io.readOutputStream(8 kB) -> the response body
   IO.blocking          BufferedWriter(8 kB) over OutputStreamWriter -> Sink.Streaming
-    PageShell.pageInto    head + banners         // the page's fetches were started before the
+    PageShell.pageInto    head (links only) + banners         // the page's fetches were started before the
                                                 // response and are awaited after this flush
       Renderer.renderPageInto  the root's page card, an open popup walked in as its case;
                                in its hole (`Renderer.inHole`), the next part's the same way
@@ -790,7 +808,7 @@ running server.
 | what an action may touch | `model/Permission.scala` · `callOf` (the calls the dashboard declares, ADR 0023); `runtime/http/PageActions.scala` · `tapCall`, `placedAt` (the node places the call now), `actionRefused` |
 | the slug inside an action URL | `runtime/render/Renderer.scala` · `buildPlan` over `Dashboard.structuralVars` (`{{dashboardSlug}}`); `build/DashboardBuild.scala` · `decode`'s `slug`, applied before validation |
 | which islands there are, and which stands in which | `lib/components/islands.pkl` · `every`, `holeOf` (the walk), `lib/site.pkl` (the wire); `model/SitePaths.scala` · `from`, which refuses a circle; `build/PlacedIslands.scala`, what one owes the site (ids apart on its pages, links to pages there are) |
-| what keeps two islands' ids apart | `model/Dashboard.scala` · `holder`, `idPrefix` |
+| what keeps two islands' ids apart | `model/Dashboard.scala` · `withOwnIds`, `idPrefix` |
 | what an open popup blocks | `src/js/modal.ts`; the cells beside a hole, `runtime/render/Renderer.scala` · `besideHole` |
 | which islands a path shows | `model/SitePaths.scala` · `at`, `all`; `model/PagePath.scala`; what of it is served, `runtime/session/LiveSite.scala` · `Served`; what an island reads of it, `model/Dashboard.scala` · `PathKey` (`page_path`), set by `runtime/session/Sessions.scala` · `PagePart.values` |
 | who a request is | `auth/AuthGate.scala` · `Identity`, `of` (ingress ▸ cookie ▸ bearer), `bearerUser`; `auth/Ingress.scala` · `userIdOf`, `IngressUsers.cached`; `auth/BearerUsers.scala` · `cached`; `auth/AuthSessions.scala` · `cookieOf` |
@@ -808,29 +826,30 @@ running server.
 | which slugs exist, where each came from, and which is `/` | `runtime/session/LiveSite.scala` · `LiveSite` (`applySite`/`hold`/`installPushed`/`defaultPath`), the pure `planSite`, `Origin`; `model/SitePaths.scala` · `of`; `runtime/ServerApp.scala` · `reloadSite` evaluates and reports |
 | the doorbell | `runtime/session/LiveSite.scala` · `LiveSlug.doorbell` |
 | a page's parts, and its one head | `runtime/session/LiveSite.scala` · `pageOf`, `LivePage`; `runtime/render/PageHead.scala` |
-| a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`, `encode`; `runtime/decide/MemberGraph.scala` · `steps` |
+| a session's pull | `runtime/session/SessionSteps.scala` · `pull`, `owed`, `changed`; `runtime/render/Renderer.scala` · `owedBy` (keys → what is on this screen); `runtime/render/Patches.scala` · `resume`; `runtime/decide/MemberGraph.scala` · `steps` |
 | how far a client has come | `runtime/session/Sessions.scala` · `PagePart.position` / `sent` |
 | what a reconnect lost | `runtime/session/Opening.scala` · `of`; `runtime/render/Patches.scala` · `resume`'s `lost` |
 | the two render forms | `runtime/render/Renderer.scala` · `resolvePlanned` (once per paint), `patchOf` (a leaf's patch form from its `ByteValues`); `runtime/render/NodePaint.scala` · `SlotForm`, `NodePlan`, `NodeContext`, `CellPaint` (the card root's holes); `runtime/render/Templates.scala` · `run` |
 | a signal's name, and a node's inputs | `runtime/render/Renderer.scala` · `signalName`, `isSignalSlot`, `signalsOf` |
-| the signals frame | `runtime/render/Patches.scala` · `signalFrame`, `Patch.Signals`; `runtime/render/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
+| what one send holds, and its order | `runtime/render/Send.scala` · `Send`; the signals owed, `runtime/render/Patches.scala` · `signalsOwed`; `runtime/render/Datastar.scala` · `signalsJson`, `signalsAttr`, `binding` |
 | what the page and the server tell each other | `runtime/http/PageWire.scala` (signal names, the cursor, what a request carries) |
 | SSE stream | `runtime/http/Server.scala` · `sseStream` (the merged per-session `Stream[IO, SseFrame]`), served by `Ok(...)` through `SseFrame.frameStreamEncoder` |
-| the wire bytes | `runtime/render/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/render/Patches.scala` · `encode` (merge adjacent, then render) |
+| the wire bytes | `runtime/render/Datastar.scala` · `SseFrame` (encoded at construction), `SseFrame.frameStreamEncoder` (frames → entity body, `text/event-stream`); `runtime/render/Send.scala` · `frames` (merge adjacent morphs, then render) |
 | opening paint | `runtime/session/SessionSteps.scala` · `openingPatches` |
 | sessions + session actions | `runtime/session/Sessions.scala`; `runtime/http/PageActions.scala` · `withSession`, `inSession`; `runtime/session/SessionSteps.scala` · `fromHistory`, `choose` (one choice over all the parts), `commitVars` (a variable's change, into the session's own log and then a pull) |
 | a document establishes a session | `runtime/http/Pages.scala` · `pageResponse`; `runtime/http/Server.scala` · `adoptOrMint`; `runtime/session/Sessions.scala` · `Session.adopt` |
 | a session's lifetime | `runtime/session/Sessions.scala` · `Tenure`, `Session.release`/`relinquish`/`supersede`, `Sessions.reapAfter`; `runtime/http/Server.scala` · `retire`, `AdoptionWindow`, `LingerWindow` |
 | a tab handing over its session | `src/js/shell.ts` · `fhConn` (`sessionStorage`); `runtime/http/PageWire.scala` · `prevConnOf`; `runtime/http/Server.scala` · `retire` |
-| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta; a new sheet added before the old ones go); `runtime/http/PageShell.scala` · `headCall`, in every `patchHash` patch |
-| a navigation's head, only what changed | `runtime/http/PageShell.scala` · `head` over `Navigated.leaving`; its elements ride in the landing (`runtime/render/Patches.scala` · `landing`); `runtime/render/Renderer.scala` · `styleTags` |
-| a card's or a theme's inline script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo); `runtime/render/Renderer.scala` · `scriptSet`; `runtime/http/PageShell.scala` · `headPatches` |
+| the theme's links and theme-color, swapped in place | `src/js/shell.ts` · `fhHead` (links marked `data-fh-head` after the `fh-sheets` meta, the site's own last; a new sheet added before the old ones go); `runtime/http/PageShell.scala` · `headCall`, in every `patchHash` patch |
+| the site's one stylesheet and one script | `runtime/render/SiteFiles.scala` (every served island's cards, a pair per theme, the last versions kept); `runtime/session/LiveSite.scala` · `filesFor`, `file`; served at `/assets/site-<hash>.css` and `.js` |
+| a navigation's head, only what changed | `runtime/http/PageShell.scala` · `head` over `SessionState.head`; its elements ride in the landing (`runtime/render/Patches.scala` · `landing`); `runtime/render/PageHead.scala` |
+| a card's or a theme's script, run once per page | `src/js/shell.ts` · `fhScripts` (each setup returns its undo), called by the site's script file; `runtime/render/SiteFiles.scala` · `scriptSet` |
 | scroll across a document load | `src/js/shell.ts` · `fhScroll` (`sessionStorage`, keyed by the page's path), inlined via `runtime/http/PageShell.scala` · `ShellScript` |
 | the colour a phone paints its own chrome | `runtime/render/Renderer.scala` · `themeColorTags`; `resources/pwa/manifest.webmanifest` for a cold launch |
 | a press vibrating the phone | `src/js/shell.ts` · `haptic`, on every `datastar-fetch` `started` but the stream's and Back's, and in `fhNavigate`; `fhPressed` for a tap the browser runs alone; `fhDragged` as a slider's drag starts |
 | a tap made before Datastar has run | `src/js/shell.ts` · `early`, made again on `datastar-ready` |
 | a document on its way out | `src/js/shell.ts` · the `pagehide` listener → `fh-leaving`; `lib/core/css.pkl` hides `.fh-offline` under it, so the page being left cannot show an outage |
-| the last copy of a page, while the server cannot be reached (ADR 0014) | `src/js/sw.ts` · `page`, `store`, `revived`; `src/js/shell.ts` · `tellWorker` (a landing, a hidden page, an ordered reload); `lib/core/shell.pkl` · `stored`, `storedAt` for the banner |
+| the last copy of a page, while the server cannot be reached (ADR 0014) | `src/js/sw.ts` · `page`, `store`, `revived`; `src/js/shell.ts` · `fhReload`, which tells it of an ordered one; `lib/core/shell.pkl` · `stored`, `storedAt` for the banner |
 | a stylesheet the first paint does not need | `model/Dashboard.scala` · `Theme.deferredStylesheets`; `runtime/http/PageShell.scala` · `pageInto`'s `rel=preload` + `<noscript>` pair |
 | the actual rendering | `runtime/render/Renderer.scala` · `renderHost` |
 | the document render | `runtime/render/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/render/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/http/Pages.scala` · `renderPage`; `runtime/http/PageShell.scala` · `pageInto` |

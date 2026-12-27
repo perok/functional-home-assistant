@@ -3,7 +3,7 @@ package fh.view.build
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.model.{Dashboard, LayoutNode, PagePath, SitePaths, Theme}
-import fh.view.testkit.{DumpOnTimeout, PklFixture}
+import fh.view.testkit.{DumpOnTimeout, PklFixture, TestCard}
 
 /** What a site refuses of an island for where it stands: each through the real
   * `site.pkl`, one island at fault leaving the rest.
@@ -133,10 +133,13 @@ class PlacedIslandsSuite extends DumpOnTimeout {
   test("the ids of islands on one page are told apart by a name") {
     checkOnly("site", "set another `name`")(
       """  ["site"] { card = (c.islands) { islands { ["room"] = room } } }"""
-    ) *> checkOnly("room", "starts with 'up_'")(
+    ) *> checkOnly("up", "starts with 'up_room_'")(
       """  ["up"] {
-        |    card = (c.islands) {
-        |      islands { ["room"] { card = (c.title("Room")) { id = "up_title" } } }
+        |    card = (c.column) {
+        |      children {
+        |        (c.title("Up")) { id = "room_title" }
+        |        (c.islands) { islands { ["up_room"] = room } }
+        |      }
         |    }
         |  }""".stripMargin
     ) *> decoded(
@@ -166,6 +169,30 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         clue = d.paths
       )
     }
+  }
+
+  test("a card of one name is one card on the whole site") {
+    def island(slug: String, css: String) =
+      slug -> Right(
+        Dashboard(
+          Map("banner" -> TestCard("<i></i>", css = css)),
+          LayoutNode.Component("banner"),
+          slug = slug
+        )
+      )
+    def placed(css: String) = PlacedIslands(
+      Map(island("hall", ".b{color:red}"), island("yard", css)),
+      SitePaths.flat(None)
+    )
+    val clash = placed(".b{color:blue}")
+    assert(clash("hall").isRight)
+    assert(
+      clash("yard").left.exists(e =>
+        e.contains("card 'banner'") && e.contains("'hall'")
+      ),
+      clue = clash("yard")
+    )
+    assert(placed(".b{color:red}")("yard").isRight)
   }
 
   test("a link goes to a page the site has, wherever it is written") {

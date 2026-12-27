@@ -31,14 +31,14 @@ hidden fixed inner: islandsMod.Islands? =
   nodes.findOrNull((n) -> n is islandsMod.Islands) as islandsMod.Islands?
 
 /// What every card here does with a label longer than its box: `wrap`, `clip`
-/// (the default) or `scroll` (`core/text.pkl`). One card differs with
-/// `.textOverflow(…)`.
-hidden textOverflow: textMod.Overflow = textMod.defaultOverflow
+/// or `scroll` (`core/text.pkl`). Null does as the island around this one, and
+/// `clip` where none says. One card differs with `.textOverflow(…)`.
+hidden textOverflow: textMod.Overflow? = null
 
 /// The base CSS (`core/css.pkl`), assigned here so a theme cannot drop it
-/// (ADR 0020). [[textOverflow]] lands last, at `:root`, so any node naming a
-/// mode of its own still wins.
-css = cssMod.baseCss + "\n" + textMod.rootCss(textOverflow)
+/// (ADR 0020). The whole site shares one stylesheet, so nothing of one island
+/// goes in it: what an island sets is a class on its [[root]].
+css = cssMod.baseCss
 
 /// The line the server shows where a read could not be answered: an error-toned
 /// label with a `{{text}}` hole. Assigned here, with [[css]], so it is the
@@ -73,6 +73,8 @@ hidden card: c.Node
 /// The page card around [[card]], what the wire holds; `root` and `popups` are
 /// its node ids, and `c` the card's unless it names its own. It declares
 /// `popups` and holds every popup a tap can open.
-fixed root: pageMod.Page = popupMod.page(card)
+fixed root: pageMod.Page =
+  let (page = popupMod.page(card))
+    if (textOverflow == null) page else page.textOverflow(textOverflow)
 
 output { renderer = nodeMod.wireRenderer }

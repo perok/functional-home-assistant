@@ -7,6 +7,8 @@ import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.SseFrame
 import fh.view.runtime.session.{Outlet, Session}
 import fh.view.testkit.FakePage
+import io.circe.Json
+import io.circe.parser.parse
 import org.http4s.{Header, Headers, Method, Request, ServerSentEvent, Uri}
 
 import scala.concurrent.duration.*
@@ -113,6 +115,13 @@ final class FakeBrowser private (
           Outlet.create.flatMap(o => s.attach(o) *> IO { outlet = Some(o) })
         )
       ) *>
+      IO(
+        notice(
+          lastOpening.map(e =>
+            e.eventType.getOrElse("") -> e.data.getOrElse("")
+          )
+        )
+      ) *>
       IO(current.reloadAsked).ifM(reload, IO.unit)
 
   private def session: IO[Option[Session]] = IO.defer(ts.sessions.get(conn))
@@ -150,7 +159,33 @@ final class FakeBrowser private (
             .exists(_.data.exists(_.contains(s"\"${PageWire.CursorSignal}\"")))
           fs.take(applied).foreach(current(_))
         } *> drop
-      case _ => IO(fs.foreach(current(_)))
+      case _ =>
+        IO(fs.foreach(current(_)))
+  }
+
+  private val oversent = List.newBuilder[String]
+
+  /** A value travels once per send (architecture §0a): none in the signals and
+    * the receipt both, and none in the HTML but what a card's own markup sets
+    * (`data-signals:name`).
+    */
+  private def notice(events: Vector[(String, String)]): Unit = {
+    val seeded = events.collect {
+      case ("datastar-patch-elements", html)
+          if html.contains(""" data-signals="""") =>
+        s"HTML with values: ${html.take(300)}"
+    }
+    // A send that has HTML ends with its receipt, whose cursor names it.
+    val (_, twice) =
+      events.foldLeft((Set.empty[String], Vector.empty[String])) {
+        case ((read, found), ("datastar-patch-signals", data)) =>
+          val here = FakeBrowser.valuesOf(data)
+          if (data.contains(s"\"${PageWire.CursorSignal}\""))
+            (Set.empty, found ++ (read & here).map(k => s"sent twice: $k"))
+          else (here, found)
+        case (acc, _) => acc
+      }
+    oversent ++= seeded ++ twice
   }
 
   private var cutAt: Option[Int] = None
@@ -167,7 +202,11 @@ final class FakeBrowser private (
 
   private def inFlight: IO[Vector[SseFrame]] = IO.defer {
     outlet.fold(IO.pure(Vector.empty[SseFrame])) { o =>
-      session.flatMap(_.traverse_(ts.server.pull)) *> o.takeAll
+      session.flatMap(_.traverse_(ts.server.pull)) *> o.takeAll.flatTap(fs =>
+        IO(
+          notice(fs.map(f => f.eventType.getOrElse("") -> f.data.getOrElse("")))
+        )
+      )
     }
   }
 
@@ -229,6 +268,10 @@ final class FakeBrowser private (
             .assert(placedAfterLoss.result().isEmpty)
             .log(s"placed after a lost send: ${placedAfterLoss.result()}")
         ).and(
+          hedgehog.Result
+            .assert(oversent.result().isEmpty)
+            .log(s"more than it takes: ${oversent.result()}")
+        ).and(
           // A view chosen again goes back to its entry.
           hedgehog.Result
             .assert(current.views.distinct == current.views)
@@ -242,6 +285,15 @@ final class FakeBrowser private (
 }
 
 object FakeBrowser {
+
+  /** The paths of the signals an event sets. */
+  private def valuesOf(data: String): Set[String] = {
+    def paths(at: String, json: Json): Set[String] =
+      json.asObject.fold(Set(at))(
+        _.toList.flatMap((k, v) => paths(s"$at.$k", v)).toSet
+      )
+    paths("", parse(data.dropWhile(_ != '{')).fold(throw _, identity))
+  }
 
   /** A page load, then its stream, as a browser of `kind` opening `query`. */
   def open(

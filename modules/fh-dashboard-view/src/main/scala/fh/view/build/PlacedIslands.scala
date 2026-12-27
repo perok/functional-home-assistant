@@ -14,6 +14,9 @@ private[view] final class PlacedIslands(
 ) {
 
   def apply(name: String): Either[String, Dashboard] =
+    cardsClash.get(name).toLeft(()).flatMap(_ => placed(name))
+
+  private def placed(name: String): Either[String, Dashboard] =
     for {
       d <- parsed(name)
       _ <- idsApart(d)
@@ -23,11 +26,12 @@ private[view] final class PlacedIslands(
         (),
         s"it sets a theme, which is the site's to set — set it in ${Site.EntryFile}"
       )
-      placed <- seeing(d)
-    } yield placed
+      seen <- seeing(d)
+    } yield seen
 
   /** [[apply]], for one that replaces the served one alone. What it holds is
-    * the site's to say, so one that holds any is refused.
+    * the site's to say, so one that holds any is refused. Its cards may differ
+    * from the site's of the same name: they are newer ([[SiteFiles]]).
     */
   def alone(name: String): Either[String, Dashboard] =
     parsed(name)
@@ -40,7 +44,7 @@ private[view] final class PlacedIslands(
         _ => served(Dashboard.RootSlug).forall(_.holdsIslands),
         s"the site has no `c.islands` to show '$name' in — push ${Site.EntryFile}"
       )
-      .flatMap(_ => apply(name))
+      .flatMap(_ => placed(name))
 
   /** Each link of `d` goes to a page there is, one that fails to build
     * included.
@@ -53,8 +57,8 @@ private[view] final class PlacedIslands(
           .valueSlots
           .get(Dashboard.LinkSlot)
           .flatMap(_.literal)
-          .filter(url => PagePath.of(url).flatMap(paths.at).isEmpty)
-          .map(url => s"'${url.stripPrefix("d/")}' (node '${d.index.id(ix)}')")
+          .filter(path => PagePath.of(s"d/$path").flatMap(paths.at).isEmpty)
+          .map(path => s"'$path' (node '${d.index.id(ix)}')")
       ) match
       case Nil  => Right(())
       case dead =>
@@ -122,12 +126,37 @@ private[view] final class PlacedIslands(
         }
   }
 
+  /** Why each island is refused whose card has other CSS or another script than
+    * the one of its name in an island before it: the site has one file of each
+    * (ADR 0020).
+    */
+  private lazy val cardsClash: Map[String, String] = {
+    val cards = for {
+      (island, d) <- parsed.toList.sortBy(_._1)
+      (card, defn) <- d.toList.flatMap(_.cards)
+    } yield (card, island, (defn.css, defn.script))
+    cards
+      .groupBy(_._1)
+      .values
+      .toList
+      .flatMap { same =>
+        val (card, first, owned) = same.head
+        same.collect {
+          case (_, island, brings) if brings != owned =>
+            island -> (s"its card '$card' has other CSS or another script than " +
+              s"the one in ${Dashboard.called(first)}: the site has one of " +
+              "each name, so give one of them another `card` name")
+        }
+      }
+      .toMap
+  }
+
   private def served(name: String): Option[Dashboard] =
     parsed.get(name).flatMap(_.toOption)
 
-  /** No id of `d` reads as one of an island around or inside it, whose ids all
-    * start with its name. Of the root and one named like it, the other is at
-    * fault.
+  /** No id of `d` reads as one of another island on its page, whose ids all
+    * start with its name: between `living` and `living_room` that is an id of
+    * the shorter's. Of the root and one named like it, the other is at fault.
     */
   private def idsApart(d: Dashboard): Either[String, Unit] =
     paths.pages
@@ -136,18 +165,21 @@ private[view] final class PlacedIslands(
       .distinct
       .filter(_ != d.slug && !d.isRoot)
       .flatMap(served)
-      .filter(_.holdsIslands)
-      .collectFirstSome(o =>
-        d.index.all
-          .map(d.index.id)
-          .find(_.startsWith(o.idPrefix))
+      .filter(o => o.isRoot || d.idPrefix.length <= o.idPrefix.length)
+      .collectFirstSome { o =>
+        val List(shorter, longer) =
+          List(d, o).sortBy(_.idPrefix.length): @unchecked
+        shorter.index.all
+          .map(shorter.index.id)
+          .find(_.startsWith(longer.idPrefix))
           .map(id =>
-            s"its node id '$id' starts with '${o.idPrefix}', as every id in " +
-              s"${Dashboard.called(o.slug)} on the same page does — give the " +
-              "node another id, or " +
+            s"the node id '$id' of ${Dashboard.called(shorter.slug)} starts " +
+              s"with '${longer.idPrefix}', as every id in " +
+              s"${Dashboard.called(longer.slug)} on the same page does — give " +
+              "the node another id, or " +
               (if (o.isRoot) "set another `name` on this island"
                else "one of the two islands another `name`")
           )
-      )
+      }
       .toLeft(())
 }

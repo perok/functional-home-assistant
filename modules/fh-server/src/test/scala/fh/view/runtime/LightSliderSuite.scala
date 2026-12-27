@@ -127,7 +127,7 @@ class LightSliderSuite extends DumpOnTimeout {
         assert(sent.contains("{'slide': [$_"), clue = sent)
         assert(sent.contains(", 100]}, seen: "), clue = sent)
         // `hs_color[0]`, rounded: the handle starts where the light is.
-        assert(sent.contains("""value="31""""), clue = sent)
+        assert(sent.contains(":31.0,"), clue = sent)
         assert(
           sent.contains(s"\"_var_${declarer}__control\":\"colour\""),
           clue = sent

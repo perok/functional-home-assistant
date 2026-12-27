@@ -35,10 +35,8 @@ import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
 import fh.view.history.Series
-import io.circe.Json
 import fh.view.model.{
   Access,
-  CardScript,
   ClientModule,
   Choice,
   Dashboard,
@@ -81,12 +79,14 @@ private[runtime] final case class ByteValues(
 ) derives CanEqual
 
 /** A walk's accumulator: how many nodes with a rendering of their own it
-  * painted, and every signal its bytes seeded, a map per node. A fill or
-  * repaint sends those as a frame, since a morph re-applies a seed only where
-  * its text changed. `inner` writes the part of the page in this one, in its
-  * hole ([[Renderer.holeNode]]).
+  * painted, and every signal its nodes read, a map per node: what a page load
+  * has in its bytes, and a send has beside them ([[Send]]). `inner` writes the
+  * part of the page in this one, in its hole ([[Renderer.holeNode]]).
   */
-private[runtime] final class Trace(val inner: Sink => Unit = _ => ()) {
+private[runtime] final class Trace(
+    val form: SlotForm,
+    val inner: Sink => Unit = _ => ()
+) {
   var painted = 0
   private val seeded = List.newBuilder[Map[SignalId, SlotValue]]
   def seed(signals: Map[SignalId, SlotValue]): Unit =
@@ -95,7 +95,7 @@ private[runtime] final class Trace(val inner: Sink => Unit = _ => ()) {
 }
 
 /** A host's rendering, a part per set member or a pick's case, and the signals
-  * its bytes seeded.
+  * its nodes read.
   */
 private[runtime] case class HostContent(
     html: String,
@@ -144,18 +144,11 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** The head's part no patch undoes — the theme's module `scripts`, which have
     * run — so a mismatch reloads the page (ADR 0011); the rest is
-    * [[patchHash]]. Not the whole dashboard: a body edit would reload for
-    * nothing. Stable across restarts, so an add-on restart does not refresh
+    * [[PageHead.patchHash]]. Not the whole dashboard: a body edit would reload
+    * for nothing. Stable across restarts, so an add-on restart does not refresh
     * every browser.
     */
   val reloadHash: String = Renderer.reloadFingerprint(dashboard)
-
-  /** Tokens, inline CSS ([[themeStyleTag]]), `<title>`, the card and theme
-    * inline scripts ([[scriptSet]]), the linked stylesheets, the theme-color
-    * and the banners: a mismatch costs patches (`fhHead` for the links), not a
-    * reload.
-    */
-  val patchHash: String = Renderer.patchFingerprint(dashboard)
 
   /** `reads: once` slot values by `(entityId, transform)`: they read only
     * identity, so they never change for this renderer's life. A racing fill
@@ -950,7 +943,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
-    Renderer.Stamp(reloadHash, patchHash)
+    Renderer.Stamp(reloadHash)
 
   /** Empty for a candidate set (its members have ids of their own). */
   def entitiesForNode(
@@ -999,45 +992,7 @@ class Renderer(val validated: Dashboard.Validated) {
     themeColorTags
   }
 
-  // What [[PageHead]] merges over a page's parts.
-  private[runtime] lazy val cardScripts: List[String] =
-    dashboard.cardScripts.map(Renderer.scriptEntry)
-  private[runtime] lazy val themeScripts: List[String] =
-    dashboard.theme.setups.map(Renderer.scriptEntry)
-  private[runtime] lazy val cardSheets: List[(String, String)] =
-    dashboard.cards.view.mapValues(_.css).toList
-
-  /** The card and theme scripts this page runs, as the set `fhScripts`
-    * (`shell.ts`) makes the page run: a page load's head, and every
-    * [[patchHash]] patch, so an edit or another dashboard swaps them in without
-    * a reload.
-    */
-  val scriptSet: String = Renderer.scriptSet(cardScripts ++ themeScripts)
-
-  /** What any card of this dashboard needs, painted yet or not. */
-  val modules: List[ClientModule] = Renderer.modulesOf(dashboard)
-
   def title: Option[String] = dashboard.title
-
-  /** Tokens, then `dashboard.css` and card css, then theme styles: document
-    * order is the cascade (ADR 0020). Outside the root because they are most of
-    * a repaint's bytes (7.7 of 9.6 KB on a small demo). Three elements, so a
-    * navigation between dashboards wearing one theme sends only the css that
-    * differs ([[PageShell.head]]).
-    */
-  val styleTags: List[String] = styleTagsOver(dashboard.cardCss)
-
-  private[runtime] def styleTagsWith(
-      sheets: List[(String, String)]
-  ): List[String] = styleTagsOver(Dashboard.cardCssOf(sheets))
-
-  private def styleTagsOver(cardCss: String): List[String] = List(
-    dashboard.theme.tokensTag,
-    CompiledTheme.styleTag(Renderer.CssStyleId, dashboard.css, cardCss),
-    dashboard.theme.stylesTag
-  )
-
-  val themeStyleTag: String = styleTags.mkString
 
   /** The tree's root, `root` on a built dashboard: what a repaint morphs. */
   private[runtime] val rootId: NodeId = dashboard.index.id(Ix(0))
@@ -1064,43 +1019,41 @@ class Renderer(val validated: Dashboard.Validated) {
     holeNode.toList.flatMap(index.ixsOf).flatMap(beside).map(index.id).toSet
   }
 
-  /** What a repaint morphs over the root, with the signals baked into it. */
+  /** The body as a page load has it, with the signals baked into it: only tests
+    * and benches call it.
+    */
   private[runtime] def renderBodyTraced(
       shared: Shared,
       viewing: Viewing
   ): Traced =
-    traced(dashboard.card, shared, viewing)
+    traced(dashboard.card, shared, viewing, SlotForm.Document)
 
-  /** [[renderBodyTraced]] walked into `out`, answering what it seeded and
-    * painted, nothing of what `inner` wrote.
+  /** The body walked into `out`, answering what it reads and painted, nothing
+    * of what `inner` wrote.
     */
   private[runtime] def renderBodyInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing,
-      inner: Sink => Unit = _ => ()
+      inner: Sink => Unit = _ => (),
+      form: SlotForm = SlotForm.Document
   ): Trace = {
-    val trace = new Trace(inner)
+    val trace = new Trace(form, inner)
     tracedInto(out, dashboard.card, shared, viewing, trace)
     trace
   }
 
   private[runtime] def pageBytesHint: Int =
-    themeStyleTag.length + Renderer.NodeBytesHint * nodeCount(dashboard.card) +
-      4096
+    Renderer.NodeBytesHint * nodeCount(dashboard.card) + 4096
 
-  /** A page of this dashboard alone, walked straight into `out` with its styles
-    * as a document is ([[Pages]]), returning how many nodes with a rendering of
-    * their own it painted.
+  /** The body of a page of this dashboard alone, returning how many nodes with
+    * a rendering of their own it painted.
     */
   private[runtime] def renderPageInto(
       out: Sink,
       shared: Shared,
       viewing: Viewing
-  ): Int = {
-    val _ = out.append(themeStyleTag)
-    renderBodyInto(out, shared, viewing).painted
-  }
+  ): Int = renderBodyInto(out, shared, viewing).painted
 
   /** A node rendered from the state by the full walk, never from its byte-slot
     * values: the reference the key suites compare [[renderPatch]] and the
@@ -1118,7 +1071,7 @@ class Renderer(val validated: Dashboard.Validated) {
         val plan = planOf(c.id, c, shared)
         patchOf(plan, valuesOf(plan, shared, viewing.fragments))
       case c: Ready.Component if ownRenderingOf(c) =>
-        traced(c, shared, viewing).html
+        traced(c, shared, viewing, form).html
     }
 
   /** Whether a member is its own patch target in every clause: a leaf card. A
@@ -1127,9 +1080,8 @@ class Renderer(val validated: Dashboard.Validated) {
   def memberIsTarget(id: NodeId): Boolean =
     members.clauseNodesAt(id).forall(ownRenderingOf)
 
-  /** A member's whole element in document form: what an arrival or a clause
-    * switch inserts. Per viewer, since a member holding regions can show a
-    * viewer's choice.
+  /** A member's whole element: what an arrival or a clause switch inserts. Per
+    * viewer, since a member holding regions can show a viewer's choice.
     */
   def renderMemberTraced(
       id: NodeId,
@@ -1186,7 +1138,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * in it now.
     */
   def modulesShown(shared: Shared): Set[ClientModule] =
-    if (modules.isEmpty) Set.empty
+    if (dashboard.cards.values.forall(_.modules.isEmpty)) Set.empty
     else
       containersShown(shared).iterator
         .flatMap(containerNodeIds)
@@ -1366,7 +1318,7 @@ class Renderer(val validated: Dashboard.Validated) {
       buf.result
     }
 
-  /** A subtree's document bytes, and the signals they seed. */
+  /** A subtree's bytes, and the signals its nodes read. */
   private[runtime] case class Traced(
       html: String,
       seeds: List[Map[SignalId, SlotValue]]
@@ -1389,15 +1341,16 @@ class Renderer(val validated: Dashboard.Validated) {
   private def traced(
       node: Ready.Node,
       shared: Shared,
-      viewing: Viewing
+      viewing: Viewing,
+      form: SlotForm = SlotForm.Patch
   ): Traced = {
-    val trace = new Trace
+    val trace = new Trace(form)
     val html = tracedHtml(node, shared, viewing, trace)
     Traced(html, trace.seeds)
   }
 
-  /** A subtree's document bytes, its trace into the caller's accumulator. The
-    * buffer is presized: growing it is the copy this walk exists to remove.
+  /** A subtree's bytes, its trace into the caller's accumulator. The buffer is
+    * presized: growing it is the copy this walk exists to remove.
     */
   private def tracedHtml(
       node: Ready.Node,
@@ -1414,9 +1367,9 @@ class Renderer(val validated: Dashboard.Validated) {
     out.result
   }
 
-  /** A node's document bytes appended to `out`, and every own-rendering node's
-    * byte-slot values into `trace`. An accumulator, not per-level maps merged
-    * upward: those allocated per node per paint and re-copied every ancestor's.
+  /** A node's bytes appended to `out`, and every own-rendering node's byte-slot
+    * values into `trace`. An accumulator, not per-level maps merged upward:
+    * those allocated per node per paint and re-copied every ancestor's.
     */
   private def tracedInto(
       out: Sink,
@@ -1472,7 +1425,7 @@ class Renderer(val validated: Dashboard.Validated) {
           )
         }
 
-        bodyInto(out, SlotForm.Document)
+        bodyInto(out, trace.form)
 
         if (plan.ownRendering) trace.painted += 1
         trace.seed(resolved.signals)
@@ -1579,16 +1532,16 @@ class Renderer(val validated: Dashboard.Validated) {
     val chosen = c.slots.toList.flatMap { case (slot, src) =>
       for {
         kind <- Renderer.signalBind(src)
-        (name, at) <- src.chosenSignal
+        test <- src.chosenSignal
       } yield slot -> Signalled.chosen(
         vars
-          .keyAt(id, name)
+          .keyAt(id, test.name)
           .getOrElse(
             throw fh.view.FHError.internal(
-              s"$id reads the variable '$name', which validate found declared"
+              s"$id reads the variable '${test.name}', which validate found declared"
             )
           ),
-        at,
+        test,
         kind,
         themeClasses
       )
@@ -1935,10 +1888,7 @@ object Renderer {
     * keeps what a swap's answer reads of the renderer it replaces: whether the
     * head moved.
     */
-  private[runtime] final class Stamp(
-      val reloadHash: String,
-      val patchHash: String
-  )
+  private[runtime] final class Stamp(val reloadHash: String)
 
   /** A declared call as the press found it ([[Renderer.press]]). */
   final case class Pressed(
@@ -1983,49 +1933,8 @@ object Renderer {
   private[runtime] def reloadFingerprint(dashboard: Ready.Dashboard): String =
     fingerprint(dashboard.theme.scripts.toString)
 
-  private[runtime] def patchFingerprint(dashboard: Ready.Dashboard): String =
-    fingerprint(
-      (
-        dashboard.theme.authored.tokens,
-        dashboard.theme.authored.tokensDark,
-        dashboard.theme.styles,
-        // The same `<style>` element; leaving these out lets a stale sheet
-        // hash equal.
-        dashboard.css,
-        dashboard.cardCss,
-        dashboard.title,
-        pageScripts(dashboard),
-        modulesOf(dashboard),
-        dashboard.theme.stylesheets,
-        dashboard.theme.deferredStylesheets,
-        dashboard.theme.themeColors,
-        dashboard.theme.authored.offlineBanners
-      ).toString
-    )
-
-  /** The cards' scripts, then the theme's inline ones, which ran after them
-    * when they were plain `<script>`s.
-    */
-  private[runtime] def pageScripts(
-      dashboard: Ready.Dashboard
-  ): List[CardScript] =
-    dashboard.cardScripts ++ dashboard.theme.setups
-
-  private def modulesOf(dashboard: Ready.Dashboard): List[ClientModule] =
-    dashboard.cards.values.toList.flatMap(_.modules).distinct.sortBy(_.entry)
-
-  private[runtime] def scriptSet(entries: List[String]): String =
-    entries.mkString("fhScripts([", ",", "]);")
-
-  private[runtime] def scriptEntry(c: CardScript): String =
-    s"[${Json.fromString(c.card).noSpaces},\"${fingerprint(c.body)}\",function(){${c.body}\n}]"
-
-  private def fingerprint(s: String): String =
+  private[runtime] def fingerprint(s: String): String =
     LibPackage.sha256(s.getBytes("UTF-8")).take(12)
-
-  val TokensStyleId: String = "fh-tokens"
-  val CssStyleId: String = "fh-css"
-  val ThemeStyleId: String = "fh-theme"
 
   val BannersId: String = "fh-banners"
 

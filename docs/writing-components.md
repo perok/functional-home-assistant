@@ -54,7 +54,7 @@ Four things are going on:
   editor too. Give it a name none of the card's own properties has: inside the
   class, a property of the same name wins.
 - `card = "banner"` is the card's name. It has to be unique across every
-  component module the dashboard loads.
+  component module the site loads.
 - `cardDef` is the shared half: the HTML, shared by every banner. `\(message)`
   writes the hole, `{{message}}`.
 - `slots { message.of(text) }` is the per-copy half: what this particular
@@ -446,8 +446,20 @@ gives it, once for the card:
 
 ```pkl
 const local dragged: slotMod.PostedRead =
-  new { key = "drag"; type = "int"; js = "Number($_{{id}}__drag)" }
+  new { key = "drag"; type = "int"; js = "Number($\(slotMod.kept("drag")))" }
 ```
+
+`drag` here is a value your card keeps in the page: your markup writes it, and the
+server never sees it move. Say where it starts, on an element that comes before
+anything that reads it:
+
+```pkl
+<input type="range" \(slotMod.keeps(Map("drag", "0"))) data-bind="\(slotMod.kept("drag"))">
+```
+
+It starts there every time the card appears, so a card that was in a closed popup
+or on another page never shows what it was left at. Do not use Datastar's
+`data-signals__ifmissing` for this: it keeps the old value, and the build refuses it.
 
 Place the post in your template with it. `tapMod.post` writes the URL and the
 body, so you never spell either:
@@ -592,6 +604,10 @@ Three rules keep your card working under any theme:
 - Don't target a framework's own rules. If the default theme's framework breaks
   your card (a grey it paints, a height it pins), fix it in the theme's
   `styles`, where that framework is loaded, not in your card's CSS.
+
+All your cards' CSS is in one stylesheet for the whole site, whichever page they
+are on. So name your classes for the card (`banner-title`, not `title`): two
+cards that use one class name get each other's rules.
 
 A theme may rename the `fh-` classes your template writes. It sees a class
 written in the template text, and a class held in a slot made with

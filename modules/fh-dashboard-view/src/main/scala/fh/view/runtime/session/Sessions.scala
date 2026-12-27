@@ -8,6 +8,7 @@ import fs2.Stream
 import cats.syntax.all.*
 import cats.effect.std.{Queue, Supervisor}
 import fh.view.model.{Dashboard, PagePath}
+import io.circe.Json
 import fh.view.runtime.decide.{
   SessionDecisions,
   SourceKey,
@@ -16,7 +17,7 @@ import fh.view.runtime.decide.{
   Viewer
 }
 import fh.view.runtime.http.Server
-import fh.view.runtime.render.{Renderer, SseFrame}
+import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.FHError
 import fs2.concurrent.SignallingRef
 import org.http4s.Request
@@ -171,10 +172,14 @@ object PagePart {
   *   - `parts`: what it shows, outermost first ([[LivePage]]).
   *   - `back`: the token of the last Back committed, which the next opening
   *     answers again: its commit may have had no stream to ride.
+  *   - `head`: the document head it was last sent.
+  *   - `nav`: where it was last told it can go ([[PageWire.NavSignal]]).
   */
 final case class SessionState(
     parts: NonEmptyList[PagePart],
-    back: Option[String] = None
+    back: Option[String] = None,
+    private[runtime] val head: Option[PageHead] = None,
+    private[runtime] val nav: Option[Json] = None
 ) {
 
   def slugs: NonEmptyList[String] = parts.map(_.slug)
@@ -204,12 +209,16 @@ final case class SessionState(
   private[runtime] def goingTo(page: LivePage, kept: Int): SessionState = {
     val own = parts.toList.map(_.own).max
     val on = SessionState.on(page)
-    on.copy(parts = on.parts.map { p =>
-      parts.toList
-        .lift(p.place)
-        .filter(_ => p.place < kept)
-        .fold(p.copy(own = own))(_.copy(path = p.path))
-    })
+    on.copy(
+      head = head,
+      nav = nav,
+      parts = on.parts.map { p =>
+        parts.toList
+          .lift(p.place)
+          .filter(_ => p.place < kept)
+          .fold(p.copy(own = own))(_.copy(path = p.path))
+      }
+    )
   }
 }
 
@@ -334,7 +343,7 @@ final class Session private (
     inbox.tryTakeN(None).flatMap(_.traverse_(_.refuse))
 
   def update(f: SessionState => SessionState): IO[Unit] =
-    run(s => IO.pure(Step(f(s), Nil, ())))
+    run(s => IO.pure(Step(f(s), Send.empty, ())))
 
   /** The last state a step left. For readers that must not wait on the owner;
     * never the base of a change, which is [[run]]'s.
@@ -423,7 +432,7 @@ final class Session private (
   ): IO[SessionState] =
     run.step(current).attempt.flatMap {
       case Right(done) =>
-        outlet.traverse_(_.put(done.frames.toVector)) *>
+        outlet.traverse_(_.put(done.send.frames.toVector)) *>
           published.set(done.next) *>
           run.reply.complete(Right(done.answer)).as(done.next)
       case Left(e) =>
@@ -434,12 +443,12 @@ final class Session private (
 
 object Session {
 
-  /** One step: the state it leaves, the frames that tell its client, in order,
-    * and the caller's answer.
+  /** One step: the state it leaves, what tells its client, and the caller's
+    * answer.
     */
   final case class StepOf[S, A](
       next: S,
-      frames: List[SseFrame],
+      send: Send,
       answer: A
   )
 
@@ -452,7 +461,7 @@ object Session {
 
   extension [A](step: PartStep[A])
     def in(page: SessionState): Step[A] =
-      StepOf(page.put(step.next), step.frames, step.answer)
+      StepOf(page.put(step.next), step.send, step.answer)
 
   private[runtime] enum Command {
     case Run[A](

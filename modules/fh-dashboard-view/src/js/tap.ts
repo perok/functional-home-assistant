@@ -35,7 +35,8 @@ attribute({
       else if (type === "error") mergePaths([[error, `Command failed (${argsRaw.status})`]])
       else if (type === "retries-failed") mergePaths([[error, "Could not be sent"]])
     }
-    mergePaths([[busy, false]])
+    // As anything a control keeps, from the start each time it appears.
+    mergePaths([[busy, false], [error, ""]])
     document.addEventListener("datastar-fetch", heard)
     return () => {
       document.removeEventListener("datastar-fetch", heard)
@@ -62,7 +63,7 @@ attribute({
   apply({ value }) {
     const slow = `${value}_slow`
     const now = () => getPath(value) || false
-    mergePaths([[slow, false]], { ifMissing: true })
+    mergePaths([[slow, false]])
     return effect(() => {
       if (now() !== getPath(slow)) setTimeout(() => mergePaths([[slow, now()]]), SlowMs)
     })

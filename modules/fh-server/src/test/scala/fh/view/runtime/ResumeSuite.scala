@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.homeassistant.{ServiceCalls, StateStore}
 import fh.view.runtime.http.{PageActions, PageShell, PageWire, Server}
-import fh.view.runtime.render.{Renderer, SseFrame}
+import fh.view.runtime.render.SseFrame
 import fh.view.runtime.session.{LiveSite, Reached, RendererState, Sessions}
 import fh.view.testkit.Sets
 
@@ -530,7 +530,7 @@ class ResumeSuite extends ServerHarness {
     ).foreach { t =>
       val r = TestRenderer(liveLeafDash.copy(theme = Some(t)))
       assertEquals(r.reloadHash, base.reloadHash, clue = t)
-      assertNotEquals(r.patchHash, base.patchHash, clue = t)
+      assertNotEquals(headOf(r).patchHash, headOf(base).patchHash, clue = t)
     }
   }
 
@@ -542,11 +542,11 @@ class ResumeSuite extends ServerHarness {
     val base = TestRenderer(liveLeafDash)
     List(scripted("void 0;"), scripted("void 1;")).foreach { d =>
       assertEquals(TestRenderer(d).reloadHash, base.reloadHash)
-      assertNotEquals(TestRenderer(d).patchHash, base.patchHash)
+      assertNotEquals(headOf(TestRenderer(d)).patchHash, headOf(base).patchHash)
     }
     assertNotEquals(
-      TestRenderer(scripted("void 0;")).patchHash,
-      TestRenderer(scripted("void 1;")).patchHash
+      headOf(TestRenderer(scripted("void 0;"))).patchHash,
+      headOf(TestRenderer(scripted("void 1;"))).patchHash
     )
   }
 
@@ -561,8 +561,12 @@ class ResumeSuite extends ServerHarness {
         sent <- client.drain.map(_.flatMap(_.data).mkString("\n"))
       } yield {
         assert(!sent.contains(s""""${PageWire.ReloadSignal}":true"""), sent)
-        assert(sent.contains("fhScripts([[\"card\","), sent)
-        assert(sent.contains("void 1;") && !sent.contains("void 0;"), sent)
+        // The file, whose one call undoes the old one and runs this.
+        val (_, script) = linkedOf(TestRenderer(scripted("void 1;")))
+        assert(script.contains("fhScripts([[\"card\","), script)
+        assert(script.contains("void 1;") && !script.contains("void 0;"))
+        val file = headOf(TestRenderer(scripted("void 1;"))).site.js
+        assert(sent.contains(file), (file, sent))
       }
     }
   }
@@ -590,8 +594,11 @@ class ResumeSuite extends ServerHarness {
 
   test("patchHash tracks the patchable head, and reloadHash ignores it") {
     val base = TestRenderer(liveLeafDash)
-    assertEquals(TestRenderer(liveLeafDash).patchHash, base.patchHash)
-    // Inline CSS and the title are patched, so they move patchHash, not
+    assertEquals(
+      headOf(TestRenderer(liveLeafDash)).patchHash,
+      headOf(base).patchHash
+    )
+    // The CSS and the title are patched, so they move patchHash, not
     // reloadHash.
     val restyled =
       liveLeafDash.copy(theme = Some(Theme(styles = ".card{color:red}")))
@@ -602,7 +609,7 @@ class ResumeSuite extends ServerHarness {
         Some(Theme(tokens = Map("primary-color" -> "#0af")))
       )
     List(restyled, renamed, retoned).foreach { d =>
-      assertNotEquals(TestRenderer(d).patchHash, base.patchHash)
+      assertNotEquals(headOf(TestRenderer(d)).patchHash, headOf(base).patchHash)
       assertEquals(TestRenderer(d).reloadHash, base.reloadHash)
     }
   }
@@ -620,14 +627,17 @@ class ResumeSuite extends ServerHarness {
         )
       } yield {
         assert(
-          opening.contains(s"""<style id="${Renderer.ThemeStyleId}">"""),
+          opening.contains(headOf(TestRenderer(liveLeafDash)).site.css),
           opening
         )
         assert(
           opening.contains(s"""<title id="${PageShell.TitleId}">"""),
           opening
         )
-        assert(opening.contains("fhScripts([])"), opening)
+        assert(
+          opening.contains(headOf(TestRenderer(liveLeafDash)).site.js),
+          opening
+        )
         assert(
           !opening.contains(s""""${PageWire.ReloadSignal}":true"""),
           opening

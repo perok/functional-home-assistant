@@ -40,14 +40,15 @@ final class FakePage private (context: Context, page: Value)
     }
   }
 
-  private val nullSignals = List.newBuilder[String]
+  private val badFrames = List.newBuilder[String]
 
   /** What the page logged as a warning or error — a patch that found no target
     * (a remove's absence is not one: set member removal relies on it), an
-    * expression that threw — and any frame carrying a null signal.
+    * expression that threw — and any frame carrying a null signal, or a value
+    * in its HTML, which only a page load has (ADR 0017).
     */
   def misses: List[String] =
-    nullSignals.result() ++ io.circe.parser
+    badFrames.result() ++ io.circe.parser
       .decode[List[String]](call("problems").asString)
       .fold(throw _, identity)
 
@@ -70,8 +71,10 @@ final class FakePage private (context: Context, page: Value)
         .toOption
         .foreach(
           _.foldWith(FakePage.NullFinder)
-            .foreach(p => nullSignals += s"null signal $p in $data")
+            .foreach(p => badFrames += s"null signal $p in $data")
         )
+    else if (data.contains(" data-signals=\""))
+      badFrames += s"a value in the HTML of a send: $data"
     val _ = call("apply", eventType, data)
     settle()
   }

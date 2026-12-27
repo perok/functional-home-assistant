@@ -16,7 +16,7 @@
 ///   3. the theme's `styles` — the palette, the `--fh-*` re-pointing, the
 ///      framework's own classes, and any retune of 1–2.
 ///
-/// All three are one `<style>`, in that order, so the theme overrides by
+/// All three are one file, in that order, so the theme overrides by
 /// cascade without restating anything.
 ///
 /// ## What a card guarantees you

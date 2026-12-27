@@ -31,9 +31,8 @@ boolean would be a second copy of the same fact.
 
 **Success clears it by CATCHING UP**: the server sends only the committed value, and pending empties
 itself once the two are equal. Deriving it is what makes CONCURRENT taps correct — a server-sent
-clear would wipe pending on whichever response landed first. (The effect reads and writes one
-signal, the shape that loops; it settles because the write falsifies its own guard, and a contract
-test counts the runs.)
+clear would wipe pending on whichever response landed first. One rule in the page does it for every
+variable, by the names alone (`datastar.ts`), so nothing is sent or rendered for it.
 
 **Failure ends it two ways, and neither is a timeout:**
 
@@ -93,7 +92,8 @@ cannot tell the server's write from the drag. The trap this closes: a drag that 
 own value got no correcting frame when its commit failed, and the thumb stayed where the finger
 left it, indefinitely.
 
-Two handlers reconcile: when the server speaks, adopt it (confirmation and correction are one
+The control's starts at the server's whenever the slider appears (ADR 0017). Two handlers then
+reconcile: when the server speaks, adopt it (confirmation and correction are one
 line); when refused, adopt it again and recompute `fill` and `state` from it. A dead stream rolls
 nothing back; it shows the banner.
 

@@ -139,7 +139,10 @@ addCommandAlias(
 // export: sbt 2.0's server keeps its start-time env forever.)
 lazy val snapshotUpdateCommands = Seq(
   Command.command("dashboardSnapshotsUpdate") { state =>
-    runWithFlag("FH_UPDATE_SNAPSHOTS", "fh-dashboard-view/testFull", state)
+    // One process each: of a `;` chain, the first runs and the rest are queued
+    // for after the flag is gone.
+    List("fh-dashboard-view/testFull", "fh-server/testOnly *SentEventsSuite")
+      .foldLeft(state)((s, c) => runWithFlag("FH_UPDATE_SNAPSHOTS", c, s))
   },
   // The goldens against a git revision, ids numbered by first appearance: for
   // a change meant to move only ids.

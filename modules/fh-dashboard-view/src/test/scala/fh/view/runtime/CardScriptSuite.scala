@@ -1,7 +1,7 @@
 package fh.view.runtime
 
 import fh.view.runtime.http.PageShell
-import fh.view.runtime.render.Renderer
+import fh.view.runtime.render.SiteFiles
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
@@ -86,7 +86,7 @@ class CardScriptSuite extends DumpOnTimeout {
   }
 
   private def run(ctx: Context, scripts: List[CardScript]): (Int, Boolean) = {
-    ctx.eval("js", Renderer.scriptSet(scripts.map(Renderer.scriptEntry)))
+    ctx.eval("js", SiteFiles.scriptSet(scripts))
     (
       ctx.eval("js", "listeners()").asInt,
       ctx.eval("js", "typeof window.fhWheel === 'function'").asBoolean

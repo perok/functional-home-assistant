@@ -307,8 +307,14 @@ facts {
     // Other attributes that merely contain one of those names.
     new nodeMod.CardDef {
       template = ""
-      attrs = #"data-class="{a: $b}" data-class:x="$y" data-style:color="$c" data-signals__ifmissing="{c: 1}" data-attr:id="$d""#
+      attrs = #"data-class="{a: $b}" data-class:x="$y" data-style:color="$c" data-attr:id="$d""#
     }.attrs.contains("data-attr:id")
+  }
+
+  ["what a card keeps starts with its element, never only when missing"] {
+    slotMod.keeps(Map("a", "1", "b", "$x")) == #"data-init="$_{{id}}__a = 1; $_{{id}}__b = $x""#
+    module.catch(() -> new nodeMod.CardDef { template = #"<i data-signals__ifmissing="{a: 1}"></i>"# }.template).contains("Type constraint")
+    module.catch(() -> new nodeMod.CardDef { template = ""; attrs = #"data-signals:a__ifmissing="1""# }.attrs).contains("Type constraint")
   }
 
   ["a layoutCell = false root refuses the layout builders and keeps its other cell classes"] {
@@ -840,9 +846,6 @@ facts {
     // question and keep their own slot.
     staticOn.apply(c.entityCard(kitchen).columns(3).textOverflow("clip"))
       == List("fh-cols-3", "fh-text-clip")
-    // The default is what a dashboard emits at :root, so a node that says
-    // nothing inherits it rather than each card carrying a copy.
-    textMod.rootCss("scroll").startsWith(":root{--fh-text-lines:nowrap")
   }
 
   ["a popup's root is its backdrop, which closes only on a tap of its own"] {
@@ -1233,17 +1236,14 @@ facts {
     )
     links.every((n) ->
       let (s = n.slotsByName["current"]) let (cur = s.value as slotMod.Reading)
-        (cur.source as slotMod.CelRead).src == "page_path == 'home' || page_path.startsWith('home/')" && cur.steps.isEmpty
-          && s.type == "bool" && s.signal == null)
+        (cur.source as slotMod.VarRead).name == "page_path"
+          && (cur.steps.first as simpleMod.InsideStep).path == "home" && s.type == "bool")
     List("buttonLink").every((k) ->
       let (d = c.cards[k])
         d.tag == "a" && d.classes.endsWith(" " + tapMod.currentClass)
-          && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr))
+          && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr + tapMod.currentLive))
     // A service tap is no link, so it has nothing to mark.
     !c.button("x", c.tap.toggle(kitchen)).slotsByName.containsKey("current")
-    // A slug is a key the author wrote, so a quote in it stays in the string.
-    (c.button("x", c.view.navigate("it's")).slotsByName["current"].value as slotMod.Reading).source.src
-      == #"page_path == 'it\'s' || page_path.startsWith('it\'s/')"#
     // Filled as a button that is on.
     c.cards["buttonLink"].css
       .contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){background:var(--fh-accent)")

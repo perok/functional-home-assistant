@@ -115,8 +115,8 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       |  history.go = (n) => meanwhile(() => go(n));
       |})()""".stripMargin
 
-  private val Wizard = "v.popups=wizard"
-  private val Second = "v.steps.page=p2"
+  private val Wizard = "v.views_root.popups=wizard"
+  private val Second = "v.views_steps.page=p2"
 
   private def on(name: String)(f: Page => IO[Unit]): Unit =
     test(name)(withPageOn(served)((page, _) => f(page)))
@@ -126,23 +126,23 @@ class ViewHistorySmokeSuite extends SmokeSuite {
   ) { page =>
     for {
       _ <- click(page, "b") *> shows(page, "shown b")
-      _ <- at(page, "v.c.tab=b")
+      _ <- at(page, "v.views_c.tab=b")
       _ <- click(page, "a") *> shows(page, "shown a")
       _ <- at(page)
       left <- beneath(page)
       _ = assertEquals(left, 0)
       _ <- forward(page) *> shows(page, "shown b")
-      _ <- at(page, "v.c.tab=b")
+      _ <- at(page, "v.views_c.tab=b")
     } yield ()
   }
 
   on("Back keeps a choice that is no view, and the entry says so") { page =>
     for {
-      _ <- click(page, "b") *> at(page, "v.c.tab=b")
+      _ <- click(page, "b") *> at(page, "v.views_c.tab=b")
       _ <- click(page, "large") *> shows(page, "is large")
-      _ <- at(page, "v.c.tab=b", "v.c.size=large")
+      _ <- at(page, "v.views_c.tab=b", "v.views_c.size=large")
       _ <- back(page) *> shows(page, "shown a")
-      _ <- at(page, "v.c.size=large")
+      _ <- at(page, "v.views_c.size=large")
       _ <- shows(page, "is large")
     } yield ()
   }
@@ -201,7 +201,7 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       _ <- IO.blocking(page.evaluate(slowJump))
       _ <- IO.blocking(page.getByLabel("Close").click())
       _ <- closed(page) *> shows(page, "shown b")
-      _ <- at(page, "v.c.tab=b")
+      _ <- at(page, "v.views_c.tab=b")
       left <- beneath(page)
       _ = assertEquals(left, 1)
       _ <- back(page) *> shows(page, "shown a") *> at(page)
@@ -216,7 +216,7 @@ class ViewHistorySmokeSuite extends SmokeSuite {
       _ <- closed(page) *> at(page)
       left <- beneath(page)
       _ = assertEquals(left, 2)
-      _ <- click(page, "b") *> at(page, "v.c.tab=b")
+      _ <- click(page, "b") *> at(page, "v.views_c.tab=b")
     } yield ()
   }
 

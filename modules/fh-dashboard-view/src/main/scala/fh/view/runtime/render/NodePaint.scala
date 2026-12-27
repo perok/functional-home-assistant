@@ -13,18 +13,17 @@ import fh.view.model.{
   SignalId,
   SlotKey,
   SlotValue,
-  ThemeClasses
+  ThemeClasses,
+  VarTest
 }
 
 // What [[Renderer]] paints one node from: the plan built once, one paint's
 // values, and the template context that reads them.
 
 /** A signal slot's two renderings (ADR 0017). `Document` has the value inline
-  * plus its `data-signals` seed, so a first paint or fill needs no frame.
-  * `Patch` has neither, so a node's byte-slot values do not move when only a
-  * signal slot does and one signal frame carries the value — the point of the
-  * feature. Without a signal slot both forms are the same `String`, which
-  * [[Renderer.Traced]] relies on.
+  * plus its `data-signals` seed: a page load stands on its own. `Patch`, all a
+  * stream sends, has neither: the value goes beside it ([[Send]]), so a node's
+  * byte-slot values do not move when only a signal slot does.
   */
 private[runtime] enum SlotForm derives CanEqual {
   case Document, Patch
@@ -109,19 +108,22 @@ private[runtime] object Signalled {
       s"$$$signal"
     )
 
-  /** `v.valueIs(at)` on the variable's own signals: the ask while one is out,
-    * else the commit, as every selection display reads (ADR 0025). Compared as
-    * strings, since `'' == 0` and `Number('')` is 0, and a token needs no
-    * escaping.
+  /** `test` on the variable's own signals: the ask while one is out, else the
+    * commit, as every selection display reads (ADR 0025). Compared as strings,
+    * since `'' == 0` and `Number('')` is 0. A choice is a token and needs no
+    * escaping; a path is what the author named the islands.
     */
   def chosen(
       key: VarKey,
-      at: String,
+      test: VarTest,
       kind: SignalBind,
       themeClasses: ThemeClasses
   ): Signalled = {
-    val read =
-      s"String(($$${key.pendingSignal} || $$${key.committedSignal})) === '$at'"
+    val held = s"($$${key.pendingSignal} || $$${key.committedSignal})"
+    val read = test match
+      case VarTest.Is(_, at)       => s"String($held) === '$at'"
+      case VarTest.Inside(_, path) =>
+        s"($held + '/').startsWith(${Datastar.jsLiteral(path + "/")})"
     Signalled(" " + Datastar.painting(read, kind, themeClasses), None, read)
   }
 }

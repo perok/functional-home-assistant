@@ -158,7 +158,9 @@ class PopupFocusSmokeSuite extends SmokeSuite {
   private def behindIsInert(page: Page): IO[Boolean] =
     IO.blocking(
       page
-        .evaluate("() => document.querySelector('#root > .fh-page').inert")
+        .evaluate(
+          "() => document.querySelector('#popup_focus_root > .fh-page').inert"
+        )
         .asJsBoolean
     )
 
@@ -171,17 +173,17 @@ class PopupFocusSmokeSuite extends SmokeSuite {
           page
             .evaluate(
               """async () => {
-                |  const frame = document.querySelector('#root > .fh-page')
+                |  const frame = document.querySelector('#popup_focus_root > .fh-page')
                 |  frame.dataset.mark = 'old'
                 |  const html = await (await fetch(location.href)).text()
                 |  const root = new DOMParser().parseFromString(html, 'text/html')
-                |    .getElementById('root').outerHTML
+                |    .getElementById('popup_focus_root').outerHTML
                 |  document.dispatchEvent(new CustomEvent('datastar-fetch', { detail: {
                 |    type: 'datastar-patch-elements',
                 |    el: document.body,
-                |    argsRaw: { selector: '#root', elements: root },
+                |    argsRaw: { selector: '#popup_focus_root', elements: root },
                 |  }}))
-                |  return 'mark' in document.querySelector('#root > .fh-page').dataset
+                |  return 'mark' in document.querySelector('#popup_focus_root > .fh-page').dataset
                 |}""".stripMargin
             )
             .asJsBoolean
@@ -215,7 +217,9 @@ class PopupFocusSmokeSuite extends SmokeSuite {
       for {
         start <- IO.blocking(page.url())
         sep = if (start.contains("?")) "&" else "?"
-        _ <- IO.blocking(page.navigate(s"$start${sep}v.popups=first"))
+        _ <- IO.blocking(
+          page.navigate(s"$start${sep}v.popup_focus_root.popups=first")
+        )
         _ <- eventually(focusIn(page))(_ == "popup")
         inert <- behindIsInert(page)
         _ <- press(page, "Escape")

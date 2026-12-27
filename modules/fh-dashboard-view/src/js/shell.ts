@@ -16,7 +16,7 @@ declare global {
   interface Window {
     fhToast: (text: string, at?: number) => void
     fhConn: (id: string) => void
-    fhScroll: (page: string) => void
+    fhScroll: () => void
     fhRegisterSw: (url: string) => void
     fhReload: (notice: string | boolean) => void
     fhScripts: (set: [string, string, () => unknown][]) => void
@@ -28,61 +28,48 @@ declare global {
       nav: unknown,
       back?: boolean,
     ) => boolean
-    fhLeave: (path: string, push: boolean, kept: string[]) => void
-    fhLanded: (page: string) => void
+    fhLanded: () => void
     fhDragged: () => void
     fhPressed: () => void
     fhHead: (
       sheets: string[],
       deferred: string[],
+      site: string,
+      script: string,
       colors: [string, string][],
     ) => void
-    fhUrlReset?: (url: URL, push: boolean, kept: string[]) => void
-    fhUrlLanded?: () => void
     fhBackAnswered?: (answer: unknown) => void
   }
 }
 
-type Installed = { version: string; undo?: () => void }
-const installed = new Map<string, Installed>()
-
-const undo = (name: string, entry: Installed) => {
-  try {
-    entry.undo?.()
-  } catch (e) {
-    console.error(`undoing script '${name}'`, e)
-  }
-}
+/** What runs, by name and version: its undo. */
+const installed = new Map<string, () => void>()
 
 /**
  * Make the page run exactly the scripts of `set`, each `[name, version,
  * setup]`: each card's, then the theme's inline ones as `theme:<n>`. A setup
- * runs once per version, and what it returns is its undo, called before a new
- * version runs and when its name leaves the set. The server
- * sends the whole set with every head patch (`Renderer.scriptSet`), so a
- * script edit or another dashboard never runs a second copy beside the first.
+ * runs once per version, and what it returns is its undo, called when it leaves
+ * the set, before anything new runs. The site's script file is one such call
+ * (`SiteFiles.scriptSet`), so an edit never runs a second copy beside the first.
  */
 window.fhScripts = (set) => {
-  const names = new Set(set.map(([name]) => name))
-  for (const [name, entry] of installed)
-    if (!names.has(name)) {
-      undo(name, entry)
-      installed.delete(name)
-    }
-  for (const [name, version, setup] of set) {
-    const was = installed.get(name)
-    if (was?.version === version) continue
-    if (was) undo(name, was)
-    let result: unknown
+  const attempt = (what: string, run: () => unknown) => {
     try {
-      result = setup()
+      return run()
     } catch (e) {
-      console.error(`script '${name}'`, e)
+      console.error(what, e)
     }
-    installed.set(name, {
-      version,
-      undo: typeof result === "function" ? (result as () => void) : undefined,
-    })
+  }
+  const all = set.map(([name, version, setup]) => ({ key: `${name}@${version}`, setup }))
+  for (const [key, undo] of installed)
+    if (!all.some((s) => s.key === key)) {
+      attempt(`undoing script '${key}'`, undo)
+      installed.delete(key)
+    }
+  for (const { key, setup } of all) {
+    if (installed.has(key)) continue
+    const undo = attempt(`script '${key}'`, setup)
+    installed.set(key, typeof undo === "function" ? (undo as () => void) : () => {})
   }
 }
 
@@ -132,7 +119,7 @@ window.fhConn = (id) => {
  * Crossing to another page by a page load (or coming back to one) is a NEW
  * document: nothing on it survives that the server did not render, and scroll
  * is not something the server knows. A navigation by repaint saves and restores
- * the same key (`fhLeave`, `fhLanded`). That left the
+ * the same key (`fhNavigate`, `fhLanded`). That left the
  * offset to the browser, and on this page the browser cannot help — a document
  * holding a streaming `fetch` (Datastar's SSE `@get`) is not back/forward-cache
  * eligible, so even a back button re-loads the document rather than restoring a
@@ -166,8 +153,8 @@ const saveScroll = () => {
 
 // A landing goes to the top when nothing was saved; a load stays where the
 // browser put it.
-const restoreScroll = (page: string, landing: boolean) => {
-  scrollKey = "fh.scroll." + page
+const restoreScroll = (landing: boolean) => {
+  scrollKey = "fh.scroll." + window.fhPath()
   try {
     const saved = Number(sessionStorage.getItem(scrollKey))
     if (saved > 0 || landing) scrollTo(0, saved > 0 ? saved : 0)
@@ -176,14 +163,14 @@ const restoreScroll = (page: string, landing: boolean) => {
   }
 }
 
-window.fhScroll = (page) => {
+window.fhScroll = () => {
   try {
     history.scrollRestoration = "manual"
   } catch {
     /* the browser's own restore, which lands at the top here */
   }
   addEventListener("pagehide", saveScroll)
-  restoreScroll(page, false)
+  restoreScroll(false)
 }
 
 /** The page's path under `<base href>`: `d/upstairs/bedroom`, or `` for the default. */
@@ -202,7 +189,7 @@ window.fhPath = () =>
  * loads (a `localStorage` flag read here) is noted in #907 and not built.
  *
  * True when this page goes to `path`, by repaint or load: the click then sets
- * the page's ask (`core/tap.pkl`'s `navAsk`). False for a click left to the
+ * the page's ask (`core/tap.pkl`'s `navAskSig`). False for a click left to the
  * browser and one during another navigation.
  */
 window.fhNavigate = (path, evt, conn, nav, back = false) => {
@@ -229,7 +216,10 @@ window.fhNavigate = (path, evt, conn, nav, back = false) => {
     load()
     return true
   }
+  // Going where it is.
+  if (path === window.fhPath() && !back) return false
   navigating = true
+  saveScroll()
   // Set before the post: the stream can deliver `fhLanded` before the post's
   // answer.
   const landed = new Promise<void>((done) => {
@@ -259,28 +249,12 @@ let navigating = false
 /** The navigation waiting for its `fhLanded`. */
 let landing: (() => void) | null = null
 
-/** The navigation's first frame, on the page it leaves (`Navigation.leaveCall`). */
-window.fhLeave = (path, push, kept) => {
-  saveScroll()
-  window.fhUrlReset?.(new URL(path, document.baseURI), push, kept)
-}
-
-/** Its last: the new page is in. */
-window.fhLanded = (page) => {
-  window.fhUrlLanded?.()
-  // It came on the stream, so the worker saw no document for it.
-  tellWorker("store")
-  restoreScroll(page, true)
+/** The new page is in, and the address its own (`datastar.ts`). */
+window.fhLanded = () => {
+  restoreScroll(true)
   const done = landing
   landing = null
   done?.()
-  // After Datastar has set up the new root, whose seeds would undo them.
-  queueMicrotask(() => {
-    const held = behind ?? []
-    behind = null
-    for (const detail of held)
-      document.dispatchEvent(new CustomEvent("datastar-fetch", { detail }))
-  })
 }
 
 /**
@@ -289,35 +263,49 @@ window.fhLanded = (page) => {
  * the view transition it starts, so it applies them to the page being left, and
  * the landing then replaces that page with its older values.
  *
- * Delete this, and the release in `fhLanded`, once
+ * Delete this once
  * `DatastarMorphContractSuite`'s "a patch overtakes the view-transition patch
  * before it" fails: `vendor/datastar/KNOWN-ISSUES.md` has the cause and a bug
  * report's text.
- *
- * A landing that never comes leaves them held, and `LostMs` loads the page.
  */
 let behind: unknown[] | null = null
+
+const startViewTransition = document.startViewTransition?.bind(document)
+if (startViewTransition)
+  document.startViewTransition = (update) => {
+    behind ??= []
+    const transition = startViewTransition(update)
+    // Settles when the transition is skipped too, and after Datastar has set up
+    // what the update put in.
+    void transition.updateCallbackDone.catch(() => {}).then(release)
+    return transition
+  }
+
+const release = () => {
+  const held = behind ?? []
+  behind = null
+  for (const detail of held)
+    document.dispatchEvent(new CustomEvent("datastar-fetch", { detail }))
+}
+
 document.addEventListener(
   "datastar-fetch",
   (e: Event) => {
-    const { detail } = e as CustomEvent<{
-      type: string
-      argsRaw?: { useViewTransition?: string }
-    }>
+    const { detail } = e as CustomEvent<{ type: string }>
     if (behind && detail.type.startsWith("datastar-patch")) {
       e.stopImmediatePropagation()
       behind.push(detail)
-    } else if (detail.argsRaw?.useViewTransition === "true") behind = []
+    }
   },
   // Capture: before Datastar's own listener on `document`.
   true,
 )
 
 /**
- * The theme's links and theme-color, which `fhHead` owns: each carries
+ * The page's links, theme-color and script, which `fhHead` owns: each carries
  * `data-fh-head`, after the `fh-sheets`
- * anchor. A link already there is kept where it is, since moving one re-applies
- * it; a sheet in another order is added again.
+ * anchor, the site's own stylesheet last. A link already there is kept where it
+ * is, since moving one re-applies it; a sheet in another order is added again.
  */
 const headLinks = () =>
   Array.from(document.head.querySelectorAll<HTMLLinkElement>("link[data-fh-head]"))
@@ -360,8 +348,8 @@ const ensure = (hrefs: string[]) => {
   return { kept, added }
 }
 
-window.fhHead = (sheets, deferred, colors) => {
-  const { kept, added } = ensure([...sheets, ...deferred])
+window.fhHead = (sheets, deferred, site, script, colors) => {
+  const { kept, added } = ensure([...sheets, ...deferred, site])
   const stale = headLinks().filter((l) => !kept.has(l))
   // A new sheet is added in the old ones' styles, never in none: the first
   // visit to a dashboard with sheets of its own paints in the old ones until
@@ -382,6 +370,16 @@ window.fhHead = (sheets, deferred, colors) => {
     if (anchor) anchor.before(m)
     else document.head.append(m)
   }
+  const ran = document.head.querySelector("script[data-fh-head]")
+  if (ran?.getAttribute("src") === script) return
+  // A new element each time, or going back to a set that ran before does nothing.
+  const s = document.createElement("script")
+  s.src = script
+  // In the order asked for, where two edits come close together.
+  s.async = false
+  s.dataset.fhHead = ""
+  ran?.remove()
+  document.head.append(s)
 }
 
 /**
@@ -431,19 +429,6 @@ window.fhRegisterSw = (url) => {
  */
 addEventListener("pagehide", () => {
   document.documentElement.classList.add("fh-leaving")
-})
-
-/** What `sw.ts` cannot see for itself: `store` is a page to keep a copy of,
- * `reload` a load the server ordered. */
-const tellWorker = (type: "store" | "reload") =>
-  navigator.serviceWorker?.controller?.postMessage({
-    type,
-    url: location.href.split("#")[0],
-  })
-
-// So the copy is close to what was last seen.
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) tellWorker("store")
 })
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -518,7 +503,10 @@ window.fhReload = (notice) => {
   } catch {
     /* storage unavailable — the reload still happens, unexplained */
   }
-  tellWorker("reload")
+  // A load the server ordered, which `sw.ts` cannot see for itself.
+  navigator.serviceWorker?.controller?.postMessage({
+    reload: location.href.split("#")[0],
+  })
   location.reload()
 }
 

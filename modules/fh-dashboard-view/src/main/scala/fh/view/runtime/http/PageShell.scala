@@ -3,7 +3,7 @@ package fh.view.runtime.http
 import cats.effect.IO
 import fh.view.model.{ClientModule, PagePath}
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.render.{Datastar, PageHead, Renderer, Sink, SseFrame}
+import fh.view.runtime.render.{Datastar, PageHead, Patch, Renderer, Send, Sink}
 import fh.view.build.Site
 import io.circe.Json
 import org.http4s.*
@@ -30,29 +30,6 @@ private[runtime] object PageShell {
     */
   val PendingSweep: String =
     """data-on:datastar-fetch__document="(evt.detail.type === 'error' || evt.detail.type === 'retries-failed') && evt.detail.el !== document.body && @setAll('', {include:/__pending$/})""""
-
-  val VarShellId: String = "fh-vars"
-
-  /** Every ask's clear in one effect: pending signals are client-only, so the
-    * shell can hold them for every declarer, shown or not. Per dashboard, so a
-    * navigation replaces it; `init` runs as it arrives
-    * ([[Navigated.landedShell]]).
-    */
-  def varShell(
-      keys: Iterable[VarKey],
-      init: Option[String] = None
-  ): String = {
-    // An empty `data-effect` is an error in the bundle.
-    val effect =
-      if (keys.isEmpty) ""
-      else
-        keys.toList
-          .sortBy(_.committedSignal)
-          .map(_.pendingClear)
-          .mkString(" data-effect=\"", "; ", "\"")
-    val onInit = init.fold("")(js => s""" data-init="${escapeHtml(js)}"""")
-    s"""<div id="$VarShellId" style="display:none"$effect$onInit></div>"""
-  }
 
   /** Where one part opened each variable a URL mirror compares to. */
   def initialSeeds(
@@ -101,64 +78,42 @@ private[runtime] object PageShell {
     * failed to parse, and says so. The build guards this too
     * (`fh-assert-self-contained`); this catches what it cannot see.
     */
-  def scrollCall(path: PagePath): String = {
-    val id = escapeJsString(path.text)
-    s"if(window.fhScroll)fhScroll('$id');" +
+  val scrollCall: String =
+    "if(window.fhScroll)fhScroll();" +
       "else console.error('fh: the page shell did not run \\u2014 tab selection, " +
       "session handoff and scroll restore are all disabled on this page')"
-  }
 
   val TitleId: String = "fh-title"
 
-  def titleTag(title: Option[String], slug: String): String =
-    s"""<title id="$TitleId">${escapeHtml(title.getOrElse(slug))}</title>"""
+  def titleTag(title: String): String =
+    s"""<title id="$TitleId">${escapeHtml(title)}</title>"""
 
-  /** What [[Renderer.patchHash]] covers in the head: the `fhHead` call, the
-    * elements replaced by id (styles, title, banners), and the `fhScripts`
-    * call.
+  /** A [[PageHead]] as patches: `fhHead` for the links, the script and the
+    * colours, and the elements replaced by id (title, banners).
     */
-  final case class Head(
-      sheets: Option[SseFrame],
-      elements: String,
-      scripts: Option[SseFrame]
-  )
+  final case class Head(call: Option[Patch], elements: String)
 
-  /** Over `leaving`, the page's head as a navigation finds it, only the parts
-    * that differ; all of them where it is unknown.
+  /** Over `leaving`, the head the page has, only the parts that differ; all of
+    * them where it is unknown.
     */
-  def head(
-      page: PageHead,
-      slug: String,
-      rewrite: String => String,
-      leaving: Option[PageHead] = None
-  ): Head = {
-    val renderer = page.inner
+  def head(page: PageHead, leaving: Option[PageHead] = None): Head = {
     def moved[A](part: PageHead => A): Boolean =
       leaving.forall(part(_) != part(page))
     Head(
-      Option.when(moved(p => headCall(p.inner, rewrite)))(
-        Datastar.script(headCall(renderer, rewrite))
+      Option.when(moved(headCall))(
+        Patch.Written(Datastar.script(headCall(page)))
       ),
-      page.styleTags.zipWithIndex.collect {
-        case (tag, i) if moved(_.styleTags(i)) => tag
-      }.mkString + titleTag(renderer.title, slug) +
-        (if (moved(_.inner.bannersTag)) renderer.bannersTag else ""),
-      Option.when(moved(_.scriptSet) || moved(_.modules))(
-        Datastar.script(importCalls(page.modules) + page.scriptSet)
-      )
+      (if (moved(_.title)) titleTag(page.title) else "") +
+        (if (moved(_.banners)) page.banners else "")
     )
   }
 
   /** The whole [[head]], patched rather than reloaded so a slider mid-drag and
     * the scroll position survive.
     */
-  def headPatches(
-      page: PageHead,
-      slug: String,
-      rewrite: String => String
-  ): List[SseFrame] = {
-    val h = head(page, slug, rewrite)
-    h.sheets.toList ++ (Datastar.patchElements(h.elements) :: h.scripts.toList)
+  def headPatches(page: PageHead): Send = {
+    val h = head(page)
+    Send(html = h.call.toList :+ Patch.Morph(h.elements))
   }
 
   // The browser runs a module once however often it is imported.
@@ -183,19 +138,20 @@ private[runtime] object PageShell {
     (tags ++ rest).mkString("\n")
   }
 
-  /** `fhHead`: the theme's links and theme-color, as served. */
-  def headCall(
-      renderer: Renderer,
-      rewrite: String => String
-  ): String = {
-    def hrefs(xs: List[String]) =
-      Json.fromValues(xs.map(h => Json.fromString(rewrite(h)))).noSpaces
-    val colors = Json.fromValues(
-      renderer.themeColors.map((m, c) =>
-        Json.arr(Json.fromString(m), Json.fromString(c))
+  /** `fhHead` (`shell.ts`), and the modules, which load on their own. */
+  private def headCall(head: PageHead): String = {
+    val args = List(
+      Json.fromValues(head.sheets.map(Json.fromString)),
+      Json.fromValues(head.deferred.map(Json.fromString)),
+      Json.fromString(head.site.css),
+      Json.fromString(head.site.js),
+      Json.fromValues(
+        head.colors
+          .map((m, c) => Json.arr(Json.fromString(m), Json.fromString(c)))
       )
     )
-    s"fhHead(${hrefs(renderer.stylesheets)}, ${hrefs(renderer.deferredStylesheets)}, ${colors.noSpaces});"
+    importCalls(head.modules) +
+      args.map(_.noSpaces).mkString("fhHead(", ", ", ");")
   }
 
   // Backslash first, or its own escapes are escaped.
@@ -280,12 +236,8 @@ private[runtime] object PageShell {
       // [[PageShell.moduleTags]].
       moduleTags: String,
       themeColorTags: String,
-      bannersTag: String,
-      stylesheets: List[String],
-      deferredStylesheets: List[String],
+      head: PageHead,
       scripts: List[String],
-      inlineScripts: List[String],
-      title: Option[String],
       ingressPrefix: Option[String],
       restore: PageWire.Restore,
       editMode: Boolean,
@@ -300,25 +252,28 @@ private[runtime] object PageShell {
       url: String,
       navigable: Json
   ): Unit = {
-    // Inline card and theme scripts are emitted verbatim (authored source, not user
-    // input); as classic scripts they run before the deferred modules.
+    // The site's script is classic and blocking: a theme's setups run before the
+    // first paint, and the cards' before Datastar's module.
     // `onload=null` first: some browsers fire `onload` again after the swap.
     val links = (
       // `fhHead` adds after the anchor and replaces what is marked.
       List("""  <meta name="fh-sheets">""") ++
-        stylesheets.map(href =>
+        head.sheets.map(href =>
           s"""  <link rel="stylesheet" href="$href" data-fh-head>"""
         ) ++
-        deferredStylesheets.map(href =>
+        head.deferred.map(href =>
           s"""  <link rel="preload" as="style" href="$href" onload="this.onload=null;this.rel='stylesheet'" data-fh-head>
              |  <noscript><link rel="stylesheet" href="$href"></noscript>""".stripMargin
         ) ++
+        List(
+          s"""  <link rel="stylesheet" href="${head.site.css}" data-fh-head>""",
+          s"""  <script src="${head.site.js}" data-fh-head></script>"""
+        ) ++
         scripts
-          .map(src => s"""  <script type="module" src="$src"></script>""") ++
-        inlineScripts.map(js => s"""  <script>$js</script>""")
+          .map(src => s"""  <script type="module" src="$src"></script>""")
     ).mkString("\n")
     val baseHref = ingressPrefix.fold("/")(p => s"$p/")
-    val pageTitle = PageShell.titleTag(title, slug)
+    val pageTitle = PageShell.titleTag(head.title)
     val editAssets =
       if (!editMode) ""
       else
@@ -365,14 +320,13 @@ private[runtime] object PageShell {
         s", ${key.initialValueSignal}: '${PageShell.escapeHtml(PageShell.escapeJsString(v))}'"
       }
       .mkString
-    val varClear = "\n  " + PageShell.varShell(committed.keys)
-    // `bannersTag` arrives with the theme's class rules applied.
+    // The banners arrive with the theme's class rules applied.
     val connBanner =
       s"""<div data-signals="{${PageWire.HaDownSignal}: $haDown, ${PageWire.SseSignal}: 0, ${PageWire.StoredAtSignal}: '', ${PageWire.ToastSignal}: '', ${PageWire.ToastAtSignal}: 0, ${PageWire.ReloadSignal}: false, ${PageWire.BackSignal}: '', ${PageWire.BackAskSignal}: '', ${PageWire.ConnSignal}: '${PageShell
           .escapeJsString(restore.conn)}', ${PageWire.PathSignal}: '${PageShell
           .escapeHtml(
             PageShell.escapeJsString(url)
-          )}', ${PageWire.PathAskSignal}: '', ${PageWire.NavSignal}: ${PageShell
+          )}', ${PageWire.NavSignal}: ${PageShell
           .escapeHtml(
             navigable.noSpaces
           )}$varSeed}"
@@ -382,8 +336,8 @@ private[runtime] object PageShell {
          |     data-on:$sseEvent="$$${PageWire.SseSignal} = $sseLatched">
          |  <div $hidden ${PageShell.PendingSweep}></div>
          |  <div $hidden data-on:${PageWire.StreamEvent}__document="evt.detail.type.startsWith('datastar-patch') && ($$${PageWire.StoredAtSignal} = '')"></div>
-         |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>$varClear
-         |$bannersTag
+         |  <div $hidden data-effect="fhBackAnswered($$${PageWire.BackSignal})"></div>
+         |${head.banners}
          |</div>""".stripMargin
     val _ = out.append(s"""<!doctype html>
        |<html lang="en">
@@ -407,7 +361,7 @@ private[runtime] object PageShell {
     bodyInto(out)
     val _ = out.append(s"""
        |$editAssets
-       |<script>${PageShell.scrollCall(path)}</script>
+       |<script>${PageShell.scrollCall}</script>
        |</body>
        |</html>
        |""".stripMargin)

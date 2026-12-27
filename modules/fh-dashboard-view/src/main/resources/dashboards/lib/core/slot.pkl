@@ -510,6 +510,20 @@ const function secondary(at: Slot, s: Secondary?): Slot =
     (at) { value = (textReading(s)) { default = s.default ?? "" }; signal = asText }
   else at.of(s)
 
+/// The name of a signal this card's own markup writes, a drag's position say,
+/// and the server never does. [[keeps]] starts it.
+const function kept(name: String): String = "_{{id}}__\(name)"
+
+/// The attribute that starts [[kept]] signals, each with a JS expression, ahead
+/// of whatever reads them in the markup. They start whenever the element appears: a signal outlives its element, so a card back
+/// in a popup, a tab, a set or on a page would otherwise show what it was left
+/// at. A morph leaves them alone, as the element stays.
+///
+/// A card holds one per element. The build refuses `__ifmissing`, which is how
+/// Datastar spells a start that does not start again.
+const function keeps(start: Map<String, String>): String =
+  #"data-init="\#(start.entries.toList().map((e) -> "$\(kept(e.first)) = \(e.second)").join("; "))""#
+
 /// `at` holding `v` as a signal bound as `kind`.
 const function signalled(at: Slot, v: Reading, kind: SignalBind): Slot =
   (at) { value = v; signal = kind }

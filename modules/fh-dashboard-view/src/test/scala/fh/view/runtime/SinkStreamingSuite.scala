@@ -106,13 +106,12 @@ class SinkStreamingSuite extends munit.FunSuite {
     * unbuffered destination sees each transient at full size.
     *
     * A classification, not a ratio (document/node is just the leaf count):
-    * every write is either a node run, bounded by the largest node's rendering
-    * as the renderer reports it, or the shell's one-shot `themeStyleTag`, a
-    * shared `val` that never multiplies by open tabs. This is the sink's
-    * high-water mark; the buffered path also holds the result `String` and its
-    * encoded copy, so the gap is a floor.
+    * every write is a node run, bounded by the largest node's rendering as the
+    * renderer reports it. This is the sink's high-water mark; the buffered path
+    * also holds the result `String` and its encoded copy, so the gap is a
+    * floor.
     */
-  test("every streamed write is one node or the shared shell, never the page") {
+  test("every streamed write is one node, never the page") {
     val runs = scala.collection.mutable.ArrayBuffer.empty[Int]
     val direct = new java.io.Writer {
       override def write(cbuf: Array[Char], off: Int, len: Int): Unit = {
@@ -151,21 +150,14 @@ class SinkStreamingSuite extends munit.FunSuite {
         )
         .map(_.length)
         .max
-    val shell = renderer.themeStyleTag.length
-    assert(
-      shell > largestNode,
-      s"fixture's stylesheet ($shell B) is too small to test the exclusion"
-    )
-
-    val unexplained = runs.filter(r => r > largestNode && r != shell)
+    val unexplained = runs.filter(_ > largestNode)
     assert(
       unexplained.isEmpty,
-      s"writes of ${unexplained.distinct.sorted} B are neither a node " +
-        s"(<= $largestNode) nor the shared stylesheet ($shell) — something " +
-        "is accumulating across nodes"
+      s"writes of ${unexplained.distinct.sorted} B are no node " +
+        s"(<= $largestNode) — something is accumulating across nodes"
     )
     println(
-      s"[peak] largest node $largestNode B, shared shell $shell B, " +
+      s"[peak] largest node $largestNode B, " +
         s"document ${document.result.length} B"
     )
   }

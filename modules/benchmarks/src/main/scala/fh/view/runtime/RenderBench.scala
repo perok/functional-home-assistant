@@ -22,11 +22,11 @@ import fh.view.runtime.homeassistant.{
 }
 import fh.view.runtime.http.{PageWire, Pages}
 import fh.view.runtime.render.{
-  Addressed,
   Patch,
   Patches,
   RenderCache,
   Renderer,
+  Send,
   Sink,
   Templates,
   VarEnv
@@ -624,12 +624,12 @@ class RenderBench {
     popups = TestRenderer(popupsDash(Leaves))
     popupShared = popups.shared(StoreState(st, 0L, SourceLog.empty))
     popupCache = RenderCache.create.unsafeRunSync()
-    val opens = popupWrite(Some(popupId(0))).map(_.patch)
+    val opens = popupWrite(Some(popupId(0))).html
     if (
       !opens.exists { case f: Patch.Fill => f.html.nonEmpty; case _ => false }
     )
       sys.error(s"popupOpen fills nothing: $opens")
-    val closes = popupWrite(None).map(_.patch)
+    val closes = popupWrite(None).html
     if (
       !closes.exists { case f: Patch.Fill => f.html.isEmpty; case _ => false }
     )
@@ -639,7 +639,7 @@ class RenderBench {
   /** What `SessionSteps.commitVars` does with a write of the page's `popups`:
     * the host its pick fills patched.
     */
-  private def popupWrite(value: Option[String]): List[Addressed] = {
+  private def popupWrite(value: Option[String]): Send = {
     val env = popups.vars.env(value.fold(Map.empty)(v => Map(PopupsKey -> v)))
     Patches
       .resume(
@@ -685,12 +685,12 @@ class RenderBench {
   private def checkViewerShape(): Unit = {
     val owed = viewerOp()
     val tag = s"Viewer $viewerRot"
-    def hosts(patches: List[Addressed]) = patches.map(_.patch).filter {
+    def hosts(sent: Send) = sent.html.filter {
       case _: (Patch.Fill | Patch.Place | Patch.Leave) => true
       case _                                           => false
     }
     viewerSessions.zip(owed).foreach { (s, patches) =>
-      val morphs = patches.map(_.patch).collect { case Patch.Morph(html) =>
+      val morphs = patches.html.collect { case Patch.Morph(html) =>
         html
       }
       if (s.tab == "a" && !(morphs.sizeIs == 1 && morphs.head.contains(tag)))
@@ -712,7 +712,7 @@ class RenderBench {
     * in turn), through the dashboard step, then each session's
     * `SessionSteps.changed` against its own screen.
     */
-  private def viewerOp(): List[List[Addressed]] = {
+  private def viewerOp(): List[Send] = {
     viewerRot += 1
     val id = entityId(viewerRot % ViewerPanelLeaves)
     val was = viewerStates(id)
@@ -830,19 +830,19 @@ class RenderBench {
         r: Renderer,
         tick: Int => Map[String, EntityState],
         keyed: String => List[SourceKey]
-    ): List[Patch] = {
+    ): Send = {
       wireRot += 1
-      pull(r, tick(wireRot), 1, keyed = keyed).head.map(_.patch)
+      pull(r, tick(wireRot), 1, keyed = keyed).head
     }
     val sig = kinds(signalled, signalTick, signalKeys)
-    if (sig.exists(_.isInstanceOf[Patch.Morph]))
+    if (sig.html.nonEmpty)
       sys.error(
-        s"signalTick must suppress every morph; got ${sig.map(_.getClass.getSimpleName)}"
+        s"signalTick must suppress every morph; got ${sig.html}"
       )
-    if (!sig.exists(_.isInstanceOf[Patch.Signals]))
+    if (sig.signals.isEmpty)
       sys.error("signalTick produced no signals frame — nothing is measured")
     val bytes = kinds(signalled, byteTick, id => List(SourceKey.Entity(id)))
-    if (!bytes.exists(_.isInstanceOf[Patch.Morph]))
+    if (!bytes.html.exists(_.isInstanceOf[Patch.Morph]))
       sys.error(
         "byteTick must produce morphs; the name slot is not in the bytes"
       )
@@ -851,14 +851,14 @@ class RenderBench {
     // sends something different. A divergence here would mean the literal name
     // changed what the tick MEANS, and the comparison would be meaningless.
     val purest = kinds(pure, signalTick, signalKeys)
-    if (purest.exists(_.isInstanceOf[Patch.Morph]))
+    if (purest.html.nonEmpty)
       sys.error("resumeSignalsPure must suppress every morph too")
-    if (!purest.exists(_.isInstanceOf[Patch.Signals]))
+    if (purest.signals.isEmpty)
       sys.error("resumeSignalsPure produced no signals frame")
     if (tickMemberIds.sizeIs != TickEntities)
       sys.error(s"resumeMembers ticks ${tickMemberIds.size} members")
     val members = kinds(set, signalTick, signalKeys)
-    if (!members.exists(_.isInstanceOf[Patch.Signals]))
+    if (members.signals.isEmpty)
       sys.error("resumeMembers produced no signals frame")
   }
 
@@ -868,7 +868,7 @@ class RenderBench {
     */
   private def checkFillShape(): Unit = {
     val one = pullFlip(1).head
-    val filled = one.collect { case Addressed(Patch.Fill(_, html), _) =>
+    val filled = one.html.collect { case Patch.Fill(_, html) =>
       html
     }
     if (filled.sizeIs != 1)
@@ -1179,7 +1179,7 @@ class RenderBench {
 
   /** The WIRE half of a STRUCTURAL tick, fanned to [[WireClients]] open
     * connections, each owed DIFFERENT nodes: three morphs and a signals frame
-    * through [[Patches.encode]] (adjacent-morph merge, the collapse at the
+    * through [[Send.frames]] (adjacent-morph merge, the collapse at the
     * Datastar edge) and the per-connection encode — `renderString` + UTF-8,
     * which is what http4s's SSE encoder does per event per socket.
     *
@@ -1204,23 +1204,15 @@ class RenderBench {
       val h2 = painted((rot + 7) % painted.size)
       val h3 = painted((rot + 13) % painted.size)
       val eid = s"light.tile_${rot % Leaves}"
-      val events = Patches.encode(
-        List(
-          Addressed(Patch.Morph(h1)),
-          Addressed(Patch.Morph(h2)),
-          Addressed(Patch.Morph(h3)),
-          Addressed(
-            Patch.Signals(
-              Map(
-                SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
-                SignalId.derived(s"_e.$eid.style.background") ->
-                  Json.fromString("#ffb46b")
-              )
-            )
-          )
-        )
+      val sent = Send(
+        Map(
+          SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
+          SignalId.derived(s"_e.$eid.style.background") ->
+            Json.fromString("#ffb46b")
+        ),
+        List(Patch.Morph(h1), Patch.Morph(h2), Patch.Morph(h3))
       )
-      events.foreach(e => bh.consume(e.bytes))
+      sent.frames.foreach(e => bh.consume(e.bytes))
       c += 1
     }
     wireRot += 1
@@ -1539,20 +1531,17 @@ class RenderBench {
   }
 
   /** As `SessionSteps.pull` sends a non-empty pull: the cursor last. */
-  private def encodeFlip(bh: Blackhole, pulls: List[List[Addressed]]): Unit =
+  private def encodeFlip(bh: Blackhole, pulls: List[Send]): Unit =
     pulls.foreach(patches =>
-      Patches
-        .encode(
-          patches ++ PageWire
-            .cursorPatch(
-              List(
-                PagePart
-                  .on("d")
-                  .copy(sent = Reached(flipRot.toLong, flipRot.toLong))
-              )
-            )
-            .map(Addressed(_))
+      (patches ++ Send(receipt =
+        PageWire.sentNumbers(
+          List(
+            PagePart
+              .on("d")
+              .copy(sent = Reached(flipRot.toLong, flipRot.toLong))
+          )
         )
+      )).frames
         .foreach(f => bh.consume(f.bytes))
     )
 
@@ -1586,7 +1575,7 @@ class RenderBench {
     * The logs name the flip's entity and the pick the step logged moving, which
     * is the whole of what a resuming client is owed for it.
     */
-  private def pullFlip(clients: Int): List[List[Addressed]] = {
+  private def pullFlip(clients: Int): List[Send] = {
     val keys = SourceKey.Entity(FlipEntity) :: flipped.picks.statePicks.toList
       .map(g => SourceKey.Pick(flipped.picks.numberOf(g)))
     (1 to clients).toList
@@ -1796,14 +1785,13 @@ class RenderBench {
         Reached(0L, 0L)
       )
       .unsafeRunSync()
-    val sent = patches.collect { case Addressed(Patch.Signals(v), _) => v }
-    val values = sent.flatten
+    val values = patches.signals
     val repeats = values.count((k, j) =>
       houseClient.get(k).exists(h => Json.eqJson.eqv(h, j))
     )
-    houseClient = sent.foldLeft(houseClient)(_ ++ _)
+    houseClient = houseClient ++ values
     HousePull(
-      Patches.encode(patches).foldLeft(0)(_ + _.bytes.size),
+      patches.frames.foldLeft(0)(_ + _.bytes.size),
       values.size,
       repeats
     )
@@ -2176,7 +2164,7 @@ class RenderBench {
       changed: Vector[String] = tickEntities,
       keyed: String => List[SourceKey] = id => List(SourceKey.Entity(id)),
       snapshot: (Renderer, Map[String, EntityState]) => Shared = stepped(_, _)
-  ): List[List[Addressed]] = {
+  ): List[Send] = {
     val keys = changed.toList.flatMap(keyed)
     // One per version, as the step publishes it to every session.
     val shared = snapshot(renderer, moved)
@@ -2295,8 +2283,8 @@ class RenderBench {
   /** '''The tick that decides it, unshared.''' The COMMON value tick on a
     * signal-slot dashboard: one entity moved, its byte-slot values stood still,
     * so no morph goes out — just a `datastar-patch-signals` frame carrying the
-    * two signal entries, with the cursor merged into it by [[Patches.encode]]
-    * (adjacent signal frames join, which is every batch nothing separates).
+    * two signal entries, with the cursor in the same event ([[Send.frames]]: no
+    * HTML is between them).
     *
     * Every client is owed the SAME values, which is the case sharing is about
     * and the case [[wire]] deliberately is not: ten tabs on one dashboard, the
@@ -2325,7 +2313,7 @@ class RenderBench {
     val eid = entityId(wireRot % Leaves)
     var c = 0
     while (c < WireClients) {
-      Patches.encode(commonTick(eid)).foreach(e => bh.consume(e.bytes))
+      commonTick(eid).frames.foreach(e => bh.consume(e.bytes))
       c += 1
     }
     wireRot += 1
@@ -2342,7 +2330,7 @@ class RenderBench {
   @Benchmark
   def wireCommonShared(bh: Blackhole): Unit = {
     val eid = entityId(wireRot % Leaves)
-    val shared = Patches.encode(commonTick(eid))
+    val shared = commonTick(eid).frames
     var c = 0
     while (c < WireClients) {
       shared.foreach(e => bh.consume(e.bytes))
@@ -2355,22 +2343,15 @@ class RenderBench {
     * `Patches.resume` builds them fresh per session and the point of the pair
     * above is which half of that survives sharing.
     */
-  private def commonTick(eid: String): List[Addressed] =
-    List(
-      Addressed(
-        Patch.Signals(
-          Map(
-            SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
-            SignalId.derived(s"_e.$eid.style.background") ->
-              Json.fromString("#ffb46b")
-          )
-        )
+  private def commonTick(eid: String): Send =
+    Send(
+      Map(
+        SignalId.derived(s"_e.$eid.state") -> Json.fromString("on"),
+        SignalId.derived(s"_e.$eid.style.background") ->
+          Json.fromString("#ffb46b")
       ),
-      Addressed(
-        Patch.Signals(
-          Map(SignalId.derived("_v.store") -> Json.fromLong(wireRot.toLong))
-        )
-      )
+      receipt =
+        Map(SignalId.derived("_v.store") -> Json.fromLong(wireRot.toLong))
     )
 
   /** The RENDER half of the same tick: one node's patch bytes against a state

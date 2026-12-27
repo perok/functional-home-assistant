@@ -66,16 +66,28 @@ is what makes "the core kit renders under any theme" true.
   nothing failing. Outranking a framework's rule to undo its paint is the theme's job (above).
 - **A card's CSS cannot tell a theme's state by the theme's class**: a spinning glyph also carries
   `aria-busy`, which no class rule reaches.
-- **A page carries the CSS of the cards its dashboard uses, and no others.**
+- **The site has one stylesheet and one script, files the browser keeps** (`SiteFiles`): the three
+  layers with every served island's cards in them, linked by every page and named by their content, so
+  a page asks for each once and a navigation sends none of either. An edit makes new ones, which an open
+  page swaps in (ADR 0011); the versions before are served for a while, for a page written just before.
+  Two costs follow. A page gets the rules of cards it does not show, some tens of kB, once. And **a name
+  means one thing on the whole site**: two islands whose cards of one name bring different CSS or scripts
+  fail the build, and two cards that style one class get each other's rules. A dashboard pushed alone may
+  bring a newer version of a card, and then the newer is the site's. What one island sets for itself is
+  a class on its root, never a rule (`textOverflow`). A file per card was considered: a card's rules
+  stand between the base's and the theme's, so it would take a theme file after them, for cards that are
+  a few kB each.
+- **They are served without a login**, as every asset is, under a name that cannot be guessed.
 - **A card's JavaScript rides with it** (`cardDef.script`), and a theme cannot switch it off: a
   card without its script is broken, not restyled. It is a setup returning its undo, keyed on the
   page by its card, so it belongs to one card (two carrying the same script fail the build). The
   page runs each once per version, undoing the old one first and one whose card left (`fhScripts`
-  in `shell.ts`).
+  in `shell.ts`), of every island's cards at once, so a navigation neither starts nor stops one.
 - **A card names the script files it needs** (`cardDef.modules`, of those the server ships:
   `ClientModule`), and the page loads each once: from its head where a card it opens showing needs it,
   so that card is whole in the first paint, else once the page has loaded. The split matters: most
   cards open a more-info popup, which has a chart, and its library would otherwise delay every page.
+  "Needs" is the site's: what another island's cards name is loaded too, so it is there to go to.
 - **Every theme property has a working default**, so `new Theme {}` is complete and the core kit is
   checked under it.
 - A CSS or a card script change moves the patch hash (ADR 0011): a card script is

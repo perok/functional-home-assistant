@@ -15,6 +15,7 @@ final case class VarKey(declarer: NodeId, name: String) derives CanEqual:
   /** `_`-prefixed, so only the SSE GET carries it (`PageWire.SseInclude`). */
   def committedSignal: SignalId = SignalId.derived(s"_$group")
 
+  /** Emptied by the page once the commit agrees (`datastar.ts`). */
   def pendingSignal: SignalId = SignalId.derived(s"${committedSignal}__pending")
 
   /** Where this session opened it, which the URL mirror leaves off the URL as
@@ -24,19 +25,10 @@ final case class VarKey(declarer: NodeId, name: String) derives CanEqual:
   def initialValueSignal: SignalId =
     SignalId.derived(s"${committedSignal}__initialValue")
 
-  /** The URL mirror, which survives a refresh: `v.<declarer>.<name>`, or
-    * `v.<name>` on the page root, unambiguous since a node id has no `.`.
+  /** The URL mirror, which survives a refresh: unambiguous, since a node id has
+    * no `.`.
     */
-  def urlParam: String =
-    if declarer == NodeId.PageRoot then s"${VarKey.ParamPrefix}$name"
-    else s"${VarKey.ParamPrefix}$declarer.$name"
-
-  /** Empties the ask once the commit agrees. Comparing to the commit, rather
-    * than clearing in the frame, keeps tap A's response from clearing tap B's
-    * ask.
-    */
-  def pendingClear: String =
-    s"$$$pendingSignal !== '' && $$$committedSignal == $$$pendingSignal && ($$$pendingSignal = '')"
+  def urlParam: String = s"${VarKey.ParamPrefix}$declarer.$name"
 
 object VarKey:
 
@@ -53,8 +45,6 @@ object VarKey:
         _.split('.').toList match {
           case node :: name :: Nil if node.nonEmpty && name.nonEmpty =>
             Some(VarKey(NodeId.derived(node), name))
-          case name :: Nil if name.nonEmpty =>
-            Some(VarKey(NodeId.PageRoot, name))
           case _ => None
         }
       }

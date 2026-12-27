@@ -3,7 +3,7 @@ package fh.view.runtime
 import cats.data.NonEmptyList
 import fh.view.runtime.decide.VarKey
 import fh.view.runtime.http.{PageActions, PageWire}
-import fh.view.runtime.render.{Renderer, SseFrame}
+import fh.view.runtime.render.{Datastar, Renderer, SseFrame}
 import fh.view.runtime.session.{PagePart, Session}
 import fh.view.testkit.Sets
 
@@ -752,24 +752,28 @@ class VarTapSuite extends ServerHarness {
     val renderer = Renderer(
       dash.validated.fold(e => sys.error(e.mkString("; ")), identity)
     )
-    val declared = PageWire
-      .openingSignals(
-        NonEmptyList.one(renderer -> PagePart.on("d")),
-        haDown = false
-      )
-      .data
-      .getOrElse("")
-    val chosen = PageWire
-      .openingSignals(
-        NonEmptyList.one(
-          renderer -> PagePart
-            .on("d")
-            .copy(vars = Map(VarKey(NodeId.derived("panel"), "window") -> "7d"))
-        ),
-        haDown = false
-      )
-      .data
-      .getOrElse("")
+    val declared = Datastar.signalsJson(
+      PageWire
+        .openingSignals(
+          headOf(renderer),
+          NonEmptyList.one(renderer -> PagePart.on("d")),
+          haDown = false
+        )
+    )
+    val chosen = Datastar.signalsJson(
+      PageWire
+        .openingSignals(
+          headOf(renderer),
+          NonEmptyList.one(
+            renderer -> PagePart
+              .on("d")
+              .copy(vars =
+                Map(VarKey(NodeId.derived("panel"), "window") -> "7d")
+              )
+          ),
+          haDown = false
+        )
+    )
     assert(declared.contains("\"_var_panel__window\":\"24h\""), declared)
     assert(chosen.contains("\"_var_panel__window\":\"7d\""), chosen)
   }

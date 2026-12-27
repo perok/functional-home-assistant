@@ -34,6 +34,22 @@ class CursorSuite extends munit.FunSuite {
       s"&${PageWire.cursorParam(PageWire.partField(0, PageWire.SendSignal))}=1" +
       s"&${PageWire.cursorParam(PageWire.partField(0, PageWire.OwnSignal))}=3"
 
+  test("the numbers of another page's receipt are none of this one's") {
+    val path = fh.view.model.Dashboard.PathKey.committedSignal
+    def received(page: String) = signals(
+      whole.dropRight(1) + s""","$path":"$page"}"""
+    )
+    val here = fh.view.model.PagePath(List("home", "room"))
+    assertEquals(
+      PageWire.cursorAt(received("home/room"), here),
+      PageWire.cursorOf(signals(whole))
+    )
+    assertEquals(
+      PageWire.cursorAt(received("home"), here),
+      Some(PageWire.Cursor("h", "s", Nil))
+    )
+  }
+
   test("a complete signal cursor is read, and beats the document's params") {
     val req =
       get(params + "&datastar=" + java.net.URLEncoder.encode(whole, "UTF-8"))

@@ -561,8 +561,8 @@ class ByteSlotKeySuite extends munit.FunSuite {
 
     // Twice: nothing records what was sent.
     for (_ <- 1 to 2)
-      morph("playing").map(_.patch) match
-        case Some(Patch.Morph(html)) => assertEquals(Some(html), onBytes)
-        case other                   => fail(s"expected one morph, got $other")
+      morph("playing") match
+        case Some(m) => assertEquals(Some(m.html), onBytes)
+        case None    => fail("expected one morph")
   }
 }

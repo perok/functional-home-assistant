@@ -38,7 +38,7 @@ class IfVariableSuite extends DumpOnTimeout {
         def write(value: String, conn: String) =
           ts.choose(
             conn,
-            VarKey(fh.view.model.NodeId.derived("c"), "window"),
+            VarKey(fh.view.model.NodeId.derived("if_variable_c"), "window"),
             Some(value)
           )
         for {
@@ -93,16 +93,17 @@ class IfVariableSuite extends DumpOnTimeout {
     TestServer
       .fromWorkspace("tab-lit", tabs, Nil)
       .use { ts =>
-        (ts.page(), ts.page("?v.c.tab=1")).tupled.map { (opened, linked) =>
-          def lit(page: String) =
-            """<a class="([^"]*)" id="c_(\d)"""".r
-              .findAllMatchIn(page)
-              .collect {
-                case m if m.group(1).contains("fh-chosen") => m.group(2)
-              }
-              .toList
-          assertEquals(lit(opened), List("0"), opened)
-          assertEquals(lit(linked), List("1"), linked)
+        (ts.page(), ts.page("?v.tab_lit_c.tab=1")).tupled.map {
+          (opened, linked) =>
+            def lit(page: String) =
+              """<a class="([^"]*)" id="tab_lit_c_(\d)"""".r
+                .findAllMatchIn(page)
+                .collect {
+                  case m if m.group(1).contains("fh-chosen") => m.group(2)
+                }
+                .toList
+            assertEquals(lit(opened), List("0"), opened)
+            assertEquals(lit(linked), List("1"), linked)
         }
       }
       .timeout(60.seconds)

@@ -3,17 +3,9 @@ package fh.view.runtime.http
 import cats.data.NonEmptyList
 import cats.effect.IO
 import fh.view.runtime.decide.VarKey
-import fh.view.runtime.render.{
-  Addressed,
-  Datastar,
-  PageHead,
-  Patch,
-  Patches,
-  Renderer,
-  SseFrame
-}
+import fh.view.runtime.render.{PageHead, Renderer, Send, SseFrame}
 import fh.view.runtime.session.{PagePart, Reached}
-import fh.view.model.SignalId
+import fh.view.model.{Dashboard, PagePath, SignalId}
 import io.circe.{Decoder, Json}
 import org.http4s.*
 import org.typelevel.ci.CIString
@@ -191,12 +183,6 @@ private[runtime] object PageWire {
     */
   val PathSignal: SignalId = SignalId.derived("_path")
 
-  /** A navigate's pending ask: the path a press asked for (`core/tap.pkl`'s
-    * `navAsk`), until the landing clears it, as a tab's pending choice (ADR
-    * 0025). Not in [[SseInclude]]: a reconnect does not carry an ask.
-    */
-  val PathAskSignal: SignalId = SignalId.derived("_path__pending")
-
   /** Where this page can navigate to by repaint: the dashboards whose head's
     * unpatchable part is its own, by path. Read by `fhNavigate`, so a click
     * knows without a round trip; [[Server.swap]] checks again.
@@ -240,8 +226,9 @@ private[runtime] object PageWire {
 
   val ReloadSignal: SignalId = SignalId.derived("_reload")
 
-  val reloadPatch: SseFrame =
-    Datastar.patchSignals(Map(ReloadSignal -> Json.True))
+  val reload: Send = Send(Map(ReloadSignal -> Json.True))
+
+  val reloadPatch: SseFrame = reload.frames.head
 
   /** What a reconnecting browser claims its DOM holds. `sends` by
     * [[PagePart.place]].
@@ -304,6 +291,18 @@ private[runtime] object PageWire {
       .flatMap(_.downField(CursorSignal).as(using cursorDecoder).toOption)
       .orElse(cursorFromQuery(req))
 
+  /** [[cursorOf]], what the DOM holds of the page at `path`: no numbers where
+    * the last receipt it applied was another page's. The [[PathSignal]] comes
+    * ahead of a navigation's HTML, so which of the two is in is not known.
+    */
+  def cursorAt(req: Request[IO], path: PagePath): Option[Cursor] =
+    val received = signalsOf(req).flatMap(
+      _.get[String](Dashboard.PathKey.committedSignal).toOption
+    )
+    cursorOf(req).map(c =>
+      if (received.forall(_ == path.text)) c else c.copy(sends = Nil)
+    )
+
   /** The hashes alone are still a cursor: a page open across an upgrade that
     * changed the numbers' shape repaints, and its head has to be compared.
     */
@@ -324,6 +323,9 @@ private[runtime] object PageWire {
 
   def cursorParam(field: String): String =
     s"$CursorSignal.$field"
+
+  private def cursorField(field: String): SignalId =
+    SignalId.derived(cursorParam(field))
 
   /** Signals first, as in [[cursorOf]]. */
   def connOf(req: Request[IO]): Option[String] =
@@ -353,32 +355,29 @@ private[runtime] object PageWire {
       .map(_.hcursor)
 
   /** Sent on connect and on a swap, where the hashes can change; live batches
-    * send [[cursorPatch]] alone.
+    * send [[sentNumbers]] alone.
     */
-  private def cursorValues(
+  def cursorValues(
       head: PageHead,
       parts: NonEmptyList[PagePart]
   ): Map[SignalId, Json] =
     Map(
-      CursorSignal -> Json.fromFields(
-        List(
-          ReloadHashSignal -> Json.fromString(head.reloadHash),
-          PatchHashSignal -> Json.fromString(head.patchHash)
-        ) ++ parts.toList.map(sentField)
+      cursorField(ReloadHashSignal) -> Json.fromString(head.reloadHash),
+      cursorField(PatchHashSignal) -> Json.fromString(head.patchHash)
+    ) ++ sentNumbers(parts.toList)
+
+  /** The numbers of the parts something was sent to. A signal per part, so two
+    * parts' sends add up ([[Send]]).
+    */
+  def sentNumbers(sent: List[PagePart]): Map[SignalId, Json] =
+    sent
+      .map(part =>
+        cursorField(partKey(part.place)) -> Json.obj(
+          SendSignal -> Json.fromLong(part.sent.store),
+          OwnSignal -> Json.fromLong(part.sent.own)
+        )
       )
-    )
-
-  private def sentField(part: PagePart): (String, Json) =
-    partKey(part.place) -> Json.obj(
-      SendSignal -> Json.fromLong(part.sent.store),
-      OwnSignal -> Json.fromLong(part.sent.own)
-    )
-
-  def cursorSignals(
-      head: PageHead,
-      parts: NonEmptyList[PagePart]
-  ): SseFrame =
-    Datastar.patchSignals(cursorValues(head, parts))
+      .toMap
 
   /** Every variable of the page with the value this viewer has of it. */
   def committed(
@@ -386,54 +385,66 @@ private[runtime] object PageWire {
   ): Map[VarKey, String] =
     page.toList.flatMap((r, s) => r.vars.committed(s.values)).toMap
 
-  /** A connect's last event: the cursor plus what only the server may assert
-    * (ADR 0025) — HA's health, and the node variables, total so a choice this
+  /** A connect's receipt: the cursor plus what only the server may assert (ADR
+    * 0025) — HA's health, and the node variables, total so a choice this
     * session does not hold resets to the declared value — and every ask ended,
     * the Backs' in `backs` included ([[BackSignal]]). What a connect does not
     * commit never will: a dead stream leaves an ask standing, and its commit is
     * in this event or was lost with a forgotten session.
     */
   def openingSignals(
+      head: PageHead,
       page: NonEmptyList[(Renderer, PagePart)],
       haDown: Boolean,
       backs: List[String] = Nil
-  ): SseFrame = {
-    val values = committed(page)
-    Datastar.patchSignals(
-      cursorValues(PageHead(page.map(_._1)), page.map(_._2)) ++
-        Map(
-          HaDownSignal -> Json.fromBoolean(haDown),
-          BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
-        ) ++
-        VarKey.committedSignals(values) ++
-        values.keys.map(k => k.pendingSignal -> Json.fromString(""))
-    )
+  ): Map[SignalId, Json] =
+    cursorValues(head, page.map(_._2)) ++
+      Map(
+        HaDownSignal -> Json.fromBoolean(haDown),
+        BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
+      ) ++ settled(committed(page))
+
+  /** A navigation's receipt, on a stream that has told the page the rest: the
+    * cursor, the path, and the variables of the parts painted, the last
+    * `painted` of `page`. What a part that stays was moved to, its own commit
+    * says.
+    */
+  def landingSignals(
+      head: PageHead,
+      page: NonEmptyList[(Renderer, PagePart)],
+      painted: Int
+  ): Map[SignalId, Json] = {
+    val fresh = page.toList.takeRight(painted)
+    cursorValues(head, page.map(_._2)) ++
+      settled(
+        fresh
+          .flatMap((r, s) => r.vars.committed(s.values))
+          .toMap
+          .updated(Dashboard.PathKey, page.last._2.path.text)
+      ) ++
+      fresh
+        .flatMap((r, s) => PageShell.initialSeeds(r, s.initialValues))
+        .map((k, v) => k.initialValueSignal -> Json.fromString(v))
   }
 
-  /** The numbers of the parts a pull sent something to. A patch, so
-    * [[Patches.encode]] can merge it into the batch's own signal frame.
-    */
-  def cursorPatch(sent: List[PagePart]): Option[Patch] =
-    Option.when(sent.nonEmpty)(Patch.Signals(Map(cursorJson(sent))))
+  /** `values` as committed, and every ask for one ended. */
+  private def settled(values: Map[VarKey, String]): Map[SignalId, Json] =
+    VarKey.committedSignals(values) ++
+      values.keys.map(k => k.pendingSignal -> Json.fromString(""))
 
-  private def cursorJson(sent: List[PagePart]): (SignalId, Json) =
-    CursorSignal -> Json.fromFields(sent.map(sentField))
-
-  /** A variable change's send: its patches, then the commit, which carries the
-    * send's number when it patched, last so an echo of it says the panel
-    * applied.
+  /** What a variable change sends: its `patches`, received once the commit is,
+    * which carries the send's number when it patched.
     */
-  def commitFrames(
-      patches: List[Addressed],
+  def committedWith(
+      patches: Send,
       part: PagePart,
       committed: Map[VarKey, String],
       answer: Map[SignalId, Json]
-  ): List[SseFrame] = {
-    val last = VarKey.committedSignals(committed) ++
-      Option.when(patches.nonEmpty)(cursorJson(List(part))) ++ answer
-    Patches.encode(patches) ++
-      Option.when(last.nonEmpty)(Datastar.patchSignals(last))
-  }
+  ): Send =
+    patches ++ Send(receipt =
+      VarKey.committedSignals(committed) ++
+        (if (patches.isEmpty) Map.empty else sentNumbers(List(part))) ++ answer
+    )
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a
     * cookie). A retirement notice, never an identity to adopt, so two tabs

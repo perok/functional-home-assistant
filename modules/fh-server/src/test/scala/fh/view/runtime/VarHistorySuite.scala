@@ -52,7 +52,7 @@ class VarHistorySuite extends DumpOnTimeout {
       |}
       |""".stripMargin
 
-  private def key(name: String) = VarKey(NodeId.derived("c"), name)
+  private def key(name: String) = VarKey(NodeId.derived("var_history_c"), name)
   private val tab = key("tab")
   private val window = key("window")
   private val pick = key("pick")

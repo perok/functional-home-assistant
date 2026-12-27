@@ -2,7 +2,7 @@ package fh.view.smoke
 
 import fh.view.runtime.http.FrontendAssets
 import fh.view.runtime.render.{Datastar, PatchMode, SseFrame}
-import fh.view.smoke.BrowserSuite.{asJsInt, asJsStrings}
+import fh.view.smoke.BrowserSuite.asJsStrings
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
@@ -329,90 +329,6 @@ class DatastarMorphContractSuite extends BrowserSuite {
         "",
         "a 4xx body's datastar frames must NOT reach the store"
       )
-    }
-  }
-
-  test(
-    "a data-effect that clears the signal it reads settles, and survives a race"
-  ) {
-    // Pending clears itself once the committed value catches up (ADR 0025). The
-    // effect reads and writes the same signal, the shape that loops, so this
-    // counts its runs. The clear is derived rather than sent because, with two
-    // taps in flight, a commit for the first must leave the second's pending
-    // alone.
-    val clear =
-      "window.__runs = (window.__runs || 0) + 1; " +
-        "$_g__pending !== '' && $ui_g == $_g__pending && ($_g__pending = '')"
-
-    val page =
-      s"""<div data-signals="{ui_g: '', _g__pending: ''}"></div>
-         |<div data-effect="$clear"></div>
-         |<div id="shown" data-text="$$_g__pending || $$ui_g"></div>
-         |<div id="pending" data-text="$$_g__pending"></div>
-         |<div id="committed" data-text="$$ui_g"></div>
-         |<button id="tapA" data-on:click="$$_g__pending = 'a'">a</button>
-         |<button id="tapB" data-on:click="$$_g__pending = 'b'">b</button>
-         |<button id="commitA" data-on:click="@post('/commit/a')">ca</button>
-         |<button id="commitB" data-on:click="@post('/commit/b')">cb</button>""".stripMargin
-
-    val routes = HttpRoutes.of[IO] { case POST -> Root / "commit" / which =>
-      Ok(
-        fs2.Stream
-          .emit(rawSignals(s"{ui_g: '$which'}"))
-          .covary[IO]
-      ).map(_.withContentType(`Content-Type`(MediaType.`text/event-stream`)))
-    }
-
-    def click(p: Page, id: String) = IO.blocking(p.locator(id).click())
-
-    servedWith(page, Nil, routes).use { case (p, uri) =>
-      for {
-        _ <- IO.blocking(p.navigate(uri.renderString))
-        _ <- eventually(text(p, "#done"))(_ == "yes")
-
-        _ <- click(p, "#tapA")
-        _ <- eventually(text(p, "#shown"))(_ == "a")
-
-        _ <- click(p, "#tapB")
-        _ <- eventually(text(p, "#shown"))(_ == "b")
-
-        // (3) The first commit lands and pending must survive it. Gated on the
-        // committed value: pending is already 'b', so gating on it holds before
-        // the frame arrives, passes whether or not `/commit/a` was served, and
-        // lets the commits land out of order.
-        _ <- click(p, "#commitA")
-        _ <- eventually(text(p, "#committed"))(_ == "a")
-        held <- text(p, "#pending")
-        _ <- IO(
-          assertEquals(
-            held,
-            "b",
-            "a commit for an OVERTAKEN tap must not clear the pending one"
-          )
-        )
-        shown <- text(p, "#shown")
-        _ <- IO(
-          assertEquals(shown, "b", "…so the display still shows what was asked")
-        )
-
-        _ <- click(p, "#commitB")
-        _ <- eventually(text(p, "#pending"))(_ == "")
-        settled <- text(p, "#shown")
-        _ <- IO(assertEquals(settled, "b", "the committed value takes over"))
-
-        // (5) A looping effect would still be running; the count stops growing.
-        runs <- IO.blocking(p.evaluate("window.__runs").asJsInt)
-        _ <- IO.sleep(300.millis)
-        later <- IO.blocking(p.evaluate("window.__runs").asJsInt)
-        _ <- IO {
-          assertEquals(
-            later,
-            runs,
-            s"the effect must stop re-running (ran $runs)"
-          )
-          assert(runs < 20, s"the effect settled but ran $runs times")
-        }
-      } yield ()
     }
   }
 
@@ -776,9 +692,9 @@ class DatastarMorphContractSuite extends BrowserSuite {
     }
   }
 
-  /** Why `Patches.signalFrame` goes first in a batch. A member insert carries
-    * no seed (ADR 0017), so the frame is its only value; with `signalFrame`
-    * last every other test stays green while an inserted card flashes blank.
+  /** Why a `Send`'s values go first. The HTML carries none (ADR 0017); with
+    * them last every other test stays green while an inserted card flashes
+    * blank.
     *
     * A `MutationObserver` reports `["", "42"]` for both orders, since the DOM
     * always passes through blank, so this samples per animation frame: what is

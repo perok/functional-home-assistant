@@ -5,7 +5,7 @@ import cats.effect.unsafe.implicits.global
 import fh.view.runtime.decide.{SourceLog, Viewing}
 import fh.view.runtime.homeassistant.StoreState
 import fh.view.runtime.http.Pages
-import fh.view.runtime.render.{PageHead, Patches, Renderer, Sink}
+import fh.view.runtime.render.{Patches, Renderer, Sink}
 import fh.view.build.{AddonBootstrap, PklDump, Site, SourceEval}
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.{Dashboard, PagePath}
@@ -101,13 +101,12 @@ class HouseBench {
           .renderBodyInto(out, p.shared, p.viewing, paint(in))
           .painted
     val out = Sink.streaming(w)
-    PageHead(parts.map(_.renderer)).styleTags.foreach(out.append)
     paint(parts.toList)(out)
     w.flush()
     (sink.count, painted)
   }
 
-  private def repaintFrames() = Patches.repaint(parts, hole = None)
+  private def repaintFrames() = Patches.repaint(parts, hole = None).frames
 
   @Benchmark
   def pageWalk(bh: Blackhole): Unit = bh.consume(walk())

@@ -3,10 +3,10 @@ package fh.view.runtime
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
 import fh.view.runtime.http.PageWire
 import fh.view.runtime.render.{
-  Addressed,
   Patches,
   RenderCache,
   Renderer,
+  Send,
   SseFrame,
   VarEnv
 }
@@ -116,7 +116,7 @@ class VarWriteBench {
     * through the slug's cache and its hosts filled: a panel group's fill, a
     * chart's morph.
     */
-  private def write(key: VarKey, value: String): List[Addressed] = {
+  private def write(key: VarKey, value: String): Send = {
     val proposed = Map(key -> value)
     require(renderer.refusals(proposed).isEmpty)
     val env = renderer.vars.env(proposed)
@@ -136,14 +136,16 @@ class VarWriteBench {
 
   /** What `SessionSteps.commitVars` sends for `patches`. */
   private def frames(key: VarKey, value: String)(
-      patches: List[Addressed]
+      patches: Send
   ): List[SseFrame] =
-    PageWire.commitFrames(
-      patches,
-      PagePart.on("d").copy(sent = Reached(rot.toLong, rot.toLong)),
-      renderer.vars.committed(Map(key -> value)),
-      Map.empty
-    )
+    PageWire
+      .committedWith(
+        patches,
+        PagePart.on("d").copy(sent = Reached(rot.toLong, rot.toLong)),
+        renderer.vars.committed(Map(key -> value)),
+        Map.empty
+      )
+      .frames
 
   private def consume(bh: Blackhole, frames: List[SseFrame]): Unit =
     frames.foreach(f => bh.consume(f.bytes))

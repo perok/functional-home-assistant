@@ -73,7 +73,7 @@ class HapticsSmokeSuite extends SmokeSuite {
         val popup = page.locator("dialog.fh-popup")
         page.getByText("Open info").click()
         assertThat(popup).containsText("Info popup")
-        page.waitForURL("**v.popups=info**")
+        page.waitForURL("**v.home_root.popups=info**")
         page.waitForResponse(
           "**/sse/history**",
           () => { val _ = page.goBack() }
@@ -90,7 +90,7 @@ class HapticsSmokeSuite extends SmokeSuite {
         val popup = page.locator("dialog.fh-popup")
         page.getByText("Open info").click()
         assertThat(popup).containsText("Info popup")
-        page.waitForURL("**v.popups=info**")
+        page.waitForURL("**v.home_root.popups=info**")
         recordVibrate(page)
         popup.getByLabel("Close").click()
         assertThat(popup).hasCount(0)
@@ -105,7 +105,7 @@ class HapticsSmokeSuite extends SmokeSuite {
         val popup = page.locator("dialog.fh-popup")
         page.getByText("Open info").click()
         assertThat(popup).containsText("Info popup")
-        page.waitForURL("**v.popups=info**")
+        page.waitForURL("**v.home_root.popups=info**")
         recordVibrate(page)
         page.keyboard().press("Escape")
         assertThat(popup).hasCount(0)

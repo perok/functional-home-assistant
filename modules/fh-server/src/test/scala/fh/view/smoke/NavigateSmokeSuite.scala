@@ -225,10 +225,11 @@ class NavigateSmokeSuite extends SmokeSuite {
     // Datastar applies it before the landing, whose older values then win:
     // `behind` in `shell.ts` holds it.
     val landed =
-      """() => { window.__landing = '';
+      """() => { let values = ''; window.__landing = '';
         |  document.addEventListener('datastar-fetch', (e) => {
+        |    values = e.detail.argsRaw?.signals ?? values;
         |    if (e.detail.argsRaw?.useViewTransition)
-        |      window.__landing = e.detail.argsRaw.elements }, true) }""".stripMargin
+        |      window.__landing = values + e.detail.argsRaw.elements }, true) }""".stripMargin
     onHome { (page, ts) =>
       for {
         _ <- IO.blocking(page.evaluate(landed))
@@ -249,7 +250,7 @@ class NavigateSmokeSuite extends SmokeSuite {
   }
 
   test("an opening that lands before the post is answered still repaints") {
-    // A page that listened for `fhLanded` only once the answer came missed it,
+    // A page that waited for its landing only once the answer came missed it,
     // then waited out its fallback.
     onHome { (page, ts) =>
       for {
@@ -289,7 +290,7 @@ class NavigateSmokeSuite extends SmokeSuite {
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
-        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        _ <- ts.stallStreamAt("\"_path\"", 1500.millis)
         before <- spinning(page, "away")
         _ <- press(page, "Away")
         _ <- eventually(lit(page, "away"))(identity)
@@ -353,7 +354,7 @@ class NavigateSmokeSuite extends SmokeSuite {
       for {
         _ <- shows(page, "Home page")
         _ <- mark(page)
-        _ <- ts.stallStreamAt("fhLeave(", 1500.millis)
+        _ <- ts.stallStreamAt("\"_path\"", 1500.millis)
         _ <- press(page, "Away")
         frames <- framesIn(page, 500)
         _ <- at(page, "/d/away", "Away page")
@@ -395,7 +396,7 @@ class NavigateSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(
           assertThat(page.locator("dialog.fh-popup")).containsText("Info popup")
         )
-        _ <- eventually(href(page))(_.contains("v.popups=info"))
+        _ <- eventually(href(page))(_.contains("v.away_root.popups=info"))
         _ <- IO.blocking(page.goBack())
         _ <- IO.blocking(
           assertThat(page.locator("dialog.fh-popup")).hasCount(0)
@@ -419,6 +420,56 @@ class NavigateSmokeSuite extends SmokeSuite {
           () => page.getByText("Nowhere", exactText).click()
         )
       ).map(r => assert(r.isNavigationRequest, "not loaded as a page"))
+    }
+  }
+
+  test("touch: an edited style and script are swapped in, and run once") {
+    withPageOn(served, touch = true) { (page, ts) =>
+      val Edited = "window.fhEdited=(window.fhEdited||0)+1;"
+      val sheets = IO.blocking(
+        page
+          .evaluate(
+            "() => document.querySelectorAll('link[href*=\"assets/site-\"]').length"
+          )
+          .toString
+      )
+      for {
+        _ <- navigate(page, "Away")
+        _ <- at(page, "/d/away", "Away page")
+        _ <- IO.blocking {
+          val _ = page.evaluate("() => { window.stayed = true }")
+        }
+        _ <- ts.restyle("away")(
+          _ + "\nbody{outline:3px solid red}",
+          js => Edited + js
+        )
+        _ <- IO.blocking(
+          assertThat(page.locator("body")).hasCSS("outline-width", "3px")
+        )
+        _ <- eventually(sheets)(_ == "1")
+        _ <- IO.blocking {
+          val _ = page.waitForFunction("() => window.fhEdited > 0")
+        }
+        // Back to the first version, whose file ran before.
+        _ <- ts.restyle("away")(
+          _.replace("3px solid red", "0"),
+          _.stripPrefix(Edited)
+        )
+        _ <- IO.blocking(
+          assertThat(page.locator("body")).not().hasCSS("outline-width", "3px")
+        )
+        stayed <- IO.blocking(page.evaluate("() => window.stayed").toString)
+        _ = assertEquals(stayed, "true")
+        box <- IO.blocking(page.locator(".fh-slider").boundingBox())
+        _ <- IO.blocking(
+          page
+            .touchscreen()
+            .tap(box.x + box.width * 0.25, box.y + box.height / 2)
+        )
+        calls <- eventually(ts.fake.recordedCalls)(_.nonEmpty)
+        _ <- IO.sleep(500.millis)
+        all <- ts.fake.recordedCalls
+      } yield assertEquals(all.size, 1, clue = calls)
     }
   }
 

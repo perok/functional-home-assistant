@@ -350,7 +350,7 @@ class StatePickSuite extends ServerHarness {
       )
     ) { ts =>
       for {
-        withPopup <- ts.viewer("?v.popups=det")
+        withPopup <- ts.viewer("?v.root.popups=det")
         without <- ts.viewer()
         _ <- ts.record(FixtureEntity("alarm.h", "disarmed"))
         opened <- withPopup.pull

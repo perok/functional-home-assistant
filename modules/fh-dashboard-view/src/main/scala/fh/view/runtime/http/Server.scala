@@ -6,7 +6,7 @@ import cats.effect.kernel.Ref
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
 import fh.view.runtime.homeassistant.{HaFeed, ServiceCalls, StateStore}
-import fh.view.runtime.render.{Datastar, SseFrame}
+import fh.view.runtime.render.{Datastar, Send, SseFrame}
 import fh.view.runtime.session.{
   LiveSite,
   LivePage,
@@ -127,7 +127,9 @@ class Server(
     // Ungated, like everything the shell needs: it paints before anyone can
     // be logged in.
     case GET -> Root / "assets" / name =>
-      assets.serve(name)
+      site
+        .file(name)
+        .flatMap(_.fold(assets.serve(name))(AssetCache.immutable(name, _)))
 
     case GET -> Root / "manifest.webmanifest" =>
       chromeColors.flatMap(PwaAssets.manifest)
@@ -255,8 +257,8 @@ class Server(
   private[runtime] def connectedSessions: Stream[IO, Int] = sessions.liveStreams
 
   /** The path the page of a stream says it is at. Not its session's, which is
-    * another when a navigation was sent and never landed
-    * ([[Navigated.landedShell]]).
+    * another when a navigation was sent and its first frame never arrived
+    * ([[Navigation.pathSignal]]).
     */
   private def pathOf(req: Request[IO]): Option[PagePath] =
     PageWire
@@ -523,10 +525,10 @@ class Server(
               f.last.renderer.reloadHash == t.last.renderer.reloadHash &&
               f.head.renderer.rootId == t.head.renderer.rootId =>
           steps
-            .navigate(session, to, page, f, t)(s)
+            .navigate(session, to, page, t)(s)
             .flatTap(_ => stream.serving.set(Server.Serving(page, allowed)))
             .map(_.copy(answer = true))
-        case _ => IO.pure(Session.Step(s, Nil, false))
+        case _ => IO.pure(Session.Step(s, Send.empty, false))
     }
 
   /** The error page's stream ([[PageShell.errorPage]]): renderer transitions as

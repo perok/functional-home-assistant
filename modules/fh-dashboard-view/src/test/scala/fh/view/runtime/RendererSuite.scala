@@ -3,7 +3,7 @@ package fh.view.runtime
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.homeassistant.{EntityState, StateChange}
 import fh.view.runtime.http.PageShell
-import fh.view.runtime.render.{PageHead, Renderer, SseFrame, VarEnv}
+import fh.view.runtime.render.{PageHead, Renderer, SiteFiles, VarEnv}
 import fh.view.testkit.Sets
 
 import fh.view.testkit.Slots
@@ -488,7 +488,7 @@ class RendererSuite extends munit.FunSuite {
     // With no page card, the root renders with no frame.
     assertEquals(
       page,
-      """<style id="fh-tokens"></style><style id="fh-css"></style><style id="fh-theme"></style><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><div class="fh-row"><div class="fh-cell" id="c_0_0"><button>Go</button></div></div></div></div></div>"""
+      """<div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><div class="fh-row"><div class="fh-cell" id="c_0_0"><button>Go</button></div></div></div></div></div>"""
     )
     // A container is structure: addressable as an element for remove/insert,
     // but not rendered by id, since its bytes hold its children.
@@ -651,16 +651,15 @@ class RendererSuite extends munit.FunSuite {
       )
     )
     val page = TestRenderer(d).renderPage(Map.empty)
-    val markup = page.substring(page.lastIndexOf("</style>"))
     assert(
-      markup.contains(
+      page.contains(
         """<div class="fh-page" data-preserve-attr="inert"><div class="fh-cell" id="c"><div class="fh-col"><div class="fh-cell" id="c_0"><button>Go</button></div></div></div></div>"""
       ),
-      markup
+      page
     )
     val ids =
-      """ id="([^"]+)"""".r.findAllMatchIn(markup).map(_.group(1)).toList
-    assertEquals(ids, List("root", "c", "c_0", "popups"), markup)
+      """ id="([^"]+)"""".r.findAllMatchIn(page).map(_.group(1)).toList
+    assertEquals(ids, List("root", "c", "c_0", "popups"), page)
   }
 
   test("slot default applies when value is missing, empty, or JSON null") {
@@ -941,7 +940,9 @@ class RendererSuite extends munit.FunSuite {
     assertEquals[Any, Any](names.map(built.attribute), before)
   }
 
-  test("theme tokens + styles are injected as a <style> block") {
+  test(
+    "a theme's tokens and styles are in the site's stylesheet, the page links it"
+  ) {
     val d = Dashboard(
       cards,
       col(),
@@ -952,18 +953,14 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     )
-    val page = TestRenderer(d).renderPage(Map.empty)
-    assert(
-      // Outside the root, so a repaint need not re-send it (ADR 0011).
-      page.startsWith(
-        """<style id="fh-tokens">:root{color-scheme:light dark;--accent-color:#000;--primary-color:#bada55;}</style><style id="fh-css"></style><style id="fh-theme">.card{color:red}</style><div class="fh-cell" id="c">"""
-      ),
-      clue = page
+    assertEquals(
+      linkedOf(TestRenderer(d))._1,
+      ":root{color-scheme:light dark;--accent-color:#000;--primary-color:#bada55;}" +
+        "\n.card{color:red}"
     )
-    assert(!page.contains("prefers-color-scheme"), clue = page)
   }
 
-  test("the style blocks layer base CSS, then cards, then the theme") {
+  test("the stylesheet layers base CSS, then cards, then the theme") {
     // Cascade order is the layering (ADR 0020): each override wins only by
     // arriving later in the document. The content is `pkl test`'s to assert.
     val d = Dashboard(
@@ -975,16 +972,14 @@ class RendererSuite extends munit.FunSuite {
       theme = Some(Theme(styles = ".card{color:red}")),
       css = ":root{--fh-accent:teal}"
     )
-    val style = TestRenderer(d).themeStyleTag
     assertEquals(
-      style,
-      """<style id="fh-tokens"></style><style id="fh-css">:root{--fh-accent:teal}.a{color:green}""" +
-        "\n" + """.b{color:blue}</style><style id="fh-theme">.card{color:red}</style>"""
+      linkedOf(TestRenderer(d))._1,
+      ":root{--fh-accent:teal}\n.a{color:green}\n.b{color:blue}\n.card{color:red}"
     )
   }
 
   test("a card's CSS is part of the patch hash") {
-    // The style tag is re-sent only when the patchHash moved
+    // The link is re-sent only when the patchHash moved
     // (`PageShell.headPatches`), so card CSS the hash missed would leave a stale
     // stylesheet.
     val base = Dashboard(
@@ -996,73 +991,125 @@ class RendererSuite extends munit.FunSuite {
         Map("a" -> TestCard("<i></i>", css = ".a{color:green}"))
       )
     assertNotEquals(
-      TestRenderer(base).patchHash,
-      TestRenderer(styled).patchHash
+      headOf(TestRenderer(base)).patchHash,
+      headOf(TestRenderer(styled)).patchHash
     )
     assertNotEquals(
-      TestRenderer(base).patchHash,
-      TestRenderer(base.copy(css = ":root{--fh-accent:teal}")).patchHash
+      headOf(TestRenderer(base)).patchHash,
+      headOf(
+        TestRenderer(base.copy(css = ":root{--fh-accent:teal}"))
+      ).patchHash
     )
   }
 
-  test(
-    "a navigation patches only the head parts that differ from the page's"
-  ) {
-    val theme = Some(
-      Theme(
-        tokens = Map("primary-color" -> "#bada55"),
-        styles = ".card{color:red}",
-        stylesheets = List("https://x/a.css")
-      )
+  test("a navigation sends of the head only the title, whatever the cards") {
+    val theme = Theme(
+      tokens = Map("primary-color" -> "#bada55"),
+      styles = ".card{color:red}",
+      stylesheets = List("https://x/a.css")
     )
-    def page(css: String, t: Option[Theme] = theme) = TestRenderer(
-      Dashboard(
-        Map("a" -> TestCard("<i></i>", css = css)),
-        LayoutNode.Component(card = "a"),
-        theme = t
-      )
+    def island(
+        name: String,
+        css: String,
+        t: Theme = theme,
+        modules: List[ClientModule] = Nil
+    ) = Dashboard(
+      Map(
+        name -> TestCard("<i></i>", css = css, script = Some(s"'$name';"))
+          .copy(modules = modules)
+      ),
+      LayoutNode.Component(card = name),
+      theme = Some(t),
+      title = Some(name),
+      slug = name
     )
-    def sent(r: Renderer, leaving: Option[Renderer]) = {
-      val h = PageShell.head(
-        PageHead.of(r),
-        "to",
-        identity,
-        leaving.map(PageHead.of)
-      )
-      def text(f: Option[SseFrame]) =
-        f.fold("")(f => new String(f.bytes.toArray, "UTF-8"))
-      text(h.sheets) + h.elements + text(h.scripts)
+    def site(ds: Dashboard*) = {
+      val rs = ds.toList.map(TestRenderer(_))
+      val files = SiteFiles.empty.over(rs)
+      rs.map(PageHead(_, files, identity))
     }
-    val from = page(".a{color:green}")
-    val to = page(".a{color:blue}")
-    val delta = sent(to, Some(from))
-    assert(delta.contains("""<style id="fh-css">"""), clue = delta)
-    assert(delta.contains("""<title id="""), clue = delta)
-    for (part <- List("fh-tokens", "fh-theme", "fhHead(", "fhScripts("))
-      assert(!delta.contains(part), clue = (part, delta))
-    // Every part, where the page's head is not known to be `from`'s.
+    def sent(to: PageHead, leaving: Option[PageHead]) = {
+      val h = PageShell.head(to, leaving)
+      h.call.fold("")(_.toSse.render) + h.elements
+    }
+    val one = island("one", ".a{color:green}")
+    val two = island("two", ".b{color:blue}", modules = List(ClientModule.Apex))
+    // Of one site, though their cards differ in styles, script and modules.
+    val List(from, to) = site(one, two).runtimeChecked
+    assertEquals(sent(to, Some(from)), """<title id="fh-title">two</title>""")
+    assertEquals(sent(from, Some(from)), "")
+    // All of it, where the page's head is not known.
     val whole = sent(to, None)
     for (
-      part <- List("fh-tokens", "fh-css", "fh-theme", "fhHead(", "fhScripts(")
-    )
-      assert(whole.contains(part), clue = (part, whole))
-    // Another theme: its tokens, styles and links go too.
-    val other = sent(
-      page(".a{color:blue}", theme.map(_.copy(styles = ".card{color:teal}"))),
-      Some(from)
-    )
-    assert(other.contains("fh-theme") && !other.contains("fh-tokens"), other)
-    // A card needing a script file the page may not have.
-    val card = TestCard("<i></i>", css = ".a{color:blue}")
-    val charted = TestRenderer(
-      Dashboard(
-        Map("a" -> card.copy(modules = List(ClientModule.Apex))),
-        LayoutNode.Component(card = "a"),
-        theme = theme
+      part <- List(
+        "fhHead(",
+        to.site.css,
+        to.site.js,
+        "import('./web/apex-",
+        "fh-title",
+        "fh-banners"
       )
     )
-    assert(sent(charted, Some(to)).contains("import('./web/apex-"))
-    assertNotEquals(charted.patchHash, to.patchHash)
+      assert(whole.contains(part), clue = (part, whole))
+    // An edit anywhere on the site is another file for every page.
+    val List(edited, _) =
+      site(one, island("two", ".b{color:teal}")).runtimeChecked
+    assertNotEquals(edited.site.css, from.site.css)
+    assert(sent(edited, Some(from)).contains(edited.site.css))
+    // Another theme has files of its own, both being served.
+    val List(plain, themed) =
+      site(one, island("two", "", theme.copy(styles = ""))).runtimeChecked
+    assertNotEquals(plain.site.css, themed.site.css)
+    assert(sent(themed, Some(plain)).contains(themed.site.css))
+  }
+
+  test("a file of the site is served for a while after an edit replaced it") {
+    def files(css: String) = List(
+      TestRenderer(
+        Dashboard(
+          Map("a" -> TestCard("<i></i>", css = css)),
+          LayoutNode.Component(card = "a")
+        )
+      )
+    )
+    val before = SiteFiles.empty.over(files(".a{color:green}"))
+    val after = before.over(files(".a{color:blue}"))
+    def named(s: SiteFiles) =
+      s.byTheme.values.map(_.css.stripPrefix("assets/")).toList
+    assertEquals(named(before).flatMap(after.content), List(".a{color:green}"))
+    assertEquals(named(after).flatMap(after.content), List(".a{color:blue}"))
+  }
+
+  test("of two cards of one name the newer dashboard's is the site's") {
+    def dash(version: String) = TestRenderer(
+      Dashboard(
+        Map(
+          "a" -> TestCard(
+            "<i></i>",
+            css = s".a{order:$version}",
+            script = Some(s"'$version';")
+          )
+        ),
+        LayoutNode.Component(card = "a")
+      )
+    )
+    val (one, two, edited) = (dash("1"), dash("1"), dash("2"))
+    val site = SiteFiles.empty.over(List(one, two))
+    // Whichever of the two it replaced.
+    List(List(one, edited), List(edited, two)).foreach { now =>
+      val files = site.over(now)
+      files.byTheme.values.toList.flatMap(p => List(p.css, p.js)).foreach {
+        url =>
+          val text = files.content(url.stripPrefix("assets/")).getOrElse("")
+          assert(text.contains("2") && !text.contains("order:1"), text)
+          assert(!text.contains("'1'"), text)
+      }
+    }
+    // The same site is the same files, whatever order it came in.
+    assertEquals(
+      SiteFiles.empty.over(List(two, one)).byTheme.values.toSet,
+      site.byTheme.values.toSet
+    )
   }
 
   test("dark token overrides go under prefers-color-scheme: dark") {
@@ -1076,26 +1123,18 @@ class RendererSuite extends munit.FunSuite {
         )
       )
     )
-    val page = TestRenderer(d).renderPage(Map.empty)
+    val sheet = linkedOf(TestRenderer(d))._1
     assert(
-      page.contains(
+      sheet.contains(
         "@media (prefers-color-scheme:dark){:root{--primary-text-color:#e1e1e1;}}"
       ),
-      clue = page
+      clue = sheet
     )
   }
 
-  test("no theme -> no :root style block") {
+  test("no theme -> no :root rule") {
     val d = Dashboard(cards, col())
-    val page = TestRenderer(d).renderPage(Map.empty)
-    // Always emitted, as a navigate's morph target.
-    assert(
-      page.startsWith(
-        """<style id="fh-tokens"></style><style id="fh-css"></style><style id="fh-theme"></style>"""
-      ),
-      clue = page
-    )
-    assert(!page.contains(":root"), clue = page)
+    assertEquals(linkedOf(TestRenderer(d))._1, "")
     assertEquals(TestRenderer(d).stylesheets, Nil)
   }
 

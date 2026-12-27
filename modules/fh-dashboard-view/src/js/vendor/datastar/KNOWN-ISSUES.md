@@ -36,11 +36,11 @@ late patch then overwrites them with older HTML and `data-signals` seeds. Measur
 It bites when the two patches touch the same elements. Ours always do: a navigation's landing
 replaces the root. A state change right behind it was lost, signal and element both.
 
-- **Our workaround**: `behind` in `src/js/shell.ts` holds `datastar-patch-*` events after such
-  a patch until `fhLanded`. It assumes only a landing uses `useViewTransition`.
+- **Our workaround**: `behind` in `src/js/shell.ts` holds the `datastar-patch-*` events that come
+  after a view transition starts until its update has run.
 - **Is it fixed?** Upgrade the bundle and run `DatastarMorphContractSuite`: "a patch overtakes
   the view-transition patch before it" asserts the bug, so it FAILS once Datastar waits. Then
-  delete `behind` and its release in `fhLanded`, that test and this section; `NavigateSmokeSuite`'s "a change right behind
+  delete `behind` and what fills and releases it, that test and this section; `NavigateSmokeSuite`'s "a change right behind
   the landing" must pass without them.
 - **Reporting it** (not done; no such issue was found on 2026-12-22). Title: "A patch with
   useViewTransition is applied after the events that follow it". Reproduce by sending these in

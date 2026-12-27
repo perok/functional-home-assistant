@@ -21,7 +21,8 @@ class SelectSuite extends DumpOnTimeout {
   private val sensor = HouseFixture.outsideTemp
 
   /** `shade` as the root column `c` declares it. */
-  private val shadeOfC = VarKey(NodeId.derived("c"), "shade")
+  private val shadeOfC = VarKey(NodeId.derived("select_c"), "shade")
+  private val bakedShade = VarKey(NodeId.derived("select_baked_c"), "shade")
 
   private val entry =
     s"""amends "@fh-dashboard/entry.pkl"
@@ -92,11 +93,11 @@ class SelectSuite extends DumpOnTimeout {
           assertEquals(result._1, Status.NoContent, clue = result)
           assertEquals(
             chose,
-            Some(Map(VarKey(NodeId.derived("c"), "shade") -> "7d"))
+            Some(Map(VarKey(NodeId.derived("select_c"), "shade") -> "7d"))
           )
           assertEquals(
             queued.lastOption.flatMap(_.data).map(TestServer.unbatched),
-            Some("""signals {"_var_c__shade":"7d"}""")
+            Some("""signals {"_var_select_c__shade":"7d"}""")
           )
         }
       }
@@ -140,7 +141,7 @@ class SelectSuite extends DumpOnTimeout {
   ) {
     TestServer
       .fromWorkspace("select-baked", bakedEntry("7d"), Nil)
-      .use(ts => (ts.page(), ts.page("?v.c.shade=30d")).tupled)
+      .use(ts => (ts.page(), ts.page("?v.select_baked_c.shade=30d")).tupled)
       .timeout(60.seconds)
       .map { case (declared, linked) =>
         assertEquals(shown(declared), (List("7d"), List("7d")), declared)
@@ -155,8 +156,8 @@ class SelectSuite extends DumpOnTimeout {
         for {
           conn <- ts.load().map(_.conn)
           session <- ts.sessions.get(conn)
-          result <- ts.choose(conn, shadeOfC, Some("7d"))
-          refused <- ts.choose(conn, shadeOfC, Some("1y"))
+          result <- ts.choose(conn, bakedShade, Some("7d"))
+          refused <- ts.choose(conn, bakedShade, Some("1y"))
           queued <- session.fold(IO.pure(List.empty[SseFrame]))(_.takeSent)
         } yield {
           assertEquals(result._1, Status.NoContent, clue = result)
@@ -171,7 +172,9 @@ class SelectSuite extends DumpOnTimeout {
           assertEquals(shown(sent)._2, List("7d"), sent)
           // The cycle's 7d chooses the next, round.
           assert(
-            sent.contains("$_var_c__shade__pending = '30d'; @post"),
+            sent.contains(
+              "$_var_select_baked_c__shade__pending = '30d'; @post"
+            ),
             clue = sent
           )
           assert(

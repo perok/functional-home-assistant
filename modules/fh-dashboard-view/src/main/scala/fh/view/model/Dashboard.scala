@@ -165,13 +165,13 @@ final case class BoundSlot(
 
   def isBool: Boolean = `type` == SlotType.Bool
 
-  /** `v.valueIs(x)` in a bool signal that only paints, as `(v, x)`: the one
-    * variable read a signal may hold, since the browser reads it off the
-    * variable's own signals, which each viewer has its own of.
+  /** A test of a variable in a bool signal that only paints: the one variable
+    * read a signal may hold, since the browser reads it off the variable's own
+    * signals, which each viewer has its own of.
     */
-  def chosenSignal: Option[(String, String)] = signal match
+  def chosenSignal: Option[VarTest] = signal match
     case None | Some(SignalBind.Bind) => None
-    case Some(_)                      => if isBool then expr.chosenAt else None
+    case Some(_)                      => if isBool then expr.varTest else None
 
   /** Its type checked in order, and the key of each CEL it compiles: one source
     * compiles differently against other typed names or `value`.
@@ -832,22 +832,13 @@ case class Dashboard(
         c.card == Dashboard.IslandsCard || Dashboard.childrenOf(c).exists(holds)
     holds(card)
 
-  /** What its ids start with when it holds others ([[Dashboard.holder]]): its
-    * name, as an id can spell it, but for a leading `_`: a signal's name takes
-    * `__` for the end of an id. Two that come out alike are refused where they
-    * meet (`PlacedIslands`).
+  /** What its ids start with ([[Dashboard.withOwnIds]]): its name, as an id can
+    * spell it, but for a leading `_`: a signal's name takes `__` for the end of
+    * an id. Two that come out alike are refused where they meet
+    * (`PlacedIslands`).
     */
   def idPrefix: String =
     slug.replaceAll("[^A-Za-z0-9_]", "_").replaceAll("^_+", "") + "_"
-
-  /** Every registered card, not only those used: pruning would have to account
-    * for unshown cases and set clauses (ADR 0020's open work). Distinct, since
-    * a card's variants (`button`, `buttonLink`) share one stylesheet.
-    */
-  lazy val cardCss: String = Dashboard.cardCssOf(cards)
-
-  /** Same selection as [[cardCss]]. */
-  lazy val cardScripts: List[CardScript] = Dashboard.cardScriptsOf(cards)
 
   /** Every entity this dashboard can ever address — what a viewer's variable
     * value may make a fetch read (ADR 0023). Static and sound: a set's
@@ -1264,21 +1255,12 @@ object Dashboard:
       copy(ready =
         ready.copy(
           cards = cards,
-          css = css(ready.css),
-          cardCss = cardCssOf(cards),
-          cardScripts = cardScriptsOf(cards)
+          css = css(ready.css)
         )
       )
 
-  private def cardCssOf(cards: Map[String, CardDef]): String =
-    cardCssOf(cards.view.mapValues(_.css).toList)
-
-  /** By card name, whichever part of a page each came from. */
-  def cardCssOf(sheets: List[(String, String)]): String =
-    sheets.sortBy(_._1).map(_._2).filter(_.nonEmpty).distinct.mkString("\n")
-
-  private def cardScriptsOf(cards: Map[String, CardDef]): List[CardScript] =
-    cards.toList
+  def cardScriptsOf(cards: List[(String, CardDef)]): List[CardScript] =
+    cards
       .sortBy(_._1)
       .flatMap((name, c) => c.script.map(CardScript(name, _)))
 
@@ -1355,11 +1337,11 @@ object Dashboard:
     Declaration(PathKey.name, default = None, inUrl = false)
   )
 
-  /** `d`, and where it holds others, with every id starting with its name:
-    * several islands are in one document, and only the innermost, which holds
-    * none, can go by the ids it was given.
+  /** `d` with every id starting with its name. Several islands are in one
+    * document, and what a navigation sends of the next is there before the last
+    * has left it.
     */
-  def holder(d: Dashboard): Dashboard = {
+  def withOwnIds(d: Dashboard): Dashboard = {
     // The unnamed take theirs from the nearest named above, which the root is.
     def prefixed(n: LayoutNode): LayoutNode = n match
       case c: LayoutNode.Component =>
@@ -1377,7 +1359,7 @@ object Dashboard:
             case v => v
           }.toMap
         )
-    if (d.holdsIslands) d.copy(card = prefixed(d.card)) else d
+    d.copy(card = prefixed(d.card))
   }
 
   /** Every node a slot of `c` can hold, a set's clauses included. */
