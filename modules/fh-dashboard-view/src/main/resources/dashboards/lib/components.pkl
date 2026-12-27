@@ -182,10 +182,10 @@ hidden informative: Mixin<entityMod.EntityCard> = moreinfo.informative
 // Real methods, since a function-valued property cannot be called as `c.f(x)`.
 // `PklBuildSuite` checks this list against the family modules.
 
-/// `c.title("Active now")`.
-function title(t: String): textMod.SectionTitle = textMod.title(t)
-/// A line of text in a tone: `c.label("Away until Monday")`.
-function label(t: String): textMod.Label = textMod.label(t)
+/// `c.title("Active now")`, or live: `c.title(c.exprOf(e, "value.state"))`.
+function title(t: String|slotMod.Reading): textMod.SectionTitle = textMod.title(t)
+/// A line of text in a tone: `c.label("Away until Monday")`, or live, as [[title]].
+function label(t: String|slotMod.Reading): textMod.Label = textMod.label(t)
 /// HA-like entity card: icon, label and value.
 function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard(e)
 /// An entity's id and every attribute it reports.

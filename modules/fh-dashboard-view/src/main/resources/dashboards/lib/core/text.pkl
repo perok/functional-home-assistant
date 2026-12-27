@@ -62,7 +62,11 @@ typealias Tone = "normal"|"dim"|"error"|"warning"
 /// A short line in a [[Tone]], for a card with something to say. `body` is
 /// template markup; `tone` is a String so it can come through a slot.
 const function label(tone: String, body: String): String =
-  #"<span class="fh-label fh-label-\#(tone) \#(BOX)"><span class="fh-text-run">\#(body)</span></span>"#
+  labelOf(tone, #"<span class="fh-text-run">\#(body)</span>"#)
+
+/// [[label]] around a run of the card's own, [[liveRun]] say.
+const function labelOf(tone: String, body: String): String =
+  #"<span class="fh-label fh-label-\#(tone) \#(BOX)">\#(body)</span>"#
 
 /// Emitted once with the base CSS. The box is always a block, because
 /// `text-overflow` needs one to cut. `max-inline-size` is what makes it cut:

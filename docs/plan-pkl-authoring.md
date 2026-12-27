@@ -5,11 +5,19 @@ looked at in a browser) found the structure sound and the gaps below, for a dash
 someone writing their own cards, and for us. Showing and switching things is easy; setting a
 number, showing a live text or building a card out of parts is not.
 
-**State:** the unused demo modules are deleted. Step 1 is built, and so is
-the boot that serves the last dump (ADR 0010). Steps 2 to 7 say what is
-still to decide; a step is built only once its open points are settled.
+**State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
+(ADR 0010), and step 3.
 
-Each step is its own pull request, stacked in this order.
+**Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
+
+1. steps 1 and 3
+2. step 6's parts: `c.card`, `c.icon`, the rule for a card in a card (the places' names later)
+3. step 4's one vocabulary: the same option under the same name on every card
+4. step 2, then #804
+5. the rest: step 4's checked names, step 5, step 7
+
+Each is its own pull request, stacked in this order, and is built only once its open points are
+settled.
 
 ## 1. Bugs, wrong comments, the guides
 
@@ -32,14 +40,13 @@ control means describing its values.
 #804 is finished on top of this step: its card stays, its own minus and plus go. Its open questions
 (tint, gauge, the smallest step) stay its own.
 
-**To decide:** nothing known.
+**To decide:** a thin slider. Proposed: a part, the track alone, shown under an entity card's text;
+`c.entitySlider` stays the thick one. The drag moves out of the slider card so both use it. And the
+look of the minus and plus.
 
 ## 3. Live text and icons
 
-`c.title`, `c.label` and an entity card's icon take only fixed values. Each takes a reading too,
-as an entity card's label does. Step 6 builds on this.
-
-**To decide:** nothing known.
+Built.
 
 ## 4. Silent mistakes, and one way to write things
 
