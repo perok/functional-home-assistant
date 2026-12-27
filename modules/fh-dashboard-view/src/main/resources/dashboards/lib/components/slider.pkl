@@ -140,9 +140,11 @@ class EntitySlider extends sliderBase.Slider {
       // The range the track draws, so the two cannot disagree.
       if (axis.sentWith == null) simpleMod.within(rangeMin, rangeMax)
       else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
-  /// The badge, defaulting to the entity's own icon. An MDI name overrides it;
+  /// The badge, defaulting to the entity's own icon. An MDI name, or a reading of one, overrides it;
   /// `null` renders none.
-  hidden icon: (String|slotMod.Reading)? = icons.liveIconFor(entity) ?? icons.iconFor(entity)
+  hidden icon: icons.Icon? = ownIcon
+  // Already the `<i>`'s class where it is live, which an author's reading is not.
+  local ownIcon: icons.Icon? = icons.liveIconFor(entity) ?? icons.iconFor(entity)
   /// What the line reads out: the state, the level as a percentage of the
   /// range, nothing, or a reading. The names are shorthands for readings that
   /// need the axis config, which is exposed for splicing:
@@ -162,7 +164,9 @@ class EntitySlider extends sliderBase.Slider {
   subject = entity.entity_id
   active = slotMod.activeOf(entity) ?? false
   title = slotMod.labelSlot(entity, label)
-  glyph = if (icon is String) icons.glyphClass(icon as String) else icon
+  glyph =
+    if (icon is slotMod.Reading && icon == ownIcon) icon
+    else icon.ifNonNull((i) -> icons.glyph(i))
   // An entity without the attribute (off, unavailable) reads the bottom of the
   // range, not "unavailable": the drag signal adopts it, and a press posting a
   // value outside the range is refused (`commitTap`'s check).
@@ -331,7 +335,7 @@ class EntitySlider extends sliderBase.Slider {
   function withSubSliders(sliders: List<EntitySlider>): this =
     (this) { members = sliders.toListing() }
   /// `.icon(null)` renders no badge.
-  function icon(i: String?): this = (this) { icon = i }
+  function icon(i: icons.Icon?): this = (this) { icon = i }
   /// `.buttons(List(c.its.toggle, c.its.mainControl, c.its.colourWheel))`: on
   /// a light with main controls they are on its pill. Without
   /// `c.its.mainControl` the slider has one, its plain row.

@@ -48,10 +48,10 @@
         "end",
         "start"
       ],
-      "template" : "<div class=\"fh-cell fh-head{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-head-start\">{{{start}}}</div>{{#label}}<h2 class=\"fh-section fh-head-title fh-text\"><span class=\"fh-text-run\">{{label}}</span></h2>{{/label}}<div class=\"fh-head-end\">{{{end}}}</div></div>"
+      "template" : "<div class=\"fh-cell fh-head{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-head-start\">{{{start}}}</div>{{#label.has}}<h2 class=\"fh-section fh-head-title fh-text\"><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></h2>{{/label.has}}<div class=\"fh-head-end\">{{{end}}}</div></div>"
     },
     "sectionTitle" : {
-      "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\">{{label}}</span></h2>"
+      "template" : "<h2 class=\"fh-cell fh-section fh-text{{{cellClasses}}}\"{{{cell}}}><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></h2>"
     },
     "tile" : {
       "regions" : [
@@ -1661,10 +1661,6 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
-                                          },
-                                          "label" : {
-                                            "kind" : "Value",
-                                            "source" : ""
                                           }
                                         }
                                       }
@@ -1842,10 +1838,6 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
-                                          },
-                                          "label" : {
-                                            "kind" : "Value",
-                                            "source" : ""
                                           }
                                         }
                                       }
@@ -2023,10 +2015,6 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
-                                          },
-                                          "label" : {
-                                            "kind" : "Value",
-                                            "source" : ""
                                           }
                                         }
                                       }
@@ -2565,10 +2553,6 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
-                                          },
-                                          "label" : {
-                                            "kind" : "Value",
-                                            "source" : ""
                                           }
                                         }
                                       }

@@ -11,6 +11,7 @@ import "workspace-components.pkl" as ws
 import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
 import "../../main/resources/dashboards/lib/core/css.pkl" as cssMod
 import "../../main/resources/dashboards/lib/core/badge.pkl" as badgeMod
+import "../../main/resources/dashboards/lib/core/icon.pkl" as icons
 import "../../main/resources/dashboards/lib/core/slot.pkl" as slotMod
 import "../../main/resources/dashboards/lib/core/tap.pkl" as tapMod
 import "../../main/resources/dashboards/lib/core/variable.pkl" as varMod
@@ -355,8 +356,8 @@ facts {
     head.apply(titled).slotsByName["label"].value == "Etasjer"
     // Untitled: the same header, whose template leaves out an empty heading.
     local bare = c.view.popup("floors", c.title("x")).carries.first
-    head.apply(bare).slotsByName["label"].value == ""
-    head.apply(bare).cardDef.template.contains("{{#label}}<h2")
+    !head.apply(bare).slotsByName.containsKey("label")
+    head.apply(bare).cardDef.template.contains("{{#label.has}}<h2")
     ends.apply(bare).length == 1
     local withButtons = ((c.view.popup("floors", c.title("x"))) {
       title = (c.title("Etasjer")) { end = List(c.tap.toggle(kitchen)) }
@@ -481,8 +482,28 @@ facts {
   }
 
   ["a label node is the core label, its tone a slot"] {
-    c.label("Leak").cardDef.template == textMod.label("{{tone}}", "{{label}}")
+    c.label("Leak").cardDef.template == textMod.labelOf("{{tone}}", textMod.liveRun(slotMod.slot("label")))
     ((c.label("Leak")) { tone = "error" }).slotsByName["tone"].value == "error"
+  }
+
+  ["a title and a label take a reading, carried as a signal"] {
+    local now = c.exprOf(kitchen, "'Now ' + value.state")
+    List(c.title(now), c.label(now), (c.title(now)) { divider = true }).every((n) ->
+      let (s = n.slotsByName["label"])
+        s.signal == slotMod.asText && s.value.entityId == kitchen.entity_id)
+    c.title("Now").slotsByName["label"].signal == null
+  }
+
+  ["an icon is a name or a reading of one, wherever a card takes it"] {
+    local name = c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'")
+    local shown = List(
+      c.entityCard(kitchen).icon(name).slotsByName["icon"],
+      c.entitySlider(kitchen).icon(name).headNode.slotsByName["icon"],
+      c.entityButton(kitchen).icon(name).slotsByName["glyph"],
+      c.button("Fan", c.tap.toggle(kitchen)).icon(name).slotsByName["glyph"]
+    )
+    shown.every((s) -> s.value == icons.glyph(name) && s.signal == slotMod.asAttr("class"))
+    c.entityCard(kitchen).icon("mdi:fan").slotsByName["icon"].value == "mdi mdi-fan"
   }
 
   ["whether a chart makes sense is answered at BUILD time"] {
@@ -806,7 +827,7 @@ facts {
     // and a bare text node could not be moved at all.
     cards["sectionTitle"].tag == "h2"
     cards["sectionTitle"].classes == "fh-section fh-text"
-    cards["sectionTitle"].template.contains(#"<span class="fh-text-run">{{label}}</span>"#)
+    cards["sectionTitle"].template == textMod.liveRun(slotMod.slot("label"))
     cards["button"].template.contains(#"<span class="fh-text"><span class="fh-text-run">{{label}}</span></span>"#)
     cards["tile"].template.contains(#"<span class="fh-sub fh-text">"#)
     // A slider's text is `sliderText`'s, not `sliderHead`'s: the head holds

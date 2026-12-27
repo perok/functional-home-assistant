@@ -61,7 +61,7 @@
         "end",
         "start"
       ],
-      "template" : "<div class=\"fh-cell fh-head{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-head-start\">{{{start}}}</div>{{#label}}<h2 class=\"fh-section fh-head-title fh-text\"><span class=\"fh-text-run\">{{label}}</span></h2>{{/label}}<div class=\"fh-head-end\">{{{end}}}</div></div>"
+      "template" : "<div class=\"fh-cell fh-head{{{cellClasses}}}\"{{{cell}}}><div class=\"fh-head-start\">{{{start}}}</div>{{#label.has}}<h2 class=\"fh-section fh-head-title fh-text\"><span class=\"fh-text-run\" {{{label.bind}}}>{{label}}</span></h2>{{/label.has}}<div class=\"fh-head-end\">{{{end}}}</div></div>"
     },
     "selectChoiceIcon" : {
       "template" : "<i class=\"fh-cell {{glyph}}{{{cellClasses}}}\"{{{cell}}} title=\"{{label}}\"></i>"
@@ -2562,10 +2562,6 @@
                                               "kind" : "Nodes"
                                             },
                                             "kind" : "Nodes"
-                                          },
-                                          "label" : {
-                                            "kind" : "Value",
-                                            "source" : ""
                                           }
                                         }
                                       }
