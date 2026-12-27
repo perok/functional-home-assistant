@@ -116,9 +116,8 @@ Nothing is broken; three things cannot be written, or only by hand.
 - **A confirmation** is a popup written by hand, as the lock's latch does it
   (`components/lock.pkl`). `.confirm("Open the door?")` on a tap would build that popup.
 
-**To decide:** whether one press may do two things, as turning the lights off and closing the popup.
-Proposed: no; a Home Assistant script does several things in Home Assistant. A second gesture, as a
-long press, is another question, and nothing has it now.
+**Later:** one press that does two things, as turning the lights off and closing the popup. A Home
+Assistant script covers what happens in Home Assistant.
 
 ## 6. Your own card, between composing and writing a template
 
@@ -151,7 +150,7 @@ middle and below. A thermostat is that gauge filled in for a climate entity: the
 middle, the room's temperature under it, the stretch between the two in the full colour, and minus
 and plus below. It is changed by minus and plus first; dragging the ring is later work.
 
-**Proposed, to confirm:** the ring is our own SVG and not ApexCharts'. ApexCharts has a gauge, but
+**Decided:** the ring is our own SVG and not ApexCharts'. ApexCharts has a gauge, but
 nothing in its documentation lets a viewer drag it, it adds some 200 KB to the page, and it draws
 inside a shadow root, where a card's places cannot go. An arc is one path whose length is a live
 value, as the slider's fill is, so it is in the first paint and a theme can colour it.

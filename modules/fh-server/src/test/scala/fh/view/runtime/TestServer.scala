@@ -803,7 +803,8 @@ object TestServer {
       workspace: os.Path,
       entities: List[FixtureEntity] = Nil,
       config: FakeConfig = FakeConfig(),
-      windows: Server.SessionWindows = Server.SessionWindows.default
+      windows: Server.SessionWindows = Server.SessionWindows.default,
+      refreshed: Boolean = false
   ): Resource[IO, (TestServer, ServerApp.Prepared)] =
     for {
       fake <- FakeHomeAssistant.create(entities, config).toResource
@@ -811,7 +812,8 @@ object TestServer {
         fake,
         workspace,
         ServerApp.prepareRenderers(_, workspace, None),
-        windows = windows
+        windows = windows,
+        refreshed = refreshed
       )
       slug <- booted.assembled.site.defaultPath.map(_.text).toResource
       ts <- inProcess(fake, slug, booted)
@@ -920,7 +922,11 @@ object TestServer {
       windows: Server.SessionWindows = Server.SessionWindows.default,
       minifier: Minifier = Minifier.none,
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
-      otel: Telemetry.Otel = Telemetry.Otel.noop
+      otel: Telemetry.Otel = Telemetry.Otel.noop,
+      // Whether a boot from the last dump is followed by a refresh. A fixture's
+      // change drops attributes the dump holds, so a refresh reading it swaps
+      // the dashboard under the test.
+      refreshed: Boolean = false
   ): Resource[IO, Booted] =
     for {
       assetsDir <- tempDir("fh-assets")
@@ -933,7 +939,9 @@ object TestServer {
           login = _ => IO.pure(fakeLogin(fake)),
           assetsClient = assetsClient,
           assetsDir = assetsDir,
-          prepare = prepare,
+          prepare = prepare(_).map(p =>
+            p.copy(fromLastDump = p.fromLastDump && refreshed)
+          ),
           trustedProxy = None,
           pklLspJar = None,
           watchRegistry = false,
