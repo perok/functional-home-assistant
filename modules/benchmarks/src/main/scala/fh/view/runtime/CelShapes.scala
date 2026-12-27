@@ -34,8 +34,7 @@ object CelShapes {
   final val TransformUnit =
     """value.state + ('unit_of_measurement' in value.attr ? ' ' + value.attr['unit_of_measurement'] : '')"""
 
-  // The slider's fill, as slider.pkl bakes it for a light (min 1, max 255) —
-  // unrounded on purpose (beer.min.js recomputes the same percentage on load),
+  // The slider's fill, as slider.pkl bakes it for a light (min 1, max 255),
   // wrapped as a "%"-suffixed string.
   final val TransformFill =
     """str(cel.bind(v, 'brightness' in value.attr ? value.attr['brightness'] : null, v != null ? 100.0 - ((double(v) - 1.0) * 100.0 / (255.0 - 1.0)) : 100.0)) + '%'"""

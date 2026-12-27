@@ -19,7 +19,7 @@ constraints is small:
 
 | Option | Verdict |
 |---|---|
-| **BeerCSS 4** | **Chosen.** The only maintained MD3 implementation that is plain CSS over *semantic elements* — it styles `<article>` as a card, `<button>`, `<dialog>`, `<i>` natively, which is what the templates already emit. ~14 KB brotli, MIT, active, no build step, JS mostly optional. |
+| **BeerCSS 5** | **Chosen.** The only maintained MD3 implementation that is plain CSS over *semantic elements* — it styles `<article>` as a card, `<button>`, `<dialog>`, `<i>` natively, which is what the templates already emit. ~14 KB brotli, MIT, active, no build step, JS optional (not loaded here). |
 | Material Web (`@material/web`) | Web Components, and **in maintenance mode** (Google moved the team to its internal Wiz framework). Dead end. |
 | MDUI 2/3 | Web Components + shadow DOM, ~85 KB gz. Client-side rendering fights the model: the backend owns the HTML. Rejected. |
 | MDC-web / Materialize | MD2, deprecated or stale. Rejected. |
@@ -42,35 +42,23 @@ HA's derives its HA tokens from its roles, so the two cannot disagree.
 Three properties of the framework are load-bearing for everything downstream,
 and each is a trap if forgotten.
 
-### 1. BeerCSS has no `prefers-color-scheme`; its JS sets a body class
+### 1. Colours follow the device, in CSS
 
-`beer.min.css` puts light values on `:root, body.light` and dark values **only**
-on `body.dark`; "follow the device" is `beer.min.js` adding the class at
-startup. A `body.dark` rule therefore beats anything defined on `:root`, which
-is why this theme's palette is emitted at **body specificity with all three
-class states in every selector**. The mechanics are the canonical module doc on
-`theme-beer.pkl` — read that before touching the palette.
+`beer.min.css` puts light values on `:root, body.light` and dark values **only** on `body.dark`, a
+class its script adds. This theme's palette is therefore emitted **on `body`**, light and
+then dark under `prefers-color-scheme`, and sets every colour BeerCSS keeps under `body.dark`, so
+nobody needs to add that class. A new version that keeps another variable there needs it in the
+palettes too.
 
-The consequence to know here: **colour mode is device-driven only.** A manual
-`ui("mode", …)` flip would move the body class but not our media query, so it
-is unsupported.
+The consequence to know here: **colour mode is device-driven only.**
 
-### 2. Whatever `beer.min.js` paints, the backend must also paint
+### 2. BeerCSS's script is not loaded
 
-The framework's JS owns some visuals through inline styles — the slider's track
-fill is `--_start`/`--_end` private properties it writes on `input` events. A
-Datastar morph wipes an inline style it did not author, and with the properties
-defaulting to 0% the track snapped to *fully filled*. So the value is baked
-server-side and the JS repaint is treated as the transient one, not the source
-of truth (`components/base/slider.pkl` carries the split: the fill, as the
-card's own `--fh-fill`, and its colour ride the inner `<span>`, because
-beer.min.js assigns the wrapper's whole `style.cssText`, and theme-beer points
-the span's `--_end` at `--fh-fill`).
-
-The general rule: a framework behaviour that survives a morph may be used;
-one that *re-establishes state after* a morph may not be relied on for
-anything the server can render itself. beer.min.js binds via delegated
-listeners and a MutationObserver, so its bindings do survive.
+It would write over what the server sends: a slider's fill and its wrapper's whole inline `style`, which
+a morph wipes and the script then writes again. The slider card paints its own fill, from the server and
+during a drag (`components/base/slider.pkl`), dialogs and tabs are ours, and colours are CSS (above).
+Measured with 5.0.4: the browser suites pass and the pictures are byte for byte the same with and without
+it, and a page loads 18.7 KB (5.9 KB gzipped) less.
 
 ### 3. The icon set is MDI, not the Material Symbols BeerCSS bundles
 
@@ -106,8 +94,8 @@ glyph, so it must not hold up the first paint.
   which means its indicator rules own the geometry: a `.tabs>a{inline-size:auto}`
   override to make labels hug their text was tried and reverted — it detaches
   the active underline, because the anchor stops being its containing block.
-- **Nothing calls `ui(...)` or `material-dynamic-colors` at runtime.** Behaviour
-  is Datastar's and the backend's; BeerCSS is paint plus the two JS jobs above.
+- **Nothing calls `ui(...)` or `material-dynamic-colors`.** Behaviour
+  is Datastar's and the backend's; BeerCSS is paint only.
 
 Per-component markup and class names are upstream documentation — the `beercss`
 skill points at the context7 source and carries the project-specific caveats

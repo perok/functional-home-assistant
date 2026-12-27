@@ -230,8 +230,7 @@ class StepsSuite extends munit.FunSuite {
       ),
       "50%"
     )
-    // What beer.min.js writes is 39.37007874015748%, not 39%; the 10-digit
-    // stringifier's margin makes this "…02", not "…15".
+    // Not rounded to 39%: ten digits, the stringifier's.
     assertEquals(
       run(
         expr,

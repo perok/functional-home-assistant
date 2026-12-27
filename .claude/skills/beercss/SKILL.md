@@ -5,7 +5,8 @@ description: BeerCSS (Material Design 3 CSS framework) reference for the fh-dash
 
 # BeerCSS (Material Design 3)
 
-Pinned version: **4.x** (4.0.23 as of 2026-06-29; re-verify before bumping).
+Pinned version: **5.x** (5.0.4 of 2026-12-24; re-verify before bumping: run the visual suite, and check
+that `body.dark` still holds only variables our palettes set).
 CDN: `https://cdn.jsdelivr.net/npm/beercss@<version>/dist/cdn/beer.min.css`.
 MIT. ~14 KB brotli. Implements **MD3 / M3 Expressive**.
 
@@ -28,8 +29,7 @@ the selector). Blog posts are mostly v3; class names changed across majors.
 
 ## Consumption model (three ingredients)
 
-1. **Settings** — global: `<body class="light|dark">` (no class = follows
-   device `prefers-color-scheme`), CSS custom properties (`--primary`,
+1. **Settings** — global: `<body class="light|dark">` (set by its script, so unused here), CSS custom properties (`--primary`,
    `--on-primary`, `--primary-container`, `--surface`, `--surface-container*`,
    `--on-surface`, `--on-surface-variant`, `--outline`, `--outline-variant`,
    `--error`, `--background`, `--size`, `--font`, `--font-icon`, `--speed1..4`).
@@ -48,26 +48,15 @@ the selector). Blog posts are mostly v3; class names changed across majors.
    (+ `-container`/`-text`/`-border` variants), `responsive`, `s`/`m`/`l`
    breakpoint prefixes, `active`.
 
-## JavaScript: beer.min.js ships for VISUALS only
+## JavaScript: not loaded
 
-`beer.min.js` IS in the theme's `scripts` (`theme-beer.pkl`) — needed for the
-slider's live track-fill during a drag and the auto light/dark `<body>` class.
-It binds via delegated listeners + a MutationObserver, so its bindings survive
-Datastar SSE morphs (spike-verified); the slider fill is ALSO backend-baked
-into the template (`--_start`/`--_end` inline style) so every morph is correct
-without JS.
+`beer.min.js` is not among the theme's `scripts` (ADR 0026): it repaints sliders by assigning the
+wrapper's whole `style.cssText`, over what the server sent, and the light/dark body class it sets is
+not needed, since the palettes follow the device in CSS. So nothing in BeerCSS's docs that needs
+`ui(...)` works here: snackbars, menus and dialogs it opens, ripples, `updateMode`.
 
-Two traps in that repaint, both bitten:
-
-- It assigns **`style.cssText`**, so it REPLACES the `.slider` wrapper's whole
-  inline style. Nothing else may live there — the fill colour goes on the inner
-  `<span>`'s own `style` (`--fh-fill-colour`, painted by
-  `.fh-slider-body>.fh-slider>span:not([class])`). BeerCSS's
-  `.slider>input:disabled~span:not([class]){background:var(--outline)}` greys a
-  disabled row's fill over it; `theme-beer.pkl` puts the colour back.
-- It computes the percentage **unrounded**. A rounded server value therefore
-  twitches into place one frame after load (`39%` → `39.37…%`), so the baked
-  `fill` transform must not `$round`.
+BeerCSS's `.slider>input:disabled~span:not([class]){background:var(--outline)}` greys a disabled row's
+fill over the card's colour; `theme-beer.pkl` puts it back.
 
 `.button`/`button` is `inline-flex` + **`box-sizing:content-box`**, so it sizes
 to its label and a plain `inline-size:100%` overflows by its 2rem of padding.
