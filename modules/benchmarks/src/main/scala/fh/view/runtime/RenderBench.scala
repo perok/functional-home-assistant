@@ -1544,13 +1544,15 @@ class RenderBench {
     pulls.foreach(patches =>
       Patches
         .encode(
-          patches :+ Addressed(
-            PageWire.cursorPatch(
-              PagePart
-                .on("d")
-                .copy(sent = Reached(flipRot.toLong, flipRot.toLong))
+          patches ++ PageWire
+            .cursorPatch(
+              List(
+                PagePart
+                  .on("d")
+                  .copy(sent = Reached(flipRot.toLong, flipRot.toLong))
+              )
             )
-          )
+            .map(Addressed(_))
         )
         .foreach(f => bh.consume(f.bytes))
     )

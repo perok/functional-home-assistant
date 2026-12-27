@@ -191,5 +191,5 @@ what should stay below the header is placed in it, and the header grows to hold 
 - There is ONE render pipeline: each session renders what it is owed, never a second pass.
 - A bar of links between dashboards is the site's `frame { nav = … }`. A navigation replaces both
   parts only where their themes differ.
-- Two parts pull on their own doorbells, so a value both show can arrive in two sends, and for a
-  moment they differ. Both end on the latest.
+- A pull is the page's: it waits for the slowest of its parts' steps, so a change two of them show
+  arrives in both at once. A press sends its own part first, and the pull after it the others.

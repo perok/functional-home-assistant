@@ -457,24 +457,27 @@ class StateStore private (
     * renderer is `Ready` before its step gets here, so a change landing between
     * logged only what the old reads named: whatever the new ones add is logged
     * as moved, at a number of its own, since a session may already have been
-    * sent the current one. `true` when something was, and a ring is owed.
+    * sent the current one. `true` when something was, and a ring is owed. A
+    * frame as any version is, though nobody else reads what it names: a page
+    * waits for all its parts' steps to reach one version.
     */
   private[runtime] def watch(slug: String, reads: Watched): IO[Boolean] =
-    ref.modify { s =>
-      val watching = s.watching.updated(slug, reads)
-      val union = Watched.union(watching.values)
-      val owed = if (s.version == start) Nil else union.beyond(s.watched)
-      val at = if (owed.isEmpty) s.version else s.version + 1
-      (
-        s.copy(
+    ref
+      .modify { s =>
+        val watching = s.watching.updated(slug, reads)
+        val union = Watched.union(watching.values)
+        val owed = if (s.version == start) Nil else union.beyond(s.watched)
+        val at = if (owed.isEmpty) s.version else s.version + 1
+        val n = s.copy(
           version = at,
           watching = watching,
           watched = union,
           log = s.log.written(owed, at)
-        ),
-        owed.nonEmpty
-      )
-    }
+        )
+        (n, Option.when(owed.nonEmpty)(Frame(Nil, n, owed)))
+      }
+      .flatMap(_.fold(IO.pure(false))(topic.publish1(_).as(true)))
+      .uncancelable
 
   /** `slug` is gone or failed: nothing it read is owed any more. */
   private[runtime] def unwatch(slug: String): IO[Unit] =

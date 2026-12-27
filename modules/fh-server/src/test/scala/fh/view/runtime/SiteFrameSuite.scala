@@ -4,8 +4,15 @@ import cats.effect.{IO, Resource}
 import cats.syntax.all.*
 import fh.view.build.{Site, SourceEval}
 import fh.view.model.{Dashboard, LayoutNode}
+import fh.view.runtime.decide.SourceKey
 import fh.view.runtime.http.PageWire
-import fh.view.testkit.{HouseFixture, PklWorkspace, TestAuth, TestCard}
+import fh.view.testkit.{
+  FixtureEntity,
+  HouseFixture,
+  PklWorkspace,
+  TestAuth,
+  TestCard
+}
 import org.http4s.{Method, Request, ServerSentEvent, Status, Uri}
 import org.http4s.implicits.*
 
@@ -228,6 +235,56 @@ class SiteFrameSuite extends ServerHarness {
         assertEquals(shown.parts.toList.flatMap(_.shows), List("away"))
         assert(sends(other, "Dusk") && sends(other, "Kitchen"), clue = other)
       }
+    }
+  }
+
+  test("a change two parts show reaches the page in one send") {
+    val source = site(
+      s"frame { $litNav }",
+      """  ["home"] { card = c.toggle(dump.entities.light_kitchen) }"""
+    )
+    booted(source).use { (_, ts) =>
+      for {
+        v <- ts.viewer()
+        // Each part's step publishes in its own time, so more than once.
+        sends <- (1 to 20).toList.traverse(i =>
+          ts.record(
+            FixtureEntity("light.kitchen", if (i % 2 == 0) "on" else "off")
+          ) *> (v.pull, v.pull).tupled
+        )
+      } yield sends.foreach { (first, second) =>
+        val cursor = first.flatMap(_.data).filter(_.contains("_cursor"))
+        assert(
+          cursor.exists(c => c.contains("\"p0\"") && c.contains("\"p1\"")),
+          clue = first
+        )
+        assertEquals(cursor.size, 1)
+        assertEquals(second, Nil)
+      }
+    }
+  }
+
+  test("versions published out of order leave no part behind the store") {
+    // Two writers number a version each and publish in either order. A part
+    // left at the older one would keep a pull waiting until the next change.
+    booted(site(s"frame { $litNav }", home)).use { (_, ts) =>
+      for {
+        parts <- List(Dashboard.FrameSlug, "home").traverse(ts.server.liveSlug)
+        _ <- (1 to 500).toList.traverse_(_ =>
+          List
+            .fill(4)(ts.store.changed(List(SourceKey.Dashboard("home"))))
+            .parSequence
+            .flatMap(numbers =>
+              parts.traverse_(
+                _.published.discrete
+                  .find(_.exists(_.version == numbers.max))
+                  .compile
+                  .drain
+                  .timeout(10.seconds)
+              )
+            )
+        )
+      } yield ()
     }
   }
 

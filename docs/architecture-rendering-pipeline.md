@@ -218,8 +218,10 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 | Per slug | dashboard, and the site's frame in each theme worn | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
 | Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the site's frame, then the dashboard in its `<main>`; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
 
-**A page is two of the per-slug scope.** Each part pulls at its own doorbell, one paced pull per part
-in one stream (`Server`), and a send ends with that part's numbers (`_cursor.p0`, `_cursor.p1`). A
+**A page is two of the per-slug scope, and one pull.** Any part's doorbell wakes it (`Server`). It
+waits until every part's step has published the same version (`Snapshots.together`), then sends what
+they all owe as one send, which ends with the numbers of the parts in it (`_cursor.p0`,
+`_cursor.p1`): a value two parts show moves in both at once. A
 reconnect asks each part, outermost first, whether it can go on (`Opening.ofPage`); the first that
 cannot repaints with everything inside it. A change only the dashboard reads rings no other bell.
 
@@ -430,7 +432,7 @@ every slug's step wakes (Renderer.step)
     each that differs logged in the snapshot's derived log at the frame's number
   publish it, then ring the doorbell if something reads a changed key
 
-each session wakes and PULLS (SessionSteps.pull, one owner step)
+each session wakes and PULLS (SessionSteps.pull, one owner step for every part of its page)
   keys = what the store's, the derived and its own log name after its position
   its own dirtied decisions, where shown, worked out the same way
   what the keys reach on ITS screen (Renderer.owedBy) -> patches (Patches.resume)

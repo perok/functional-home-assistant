@@ -1,6 +1,6 @@
 package fh.view.runtime.session
 
-import cats.data.{NonEmptyList, OptionT}
+import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey, Viewer, Viewing}
@@ -39,65 +39,75 @@ private[runtime] final class SessionSteps(
     logger: Logger[IO]
 ) {
 
-  /** What this client is owed for the keys the step's newest snapshot's log
-    * names after its position, which then moves to that snapshot: its log is
-    * complete up to its own version. Nothing when the page has left `live`,
-    * whose doorbell rang just before.
+  /** What this client is owed on every part of `page` for the keys the logs
+    * name after its position, as one send at one version
+    * ([[Snapshots.together]]), so a value two parts show moves in both at once.
+    * The versions are awaited before the step, not in it: a press must not wait
+    * for them. Nothing when the page has left `page`.
     *
     * Answers the frames it queued: [[Server.paced]] waits after a pull that
     * sent something.
     */
-  def pull(
-      live: LiveSlug,
-      session: Session
-  ): IO[List[SseFrame]] =
-    session.run { was =>
-      was
-        .showing(live.slug)
-        .fold(IO.pure(Session.Step(was, Nil, List.empty[SseFrame])))(part =>
-          live.renderer.get.flatMap(installed =>
-            swapAnswer(installed, was, part)
-              .fold(owed(live, installed, was, part))(
-                _.map(st => st.copy(answer = st.frames))
-              )
-          )
-        )
-    }
+  def pull(page: LivePage, session: Session): IO[List[SseFrame]] =
+    snapshots
+      .together(page.parts.toList)
+      .flatMap(at =>
+        session.run { was =>
+          if (was.slugs != page.slugs)
+            IO.pure(Session.Step(was, Nil, List.empty[SseFrame]))
+          else
+            page.parts
+              .traverse(_.renderer.get)
+              .flatMap(owed(page, _, at, was))
+              .map(st => st.copy(answer = st.frames))
+        }
+      )
 
-  /** A part painted under no renderer this one can resume (an unpainted one)
-    * repaints.
+  /** The outermost part to be painted anew, or told to reload, is, with those
+    * in it; the ones around it are sent what changed.
     */
   private def owed(
-      live: LiveSlug,
-      installed: RendererState,
-      was: SessionState,
-      part: PagePart
-  ): IO[Session.Step[List[SseFrame]]] =
-    (for
-      renderer <- OptionT.fromOption[IO](installed.rendererOf)
-      at <- OptionT.liftF(snapshots.snapshot(live, renderer))
-      if at.version > part.position
-      s <- OptionT.liftF(checked(renderer, part))
-    yield (renderer, s, at))
-      .semiflatMap { (renderer, s, at) =>
-        s.painter match
-          case Painter.By(p, _) if p eq renderer.generation =>
-            changed(live, renderer, s, at, s.processed).map {
-              case (Nil, next)     => Session.Step(was.put(next), Nil, Nil)
-              case (patches, next) =>
-                // The number rides LAST, which makes it an ack: a client
-                // echoing it applied what came before. Through `encode`, so it
-                // merges with a trailing signal frame and stays a separate
-                // event after an element one.
-                val frames = Patches.encode(
-                  patches :+ Addressed(PageWire.cursorPatch(next))
-                )
-                Session.Step(was.put(next), frames, frames)
-            }
-          case _ =>
-            repaintFrom(part.place, was).map(st => st.copy(answer = st.frames))
+      page: LivePage,
+      installed: NonEmptyList[RendererState],
+      at: Map[String, Shared],
+      was: SessionState
+  ): IO[Session.Step[Unit]] = {
+    val anew = installed
+      .zip(was.parts)
+      .toList
+      .find((st, part) =>
+        st.rendererOf.forall(r => !part.paintedBy(r.generation)) &&
+          // Failed before anything was painted: the opening told it to reload.
+          !(st.rendererOf.isEmpty && part.painter == Painter.Unpainted)
+      )
+    val going = page.parts
+      .zip(installed)
+      .zip(was.parts)
+      .toList
+      .takeWhile((_, part) => anew.forall(_._2.place > part.place))
+    for {
+      moved <- going.traverseFilter { case ((live, st), part) =>
+        (st.rendererOf, at.get(live.slug)).tupled
+          .filter((r, snap) => r.owns(snap) && snap.version > part.position)
+          .traverse((r, snap) =>
+            checked(r, part)
+              .flatMap(s => changed(live, r, s, snap, s.processed))
+          )
       }
-      .getOrElse(Session.Step(was, Nil, Nil))
+      next = moved.foldLeft(was)((s, m) => s.put(m._2))
+      sent = moved.collect { case (patches, part) if patches.nonEmpty => part }
+      // The numbers ride LAST, which makes them an ack: a client echoing them
+      // applied what came before. Through `encode`, so they merge with a
+      // trailing signal frame and stay a separate event after an element one.
+      frames = Patches.encode(
+        moved.flatMap(_._1) ++
+          PageWire.cursorPatch(sent).map(Addressed(_)).toList
+      )
+      step <- anew.fold(IO.pure(Session.Step(next, Nil, ())))((st, part) =>
+        swapAnswer(st, next, part).getOrElse(repaintFrom(part.place, next))
+      )
+    } yield step.copy(frames = frames ++ step.frames)
+  }
 
   /** What `s` is owed for every key the logs name after `from`, its own
     * sources' and the store's with what the step derived, at snapshot `at`; `s`
