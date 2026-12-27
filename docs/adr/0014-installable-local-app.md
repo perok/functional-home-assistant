@@ -57,31 +57,37 @@ head. Nothing in the rendering pipeline changes.
 
 ## The last page, while the server cannot be reached
 
-The worker (`sw.ts`) keeps one copy of each page and shows it when the server does not answer. It is
-for having something to look at, not for speed: a page load always asks the network first, and a
-cached copy would still pay the page's boot. It needs a secure context, as the worker does.
+The worker (`sw.ts`) keeps one copy of each page, to have something to look at while the server does
+not answer. It needs a secure context, as the worker does. What the rest follows from:
 
-- **A copy is used** when the load fails, when a proxy answers 502 or 504 with nothing behind it, or
-  when nothing answered for three seconds. Not on 503, which is also our own answer and true. Only a
-  page load is timed; the stream and every post pass through.
-- **It is stored as a page loads, and never asked for.** The browser downloaded that page anyway, so
-  a copy costs the server nothing. A page a navigation brought came on the stream and has no copy: one
-  would take a second render of it. So the copy is as old as the last page load, which the banner says.
-- **Another address is a redirect, never other content under it.** With no copy of a page, the
-  worker redirects to the one stored last, `no-store`. Its history and its stream go by its own
-  address. The page first asked for is not swapped in later.
+1. **The server comes first.** A copy is shown only when the server cannot be reached, never to make a
+   load faster: every page load asks the network first.
+2. **A copy costs the server nothing.** It is a page the browser loaded anyway. The worker makes no
+   request in order to have one.
+3. **A copy never passes for the live page.** The banner is up from the start and says how old it is.
+4. **Offline is for looking.** A tap fails at once and says so; nothing is queued for later.
+5. **Coming back is the reconnect every page has.** A copy has no recovery of its own, and nothing
+   watches for the network.
+6. **An address shows only its own page.** Where that has no copy, the browser is sent to one that has.
+7. **A copy goes with the login.** It holds the home's state.
+
+How each is kept:
+
+- **Cannot be reached** is a load that fails, a proxy's 502 or 504 with nothing behind it, or no
+  answer for three seconds. Not 503, which is also our own answer and true. Only a page load is timed.
+- **A page a navigation brought has no copy**: it came on the stream, and one would take a second
+  render. So a copy is as old as the last page load.
+- **The banner does not wait for a failed connect**: a server that never answers at all fails nothing.
+  The age is `_storedAt`.
 - **A copy gets a `conn` of its own**, or two pages opened from one copy would share a session. The
-  server knows no such id, so the opening mints an unpainted session and repaints.
-- **Coming back is the reconnect every page has.** Datastar retries a first connect that fails like
-  a dropped one. Nothing watches for the network.
-- **A reload the server orders waits for the server.** It is ordered when the document's head is out
-  of date, and a slow server would otherwise be answered for by that same document, in a loop.
-  `fhReload` tells the worker first.
-- **The banner is the only sign**, and says how old the copy is (`_storedAt`). It is up from the
-  start, not from the first failed connect: a server that never answers at all fails nothing. A tap
-  already answers "Could not be sent".
-- **Copies go with the login**: a copy holds the home's state, so logging out, or a load that ends at
-  the login, deletes them all.
+  server knows no such id, so the opening mints an unpainted session and repaints. Datastar retries a
+  first connect that fails like a dropped one.
+- **The way to another copy is a redirect**, `no-store`, to the page stored last: its history and its
+  stream go by its own address. The page first asked for is not swapped in later.
+- **A reload the server orders waits for the server**, however long. It is ordered when the document's
+  head is out of date, and a slow server would otherwise be answered for by that same document, in a
+  loop. `fhReload` tells the worker, which cannot count on hearing it before the load.
+- **Logging out, or a load that ends at the login, deletes every copy.**
 - **Old static files go by age**, 90 days. "No copy names it" would lose files named only inside
   others: a stylesheet's fonts, the chart's chunk.
 
