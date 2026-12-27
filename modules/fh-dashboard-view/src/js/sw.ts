@@ -137,12 +137,16 @@ const copyFor = async (url: string): Promise<Response | undefined> => {
   })
 }
 
-/** The next load of a URL, where it is not to wait [[PatienceMs]]. One the server
- * ordered (`fhReload`) waits however long it takes: a copy would be told to
- * reload again. One [[copyFor]] redirected has waited already. */
+/** The next load of a URL [[copyFor]] redirected to: it has waited already. */
 const patience = new Map<string, number>()
+/** One the server ordered (`fhReload`) waits however long it takes: a copy would
+ * be told to reload again. Read when the wait is over, since the page's message
+ * can arrive after the load it is about, and over once a load is answered. */
+const ordered = new Set<string>()
 
 const page = async (req: Request, server: Promise<Response>): Promise<Response> => {
+  const answered = () => void ordered.delete(req.url)
+  server.then(answered, answered)
   // 502 and 504 are a proxy's, with nothing behind it. Our own 503 is an answer.
   const unreachable = server.then(
     (r) => r.status === 502 || r.status === 504,
@@ -151,7 +155,9 @@ const page = async (req: Request, server: Promise<Response>): Promise<Response> 
   const late = new Promise<boolean>((done) => {
     const ms = patience.get(req.url) ?? PatienceMs
     patience.delete(req.url)
-    if (ms !== Infinity) setTimeout(() => done(true), ms)
+    setTimeout(() => {
+      if (!ordered.has(req.url)) done(true)
+    }, ms)
   })
   if (!(await Promise.race([unreachable, late]))) return server
   // A browser may refuse the storage; the server's answer is then still to come.
@@ -184,7 +190,7 @@ self.addEventListener("fetch", (event) => {
 })
 
 self.addEventListener("message", (event) => {
-  patience.set((event.data as { reload: string }).reload, Infinity)
+  ordered.add((event.data as { reload: string }).reload)
 })
 
 export {}
