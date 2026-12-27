@@ -44,38 +44,52 @@ Overlaps #329: that issue has one row per Home Assistant domain. Helpers (`input
 `input_number`) are outside its table but have the same gap. After this step, giving a domain a
 control means describing its values.
 
-**To decide:** whether #804 is finished on top of this step or closed in favour of it. Its open
-questions (tint, gauge) stay its own.
+#804 is finished on top of this step: its card stays, its own minus and plus go. Its open questions
+(tint, gauge, the smallest step) stay its own.
+
+**To decide:** nothing known.
 
 ## 3. Live text and icons
 
 `c.title`, `c.label` and an entity card's icon take only fixed values. Each takes a reading too,
-as an entity card's label does.
+as an entity card's label does. Step 6 builds on this.
 
 **To decide:** nothing known.
 
 ## 4. Silent mistakes, and one way to write things
 
-The rule proposed: **refuse what the library knows is wrong; warn about what only the running Home
-Assistant knows.**
+The rule proposed: **a name the library or this home does not know is refused, and an author who
+knows better says so.** No warnings, so nothing to show them in.
 
-| Mistake | What happens |
-|---|---|
-| A set with no `.render(…)` | refused |
-| `c.tap.toggle(sensor)` | refused; `c.tap.call("homeassistant/toggle", e)` stays for the rest |
-| A token name the theme does not have | refused |
-| A service Home Assistant does not have | warning |
-| An attribute the entity does not report | warning |
+Tried against pkl-lsp and a real home's service list (643 services in 98 domains) on 2026-12-27:
 
-A service or an attribute is a warning because it can be missing for a while: an integration still
-starting, a light that is off. The check runs on the server after the build and stays out of the
-dump, whose content decides when every dashboard is evaluated again.
+| Mistake | How it is refused | Flagged while typing |
+|---|---|---|
+| A misspelled service | services are names in the dump, `dump.services.light.turn_on` | yes, and completed |
+| A service as a bare string | `c.tap.call` takes a `hass.Service`; `c.tap.service("my_thing/do")` makes one | yes |
+| A service on the wrong kind of entity | the service carries the domains it acts on | at build |
+| `c.tap.toggle(sensor)` | the argument is a union of the kinds that toggle | yes |
+| The same for a kind with no class yet (`weather`) | `hass/actions.pkl` has no row for it | at build |
+| A set with no `.render(…)` | only what `render` returns has `build` | yes |
+| A misspelled theme token | the key is a union of the tokens we read, and completed | yes |
+| A misspelled attribute, `.value("brigtness")` | the check a query already makes, for the domains that list theirs | at build |
+
+- **Not a union of service names.** `c.tap.call` is the library's, which cannot see a home's dump,
+  so a union could only hold the services we ship a list of. A misspelling would also print the
+  whole union: 16 KB for this home, where a missing name in the dump prints "Did you mean".
+- **The fields a service takes are not checked:** Home Assistant's own list is not complete.
+- **Cost:** 93 KB on a dump of 1.4 MB, no difference seen in evaluation time on the dev machine; to
+  be measured on the Pi. A service added or removed makes a new dump, checked as any other is.
+- **Tokens:** a whole Home Assistant theme can no longer be pasted in as it is. What we do not read
+  had no effect; a variable of one's own goes in `styles`.
 
 Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the same option under the
-same name on every card, a hint for a forgotten `.build()`, and errors without the library's own
-frames.
+same name on every card, errors without the library's own frames, and `.render(c.entityCard)`, which
+builds but which the editor marks as a type error.
 
-**To decide:** the rule, and where a warning is shown: the log, `/edit`, or both.
+**To decide:** the rule. And what a boot does while Home Assistant is still starting, when a
+service may not be registered yet and the page naming it would not build: wait until it reports
+`RUNNING`, or keep the last dump's services until then.
 
 ## 5. Taps
 
@@ -83,7 +97,8 @@ Nothing is broken; three things cannot be written, or only by hand.
 
 - **A link out:** `c.view.navigate("https://…")` is refused as an unknown page. It gets a verb of
   its own, so a misspelled page is still refused.
-- **A service without a target**, as a restart: `c.tap.call` demands one.
+- **A service without a target**, as a restart: `c.tap.call` demands one. With step 4 the service
+  itself says whether it takes one; about half do not.
 - **A confirmation** is a popup written by hand, as the lock's latch does it
   (`components/lock.pkl`). `.confirm("Open the door?")` on a tap would build that popup.
 
@@ -94,26 +109,57 @@ Nothing is broken; three things cannot be written, or only by hand.
 | | What the author writes | Today |
 |---|---|---|
 | a | a function that returns existing cards | works |
-| b | a card built from parts: a surface holding text, icons, bars, buttons | no surface, no live text or icon |
+| b | a card built from parts, on a plain surface | no surface, no live text or icon |
 | c | parts added at a named place in a shipped card | a tile's `features`, a title's ends, a slider's `buttons` |
-| d | a shipped card with another look: its class extended, with its own `card` name and css | `EntityCard`, `Button` and the base cards only |
+| d | a shipped card with another look: its class extended | `EntityCard`, `Button` and the base cards only |
 | e | a template of one's own | works |
 
-Direction proposed: make **b** and **c** good, and leave **d** to the cards that allow it now. A
-part or a place is a promise we can keep while the template inside changes. An extended class
-depends on that template, so each class opened is one we cannot freely change.
+**Decided:** b and c are made good, d stays with the cards that allow it now. A part or a place is a
+promise we can keep while the template inside changes; an extended class depends on that template.
+
+**A part** is a node that shows or does one thing, takes strings, readings and taps rather than an
+entity, and draws no surface of its own.
+
+| Part | State |
+|---|---|
+| heading `c.title`, text `c.label` | exist; live in step 3 |
+| icon in its seat `c.icon` | new, over `core/badge.pkl`'s `seat`, which the tile, switch and slider use |
+| bar `c.bar`, button and pill, select | exist |
+| minus and plus | step 2, made of the others |
+| the bare switch, an image | when a card needs one |
 
 ```pkl
-c.card(List(
-  c.title("Heating"),
-  c.label(c.exprOf(heater, "string(value.attr.temperature) + ' °C'")),
-  c.select(heater.hvacModes!!)))
+(c.card) { children {
+  (c.title("Heating")) { end = List(c.tap.toggle(heater)) }
+  c.label(c.exprOf(heater, "string(value.attr.temperature) + ' °C'"))
+  c.select(heater.hvacModes!!)
+  c.entitySlider(lamp)
+} }
 ```
 
-**c** is #644, whose question is what a card's own parts do when an author adds more. Also in this
-step: a theme guide, and an error for two versions of one card that says to give one its own name.
+- **`c.card` is `c.column` with a surface**, written the same way.
+- **A card inside a card drops its own surface**, so every shipped card is a part too and none needs
+  a second version. Today only buttons (`base/button.pkl`) and a slider's member rows do this, each
+  with rules of its own; one rule in `core/css.pkl` replaces them. Tried in a browser, light and
+  dark, with a slider, a switch, an entity card, a select and buttons.
 
-**To decide:** the direction itself, then the names of the places.
+**Where they live.** No new folder:
+
+```
+core/              markup for whoever writes a template: badge.seat, text.run
+components/base/   parts and cards that know no Home Assistant: text, bar, button, + icon, + card
+components/        the same, filled from an entity: c.bar.percent(e), c.entityCard(e)
+components.pkl     all of them flat under `c`
+```
+
+A part is a node around the same `core/` markup a shipped card uses, so the two cannot drift. The
+shipped cards are not rebuilt out of parts: each part is a node of its own, and a tile is on a page
+too often for that. "Part" goes into `docs/terminology.md`, and the guide gets a page of them.
+
+c is #644. Also in this step: a theme guide, and an error for two versions of one card that says to
+give one its own name.
+
+**To decide:** the names of the places (#644).
 
 ## 7. Our side
 
