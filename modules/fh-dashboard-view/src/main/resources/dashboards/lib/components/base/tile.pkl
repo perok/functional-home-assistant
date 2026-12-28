@@ -32,22 +32,20 @@ open class Tile extends nodeMod.ActiveNode {
     classes = "fh-card fh-entity fh-tile-card"
     template = """
         <div class="fh-tile \(tapMod.tappable.ifSet("fh-tappable")) \(tapMod.refusedNow("fh-disabled"))"\(tapMod.tappable.ifSet("\n  " + tapMod.clickAttr))\(tapMod.guard)>\(badgeMod.seat("", "\(badgeMod.icon)", badgeMod.tapSpin))<span class="fh-lines"><span class="\(textMod.BOX)">\(textMod.liveRun(labelSlot))</span>
-        \(valueSlot.ifSet(#"<span class="fh-reading \#(textMod.BOX)">\#(textMod.liveRun(valueSlot))</span>"#))\(secondarySlot.ifSet("\n  " + #"<span class="fh-sub \#(textMod.BOX)">\#(textMod.liveRun(secondarySlot))</span>"#))</span></div><div class="fh-tile-end">\(endSlot)</div>\(bottomSlot)
+        \(valueSlot.ifSet(#"<span class="fh-reading \#(textMod.BOX)">\#(textMod.liveRun(valueSlot))</span>"#))\(secondarySlot.ifSet("\n  " + #"<span class="fh-sub \#(textMod.BOX)">\#(textMod.liveRun(secondarySlot))</span>"#))</span></div><div class="fh-tile-end">\(endSlot)</div><div class="fh-tile-bottom">\(bottomSlot)</div>
       """
     // The row and its on look are `core/css.pkl`'s. The
     // card's padding is on the row, so the whole card still answers a press;
-    // each card in `bottom` is a full-width cell under it, the card resetting
-    // what a cell inherits.
+    // each card in `bottom` is a full-width cell under it. Its place, like
+    // `end`'s, is the tile's own box, so what it spaces by is the tile's inset
+    // and never that of a card in it.
     css = """
       .fh-card.fh-tappable,.fh-tile.fh-tappable{cursor:pointer}
-      .fh-tile-card>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:stretch}
-      .fh-tile-card>.fh-cell{grid-column:1/-1;margin:0 0 .5rem}
-      .fh-tile-card>.fh-tile-end+.fh-cell{margin-block-start:-.25rem}
-      .fh-card .fh-card.fh-tile-card>.fh-tile-end+.fh-cell{margin-block-start:.5rem}
       .fh-tile-end{display:flex;align-items:center;gap:.25rem;margin-inline-start:var(--fh-inset)}
-      .fh-tile-end:empty{display:none}
+      .fh-tile-bottom{display:flex;flex-direction:column;gap:.5rem;grid-column:1/-1;margin-block:calc(.5rem - .5*var(--fh-inset-block)) 1rem}
+      .fh-tile-bottom>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:stretch}
+      :is(.fh-tile-end,.fh-tile-bottom):empty{display:none}
       .fh-tile-end>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
-      .fh-tile-card>.fh-cell:last-child{margin-block-end:1rem}
       .fh-tile .fh-reading{font-size:.875em}
       """
   }

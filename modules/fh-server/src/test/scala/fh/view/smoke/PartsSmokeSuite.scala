@@ -118,9 +118,9 @@ class PartsSmokeSuite extends SmokeSuite {
             page,
             """() => { const r = e => e.getBoundingClientRect();
               |  const card = [...document.querySelectorAll('.fh-tile-card')]
-              |    .find(e => e.querySelector(':scope>.fh-tile-end:not(:empty)+.fh-cell'));
+              |    .find(e => e.querySelector(':scope>.fh-tile-end:not(:empty)+.fh-tile-bottom>.fh-cell'));
               |  const [row, end, first] =
-              |    ['.fh-tile', '.fh-tile-end', '.fh-tile-end+.fh-cell'].map(s => r(card.querySelector(':scope>' + s)));
+              |    ['.fh-tile', '.fh-tile-end', '.fh-tile-bottom>.fh-cell'].map(s => r(card.querySelector(':scope>' + s)));
               |  const side = first.left - r(card).left, other = r(card).right - first.right;
               |  return [end.left >= row.right - 1, end.top < row.bottom, first.top >= end.bottom - 1,
               |    Math.abs(side - other) < 1, first.width > r(card).width * .8].join() }""".stripMargin

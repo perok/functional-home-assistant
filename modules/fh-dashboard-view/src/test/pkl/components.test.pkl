@@ -817,7 +817,7 @@ facts {
     // tap.
     local row = t.indexOf(#"<div class="fh-tile"#)
     t.indexOf("data-on:click") > row
-    t.contains(#"</span></div><div class="fh-tile-end">{{{end}}}</div>{{{bottom}}}"#)
+    t.contains(#"</span></div><div class="fh-tile-end">{{{end}}}</div><div class="fh-tile-bottom">{{{bottom}}}</div>"#)
     !t.take(row).contains("data-on:click")
     // Dimmed on the row too, so a tile refusing a press leaves its latch alone.
     !t.take(row).contains("fh-disabled")
