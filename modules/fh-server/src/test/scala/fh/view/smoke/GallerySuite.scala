@@ -4,7 +4,8 @@ import cats.effect.IO
 import com.microsoft.playwright.{Locator, Page}
 import com.microsoft.playwright.options.{AriaRole, ColorScheme}
 import fh.view.build.PklBuild
-import fh.view.model.{Dashboard, Theme}
+import fh.view.model.Dashboard
+import fh.view.runtime.TestServer
 import fh.view.testkit.{FixtureEntries, PklFixture, Scene, VisualSnapshot}
 import io.circe.parser
 import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
@@ -67,12 +68,18 @@ class GallerySuite extends SmokeSuite {
   }
 
   test("a page of parts looks right in no theme") {
-    withPage(scene(FixtureEntries.parts, Some(Theme())), viewport) {
-      (page, _) =>
-        IO.blocking {
-          ready(page)
-          VisualSnapshot.check("page/parts-bare", whole(page))
-        }
+    val e = FixtureEntries.parts
+    val served = TestServer.servedWorkspace(
+      e.slug,
+      e.source,
+      e.entities,
+      settings = BareThemeSmokeSuite.Settings
+    )
+    withPageOn(served, viewport) { (page, _) =>
+      IO.blocking {
+        ready(page)
+        VisualSnapshot.check("page/parts-bare", whole(page))
+      }
     }
   }
 
@@ -160,7 +167,7 @@ object GallerySuite {
   /** The dashboard as its site serves it, each card's root saying which card it
     * is.
     */
-  private def scene(e: FixtureEntries.Entry, theme: Option[Theme] = None) =
+  private def scene(e: FixtureEntries.Entry) =
     Scene
       .of(
         named(
@@ -168,7 +175,7 @@ object GallerySuite {
             e.slug,
             e.source,
             e.dump,
-            theme.getOrElse(PklFixture.defaultSiteTheme)
+            PklFixture.defaultSiteTheme
           )
         ),
         named(PklFixture.defaultSiteRoot)
