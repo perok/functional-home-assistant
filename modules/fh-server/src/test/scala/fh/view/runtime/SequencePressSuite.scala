@@ -62,7 +62,9 @@ class SequencePressSuite extends DumpOnTimeout {
       ts: TestServer,
       node: String,
       seen: String = "{}"
-  ): IO[(answer: (Status, String), calls: Vector[String], mode: Option[String])] =
+  ): IO[
+    (answer: (Status, String), calls: Vector[String], mode: Option[String])
+  ] =
     for {
       v <- ts.viewer()
       at <- ts.pressOf(node)
@@ -94,24 +96,26 @@ class SequencePressSuite extends DumpOnTimeout {
   }
 
   test("a refused call ends the press, and says why") {
-    served(FakeConfig(failCalls = true)).use(press(_, "steps_c_0")).map { refused =>
-      assertEquals(refused.calls, Vector("toggle"))
-      assertEquals(refused.mode, None)
-      assertEquals(
-        toast(refused.answer._2),
-        Some("call_service rejected by the fake")
-      )
-      assert(refused.answer._2.contains("_steps_c_0__error"), clue = refused)
+    served(FakeConfig(failCalls = true)).use(press(_, "steps_c_0")).map {
+      refused =>
+        assertEquals(refused.calls, Vector("toggle"))
+        assertEquals(refused.mode, None)
+        assertEquals(
+          toast(refused.answer._2),
+          Some("call_service rejected by the fake")
+        )
+        assert(refused.answer._2.contains("_steps_c_0__error"), clue = refused)
     }
   }
 
   test("a call still running lets the next step go, and the page is told") {
-    served(FakeConfig(callDelay = 2.seconds)).use(press(_, "steps_c_0")).map { slow =>
-      assertEquals(slow.mode, Some("film"))
-      assertEquals(
-        toast(slow.answer._2),
-        Some(PageActions.StillWorkingMessage)
-      )
+    served(FakeConfig(callDelay = 2.seconds)).use(press(_, "steps_c_0")).map {
+      slow =>
+        assertEquals(slow.mode, Some("film"))
+        assertEquals(
+          toast(slow.answer._2),
+          Some(PageActions.StillWorkingMessage)
+        )
     }
   }
 
@@ -139,7 +143,10 @@ class SequencePressSuite extends DumpOnTimeout {
         )
         // Refused before the first step, which would have run on its own.
         assertEquals((stale.calls, stale.mode), (Vector.empty, None))
-        assertEquals((shown.calls, shown.mode), (Vector("unlock"), Some("film")))
+        assertEquals(
+          (shown.calls, shown.mode),
+          (Vector("unlock"), Some("film"))
+        )
       }
     }
   }
