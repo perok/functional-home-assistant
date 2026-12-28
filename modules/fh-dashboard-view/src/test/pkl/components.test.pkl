@@ -2204,6 +2204,12 @@ facts {
     module.catch(() -> c.entitySlider(volume).headNode).contains("give it the hass.Axis to set")
   }
 
+  ["a slider's range is narrowed in the unit its axis counts in"] {
+    local tv: hass.MediaPlayerEntity = new { entity_id = "media_player.tv" }
+    c.entitySlider(tv).min(0.1).max(0.6).rangeMin == 0.1
+    c.entitySlider(tv).min(0.1).max(0.6).rangeMax == 0.6
+  }
+
   ["a chart stage's params are typed on the wire, and an unset one is absent"] {
     // The JSON `ChartStyleSuite` decodes: a number, not a string, and no null.
     new JsonRenderer { omitNullProperties = true; indent = "" }
