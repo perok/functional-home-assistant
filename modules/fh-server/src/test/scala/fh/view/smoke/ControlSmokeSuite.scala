@@ -505,19 +505,20 @@ class ControlSmokeSuite extends SmokeSuite {
       for {
         // Both badges paint from bindings, so wait for those to land.
         _ <- IO.blocking(
-          assertThat(page.locator("article.fh-toggle[data-switched=on]"))
+          assertThat(
+            page.locator("article.fh-entity .fh-switch[data-switched=on]")
+          )
             .hasCount(2)
         )
         _ <- IO.blocking(
           assertThat(page.locator("article.fh-entity.fh-cell.fh-active"))
-            .hasCount(1)
+            .hasCount(3)
         )
         json <- IO.blocking(
           page
             .evaluate(
               """() => {
-                |  const tile = document.querySelector('article.fh-entity');
-                |  const [plain, long] = document.querySelectorAll('article.fh-toggle');
+                |  const [tile, plain, long] = document.querySelectorAll('article.fh-entity');
                 |  const look = el => getComputedStyle(el);
                 |  const title = long.querySelector('.fh-text');
                 |  return JSON.stringify({
@@ -546,6 +547,34 @@ class ControlSmokeSuite extends SmokeSuite {
         assertEquals(str("textOverflow"), "ellipsis", clue = m)
         assert(num("switchRight") <= num("cardRight"), clue = m)
       }
+    }
+  }
+
+  test("a toggle's row is not pressed, until it is given a tap") {
+    withPage(
+      Scene.of(SmokeDashboard.switchCards).entity(SmokeDashboard.switchLight)
+    ) { (page, ts) =>
+      val cards = page.locator("article.fh-entity")
+      def pressText(n: Int) =
+        IO.blocking(cards.nth(n).locator(".fh-lines").click())
+      for {
+        _ <- ts.awaitLive()
+        _ <- pressText(1)
+        // The control: the same press on the entity card beside it is a call.
+        _ <- IO.blocking(
+          page.waitForResponse("**/sse/call/**", () => cards.nth(0).click())
+        )
+        calls <- ts.fake.recordedCalls
+        _ <- IO(assertEquals(calls.length, 1, calls))
+        _ <- IO.blocking(
+          page.waitForResponse(
+            "**/sse/call/**",
+            () => cards.nth(1).locator(".fh-switch").click()
+          )
+        )
+        after <- ts.fake.recordedCalls
+        _ <- IO(assertEquals(after.length, 2, after))
+      } yield ()
     }
   }
 

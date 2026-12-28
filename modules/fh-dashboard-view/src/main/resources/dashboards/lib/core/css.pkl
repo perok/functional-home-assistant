@@ -167,8 +167,7 @@ const local shellCss: String = """
 /// space, on both sides of a centred text; `fh-badge`, the round seat a card's
 /// glyph sits in (`badge.pkl`), `--fh-badge-size` across (a button sizes it to
 /// itself); `fh-lines`, a title with its reading and second line under it;
-/// `fh-tile-card` and its `fh-tile` row, badge then lines then whatever the
-/// card ends on, which the tile and the switch share.
+/// `fh-tile-card` and its `fh-tile` row, badge then lines.
 ///
 /// A badge is the accent glyph on the plain seat, on or with no off (a
 /// sensor); a badge marked `fh-onoff` (one that can be off, `badge.pkl`) dims

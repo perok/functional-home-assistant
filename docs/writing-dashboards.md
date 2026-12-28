@@ -278,7 +278,7 @@ Cards have named places for more:
 |---|---|---|
 | `start` | before the text | a title |
 | `end` | beside the text | a title, an entity card, a slider |
-| `bottom` | under the text, the card's full width | an entity card |
+| `bottom` | under the text, the card's full width | an entity card, a slider |
 
 ```pkl
 (c.entityCard(dump.entities.printer)) {
@@ -294,7 +294,12 @@ Cards have named places for more:
 - **`end { x }` adds** to what the card has there already, and
   **`end = new Listing { x }` replaces it**. A light's slider has the switch
   between brightness and colour in its `end`: the first keeps it, the second
-  leaves it out. `c.lock.controls(l)` has its buttons in its `bottom`.
+  leaves it out, and `bottom { c.its.mainControl.style("buttons") }` then puts it
+  under the slider instead. `c.lock.controls(l)` has its buttons in its `bottom`.
+- What is in a place is pressed by itself, and does not change what a tap on the
+  card does. `c.toggle(l)` is an entity card with a switch in its `end`, where
+  only the switch is pressed; `c.toggle(l).tapAction(c.view.moreInfo(l))` gives
+  the rest of the card a tap as well.
 
 ## A card of your own, from parts
 
@@ -324,6 +329,7 @@ made for this:
 | `c.bar.percent(e)` | a progress bar |
 | `c.button("…", tap)`, `c.pill(tap)` | something to press |
 | `c.select(…)` | one of several values |
+| `c.entitySwitch(e)` | an on/off switch alone, for an `end` |
 | `c.thinSlider(e)` | a slider's track alone, for a `bottom` |
 | `c.stepper(e)` | a minus and a plus around the number, for an `end` or a `bottom` |
 

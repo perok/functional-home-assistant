@@ -87,6 +87,20 @@ Between using a card and writing a template, an author composes, two ways:
   put there and `end = new Listing { x }` replaces it, both plain Pkl. A library card that fills a
   place does it by amending too.
 
+**This is the rule for every card there is or will be**, so that what an author learnt on one holds on
+the next:
+
+- **What a card can hold more of is a place**, never a flag on it, a second version of it, or a
+  template of its own. `c.toggle(l)` is an entity card with a switch in its `end`, so it has a second
+  line, a `bottom` and every other option an entity card has.
+- **A card that is a row about one thing has `end` and `bottom`**, and takes `c.its` items in both; a
+  heading has `start` and `end`.
+- **The control a card is built round is also a part, alone**: `c.entitySwitch`, `c.thinSlider`,
+  `c.stepper`. A part has no places; the card it stands in does.
+- **What stands in a place is pressed by itself.** Filling one never makes the card tappable, nor
+  changes what a tap on it does: that is the card's own `tapAction`. A card made for the control in it
+  has none until it is given one (`c.toggle`), so a near miss does nothing.
+
 Both are promises that hold while a template changes. Extending a card's class depends on that
 template, so it stays with the classes already open.
 

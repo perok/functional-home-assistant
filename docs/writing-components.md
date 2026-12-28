@@ -537,6 +537,15 @@ class Panel extends nodeMod.Node {
 tap a pill. Use our names for yours, `start`, `end` and `bottom`, and keep it a
 `Listing`, so an author can add to what your card puts there.
 
+Our cards all follow the same rules, and yours fits beside them when it does too:
+
+- When a card should be able to hold one more thing, give it a place rather than
+  an option for that thing.
+- What is in a place has its own tap. Keep places outside the element that has
+  your card's tap, so a press on one is never also a press on the card.
+- If your card is built round a control, make that control a card of its own, so
+  it can stand in the `end` or `bottom` of any other.
+
 Place each nodes slot exactly once, outside any `{{#…}}` section; the build
 says so if you don't, and it names a slot a card lists but its template never
 places. A nodes slot has no `.bind` or `.raw`: those belong to the plain

@@ -94,6 +94,11 @@ object FixtureEntries {
         |  (c.lock.controls(lock) as c.EntityCard) { bottom { c.label("Shuts itself at ten") } }
         |  (c.entitySlider(kitchen)) { end { c.its.toggle } }
         |  c.card(new { (c.entitySlider(kitchen)) { members { c.entitySlider(lamp) } } })
+        |  (c.toggle(lamp)) { secondary = "By the sofa"; bottom { c.thinSlider(lamp) } }
+        |  c.toggle(kitchen).tapAction(c.view.moreInfo(kitchen))
+        |  (c.entityCard(lamp)) { end { c.entitySwitch(lamp) } }
+        |  (c.entitySlider(kitchen)) { bottom { c.entityCard(temp); c.entitySlider(lamp) } }
+        |  (c.entitySlider(kitchen)) { members { c.entitySlider(lamp) }; bottom { c.label("Both") } }
         |})
         |""".stripMargin
   )

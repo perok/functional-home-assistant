@@ -1,6 +1,6 @@
-/// The things you press that are ABOUT an entity: an entity button and a
-/// toggle. The ones that know nothing about Home Assistant are
-/// `components/base/button.pkl`'s.
+/// The things you press that are ABOUT an entity: an entity button, an entity's
+/// switch and the card holding one. The ones that know nothing about Home
+/// Assistant are in `components/base/`.
 module components.control
 
 import "../core/icon.pkl" as icons
@@ -10,6 +10,7 @@ import "../core/simple.pkl" as simpleMod
 import "../hass.pkl"
 import "base/button.pkl" as buttonMod
 import "base/onoff.pkl" as switchMod
+import "entity.pkl" as entityMod
 
 /// [[buttonMod.Button]] filled from an entity: its name, its icon (live where
 /// the domain's follows its state, as on a tile), its domain's tap, and it as
@@ -26,21 +27,35 @@ class EntityButton extends buttonMod.Button {
 
 const function entityButton(e: hass.Entity): EntityButton = new EntityButton { entity = e }
 
-/// [[switchMod.Switch]] filled from an entity: on while it is `on`, flipping
-/// it does what its domain does. A domain with no action fails the build
-/// rather than render a switch that does nothing; `EntityCard` falls back to
-/// more-info instead.
-class Toggle extends switchMod.Switch {
+/// [[switchMod.Switch]] filled from an entity: on while the entity is, by the
+/// rule its card's badge follows, and flipping it does what its domain does. A
+/// domain with no action fails the build rather than render a switch that does
+/// nothing.
+class EntitySwitch extends switchMod.Switch {
   hidden entity: hass.Entity
-  label = entity.friendly_name ?? entity.entity_id
-  on = (simpleMod.enumOf("on", "on", "")) {
+  name = entity.friendly_name ?? entity.entity_id
+  on = (slotMod.activeAs(entity, "on", "") ?? simpleMod.enumOf("on", "on", "")) {
     default = ""
   }
-  // The switch's own reading as a bool, so the badge and the checkbox agree.
-  active = slotMod.stateIn(entity, List("on"))
-  tapAction = tapMod.byDomain(entity) ?? throw(buttonMod.noAction("c.toggle"))
+  tapAction = tapMod.byDomain(entity) ?? throw(buttonMod.noAction("c.entitySwitch"))
   subject = entity.entity_id
-  icon = icons.iconOf(entity)
+}
+
+const function entitySwitch(e: hass.Entity): EntitySwitch = new EntitySwitch { entity = e }
+
+/// An entity card with its switch in its `end`. Only the switch is pressed; the
+/// row takes a tap when it is given one.
+class Toggle extends entityMod.EntityCard {
+  // The switch says it.
+  value = null
+  tapAction = null
+  // A nested body cannot see what is inherited, hence each `let`.
+  local ownSwitch: EntitySwitch =
+    let (own = entitySwitch(entity)) let (l = label) let (d = disabled) (own) {
+      name = if (l is String) l else own.name
+      disabled = d
+    }
+  end { ownSwitch }
 }
 
 function toggle(e: hass.Entity): Toggle = new Toggle { entity = e }
