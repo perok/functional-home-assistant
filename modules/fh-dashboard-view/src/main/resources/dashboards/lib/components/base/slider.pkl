@@ -724,6 +724,11 @@ const local sliderCss: String = """
   .fh-slider-members .fh-slider-top{display:grid;min-block-size:3rem}
   .fh-slider-members :is(.fh-slider-head,.fh-slider-body>.fh-slider){grid-area:1/1}
   .fh-slider-members .fh-slider-head{padding-block:0;--fh-head-pad:.75rem}
+  /* A tile in another card has no inset, having no edge there. As a row it has
+     one, so it takes a slider row's insets. */
+  .fh-slider-group .fh-slider-members .fh-card>.fh-tile{padding-inline:.75rem}
+  .fh-slider-group .fh-slider-members .fh-card>.fh-tile-end{padding-inline-end:.25rem}
+  .fh-slider-group .fh-slider-members .fh-card.fh-tile-card>.fh-cell{margin-inline:.75rem}
   /* The veil keeps the label readable over a saturated band. */
   .fh-slider-body>.fh-slider.fh-track-hue{--fh-track-veil:color-mix(in srgb,var(--fh-surface) 35%,transparent);
   background:linear-gradient(var(--fh-track-veil),var(--fh-track-veil)),

@@ -6,6 +6,7 @@ import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.ColorScheme
 import fh.view.runtime.TestServer
+import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.{
   FixtureEntity,
   HouseFixture,
@@ -339,6 +340,37 @@ class LightSliderSmokeSuite extends SmokeSuite {
           )
         }
       }.void
+    }
+  }
+
+  test(
+    "every row under a slider has its icon at one inset, whatever the card"
+  ) {
+    val lamp = SmokeDashboard.groupDimmer
+    val e = s"dump.entities.${lamp.dumpKey}"
+    val dash = PklFixture.buildDashboard(
+      "smoke-slider-rows",
+      s"""amends "@fh-dashboard/entry.pkl"
+         |
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |
+         |card = (c.entitySlider($e)) {
+         |  members { c.entitySlider($e); c.entityCard($e); c.toggle($e) }
+         |}
+         |""".stripMargin,
+      HouseFixture.dumpWith(lamp)
+    )
+    withPage(Scene.of(dash).entity(lamp)) { (page, _) =>
+      IO.blocking {
+        val insets = page
+          .evaluate(
+            """() => [...document.querySelectorAll('.fh-slider-members .fh-card')].map(r =>
+              |  String(Math.round(r.querySelector('.fh-badge').getBoundingClientRect().left - r.getBoundingClientRect().left)))""".stripMargin
+          )
+          .asJsStrings
+        assertEquals(insets, List("12", "12", "12"))
+      }
     }
   }
 
