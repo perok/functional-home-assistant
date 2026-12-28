@@ -753,6 +753,15 @@ facts {
       .contains("this card has none")
   }
 
+  ["an entity card refuses an attribute its entity cannot have, where the kind lists them"] {
+    // Documented, with none of them reported now.
+    c.entityCard(plainLock).value("code_format").slotsByName.containsKey("value")
+    c.entityCard(plainLock).value("entity_picture").slotsByName.containsKey("value")
+    module.catch(() -> c.entityCard(plainLock).value("code_fromat").slotsByName)
+      .contains("lock.plain has no attribute 'code_fromat'")
+    c.entityCard(plainLock).value(c.attr("battery_level")).slotsByName.containsKey("value")
+  }
+
   ["a container as a call is the container amended"] {
     c.column(new { c.label("a"); c.row(new { c.label("b") }).justify("center") })
       == (c.column) { children { c.label("a"); (c.row) { justify = "center"; children { c.label("b") } } } }

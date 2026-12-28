@@ -553,8 +553,7 @@ class PklBuildSuite extends munit.FunSuite {
       }
     )
     assertEquals(
-      DashboardBuild
-        .unknownServices(Json.obj("services" -> known), List(d)),
+      DashboardBuild.unknownServices(known, List(d)),
       Nil
     )
   }

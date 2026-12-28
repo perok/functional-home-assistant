@@ -145,7 +145,7 @@ const local function checkLive(items: List<Member>, name: String): simpleMod.Att
 
         If this is a real attribute the schema does not model yet — an
         integration-specific one such as `off_brightness` — write
-        `q.attr("\(name)")`, which means "a live attribute, unchecked".
+        `q.attr("\(name)")`, which takes any name.
         """)
 
 /// A registry fact the build can read: a property holding a scalar, or null.

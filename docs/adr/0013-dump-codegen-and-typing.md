@@ -93,8 +93,8 @@ takes one, so a misspelled service is flagged while it is typed.
 - **Not a union of names in the library:** the library cannot see a home, so it could hold only a
   list we ship, and a misspelling would print all of it.
 - **The fields are not checked:** HA's own description of them is not complete.
-- **`c.tap.service("a/b")`** names one the dump lacks. Services come and go, so the server only warns,
-  when it reads the home, about one HA does not have (`DashboardBuild.unknownServices`).
+- **`c.tap.service("a/b")`** names one the dump lacks. Services come and go, so the server only warns
+  about one HA does not have ("Names only the server can check", below).
 
 ### The live-attribute schema, derived and never observed
 
@@ -103,7 +103,32 @@ misspelt attribute is an error instead of a card that never updates. It is **der
 from capability attributes**, never observed: an unavailable light reports 2 attributes where an
 available one reports 12, so an observed schema would re-hash the package whenever a bulb left the
 mesh. (Measured: a light's colour modes predict its reported set exactly; a colour-TEMP light
-reports the colour representations too.) An unmodelled domain's schema is empty and unchecked.
+reports the colour representations too.) An unmodelled domain's schema is empty, and its names are checked by the
+server.
+
+### Names only the server can check
+
+The build knows an attribute the dump carries, and a modelled domain's schema. Any other name a
+dashboard reads, `c.attr("x")` and one inside a CEL included, is checked by the server against the
+home, and only warned about in the log (`ServerApp.warnUnknown`): after each edit and each time Home
+Assistant connects, once it has started.
+
+| The attribute is | |
+|---|---|
+| **documented** by Home Assistant for that kind of entity | known, whatever the entity reports now: a player that is off has no `media_title` |
+| not documented, but **on the entity now** | known: integrations add their own, `battery_voltage` on a sensor |
+| **neither** | a warning, as it is probably misspelled |
+
+- **What is documented** is the names in HA's own sources, vendored in `HassAttributes`. The capability
+  attributes the dump carries are the other half of the same lists, and are not repeated there.
+- **An undocumented name never enters the dump.** Which ones an entity reports follows its state, so
+  naming them would re-hash the package as `volatileAttrs` observed would. The server asks HA instead,
+  for the entities a dashboard reads and nothing else.
+- **An entity that is unavailable or gone says nothing**, as it may well have it, so the others a set
+  reads decide. One of them having it is enough: a set over sensors of many makes reads what some have.
+- **A warning and not an error**, since the entity may report it later. A light and a lock list what
+  they can report, so there a name outside the list fails the build, and `c.attr("x")` is the way
+  round, which this check then covers.
 
 ### Shared classes carry identity; per-entity classes carry capability
 
@@ -200,7 +225,7 @@ In the order the pieces depend on each other:
 
 1. **Read the domain's spec page**: its `*EntityFeature` and its capability attributes.
 2. **Carry the attributes** (`RegistryDump.CapabilityAttributes`) — *after* checking them against
-   live `subscribe_entities` deltas. Skip any live value.
+   live `subscribe_entities` deltas. Skip any live value: its name is in `HassAttributes`.
 3. **Vendor the constants** in `lib/hass/<domain>.pkl` (imported with an `as` alias: Pkl binds an
    import to its file name). A string union typing a dump field also goes in
    `HassVocabulary.scala`.

@@ -272,25 +272,26 @@ private[runtime] class LiveSite(
   def changes: Stream[IO, Map[String, LiveSlug]] =
     served.discrete.map(_.entries.view.mapValues(_.live).toMap)
 
-  /** The entity set the upstream subscription is narrowed to ([[HaFeed]]). Live
-    * at both levels: the slug set, and each slug's renderer. Empty means
-    * nothing is owed, not "unfiltered" (that is `None` one layer up).
+  /** The renderers serving, at each change: of the slug set, or of one slug's.
     */
-  def watchedEntities: Stream[IO, Set[String]] =
+  def renderers: Stream[IO, List[Renderer]] =
     changes.switchMap { slugs =>
       NonEmptyList.fromList(slugs.values.toList) match {
-        case None       => Stream.emit(Set.empty[String])
+        case None       => Stream.emit(Nil)
         case Some(live) =>
           live
-            .traverse(l =>
-              l.renderer.map(
-                _.rendererOf.fold(Set.empty[String])(_.watchedEntities)
-              )
-            )
+            .traverse[[A] =>> Signal[IO, A], RendererState](_.renderer)
             .discrete
-            .map(_.reduceLeft(_ ++ _))
+            .map(_.toList.flatMap(_.rendererOf))
       }
-    }.changes
+    }
+
+  /** The entity set the upstream subscription is narrowed to ([[HaFeed]]).
+    * Empty means nothing is owed, not "unfiltered" (that is `None` one layer
+    * up).
+    */
+  def watchedEntities: Stream[IO, Set[String]] =
+    renderers.map(_.foldMap(_.watchedEntities)).changes
 
   /** A slug the entrypoint owns keeps its origin, so the next reload restores
     * it; a new one is [[Origin.Pushed]], out of [[applySite]]'s reach.

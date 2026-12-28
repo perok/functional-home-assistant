@@ -331,6 +331,10 @@ class Renderer(val validated: Dashboard.Validated) {
   private[runtime] lazy val watched: Watched =
     sourceIndex.watched ++ staleIndex.watched
 
+  /** The attributes this dashboard names, by entity. */
+  private[runtime] def attributes: Map[String, Set[String]] =
+    sourceIndex.attributes |+| staleIndex.attributes
+
   // A key only a decision reads (a fetch slot's `valueWhile`) is still read.
   private def readsKey(k: SourceKey): Boolean =
     sourceIndex.reads(k) || staleIndex.reads(k)

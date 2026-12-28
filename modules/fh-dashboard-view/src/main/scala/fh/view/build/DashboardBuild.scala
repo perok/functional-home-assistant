@@ -1,6 +1,7 @@
 package fh.view.build
 
 import api.homeassistant.HomeAssistantApi
+import api.homeassistant.ws.domain.EntitiesEvent
 import cats.effect.IO
 import cats.syntax.all.*
 import fh.view.runtime.render.CompiledTheme
@@ -71,17 +72,70 @@ object DashboardBuild {
     }
   }
 
-  /** The services `dashboards` call that the home does not have: only
-    * `c.tap.service("…")` can name one. `dump` is [[RegistryDump.fetch]]'s.
+  /** What `dashboards` name that the home does not have, a line for each, once
+    * Home Assistant has started. Only a warning: a service and an attribute
+    * come and go with their integration. `reads` is the attributes they read,
+    * by entity.
+    */
+  def unknownNames(
+      api: HomeAssistantApi[IO],
+      dashboards: Iterable[Dashboard],
+      reads: Map[String, Set[String]]
+  ): IO[List[String]] =
+    RegistryDump.awaitRunning(api, IO.unit) *> (
+      api.getServices.map(unknownServices(_, dashboards)),
+      // An empty `entity_ids` means the whole house to HA.
+      if (reads.isEmpty) IO.pure(Nil)
+      else
+        RegistryDump
+          .snapshot(api, Some(reads.keySet))
+          .map(unknownAttributes(_, reads))
+    ).mapN((services, attributes) =>
+      services.map(s =>
+        s"a dashboard calls '$s', which Home Assistant does not have now"
+      ) ++ attributes.map((name, of) =>
+        s"a dashboard reads the attribute '$name', which Home Assistant does " +
+          s"not document and none of these has now: ${of.take(3).mkString(", ")}" +
+          (if (of.sizeIs > 3) s" and ${of.size - 3} more" else "")
+      )
+    )
+
+  /** The attribute names that are probably misspelled, with who they are read
+    * of: HA documents no such attribute for any of them
+    * ([[HassAttributes.documents]]), and none reports it. One that is
+    * unavailable, or gone, says nothing either way. A name one of several has
+    * is right, as a set over sensors of many makes reads it (ADR 0013).
+    */
+  def unknownAttributes(
+      home: Map[String, EntitiesEvent.Full],
+      reads: Map[String, Set[String]]
+  ): List[(String, List[String])] = {
+    val answering = home.filter((_, e) => e.state != "unavailable")
+    def missing(id: String, name: String): Boolean =
+      !answering(id).attributes.contains(name) &&
+        !HassAttributes.documents(id.takeWhile(_ != '.'), name)
+    reads.toList
+      .filter((id, _) => answering.contains(id))
+      .flatMap((id, names) => names.toList.map(_ -> id))
+      .groupMap(_._1)(_._2)
+      .toList
+      .collect {
+        case (name, of) if of.forall(missing(_, name)) => name -> of.sorted
+      }
+      .sortBy(_._1)
+  }
+
+  /** The services `dashboards` call that are not among HA's `services`: only
+    * `c.tap.service("…")` can name one.
     */
   def unknownServices(
-      dump: Json,
+      services: Json,
       dashboards: Iterable[Dashboard]
   ): List[String] = {
-    val known = for {
-      domains <- dump.hcursor.downField("services").focus.flatMap(_.asObject)
-    } yield domains.toList.flatMap((domain, services) =>
-      services.asObject.toList.flatMap(_.keys).map(s => s"$domain/$s")
+    val known = services.asObject.map(
+      _.toList.flatMap((domain, services) =>
+        services.asObject.toList.flatMap(_.keys).map(s => s"$domain/$s")
+      )
     )
     val called = dashboards.toList
       .flatMap(_.calls.values)
