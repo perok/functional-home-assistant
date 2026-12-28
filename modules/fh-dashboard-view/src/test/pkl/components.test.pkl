@@ -1828,7 +1828,7 @@ facts {
     defaults.apply(s) == Map("control", "brightness")
     // The switch is a cycling select of `control`: each face chooses the next, so a
     // tap steps round.
-    local steps = (s.shownEnd[0] as selectMod.VarSelectCycle).optionNodes
+    local steps = (s.shownEnd[0] as selectMod.Select(card == "selectVarCycle")).optionNodes
       .map((n) -> n.declared["tap"] as slotMod.SetVarCall)
     steps.length == 3
     steps.every((d) -> d.variable == "control")

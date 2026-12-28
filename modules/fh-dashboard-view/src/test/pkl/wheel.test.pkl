@@ -68,7 +68,7 @@ facts {
     local s = (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl; c.view.colourWheel(lamp.colour!!) } }
     local bs = s.regions["head"][0].children.toList()[0].regions["children"].toList()
     bs[0].slotsByName["glyph"].value == "mdi mdi-power"
-    bs[1] is selectMod.VarSelectCycle
+    bs[1].card == "selectVarCycle"
     bs[2].slotsByName["glyph"].value == "mdi mdi-palette-swatch"
     // The heads carry none: they are the pill's.
     s.controls.every((m) -> m.head.regions["actions"].isEmpty)
@@ -82,12 +82,14 @@ facts {
 
   ["the main control switch is a select of the slider's control variable, in its style"] {
     local switchOf = (sl: Any) -> sl.regions["head"][0].children.toList()[0].regions["children"].toList()[0]
-    local sw = switchOf.apply((c.entitySlider(lamp)) { end = new Listing { c.its.mainControl.style("dropdown") } }) as selectMod.VarSelectDropdown
+    local sw = switchOf.apply((c.entitySlider(lamp)) { end = new Listing { c.its.mainControl.style("dropdown") } }) as selectMod.Select
+    sw.card == "selectVarDropdown"
     sw.choices.map((ch) -> ch.value) == List("brightness", "colourTemp", "colour")
     sw.choices.map((ch) -> ch.label) == List("Brightness", "Colour temperature", "Colour")
-    switchOf.apply((c.entitySlider(lamp)) { end = new Listing { c.its.mainControl.style("buttons") } }) is selectMod.SelectButtons
+    switchOf.apply((c.entitySlider(lamp)) { end = new Listing { c.its.mainControl.style("buttons") } }).card == "selectButtons"
     // The default list, cycling: a pill per control, the shown one baked.
-    local cyc = switchOf.apply(c.entitySlider(lamp)) as selectMod.VarSelectCycle
+    local cyc = switchOf.apply(c.entitySlider(lamp)) as selectMod.Select
+    cyc.card == "selectVarCycle"
     let (g = cyc.regions["panel"][0])
       (g.nodesSlots.findOrNull((s) -> s.choice != null)!!.fill as slotMod.NodesFill).choice.cases.length == 3
     cyc.optionNodes.every((n) -> n is c.Pill)

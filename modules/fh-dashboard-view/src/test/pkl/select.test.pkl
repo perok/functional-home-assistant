@@ -59,7 +59,7 @@ facts {
 
   ["over a variable: buttons by default, one per option, each choosing its own"] {
     local s = c.select(shade).options(List("pale", "deep"))
-    s is selectMod.SelectButtons
+    s.card == "selectButtons"
     local opts = s.children.toList()
     opts.length == 2
     route(opts[0]) == "shade=pale" && route(opts[1]) == "shade=deep"
