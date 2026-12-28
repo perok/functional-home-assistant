@@ -202,8 +202,8 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   `HomeAssistantApi.callService`). `POST /sse/call/:slug/:callId?node=<id>` presses a call the
   dashboard DECLARES (`CallDecl`, one kind per call by `kind`: a `Service` — `service`, target
   keys `entity_id`/`area_id`/`floor_id`, `data` keys, each a value expression — or a `SetVar`,
-  this viewer's choice of a node variable, `v.choose(x)`, or a clear, `v.choose(null)`; ADR
-  0023). The id is a hash of the declaration, computed in
+  this viewer's choice of a node variable, `v.choose(x)`, or a clear, `v.choose(null)` — or a
+  `Sequence` of those, `tap.then(next)`; ADRs 0023, 0019). The id is a hash of the declaration, computed in
   Scala, and `Dashboard.calls` is the allowlist by id, so admission to one dashboard is not
   admission to the whole house. The server runs its OWN evaluation of the call at the press: HA
   expands an area or a floor, the server a set to the candidates present then. The body, which
@@ -361,7 +361,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   label that fits sits still and nothing measures anything. A tab bar is deliberately outside it — it
   scrolls sideways, so a tab is reached rather than shortened,
   expr/exprOf,
-  the `c.tap` namespace (`components/tap.pkl`: what a click does IN HA, verbs that each NAME their target — `toggle(e)`/`default(e)`/`activate(x)` (a scene, script, button or helper button — `hass.Activatable`)/`call(service, target)` with `.with(key, value)`, `run(service)` for one that takes no target, plus typed domain namespaces `c.tap.lights.on|off|toggle(light|area|floor)` and `c.tap.locks.lock|unlock|openLatch(l)`; no `Tap` suffix, the namespace carries it; `c.tap(e)` is the facade METHOD beside it, the same as `default(e)`) and the `c.view` namespace beside it (`components/view.pkl`: what only changes the screen — `moreInfo(e)`/`navigate`/`link`, the popup ones and `confirm(question, tap)`), and `c.its` (`components/its.pkl`: buttons that name no target and mean the holding card's subject entity — `toggle`/`mainControl`/`colourWheel`; ADR 0015 has the pattern and how a new card or item joins it), **the default tap** (ADR 0016 — an entity card is clickable
+  the `c.tap` namespace (`components/tap.pkl`: what a click does IN HA, verbs that each NAME their target — `toggle(e)`/`default(e)`/`activate(x)` (a scene, script, button or helper button — `hass.Activatable`)/`call(service, target)` with `.with(key, value)`, `run(service)` for one that takes no target, plus typed domain namespaces `c.tap.lights.on|off|toggle(light|area|floor)` and `c.tap.locks.lock|unlock|openLatch(l)`; no `Tap` suffix, the namespace carries it; `c.tap(e)` is the facade METHOD beside it, the same as `default(e)`) and the `c.view` namespace beside it (`components/view.pkl`: what only changes the screen — `moreInfo(e)`/`navigate`/`link`, the popup ones and `confirmPopup(question, tap)`), and `c.its` (`components/its.pkl`: buttons that name no target and mean the holding card's subject entity — `toggle`/`mainControl`/`colourWheel`; ADR 0015 has the pattern and how a new card or item joins it), **the default tap** (ADR 0016 — an entity card is clickable
   by a default derived from its OWN entity: its domain's service where it has one, more-info where
   it does not — and more-info for a `lock` too, whose Lock/Unlock buttons are what act
   (`hass/actions.pkl`'s `cardOpensMoreInfo`, `c.lock.controls`) — and `tapAction = null` to opt out entirely. Every route is a build-time literal except the

@@ -62,7 +62,7 @@
 <!-- ==== as fixtured · case moreinfo_sensor_outside_temp ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_sensor_outside_temp"
   data-fh-modal="'moreinfo_sensor_outside_temp'"
-  data-on:click="evt.target === el && @post('sse/call/readings/call_4?node=moreinfo_sensor_outside_temp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/readings/call_4?node=moreinfo_sensor_outside_temp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/readings/call_4?node=moreinfo_sensor_outside_temp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/readings/call_4?node=moreinfo_sensor_outside_temp', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Outside Temperature">
 <div class="fh-cell fh-head" id="moreinfo_sensor_outside_temp_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_sensor_outside_temp_head_0_end_0"
   data-on:click="$_moreinfo_sensor_outside_temp_head_0_end_0__busy ? '' : @post('sse/call/readings/call_4?node=moreinfo_sensor_outside_temp_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"

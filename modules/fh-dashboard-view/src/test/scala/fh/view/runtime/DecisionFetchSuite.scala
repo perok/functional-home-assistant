@@ -305,15 +305,10 @@ class DecisionFetchSuite extends munit.FunSuite {
     val call = ready.calls.values.head match
       case s: Ready.ServiceCall => s
       case other                => fail(s"a service call, not $other")
-    val node = ready.card match
-      case col: Ready.Component =>
-        col.regions(LayoutNode.DefaultRegion) match
-          case List(c: Ready.Component) => c
-          case _                        => fail("one call node")
     val r = TestRenderer(d)
     def pressed(json: String) =
       r.decide(answering(json))(run =>
-        r.press(call, Nil, node, Shared.of(states()).asking(run), Map.empty)
+        r.press(call, Shared.of(states()).asking(run), Map.empty)
           .toOption
           .map(_.target.fold(Nil)(_.entityIds))
       ).unsafeRunSync()

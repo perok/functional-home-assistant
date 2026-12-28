@@ -429,10 +429,12 @@ POST /sse/call/<slug>/<callId>?node=<id>   {conn, posted, seen}
     a SetVar  -> this viewer's choice (`PageActions.choose`), committed last (ADR 0025, 0033)
     a Service -> checked against the call on the node as it stands NOW; `posted` decoded by its
                  declared type; `seen` compared with the server's own values; then HA is called
+    a Sequence -> every step checked so first, then each run once the one before it is done; a
+                 refused one ends it (`PageActions.inTurn`, ADR 0019)
 answer: 204, and the new state arrives over the stream
         or 200 with signals, when it is refused: the control's error, the ask cleared, a toast
         (ADR 0024; the bundle reads a body only on exactly 200)
-        or, after 10 s, 200 with a toast saying HA is still working; if the call then fails within
+        or, 10 s into a call, 200 with a toast saying HA is still working; if the call then fails within
         5 min, the page is told over its stream, outside the session's numbering (ADR 0019)
 ```
 

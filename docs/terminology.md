@@ -224,8 +224,8 @@ another. ADR 0016, 0023, 0024.
 
 **Declared call** — what a press asks, as a value the build writes down (`CallDecl`), one kind
 per call: a service call (`service`, its target keys and its `data` keys, each a value expression,
-every entity read named), or a **choice** (`SetVar`: a node variable and the value it chooses, or
-none to clear it). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
+every entity read named), a **choice** (`SetVar`: a node variable and the value it chooses, or
+none to clear it), or a **sequence** of those, its steps (`tap.then(next)`, ADR 0019). A node places its calls by name (`tapMod.tapCall` is `tap`). The server
 evaluates the declaration itself at the press; the page only names it. ADR 0023.
 
 **Exclusion** — what a call's `exclude` leaves out of its target: ids under the target's own keys
@@ -241,7 +241,8 @@ in the call and decoded as its type: the one client input that reaches HA.
 
 **Seen** — what the page last knew of the call a node places: each `service` or `data` field that
 reads live state, and reads no fetch and no posted value. The build adds a `Handler` slot for
-each; the press posts their values and the server refuses one that differs from its own.
+each; the press posts their values and the server refuses one that differs from its own. A later
+step's are named with its place, `2.service`.
 ADR 0016, 0023.
 
 **Guard** — the attribute on a tappable element that refuses a second click while the first is still

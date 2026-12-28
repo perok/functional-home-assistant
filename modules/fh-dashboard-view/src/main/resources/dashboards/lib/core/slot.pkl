@@ -178,6 +178,13 @@ class SetVarCall extends CallDecl {
   value: String?
 }
 
+/// Each of [[steps]] once the one before it is done, a refused one ending the
+/// press.
+class SequenceCall extends CallDecl {
+  kind: "Sequence" = "Sequence"
+  steps: List<ServiceCall|SetVarCall>(length > 1)
+}
+
 /// A call a node places under [[name]], which its template posts with
 /// `tapMod.post`; the renderer fills [[callId]], [[seen]] and [[pending]]. A
 /// template piece shared across cards places one with no [[declares]].

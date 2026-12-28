@@ -138,7 +138,7 @@ object DashboardBuild {
       )
     )
     val called = dashboards.toList
-      .flatMap(_.calls.values)
+      .flatMap(_.calls.values.flatMap(_.each))
       .collect { case s: CallDecl.Service => s.service.literal }
       .flatten
     called.distinct.sorted.filterNot(known.getOrElse(Nil).contains)

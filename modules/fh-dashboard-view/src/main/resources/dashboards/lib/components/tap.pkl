@@ -55,7 +55,7 @@ function call(service: hass.Service, target: core.Target|q.EntitySet): core.Call
 
 /// `service`, for one that acts on nothing named:
 /// `c.tap.run(dump.services.homeassistant.restart)`. Ask first with
-/// `c.view.confirm`.
+/// `c.view.confirmPopup`.
 function run(service: hass.Service): core.Call = core.run(service)
 
 /// A service by its name, for one the dump does not have: a script written

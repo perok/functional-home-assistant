@@ -415,7 +415,7 @@ open class LightEntity extends Entity {
 ///
 /// Modelled in part. Not modelled: code entry (`code_format` is an ordinary
 /// attribute, but there is no keypad), and confirmation before unlocking (only
-/// the latch asks, `c.view.confirm`).
+/// the latch asks, `c.view.confirmPopup`).
 open class LockEntity extends Entity {
   domain: "lock" = "lock"
 

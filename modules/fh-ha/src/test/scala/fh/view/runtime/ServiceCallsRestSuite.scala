@@ -3,8 +3,8 @@ package fh.view.runtime
 import fh.view.runtime.homeassistant.ServiceCalls
 import fh.view.testkit.DumpOnTimeout
 
-import api.homeassistant.ServiceTarget
-import cats.effect.{IO, Ref}
+import api.homeassistant.{ServiceTarget, Unanswered}
+import cats.effect.{IO, Ref, Resource}
 import fh.view.FHError
 import io.circe.Json
 import io.circe.parser.parse
@@ -86,6 +86,16 @@ class ServiceCallsRestSuite extends DumpOnTimeout {
   test("a bare 400 still says HA refused, not that something broke") {
     refusedWith(Response[IO](Status.BadRequest).withEntity("400: Bad Request"))
       .map(assertEquals(_, "Home Assistant refused the action (HTTP 400)."))
+  }
+
+  test("a call that was sent may have run, one that was not has not") {
+    def failing(e: java.io.IOException) =
+      turnOn(Client[IO](_ => Resource.eval(IO.raiseError(e)))).attempt
+        .map(_.left.map(_.isInstanceOf[Unanswered]))
+    for
+      cut <- failing(new java.io.EOFException("reached end of stream"))
+      down <- failing(new java.net.ConnectException("Connection refused"))
+    yield assertEquals((cut, down), (Left(true), Left(false)))
   }
 
   test("a 401 says the user may not do this") {

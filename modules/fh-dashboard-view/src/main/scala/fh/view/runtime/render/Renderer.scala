@@ -680,14 +680,25 @@ class Renderer(val validated: Dashboard.Validated) {
   def componentAt(id: NodeId, shared: Shared): Option[Ready.Component] =
     nodeAt(id, shared).collect { case c: Ready.Component => c }
 
-  /** `call` run now, over `shared` with `posted` in hand: every field, and each
-    * field `node` sees as its slot would show it. `Left` names a field that
-    * gives no value.
+  /** Each field of a call that `node` sees, as its slot would show it now. */
+  def seenNow(
+      seen: List[(CallField, String)],
+      node: Ready.Component,
+      shared: Shared
+  ): List[(CallField, SlotValue)] =
+    seen.map { (field, name) =>
+      val slot = node.slots(name)
+      field -> slotValueOf(
+        slot,
+        slot.run(null, shared.states, Evaluator.unanswered)
+      )
+    }
+
+  /** `call` run now, over `shared` with `posted` in hand. `Left` names a field
+    * that gives no value.
     */
   def press(
       call: Ready.ServiceCall,
-      seen: List[(CallField, String)],
-      node: Ready.Component,
       shared: Shared,
       posted: Map[String, Any]
   ): Either[String, Renderer.Pressed] =
@@ -715,10 +726,7 @@ class Renderer(val validated: Dashboard.Validated) {
           Steps.text(service),
           Option.unless(call.target.isEmpty)(targetIds(call.target)),
           targetIds(call.exclude),
-          ListMap.from(data),
-          seen.map((field, slot) =>
-            field -> slotValueOf(node.slots(slot), run(node.slots(slot).run))
-          )
+          ListMap.from(data)
         )
       }
 
@@ -1591,7 +1599,8 @@ class Renderer(val validated: Dashboard.Validated) {
 
   /** The ask a choice writes as its press starts, on the pending signal of the
     * declaration the node reads: the assignment `tap.pending` fills. A clear
-    * asks nothing, since `pending || committed` cannot hold "nothing".
+    * asks nothing, since `pending || committed` cannot hold "nothing", and
+    * neither does one among other steps, which shows once it is made.
     */
   private def pendingOf(p: Ready.Placed, id: NodeId): String =
     dashboard.calls.get(p.id).map(_.decl) match
@@ -1599,8 +1608,8 @@ class Renderer(val validated: Dashboard.Validated) {
         vars.keyAt(id, name).fold("")(k => s"$$${k.pendingSignal} = '$value'; ")
       case _ => ""
 
-  /** What the press confirms, `{service: $…, data: {'k': $…}}`: each seen
-    * field's signal, read as the page holds it.
+  /** What the press confirms, `{service: $…, data: {'k': $…}, '2.service':
+    * $…}`: each seen field's signal, read as the page holds it.
     */
   private def seenOf(
       p: Ready.Placed,
@@ -1613,9 +1622,12 @@ class Renderer(val validated: Dashboard.Validated) {
     val data = p.seen.collect { case (CallField.Data(k), s) =>
       s"'$k': ${js(s)}"
     }
+    val later = p.seen.collect { case (f: CallField.Later, s) =>
+      s"'${f.name}': ${js(s)}"
+    }
     (service.toList ++ Option.when(data.nonEmpty)(
       data.mkString("data: {", ", ", "}")
-    ))
+    ) ++ later)
       .mkString("{", ", ", "}")
   }
 
@@ -1899,8 +1911,7 @@ object Renderer {
       service: String,
       target: Option[TargetIds],
       exclude: TargetIds,
-      data: ListMap[String, Any],
-      seen: List[(CallField, SlotValue)]
+      data: ListMap[String, Any]
   )
 
   /** A number slot's value: a number, or text that is one. */

@@ -43,15 +43,15 @@ class OpenPopup extends tapMod.SetVar {
 const function popup(popupId: varMod.Value, content: nodeMod.LayoutNode): OpenPopup =
   new OpenPopup { value = popupId; body = content }
 
-/// The popup asking `question` before `yes` is sent, under `above`. The buttons
-/// close it: an answer is all it is for.
+/// The popup asking `question` before `yes` is sent, under `above`. It closes once
+/// `yes` is done, and stays if Home Assistant refuses it.
 const function confirm(
   popupId: varMod.Value, question: String, yes: tapMod.Press, yesLabel: String, above: Listing<nodeMod.LayoutNode>
 ): OpenPopup =
   (popup(popupId, new layout.Column {
     children {
       ...above
-      buttonMod.button(yesLabel, yes).cellClass(popupBase.CLOSES)
+      buttonMod.button(yesLabel, yes.then(closePopup()))
       buttonMod.button("Cancel", closePopup())
     }
   })) { title = question }

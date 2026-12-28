@@ -34,9 +34,9 @@ says "popup":
   ✕ is the last button of the popup's header, a section title, a pill with that
   tap; Escape and a tap on the backdrop are the root's own, posting the same call. It goes to the
   dashboard also from a popup opened in another; Back is the way to the first (ADR 0005).
-- **A question before a tap is a popup** (`c.view.confirm`), whose answer also closes it: the root
-  posts its close for a press on a button marked `fh-closes`, beside the button's own call. Its id is
-  a hash of the question and the call.
+- **A question before a tap is a popup** (`c.view.confirmPopup`). Its Yes is that tap and then the
+  close, `tap.then(closePopup())` (ADR 0019), so the popup stays, with the reason, when HA refuses. Its
+  id is a hash of the question and the call.
 - **Only the open popup can be reached.** `data-fh-modal` on its root (`src/js/modal.ts`) makes the rest
   of the page card `inert` and holds the focus while the element is on the page; closing gives the focus
   back to what opened it. By presence, not by the variable's value, so a name no popup has cannot lock

@@ -718,11 +718,14 @@ private[model] object Validate:
         c: LayoutNode.Component,
         scope: Dashboard.Declared
     ): List[String] =
-      c.calls.toList.sortBy(_._1).collect {
-        case (n, CallDecl.SetVar(v, _)) if !scope.contains(v) =>
-          s"$nodeId: '$n' chooses the variable '$v', which no node at or " +
-            "above it declares"
-      }
+      c.calls.toList
+        .sortBy(_._1)
+        .flatMap((n, d) => d.each.map(n -> _))
+        .collect {
+          case (n, CallDecl.SetVar(v, _)) if !scope.contains(v) =>
+            s"$nodeId: '$n' chooses the variable '$v', which no node at or " +
+              "above it declares"
+        }
 
     /** `<slot>.jsValue` has no answer for a live non-signal slot (ADR 0017);
       * without this the var renders empty and the handler is silently
@@ -1227,9 +1230,9 @@ private[model] object Validate:
     val callErrors: List[String] =
       calls.toList
         .sortBy(_._1)
-        .collect { case (_, d: CallDecl.Service) =>
-          d
-        }
+        .flatMap(_._2.each)
+        .collect { case d: CallDecl.Service => d }
+        .distinct
         .flatMap { d =>
           val call = d.named
           // The kind of id a field names, which HA takes as text or a list of it.

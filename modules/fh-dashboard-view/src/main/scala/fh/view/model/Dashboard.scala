@@ -1051,7 +1051,9 @@ case class Dashboard(
               case Choice.Fixed(_)         => Nil
             }
         ) ++
-        c.calls.values.collect { case CallDecl.SetVar(name, _) => name }
+        c.calls.values.flatMap(_.each).collect {
+          case CallDecl.SetVar(name, _) => name
+        }
       read.filterNot(ownScopes(ix.toInt).contains)
     }.toSet
 

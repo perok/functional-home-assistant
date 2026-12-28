@@ -469,7 +469,7 @@ object FixtureEntries {
       """
         |card = (c.column) {
         |  children {
-        |    c.button("Restart", c.view.confirm("Restart Home Assistant?", c.tap.run(c.tap.service("homeassistant/restart"))))
+        |    c.button("Restart", c.view.confirmPopup("Restart Home Assistant?", c.tap.run(c.tap.service("homeassistant/restart"))))
         |    c.button("Manual", c.view.link("https://www.home-assistant.io/docs?a=1&b=2"))
         |    c.entityCard(kitchen).tapAction(c.view.link("https://example.org/kitchen"))
         |  }

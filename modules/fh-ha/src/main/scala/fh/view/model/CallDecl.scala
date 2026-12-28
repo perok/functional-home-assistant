@@ -29,11 +29,31 @@ enum CallDecl derives CanEqual:
     */
   case SetVar(variable: String, value: Option[VarValue])
 
-  def all: List[ValueExpr] = this match
+  /** Each of `steps` in turn, a refused one ending the press (ADR 0019). */
+  case Sequence(steps: List[CallDecl])
+
+  /** What it does, in order: itself, or every step's. */
+  def each: List[CallDecl.Step] = this match
+    case s: Service      => List(s)
+    case v: SetVar       => List(v)
+    case Sequence(steps) => steps.flatMap(_.each)
+
+  def all: List[ValueExpr] = each.flatMap {
     case Service(service, target, data, exclude) =>
       service :: target.values.flatten.toList ++
         exclude.values.flatten ++ data.values
     case _: SetVar => Nil
+  }
+
+  /** What it does, besides what it reaches: the fields a node can see. */
+  def doing: List[(CallField, ValueExpr)] =
+    each.zipWithIndex.flatMap {
+      case (s: Service, i) =>
+        ((CallField.Service -> s.service) ::
+          s.data.toList.map((k, e) => CallField.Data(k) -> e))
+          .map((f, e) => (if (i == 0) f else CallField.Later(i + 1, f)) -> e)
+      case (_: SetVar, _) => Nil
+    }
 
   lazy val id: CallId = CallId.of(this)
 
@@ -41,23 +61,24 @@ enum CallDecl derives CanEqual:
   def named: String = this match
     case s: Service   => s"the call ${s.service.literal.getOrElse(id)}"
     case SetVar(v, _) => s"the choice of '$v'"
+    case s: Sequence  => s.each.map(_.named).mkString(", then ")
 
-extension (s: CallDecl.Service)
-  /** What it does, besides what it reaches: the fields a node can see. */
-  def doing: List[(CallField, ValueExpr)] =
-    (CallField.Service -> s.service) ::
-      s.data.toList.map((k, e) => CallField.Data(k) -> e)
-
-/** A field of what a call does, as `seen` posts it: `{service, data: {k}}`. */
+/** A field of what a call does, as `seen` posts it: `{service, data: {k}}`, and
+  * a later step's by its name, `'2.service'`.
+  */
 enum CallField derives CanEqual:
   case Service
   case Data(key: String)
+  case Later(step: Int, field: CallField)
 
   def name: String = this match
-    case Service   => "service"
-    case Data(key) => s"data.$key"
+    case Service            => "service"
+    case Data(key)          => s"data.$key"
+    case Later(step, field) => s"$step.${field.name}"
 
 object CallDecl:
+  type Step = Service | SetVar
+
   import Strict.listMap
   import io.github.iltotore.iron.circe.given
 
@@ -75,6 +96,14 @@ object CallId:
     * each key's entries sorted.
     */
   def of(d: CallDecl): CallId =
+    MessageDigest
+      .getInstance("SHA-256")
+      .digest(canonical(d).getBytes(StandardCharsets.UTF_8))
+      .take(8)
+      .map(b => f"$b%02x")
+      .mkString
+
+  private def canonical(d: CallDecl): String =
     def sized(s: String) = s"${s.length}:$s"
     def keyed(m: Iterable[(String, String)]) =
       m.toList.sortBy(_._1).map((k, v) => sized(k) + sized(v)).mkString
@@ -85,19 +114,15 @@ object CallId:
         )
       )
     // A service call's canonical form names no kind, so no id moved with the
-    // union; it opens with a digit, which a choice's never does.
-    val canonical = d match
+    // union; it opens with a digit, which another kind's never does.
+    d match
       case CallDecl.Service(service, target, data, exclude) =>
         sized(service.inputKey) + ids(target) + ids(exclude) +
           sized(keyed(data.map((k, e) => k -> e.inputKey)))
       case CallDecl.SetVar(variable, value) =>
         "SetVar" + sized(variable) + value.fold("-")(sized)
-    MessageDigest
-      .getInstance("SHA-256")
-      .digest(canonical.getBytes(StandardCharsets.UTF_8))
-      .take(8)
-      .map(b => f"$b%02x")
-      .mkString
+      case s: CallDecl.Sequence =>
+        "Sequence" + s.each.map(step => sized(canonical(step))).mkString
 
   /** As the route names it; whether it is declared is the dashboard's. */
   def parse(s: String): CallId = s

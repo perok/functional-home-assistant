@@ -122,8 +122,8 @@ refusal means the session died and reads as an error.
 WHAT, and without it admission to the most permissive dashboard would be admission to every service
 on every entity. A tap names a **declared call** by id — a hash of its declaration (service,
 target, data, each a value expression) — and the server refuses an id the dashboard does not
-declare or the pressed node does not place. A call is one kind: an HA service, or this viewer's
-choice of a node variable (ADR 0033).
+declare or the pressed node does not place. A call is one kind: an HA service, this viewer's
+choice of a node variable (ADR 0033), or a sequence of those (ADR 0019).
 
 **The server runs its own evaluation of the call** at the press. The page sends only:
 

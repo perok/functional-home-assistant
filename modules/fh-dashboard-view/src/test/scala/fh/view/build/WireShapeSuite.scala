@@ -294,6 +294,7 @@ class WireShapeSuite extends munit.FunSuite {
       pklOnly = Set("kind")
     )
     check("SetVarCall", CallDecl.SetVar("x", None), pklOnly = Set("kind"))
+    check("SequenceCall", CallDecl.Sequence(Nil), pklOnly = Set("kind"))
     check("Attr", Part.Attr("x"))
     check("Whole", Part.Whole)
     // Scala's `inputs` is Pkl's `wireInputs`: Pkl's `inputs` is the hidden one.
@@ -401,7 +402,7 @@ class WireShapeSuite extends munit.FunSuite {
       caseNames[Window] -> Set("Raw", "Statistics"),
       caseNames[Choice[Window]] - "Fixed" ->
         Set("Chosen", "MemberChosen", "ChosenNodes"),
-      caseNames[CallDecl] -> Set("ServiceCall", "SetVarCall")
+      caseNames[CallDecl] -> Set("ServiceCall", "SetVarCall", "SequenceCall")
     )
     families.foreach { (scalaNames, pklClasses) =>
       pklClasses.foreach { cls =>
