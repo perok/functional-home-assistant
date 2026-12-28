@@ -10,6 +10,7 @@ import fh.view.model.PagePath
 import fh.view.runtime.decide.{Shared, Viewing}
 import fh.view.runtime.render.{Renderer, Sink}
 import fh.view.runtime.session.{
+  HaDownTold,
   LivePage,
   LiveSite,
   Reached,
@@ -157,12 +158,12 @@ private[runtime] final class Pages(
           SessionState(
             parts.map(_.state),
             head = Some(head),
-            nav = Some(navigable)
+            nav = Some(navigable),
+            haDown = Some(HaDownTold(!live, parts.head.sent.own))
           ),
           supervisor,
           logger
         )
-        .flatTap(_.haDown.set(Some(!live)))
       _ <- sessions.register(conn, session)
       _ <- sessions.reapAfter(
         supervisor,

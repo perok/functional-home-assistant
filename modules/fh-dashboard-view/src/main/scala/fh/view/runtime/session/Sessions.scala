@@ -62,10 +62,10 @@ enum Tenure derives CanEqual {
   *   - `position`, `sent`: the last store number this session processed, and
   *     the last [[Reached]] it put on its wire, the most its client can echo.
   *     They differ when a processed change sent nothing.
-  *   - `own`, `log`: its own events' counter (a choice, a repaint, the opening
-  *     of a session the server forgot), and its sources' changes, its
-  *     variables', at those numbers. Its own events are processed as they
-  *     happen, so `own` is also how far it has processed its own log.
+  *   - `own`, `log`: its own events' counter (a choice, a repaint, HA going
+  *     away, the opening of a session the server forgot), and its sources'
+  *     changes, its variables', at those numbers. Its own events are processed
+  *     as they happen, so `own` is also how far it has processed its own log.
   *   - `checkedBy`: the [[Renderer.generation]] `vars` and `initialValues` were
   *     last checked against ([[Renderer.recheck]]).
   *   - `painter`: what this DOM was painted under, and at which number
@@ -114,6 +114,14 @@ final case class PagePart(
     val next = if (v.logged.isEmpty) this else ownEvent(v.logged)
     next.copy(decisions = v.result)
   }
+
+  /** All it has processed is on its wire: what it sends now carries the number.
+    */
+  private[runtime] def told: PagePart = copy(sent = processed)
+
+  /** The variables that moved after `own`, a number its page echoes. */
+  private[runtime] def movedSince(own: Long): Set[VarKey] =
+    log.since(own + 1).collect { case SourceKey.Var(key) => key }.toSet
 
   /** The next own number, `keys` logged at it. */
   private[runtime] def ownEvent(keys: List[SourceKey]): PagePart = {
@@ -174,12 +182,14 @@ object PagePart {
   *     answers again: its commit may have had no stream to ride.
   *   - `head`: the document head it was last sent.
   *   - `nav`: where it was last told it can go ([[PageWire.NavSignal]]).
+  *   - `haDown`: what it was last told of HA, `None` for nothing.
   */
 final case class SessionState(
     parts: NonEmptyList[PagePart],
     back: Option[String] = None,
     private[runtime] val head: Option[PageHead] = None,
-    private[runtime] val nav: Option[Json] = None
+    private[runtime] val nav: Option[Json] = None,
+    private[runtime] val haDown: Option[HaDownTold] = None
 ) {
 
   def slugs: NonEmptyList[String] = parts.map(_.slug)
@@ -195,6 +205,20 @@ final case class SessionState(
   /** With `part` in its place. */
   private[runtime] def put(part: PagePart): SessionState =
     copy(parts = parts.map(p => if (p.place == part.place) part else p))
+
+  /** The page told whether HA is down, an event of the outermost part. */
+  private[runtime] def tellingHaDown(down: Boolean): SessionState = {
+    val outer = parts.head.ownEvent(Nil).told
+    put(outer).copy(haDown = Some(HaDownTold(down, outer.own)))
+  }
+
+  /** Whether a page that reached `echoed` lacks that HA is, or is not, `down`.
+    */
+  private[runtime] def owesHaDown(
+      down: Boolean,
+      echoed: Option[Reached]
+  ): Boolean =
+    haDown.forall(told => told.down != down || echoed.forall(_.own < told.own))
 
   /** Nothing yet painted of another page, which has answered no Back. `own`
     * goes on, so no number the page echoes from before can pass for one of the
@@ -212,6 +236,7 @@ final case class SessionState(
     on.copy(
       head = head,
       nav = nav,
+      haDown = haDown,
       parts = on.parts.map { p =>
         parts.toList
           .lift(p.place)
@@ -221,6 +246,10 @@ final case class SessionState(
     )
   }
 }
+
+/** What a page was told of HA, and at which own number of its outermost part.
+  */
+private[runtime] final case class HaDownTold(down: Boolean, own: Long)
 
 /** What a session's DOM was painted under. A step under any other installed
   * renderer answers as a swap does, a repaint or a reload, and never diffs: an
@@ -295,9 +324,9 @@ object Outlet {
   *
   * '''One owner.''' Its [[SessionState]] is a value only the owner fiber moves,
   * one [[Session.run]] at a time, and a step's frames reach the client in the
-  * order the steps ran: a pull, a variable change, the opening and a repaint
-  * all go through it. A step that raises leaves the state as it was and sends
-  * nothing. A step with no stream attached (a write landing while it
+  * order the steps ran: a pull, a variable change, HA's health, the opening and
+  * a repaint all go through it. A step that raises leaves the state as it was
+  * and sends nothing. A step with no stream attached (a write landing while it
   * reconnects) sends nothing: its number never reaches the client, so the next
   * opening owes what it changed ([[Opening.Resume]]). The owner ends when the
   * session is reaped, or the server shuts down; a step asked of it after that
@@ -308,12 +337,8 @@ object Outlet {
   * stream. A step written for one dashboard checks it is still the one shown.
   *
   * '''What others read''' ([[state]]) is the last state a step left.
-  *
-  *   - `haDown`: the liveness last told, `None` for nothing. Outside the owner:
-  *     a signal frame no number covers.
   */
 final class Session private (
-    val haDown: Ref[IO, Option[Boolean]],
     val tenure: SignallingRef[IO, Tenure],
     inbox: Queue[IO, Session.Command],
     published: Ref[IO, SessionState],
@@ -503,12 +528,9 @@ object Session {
     for {
       published <- Ref[IO].of(initial)
       inbox <- Queue.unbounded[IO, Command]
-      // A stream-minted session told nothing; assume no banner state.
-      haDown <- Ref[IO].of(Option.empty[Boolean])
       tenure <- SignallingRef[IO].of(Tenure.Fresh: Tenure)
       stopped <- Deferred[IO, Unit]
       session = new Session(
-        haDown,
         tenure,
         inbox,
         published,

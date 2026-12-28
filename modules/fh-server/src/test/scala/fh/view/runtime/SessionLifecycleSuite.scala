@@ -159,11 +159,10 @@ class SessionLifecycleSuite extends ServerHarness {
     }
   }
 
-  test("a connect states the health once: in the opening, not again after") {
-    // The opening restates it, which also covers a banner frame lost in
-    // flight; the merged health stream agrees with what the opening recorded,
-    // so it adds nothing. It arrives after the cursor the opening-block tests
-    // stop on, hence the wait below.
+  test("a connect does not repeat the health the document stated") {
+    // Neither in the opening nor by the stream's own watch of it, which starts
+    // after the cursor the opening-block tests stop on, hence the wait below.
+    // Health that moved, or was lost, is `OpeningOwesSuite`'s.
     def eventsOn(up: Boolean): IO[List[ServerSentEvent]] =
       live(liveLeafDash, warm) { ts =>
         for {
@@ -194,19 +193,8 @@ class SessionLifecycleSuite extends ServerHarness {
       events.filter(_.data.exists(_.contains(PageWire.HaDownSignal)))
     (eventsOn(true), eventsOn(false)).flatMapN { (up, down) =>
       IO {
-        assertEquals(health(up).size, 1, clue = up)
-        assert(health(up).forall(isCursor), clue = up)
-        assert(
-          health(up).head.data
-            .exists(_.contains(s""""${PageWire.HaDownSignal}":false""")),
-          clue = up
-        )
-        assertEquals(health(down).size, 1, clue = down)
-        assert(
-          health(down).head.data
-            .exists(_.contains(s""""${PageWire.HaDownSignal}":true""")),
-          clue = down
-        )
+        assertEquals(health(up), Nil)
+        assertEquals(health(down), Nil)
       }
     }
   }

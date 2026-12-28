@@ -238,7 +238,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   `$_<group>__pending || $<committed>`, so the press is still instant while the committed value can
   never claim a panel this DOM does not have. Pending clears by the commit catching up, by the
   server clearing it in a refusal, by a response the page cannot read, or by a connect, whose
-  opening block restates the committed choices and empties every ask. A dead stream only shows the
+  opening commits what moved after the number the page echoes (ADR 0011). A dead stream only shows the
   banner.
   This does NOT replace ADR 0019's `busy` for service taps — a
   service call has no committed selection to catch up to; the two mechanisms coexist deliberately.

@@ -438,18 +438,13 @@ trait ServerHarness extends DumpOnTimeout {
   def isCursor(e: ServerSentEvent): Boolean =
     e.signals.exists(_.contains(PageWire.SendSignal))
 
-  /** Not part of the opening block; see [[LiveWorld.connect]] for why it is
-    * still waited for.
-    */
+  /** Tells whether HA is down. */
   def isLiveness(e: ServerSentEvent): Boolean =
     e.signals.exists(_.contains(PageWire.HaDownSignal))
 
   def isCursor(e: SseFrame): Boolean =
     e.signals.exists(_.contains(PageWire.SendSignal))
 
-  /** Signals are left out: `haDown` rides its own merged stream, so its
-    * position among the others is a scheduling detail.
-    */
   def domEvents(
       events: List[ServerSentEvent]
   ): List[(String, Option[String], Option[String])] =
@@ -492,10 +487,8 @@ trait ServerHarness extends DumpOnTimeout {
             .drain
         )
         client = new TestServer.LiveClient(seen)
-        // `_haDown` rides a branch merged into the connection stream, so it can
-        // land either side of the cursor; waiting for the cursor alone left it
-        // for the next drain. It always comes here: with no document, the
-        // session starts at `None` and the first health value always patches.
+        // With no document the session starts told nothing, so the opening
+        // says whether HA is down.
         _ <- fs2.Stream
           .repeatEval(seen.get <* IO.sleep(10.millis))
           .find(es => es.exists(isCursor) && es.exists(isLiveness))

@@ -385,24 +385,29 @@ private[runtime] object PageWire {
   ): Map[VarKey, String] =
     page.toList.flatMap((r, s) => r.vars.committed(s.values)).toMap
 
-  /** A connect's receipt: the cursor plus what only the server may assert (ADR
-    * 0025) — HA's health, and the node variables, total so a choice this
-    * session does not hold resets to the declared value — and every ask ended,
-    * the Backs' in `backs` included ([[BackSignal]]). What a connect does not
-    * commit never will: a dead stream leaves an ask standing, and its commit is
-    * in this event or was lost with a forgotten session.
+  /** A connect's receipt: the cursor, and what the page lacks of what only the
+    * server may assert (ADR 0025): the variables `moved` since the number it
+    * echoes, each with its ask ended, HA's health, and the Backs in `backs`
+    * answered ([[BackSignal]]).
+    *
+    * The cursor even when the page has it: a retry that succeeds is no event of
+    * Datastar's, so only a patch takes the offline banner down, and the
+    * document's own is on a URL, not in a signal ([[Restore]]).
     */
   def openingSignals(
       head: PageHead,
-      page: NonEmptyList[(Renderer, PagePart)],
-      haDown: Boolean,
-      backs: List[String] = Nil
-  ): Map[SignalId, Json] =
-    cursorValues(head, page.map(_._2)) ++
-      Map(
-        HaDownSignal -> Json.fromBoolean(haDown),
-        BackSignal -> Json.fromString(backs.distinct.mkString(" ").trim)
-      ) ++ settled(committed(page))
+      parts: NonEmptyList[PagePart],
+      moved: Map[VarKey, String],
+      haDown: Option[Boolean],
+      backs: List[String]
+  ): Map[SignalId, Json] = {
+    val answered = backs.filter(_.nonEmpty).distinct
+    cursorValues(head, parts) ++ settled(moved) ++
+      haDown.map(HaDownSignal -> Json.fromBoolean(_)) ++
+      Option.when(answered.nonEmpty)(
+        BackSignal -> Json.fromString(answered.mkString(" "))
+      )
+  }
 
   /** A navigation's receipt, on a stream that has told the page the rest: the
     * cursor, the path, and the variables of the parts painted, the last
@@ -432,18 +437,19 @@ private[runtime] object PageWire {
     VarKey.committedSignals(values) ++
       values.keys.map(k => k.pendingSignal -> Json.fromString(""))
 
-  /** What a variable change sends: its `patches`, received once the commit is,
-    * which carries the send's number when it patched.
+  /** What a variable change sends: its `patches`, received once the commit is.
+    * `numbered`: the part, where something moved, HTML or not, or the next
+    * opening would commit it again.
     */
   def committedWith(
       patches: Send,
-      part: PagePart,
+      numbered: Option[PagePart],
       committed: Map[VarKey, String],
       answer: Map[SignalId, Json]
   ): Send =
     patches ++ Send(receipt =
-      VarKey.committedSignals(committed) ++
-        (if (patches.isEmpty) Map.empty else sentNumbers(List(part))) ++ answer
+      VarKey.committedSignals(committed) ++ sentNumbers(numbered.toList) ++
+        answer
     )
 
   /** The tab's previous session, from `sessionStorage` (per tab, unlike a

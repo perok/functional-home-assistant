@@ -267,8 +267,8 @@ value this client has ASKED for, **committed** is the value the server says is i
 shows the pending one while there is one and the committed one otherwise, so an optimistic update
 never has to be rolled back — nothing wrong was ever committed. Pending is client-written only, and
 clears four ways: the committed value agrees, the server refused, a response came back that the
-page cannot read (not 200), or the stream connects, whose opening block ends every ask. A dead
-stream is not one: the ask waits for the reconnect. ADR 0025. A navigation is the same pair, on the
+page cannot read (not 200), or the stream connects and its opening commits the variable, which moved
+while it was away. A dead stream is not one: the ask waits for the reconnect. ADR 0025. A navigation is the same pair, on the
 page's own variable `page_path`: a press asks for a page, and its receipt commits it (ADR 0002).
 
 **View** — the values of the history variables (`.inHistory()`) a page shows, the open popup among
@@ -528,8 +528,8 @@ and `valueWhile`s in each snapshot's **derived log** (`Shared.derived`), at the 
 and a session's own in its own log.
 
 **Number** — where a change stands in its owner's log. The store numbers the shared sources'
-changes (its version, an HA frame each); a session numbers its own (a choice, a repaint, the opening
-of a session the server forgot). A send ends with both (`Reached`): the number of the store snapshot
+changes (its version, an HA frame each); a session numbers its own (a choice, a repaint, HA going
+away, the opening of a session the server forgot). A send ends with both (`Reached`): the number of the store snapshot
 it was rendered from, and the session's own.
 
 **Dashboard step** — the one fiber per dashboard over the store's frames (`Renderer.step`): it

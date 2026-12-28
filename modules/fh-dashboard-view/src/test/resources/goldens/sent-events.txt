@@ -1,5 +1,5 @@
 ## a page opens its stream
-signals _back _cursor _haDown _var_home_c_2__tab _var_home_c_2__tab__pending _var_home_root__popups _var_home_root__popups__pending _var_page__page_path _var_page__page_path__pending _var_site_root__popups _var_site_root__popups__pending
+signals _cursor
 
 ## a value changes
 signals _cursor _e.light.kitchen.t#*2
@@ -60,7 +60,7 @@ signals _cursor _var_home_c_2__tab _var_home_c_2__tab__pending _var_home_root__p
 signals _e.light.tabbed.state _e.light.tabbed.t#*4
 html inner #home_c_2_panel_0 div#home_c_2_panel_0_0(4 nodes)
 html remove #home_popups > *
-signals _back _cursor _haDown _var_home_c_2__tab _var_home_c_2__tab__pending _var_home_root__popups _var_home_root__popups__pending _var_page__page_path _var_page__page_path__pending _var_site_root__popups _var_site_root__popups__pending
+signals _cursor _haDown _var_home_c_2__tab _var_home_c_2__tab__pending _var_home_root__popups _var_home_root__popups__pending _var_page__page_path _var_page__page_path__pending _var_site_root__popups _var_site_root__popups__pending
 
 ## an island is edited
 signals _e.light.kitchen.state _e.light.kitchen.t#*4 _e.light.member.t#*3 _e.light.nested.t#*3 _e.light.tabbed.state _e.light.tabbed.t#*4 _e.sensor.note.t# _home_c_4_light_member_end_0__checked _home_c_5_light_nested_0_end_0__checked

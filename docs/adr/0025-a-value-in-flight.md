@@ -42,9 +42,10 @@ variable, by the names alone (`datastar.ts`), so nothing is sent or rendered for
   a gone route). A page-wide fact, so one page-wide rule clears every pending signal.
 
 **A dead stream is not a third way.** The press is still answered, so the ask is late, not lost;
-the page shows the banner, and the reconnect's opening block restates every committed choice and
-empties every ask in the same event, so an ask whose commit died with a forgotten session does not
-light a tab over a panel the page lacks.
+the page shows the banner, and the reconnect's opening commits every choice that moved after the
+number the page echoes, each with its ask ended in the same event (ADR 0011). For a session the
+server forgot that is every variable, so an ask whose commit died with it does not light a tab over a
+panel the page lacks. An ask still on its way is left standing, for its own answer to end.
 
 A deadline would only be a worse-informed guess at which of the two happened. Clearing on the
 fetch merely ENDING is worse still: the POST returns once the write is queued, so the response can
