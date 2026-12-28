@@ -39,6 +39,8 @@ import "components/base/slider.pkl" as sliderBaseMod
 import "components/slider.pkl" as sliderMod
 import "components/base/stepper.pkl" as stepperBase
 import "components/stepper.pkl" as stepperMod
+import "components/base/gauge.pkl" as gaugeBase
+import "components/gauge.pkl" as gaugeMod
 import "components/base/tabs.pkl" as tabsMod
 import "components/base/iff.pkl" as iffMod
 import "components/base/popup.pkl" as popupBase
@@ -92,7 +94,7 @@ hidden light: lightMod = lightMod
 hidden lock: lockMod = lockMod
 
 /// A heater or a thermostat: `c.climate.controls(h)`, and `c.climate.tint(h)`
-/// for a card of your own.
+/// for a card of your own. `c.climate.thermostat(h)` is the round one.
 hidden climate: climateMod = climateMod
 
 /// Progress bars, for a card's `bottom`: `c.bar.percent(e)`,
@@ -161,6 +163,7 @@ typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
 typealias SlideAxis = sliderMod.SlideAxis
 typealias EntityStepper = stepperMod.EntityStepper
+typealias Gauge = gaugeBase.Gauge
 /// `"wrap"`, `"clip"` or `"scroll"`: an entry's `textOverflow` for the whole
 /// dashboard, `.textOverflow(…)` for one card.
 typealias TextOverflow = coreTextMod.Overflow
@@ -236,6 +239,10 @@ function thinSlider(a: sliderMod.SlideAxis): sliderMod.EntitySlider = sliderMod.
 /// A minus and a plus around what it is set to, one button for a card's `end`,
 /// or the width of its `bottom`: `(c.entityCard(h)) { end { c.stepper(h) } }`.
 function stepper(a: sliderMod.SlideAxis): stepperMod.EntityStepper = stepperMod.stepper(a)
+/// A ring filled to a number, from one end of its range to the other:
+/// `c.gauge(dump.entities.sensor_co2, 400, 2000)`. What stands in it is its
+/// `middle`.
+function gauge(of: hass.Entity|slotMod.Reading, from: Number, to: Number): gaugeBase.Gauge = gaugeMod.gauge(of, from, to)
 /// An appliance mid-cycle, from its countdown or its percentage: the time left,
 /// what it is doing, and a bar. The rest is found beside the sensor on its
 /// device, by `defaults.progress`; `.percent`, `.total` and `.status` override
@@ -307,6 +314,7 @@ const modules: List<Module> = List(
   sliderMod,
   stepperBase,
   stepperMod,
+  gaugeBase,
   tabsMod,
   iffMod,
   popupBase,

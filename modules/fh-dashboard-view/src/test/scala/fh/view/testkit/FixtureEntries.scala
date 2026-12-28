@@ -445,6 +445,23 @@ object FixtureEntries {
     settings.extras
   )
 
+  /** A ring over a sensor, and a thermostat made of one. */
+  val gauges: Entry = Entry(
+    "gauges",
+    header +
+      """
+        |local guests = dump.entities.input_number_guests
+        |
+        |card = (c.column) {
+        |  children {
+        |    c.climate.thermostat(dump.climates.heater)
+        |    c.gauge(guests, 0, 20).colour(c.expr("num(value.state) > 10.0 ? 'var(--fh-error)' : 'var(--fh-accent)'"))
+        |  }
+        |}
+        |""".stripMargin,
+    settings.extras
+  )
+
   /** What is asked first, acts on nothing named, or leaves the dashboard. */
   val outward: Entry = Entry(
     "outward",
@@ -578,6 +595,7 @@ object FixtureEntries {
     settings,
     steppers,
     outward,
+    gauges,
     lightControls,
     sliderGroups,
     layout,

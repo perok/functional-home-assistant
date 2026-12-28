@@ -6,6 +6,9 @@ module components.climate
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
 import "../layout.pkl" as layout
+import "base/card.pkl" as cardMod
+import "base/gauge.pkl" as gaugeBase
+import "base/text.pkl" as textMod
 import "entity.pkl" as entityMod
 import "select.pkl" as selectMod
 import "stepper.pkl" as stepperMod
@@ -36,8 +39,7 @@ function tint(h: hass.ClimateEntity): slotMod.Reading =
 function controls(h: hass.ClimateEntity): entityMod.EntityCard =
   (entityMod.entityCard(h)) {
     value = slotMod.exprOf(h, "value.attr[?'current_temperature'].optMap(t, str(t) + '°').orValue(value.state)")
-    // Not every integration says what it is doing.
-    secondary = slotMod.exprOf(h, "value.attr[?'hvac_action'].orValue(value.state)")
+    secondary = doing(h)
     bottom {
       when (h.target != null || h.hvacModes != null) {
         new layout.Row {
@@ -49,3 +51,38 @@ function controls(h: hass.ClimateEntity): entityMod.EntityCard =
       }
     }
   }.tint(tint(h))
+
+// Not every integration says what it is doing.
+local function doing(h: hass.ClimateEntity): slotMod.Reading =
+  slotMod.exprOf(h, "value.attr[?'hvac_action'].orValue(value.state)")
+
+/// HA's thermostat: a ring filled to the target, orange while heating and blue
+/// while cooling, the room's temperature marked on it, the target large in the
+/// middle between a minus and a plus, and the mode below.
+function thermostat(h: hass.ClimateEntity): cardMod.Card =
+  if (h.target == null)
+    throw("c.climate.thermostat: \(h.entity_id) takes no single temperature, so there is none to put on the ring; use c.climate.controls.")
+  else cardMod.card(new {
+    (textMod.title(h.friendly_name ?? h.entity_id)) { align = "center" }
+    ring(h, h.target!!)
+    when (h.hvacModes != null) {
+      new layout.Row { children { selectMod.select(h.hvacModes!!).style("dropdown").hug() } }.justify("center")
+    }
+  })
+
+local function ring(h: hass.ClimateEntity, t: hass.ClimateTarget): gaugeBase.Gauge = new {
+  subject = h.entity_id
+  position = slotMod.attr("temperature")
+  mark = slotMod.attr("current_temperature")
+  rangeMin = t.min
+  rangeMax = t.max
+  colour = slotMod.exprOf(h, #"""
+    {'heating': '#f97316', 'preheating': '#f97316', 'heat': '#f97316', 'cooling': '#3b82f6', 'cool': '#3b82f6'}
+      [?string(value.attr[?'hvac_action'].orValue(value.state))].orValue('var(--fh-text-dim)')
+    """#)
+  middle {
+    textMod.label(doing(h)).cellClass(gaugeBase.COLOURED)
+    stepperMod.stepper(t)
+    textMod.label(slotMod.exprOf(h, "value.attr[?'current_temperature'].optMap(t, str(t) + '°').orValue('')"))
+  }
+}

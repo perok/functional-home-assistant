@@ -1354,6 +1354,7 @@ class PklBuildSuite extends munit.FunSuite {
       "sliderPill",
       "sliderTrack",
       "stepper",
+      "gauge",
       "popup",
       "tabs",
       "ifhost",
