@@ -593,7 +593,7 @@ const local sliderCss: String = """
   /* `min-inline-size:0`: as a member row's grid item the head's automatic
      minimum is the whole nowrap label, which pushed the reading off the card. */
   .fh-slider-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:auto;
-  align-items:center;--fh-head-pad:1rem;padding:1rem var(--fh-head-pad);line-height:1.5;position:relative;z-index:3;pointer-events:none;min-inline-size:0}
+  align-items:center;padding:1rem var(--fh-inset);line-height:1.5;position:relative;z-index:3;pointer-events:none;min-inline-size:0}
   .fh-slider-head>.fh-slider-icon{grid-column:1;grid-row:1/-1;margin-inline-end:.75rem}
   .fh-slider-label{display:contents}
   .fh-slider-label>.fh-slider-text{grid-column:2;grid-row:1/-1;display:flex;align-items:center;gap:.75rem;min-inline-size:0}
@@ -653,8 +653,8 @@ const local sliderCss: String = """
   /* On another card a slider steps to the alternate surface as a button does,
      with a button's height and ends. Before the member rows' rules, which weigh
      the same and win. */
-  .fh-card .fh-slider-card{background:var(--fh-surface-alt);border-radius:1.5rem;overflow:hidden}
-  :where(.fh-card) .fh-slider-card .fh-slider-head{padding-block:.375rem;--fh-head-pad:.5rem}
+  .fh-card .fh-slider-card{--fh-inset:.5rem;background:var(--fh-surface-alt);border-radius:1.5rem;overflow:hidden}
+  :where(.fh-card) .fh-slider-card .fh-slider-head{padding-block:.375rem}
   /* A slider holding sliders: the master's fill is the whole card's
      background, behind the rows, so the group reads as one control. */
   .fh-slider-group{overflow:hidden}
@@ -718,17 +718,12 @@ const local sliderCss: String = """
   padding:0 1rem 1rem;position:relative;z-index:2}
   /* A member: card and track share one grid cell, so the label rides on the
      fill. No elevation: a shadow over the master's fill reads as grime. */
-  .fh-slider-members .fh-card{display:grid;min-block-size:3rem;margin:0;
+  .fh-slider-members .fh-card{--fh-inset:.75rem;display:grid;min-block-size:3rem;margin:0;
   background:var(--fh-surface-sunken);
   border-radius:1.5rem;overflow:hidden}
   .fh-slider-members .fh-slider-top{display:grid;min-block-size:3rem}
   .fh-slider-members :is(.fh-slider-head,.fh-slider-body>.fh-slider){grid-area:1/1}
-  .fh-slider-members .fh-slider-head{padding-block:0;--fh-head-pad:.75rem}
-  /* A tile in another card has no inset, having no edge there. As a row it has
-     one, so it takes a slider row's insets. */
-  .fh-slider-group .fh-slider-members .fh-card>.fh-tile{padding-inline:.75rem}
-  .fh-slider-group .fh-slider-members .fh-card>.fh-tile-end{padding-inline-end:.25rem}
-  .fh-slider-group .fh-slider-members .fh-card.fh-tile-card>.fh-cell{margin-inline:.75rem}
+  .fh-slider-members .fh-slider-head{padding-block:0}
   /* The veil keeps the label readable over a saturated band. */
   .fh-slider-body>.fh-slider.fh-track-hue{--fh-track-veil:color-mix(in srgb,var(--fh-surface) 35%,transparent);
   background:linear-gradient(var(--fh-track-veil),var(--fh-track-veil)),
@@ -761,7 +756,7 @@ const local sliderCss: String = """
      before; the subgrid's padding gives the edge columns their inset back. */
   .fh-slider-label.fh-fill-text{display:grid;grid-column:1/-1;grid-row:1/-1;
   grid-template-columns:subgrid;grid-template-rows:subgrid;align-self:stretch;align-items:center;
-  margin-inline:calc(-1*var(--fh-head-pad));padding-inline:var(--fh-head-pad);min-inline-size:0}
+  margin-inline:calc(-1*var(--fh-inset));padding-inline:var(--fh-inset);min-inline-size:0}
   /* `--fh-split` is 0 where the label scrolls (`--fh-text-layer`): no
      gradient, and the text keeps its own colour. One gradient serves the head,
      so the readout is dim by opacity. Transparent on the text's box, not its
@@ -771,6 +766,12 @@ const local sliderCss: String = """
   background:linear-gradient(to left,var(--fh-text) var(--fh-fill),var(--fh-on-fill) 0) left/calc(var(--fh-split)*100%) 100% no-repeat;
   -webkit-background-clip:text;background-clip:text}
   .fh-fill-text>.fh-slider-text .fh-text,.fh-fill-text>.fh-reading{-webkit-text-fill-color:color-mix(in srgb,currentcolor calc(var(--fh-text-layer,0)*100%),transparent)}
+  /* Firefox and Safari leave the ellipsis out of `background-clip:text`, so a
+     transparent one is a gap: there a cut label fades out instead. */
+  @supports (-moz-appearance:none) or (font:-apple-system-body){
+  .fh-fill-text>.fh-slider-text .fh-text{text-overflow:clip;
+  mask-image:linear-gradient(to left,transparent,#000 var(--fh-text-fade,1.5em))}
+  }
   .fh-fill-text>.fh-reading{opacity:calc(1 - .28*var(--fh-split))}
   .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100cqw) 100%}
   /* Not where the content sizes the card (hugged, or in a wrapping row): the

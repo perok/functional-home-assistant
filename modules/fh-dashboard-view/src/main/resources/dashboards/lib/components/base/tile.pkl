@@ -41,14 +41,12 @@ open class Tile extends nodeMod.ActiveNode {
     css = """
       .fh-card.fh-tappable,.fh-tile.fh-tappable{cursor:pointer}
       .fh-tile-card>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:stretch}
-      .fh-tile-card>.fh-cell{grid-column:1/-1;margin:0 1rem .5rem}
+      .fh-tile-card>.fh-cell{grid-column:1/-1;margin:0 0 .5rem}
       .fh-tile-card>.fh-tile-end+.fh-cell{margin-block-start:-.25rem}
-      .fh-tile-end{display:flex;align-items:center;gap:.25rem;padding-inline-end:1rem}
+      .fh-card .fh-card.fh-tile-card>.fh-tile-end+.fh-cell{margin-block-start:.5rem}
+      .fh-tile-end{display:flex;align-items:center;gap:.25rem;margin-inline-start:var(--fh-inset)}
       .fh-tile-end:empty{display:none}
       .fh-tile-end>*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:center}
-      .fh-card .fh-card>.fh-tile-end{padding-inline-end:0}
-      .fh-card .fh-card.fh-tile-card>.fh-cell{margin-inline:0}
-      .fh-card .fh-card.fh-tile-card>.fh-tile-end+.fh-cell{margin-block-start:.5rem}
       .fh-tile-card>.fh-cell:last-child{margin-block-end:1rem}
       .fh-tile .fh-reading{font-size:.875em}
       """
