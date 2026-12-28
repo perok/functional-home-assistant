@@ -658,10 +658,9 @@ const local sliderCss: String = """
   /* A slider holding sliders: the master's fill is the whole card's
      background, behind the rows, so the group reads as one control. */
   .fh-slider-group{overflow:hidden}
-  .fh-slider-top{position:relative;border-radius:inherit;overflow:hidden;margin-block-end:.5rem}
+  .fh-slider-top{position:relative;border-radius:inherit;overflow:hidden;margin-block-end:1rem}
   .fh-slider-top~*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:stretch}
-  .fh-slider-top~.fh-cell{margin:0 1rem .5rem}
-  .fh-slider-top~.fh-cell:last-child{margin-block-end:1rem}
+  .fh-slider-top~.fh-cell{margin:0 1rem 1rem}
   /* The track alone. The rail is what its borders leave of a box a finger can
      hit; the knob rides the fill's end. */
   .fh-slider-thin.fh-slider-card,.fh-card .fh-slider-thin.fh-slider-card{background:none;box-shadow:none;border-radius:0;overflow:visible;
