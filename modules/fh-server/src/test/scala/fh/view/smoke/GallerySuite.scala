@@ -6,11 +6,10 @@ import com.microsoft.playwright.options.{AriaRole, ColorScheme}
 import fh.view.build.PklBuild
 import fh.view.model.Dashboard
 import fh.view.runtime.TestServer
+import fh.view.smoke.BrowserSuite.asJsStrings
 import fh.view.testkit.{FixtureEntries, PklFixture, Scene, VisualSnapshot}
 import io.circe.parser
 import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
-
-import scala.jdk.CollectionConverters.*
 
 /** A picture of every card on the test dashboards ([[FixtureEntries]]), so a
   * new example is pictured by being written, and the last test holds the
@@ -35,9 +34,7 @@ class GallerySuite extends SmokeSuite {
           ready(page)
           val names = page
             .evaluate(MarkTopCards)
-            .asInstanceOf[java.util.List[String]]
-            .asScala
-            .toList
+            .asJsStrings
           assert(names.nonEmpty, clue = page.content())
           val wrong = names.flatMap { name =>
             val box = page.locator(s"[data-shot='$name']")
@@ -140,9 +137,7 @@ class GallerySuite extends SmokeSuite {
       .evaluate(
         "b => [b, ...b.querySelectorAll('[data-card]')].filter(e => e.dataset.card && [e, ...e.querySelectorAll('*')].some(x => x.checkVisibility({visibilityProperty: true}))).map(e => e.dataset.card)"
       )
-      .asInstanceOf[java.util.List[String]]
-      .asScala
-      .toList
+      .asJsStrings
       .map(unnumbered)
 }
 
