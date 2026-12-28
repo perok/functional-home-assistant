@@ -52,6 +52,12 @@ channel step, a 0.1 % edge budget), because a ratio budget lets a large snapshot
 regression it exists for. A baseline is CI's image: a dev machine rasterises differently, so a
 local run says nothing, and a browser bump is one deliberate rebaseline from CI's artifact.
 
+**Every card the library ships is in a picture.** `GallerySuite` takes one of each card on the test
+dashboards (`FixtureEntries`), so an example is pictured by being written, and it fails by name for
+a card no picture shows. One page more is taken in the dark and one in no theme. The price is that a
+deliberate change to a shared look moves many pictures at once; the alternative, a list of cards
+somebody keeps, had left the toggle, the gauge, the stepper and the thermostat without one.
+
 ### 4. A test that names a byte on the wire is not a test you may edit
 
 > Changing a test that names a TYPE is refactoring. Changing a test that names a BYTE on the wire is

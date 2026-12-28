@@ -47,6 +47,12 @@
       ],
       "template" : "<div class=\"fh-cell fh-tabs fh-select{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
     },
+    "selectCycle" : {
+      "regions" : [
+        "children"
+      ],
+      "template" : "<div class=\"fh-cell fh-select-cycles fh-select-marked{{{cellClasses}}}\"{{{cell}}}>{{{children}}}</div>"
+    },
     "selectDropdown" : {
       "regions" : [
         "children"
@@ -1617,6 +1623,184 @@
                                 }
                               }
                             ]
+                          }
+                        }
+                      },
+                      {
+                        "card" : "selectCycle",
+                        "kind" : "Component",
+                        "vars" : [
+                        ],
+                        "wireSlots" : {
+                          "children" : {
+                            "fill" : {
+                              "choice" : [
+                                {
+                                  "calls" : {
+                                    "tap" : {
+                                      "data" : {
+                                        "option" : "away"
+                                      },
+                                      "kind" : "Service",
+                                      "service" : "input_select/select_option",
+                                      "target" : {
+                                        "entity_id" : [
+                                          "input_select.house_mode"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "card" : "button",
+                                  "cell" : {
+                                    "classes" : {
+                                      "fh-chosen" : {
+                                        "source" : {
+                                          "kind" : "Entity",
+                                          "of" : "input_select.house_mode"
+                                        },
+                                        "steps" : [
+                                          {
+                                            "kind" : "Compare",
+                                            "op" : "eq",
+                                            "to" : "home"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "layout" : [
+                                      "fh-hug"
+                                    ]
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "busy" : {
+                                      "kind" : "Value",
+                                      "source" : true,
+                                      "type" : "bool"
+                                    },
+                                    "busyVisual" : {
+                                      "kind" : "Value",
+                                      "source" : true,
+                                      "type" : "bool"
+                                    },
+                                    "chip" : {
+                                      "kind" : "Value",
+                                      "source" : true,
+                                      "type" : "bool"
+                                    },
+                                    "label" : {
+                                      "kind" : "Value",
+                                      "source" : "home"
+                                    },
+                                    "tapDisabled" : {
+                                      "kind" : "Value",
+                                      "signal" : {
+                                        "kind" : "Handler"
+                                      },
+                                      "source" : {
+                                        "kind" : "Entity",
+                                        "of" : "input_select.house_mode"
+                                      },
+                                      "steps" : [
+                                        {
+                                          "cases" : {
+                                            "unavailable" : true
+                                          },
+                                          "kind" : "Match",
+                                          "otherwise" : false
+                                        }
+                                      ],
+                                      "type" : "bool"
+                                    }
+                                  }
+                                },
+                                {
+                                  "calls" : {
+                                    "tap" : {
+                                      "data" : {
+                                        "option" : "home"
+                                      },
+                                      "kind" : "Service",
+                                      "service" : "input_select/select_option",
+                                      "target" : {
+                                        "entity_id" : [
+                                          "input_select.house_mode"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "card" : "button",
+                                  "cell" : {
+                                    "classes" : {
+                                      "fh-chosen" : {
+                                        "source" : {
+                                          "kind" : "Entity",
+                                          "of" : "input_select.house_mode"
+                                        },
+                                        "steps" : [
+                                          {
+                                            "kind" : "Compare",
+                                            "op" : "eq",
+                                            "to" : "away"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "layout" : [
+                                      "fh-hug"
+                                    ]
+                                  },
+                                  "kind" : "Component",
+                                  "vars" : [
+                                  ],
+                                  "wireSlots" : {
+                                    "busy" : {
+                                      "kind" : "Value",
+                                      "source" : true,
+                                      "type" : "bool"
+                                    },
+                                    "busyVisual" : {
+                                      "kind" : "Value",
+                                      "source" : true,
+                                      "type" : "bool"
+                                    },
+                                    "chip" : {
+                                      "kind" : "Value",
+                                      "source" : true,
+                                      "type" : "bool"
+                                    },
+                                    "label" : {
+                                      "kind" : "Value",
+                                      "source" : "away"
+                                    },
+                                    "tapDisabled" : {
+                                      "kind" : "Value",
+                                      "signal" : {
+                                        "kind" : "Handler"
+                                      },
+                                      "source" : {
+                                        "kind" : "Entity",
+                                        "of" : "input_select.house_mode"
+                                      },
+                                      "steps" : [
+                                        {
+                                          "cases" : {
+                                            "unavailable" : true
+                                          },
+                                          "kind" : "Match",
+                                          "otherwise" : false
+                                        }
+                                      ],
+                                      "type" : "bool"
+                                    }
+                                  }
+                                }
+                              ],
+                              "kind" : "Nodes"
+                            },
+                            "kind" : "Nodes"
                           }
                         }
                       }
