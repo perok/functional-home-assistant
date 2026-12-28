@@ -13,7 +13,8 @@ const local maxSlot: slotMod.Slot = slotMod.number("max")
 const local colourSlot: slotMod.Slot = slotMod.slot("colour")
 const local middleSlot: slotMod.NodesSlot = slotMod.nodes("middle")
 
-/// On a card in [[Gauge.middle]]: large, for the number the gauge is about.
+/// On a card in [[Gauge.middle]]: large, for the number the gauge is about, with
+/// room for its unit inside the ring.
 const LARGE: String = "fh-gauge-large"
 /// On a card in [[Gauge.middle]]: in the ring's colour.
 const COLOURED: String = "fh-gauge-coloured"
@@ -57,7 +58,9 @@ class Gauge extends nodeMod.Node {
       .fh-gauge-middle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.375rem;
       --fh-cell-width:auto;--fh-cell-flex:0 0 auto;--fh-cell-align-self:center}
       .fh-gauge-middle>.\(COLOURED){color:var(--fh-gauge);font-weight:600}
-      .fh-gauge-middle>.\(LARGE),.fh-gauge-middle>.fh-stepper>.fh-reading{font-size:16cqi;line-height:1.1;color:var(--fh-text)}
+      .fh-gauge-middle>.\(LARGE),.fh-gauge-middle>.fh-stepper>.fh-reading{line-height:1.1;color:var(--fh-text)}
+      .fh-gauge-middle>.\(LARGE){font-size:12cqi}
+      .fh-gauge-middle>.fh-stepper>.fh-reading{font-size:16cqi}
       .fh-gauge-middle>.fh-stepper{position:static;background:none;min-block-size:0}
       .fh-gauge-middle>.fh-stepper>.fh-step{position:absolute;inset-block-end:0;inline-size:3rem;block-size:3rem;border-radius:50%;background:var(--fh-surface-alt)}
       .fh-gauge-middle>.fh-stepper>.fh-step:first-child{inset-inline-end:calc(50% + .5rem)}

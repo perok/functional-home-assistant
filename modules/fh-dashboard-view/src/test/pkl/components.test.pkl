@@ -598,6 +598,11 @@ facts {
     c.title("Now").slotsByName["label"].signal == null
   }
 
+  ["what Home Assistant cannot switch has no toggle"] {
+    module.catch(() -> c.tap.toggle(power)).contains("cannot switch a sensor")
+    c.tap.toggle(kitchen).service == "light/toggle"
+  }
+
   ["an icon is a name or a reading of one, wherever a card takes it"] {
     local name = c.expr("value.state == 'on' ? 'mdi:fan' : 'mdi:fan-off'")
     local shown = List(
@@ -607,6 +612,9 @@ facts {
       c.button("Fan", c.tap.toggle(kitchen)).icon(name).slotsByName["glyph"]
     )
     shown.every((s) -> s.value == icons.glyph(name) && s.signal == slotMod.asAttr("class"))
+    // One of no set would show nothing; another set's name is Home Assistant's to give.
+    module.catch(() -> c.entityCard(kitchen).icon("fan")).contains("\"fan\"")
+    c.entityCard(kitchen).icon("hue:bulb").slotsByName.containsKey("icon")
     c.entityCard(kitchen).icon("mdi:fan").slotsByName["icon"].value == "mdi mdi-fan"
   }
 

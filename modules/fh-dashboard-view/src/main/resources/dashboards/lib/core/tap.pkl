@@ -439,10 +439,11 @@ const function run(asked: hass.Service): Call =
     throw("run(\"\(asked.name)\"): the service must be told what to act on: `c.tap.call(service, target)`.")
   else new { service = asked.name; target = null }
 
-/// `e`'s domain's own service where `hass/actions.pkl` names one, else HA's
-/// `homeassistant/toggle`.
+/// `e`'s domain's service in `hass/actions.pkl`. One that has none (a sensor)
+/// is refused, as HA would ignore the press.
 const function toggle(e: hass.Entity): Call =
-  byDomain(e) ?? call("homeassistant/toggle", e)
+  byDomain(e)
+    ?? throw("toggle(\(e.entity_id)): Home Assistant cannot switch a \(e.domain) on and off. For what it shows: `c.view.moreInfo(e)`.")
 
 /// A call whose service the target's CURRENT state picks (a lock: unlock while
 /// locked, else lock). The server picks it again at the press, and refuses one

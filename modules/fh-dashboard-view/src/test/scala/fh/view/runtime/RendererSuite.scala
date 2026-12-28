@@ -1778,6 +1778,21 @@ class RendererSuite extends munit.FunSuite {
     )
   }
 
+  test("a condition the build settled as false shows nothing, or the else") {
+    def shown(iff: String): Boolean =
+      TestRenderer(
+        PklFixture.snippet(s"card = $iff", FixtureEntity("l.a", "on"))
+      ).renderBody(Map.empty).contains("shown")
+    val empty = "q.from(List())"
+    val then1 = """.then(t.label("shown"))"""
+    val hidden = """.then(t.label("hidden"))"""
+    assert(!shown(s"c.iff(false)$then1"))
+    assert(!shown(s"c.iff($empty.any())$then1"))
+    assert(!shown(s"c.iff($empty.any())$then1.elif(false)$then1"))
+    assert(shown(s"c.iff($empty.none())$then1"))
+    assert(shown(s"""c.iff($empty.any())$hidden.`else`(t.label("shown"))"""))
+  }
+
   // `any`/`none`/`all` as counts over a named set, not every entity in the
   // house.
   test("a state condition counts a named set: any/none/all as comparisons") {
