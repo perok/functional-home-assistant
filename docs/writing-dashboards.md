@@ -326,6 +326,7 @@ made for this:
 | `c.title("…")` | a heading, with `start` and `end` |
 | `c.label("…")` | a line of text |
 | `c.icon("mdi:fan")` | an icon in its round seat; `.active(…)` lights it |
+| `c.image("https://…/plan.svg")` | a picture from a link |
 | `c.bar.percent(e)` | a progress bar |
 | `c.button("…", tap)`, `c.pill(tap)` | something to press |
 | `c.select(…)` | one of several values |
@@ -699,6 +700,30 @@ on it, the target between a minus and a plus, and the mode below.
 
 Any card can have a colour of its own that way: `.tint(…)` takes a CSS colour or
 a reading of one, and `c.climate.tint(h)` is the heater card's.
+
+## Pictures
+
+```pkl
+c.image("https://example.org/plan.svg").label("The ground floor")
+c.image("https://example.org/stua.jpg").ratio("16/9")
+
+c.card(new { c.title("Stua"); c.entitySlider(lamp) }).background("https://example.org/stua.jpg")
+```
+
+`c.image` is as wide as its place. `.label(…)` says what it shows, for who
+cannot see it and where it does not load. `.ratio(…)` crops it to a shape, and
+keeps its place on the page while it loads.
+
+`.background(…)` works on every card. The picture fills the card behind a coat
+of the card's own colour (its `.tint(…)`, if it has one), light in a light theme
+and dark in a dark one, so the text on it stays readable over any picture.
+`.cellStyle("--fh-coat", "60%")` thins the coat from its 80 %, for a picture that
+is calm where the text is.
+
+The address is any link your browser can open, to a photo or an SVG. When you
+open the dashboard over `https`, the picture must be `https` too. Home
+Assistant's own pictures (a camera, album art) are behind its login, so a link to
+one does not work yet.
 
 ## Choosing one of several values
 

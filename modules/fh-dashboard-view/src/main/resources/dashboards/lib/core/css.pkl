@@ -4,6 +4,7 @@
 /// it on the dashboard, so a theme can override it but never drop it.
 module core.css
 
+import "image.pkl" as imageMod
 import "text.pkl" as textMod
 
 /// One semantic variable per job, defaulting to the HA token that means the
@@ -259,5 +260,5 @@ const local navigateCss: String = """
 /// What `entry.pkl` puts on the dashboard's `css`, in cascade order.
 /// `core/text.pkl` is here because every card places its label boxes.
 const baseCss: String =
-  List(paletteVars, layoutCss, busyCss, shellCss, sharedCss, gestureCss, navigateCss, textMod.css)
+  List(paletteVars, layoutCss, busyCss, shellCss, sharedCss, imageMod.css, gestureCss, navigateCss, textMod.css)
     .join("\n")

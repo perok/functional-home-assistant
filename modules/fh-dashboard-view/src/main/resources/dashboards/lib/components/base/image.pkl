@@ -1,0 +1,40 @@
+/// A picture, as a part.
+module components.base.image
+
+import "../../core/image.pkl" as imageMod
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+
+const local addressSlot: slotMod.Slot = slotMod.slot("address")
+const local labelSlot: slotMod.Slot = slotMod.slot("label")
+
+/// The picture, as wide as its place and as tall as it is itself, or cropped
+/// to a [[ratio]].
+class Image extends nodeMod.Node {
+  card = "image"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-image"
+    template = #"<img src="\#(addressSlot)" alt="\#(labelSlot)" loading="lazy">"#
+    css = """
+      .fh-image>img{display:block;inline-size:100%;block-size:auto;aspect-ratio:var(--fh-ratio,auto);
+      object-fit:cover;border-radius:.75rem}
+      .fh-card .fh-image>img{border-radius:.5rem}
+      """
+  }
+  hidden address: imageMod.Address
+  /// What it shows, for who cannot see it, and in its place where it does not
+  /// load.
+  hidden label: String = ""
+  slots {
+    addressSlot.of(address)
+    labelSlot.of(label)
+  }
+  function label(l: String): this = (this) { label = l }
+  /// Width over height, cropping what does not fit: `.ratio("16/9")`. The page
+  /// then keeps its place for it, and does not move as it loads.
+  function ratio(r: String(matches(Regex(#"\d+(\.\d+)?(/\d+(\.\d+)?)?"#)))): this =
+    cellStyle("--fh-ratio", r)
+}
+
+/// `c.image("https://…/plan.svg").label("The ground floor")`.
+function image(a: imageMod.Address): Image = new Image { address = a }
