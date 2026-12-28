@@ -277,7 +277,8 @@ class LightSliderSmokeSuite extends SmokeSuite {
 
   /** Each label over a fill: the contrast of its text there with the fill as
     * painted (the track's colour and opacity over the card, not the colour the
-    * CSS assumes), whether it scrolls, and whether its run paints its own text.
+    * CSS assumes), whether it scrolls, and whether its run paints its own text
+    * and its box, which draws a cut label's ellipsis, that.
     */
   private val overFill =
     """async () => {
@@ -299,7 +300,8 @@ class LightSliderSmokeSuite extends SmokeSuite {
       |    const a = lum(fill.map((v, i) => v * k + card[i] * (1 - k))), b = lum(srgb(h, 'var(--fh-on-fill)'));
       |    const run = h.querySelector('.fh-slider-text .fh-text-run');
       |    return { label: run.textContent, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
-      |      scrolls: !!h.closest('.fh-text-scroll'), ownPaint: alpha(getComputedStyle(run).webkitTextFillColor) > 0 };
+      |      scrolls: !!h.closest('.fh-text-scroll'), ownPaint: alpha(getComputedStyle(run).webkitTextFillColor) > 0,
+      |      ownDots: alpha(getComputedStyle(run.closest('.fh-text')).webkitTextFillColor) > 0 };
       |  }));
       |}""".stripMargin
 
@@ -329,6 +331,7 @@ class LightSliderSmokeSuite extends SmokeSuite {
           split.foreach { h =>
             assert(field[Double](h, "contrast") >= 4.5, clue = (scheme, h))
             assert(!field[Boolean](h, "ownPaint"), clue = (scheme, h))
+            assert(!field[Boolean](h, "ownDots"), clue = (scheme, h))
           }
           assert(
             field[Boolean](scrolling.head, "ownPaint"),
