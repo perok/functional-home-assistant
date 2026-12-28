@@ -5,9 +5,7 @@ looked at in a browser) found the structure sound and the gaps below, for a dash
 someone writing their own cards, and for us. Showing and switching things is easy; setting a
 number, showing a live text or building a card out of parts is not.
 
-**State:** the unused demo modules are deleted. Built: step 1, the boot that serves the last dump
-(ADR 0010), step 3, step 4's one vocabulary, step 5, step 6, whose decisions are in ADR 0015 and in the two
-guides, and step 8.
+**State:** steps 1 to 9 are built. Left are the last two of the order below, each its own pull request.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
@@ -15,7 +13,10 @@ guides, and step 8.
 2. step 4's one vocabulary, the same option under the same name on every card: built
 3. step 2, then the climate card out of #804: built
 4. step 4's checked names, then step 5: built
-5. the gauge (step 9): built; the rest of step 7 last
+5. the gauge (step 9) and the rest of step 7: built
+6. what a service takes, typed (step 4): built
+7. one press that does two things (step 5)
+8. the places, the same on every card (step 6)
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
@@ -55,10 +56,10 @@ Built.
 ## 4. Silent mistakes, and one way to write things
 
 Built. The names are in ADR 0013, and `docs/pkl-editor-support.md` has what the editor flags while
-typing. The services are 71 KB of the maintainer's 1.47 MB dump, 5 %. A service added or removed makes
-a new dump; what that costs on the Pi is to be measured. An
-attribute that Home Assistant neither documents nor reports now is a warning in the log (ADR 0013,
-"Names only the server can check").
+typing. An attribute that Home Assistant neither documents nor reports now is a warning in the log (ADR 0013,
+"Names only the server can check"). A service's fields are typed from what Home Assistant says of them (ADR
+0013, "Services are names too"): 215 KB of the maintainer's 1.6 MB dump, for 643 services with 1,258
+fields.
 
 ## 5. Taps
 
@@ -71,7 +72,7 @@ Built (ADR 0002, 0016):
 - **A confirmation** is `c.view.confirm("Open the door?", tap)`, which the lock's latch uses too. Not
   a method on the tap: a tap lives in `core/`, which knows no popup.
 
-**Later: one press that does two things**, `.then(…)` on a tap:
+**Agreed, next: one press that does two things**, `.then(…)` on a tap:
 
 ```pkl
 c.button("Lights off", c.tap.lights.off(floor).then(c.view.closePopup()))
@@ -95,16 +96,28 @@ kind, a list of the other two in order:
   today: a click handler on the popup posts a second request, whether or not Home Assistant took the
   first. With `.then` the Yes is `tap.then(c.view.closePopup())` and both go, the class and its half
   of the handler.
-- **Only what the server runs can be a step.** A `navigate` or a `link` is no call.
-- **Open:** how long the second step waits for a slow first one. A script answers when it ends, and
-  `homeassistant.restart` drops the connection instead of answering. Opening a popup as a step, which
-  has to bring the popup with it. What the button shows as chosen while the first step runs.
+- **`c.view.confirm` becomes `c.view.confirmPopup`**, beside `closePopup`: it makes a popup.
+- **Only a refusal stops it.** A call still running after 10 s (a script answers when it ends), or one
+  whose connection drops (`homeassistant.restart`), lets the next step run.
+- **The button is busy until the last step is done,** and a choice shows as chosen once it is made,
+  not as the press starts.
+- **Only what the server runs can be a step.** A `navigate` or a `link` is no call. Closing a popup is
+  one; opening one is not yet, since it has to bring the popup with it.
 
 What happens only in Home Assistant is a Home Assistant script, as now.
 
 ## 6. Your own card, between composing and writing a template
 
-Built, but for the bare switch and an image, which wait for a card that needs one.
+Built, but for an image, which waits for a card that needs one.
+
+**Agreed, last: the places are the same on every card.** What a shipped card can hold more of is a
+place, and never a subclass: a title, an entity card and a slider have `start`, `end` and `bottom`
+unevenly today, and `c.toggle` none.
+
+- **The switch alone**, for a place or a card of parts, as `c.thinSlider` is a slider's track.
+- **`c.toggle(e)` is an entity card with that switch in its `end`**, so it has all an entity card has and
+  no template of its own. Only the switch is pressed, as now: the row takes a tap when told to.
+- **A slider has a `bottom`.**
 
 ## 7. Our side
 
@@ -117,9 +130,6 @@ Built: `components/select.pkl` is one class whose style picks its card, the cont
 
 Built. The five rules are in `theme.pkl`, the reasons in ADR 0020, and BeerCSS 5.0.4 without its script
 in ADR 0026.
-
-Left for later: BeerCSS 5 can be loaded piece by piece, and the slider no longer uses it. The whole
-stylesheet is 17 KB gzipped, so it is worth it only if a page's load says so.
 
 ## 9. A gauge, and a thermostat made of it
 

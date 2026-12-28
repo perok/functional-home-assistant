@@ -92,7 +92,18 @@ takes one, so a misspelled service is flagged while it is typed.
 
 - **Not a union of names in the library:** the library cannot see a home, so it could hold only a
   list we ship, and a misspelling would print all of it.
-- **The fields are not checked:** HA's own description of them is not complete.
+- **What it takes is typed from HA's own description:** a service whose fields HA lists has a class
+  for them, set as `(dump.services.light.turn_on) { data { brightness_pct = 50 } }`, so a misspelled
+  field or a wrong option is flagged while it is typed. Nested in `data`, as HA's YAML has it,
+  because fields are called `name` and `target` too.
+  - **Only what HA's selector says about the type:** a number, a yes/no, one of a list, a text. The
+    rest pick a thing in HA's form (an entity, an icon, an object) and take any value.
+  - **A range is a note and not a rule,** but for a percentage: it is the slider's in HA's form, and
+    the service may take more (`transition` ends at 300 seconds there, and at 6553 in the service).
+  - **A required field left out is HA's to refuse:** the note says it is required, and the press
+    shows HA's answer.
+  - **`.with(key, value)` is for what HA does not list,** as `script.turn_on`'s `variables`: checked
+    by nobody before the press.
 - **`c.tap.service("a/b")`** names one the dump lacks. Services come and go, so the server only warns
   about one HA does not have ("Names only the server can check", below).
 

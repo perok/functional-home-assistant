@@ -131,6 +131,28 @@ object HouseFixture {
     */
   val transformedDump: Json = dumpWith()
 
+  private def lightFields: Json = Json.obj(
+    "brightness_pct" -> Json.obj(
+      "number" -> Json.obj(
+        "min" -> Json.fromInt(0),
+        "max" -> Json.fromInt(100),
+        "unit" -> Json.fromString("%")
+      )
+    ),
+    "flash" -> Json.obj(
+      "select" -> Json.obj(
+        "options" -> Json.arr(Json.fromString("long"), Json.fromString("short"))
+      )
+    ),
+    "transition" -> Json.obj(
+      "number" -> Json.obj(
+        "min" -> Json.fromInt(0),
+        "max" -> Json.fromInt(300),
+        "unit" -> Json.fromString("seconds")
+      )
+    )
+  )
+
   /** For a shape no shared entity has, without adding it to [[all]], where
     * every set and every seeded fake would see it.
     */
@@ -142,7 +164,8 @@ object HouseFixture {
       "light" -> Json.fromFields(List("turn_on", "turn_off", "toggle").map {
         _ -> Json.obj(
           "target" -> Json.fromString("needed"),
-          "domains" -> Json.arr(Json.fromString("light"))
+          "domains" -> Json.arr(Json.fromString("light")),
+          "fields" -> lightFields
         )
       })
     )

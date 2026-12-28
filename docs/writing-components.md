@@ -490,8 +490,8 @@ A card for other homes has no dump: it names the service itself,
 `tapMod.call("light/turn_on", lamp)`.
 
 The server reads the value as that type and refuses a press that posts anything
-else. A value fixed at build time is not posted at all: `.with("transition", 2)`
-goes straight into the call.
+else. A value fixed at build time is not posted at all: it goes straight into the
+call, in the service's `data` or as `.with("transition", 2)`.
 
 A page can post anything, so keep the value to what the field takes. `postingChecked`
 takes checks, and a value they refuse refuses the press before Home Assistant hears of

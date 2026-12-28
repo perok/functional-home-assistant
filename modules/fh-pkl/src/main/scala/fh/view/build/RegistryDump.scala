@@ -12,6 +12,7 @@ import api.homeassistant.ws.domain.{
 import cats.effect.IO
 import cats.effect.std.Env
 import cats.syntax.all.*
+import fh.view.model.IdKind
 import ha.runtime.definitions.{DeviceId, ReadableEntityId}
 import io.circe.{Json, JsonObject}
 
@@ -289,15 +290,17 @@ object RegistryDump {
     )
   }
 
-  /** `domain -> service -> {target, domains}` of HA's `get_services`. Without a
-    * `target`, HA may still take an `entity_id` field; and an integration that
-    * describes nothing has said nothing, so it is allowed either way.
+  /** `domain -> service -> {target, domains, fields}` of HA's `get_services`.
+    * Without a `target`, HA may still take an `entity_id` field; and an
+    * integration that describes nothing has said nothing, so it is allowed
+    * either way.
     */
   private def serviceFacts(byDomain: Json): Json = {
     def facts(service: Json): Json = {
       val c = service.hcursor
       val fields = c.downField("fields").keys.fold(Set.empty[String])(_.toSet)
-      c.get[Json]("target").toOption.filter(_.isObject) match {
+      val described = Json.obj("fields" -> Json.fromFields(fieldFacts(service)))
+      val facts = c.get[Json]("target").toOption.filter(_.isObject) match {
         case Some(target) =>
           val kinds = target.hcursor
             .get[List[Json]]("entity")
@@ -316,12 +319,63 @@ object RegistryDump {
             else "none"
           Json.obj("target" -> Json.fromString(target))
       }
+      facts.deepMerge(described)
     }
     Json.fromFields(for {
       (domain, services) <- byDomain.asObject.toList.flatMap(_.toList)
       named <- services.asObject.toList
     } yield domain -> Json.fromJsonObject(named.mapValues(facts)))
   }
+
+  /** What HA says of each field of a service, a section's among them, by name:
+    * `required`, and the part of its form's selector that says what it takes. A
+    * field named as a target key is left out, being the call's own to set
+    * ([[fh.view.model.IdKind]]).
+    */
+  private def fieldFacts(service: Json): List[(String, Json)] = {
+    def fields(of: Json): List[(String, Json)] =
+      of.hcursor
+        .get[JsonObject]("fields")
+        .fold(_ => Nil, _.toList)
+        .flatMap((name, f) =>
+          if (f.hcursor.downField("fields").succeeded) fields(f)
+          else List(name -> f)
+        )
+    fields(service)
+      .filterNot((name, _) => name == "exclude" || IdKind.ofKey(name).isDefined)
+      .sortBy(_._1)
+      .map { (name, f) =>
+        val selector = f.hcursor.downField("selector")
+        val kind = SelectorKinds.collectFirst {
+          case (hers, ours) if selector.downField(hers).succeeded =>
+            ours -> selector.get[JsonObject](hers).fold(_ => Json.obj(), said)
+        }
+        val required = f.hcursor.get[Boolean]("required").contains(true)
+        name -> Json.fromFields(
+          Option.when(required)("required" -> Json.True).toList ++ kind
+        )
+      }
+  }
+
+  /** The selectors that say what type a field takes, and that type. The rest
+    * pick a thing in HA's form, and are left open.
+    */
+  private val SelectorKinds = List(
+    "number" -> "number",
+    "color_temp" -> "number",
+    "boolean" -> "boolean",
+    "select" -> "select",
+    "text" -> "text"
+  )
+
+  /** Of a selector, what types the field or tells its author something. */
+  private def said(selector: JsonObject): Json = Json.fromFields(
+    selector.toList.collect {
+      case (k @ ("min" | "max" | "options" | "multiple"), v) => k -> v
+      case ("unit_of_measurement" | "unit", v)               => "unit" -> v
+      case ("custom_value", v @ Json.True) => "custom_value" -> v
+    }
+  )
 
   /** `_2`, `_3`, ... on a repeat; input order decides who keeps the bare slug,
     * so sort first.

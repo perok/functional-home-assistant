@@ -35,8 +35,11 @@ function activate(x: hass.Activatable): core.Call =
   (core.byDomain(x)!!) { label = x.friendly_name ?? x.entity_id }
 
 /// `service` on `target`, for any service with no typed verb here. The dump
-/// names every one there is; carry values with `.with(key, value)`:
-/// `c.tap.call(dump.services.light.turn_on, l).with("effect", "colorloop")`.
+/// names every one there is, and the fields it takes:
+///
+///     c.tap.call((dump.services.light.turn_on) { data { brightness_pct = 30 } }, l)
+///
+/// `.with(key, value)` sets one Home Assistant does not list.
 ///
 /// An area or floor reaches every entity HA puts there when the call runs, so
 /// a light added to the room later is included (issue #389). A set reaches the

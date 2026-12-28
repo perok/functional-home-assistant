@@ -137,6 +137,13 @@ class ListRead extends Value {
   items: Listing<Expr|String|Number|Boolean>
 }
 
+/// A list or an object, fixed as the dashboard is built: what a call's data
+/// holds beyond one literal.
+class JsonRead extends Value {
+  kind: "Json" = "Json"
+  value: hass.DataValue
+}
+
 /// What the press posts under [[key]], decoded as [[type]]: only a call reads
 /// one (`tapMod.post`). [[js]] is the page's expression for it, which the
 /// card's template places beside the key, so the two are one value.
@@ -158,7 +165,7 @@ class ServiceCall extends CallDecl {
   kind: "Service" = "Service"
   service: Expr|String
   target: Mapping<"entity_id"|"area_id"|"floor_id", Listing<Expr|String>>
-  data: Mapping<String, Expr|String|Number|Boolean|List<String|Number|Boolean>> = new {}
+  data: Mapping<String, Expr|hass.DataValue> = new {}
   /// What the target leaves out, in the target's own shape.
   exclude: Mapping<"entity_id"|"area_id"|"floor_id", Listing<Expr|String>> = new {}
 }

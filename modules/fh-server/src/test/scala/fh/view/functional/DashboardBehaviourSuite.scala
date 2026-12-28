@@ -1,7 +1,7 @@
 package fh.view.functional
 
 import fh.view.runtime.homeassistant.StateChange
-import fh.view.model.ValueType
+import fh.view.model.{CallDecl, LayoutNode, Value, ValueExpr, ValueType}
 import fh.view.runtime.{TestServer, changes}
 import fh.view.testkit.{
   DashboardBuilders,
@@ -13,6 +13,8 @@ import fh.view.testkit.{
 }
 import io.circe.Json
 import org.http4s.Status
+
+import scala.collection.immutable.ListMap
 
 /** The whole loop against a stubbed HA (snapshot -> `StateStore` -> `Server` ->
   * HTTP/SSE, and control -> `callService`), asserted at the HTTP boundary. Each
@@ -152,6 +154,32 @@ class DashboardBehaviourSuite extends FunctionalSuite {
           "light.kitchen",
           Json.obj("hs_color" -> Json.arr(Json.fromInt(120), Json.fromInt(100)))
         )
+      )
+    )
+  }
+
+  test("fields in a call's fields reach HA as the dashboard wrote them") {
+    val data = Json.obj(
+      "actions" -> Json.arr(Json.obj("title" -> Json.fromString("Open")))
+    )
+    val node = LayoutNode.Component(
+      "call",
+      calls = Map(
+        "tap" -> CallDecl.Service(
+          ValueExpr.literal("notify/phone"),
+          ListMap.empty,
+          ListMap("data" -> ValueExpr(Value.Json(data)))
+        )
+      )
+    )
+    withServer(scene.card(DashboardBuilders.col(node))) { ts =>
+      ts.post(
+        FixtureDashboard.pressOf(ts.slug, node, "c_0_0")
+      ) *> ts.fake.recordedCalls
+    }.map(calls =>
+      assertEquals(
+        calls.map(c => (c.service, c.serviceData)),
+        Vector(("phone", Json.obj("data" -> data)))
       )
     )
   }
