@@ -3,6 +3,7 @@
 amends "pkl:test"
 
 import "../../main/resources/dashboards/lib/components.pkl" as c
+import "library-cards.pkl" as library
 import "../../main/resources/dashboards/lib/core/css.pkl" as cssMod
 import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
 
@@ -16,8 +17,8 @@ local cellProps: Set<String> =
   let (cellRule = rules(cssMod.layoutCss).find((r) -> r.first == ":where(.fh-cell)").second)
     Regex(#"var\((--fh-cell-[a-z-]+)"#).findMatchesIn(cellRule).map((m) -> m.groups[1]!!.value).toSet()
 
-// Every card's CSS in the library index, so a new card is in.
-local cardCss: List<String> = c.cards.toMap().values.map((d) -> d.css)
+// Every card's CSS, so a new card is in.
+local cardCss: List<String> = library.cards.toMap().values.map((d) -> d.css)
 
 local function declared(body: String): Set<String> =
   body.split(";").map((d) -> d.trim()).filter((d) -> d.startsWith("--fh-cell-"))

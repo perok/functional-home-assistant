@@ -1,7 +1,8 @@
 package fh.view.build
 
 import fh.view.runtime.render.Templates
-import fh.view.testkit.PklWorkspace
+import io.circe.parser
+import org.pkl.core.{EvaluatorBuilder, ModuleSource, OutputFormat}
 
 /** A shipped card may not put a slot's signal binding inside a Mustache section
   * keyed on that slot's value. A signal slot is blank in the patch form (ADR
@@ -14,26 +15,26 @@ import fh.view.testkit.PklWorkspace
   * The build refuses it for every card a dashboard uses
   * (`Templates.Reads.boundInOwnSection`; `TemplateReadsSuite` holds the
   * shapes). This holds every card the library ships to it, used by a test
-  * dashboard or not, read off `components.pkl`'s `cards` index.
+  * dashboard or not (`library-cards.pkl`).
   */
 class SignalSectionSuite extends munit.FunSuite {
 
   private lazy val shipped: Map[String, Templates.Card] = {
-    val tmp = os.temp.dir()
-    val _ = PklWorkspace.bootstrap(tmp)
-    os.write(
-      tmp / "probe.pkl",
-      """module probe
-        |import "@fh-dashboard/components.pkl" as c
-        |cards = c.cards
-        |""".stripMargin
-    )
-    val cards = SourceEval
-      .eval(tmp, "probe.pkl")
-      .fold(e => fail(e), identity)
-      .value
-      .hcursor
-      .downField("cards")
+    val index =
+      os.pwd / "modules" / "fh-dashboard-view" / "src" / "test" / "pkl" /
+        "library-cards.pkl"
+    val json = PklBuild.serialized {
+      val evaluator = EvaluatorBuilder
+        .preconfigured()
+        .setOutputFormat(OutputFormat.JSON)
+        .build()
+      try evaluator.evaluateOutputText(ModuleSource.path(index.toNIO))
+      finally evaluator.close()
+    }
+    val cards =
+      parser
+        .parse(json)
+        .fold(e => fail(e.message), _.hcursor.downField("cards"))
     cards.keys.toList.flatten.map { name =>
       val card = cards.downField(name)
       val template =

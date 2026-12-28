@@ -81,13 +81,11 @@ Built, but for the bare switch and an image, which wait for a card that needs on
 
 ## 7. Our side
 
-- `components/select.pkl` is one class whose style picks its card: built.
-- `core/choice.pkl` imports `layout.pkl`, a layer above it, for the row several nodes in a branch sit
-  in.
-- `c.examples` moves out of the public library. Only suites use it, but a home may.
-- A new card is registered in six places; see which can be derived.
+Built: `components/select.pkl` is one class whose style picks its card, the containers are
+`core/layout.pkl`, and the library keeps no list of its cards (ADR 0015).
 
-**To decide:** each when it is reached. Only the `c.examples` move changes what an author can write.
+**Later:** `c.examples` and `c.recipes`, what a home can use as it is, as a package of their own that a
+workspace adds to its `PklProject`.
 
 ## 8. Nothing outside a theme knows the theme
 

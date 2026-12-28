@@ -1,5 +1,5 @@
-/// Cards kept as worked examples, as `c.examples`: each shows one mechanism a
-/// component author may copy, and none is part of the everyday set.
+/// Cards to use as they are, as `c.examples`, or to copy and change: each also
+/// shows a component author one mechanism.
 module components.examples
 
 import "../core/node.pkl" as nodeMod

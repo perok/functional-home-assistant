@@ -1316,94 +1316,10 @@ class PklBuildSuite extends munit.FunSuite {
     )
   }
 
-  test("components.pkl derives the card registry from the card classes") {
-    // `cards` comes from pkl:reflect over the module's Node subclasses, so the
-    // key set must be exactly the card classes: no strays such as Tab or Case.
+  test("a node on the wire names its card and does not carry it") {
     val tmp = os.temp.dir()
     copyLib(tmp)
     os.write(
-      tmp / "probe.pkl",
-      """module probe
-        |import "@fh-dashboard/components.pkl" as c
-        |cards = c.cards
-        |""".stripMargin
-    )
-    val result = evalProj(tmp, "probe.pkl")
-    assert(result.isRight, clue = result)
-    val cards = result.toOption.get.value.hcursor.downField("cards")
-
-    val expectedCards = Set(
-      "fhrow",
-      "fhcol",
-      "fhgrid",
-      "sectionTitle",
-      "sectionHead",
-      "card",
-      "icon",
-      "label",
-      "tile",
-      "entityInfo",
-      "button",
-      "buttonLink",
-      "switch",
-      "tab",
-      "slider",
-      "sliderHead",
-      "sliderText",
-      "sliderControls",
-      "sliderPill",
-      "sliderTrack",
-      "stepper",
-      "gauge",
-      "popup",
-      "tabs",
-      "ifhost",
-      "progressBar",
-      "historyChart",
-      "chooser",
-      "historyReadings",
-      "selectButtons",
-      "selectDropdown",
-      "selectCycle",
-      "selectVarDropdown",
-      "selectVarCycle",
-      "selectChoice",
-      "selectChoiceIcon",
-      "selectEntityOption",
-      "colourWheel",
-      "frame"
-    )
-    assertEquals(
-      cards.keys.map(_.toSet),
-      Some(expectedCards),
-      clue = cards.keys
-    )
-    expectedCards.foreach { name =>
-      val card = cards.downField(name)
-      // A card is markup: its template, or a root of its own (an icon's `<i>`).
-      assert(
-        card.get[String]("template").toOption.exists(_.nonEmpty) ||
-          card.get[String]("tag").toOption.exists(_ != "div"),
-        clue = name
-      )
-      // The layoutCell opt-outs: `tab` and an entity's option (the `.fh-tabs > a`
-      // selector), the slider's pill and controls, boxes inside its card, and
-      // the frame, the top of a page and in no container.
-      assertEquals(
-        card.get[Boolean]("layoutCell").toOption,
-        Some(
-          !Set(
-            "tab",
-            "selectEntityOption",
-            "sliderPill",
-            "sliderControls",
-            "frame"
-          ).contains(name)
-        ),
-        clue = name
-      )
-    }
-    os.write.over(
       tmp / "probe.pkl",
       """module probe
         |import "@fh-dashboard/components.pkl" as c

@@ -5,7 +5,7 @@ module components.climate
 
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
-import "../layout.pkl" as layout
+import "../core/layout.pkl" as layout
 import "base/card.pkl" as cardMod
 import "base/gauge.pkl" as gaugeBase
 import "base/text.pkl" as textMod

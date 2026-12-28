@@ -14,7 +14,6 @@
 /// (`docs/issue-report-2-pkl-lsp-extends-completion.md`).
 module components
 
-import "pkl:reflect"
 import "hass.pkl"
 import "core/node.pkl" as nodeMod
 import "core/slot.pkl" as slotMod
@@ -24,20 +23,16 @@ import "core/icon.pkl" as icons
 import "core/tap.pkl" as tapMod
 import "core/predicate.pkl" as pred
 import "core/access.pkl" as accessMod
-import "layout.pkl" as layoutMod
+import "core/layout.pkl" as layoutMod
 import "components/base/text.pkl" as textMod
 import "components/base/card.pkl" as cardMod
 import "components/base/icon.pkl" as iconMod
 import "components/entity.pkl" as entityMod
 import "components/control.pkl" as control
 import "components/base/button.pkl" as buttonMod
-import "components/base/onoff.pkl" as switchMod
-import "components/base/tile.pkl" as tileMod
-import "components/base/bar.pkl" as barBaseMod
 import "components/bar.pkl" as barMod
 import "components/base/slider.pkl" as sliderBaseMod
 import "components/slider.pkl" as sliderMod
-import "components/base/stepper.pkl" as stepperBase
 import "components/stepper.pkl" as stepperMod
 import "components/base/gauge.pkl" as gaugeBase
 import "components/gauge.pkl" as gaugeMod
@@ -56,7 +51,6 @@ import "components/progress.pkl" as progressMod
 import "components/tap.pkl" as tapVerbs
 import "components/view.pkl" as viewVerbs
 import "components/select.pkl" as selectMod
-import "components/wheel.pkl" as wheelMod
 import "core/variable.pkl" as varMod
 import "recipes.pkl" as recipesMod
 import "components/defaults.pkl" as defaultsMod
@@ -106,8 +100,8 @@ hidden bar: barMod = barMod
 /// What a chart reads is a provider's (`providers.pkl`).
 hidden history: historyMod = historyMod
 
-/// Cards kept as worked examples of one mechanism each:
-/// `c.examples.historyReadings(s)`.
+/// Cards to use as they are, or to copy and change:
+/// `c.examples.historyReadings(s)`, the lowest and highest of the last day.
 hidden examples: examplesMod = examplesMod
 
 /// Whole sections: `c.recipes.floorView(floor)`.
@@ -207,7 +201,6 @@ hidden informative: Mixin<entityMod.EntityCard> = moreinfo.informative
 
 // ---- the cards, as calls ----
 // Real methods, since a function-valued property cannot be called as `c.f(x)`.
-// `PklBuildSuite` checks this list against the family modules.
 
 /// `c.title("Active now")`, or live: `c.title(c.exprOf(e, "value.state"))`.
 function title(t: String|slotMod.Reading): textMod.SectionTitle = textMod.title(t)
@@ -290,62 +283,3 @@ hidden toggle: (pred.Addressed) -> control.Toggle = (e) -> toggle(e as hass.Enti
 hidden entitySlider: (pred.Addressed) -> sliderMod.EntitySlider = (e) -> entitySlider(e as hass.Entity)
 hidden thinSlider: (pred.Addressed) -> sliderMod.EntitySlider = (e) -> thinSlider(e as hass.Entity)
 hidden stepper: (pred.Addressed) -> stepperMod.EntityStepper = (e) -> stepper(e as hass.Entity)
-
-// ---- the library's index ----
-//
-// What this library ships, for reading a card's markup without building a
-// node. A dashboard's registry is not this: it is the cards its tree uses
-// (`entry.pkl`).
-
-/// The modules that declare this library's card classes. Reflection sees only
-/// classes a module declares, so the facade cannot stand in for the families.
-const modules: List<Module> = List(
-  layoutMod,
-  textMod,
-  cardMod,
-  iconMod,
-  entityMod,
-  buttonMod,
-  switchMod,
-  tileMod,
-  barBaseMod,
-  control,
-  sliderBaseMod,
-  sliderMod,
-  stepperBase,
-  stepperMod,
-  gaugeBase,
-  tabsMod,
-  iffMod,
-  popupBase,
-  frameMod,
-  moreinfo,
-  historyMod,
-  examplesMod,
-  selectMod,
-  wheelMod
-)
-
-/// Every concrete card class in [[modules]], by card name, a class with
-/// `variants` under each of its names. A class that extends a card without
-/// naming its own IS that card (`EntityButton` is a `button`), so it is not
-/// listed twice.
-cards: Mapping<String, nodeMod.CardDef> = new {
-  for (m in modules) {
-    for (_, cls in reflect.Module(m).classes) {
-      when (cls.isSubclassOf(nodeClass) && !cls.modifiers.contains("abstract")
-        && cls.properties.containsKey("card")) {
-        when (cls.properties.containsKey("variants")) {
-          for (name, d in cls.properties["variants"].defaultValue as Mapping<String, nodeMod.CardDef>) {
-            [name] = d
-          }
-        } else {
-          [cls.properties["card"].defaultValue as String] =
-            cls.properties["cardDef"].defaultValue as nodeMod.CardDef
-        }
-      }
-    }
-  }
-}
-
-const local nodeClass = reflect.Class(nodeMod.Node)

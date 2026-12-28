@@ -19,9 +19,9 @@ Three tiers, by AUDIENCE rather than by kind:
 
 ```
 core/        the kit a COMPONENT author extends: node, slot, text, icon, tap, choice,
-             group, page, variable, predicate, simple, access, badge, shell, css
+             layout (Row / Column / Grid), group, page, variable, predicate, simple,
+             access, badge, shell, css
 providers/   what a component READS beyond state (one namespace per provider: p.history)
-layout.pkl   Row / Column / Grid
 components/  what a DASHBOARD author writes against, behind the components.pkl facade;
   base/      the same cards knowing no HA
 recipes.pkl  whole opinionated sections
@@ -31,8 +31,10 @@ internal/    generator ↔ generated dump
 
 **`components.pkl` is a facade**: it declares no cards and re-exports the everyday names. A
 dashboard's card registry reads its nodes, not the facade (ADR 0006): reflection sees only what a
-module DECLARES. `entry.pkl` and `site.pkl` stay at the package root, the only modules an author
-names without having gone looking.
+module DECLARES. **A new card is its class and its lines in the facade.** The library keeps no list
+of its cards: a rule for all of them is a fact over every class in `lib/`, read by glob
+(`src/test/pkl/library-cards.pkl`), so a new card is held to it unlisted. `entry.pkl` and `site.pkl`
+stay at the package root, the only modules an author names without having gone looking.
 
 ### Base components, and the HA layer on top
 

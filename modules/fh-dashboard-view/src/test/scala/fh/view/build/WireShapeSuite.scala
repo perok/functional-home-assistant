@@ -59,7 +59,6 @@ class WireShapeSuite extends munit.FunSuite {
       tmp / "probe.pkl",
       """module probe
         |import "pkl:reflect"
-        |import "@fh-dashboard/components.pkl" as c
         |import "@fh-dashboard/hass.pkl"
         |import "@fh-dashboard/core/node.pkl" as nodeMod
         |import "@fh-dashboard/core/slot.pkl" as slotMod
@@ -81,7 +80,7 @@ class WireShapeSuite extends munit.FunSuite {
         |// "does this module own the ancestor" true across a module boundary
         |// (`Node extends LayoutNode` spans two files).
         |local mods: List<Module> =
-        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, chartMod, themeMod, islandsMod) + c.modules
+        |  List(nodeMod, slotMod, choiceMod, popupBase, tapMod, pred, simpleMod, accessMod, varMod, historyProv, chartMod, themeMod, islandsMod)
         |local own: Map<String, reflect.Class> =
         |  mods.fold(Map(), (acc, m) -> acc + reflect.Module(m).classes)
         |
