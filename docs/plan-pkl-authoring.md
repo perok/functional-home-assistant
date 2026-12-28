@@ -55,7 +55,8 @@ Built.
 ## 4. Silent mistakes, and one way to write things
 
 Built. The names are in ADR 0013, and `docs/pkl-editor-support.md` has what the editor flags while
-typing. A service added or removed makes a new dump; what that costs on the Pi is to be measured. An
+typing. The services are 71 KB of the maintainer's 1.47 MB dump, 5 %. A service added or removed makes
+a new dump; what that costs on the Pi is to be measured. An
 attribute that Home Assistant neither documents nor reports now is a warning in the log (ADR 0013,
 "Names only the server can check").
 
@@ -110,8 +111,7 @@ Built, but for the bare switch and an image, which wait for a card that needs on
 Built: `components/select.pkl` is one class whose style picks its card, the containers are
 `core/layout.pkl`, and the library keeps no list of its cards (ADR 0015).
 
-**Later:** `c.examples` and `c.recipes`, what a home can use as it is, as a package of their own that a
-workspace adds to its `PklProject`.
+**Later:** `c.examples` and `c.recipes` as a package of their own, #947.
 
 ## 8. Nothing outside a theme knows the theme
 
