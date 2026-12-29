@@ -75,6 +75,8 @@ abstract class Select extends nodeMod.Node {
   hidden choices: List<Choice> = List()
   /// The target, for a message.
   hidden targetName: String
+  /// What to do about having no options, after the message.
+  hidden whenEmpty: String = ""
   /// Whether a press chooses the NEXT option rather than its own.
   hidden cycling: Boolean = look == "cycle"
   cardDef = variants!![card]
@@ -93,7 +95,7 @@ abstract class Select extends nodeMod.Node {
   /// Each option's node, in order.
   hidden optionNodes: List<nodeMod.LayoutNode> =
     let (self = this) let (cs = choices)
-      if (cs.isEmpty) throw("c.select(\(targetName)) has no options: give them with .options(…).")
+      if (cs.isEmpty) throw("c.select(\(targetName)) has no options\(whenEmpty).")
       else cs.mapIndexed((i, ch) -> self.optionNode(ch, if (self.cycling) cs[(i + 1) % cs.length] else ch))
 
   children = optionNodes.toListing()
@@ -112,6 +114,7 @@ class VarSelect extends Select {
     else if (look == "dropdown") "selectVarDropdown"
     else "selectVarCycle"
   hidden targetName = target.name
+  hidden whenEmpty = ": give them with .options(…)"
 
   function optionNode(ch: Choice, pick: Choice): nodeMod.LayoutNode =
     // A view switch answers too fast for a spinner to mean anything.

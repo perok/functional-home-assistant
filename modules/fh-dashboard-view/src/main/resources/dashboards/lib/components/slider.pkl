@@ -46,15 +46,13 @@ const local function sliderFillColourRamp(minK: Number, maxK: Number): String =
       + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')
   """.trim()
 
-typealias SlideAxis = axisMod.SlideAxis
-
 /// A slider on an axis of any entity, or on an entity with a
 /// [[hass.Entity.mainAxis]]; any other is a build error. The card is
 /// [[sliderBase.Slider]].
 class EntitySlider extends sliderBase.Slider {
   /// What this slider drives. `on` and `entity` default to each other, so
   /// either one is enough.
-  hidden on: SlideAxis = entity
+  hidden on: axisMod.SlideAxis = entity
   hidden entity: hass.Entity = axisMod.entityOf(on)
   local ownAxis: hass.Axis = axisMod.axisOf(on, "c.entitySlider")
   // What the axis says, which an author's amend overrides.
@@ -250,17 +248,15 @@ hidden controlChooser: selectMod.Chooser =
 /// says otherwise; `c.entitySlider(l.brightness)`
 /// is brightness alone, `c.entitySlider(l.colourTemp)` colour temperature,
 /// `c.entitySlider(l.colour)` the hue.
-function entitySlider(a: SlideAxis): EntitySlider = sliderOf(a, "c.entitySlider")
+function entitySlider(a: axisMod.SlideAxis): EntitySlider = sliderOf(a, "c.entitySlider")
 /// The constructor as a value, for a query's render positions.
 hidden entitySlider: (hass.Entity) -> EntitySlider = (e) -> entitySlider(e)
 
 /// [[entitySlider]] as its track alone. A light's is its brightness.
-function thinSlider(a: SlideAxis): EntitySlider = thinOf(a, "c.thinSlider")
-/// [[thinSlider]] for the card `ctor` makes of it.
-function thinOf(a: SlideAxis, ctor: String): EntitySlider =
-  (sliderOf(a, ctor)) { bare = true; value = null; end = new Listing {} }
+function thinSlider(a: axisMod.SlideAxis): EntitySlider =
+  (sliderOf(a, "c.thinSlider")) { bare = true; value = null; end = new Listing {} }
 
 // Checked before the slider is made: a trace names the author's line only while
 // the function they called is still running.
-const local function sliderOf(a: SlideAxis, ctor: String): EntitySlider =
+const local function sliderOf(a: axisMod.SlideAxis, ctor: String): EntitySlider =
   let (_ = axisMod.axisOf(a, ctor)) new EntitySlider { on = a }

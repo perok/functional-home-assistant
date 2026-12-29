@@ -1011,3 +1011,25 @@ base class for them make the library smaller?
 case in `ActiveNode`.
 
 **Worth asking again if** a third card needs the same row with the same options.
+
+## A typed expression tree
+
+2026-12-29. **Not worth doing.**
+
+**Question.** The build types each expression and the compile types the nested ones again. Would typing
+that answers a tree, which the compile then lowers, be less code or make a failing compile
+impossible?
+
+**How.** Read through, not built. The times were measured on a real site's 11,049 expressions.
+
+**Numbers.** About 25 lines would go (the CEL iterator through `Evaluator.build`, `read` and `step`),
+and a typed copy of every source and step that holds an expression is at least as many. Typing the
+whole site takes 2-3 ms warm. Picking each comparison at build saves 3-4 ns each time it runs.
+
+**Verdict.** Every expression is already type-checked and its CEL compiled before a dashboard is
+served, so there is no safety to gain. The compile could still fail: a posted value read outside a
+call is found there, not by the types. `StepsSuite` holds that every chain of three steps answers its
+declared type.
+
+**Worth asking again if** typing shows in a site's build time, or the build and the compile disagree
+about a type.

@@ -34,6 +34,7 @@ import "components/control.pkl" as control
 import "components/base/button.pkl" as buttonMod
 import "components/bar.pkl" as barMod
 import "components/base/slider.pkl" as sliderBaseMod
+import "components/axis.pkl" as axisMod
 import "components/slider.pkl" as sliderMod
 import "components/stepper.pkl" as stepperMod
 import "components/base/gauge.pkl" as gaugeBase
@@ -159,7 +160,7 @@ typealias Frame = frameMod.Frame
 typealias If = iffMod.If
 typealias Slider = sliderBaseMod.Slider
 typealias EntitySlider = sliderMod.EntitySlider
-typealias SlideAxis = sliderMod.SlideAxis
+typealias SlideAxis = axisMod.SlideAxis
 typealias EntityStepper = stepperMod.EntityStepper
 typealias Gauge = gaugeBase.Gauge
 /// `"wrap"`, `"clip"` or `"scroll"`: an entry's `textOverflow` for the whole
@@ -234,14 +235,14 @@ function entityButton(e: hass.Entity): control.EntityButton = control.entityButt
 function pill(a: tapMod.TapAction): buttonMod.Pill = buttonMod.pill(a)
 /// An entity for its domain's default axis, or a capability group for that
 /// axis: `c.entitySlider(l.colourTemp)`.
-function entitySlider(a: sliderMod.SlideAxis): sliderMod.EntitySlider =
+function entitySlider(a: axisMod.SlideAxis): sliderMod.EntitySlider =
   let (d = defaults) (sliderMod.entitySlider(a)) { defaults = d }
 /// The slider's track alone, for a card's `bottom`:
 /// `(c.entityCard(l)) { bottom { c.thinSlider(l) } }`.
-function thinSlider(a: sliderMod.SlideAxis): sliderMod.EntitySlider = sliderMod.thinSlider(a)
+function thinSlider(a: axisMod.SlideAxis): sliderMod.EntitySlider = sliderMod.thinSlider(a)
 /// A minus and a plus around what it is set to, one button for a card's `end`,
 /// or the width of its `bottom`: `(c.entityCard(h)) { end { c.stepper(h) } }`.
-function stepper(a: sliderMod.SlideAxis): stepperMod.EntityStepper = stepperMod.stepper(a)
+function stepper(a: axisMod.SlideAxis): stepperMod.EntityStepper = stepperMod.stepper(a)
 /// A ring filled to a number, from one end of its range to the other:
 /// `c.gauge(dump.entities.sensor_co2, 400, 2000)`. What stands in it is its
 /// `middle`.
