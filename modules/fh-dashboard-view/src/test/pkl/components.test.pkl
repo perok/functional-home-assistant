@@ -866,7 +866,7 @@ facts {
       c.button("b", t),
       c.pill(t).label("p"),
       c.button("", t).icon("mdi:power"),
-      new switchMod.Switch { label = "s"; on = slotMod.stateIn(kitchen, List("on")); tapAction = t },
+      new switchMod.Switch { name = "s"; on = slotMod.stateIn(kitchen, List("on")); tapAction = t },
       new tileMod.Tile { tapAction = t }
     )
     // An anchor (a navigate's `href`) has no splice for the guard to open.
@@ -881,11 +881,11 @@ facts {
       c.button("b", t),
       c.pill(t).label("p"),
       c.button("", t).icon("mdi:power"),
-      new switchMod.Switch { label = "s"; on = slotMod.stateIn(kitchen, List("on")); tapAction = t },
+      new switchMod.Switch { name = "s"; on = slotMod.stateIn(kitchen, List("on")); tapAction = t },
       new tileMod.Tile { tapAction = t }
     )
     cards.apply(tapMod.call("light/toggle", kitchen)).every((n) -> n.slotsByName.containsKey("tapDisabled"))
-    c.toggle(kitchen).slotsByName.containsKey("tapDisabled")
+    c.entitySwitch(kitchen).slotsByName.containsKey("tapDisabled")
     List(c.view.popup("p", c.title("x")), tapMod.navigate("home"), c.view.closePopup())
       .every((t) -> cards.apply(t).every((n) -> !n.slotsByName.containsKey("tapDisabled")))
   }
@@ -905,7 +905,8 @@ facts {
     module.catch(() -> (new c.Button { label = "x" }).slotsByName["onclick"].value)
       .contains("nothing happens on click")
     // A toggle whose domain cannot be toggled is the same mistake.
-    module.catch(() -> c.toggle(outside).slotsByName["onclick"].value).contains("nothing happens on click")
+    module.catch(() -> c.entitySwitch(outside).slotsByName["onclick"].value).contains("nothing happens on click")
+    module.catch(() -> c.toggle(outside).regions["end"][0].slotsByName["onclick"].value).contains("nothing happens on click")
   }
 
   ["disabled on a button that NAVIGATES is a build error, not a no-op"] {
@@ -987,15 +988,14 @@ facts {
     cards["button"].css.contains("min-block-size:var(--fh-press-size,3rem)")
     // Freed by the theme whose framework pins it.
     beerMod.theme.styles.contains(".fh-cell.fh-press{--fh-press-size:var(--_size);block-size:auto}")
-    cards["switch"].css.contains(".fh-tile>.fh-switch{flex:0 0 auto}")
+    cards["tile"].css.contains(".fh-tile-end>*{--fh-cell-flex:0 0 auto")
     // ...and the class those rules name is really in the markup. Matched
     // WITHOUT the closing bracket: the element carries bindings now, and this
     // fact is about the class list, not about the tag being bare.
-    cards["switch"].tag == "article"
-    cards["switch"].classes == "fh-card fh-toggle fh-tile-card"
+    cards["tile"].template.contains(#"<div class="fh-tile-end">"#)
     // The label itself is a text box in both, which is the half that shrinks.
     cards["button"].template.contains(#"<span class="fh-text">"#)
-    cards["switch"].template.contains(#"<span class="fh-text">"#)
+    cards["tile"].template.contains(#"<span class="fh-text">"#)
   }
 
   ["one dashboard-wide answer to a label that does not fit"] {
@@ -1327,20 +1327,65 @@ facts {
     library.cards["button"].css.contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){")
   }
 
-  ["a toggle and an entity card are their base built by hand, and nothing more"] {
+  ["a toggle is an entity card with its switch in its end, and only the switch is pressed"] {
+    local plain = c.toggle(kitchen)
+    local sw = plain.regions["end"][0]
+    plain.cardDef == c.entityCard(kitchen).cardDef
+    plain.regions["end"].length == 1
+    sw is c.EntitySwitch
+    sw.declared["tap"] == c.button("b", c.tap.toggle(kitchen)).declared["tap"]
+    !plain.slotsByName.containsKey("tappable") && plain.declared.isEmpty
+    // Given a tap, the row has it and the switch keeps its own.
+    local tapped = plain.tapAction(c.view.navigate("home"))
+    tapped.slotsByName.containsKey("tappable")
+    tapped.regions["end"][0].declared["tap"] == sw.declared["tap"]
+    // Refused as a whole, its switch with it.
+    c.toggle(kitchen).disabled(c.isOn(outside)).regions["end"][0].slotsByName["disabled"].value
+      == c.entitySwitch(kitchen).disabled(c.isOn(outside)).slotsByName["disabled"].value
+    // The rest is an entity card's: what is added to a place joins what is there.
+    local more = (c.toggle(kitchen)) {
+      label = "Lamp"
+      secondary = "Over the sink"
+      end { c.view.moreInfo(kitchen) }
+      bottom { c.thinSlider(kitchen) }
+    }
+    more.regions["end"].length == 2 && more.regions["bottom"].length == 1
+    // It is told apart by the text beside it.
+    more.regions["end"][0].slotsByName["name"].value == "Lamp"
+  }
+
+  ["a switch is on where its card's badge is lit"] {
+    local cover: hass.GenericEntity = new { entity_id = "cover.gate"; domain = "cover" }
+    local arms = (r: slotMod.Reading) -> r.steps[0] as simpleMod.Match
+    local on = arms.apply(c.entitySwitch(cover).slotsByName["checked"].value as slotMod.Reading)
+    local lit = arms.apply(slotMod.activeOf(cover)!!)
+    on.cases.toMap() == lit.cases.toMap().mapValues((_, v) -> if (v == true) "on" else "")
+    on.cases["closed"] == "" && on.otherwise == "on"
+  }
+
+  ["a slider's bottom is under its row, off the track, and only there when filled"] {
+    local filled = (c.entitySlider(kitchen)) { bottom { c.its.toggle; c.label("Reading") } }
+    filled.regions["bottom"].length == 2
+    filled.slotsByName["bottomed"].value == true
+    !c.entitySlider(kitchen).slotsByName.containsKey("bottomed")
+    // What stands in it is a pill about the slider's own entity.
+    filled.regions["bottom"][0].declared["tap"] == c.pill(c.tap.toggle(kitchen)).declared["tap"]
+    // A track alone has no places to fill.
+    module.catch(() -> ((c.thinSlider(kitchen)) { bottom { c.label("x") } }).regions["head"][0].card).contains("no `end` or `bottom`")
+    module.catch(() -> ((c.thinSlider(kitchen)) { end { c.its.toggle } }).regions["head"][0].card).contains("no `end` or `bottom`")
+  }
+
+  ["an entity's switch and an entity card are their base built by hand, and nothing more"] {
     local sw = new switchMod.Switch {
-      label = kitchen.entity_id
-      on = (simpleMod.enumOf("on", "on", "")) {
+      name = kitchen.entity_id
+      on = (slotMod.activeAs(kitchen, "on", "")!!) {
         default = ""
-        bypassUnavailable = false
       }
       tapAction = c.tap.toggle(kitchen)
       subject = kitchen.entity_id
-      icon = "mdi:lightbulb"
-      active = c.isOn(kitchen)
     }
-    c.toggle(kitchen).slots == sw.slots
-    c.toggle(kitchen).cardDef == sw.cardDef
+    c.entitySwitch(kitchen).slots == sw.slots
+    c.entitySwitch(kitchen).cardDef == sw.cardDef
     // A plain sensor: no state icon, so its glyph is the domain's literal.
     local tile = new tileMod.Tile {
       label = outside.entity_id
@@ -1534,7 +1579,6 @@ facts {
     // One seat for the three, so a fix to it lands once.
     local tapSeat = badgeMod.seat("", "{{icon}}", badgeMod.tapSpin)
     library.cards["tile"].template.contains(tapSeat)
-    library.cards["switch"].template.contains(tapSeat)
     library.cards["sliderHead"].template.contains(#"<span class="fh-badge fh-icon-shape fh-slider-icon"#)
     // No card paints a badge's look of its own: that is how the switch and the
     // tile came to disagree (#522). The button keeps its seat under its pill.
@@ -1647,12 +1691,12 @@ facts {
     // The ROLLBACK: `checked` is two-way bound, so a press moves it at once and
     // waits for a state frame to confirm. A refusal produces NO state frame, so
     // an unrestored switch sits in the one position known to be wrong.
-    local sw = c.toggle(kitchen)
+    local sw = c.entitySwitch(kitchen)
     local t = library.cards["switch"].template
-    // The look rides the card element, the mechanism the input.
-    library.cards["switch"].tag == "article"
+    // The look rides the element round the input, the mechanism the input.
+    library.cards["switch"].tag == "label"
     library.cards["switch"].attrs.contains("data-class:fh-error")
-    t.split("<label").last.contains("data-fh-tap=")
+    t.contains("data-fh-tap=")
     // Truth lives on a SECOND signal the press cannot reach: same reading,
     // shared rather than node-scoped.
     sw.slotsByName["switched"].value.steps == sw.slotsByName["checked"].value.steps

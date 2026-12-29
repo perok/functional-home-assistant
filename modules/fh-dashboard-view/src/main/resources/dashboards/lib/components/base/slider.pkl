@@ -1,6 +1,6 @@
 /// A value slider that knows nothing about Home Assistant: a track over a
 /// range, a label line with an optional badge and readout, a place at the end
-/// of the line, and optional member rows under it. HA's slider is
+/// of the line and one under it, and optional member rows. HA's slider is
 /// `components/slider.pkl`'s `EntitySlider`, which only fills these.
 module components.base.slider
 
@@ -38,6 +38,8 @@ const local greyedSlot: slotMod.Slot = slotMod.bool("greyed")
 const local toggleSlot: slotMod.Slot = slotMod.bool("toggle")
 const local valueRestSlot: slotMod.Slot = slotMod.number("valueRest")
 const local groupSlot: slotMod.Slot = slotMod.bool("group")
+const local bottomSlot: slotMod.NodesSlot = slotMod.nodes("bottom")
+const local bottomedSlot: slotMod.Slot = slotMod.bool("bottomed")
 
 // The dragged position as a percentage of the card's range, in JS. The range
 // comes through the `min`/`max` slots: `cardDef` is shared by every slider.
@@ -339,6 +341,11 @@ open class Slider extends nodeMod.Node {
   /// [[end]] as shown, its [[nodeMod.SubjectButton]]s filled in by a subclass
   /// that knows an entity.
   hidden shownEnd: List<buttonMod.Placed?> = end.toList()
+  /// Under the row and its [[members]], at the card's width, off the track:
+  /// `bottom { c.select(l.effects) }`.
+  hidden bottom: Listing<buttonMod.Placed?> = new {}
+  /// [[bottom]] as shown, as [[shownEnd]].
+  hidden shownBottom: List<buttonMod.Placed?> = bottom.toList()
   /// The member rows, in the default nodes slot beside the head's.
   hidden members: Listing<nodeMod.LayoutNode> = new {}
   /// The entity a reading that names none reads — see `Button.subject`.
@@ -435,11 +442,16 @@ open class Slider extends nodeMod.Node {
       actionNodes = buttonMod.placed(shownEnd)
     }
   layoutClasses { when (bare) { "fh-slider-thin" } }
+  local placedBottom: Listing<nodeMod.LayoutNode> = buttonMod.placed(shownBottom)
   slots {
     groupSlot.setIf(!members.isEmpty)
+    bottomedSlot.setIf(!placedBottom.isEmpty)
+    bottomSlot.of(placedBottom)
     headNodesSlot.of(new Listing {
       when (bare) {
-        (new SliderTrack {}) { slots { ...trackSlots }; inputs = headInputs.toMapping() }
+        if (shownEnd.isEmpty && placedBottom.isEmpty)
+          (new SliderTrack {}) { slots { ...trackSlots }; inputs = headInputs.toMapping() }
+        else throw("A thin slider is the track alone, with no `end` or `bottom`: use the ones of the card it is in, or a whole slider.")
       } else { when (controls.length > 1) {
         let (cs = controls.map((m) -> (m) { head = overMembers.apply(m.head) }))
         let (es = shownEnd) let (pill = declaresControl)
@@ -479,7 +491,9 @@ open class Slider extends nodeMod.Node {
   cardDef = new nodeMod.CardDef {
     tag = "article"
     classes = "fh-card fh-slider-card \(groupSlot.ifSet("fh-slider-group"))"
-    template = #"\#(headNodesSlot)<div class="fh-slider-members">\#(slotMod.childrenSlot)</div>"#
+    // With a `bottom` the row and its members are a box of their own, which the
+    // track fills in place of the card.
+    template = #"\#(bottomedSlot.ifSet(#"<div class="fh-slider-top">"#))\#(headNodesSlot)<div class="fh-slider-members">\#(slotMod.childrenSlot)</div>\#(bottomedSlot.ifSet("</div>"))\#(bottomSlot)"#
     css = sliderCss
     script = sliderTouchScript
   }
@@ -644,6 +658,10 @@ const local sliderCss: String = """
   /* A slider holding sliders: the master's fill is the whole card's
      background, behind the rows, so the group reads as one control. */
   .fh-slider-group{overflow:hidden}
+  .fh-slider-top{position:relative;border-radius:inherit;overflow:hidden;margin-block-end:.5rem}
+  .fh-slider-top~*{--fh-cell-flex:0 0 auto;--fh-cell-width:auto;--fh-cell-align-self:stretch}
+  .fh-slider-top~.fh-cell{margin:0 1rem .5rem}
+  .fh-slider-top~.fh-cell:last-child{margin-block-end:1rem}
   /* The track alone. The rail is what its borders leave of a box a finger can
      hit; the knob rides the fill's end. */
   .fh-slider-thin.fh-slider-card,.fh-card .fh-slider-thin.fh-slider-card{background:none;box-shadow:none;border-radius:0;overflow:visible;
@@ -703,6 +721,7 @@ const local sliderCss: String = """
   .fh-slider-members .fh-card{display:grid;min-block-size:3rem;margin:0;
   background:var(--fh-surface-sunken);
   border-radius:1.5rem;overflow:hidden}
+  .fh-slider-members .fh-slider-top{display:grid;min-block-size:3rem}
   .fh-slider-members :is(.fh-slider-head,.fh-slider-body>.fh-slider){grid-area:1/1}
   .fh-slider-members .fh-slider-head{padding-block:0;--fh-head-pad:.75rem}
   /* The veil keeps the label readable over a saturated band. */

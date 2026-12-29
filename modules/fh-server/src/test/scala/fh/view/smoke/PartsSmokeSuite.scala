@@ -89,6 +89,26 @@ class PartsSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a slider's track ends where its bottom starts") {
+    withPageOn(served, Some(420 -> 1800)) { (page, _) =>
+      IO.blocking {
+        settle(page)
+        assertEquals(
+          eval(
+            page,
+            """() => { const r = e => e.getBoundingClientRect();
+              |  return [...document.querySelectorAll('.fh-slider-top')].flatMap(top => {
+              |    const track = top.querySelector('.fh-slider'), under = top.nextElementSibling;
+              |    return [r(track).bottom <= r(top).bottom, r(under).top >= r(top).bottom + 7,
+              |      r(under).width > r(top).width * .8];
+              |  }).join() }""".stripMargin
+          ),
+          "true,true,true,true,true,true"
+        )
+      }
+    }
+  }
+
   test("end is beside a card's text, bottom under it at its width") {
     withPageOn(served, Some(420 -> 1400)) { (page, _) =>
       IO.blocking {
@@ -98,7 +118,7 @@ class PartsSmokeSuite extends SmokeSuite {
             page,
             """() => { const r = e => e.getBoundingClientRect();
               |  const card = [...document.querySelectorAll('.fh-tile-card')]
-              |    .find(e => e.querySelector(':scope>.fh-tile-end>*'));
+              |    .find(e => e.querySelector(':scope>.fh-tile-end:not(:empty)+.fh-cell'));
               |  const [row, end, first] =
               |    ['.fh-tile', '.fh-tile-end', '.fh-tile-end+.fh-cell'].map(s => r(card.querySelector(':scope>' + s)));
               |  const side = first.left - r(card).left, other = r(card).right - first.right;

@@ -455,17 +455,20 @@ const function stateIn(e: hass.Entity, states: List<String>): Reading =
 
 /// Whether `e` is on as HA's tile draws it, live, or null for a domain with no
 /// on look (a sensor). The tables are `hass/active.pkl`.
-const function activeOf(e: hass.Entity): Reading? =
+const function activeOf(e: hass.Entity): Reading? = activeAs(e, true, false)
+
+/// [[activeOf]] saying `yes` and `no` for true and false.
+const function activeAs(e: hass.Entity, yes: String|Boolean, no: String|Boolean): Reading? =
   if (activeTables.neutral.contains(e.domain)) null
   else
     (if (activeTables.onIn.containsKey(e.domain))
-      simpleMod.stateIn(activeTables.onIn[e.domain].toListing())
+      simpleMod.matchOf(new Mapping { for (st in activeTables.onIn[e.domain]) { [st] = yes } }, no)
     else
       let (offStates =
         List("unavailable", "unknown")
           + (if (e.domain == "alert") activeTables.alertOffIn else List("off"))
           + (activeTables.offIn.getOrNull(e.domain) ?? List()))
-        simpleMod.matchOf(new Mapping { for (st in offStates) { [st] = false } }, true)) {
+        simpleMod.matchOf(new Mapping { for (st in offStates) { [st] = no } }, yes)) {
       entityId = e.entity_id
     }
 
