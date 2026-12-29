@@ -42,7 +42,8 @@ open class TallyOf {
 
 /// A static candidate list and which of it is present (`fh.view.model.Value.Present`):
 /// a candidate with no guard in `when`, and one whose guard holds, an unnamed
-/// read in it reading that candidate. A [[Count]] counts them.
+/// read in it reading that candidate. Compared by its count
+/// ([[simpleMod.CountStep]]) or its leader ([[FirstStep]]).
 open class Tally extends slotMod.Value {
   kind: "Present" = "Present"
   candidates: Listing<String>
@@ -69,48 +70,11 @@ const function kindOf(x: Addressed): ("area"|"floor")? =
 /// reads as a `list(string)`.
 class PresentList extends Tally
 
-/// How many of a static candidate list are present, against a number: `any`
-/// is `> 0`, `none` is `== 0`, `all` is `== length`. `when` guards per
-/// candidate, since residuals diverge across one set; a candidate absent from
-/// it is unconditionally present.
-class Count extends slotMod.Expr {
-  hidden candidates: Listing<String>
-  hidden `when`: Mapping<String, slotMod.Expr> = new {}
-  hidden op: PredicateOp
-  hidden value: Any
-  hidden of: ("area"|"floor")? = null
-  source = let (c = this) new Tally { candidates = c.candidates; `when` = c.`when`; of = c.of }
-  steps =
-    let (c = this)
-      new Listing {
-        new simpleMod.CountStep {}
-        new simpleMod.CompareStep { op = c.op; to = c.value }
-      }
-}
-
 /// The first of a list of ids under `orderBy`, ties to list order
 /// (`fh.view.model.Step.First`).
 class FirstStep extends simpleMod.Step {
   kind: "First" = "First"
   orderBy: Listing<SortTerm> = new {}
-}
-
-/// Whether [[entity]] is the first present candidate under [[orderBy]]: the
-/// scene activated last, in a row of scenes. `candidates` are in the build's
-/// order, which breaks ties; `when` guards as for [[Count]].
-class First extends slotMod.Expr {
-  hidden candidates: Listing<String>
-  hidden `when`: Mapping<String, slotMod.Expr> = new {}
-  hidden orderBy: Listing<SortTerm> = new {}
-  hidden entity: String
-  hidden of: ("area"|"floor")? = null
-  source = let (c = this) new Tally { candidates = c.candidates; `when` = c.`when`; of = c.of }
-  steps =
-    let (c = this)
-      new Listing {
-        new FirstStep { orderBy = c.orderBy }
-        new simpleMod.CompareStep { op = "eq"; to = c.entity }
-      }
 }
 
 /// At least two items: [[alwaysHolds]] is the empty one.
@@ -218,18 +182,18 @@ class MemberChosen {
 typealias Member = nodeMod.LayoutNode|MemberChosen
 
 /// A member from its clauses, each a guard and the complete node it renders
-/// (`null` guards always hold): the first that holds renders, the case index
+/// (`true` always holds): the first that holds renders, the case index
 /// being its position. A lone guard is `by` itself.
-const function memberOf(clauses: List<Pair<slotMod.Expr?, nodeMod.LayoutNode>>): Member =
-  if (clauses.length == 1 && clauses.first.first == null) clauses.first.second
+const function memberOf(clauses: List<Pair<slotMod.Expr|Boolean, nodeMod.LayoutNode>>): Member =
+  if (clauses.length == 1 && clauses.first.first == true) clauses.first.second
   else if (clauses.length == 1)
     new MemberChosen {
-      by = clauses.first.first!!
+      by = clauses.first.first as slotMod.Expr
       cases { new MemberCase { `is` = true; value = clauses.first.second } }
     }
   else
     new MemberChosen {
-      by = new FirstTrue { items { for (c in clauses) { c.first ?? true } } }
+      by = new FirstTrue { items { for (c in clauses) { c.first } } }
       cases {
         for (i, c in clauses) { new MemberCase { `is` = i; value = c.second } }
       }
