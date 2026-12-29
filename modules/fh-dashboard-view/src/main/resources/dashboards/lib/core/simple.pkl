@@ -216,7 +216,7 @@ const function enumOf(eq: String, thenV: String|Boolean, elseV: String|Boolean):
 
 /// The value of the first condition that holds, else `elseV`:
 ///
-///     c.simple.valueWhen(new {
+///     c.value.valueWhen(new {
 ///       [c.state.eq("charging")] = "mdi:battery-charging"
 ///       [c.state.gte(90)] = "mdi:battery-90"
 ///     }, "mdi:battery-unknown")

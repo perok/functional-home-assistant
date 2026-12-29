@@ -79,9 +79,10 @@ hidden its: itsMod = itsMod
 /// toggles, a lock or a sensor opens more-info (`c.tap.default`).
 function tap(e: hass.Entity): tapMod.TapAction = tapVerbs.default(e)
 
-/// The fast-tier slot constructors: `c.simple.attr("brightness")`,
-/// `c.simple.percent("brightness", 1, 255)`.
-hidden simple: simpleMod = simpleMod
+/// Values worked out from what is read, without an expression:
+/// `c.value.percent("brightness", 1, 255)`, `c.value.valueWhen(…)`. The plain
+/// reads are [[state]] and [[attr]], and an expression is [[expr]].
+hidden value: simpleMod = simpleMod
 
 /// `c.light.controls(l)`.
 hidden light: lightMod = lightMod

@@ -4,7 +4,7 @@ import fh.view.runtime.RendererTestOps.renderBody
 import fh.view.testkit.{FixtureEntity, HouseFixture, PklFixture}
 import io.circe.Json
 
-/** `c.simple.valueWhen` and the conditions a reading makes, as they render. */
+/** `c.value.valueWhen` and the conditions a reading makes, as they render. */
 class ValueWhenSuite extends munit.FunSuite {
 
   private val door = FixtureEntity("binary_sensor.door", "off", Map.empty)
@@ -25,7 +25,7 @@ class ValueWhenSuite extends munit.FunSuite {
        |import "@fh-dashboard/query.pkl" as q
        |import "@fh-home/dump.pkl" as dump
        |local b = dump.entities.${battery("1").dumpKey}
-       |card = c.entityCard(b).value(c.simple.valueWhen(new {
+       |card = c.entityCard(b).value(c.value.valueWhen(new {
        |  [q.entity(dump.entities.${door.dumpKey}).stateIs("on")] = "door"
        |  [c.state.eq("charging")] = "charging"
        |  [c.state.gte(90)] = "full"

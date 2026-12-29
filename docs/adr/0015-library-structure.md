@@ -126,6 +126,15 @@ controls (`c.light.*`, the shape the next modelled domain follows), `c.recipes.*
 The everyday cards stay flat — `c.entityCard`, `c.entitySlider`, `c.button` — because a namespace
 in front of the names an author wants first buys nothing.
 
+**What a dashboard reads live is split the same way:**
+
+- **`c.` has the reads and yes/no questions written daily**: `c.state`, `c.attr`, `c.expr`, `c.exprOf`,
+  `c.stateIn`, `c.isOn`.
+- **`c.value.*` has what works a value out without CEL** (`percent`, `duration`, `matchOf`, `valueWhen`).
+  It is `core/simple.pkl`, named here for what an author gets, not for the tier it runs on (ADR 0028).
+- **`q.*` is about sets**, and conditions on a named entity (`q.entity(door).stateIs("on")`, ADR 0003).
+- **What follows from a reading is a method on it**: `.withUnit()`, `.gte(90)`, `.and(…)`.
+
 ### `c.its`: what the card's own entity offers
 
 A card's place takes a button in two forms. A BUILDING BLOCK names its target

@@ -488,13 +488,13 @@ c.entityCard(dump.entities.fan_bad)
 
 An icon read this way gives a name, as you would write it yourself: `mdi:fan`.
 
-For one of several values, `c.simple.valueWhen` takes the first whose condition
+For one of several values, `c.value.valueWhen` takes the first whose condition
 holds, else the last one given:
 
 ```pkl
 local outside = dump.sensors.ute
 
-c.entityCard(outside).icon(c.simple.valueWhen(new {
+c.entityCard(outside).icon(c.value.valueWhen(new {
   [c.state.gte(25)] = "mdi:weather-sunny-alert"
   [c.state.lt(0)] = "mdi:snowflake"
 }, "mdi:thermometer"))
