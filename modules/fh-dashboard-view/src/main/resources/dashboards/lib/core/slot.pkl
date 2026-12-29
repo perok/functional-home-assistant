@@ -484,9 +484,14 @@ const CLOCK_TIME_EXPR: String = #"""
   """#
 
 /// What an entity card reads out when told nothing: the clock time of a scene
-/// or a button's last activation, else the state with its unit.
+/// or a button's last activation, HA's word for it on a binary sensor with a
+/// device class (a door's `closed`), else the state with its unit.
 const function valueOf(e: hass.Entity): Reading =
   if (activeTables.lastHappened.contains(e.domain)) celReading(CLOCK_TIME_EXPR)
+  else if (e is hass.BinarySensorEntity && e.stateWords != null)
+    let (words = e.stateWords!!)
+      // Any other state, `unavailable` say, as itself.
+      simpleMod.matchOf(new Mapping { ["on"] = words.on; ["off"] = words.off }, new EntityRead {})
   else valueSlot(null)
 
 /// A live value for a display field that also takes a plain string, CEL over

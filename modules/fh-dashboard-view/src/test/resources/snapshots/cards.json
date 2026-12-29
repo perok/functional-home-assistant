@@ -611,13 +611,13 @@
                             },
                             "steps" : [
                               {
-                                "kind" : "WithUnit",
-                                "unit" : {
-                                  "kind" : "Entity",
-                                  "part" : {
-                                    "kind" : "Attr",
-                                    "name" : "unit_of_measurement"
-                                  }
+                                "cases" : {
+                                  "off" : "closed",
+                                  "on" : "open"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : {
+                                  "kind" : "Entity"
                                 }
                               }
                             ]
@@ -2331,13 +2331,13 @@
                                                       },
                                                       "steps" : [
                                                         {
-                                                          "kind" : "WithUnit",
-                                                          "unit" : {
-                                                            "kind" : "Entity",
-                                                            "part" : {
-                                                              "kind" : "Attr",
-                                                              "name" : "unit_of_measurement"
-                                                            }
+                                                          "cases" : {
+                                                            "off" : "closed",
+                                                            "on" : "open"
+                                                          },
+                                                          "kind" : "Match",
+                                                          "otherwise" : {
+                                                            "kind" : "Entity"
                                                           }
                                                         }
                                                       ]

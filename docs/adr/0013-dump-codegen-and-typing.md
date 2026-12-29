@@ -218,7 +218,7 @@ Three levels; the difference is how much a dashboard knows:
 | `light` | **Modelled** — `colourTemp`, `colour`, `effects` groups; colour/brightness/flash/transition predicates; `ColorMode` + `LightEntityFeature` vendored | [light](https://developers.home-assistant.io/docs/core/entity/light) |
 | `lock` | **Modelled** — `supportsOpen` off the feature bit; `LockState` + `LockEntityFeature` vendored | [lock](https://developers.home-assistant.io/docs/core/entity/lock) |
 | `sensor` | **Modelled** — `device_class`/`state_class`/`unit_of_measurement`/`options` typed; `isNumeric`/`isInstant`/`durationSeconds` derived | [sensor](https://developers.home-assistant.io/docs/core/entity/sensor) |
-| `binary_sensor` | **Modelled** — `device_class` typed, `onMeans` derived | [binary_sensor](https://developers.home-assistant.io/docs/core/entity/binary-sensor) |
+| `binary_sensor` | **Modelled** — `device_class` typed, `stateWords` derived (HA's words for `on` and `off`, which an entity card shows) | [binary_sensor](https://developers.home-assistant.io/docs/core/entity/binary-sensor) |
 | `climate` | **Modelled** — `target` (an `Axis`, off the feature bit), `hvacModes` and `presets` groups (`hass.Options`); `ClimateEntityFeature` not vendored yet | [climate](https://developers.home-assistant.io/docs/core/entity/climate) |
 | `fan` | **Modelled** — a `presets` group; a `domainAxes` row (its `mainAxis`) drives its percentage | [fan](https://developers.home-assistant.io/docs/core/entity/fan) |
 | `number`, `input_number` | **Modelled** — `NumberLike`: range, step and unit, set through `mainAxis` | [number](https://developers.home-assistant.io/docs/core/entity/number) |

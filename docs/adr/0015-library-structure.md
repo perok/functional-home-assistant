@@ -100,6 +100,10 @@ the next:
 - **What stands in a place is pressed by itself.** Filling one never makes the card tappable, nor
   changes what a tap on it does: that is the card's own `tapAction`. A card made for the control in it
   has none until it is given one (`c.toggle`), so a near miss does nothing.
+- **`c.card` takes a tap too, on itself**, opt-in: `.tapAction(…)`, the name it has on every card, and
+  not on the node base, where a row or a grid would get one that nothing shows. Its cards are inside
+  what is pressed, so the click asks which pressable element is nearest and leaves alone any but the
+  card (`base/card.pkl`).
 - **What is behind a card is no place but a builder on every node**: `.tint(…)` and
   `.background(…)`. A picture lies under a coat of the card's surface, not under text in a colour
   picked for it, so the theme's own colours hold on it in light and dark, and nothing reads the

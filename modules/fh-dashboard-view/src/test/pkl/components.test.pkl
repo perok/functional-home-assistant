@@ -896,6 +896,23 @@ facts {
     !card.slotsByName.containsKey("onclick")
   }
 
+  ["a card is pressed only once it is given a tap"] {
+    local parts = c.card(new { c.label("x") })
+    !parts.slotsByName.containsKey("tappable")
+    parts.tapAction(c.tap.toggle(kitchen)).declared["tap"] == c.entityButton(kitchen).declared["tap"]
+    parts.tapAction(c.tap.toggle(kitchen)).tapAction(null).slotsByName == parts.slotsByName
+  }
+
+  ["a door reads as HA says it, and any other state as itself"] {
+    local door: hass.BinarySensorEntity = new { entity_id = "binary_sensor.door"; device_class = "door" }
+    local words = (c.entityCard(door).slotsByName["value"].value as slotMod.Reading).steps.toList().last as simpleMod.Match
+    words.cases.toMap() == Map("on", "open", "off", "closed")
+    words.otherwise is slotMod.EntityRead
+    // With no device class there is no word to say.
+    local plain: hass.BinarySensorEntity = new { entity_id = "binary_sensor.door" }
+    c.entityCard(plain).slotsByName["value"] == c.entityCard(outside).slotsByName["value"]
+  }
+
   ["a pressable card with nothing to press is a BUILD error"] {
     // The amend form is the one that could reach it: the factories take an
     // action, so only `new c.Button { label = ... }` leaves both unset. It used
