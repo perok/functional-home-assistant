@@ -156,7 +156,7 @@ class MinifierSuite extends DumpOnTimeout {
   ) {
     // Without a slider: two of one name and another script are refused first.
     val entry = FixtureEntries.progress
-    val good = PklFixture.eval(entry.slug, entry.source, entry.dump).value
+    val good = entry.built.value
     val site = siteOf(Json.obj(), "good" -> good, "bad" -> brokenWire)
     stored(os.temp.dir())
       .flatMap(m => Site.decode(site, minifier = m))

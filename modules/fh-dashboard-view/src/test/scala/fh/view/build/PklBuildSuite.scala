@@ -1480,11 +1480,10 @@ class PklBuildSuite extends munit.FunSuite {
 
   /** A test dashboard through the build's own steps: decoded and validated. */
   private def pipeline(e: FixtureEntries.Entry): Dashboard = {
-    val built = PklFixture.eval(e.slug, e.source, e.dump)
     val d =
-      built.value.as[Dashboard].fold(err => fail(s"decode: $err"), identity)
+      e.built.value.as[Dashboard].fold(err => fail(s"decode: $err"), identity)
     assertEquals(
-      d.validate(SourceEval.literalLocator(built.imports)),
+      d.validate(SourceEval.literalLocator(e.built.imports)),
       Nil,
       clue = e.slug
     )
@@ -2760,10 +2759,7 @@ class PklBuildSuite extends munit.FunSuite {
 
   test("every test dashboard's wire JSON matches its checked-in snapshot") {
     FixtureEntries.wired.foreach(e =>
-      checkSnapshot(
-        e.slug,
-        bareWire(PklFixture.eval(e.slug, e.source, e.dump).value)
-      )
+      checkSnapshot(e.slug, bareWire(e.built.value))
     )
   }
 

@@ -279,7 +279,7 @@ object PklFixture {
   /** Handed the theme it would wear in a site as its own, so whatever validates
     * it serves it in that.
     */
-  private def decodeDashboard(
+  private[testkit] def decodeDashboard(
       slug: String,
       value: Json,
       theme: => Theme

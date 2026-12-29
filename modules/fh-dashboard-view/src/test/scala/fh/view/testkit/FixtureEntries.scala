@@ -17,11 +17,12 @@ object FixtureEntries {
       extras: List[FixtureEntity] = Nil,
       themed: Boolean = false
   ):
-    def dashboard: Dashboard =
-      PklFixture.buildDashboard(
+    // Once per test JVM: half a dozen suites read every entry.
+    lazy val built: PklFixture.Built = PklFixture.eval(slug, source, dump)
+    lazy val dashboard: Dashboard =
+      PklFixture.decodeDashboard(
         slug,
-        source,
-        dump,
+        built.value,
         if (themed) PklFixture.defaultSiteTheme else Theme()
       )
     def dump: Json = HouseFixture.dumpWith(extras*)

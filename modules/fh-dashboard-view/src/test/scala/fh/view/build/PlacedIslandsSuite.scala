@@ -196,9 +196,6 @@ class PlacedIslandsSuite extends DumpOnTimeout {
   }
 
   test("a link goes to a page the site has, wherever it is written") {
-    val pages =
-      """  ["up"] { card = (c.islands) { default = "room"; islands { ["room"] = room } } }
-        |  ["home"] { card = %s }""".stripMargin
     val links = List[(String, String => String)](
       "a button" -> (to => s"""c.button("Go", $to)"""),
       "loading the page" -> (to => s"""c.button("Go", $to.pageLoad())"""),
@@ -216,28 +213,45 @@ class PlacedIslandsSuite extends DumpOnTimeout {
         s"""q.from(dump.lights.all).render((_) -> c.pill($to).label("Go")).build()"""
       )
     )
-    links.traverse_ { (where, card) =>
-      def at(path: String) = pages.format(card(s"""c.view.navigate("$path")"""))
-      List("up", "up/room", "home").traverse_(path =>
-        decoded(at(path)).map(d =>
-          assert(d.islands.forall(_._2.isRight), clue = (where, d.islands))
-        )
-      ) *> List("room", "up/attic", "up/room/bed", "/home", "").traverse_(
-        path =>
-          decoded(at(path)).map { d =>
-            val failed = d.islands.collect { case (n, Left(e)) => n -> e }
-            assertEquals(failed.map(_._1), List("home"), clue = (where, path))
-            assert(
-              failed.head._2.contains(s"links to no page: '$path'"),
-              clue = failed
-            )
-            assert(
-              failed.head._2.contains("the pages are home, up, up/room"),
-              clue = failed
-            )
+    val names = links.indices.map(i => s"home$i").toList
+    // Each in an island of its own, so each is refused on its own.
+    def linkingTo(path: String) =
+      decoded(
+        names
+          .zip(links)
+          .map { case (name, (_, card)) =>
+            s"""  ["$name"] { card = ${card(
+                s"""c.view.navigate("$path")"""
+              )} }"""
           }
+          .prepended(
+            """  ["up"] { card = (c.islands) { default = "room"; islands { ["room"] = room } } }"""
+          )
+          .mkString("\n")
       )
-    }
+    List("up", "up/room", "home0").traverse_(path =>
+      linkingTo(path).map(d =>
+        assert(d.islands.forall(_._2.isRight), clue = (path, d.islands))
+      )
+    ) *> List("room", "up/attic", "up/room/bed", "/home0", "").traverse_(path =>
+      linkingTo(path).map { d =>
+        val failed = d.islands.collect { case (n, Left(e)) => n -> e }
+        assertEquals(failed.map(_._1).sorted, names, clue = path)
+        failed.foreach { (name, why) =>
+          val where = links(names.indexOf(name))._1
+          assert(
+            why.contains(s"links to no page: '$path'"),
+            clue = (where, why)
+          )
+          assert(
+            why.contains(
+              s"the pages are ${(names ++ List("up", "up/room")).mkString(", ")}"
+            ),
+            clue = (where, why)
+          )
+        }
+      }
+    )
   }
 
   test("a page that goes breaks the links to it, in an island left as it was") {
