@@ -255,6 +255,13 @@ facts {
     orderedBy.apply("brightness").first.by == pred.propertyKey(new simpleMod.Attr { name = "brightness" })
   }
 
+  ["a condition on the card's own state is each member's in a set"] {
+    local own = q.from(List(kjokken)).where(c.state.eq("on")).count().`when`.toMap()
+    own.keys == Set(kjokken.entity_id)
+    own.values.first.source.of == null
+    own.values.first.steps == q.from(List(kjokken)).where(q.eq(q.stateProp, "on")).count().`when`.toMap().values.first.steps
+  }
+
   ["a LIVE ordering key is emitted for the runtime to compare"] {
     // The build cannot know a brightness, so this one has to ride the wire —
     // and then `candidates` is NOT the render order, it is just the tiebreak.

@@ -21,7 +21,8 @@ between tiers, every value has two implementations on the hook, and each shape c
    list, `Count`/`First` over ids, decided with no CEL by the one evaluator (ADR 0035). CEL is
    allowed there too, but only an author writes it. **The library writes no CEL the author did
    not**, except where it means to (the clock, the slider's composed readouts, a colour wheel's
-   hue).
+   hue, what an entity shows by itself where that joins its state and an attribute, an entity's
+   own icon as a class).
 2. **A shape joins the catalog when it is a STATIC LOOKUP and TOTAL** — decided at build, and
    defined over every value a live entity can produce: `Prefix`, `Suffix`, `WithUnit`, `Number`, `Percent`,
    `Fill`, `Duration`, `Match`, `Count`. **Totality is the load-bearing half**: CEL's
