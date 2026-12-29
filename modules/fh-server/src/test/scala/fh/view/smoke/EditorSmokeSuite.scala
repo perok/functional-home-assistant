@@ -78,6 +78,8 @@ class EditorSmokeSuite extends SmokeSuite {
       assertThat(page.locator(".cm-lintRange-error").first).isVisible()
       // Where pkl-lsp's own messages show, such as the one asking for a CLI.
       assertThat(page.locator(".cm-panel")).hasCount(0)
+      page.getByText("entityCard").first.hover()
+      assertThat(page.locator(".cm-lsp-hover-tooltip")).hasCount(1)
     }
   }
 

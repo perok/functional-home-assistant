@@ -10,7 +10,6 @@ import {
   defaultHighlightStyle, indentOnInput, bracketMatching,
 } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
-import { languageServerSupport } from "@codemirror/lsp-client"
 import { languageServer } from "./lsp.ts"
 
 const cfg = JSON.parse(document.getElementById("fh-editor-config").textContent)
@@ -104,7 +103,7 @@ async function openFile(f) {
   if (!view) { setMsg("editor unavailable — file loaded but not editable"); return }
   setMsg("")
   const uri = "file://" + f.path
-  const lspExt = lspClient ? languageServerSupport(lspClient, uri) : []
+  const lspExt = lspClient ? lspClient.plugin(uri, "pkl") : []
   view.setState(EditorState.create({ doc: text, extensions: [baseExt, pkl(), lspComp.of(lspExt)] }))
   view.focus()
 }
