@@ -90,6 +90,8 @@ same commit; ADRs that change the pipeline update it too.
    `FH_UPDATE_VISUAL_SNAPSHOTS`) precisely so the routine wire regeneration cannot touch
    them — a local rebaseline records this machine's font rasterization, which CI does not
    share. Normally you do not run it at all: let CI fail and read its before/after artifact.
+   A new card needs an example in `FixtureEntries`: `GallerySuite` pictures every card there and
+   fails, naming it, for a shipped card that is in no picture (ADR 0009).
    The backend model (`Dashboard.scala`) should not need to change for
    authoring-layer work (the layout-cell fields — `Cell`, `CardDef.layoutCell`
    — were the sanctioned structural exception; see ADR 0008).

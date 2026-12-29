@@ -210,7 +210,7 @@ jobs:
           report_paths: '**/target/**/test-reports/*.xml'
           require_tests: true
 
-      # A visual snapshot mismatch (ComponentVisualSuite) is a local vs
+      # A visual snapshot mismatch (GallerySuite, ComponentVisualSuite) is a local vs
       # ubuntu-latest font-rasterization diff that can only be judged by eye,
       # so ship the before/after PNG pair VisualSnapshot drops on failure as a
       # downloadable archive. `if-no-files-found: ignore` keeps a non-visual

@@ -56,23 +56,32 @@ object VisualSnapshot {
   private def decode(bytes: Array[Byte]): BufferedImage =
     ImageIO.read(new ByteArrayInputStream(bytes))
 
-  /** `maxDiffRatio` loosens the budget for one snapshot, should a part of it
-    * ever render differently between runs.
+  /** The snapshots in the folder `dir`, named as [[check]] does within it. */
+  def names(dir: String): List[String] =
+    if (!os.isDir(snapshotDir / dir)) Nil
+    else
+      os.list(snapshotDir / dir).filter(_.ext == "png").map(_.baseName).toList
+
+  /** `name` may be in a folder, `gauges/gauge-1`; `maxDiffRatio` loosens the
+    * budget for one snapshot, should a part of it ever render differently
+    * between runs.
     */
   def check(
       name: String,
       actual: Array[Byte],
       maxDiffRatio: Double = MaxDiffRatio
   ): Unit = {
-    val file = snapshotDir / s"$name.png"
+    val file = snapshotDir / os.SubPath(s"$name.png")
+    def failed(which: String): os.Path =
+      failureDir / os.SubPath(s"$name.$which.png")
     if (updating) {
-      os.makeDir.all(snapshotDir)
+      os.makeDir.all(file / os.up)
       os.write.over(file, actual)
     } else if (!os.exists(file)) {
       // A new baseline has no before/after pair, so the only portable way to
       // mint one is to let CI take the shot and commit what it uploaded.
-      os.makeDir.all(failureDir)
-      os.write.over(failureDir / s"$name.actual.png", actual)
+      os.makeDir.all(failed("actual") / os.up)
+      os.write.over(failed("actual"), actual)
       throw new AssertionError(
         s"missing visual snapshot $file — $name.actual.png written to " +
           s"$failureDir. Commit THAT file as the baseline (CI's copy is the " +
@@ -85,9 +94,9 @@ object VisualSnapshot {
 
       def fail(reason: String): Nothing = {
         // The diff is sub-pixel; only the eye can judge it.
-        os.makeDir.all(failureDir)
-        os.copy.over(file, failureDir / s"$name.expected.png")
-        os.write.over(failureDir / s"$name.actual.png", actual)
+        os.makeDir.all(failed("actual") / os.up)
+        os.copy.over(file, failed("expected"))
+        os.write.over(failed("actual"), actual)
         throw new AssertionError(
           s"visual snapshot for $name.png changed ($reason). before/after written to " +
             s"$failureDir ($name.expected.png / $name.actual.png) for review. If " +

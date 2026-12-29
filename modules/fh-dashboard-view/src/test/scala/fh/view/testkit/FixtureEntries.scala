@@ -164,6 +164,7 @@ object FixtureEntries {
         |    c.chooser(c.select(view).options(List("simple", "detail")), new {
         |      c.iff(view.valueIs("detail")).then(c.title("Detail")).`else`(c.title("Simple"))
         |    })
+        |    c.chooser(c.select(c.variable("room")).options(List("hall", "attic")).style("dropdown"), new { c.label("A room") })
         |  }
         |}
         |""".stripMargin
@@ -364,6 +365,7 @@ object FixtureEntries {
         |    c.select(dump.entities.media_player_speaker.sources).style("dropdown")
         |    c.entityCard(dump.entities.number_pump_delay)
         |    c.entityCard(dump.entities.input_select_house_mode)
+        |    c.select(dump.entities.input_select_house_mode).style("cycle")
         |  }
         |}
         |""".stripMargin,

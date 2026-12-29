@@ -14,12 +14,6 @@ class BareThemeSmokeSuite extends SmokeSuite {
 
   private val width = 420
 
-  private val bare =
-    """import "@fh-dashboard/theme.pkl" as themeMod
-      |theme = new themeMod.Theme {}
-      |access = c.access.public
-      |""".stripMargin
-
   private val pages = FixtureEntries.all.map(e =>
     // The one page the fixture links to, which this site has not.
     e.slug -> e.source.replace("navigate(\"home\")", "navigate(\"cards\")")
@@ -30,7 +24,7 @@ class BareThemeSmokeSuite extends SmokeSuite {
     pages.head._2,
     FixtureEntries.all.flatMap(_.entities).distinctBy(_.entityId),
     others = pages.tail,
-    settings = bare
+    settings = BareThemeSmokeSuite.Settings
   )
 
   private def open(page: Page, slug: String): Unit = {
@@ -129,4 +123,14 @@ class BareThemeSmokeSuite extends SmokeSuite {
       }
     }
   }
+}
+
+object BareThemeSmokeSuite {
+
+  /** A site in no theme. */
+  val Settings: String =
+    """import "@fh-dashboard/theme.pkl" as themeMod
+      |theme = new themeMod.Theme {}
+      |access = c.access.public
+      |""".stripMargin
 }

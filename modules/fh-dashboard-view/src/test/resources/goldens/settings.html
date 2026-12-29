@@ -205,7 +205,24 @@
   data-class:fh-busy-spin="$_c_7__busy_slow"
   data-attr:aria-busy="$_c_7__busy_slow && 'true'"><i class="mdi mdi-form-select"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">input_select.house_mode</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.input_select.house_mode.t#21">home</span></span></span></div><div class="fh-tile-end"></div></article></div></div><div class="" id="popups"></div></div>
+  data-text="$_e.input_select.house_mode.t#21">home</span></span></span></div><div class="fh-tile-end"></div></article>
+<div class="fh-cell fh-select-cycles fh-select-marked" id="c_8"><button class="fh-cell fh-chip fh-hug fh-chosen" id="c_8_0"
+  data-signals="{_e: {input_select: {house_mode: {t#3: false, t#15: true}}}}"
+  data-class:fh-chosen="$_e.input_select.house_mode.t#15"
+  data-on:click="$_c_8_0__busy ? '' : $_e.input_select.house_mode.t#3 ? '' : @post('sse/call/settings/call_6?node=c_8_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.input_select.house_mode.t#3"
+  data-fh-tap="c_8_0"
+  data-class:fh-disabled="$_c_8_0__busy || $_e.input_select.house_mode.t#3"
+  data-class:fh-loading="$_c_8_0__busy"
+  data-class:fh-error="$_c_8_0__error"><span class="fh-text"><span class="fh-text-run">home</span></span></button><button class="fh-cell fh-chip fh-hug" id="c_8_1"
+  data-signals="{_e: {input_select: {house_mode: {t#3: false, t#16: false}}}}"
+  data-class:fh-chosen="$_e.input_select.house_mode.t#16"
+  data-on:click="$_c_8_1__busy ? '' : $_e.input_select.house_mode.t#3 ? '' : @post('sse/call/settings/call_5?node=c_8_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.input_select.house_mode.t#3"
+  data-fh-tap="c_8_1"
+  data-class:fh-disabled="$_c_8_1__busy || $_e.input_select.house_mode.t#3"
+  data-class:fh-loading="$_c_8_1__busy"
+  data-class:fh-error="$_c_8_1__error"><span class="fh-text"><span class="fh-text-run">away</span></span></button></div></div></div><div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case moreinfo_input_select_house_mode ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_input_select_house_mode"
   data-fh-modal="'moreinfo_input_select_house_mode'"
@@ -365,6 +382,24 @@
   data-class:fh-disabled="$_c_5_1__busy || $_e.media_player.speaker.t#3"
   data-class:fh-loading="$_c_5_1__busy"
   data-class:fh-error="$_c_5_1__error">TV</a>
+<!-- ==== as fixtured · patch c_8_0 ==== -->
+<button class="fh-cell fh-chip fh-hug" id="c_8_0"
+  data-class:fh-chosen="$_e.input_select.house_mode.t#15"
+  data-on:click="$_c_8_0__busy ? '' : $_e.input_select.house_mode.t#3 ? '' : @post('sse/call/settings/call_6?node=c_8_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.input_select.house_mode.t#3"
+  data-fh-tap="c_8_0"
+  data-class:fh-disabled="$_c_8_0__busy || $_e.input_select.house_mode.t#3"
+  data-class:fh-loading="$_c_8_0__busy"
+  data-class:fh-error="$_c_8_0__error"><span class="fh-text"><span class="fh-text-run">home</span></span></button>
+<!-- ==== as fixtured · patch c_8_1 ==== -->
+<button class="fh-cell fh-chip fh-hug" id="c_8_1"
+  data-class:fh-chosen="$_e.input_select.house_mode.t#16"
+  data-on:click="$_c_8_1__busy ? '' : $_e.input_select.house_mode.t#3 ? '' : @post('sse/call/settings/call_5?node=c_8_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.input_select.house_mode.t#3"
+  data-fh-tap="c_8_1"
+  data-class:fh-disabled="$_c_8_1__busy || $_e.input_select.house_mode.t#3"
+  data-class:fh-loading="$_c_8_1__busy"
+  data-class:fh-error="$_c_8_1__error"><span class="fh-text"><span class="fh-text-run">away</span></span></button>
 <!-- ==== as fixtured · patch moreinfo_input_select_house_mode_0_1_0 ==== -->
 <a class="fh-select-opt" id="moreinfo_input_select_house_mode_0_1_0"
   data-class:fh-chosen="$_e.input_select.house_mode.t#15" title="home"
@@ -434,6 +469,8 @@
 <!-- ==== flipped · patch c_4_1: as fixtured ==== -->
 <!-- ==== flipped · patch c_5_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_5_1: as fixtured ==== -->
+<!-- ==== flipped · patch c_8_0: as fixtured ==== -->
+<!-- ==== flipped · patch c_8_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_input_select_house_mode_0_1_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_input_select_house_mode_0_1_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_input_select_house_mode_0_2: as fixtured ==== -->
@@ -642,7 +679,22 @@
   data-class:fh-busy-spin="$_c_7__busy_slow"
   data-attr:aria-busy="$_c_7__busy_slow && 'true'"><i class="mdi mdi-form-select"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">input_select.house_mode</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.input_select.house_mode.t#21">unavailable</span></span></span></div><div class="fh-tile-end"></div></article></div></div><div class="" id="popups"></div></div>
+  data-text="$_e.input_select.house_mode.t#21">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+<div class="fh-cell fh-select-cycles fh-select-marked" id="c_8"><button class="fh-cell fh-chip fh-hug" id="c_8_0"
+  data-signals="{_e: {input_select: {house_mode: {t#3: true, t#15: false}}}}"
+  data-class:fh-chosen="$_e.input_select.house_mode.t#15"
+  data-on:click="$_c_8_0__busy ? '' : $_e.input_select.house_mode.t#3 ? '' : @post('sse/call/settings/call_6?node=c_8_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.input_select.house_mode.t#3"
+  data-fh-tap="c_8_0"
+  data-class:fh-disabled="$_c_8_0__busy || $_e.input_select.house_mode.t#3"
+  data-class:fh-loading="$_c_8_0__busy"
+  data-class:fh-error="$_c_8_0__error"><span class="fh-text"><span class="fh-text-run">home</span></span></button><button class="fh-cell fh-chip fh-hug" id="c_8_1"
+  data-signals="{_e: {input_select: {house_mode: {t#3: true, t#16: false}}}}"
+  data-class:fh-chosen="$_e.input_select.house_mode.t#16"
+  data-on:click="$_c_8_1__busy ? '' : $_e.input_select.house_mode.t#3 ? '' : @post('sse/call/settings/call_5?node=c_8_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.input_select.house_mode.t#3"
+  data-fh-tap="c_8_1"
+  data-class:fh-disabled="$_c_8_1__busy || $_e.input_select.house_mode.t#3"
+  data-class:fh-loading="$_c_8_1__busy"
+  data-class:fh-error="$_c_8_1__error"><span class="fh-text"><span class="fh-text-run">away</span></span></button></div></div></div><div class="" id="popups"></div></div>
 <!-- ==== unavailable · case moreinfo_input_select_house_mode ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_input_select_house_mode"
   data-fh-modal="'moreinfo_input_select_house_mode'"
@@ -766,6 +818,8 @@
 <!-- ==== unavailable · patch c_4_1: as fixtured ==== -->
 <!-- ==== unavailable · patch c_5_0: as fixtured ==== -->
 <!-- ==== unavailable · patch c_5_1: as fixtured ==== -->
+<!-- ==== unavailable · patch c_8_0: as fixtured ==== -->
+<!-- ==== unavailable · patch c_8_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_input_select_house_mode_0_1_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_input_select_house_mode_0_1_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_input_select_house_mode_0_2 ==== -->
