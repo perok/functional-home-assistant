@@ -512,8 +512,7 @@ private[runtime] final class PageActions(
     }
 
   /** Tell the page that pressed under `conn`, wherever it has navigated since
-    * and once it has reconnected. Straight to the outlet: no number covers it,
-    * as with `haDown`.
+    * and once it has reconnected. Straight to the outlet: no number covers it.
     */
   private def toldLate(
       conn: String,

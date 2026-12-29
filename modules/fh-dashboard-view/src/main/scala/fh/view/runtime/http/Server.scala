@@ -313,11 +313,11 @@ class Server(
 
   /** The page's stream: [[SessionSteps.opening]], then what the session it
     * carries pulls off the doorbell ([[SessionSteps.pull]]), reload repaints,
-    * HA health and a keepalive comment. All but health and the comment are
-    * session steps, delivered through one [[Outlet]] in the order they ran:
-    * frames returned to separate branches of a merge reach the client in
-    * whichever order the merge takes them. What it shows is read from the
-    * [[PageStream]], since [[swap]] moves it.
+    * HA health and a keepalive comment. All but the comment are session steps,
+    * delivered through one [[Outlet]] in the order they ran: frames returned to
+    * separate branches of a merge reach the client in whichever order the merge
+    * takes them. What it shows is read from the [[PageStream]], since [[swap]]
+    * moves it.
     */
   private def sseStream(
       path: PagePath,
@@ -361,7 +361,7 @@ class Server(
                     )
                     .use(span =>
                       session
-                        .run(steps.opening(page, session, req))
+                        .run(steps.opening(page, req))
                         .flatMap(opened =>
                           span.addAttributes(opened.attributes)
                         )
@@ -379,7 +379,11 @@ class Server(
                       )(steps.pull(c.page, session), outlet.drained)
                     )
                   )
-                  .merge(haDownOf(session))
+                  // Whatever it was at the opening is told already.
+                  .concurrently(
+                    healthy.discrete.changes
+                      .evalMap(h => session.run(steps.tellHaDown(!h)))
+                  )
                   .merge(heldOf(req))
                   .merge(keepAliveComments))
                 // Reaped under it (a shutdown, a test's reap): the tenure ends
@@ -444,27 +448,6 @@ class Server(
               )
             }
     } yield resp
-
-  /** Health, only when it differs from what this session's page was told:
-    * health can move between the render and the connect, and the next
-    * transition may be hours away.
-    */
-  private def haDownOf(session: Session): Stream[IO, SseFrame] =
-    healthy.discrete.changes.evalMapFilter { h =>
-      val down = !h
-      session.haDown.modify {
-        case Some(`down`) => (Some(down), None)
-        case _            =>
-          (
-            Some(down),
-            Some(
-              Datastar.patchSignals(
-                Map(PageWire.HaDownSignal -> Json.fromBoolean(down))
-              )
-            )
-          )
-      }
-    }
 
   /** An admin's page is told of an edit that does not compile, and again by
     * each stream it opens until one does: what it shows looks right, and is not
@@ -534,7 +517,7 @@ class Server(
               f.last.renderer.reloadHash == t.last.renderer.reloadHash &&
               f.head.renderer.rootId == t.head.renderer.rootId =>
           steps
-            .navigate(session, to, page, t)(s)
+            .navigate(to, page, t)(s)
             .flatTap(_ => stream.serving.set(Server.Serving(page, allowed)))
             .map(_.copy(answer = true))
         case _ => IO.pure(Session.Step(s, Send.empty, false))

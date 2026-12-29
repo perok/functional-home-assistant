@@ -161,7 +161,7 @@ flowchart TB
     BEAT["keepAlive · every 25s<br/>a comment, for intermediaries alone"]
     PULL["SessionSteps.pull<br/>both logs' keys after position (the store's, its own) ▸ source index ▸<br/>what is on THIS session's screen (Renderer.owedBy) ▸ Patches.resume<br/>ALL RENDERING HAPPENS HERE, in the PATCH form:<br/>a signal slot's value is NOT in these bytes<br/>at THIS session's values"]
     SIGS["Send: signals ▸ HTML ▸ receipt<br/>ONE datastar-patch-signals for the batch<br/>the candidates' signals a pull key names,<br/>compared with nothing, their CEL<br/>reading the batch's pre-read fetches<br/>— the receipt (the send's NUMBER, a choice's commit)<br/>merges into it when there is no HTML between"]
-    MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with haDown and keepAlive"]
+    MERGE["the session's owner: one step at a time<br/>(opening, pulls, writes, repaints, haDown)<br/>into the stream's Outlet IN STEP ORDER,<br/>or nowhere with no stream attached<br/>▸ merged with keepAlive"]
     SSE["SSE bytes to the browser<br/>Datastar morphs the DOM<br/>…and re-evaluates the bound elements"]
   end
 
@@ -376,8 +376,9 @@ GET /sse/dashboard/<path>/patch
       resume   the logs name everything after the number the page echoes
       repaint  another renderer painted it, or the number is not one of its own
       reload   the document's unpatchable head moved, or the slug failed
-    each ends with the cursor, haDown and the committed choices
-  then stream the outlet, haDown and the keepalive
+    each ends with the cursor, and what else happened after the number the page echoes: the
+      variables that moved, haDown. Nothing, on a page just loaded
+  then stream the outlet and the keepalive; haDown changing is a step of the session
     one step at a time; a pull waits for the outlet to drain, then the send gap
 ```
 
@@ -439,7 +440,7 @@ answer: 204, and the new state arrives over the stream
 ```
 
 An ask also ends on a response the page cannot read (`PageShell.PendingSweep`, one rule in the shell)
-and on a connect, whose opening restates every committed choice. `shell.ts` re-dispatches the
+and on a connect whose opening commits its variable, having moved since. `shell.ts` re-dispatches the
 persistent stream's fetch events as `fh-stream`, so an action's fetch cannot move the connection
 banner, nor the stream's an action's toast. Back and Forward are `POST /sse/history` with the
 entry's query and a token its answer echoes; they move the history variables only (ADR 0005).
@@ -749,8 +750,8 @@ what the dashboard declares; a viewer's value is untrusted, and the write is whe
 the declared one. What the parts around it hold, of the variables it reads, goes over those
 (`PagePart.within`): each step takes the parts outermost first, so a part always sees the new value. A write reaches the readers this viewer is shown and the picks it decides, as any
 key does, and then commits as `_var_<declarer>__<name>`, which the URL mirror follows (ADR 0005).
-The committed signals are seeded by the page's shell and restated by every opening, total over the
-declarations, so a stale control is corrected.
+The committed signals are seeded by the page's shell, total over the declarations, and an opening
+commits those that moved after the number the page echoes, or all of them where it cannot tell.
 
 ---
 

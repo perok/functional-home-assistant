@@ -356,9 +356,8 @@ final class TestServer(
           .drain
       )
       client = new TestServer.LiveClient(seen)
-      // `_haDown` rides a branch merged into the connection stream, so it can
-      // land either side of the cursor; waiting for the cursor alone left it
-      // for the next drain.
+      // With no document the session starts told nothing, so the opening says
+      // whether HA is down.
       _ <- fs2.Stream
         .repeatEval(seen.get <* IO.sleep(10.millis))
         .find(es =>

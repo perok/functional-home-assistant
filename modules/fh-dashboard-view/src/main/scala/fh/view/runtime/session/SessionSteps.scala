@@ -141,6 +141,23 @@ private[runtime] final class SessionSteps(
     }
   }
 
+  /** The page told whether HA is down, where that is not what it was told. */
+  def tellHaDown(down: Boolean)(was: SessionState): IO[Session.Step[Unit]] =
+    IO.pure(
+      if (was.haDown.exists(_.down == down)) Session.Step(was, Send.empty, ())
+      else {
+        val next = was.tellingHaDown(down)
+        Session.Step(
+          next,
+          Send(receipt =
+            PageWire.sentNumbers(List(next.parts.head)) +
+              (PageWire.HaDownSignal -> Json.fromBoolean(down))
+          ),
+          ()
+        )
+      }
+    )
+
   /** The first step of a stream, and of a navigation: [[Opening.ofPage]] run.
     *
     * A forgotten session's carried variables are adopted first, so it keeps its
@@ -151,14 +168,13 @@ private[runtime] final class SessionSteps(
     * A stale head is patched in front of what the parts are sent
     * ([[PageShell.headPatches]]); a navigation carries its head in the landing
     * of the parts it repaints ([[Opening.ofNavigation]], [[Patches.landing]]).
-    * Either ends with the numbers of the snapshots it read and the session-wide
-    * signals ([[PageWire.openingSignals]]): a banner frame lost in flight is
-    * restated there too. A navigation's stream lost nothing, so it restates
-    * none of that ([[PageWire.landingSignals]]).
+    * Either ends with the numbers of the snapshots it read, and a stream's with
+    * the signals the page lacks by the numbers it echoes: none on a document's
+    * first connect, where nothing has happened since
+    * ([[PageWire.openingSignals]]).
     */
   def opening(
       page: LivePage,
-      session: Session,
       req: Request[IO],
       // What a navigation tells of where the page can go next.
       navigated: Option[Json] = None
@@ -210,7 +226,7 @@ private[runtime] final class SessionSteps(
                   up,
                   req,
                   navigated
-                ) <* session.haDown.set(Some(!up)).whenA(navigated.isEmpty)
+                )
           } yield SessionSteps.of(openings) -> step
       }
       .map((sent, step) => SessionSteps.Opened.of(sent)(step))
@@ -242,11 +258,16 @@ private[runtime] final class SessionSteps(
             // Asked above: a reload is the whole page's.
             case Opening.Reload => IO.pure(s -> Right(Send.empty))
       }
-      next = was.copy(
+      at = was.copy(
         parts = sent.map(_._1),
         head = Some(page),
         nav = navigated.orElse(was.nav)
       )
+      haDown = Option.when(
+        navigated.isEmpty &&
+          was.owesHaDown(!up, cursor.flatMap(_.sendOf(0)))
+      )(!up)
+      next = haDown.fold(at)(at.tellingHaDown)
       shown = served.map(_.renderer).zip(next.parts)
       painted = sent.toList.flatMap(_._2.left.toOption)
       hole = SessionSteps.holeOf(served.map(_.renderer), painted.size)
@@ -274,12 +295,21 @@ private[runtime] final class SessionSteps(
             PageWire.landingSignals(page, shown, painted.size) ++
               Option.unless(was.nav.contains(nav))(PageWire.NavSignal -> nav)
           case None =>
-            // With the variables: a stream that died between a press's patch
-            // and its commit left them disagreeing.
             PageWire.openingSignals(
               page,
-              shown,
-              haDown = !up,
+              next.parts,
+              served
+                .zip(sent)
+                .toList
+                .flatMap { case (on, (part, how)) =>
+                  val held = on.renderer.vars.committed(part.values)
+                  (how, cursor.flatMap(_.sendOf(part.place))) match
+                    case (Right(_), Some(echoed)) =>
+                      held.view.filterKeys(part.movedSince(echoed.own))
+                    case _ => held
+                }
+                .toMap,
+              haDown,
               // The request's own can predate a Back committed since.
               was.back.toList :+ PageWire.backAskOf(req)
             )),
@@ -345,7 +375,6 @@ private[runtime] final class SessionSteps(
     * the other whole ([[opening]]).
     */
   def navigate(
-      session: Session,
       to: Navigation,
       target: LivePage,
       serving: NonEmptyList[ServedPart]
@@ -385,7 +414,6 @@ private[runtime] final class SessionSteps(
       // request carries only the query it opens at, and the opening repaints.
       opened <- opening(
         target,
-        session,
         to.openingRequest,
         Some(nav)
       )(page.copy(parts = moved.map(_._1)))
@@ -662,11 +690,12 @@ private[runtime] final class SessionSteps(
         s.processed
       )
       (patches, next) = read
+      told = Option.when(moved.nonEmpty || !patches.isEmpty)(next.told)
     } yield Session.Step(
-      next,
+      told.getOrElse(next),
       PageWire.committedWith(
         patches,
-        next,
+        told,
         renderer.vars
           .committed(chosen.values)
           .view

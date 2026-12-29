@@ -64,7 +64,8 @@ leaves the one around it alone. A page has one part today.
 takes the next version in the update that writes the values and the log, and a send is rendered
 from the snapshot its slug's step published, which its number names — rendered from an earlier read, a change landing in between
 would be counted as sent and never be. A session numbers its own events with its own counter: a
-choice, a repaint, the opening of a session the server had forgotten. A send ends with both,
+choice, a repaint, HA going away or coming back, the opening of a session the server had forgotten.
+A send ends with both,
 `send` and `own`, so a page echoing them has every shared change up to the one and every own
 change up to the other, and a resume reads each log after its own number. The two never meet: the
 renderer's marker is a store event, compared with `send` alone. Store numbers start from the clock,
@@ -154,6 +155,20 @@ however often applied; placing a member does not, so after a lost send no member
 host is filled. **Every repaint takes an own number of its own**, or a lost repaint in a quiet
 house would look applied.
 
+**The opening's signals follow the same rule as its HTML**: what happened after the echo, and
+nothing else. The session's log names the variables that moved since, and each is committed with its
+ask ended; whether HA is down is told where it changed, or was told at a number the page does not
+echo. So a page just loaded is sent its cursor alone, and one whose session is forgotten everything.
+This holds only while every event that tells the page something takes a number and the page is given
+it: a choice that moves no HTML has its number on its commit, and HA's health is a step of the
+session like any other. A choice of what is chosen already moves nothing and takes none, since the
+page ends that ask itself (ADR 0025).
+
+**The cursor is sent on every connect, the page's own number or not.** Datastar reports a request
+once, as it starts, and nothing when a retry succeeds, so the first patch is what takes
+"Reconnecting…" down. The document's cursor is also on a URL, not in a signal the next reconnect
+would carry (below).
+
 A session with no stream sends nothing: its frames go nowhere, and the next opening sends what
 changed after the echo. There is no backlog, and no order between the two to reason about.
 
@@ -198,7 +213,7 @@ page would sit there forever.
 
 ### Two health facts, observed where they can be
 
-1. **server ↔ HA** is the server's, pushed as a signal; no client inference.
+1. **server ↔ HA** is the server's, pushed as a signal in a numbered send; no client inference.
 2. **browser ↔ server** only the browser can observe, from Datastar's fetch lifecycle. Transport
    wins, since a dead transport also freezes the other.
 

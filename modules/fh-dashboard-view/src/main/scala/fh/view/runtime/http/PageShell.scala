@@ -22,7 +22,7 @@ private[runtime] object PageShell {
     * sent once), so no answer can come (ADR 0025). One rule on the shell, not
     * one per group. The stream's own failures (on `<body>`) are the banner's. A
     * dead stream does not clear them: it shows the banner, and the reconnect
-    * restates every committed choice.
+    * commits what moved meanwhile.
     *
     * `@setAll` peeks while it writes in the pinned bundle, so this neither
     * depends on every pending signal nor re-triggers itself. Busy signals are

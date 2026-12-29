@@ -190,8 +190,7 @@ final class FakeBrowser private (
 
   private var cutAt: Option[Int] = None
 
-  // The last cut kept a number from the page: a send was lost. Frames with
-  // none (a choice's commit) are restated by the next opening instead.
+  // The last cut kept a number from the page: a send was lost.
   private var missed = false
 
   /** The stream breaks under the next delivery that carries anything: the page

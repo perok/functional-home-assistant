@@ -14,7 +14,7 @@ const storedAtSignal: String = "_storedAt"
 
 /// The page's own stream is down, retrying or given up: no frame will arrive
 /// until it is back. What it shows is the banner, and nothing on a card reacts
-/// to it: the reconnect restates what the server tracks, and a drag left where
+/// to it: the reconnect tells what moved meanwhile, and a drag left where
 /// the finger was stays there until the server speaks (ADR 0025).
 const streamDown: String = "$\(sseSignal) > 0"
 /// The stream is retrying, or has not answered yet in a copy ([[stored]]).

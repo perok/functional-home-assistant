@@ -141,7 +141,9 @@ class VarWriteBench {
     PageWire
       .committedWith(
         patches,
-        PagePart.on("d").copy(sent = Reached(rot.toLong, rot.toLong)),
+        Some(
+          PagePart.on("d").copy(sent = Reached(rot.toLong, rot.toLong))
+        ),
         renderer.vars.committed(Map(key -> value)),
         Map.empty
       )
