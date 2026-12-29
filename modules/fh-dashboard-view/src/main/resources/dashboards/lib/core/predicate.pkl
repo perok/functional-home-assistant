@@ -4,10 +4,10 @@
 /// builder names hidden and writes that wire. Wherever one is taken, any bool
 /// value expression is too, a reading or CEL included (ADR 0035). None is a
 /// [[slotMod.Reading]], so a slot's fields (`default`, `valueWhile`, …) are
-/// refused rather than ignored. Here rather than in
-/// `query.pkl` so the query language and the card library share the wire
-/// without depending on each other. There are no free constructors, so a term
-/// always carries a binding.
+/// refused rather than ignored.
+///
+/// Apart from `query.pkl` so the query language and the card library share the
+/// wire without depending on each other.
 module core.predicate
 
 import "node.pkl" as nodeMod

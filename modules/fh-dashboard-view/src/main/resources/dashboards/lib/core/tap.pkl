@@ -25,7 +25,6 @@ const onclick: slotMod.Slot = slotMod.textRaw("onclick")
 /// The tap's own refusal ([[refusedStates]]) and the card's (`nodeMod.disabledSlot`).
 const tapDisabled: slotMod.Slot = slotMod.bool("tapDisabled")
 const disabled: slotMod.Slot = slotMod.bool("disabled")
-/// Set on any card that has a tap.
 const tappable: slotMod.Slot = slotMod.bool("tappable")
 const busy: slotMod.Slot = slotMod.bool("busy")
 const busyVisual: slotMod.Slot = slotMod.bool("busyVisual")
@@ -405,8 +404,7 @@ const local function linkSlots(t: TapAction): Listing<slotMod.Slot> = new {
   }
 }
 
-/// Every slot a tap contributes, for a card to fold in:
-/// `slots { ...tapMod.tapSlots(tapAction) }`.
+/// What a card folds in: `slots { ...tapMod.tapSlots(tapAction) }`.
 const function tapSlots(t: TapAction?): Listing<slotMod.Slot> =
   new {
     tappable.setIf(t != null)

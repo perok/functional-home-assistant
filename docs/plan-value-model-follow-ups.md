@@ -49,15 +49,6 @@ is built, and the order below is a proposal.
   operands; one traversal gives all three. With derived keys, a new step is its case, its entry in
   that traversal, `ValueType.after`, `Steps.formatWith`, its Pkl class and its `WireShapeSuite`
   pair. `Step.label` could name the wire kind instead, which changes the messages.
-- **One way to say what a reading reads:** a `Reading` takes its entity read from its hidden
-  `entityId`, `part`, `fetch`, `reads` and `bypassUnavailable`, or from `source` set directly,
-  which then silently wins. Picked: `source` alone. The entity fields stay `EntityRead`'s, and a
-  helper re-points a built reading at another entity where `(r) { entityId = … }` does today
-  (about eight sites). Rejected: a `fixed` `source` beside one hidden override, which keeps two
-  inputs under new names.
-- **A test that a run answers its type:** every test dashboard's compiled runs, over the test
-  house, each answering a value of its declared type. It catches typing and the evaluator drifting
-  apart, which values held as `Any` would otherwise hide.
 - **What the type tells `validate`:** strict `Dyn` and an `Option` type, ADR 0035's open
   questions, assessed together.
 - **Type variables:** a step typed over any `T` (`Count` takes `List(T)`, a `First` that keeps its
