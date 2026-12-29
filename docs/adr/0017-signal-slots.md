@@ -83,6 +83,9 @@ the node's root, written only in the document form; one place escapes values for
 | `Bind` | `data-bind` | **two-way** on a form control |
 | `Handler` | none | a value nothing paints — an event handler reads it |
 
+A two-way control also says `data-preserve-attr="value checked"`: a patch carries neither, and a morph
+would empty the control for it, and write that to the signal.
+
 The kind is a renderer-side enumeration rather than an attribute the card writes, which keeps a
 plain form (no bindings, no seeds) reachable behind one predicate (issue #133). It is checked
 against the slot's type, and every kind reads the signal **bare**: the value carries its own unit

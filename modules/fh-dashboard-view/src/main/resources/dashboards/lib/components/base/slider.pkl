@@ -128,7 +128,7 @@ const local rangeInput: String = """
   <input type="range" aria-label="\(labelSlot)" min="\(minSlot)" max="\(maxSlot)"\(stepSlot.ifSet(#" step="\#(stepSlot)""#))\(dragLevel.ifSet(#" data-unit="\#(unitSlot)""#)) value="\(valueSlot)"
         \(valueSlot.bind)
         \(slotMod.keeps(Map("slide", valueSlot.jsValue)))
-        data-bind="\(slideSig)"
+        data-bind="\(slideSig)" \(slotMod.KEEPS_STATE)
         \(adoptCommitted)
         \(tapMod.busyAttrsChange)
         data-on:input="\(dragPaint)"

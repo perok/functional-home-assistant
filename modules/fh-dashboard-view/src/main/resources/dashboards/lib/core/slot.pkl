@@ -566,6 +566,12 @@ const function kept(name: String): String = "_{{id}}__\(name)"
 const function keeps(start: Map<String, String>): String =
   #"data-init="\#(start.entries.toList().map((e) -> "$\(kept(e.first)) = \(e.second)").join("; "))""#
 
+/// Beside a `data-bind` of your own on a control whose `value` or `checked` is a
+/// slot; [[asBind]] writes it itself. A patch carries no value (ADR 0017), and a
+/// morph reads that as the control being emptied: a range goes to its middle, a
+/// checkbox off, and the signal with it.
+const KEEPS_STATE: String = #"data-preserve-attr="value checked""#
+
 /// `at` holding `v` as a signal bound as `kind`.
 const function signalled(at: Slot, v: Reading, kind: SignalBind): Slot =
   (at) { value = v; signal = kind }

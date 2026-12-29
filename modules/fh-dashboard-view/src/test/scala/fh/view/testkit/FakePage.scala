@@ -200,9 +200,9 @@ final class FakePage private (context: Context, page: Value)
 
   /** The page card's root (`#c` and the popup host on a fixture with none), in
     * canonical form. A seed is left out, a morph not having to resend one whose
-    * values a signals frame moved; so are a `data-bind` control's `value` and
-    * `checked`, which its handlers own, and `fh-error`, a refusal's report to
-    * the page that pressed, which no load restates.
+    * values a signals frame moved, and so is `fh-error`, a refusal's report to
+    * the page that pressed, which no load restates. A `data-bind` control shows
+    * its signal, not its `value` or `checked`, so that is what it is held to.
     */
   def view: String = {
     val d = doc
@@ -220,7 +220,14 @@ final class FakePage private (context: Context, page: Value)
           .filter(_.startsWith("data-signals"))
           .foreach(k => { val _ = el.removeAttr(k) })
         if (el.hasAttr("data-bind")) {
-          val _ = el.removeAttr("value").removeAttr("checked")
+          val _ = el
+            .removeAttr("value")
+            .removeAttr("checked")
+            .attr(
+              "shows",
+              signal(el.attr("data-bind"))
+                .fold("")(v => v.asString.getOrElse(v.noSpaces))
+            )
         }
         val _ = el.removeClass("fh-error")
         if (el.attr("class").isEmpty) { val _ = el.removeAttr("class") }
