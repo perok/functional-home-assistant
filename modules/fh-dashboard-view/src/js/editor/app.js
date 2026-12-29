@@ -10,7 +10,8 @@ import {
   defaultHighlightStyle, indentOnInput, bracketMatching,
 } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
-import { LSPClient, languageServerExtensions, languageServerSupport } from "@codemirror/lsp-client"
+import { languageServerSupport } from "@codemirror/lsp-client"
+import { languageServer } from "./lsp.ts"
 
 const cfg = JSON.parse(document.getElementById("fh-editor-config").textContent)
 
@@ -73,30 +74,17 @@ const baseExt = [
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
 
-// One LSP client per session over the /lsp/pkl WebSocket. The WebSocket ctor
-// ignores <base href>, so build the URL from location + the configured base.
+// The WebSocket ctor ignores <base href>, so build the URL from location + the
+// configured base.
 const wsUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + cfg.basePath + "lsp/pkl"
-function makeTransport() {
-  let socket, handlers = new Set(), queue = []
-  function connect() {
-    socket = new WebSocket(wsUrl)
-    socket.onmessage = (e) => handlers.forEach((h) => h(e.data))
-    socket.onopen = () => { queue.forEach((m) => socket.send(m)); queue = [] }
-    socket.onclose = () => setMsg("lsp disconnected")
-    socket.onerror = () => setMsg("lsp error")
-  }
-  connect()
-  return {
-    send(message) { if (socket.readyState === WebSocket.OPEN) socket.send(message); else queue.push(message) },
-    subscribe(h) { handlers.add(h) },
-    unsubscribe(h) { handlers.delete(h) },
-  }
+const statusLsp = document.getElementById("fh-status-lsp")
+const LSP_SAYS = {
+  starting: "Pkl help is starting…",
+  ready: "Pkl help is on",
+  lost: "Pkl help is lost, trying again…",
 }
-
-let lspClient = null
-try {
-  lspClient = new LSPClient({ extensions: languageServerExtensions() }).connect(makeTransport())
-} catch (err) { setMsg("lsp unavailable: " + err.message) }
+const lspClient = cfg.lsp ? languageServer(wsUrl, (state) => { statusLsp.textContent = LSP_SAYS[state] }) : null
+if (!lspClient) statusLsp.textContent = "no Pkl help on this server"
 
 // Guarded: a broken editor must never blank the file tree / preview.
 const lspComp = new Compartment()

@@ -13,6 +13,7 @@ import org.http4s.websocket.WebSocketFrame
 import org.typelevel.log4cats.LoggerFactory
 
 import java.nio.charset.StandardCharsets
+import scala.concurrent.duration.*
 
 /** Bridges the browser's LSP client (bare JSON per WebSocket frame) to pkl-lsp
   * run as a subprocess per connection, not embedded: the 16 MB shaded jar would
@@ -23,11 +24,16 @@ import java.nio.charset.StandardCharsets
   */
 object LspBridge {
 
+  // Ember closes a socket it has read nothing from for 60 s, and an author
+  // reading a page sends nothing: the pongs are what it reads.
+  private val Heartbeat = 20.seconds
+
   def wsResponse(
       wsb: WebSocketBuilder2[IO],
       pklLspJar: os.Path,
       workspace: os.Path,
-      loggerFactory: LoggerFactory[IO] = Logging.console
+      loggerFactory: LoggerFactory[IO] = Logging.console,
+      heartbeat: FiniteDuration = Heartbeat
   ): IO[Response[IO]] =
     Queue.unbounded[IO, WebSocketFrame].flatMap { fromClient =>
       val log =
@@ -40,7 +46,7 @@ object LspBridge {
           .collect { case t: WebSocketFrame.Text => t.str }
           .through(session(pklLspJar, workspace, l => log.debug(l)))
           .map(WebSocketFrame.Text(_))
-      wsb.build(send, receive)
+      wsb.withHeartbeat(heartbeat).build(send, receive)
     }
 
   /** One pkl-lsp for the length of the stream: the client's JSON messages in,

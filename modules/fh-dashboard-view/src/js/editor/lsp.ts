@@ -1,0 +1,50 @@
+import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client"
+
+/** What the page says of its language server. */
+export type LspState = "starting" | "ready" | "lost"
+
+// The client's own 3 s cover `initialize` too, and one that times out there
+// never asks again. The server is a JVM started for this page: a Pi needs longer.
+const TIMEOUT = 60_000
+
+const RETRY_MIN = 1_000
+const RETRY_MAX = 30_000
+
+/**
+ * The language server behind `url`, for as long as the page lives: a socket that
+ * closes (a restart, a laptop asleep) is opened again, onto a new server, which
+ * is told what is open.
+ */
+export function languageServer(url: string, on: (state: LspState) => void): LSPClient {
+  const client = new LSPClient({ extensions: languageServerExtensions(), timeout: TIMEOUT })
+  let retry = RETRY_MIN
+  const open = () => {
+    const socket = new WebSocket(url)
+    const handlers = new Set<(message: string) => void>()
+    socket.onmessage = (e) => handlers.forEach((h) => h(e.data))
+    socket.onopen = () => {
+      on("starting")
+      client.connect({
+        send: (message) => socket.send(message),
+        subscribe: (h) => void handlers.add(h),
+        unsubscribe: (h) => void handlers.delete(h),
+      })
+      client.initializing.then(
+        () => {
+          retry = RETRY_MIN
+          on("ready")
+        },
+        () => socket.close(),
+      )
+    }
+    socket.onclose = () => {
+      client.disconnect()
+      on("lost")
+      setTimeout(open, retry)
+      retry = Math.min(retry * 2, RETRY_MAX)
+    }
+  }
+  on("starting")
+  open()
+  return client
+}

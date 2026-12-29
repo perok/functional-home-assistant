@@ -504,11 +504,6 @@ object PklEditorSupportSuite {
 
   object Session {
 
-    private def jar: os.Path =
-      os.Path(
-        scala.io.Source.fromResource("pkl-lsp-jar.txt").mkString.trim
-      )
-
     /** A workspace as the add-on serves it: bootstrapped, a dump seeded, and
       * built once, which resolves the project the way every build does.
       */
@@ -528,7 +523,11 @@ object PklEditorSupportSuite {
           ws
         })
         // `@codemirror/lsp-client` replies to every server request this way.
-        lsp <- LspClient.spawn(jar, ws, (m, _) => Left(methodNotFound(m)))
+        lsp <- LspClient.spawn(
+          LspClient.jar,
+          ws,
+          (m, _) => Left(methodNotFound(m))
+        )
         _ <- Resource.eval(
           lsp.request("initialize", editInitialize) >>
             lsp.notify("initialized", Json.obj())

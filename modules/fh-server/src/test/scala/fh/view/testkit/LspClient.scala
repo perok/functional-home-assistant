@@ -63,6 +63,10 @@ final class LspClient private (
 
 object LspClient {
 
+  /** The pkl-lsp the build resolved, which the image ships. */
+  def jar: os.Path =
+    os.Path(scala.io.Source.fromResource("pkl-lsp-jar.txt").mkString.trim)
+
   /** `answer` gets each request the server sends (method, params) and returns
     * its result, or the error to reply with.
     */

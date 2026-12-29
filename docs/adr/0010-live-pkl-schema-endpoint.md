@@ -117,6 +117,10 @@ any dependency; without it `/edit` still serves, with no completion. Since the i
 CLI to sync a project, the server writes the state pkl-lsp reads (`docs/pkl-editor-support.md`
 records what it answers).
 
+Each page has a pkl-lsp of its own, a JVM that takes seconds to start on a Pi, so the page waits a
+minute for its first answer. The server pings the socket, which Ember otherwise closes after a quiet
+minute, and a page that loses it opens another. The status bar says which of these it is in.
+
 ### The add-on workspace
 
 The library never enters the user's directory: it **versions independently of the runtime** and is
