@@ -619,6 +619,8 @@ object ValueType:
         takes(numberLike(in), "a number or text", Text)
       case m: Step.Match =>
         Right(if (Step.allBoolean(m)) Bool else Text)
+      case Step.Number =>
+        takes(numberLike(in), "a number or text", Real)
       case Step.Count =>
         takes(in match { case List(_) => true; case _ => false }, "a list", Int)
       case Step.AllOf | Step.AnyOf =>
@@ -962,6 +964,11 @@ object Step:
     */
   final case class WithUnit(unit: Value.Operand) extends Simple
 
+  /** The value as a number: HA sends every state as text. Text that is none is
+    * no value.
+    */
+  case object Number extends Simple
+
   /** CEL:
     * `str(math.round((double(value) - min) * 100.0 / (max - min))) + ' %'`,
     * rounding half away from zero like `math.round`. Numbers or numeric
@@ -1038,7 +1045,7 @@ object Step:
       case Compare(op, t) => Compare(op, v(t))
       case Check(ss)      => Check(ss.map(about(subject)))
       case s @ (_: Cel | _: First | _: Duration | _: Inside | Count | AllOf |
-          AnyOf | IndexOfTrue | Not | ThemeClasses | Json | JsonText |
+          AnyOf | IndexOfTrue | Not | Number | ThemeClasses | Json | JsonText |
           _: Chart) =>
         s
 
@@ -1063,6 +1070,7 @@ object Step:
     case AllOf        => "all-of"
     case AnyOf        => "any-of"
     case IndexOfTrue  => "index-of-true"
+    case Number       => "number"
     case _: Compare   => "compare"
     case _: Inside    => "inside"
     case Not          => "not"
@@ -1088,7 +1096,7 @@ object Step:
       case First(orderBy) => orderBy.map(o => PerMember(o.by))
       case Check(ss)      => ss.flatMap(parts)
       case _: Duration | _: Inside | Count | AllOf | AnyOf | IndexOfTrue | Not |
-          ThemeClasses | Json | JsonText | _: Chart =>
+          Number | ThemeClasses | Json | JsonText | _: Chart =>
         Nil
 
   def operands(s: Step): List[Value.Operand] =
@@ -1116,6 +1124,7 @@ object Step:
       case AllOf          => "allOf"
       case AnyOf          => "anyOf"
       case IndexOfTrue    => "indexOfTrue"
+      case Number         => "number"
       case Compare(op, t) => s"compare:$op(${Value.key(t)})"
       case Inside(path)   => s"inside:${sized(path)}"
       case Not            => "not"

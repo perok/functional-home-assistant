@@ -283,7 +283,7 @@ class RegistryDumpSuite extends munit.FunSuite {
     assert(src.contains("hidden icon: hass.Live = live(\"icon\")"), clue = src)
     assert(src.contains("hidden min: hass.Live = live(\"min\")"), clue = src)
     // A number's is a setting.
-    assert(src.contains("  min: Int = 5"), clue = src)
+    assert(src.contains("  min = 5"), clue = src)
   }
 
   test("entity_picture is NOT carried — it re-hashes the dump package") {

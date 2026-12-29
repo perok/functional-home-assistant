@@ -2039,7 +2039,7 @@ class PklBuildSuite extends munit.FunSuite {
 
   test("a slider in a QUERY bakes its config as literals") {
     // A candidate is a known entity, so `action`/`key`/`min`/`max` come from
-    // the `domainAxes` table at build time.
+    // the entity's axis at build time.
     val set = probeSet(
       """node = q.from(hass.lights(dump.areas.stue.all)).render((e) -> c.entitySlider(e)).build()"""
     )

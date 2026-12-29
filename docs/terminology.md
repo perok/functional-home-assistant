@@ -58,7 +58,8 @@ has none unless the HA layer gives it one (`subject`).
 ADR 0015.
 
 **Axis** — one value of an entity a slider can drive (`hass.Axis`): where it is read and written,
-its range, and when the entity is on it (`inUseWhen`). A light's are its `brightness`, `colourTemp`
+its range, step and unit, and when the entity is on it (`inUseWhen`). `Entity.mainAxis` is the one a
+slider on the entity itself drives. A light's are its `brightness`, `colourTemp`
 and `colour` groups (`l.axes`); each is also a main control, named by it. ADR 0013.
 
 **Main control** — what a light's slider shows, one at a time: brightness, colour temperature or the

@@ -398,7 +398,7 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | | |
 |---|---|
 | `label` | its main text; an entity's own name if you set none |
-| `value` | what it reads out: the state unless you say otherwise. A text names an attribute on an entity card, and is `"state"` or `"percent"` on a slider |
+| `value` | what it reads out: the state unless you say otherwise. A text names an attribute on an entity card, and is `"state"`, `"level"` (the number it sets, with its unit) or `"percent"` on a slider |
 | `secondary` | a smaller line below the label |
 | `icon` | an MDI name; an entity's own if you set none |
 | `active` | whether it is lit |
@@ -564,6 +564,22 @@ The server only runs the calls a dashboard declares, and only for someone who
 can view that dashboard. A set can only ever reach the entities you listed
 when you built it.
 
+## Setting a number
+
+`c.entitySlider(…)` sets whatever about an entity is a number. It takes the
+range, the step and the unit from Home Assistant:
+
+```pkl
+c.entitySlider(dump.entities.input_number_guests) // a number, or a helper
+c.entitySlider(dump.climates.bad)                 // the temperature it is set to
+c.entitySlider(dump.entities.media_player_stue)   // the volume
+c.entitySlider(dump.entities.cover_markise)       // how far open; a fan's speed too
+```
+
+A thermostat's steps are never finer than half a degree. One that can only be
+given a range to stay within has no single temperature to set, so a slider on
+it is an error when the dashboard builds.
+
 ## Choosing one of several values
 
 `c.select(…)` shows a set of values and sets the one you press. Point it at
@@ -571,6 +587,8 @@ what has the values:
 
 ```pkl
 c.select(dump.entities.select_robot_mode)        // a select entity
+c.select(dump.entities.input_select_husmodus)    // a helper
+c.select(dump.entities.media_player_stue.sources) // what a player plays from
 c.select(dump.lights.stue.effects)               // a light's effects
 c.select(dump.climates.bad.hvacModes)            // a climate's HVAC modes
 c.select(dump.climates.bad.presets)              // its presets
@@ -751,7 +769,8 @@ c.button("Help", c.view.popup("help", c.column(new {
   with the same body; two different bodies under one id are a build error
   that names it. A button inside a popup can open another.
 - **An entity's details are one too:** `c.view.moreInfo(e)`, which is what a
-  sensor's card, among others, opens when tapped.
+  sensor's card, among others, opens when tapped. A number, a
+  thermostat, a media player and a choice can be set from there.
 - **It is a choice like a tab's** (above): the open popup is kept in the
   address, as `?v.upstairs_root.popups=help` on the island `upstairs`, so a
   link or a bookmark opens it, and each open

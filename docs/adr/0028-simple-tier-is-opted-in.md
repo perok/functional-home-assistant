@@ -23,7 +23,7 @@ between tiers, every value has two implementations on the hook, and each shape c
    not**, except where it means to (the clock, the slider's composed readouts, a colour wheel's
    hue).
 2. **A shape joins the catalog when it is a STATIC LOOKUP and TOTAL** — decided at build, and
-   defined over every value a live entity can produce: `Prefix`, `Suffix`, `WithUnit`, `Percent`,
+   defined over every value a live entity can produce: `Prefix`, `Suffix`, `WithUnit`, `Number`, `Percent`,
    `Fill`, `Duration`, `Match`, `Count`. **Totality is the load-bearing half**: CEL's
    `double(state)` ERRORS on `unknown`, and an error renders as its own message on a wall panel,
    months later. Speed is the narrower half: what evaluates at volume is a whole-dashboard render,

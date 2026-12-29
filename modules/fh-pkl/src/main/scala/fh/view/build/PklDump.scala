@@ -418,7 +418,10 @@ object PklDump {
       case Some("binary_sensor") => "hass.BinarySensorEntity"
       case Some("switch")        => "hass.SwitchEntity"
       case Some("number")        => "hass.NumberEntity"
+      case Some("input_number")  => "hass.InputNumberEntity"
       case Some("select")        => "hass.SelectEntity"
+      case Some("input_select")  => "hass.InputSelectEntity"
+      case Some("media_player")  => "hass.MediaPlayerEntity"
       case Some("scene")         => "hass.SceneEntity"
       case Some("script")        => "hass.ScriptEntity"
       case Some("button")        => "hass.ButtonEntity"
@@ -467,9 +470,16 @@ object PklDump {
     ),
     "binary_sensor" -> Set("device_class"),
     "select" -> Set("options"),
+    "input_select" -> Set("options"),
+    "number" -> NumberFields.toSet,
+    "input_number" -> NumberFields.toSet,
+    "media_player" -> Set("source_list"),
     "climate" -> Set("hvac_modes", "preset_modes"),
     "fan" -> Set("preset_modes")
   )
+
+  private lazy val NumberFields: List[String] =
+    List("min", "max", "step", "unit_of_measurement")
 
   private def entityClass(key: String): String = tick(s"E_$key")
 
@@ -507,7 +517,9 @@ object PklDump {
             .map(v => s"  unit_of_measurement = ${pklString(v)}")
             .toList ++
           options(attrs)
-      case Some("select")        => options(attrs)
+      case Some("select") | Some("input_select") => options(attrs)
+      case Some("number") | Some("input_number") =>
+        NumberFields.flatMap(assigned(attrs, _)).map("  " + _)
       case Some("binary_sensor") =>
         vocabField(
           attrs,
@@ -524,6 +536,18 @@ object PklDump {
       .flatMap(pklTyped)
       .map { case (_, rendered) => s"  options = $rendered" }
       .toList
+
+  /** `name` as the entity reports it, for a field the domain class declares. */
+  private def assigned(
+      attrs: JsonObject,
+      name: String,
+      field: String = ""
+  ): Option[String] =
+    attrs(name)
+      .flatMap(pklTyped)
+      .map { case (_, rendered) =>
+        s"${if (field.isEmpty) name else field} = $rendered"
+      }
 
   /** A field typed by a vendored union takes only the values that union names
     * (ADR 0013): HA adding one is not a breaking change, but assigning it here
@@ -579,6 +603,7 @@ object PklDump {
         List(colourTemp, colour, effects).flatten
       case Some("climate") =>
         List(
+          climateTarget(attrs, owner),
           optionsGroup(
             attrs,
             "hvac_modes",
@@ -594,6 +619,14 @@ object PklDump {
             owner
           )
         ).flatten
+      case Some("media_player") =>
+        optionsGroup(
+          attrs,
+          "source_list",
+          "sources",
+          "hass.Sources",
+          owner
+        ).toList
       case Some("fan") =>
         optionsGroup(
           attrs,
@@ -605,6 +638,28 @@ object PklDump {
       case _ => Nil
     }
   }
+
+  /** `ClimateEntityFeature.TARGET_TEMPERATURE`, which one that only keeps to a
+    * range lacks.
+    */
+  private val TargetTemperature = 1
+
+  private def climateTarget(
+      attrs: JsonObject,
+      owner: String
+  ): Option[String] =
+    attrs("supported_features")
+      .flatMap(_.asNumber)
+      .flatMap(_.toInt)
+      .filter(f => (f & TargetTemperature) != 0)
+      .map { _ =>
+        val fields = owner :: List(
+          assigned(attrs, "min_temp", "min"),
+          assigned(attrs, "max_temp", "max"),
+          assigned(attrs, "target_temp_step")
+        ).flatten
+        s"  hidden target: hass.ClimateTarget = new { ${fields.mkString("; ")} }"
+      }
 
   /** A list attribute as a `hass.Options` group; none where it is absent or
     * empty, since a choice of nothing is no choice.

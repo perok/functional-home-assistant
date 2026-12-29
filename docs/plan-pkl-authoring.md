@@ -46,12 +46,9 @@ Built.
 
 ## 2. Setting a value: numbers and selects
 
-`c.entitySlider` knows light, cover and fan. The dump already carries `min`, `max` and `step`.
+Built: a slider sets a `number`, an `input_number`, a thermostat's temperature and a player's volume,
+and `c.select` an `input_select` and a player's sources. Left:
 
-- `hass.Axis` takes decimals and a step; `number`, `input_number`, a climate's target and a media
-  player's volume each get an axis, so the card itself does not grow a branch.
-- `input_select` as #574 has it (that branch predates the module rename and conflicts), and a media
-  player's sources.
 - A minus and plus control for any axis. #804's climate card has one written out for climate.
 
 Overlaps #329: that issue has one row per Home Assistant domain. Helpers (`input_select`,

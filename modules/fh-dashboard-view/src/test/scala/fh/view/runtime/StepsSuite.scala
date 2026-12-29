@@ -527,6 +527,15 @@ class StepsSuite extends munit.FunSuite {
     )
   }
 
+  test("a state read as a number, and text that is none has no value") {
+    def number(v: String) = runShape(state(Step.Number), es(v))
+    assertEquals(number("21.0"), "21")
+    assertEquals(number("-0.5"), "-0.5")
+    List("unknown", "unavailable", "", "NaN", "12 W").foreach(v =>
+      assertEquals(number(v), "", clue = v)
+    )
+  }
+
   private val durationExpr =
     "cel.bind(t, int(math.round(double(value.state) * 60.0)), " +
       "t <= 0 ? '0s' " +

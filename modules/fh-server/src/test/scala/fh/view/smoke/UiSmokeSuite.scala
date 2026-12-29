@@ -3,7 +3,13 @@ package fh.view.smoke
 import cats.effect.IO
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
-import fh.view.testkit.{HouseFixture, Scene, ServiceCall, SmokeDashboard}
+import fh.view.testkit.{
+  FixtureEntries,
+  HouseFixture,
+  Scene,
+  ServiceCall,
+  SmokeDashboard
+}
 import io.circe.{Decoder, Json}
 import io.circe.parser.decode
 
@@ -349,6 +355,26 @@ class UiSmokeSuite extends SmokeSuite {
         _ <- IO.blocking(page.mouse().down())
         _ <- IO.blocking(page.mouse().move(box.x + box.width * 0.9, mid))
         _ <- IO.blocking(assertThat(readout).not().hasText(before))
+        _ <- IO.blocking(page.mouse().up())
+      } yield ()
+    }
+  }
+
+  test("slider: the number it sets moves with the drag, unit and all") {
+    val settings = FixtureEntries.settings
+    withPage(
+      Scene.of(settings.dashboard).entities(settings.extras*)
+    ) { (page, _) =>
+      val slider = page.locator("input[type=range]").first()
+      val readout = page.locator(".fh-reading").first()
+      for {
+        _ <- IO.blocking(assertThat(readout).hasText("1.5 min"))
+        box <- IO.blocking(slider.boundingBox())
+        mid = box.y + box.height / 2
+        _ <- IO.blocking(page.mouse().move(box.x + box.width * 0.2, mid))
+        _ <- IO.blocking(page.mouse().down())
+        _ <- IO.blocking(page.mouse().move(box.x + box.width - 1, mid))
+        _ <- IO.blocking(assertThat(readout).hasText("10 min"))
         _ <- IO.blocking(page.mouse().up())
       } yield ()
     }

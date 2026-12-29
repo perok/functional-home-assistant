@@ -46,6 +46,15 @@ const function tabButton(v: varMod.Variable, choice: varMod.Value, text: String)
   tapAction = v.choose(choice)
 }).cellClassWhen("fh-chosen", v.valueIs(choice))
 
+/// The bar itself, for every card that has one.
+const barCss: String = """
+  /* In `:where`, so any theme's own bar wins. */
+  :where(.fh-tabs){display:flex;white-space:nowrap;overflow-x:auto;border-block-end:.0625rem solid var(--fh-border)}
+  :where(.fh-tabs>a){position:relative;flex:1 1 auto;padding:.75rem 1rem;text-align:center;color:var(--fh-text-dim);cursor:pointer}
+  :where(.fh-tabs>.fh-chosen){color:var(--fh-accent)}
+  :where(.fh-tabs>.fh-chosen)::before{content:"";position:absolute;inset:auto 0 0;block-size:.125rem;background:var(--fh-accent)}
+  """
+
 /// A tab bar over one panel. It declares the node variable `tab`, the open
 /// tab's index; each tab's cards become a case of a match over it, filling
 /// the panel, and each button writes it (ADR 0033). The server
@@ -65,11 +74,7 @@ class Tabs extends nodeMod.Node {
     // surrounding column.
     css = """
       .fh-tab-panel{display:contents}
-      /* In `:where`, so any theme's own bar wins. */
-      :where(.fh-tabs){display:flex;white-space:nowrap;overflow-x:auto;border-block-end:.0625rem solid var(--fh-border)}
-      :where(.fh-tabs>a){position:relative;flex:1 1 auto;padding:.75rem 1rem;text-align:center;color:var(--fh-text-dim);cursor:pointer}
-      :where(.fh-tabs>.fh-chosen){color:var(--fh-accent)}
-      :where(.fh-tabs>.fh-chosen)::before{content:"";position:absolute;inset:auto 0 0;block-size:.125rem;background:var(--fh-accent)}
+      \(barCss)
       """
   }
   layoutClasses { "fh-cols-full" }

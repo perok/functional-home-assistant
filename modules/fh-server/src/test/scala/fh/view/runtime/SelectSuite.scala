@@ -248,7 +248,7 @@ class SelectSuite extends DumpOnTimeout {
         // the list, marked in the cycle, whose face is a pill that a lit look
         // would read as "on".
         assertEquals(
-          """class="[^"]*(?:fh-cell|fh-select-opt)[^"]*fh-active""".r
+          """class="[^"]*fh-select-opt[^"]*fh-chosen""".r
             .findAllMatchIn(html)
             .size,
           1,
@@ -327,7 +327,7 @@ class SelectSuite extends DumpOnTimeout {
         // `heat` in the buttons and `high` in the list are lit; `comfort` is
         // the cycle's marked face.
         assertEquals(
-          """class="[^"]*(?:fh-cell|fh-select-opt)[^"]*fh-active""".r
+          """class="[^"]*fh-select-opt[^"]*fh-chosen""".r
             .findAllMatchIn(html)
             .size,
           2,
