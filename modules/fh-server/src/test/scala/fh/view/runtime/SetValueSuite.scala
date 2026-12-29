@@ -35,7 +35,7 @@ class SetValueSuite extends DumpOnTimeout {
   )
 
   private def readouts(html: String): List[String] =
-    """<span class="fh-reading"[^>]*>([^<]*)</span>""".r
+    """<span class="fh-reading fh-text"><span class="fh-text-run"[^>]*>([^<]*)</span>""".r
       .findAllMatchIn(html)
       .map(_.group(1))
       .toList

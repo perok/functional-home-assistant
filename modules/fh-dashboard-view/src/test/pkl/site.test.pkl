@@ -119,6 +119,17 @@ facts {
     themedSite.theme.styles.contains("--surface-container-highest:" + palettes.byName["dusk"].md3Light["surface-container-highest"])
   }
 
+  ["a slider's fill is the theme's to choose, on every slider, beside its other class rules"] {
+    !siteMod.theme.classes.containsKey("fh-slider-body")
+    local solid = (siteMod) { theme { sliderFill = "solid"; classes { ["fh-chip"] = "fh-chip mine" } } }.theme
+    solid.classes["fh-slider-body"] == "fh-slider-body fh-slider-solid"
+    solid.classes["fh-chip"] == "fh-chip mine"
+    solid.classes.toMap().filter((k, _) -> !List("fh-slider-body", "fh-chip").contains(k)) ==
+      siteMod.theme.classes.toMap().filter((k, _) -> k != "fh-chip")
+    (new themeMod.Theme { sliderFill = "solid" }).classes["fh-slider-body"] == "fh-slider-body fh-slider-solid"
+    module.catch(() -> (siteMod) { theme { sliderFill = "sold" } }.theme.classes).contains("\"solid\"")
+  }
+
   ["a palette nobody has fails the build, naming the ones there are"] {
     module.catch(() -> (siteMod) { theme { palette = "dsk" } }.theme.styles).contains("\"dusk\"")
   }
