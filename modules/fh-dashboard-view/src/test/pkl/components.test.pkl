@@ -385,6 +385,21 @@ facts {
     module.catch(() -> c.stepper(new hass.Colour { owner = kitchen }).slotsByName).contains("no more and less")
   }
 
+  ["a climate card has what its entity takes, a target, a mode or neither"] {
+    local under = (h: hass.ClimateEntity) ->
+      c.climate.controls(h).regions["bottom"].toList()
+        .flatMap((row) -> (row as nodeMod.Node).regions["children"].toList())
+        .map((n) -> (n as nodeMod.Node).card)
+    local bare: hass.ClimateEntity = new { entity_id = "climate.a" }
+    local full: hass.ClimateEntity = (bare) {
+      target = new hass.ClimateTarget { owner = full }
+      hvacModes = new hass.HvacModes { owner = full; list = new Listing { "off"; "heat" } }
+    }
+    under.apply(full) == List("stepper", "selectDropdown")
+    under.apply((full) { target = null }) == List("selectDropdown")
+    c.climate.controls(bare).regions["bottom"].toList().isEmpty
+  }
+
   ["a popup is named by its title, its entity, or its id"] {
     local name = (t) -> (t.carries.first as nodeMod.Node).slotsByName["name"].value
     name.apply((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"

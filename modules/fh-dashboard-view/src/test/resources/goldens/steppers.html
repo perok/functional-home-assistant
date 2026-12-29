@@ -124,10 +124,29 @@
       data-on:input="$_e.media_player.speaker.t#14 = (100 - ((evt.target.value - 0) * 100 / (1 - 0))) + '%'"
       data-on:change="$_e.media_player.speaker.t#2 ? '' : $_c_3_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_6?node=c_3_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 75%;--fh-fill-colour: var(--fh-accent)"
   data-style:--fh-fill="$_e.media_player.speaker.t#14"></span>
-</div></div><div class="fh-slider-members"></div></article></article>
+</div></div><div class="fh-slider-members"></div></article><details class="fh-cell fh-select-menu" id="c_3_bottom_1"
+  data-signals="{_e: {media_player: {speaker: {t#15: 'TV'}}}}"
+  data-on:click__outside="el.open = false"><summary class="fh-select-summary"><span data-text="$_e.media_player.speaker.t#15">TV</span><i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list"
+  data-on:click="el.closest('details').open = false"><a class="fh-select-opt" id="c_3_bottom_1_0"
+  data-signals="{_e: {media_player: {speaker: {t#2: false, t#16: false}}}}"
+  data-class:fh-chosen="$_e.media_player.speaker.t#16" title="Radio"
+  data-on:click="$_c_3_bottom_1_0__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_3_bottom_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_0"
+  data-class:fh-disabled="$_c_3_bottom_1_0__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_0__busy"
+  data-class:fh-error="$_c_3_bottom_1_0__error">Radio</a><a class="fh-select-opt fh-chosen" id="c_3_bottom_1_1"
+  data-signals="{_e: {media_player: {speaker: {t#2: false, t#17: true}}}}"
+  data-class:fh-chosen="$_e.media_player.speaker.t#17" title="TV"
+  data-on:click="$_c_3_bottom_1_1__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_8?node=c_3_bottom_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_1"
+  data-class:fh-disabled="$_c_3_bottom_1_1__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_1__busy"
+  data-class:fh-error="$_c_3_bottom_1_1__error">TV</a></div></details></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_4"
-  data-signals="{_e: {light: {kitchen: {t#1: true, t#2: false, t#15: 'on'}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_e.light.kitchen.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-signals="{_e: {light: {kitchen: {t#1: true, t#2: false, t#18: 'on'}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_e.light.kitchen.t#2 ? '' : @post('sse/call/steppers/call_9?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="c_4"
   data-class:fh-disabled="$_c_4__busy || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4__busy"
@@ -136,70 +155,122 @@
   data-class:fh-busy-spin="$_c_4__busy_slow"
   data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#15">on</span></span></span></div><div class="fh-tile-end">
+  data-text="$_e.light.kitchen.t#18">on</span></span></span></div><div class="fh-tile-end">
 <div class="fh-cell fh-stepper" id="c_4_end_0"
-  data-signals="{_e: {light: {kitchen: {t#18: '70 %', t#2: false, t#16: 180, t#17: false}}}}" role="group" aria-label="Kitchen"
+  data-signals="{_e: {light: {kitchen: {t#21: '70 %', t#2: false, t#19: 180, t#20: false}}}}" role="group" aria-label="Kitchen"
   data-unit=""
-  data-attr:data-value="$_e.light.kitchen.t#16"
-  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#16; $_c_4_end_0__waiting = false"
-  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#16)"  data-fh-tap="c_4_end_0"
+  data-attr:data-value="$_e.light.kitchen.t#19"
+  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#19; $_c_4_end_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#19)"  data-fh-tap="c_4_end_0"
   data-class:fh-error="$_c_4_end_0__error"
-  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 ? '' : @post('sse/call/steppers/call_8?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
-  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide <= 1"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
+  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 ? '' : @post('sse/call/steppers/call_10?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide <= 1"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_4_end_0__error$/}"
-  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#18 = Math.round((($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + ' %')"
-  data-text="$_e.light.kitchen.t#18">70 %</span>
+  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#21 = Math.round((($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + ' %')"
+  data-text="$_e.light.kitchen.t#21">70 %</span>
 <button type="button" class="fh-step" aria-label="More"
-  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide >= 255"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div></div>
+  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide >= 255"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div></div>
 <article class="fh-cell fh-card fh-slider-card  fh-slider-thin" id="c_4_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_4_bottom_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#2: false, t#16: 180, t#19: '29.5275590551%'}}}}"><div class="fh-slider  "
+  data-signals="{_e: {light: {kitchen: {t#2: false, t#19: 180, t#22: '29.5275590551%'}}}}"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#19 = (100 - (($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#22 = (100 - (($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_4_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#16"
-      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+  data-attr:value="$_e.light.kitchen.t#19"
+      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-bind="_c_4_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-fh-tap="c_4_bottom_0_head_0 change"
   data-attr:disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
-      data-on:input="$_e.light.kitchen.t#19 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
-      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_8?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#19"></span>
+      data-on:input="$_e.light.kitchen.t#22 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_10?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
+  data-style:--fh-fill="$_e.light.kitchen.t#22"></span>
 </div></div><div class="fh-slider-members"></div></article></article>
 <div class="fh-cell fh-stepper" id="c_5"
-  data-signals="{_e: {number: {pump_delay: {t#20: '1.5 min', t#9: false, t#2: false, t#8: 1.5}}}}" role="group" aria-label="number.pump_delay"
+  data-signals="{_e: {number: {pump_delay: {t#23: '1.5 min', t#9: false, t#2: false, t#8: 1.5}}}}" role="group" aria-label="number.pump_delay"
   data-unit=" min"
   data-attr:data-value="$_e.number.pump_delay.t#8"
   data-init="$_c_5__slide = $_e.number.pump_delay.t#8; $_c_5__waiting = false"
   data-on-signal-patch-filter="{include:/^_e.number.pump_delay.t#8$/}"
   data-on-signal-patch="$_c_5__waiting || ($_c_5__slide = $_e.number.pump_delay.t#8)"  data-fh-tap="c_5"
   data-class:fh-error="$_c_5__error"
-  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_9?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_11?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
   data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide <= 0"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_5__error$/}"
-  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#20 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
-  data-text="$_e.number.pump_delay.t#20">1.5 min</span>
+  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#23 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
+  data-text="$_e.number.pump_delay.t#23">1.5 min</span>
 <button type="button" class="fh-step" aria-label="More"
   data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide >= 10"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div></div></div><div class="" id="popups"></div></div>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div>
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-tinted fh-active" style="--fh-tint:color-mix(in srgb,#3b82f6 1%,var(--fh-surface))" id="c_6"
+  data-signals="{_e: {climate: {heater: {t#1: true, t#2: false, t#24: 'color-mix(in srgb,#3b82f6 1%,var(--fh-surface))', t#25: '19.8°', t#26: 'heating'}}}}"
+  data-class:fh-active="$_e.climate.heater.t#1"
+  data-style:--fh-tint="$_e.climate.heater.t#24">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_1?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-fh-tap="c_6"
+  data-class:fh-disabled="$_c_6__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6__busy"
+  data-class:fh-error="$_c_6__error"><span class="fh-badge fh-icon-shape fh-onoff"
+  data-fh-slow="_c_6__busy"
+  data-class:fh-busy-spin="$_c_6__busy_slow"
+  data-attr:aria-busy="$_c_6__busy_slow && 'true'"><i class="mdi mdi-thermostat"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">climate.heater</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.heater.t#25">19.8°</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.heater.t#26">heating</span></span></span></div><div class="fh-tile-end"></div>
+<div class="fh-cell fh-row" id="c_6_bottom_0">
+<div class="fh-cell fh-stepper fh-grow" id="c_6_bottom_0_0"
+  data-signals="{_e: {climate: {heater: {t#4: 20.5, t#2: false, t#6: '20.5°', t#5: false}}}}" role="group" aria-label="climate.heater"
+  data-unit="°"
+  data-attr:data-value="$_e.climate.heater.t#4"
+  data-init="$_c_6_bottom_0_0__slide = $_e.climate.heater.t#4; $_c_6_bottom_0_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.climate.heater.t#4$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__waiting || ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4)"  data-fh-tap="c_6_bottom_0_0"
+  data-class:fh-error="$_c_6_bottom_0_0__error"
+  data-on:click__debounce.600ms="$_c_6_bottom_0_0__waiting && ($_c_6_bottom_0_0__waiting = false, $_e.climate.heater.t#2 || $_e.climate.heater.t#5 ? '' : @post('sse/call/steppers/call_2?node=c_6_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_6_bottom_0_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide <= 5"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.max(5, $_c_6_bottom_0_0__slide - 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+<span class="fh-reading"
+  data-on-signal-patch-filter="{include:/^_c_6_bottom_0_0__error$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__error && ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4, $_e.climate.heater.t#6 = ($_e.climate.heater.t#4) + el.parentElement.dataset.unit)"
+  data-text="$_e.climate.heater.t#6">20.5°</span>
+<button type="button" class="fh-step" aria-label="More"
+  data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide >= 30"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.min(30, $_c_6_bottom_0_0__slide + 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div><details class="fh-cell fh-select-menu fh-hug" id="c_6_bottom_0_1"
+  data-signals="{_e: {climate: {heater: {t#27: 'heat'}}}}"
+  data-on:click__outside="el.open = false"><summary class="fh-select-summary"><span data-text="$_e.climate.heater.t#27">heat</span><i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list"
+  data-on:click="el.closest('details').open = false"><a class="fh-select-opt" id="c_6_bottom_0_1_0"
+  data-signals="{_e: {climate: {heater: {t#2: false, t#28: false}}}}"
+  data-class:fh-chosen="$_e.climate.heater.t#28" title="off"
+  data-on:click="$_c_6_bottom_0_1_0__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_12?node=c_6_bottom_0_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_0"
+  data-class:fh-disabled="$_c_6_bottom_0_1_0__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_0__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_0__error">off</a><a class="fh-select-opt fh-chosen" id="c_6_bottom_0_1_1"
+  data-signals="{_e: {climate: {heater: {t#2: false, t#29: true}}}}"
+  data-class:fh-chosen="$_e.climate.heater.t#29" title="heat"
+  data-on:click="$_c_6_bottom_0_1_1__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_13?node=c_6_bottom_0_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_1"
+  data-class:fh-disabled="$_c_6_bottom_0_1_1__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_1__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_1__error">heat</a></div></details></div></article></div></div><div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case moreinfo_input_number_guests ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_input_number_guests"
   data-fh-modal="'moreinfo_input_number_guests'"
-  data-on:click="evt.target === el && @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="input_number.guests">
+  data-on:click="evt.target === el && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="input_number.guests">
 <div class="fh-cell fh-head" id="moreinfo_input_number_guests_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_input_number_guests_head_0_end_0"
-  data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_input_number_guests_head_0_end_0"
   data-class:fh-disabled="$_moreinfo_input_number_guests_head_0_end_0__busy"
   data-class:fh-loading="$_moreinfo_input_number_guests_head_0_end_0__busy"
@@ -222,7 +293,7 @@
 <article class="fh-cell fh-card fh-slider-card " id="moreinfo_input_number_guests_0_1">
 <div class="fh-cell fh-slider-body" id="moreinfo_input_number_guests_0_1_head_0"
   data-class:fh-active="$_e.input_number.guests.t#1"><div class="fh-slider-head " style="--fh-fill: ;--fh-fill-colour: var(--fh-accent)"
-  data-style:--fh-fill="$_e.input_number.guests.t#21">
+  data-style:--fh-fill="$_e.input_number.guests.t#30">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_1_head_0__busy_change || $_e.input_number.guests.t#2"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_1_head_0__busy_change"
@@ -237,7 +308,7 @@
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_moreinfo_input_number_guests_0_1_head_0__error$/}"
-  data-on-signal-patch="$_moreinfo_input_number_guests_0_1_head_0__error && ($_moreinfo_input_number_guests_0_1_head_0__slide = $_e.input_number.guests.t#8, $_e.input_number.guests.t#21 = (100 - (($_e.input_number.guests.t#8 - 0) * 100 / (12 - 0))) + '%', $_e.input_number.guests.t#10 = ($_e.input_number.guests.t#8) + el.querySelector('input').dataset.unit)"
+  data-on-signal-patch="$_moreinfo_input_number_guests_0_1_head_0__error && ($_moreinfo_input_number_guests_0_1_head_0__slide = $_e.input_number.guests.t#8, $_e.input_number.guests.t#30 = (100 - (($_e.input_number.guests.t#8 - 0) * 100 / (12 - 0))) + '%', $_e.input_number.guests.t#10 = ($_e.input_number.guests.t#8) + el.querySelector('input').dataset.unit)"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_1_head_0__busy_change || $_e.input_number.guests.t#2"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_1_head_0__busy_change"
   data-class:fh-error="$_moreinfo_input_number_guests_0_1_head_0__error">
@@ -250,12 +321,12 @@
   data-on-signal-patch="$_moreinfo_input_number_guests_0_1_head_0__slide = $_e.input_number.guests.t#8"
       data-fh-tap="moreinfo_input_number_guests_0_1_head_0 change"
   data-attr:disabled="$_moreinfo_input_number_guests_0_1_head_0__busy_change || $_e.input_number.guests.t#2"
-      data-on:input="$_e.input_number.guests.t#21 = (100 - ((evt.target.value - 0) * 100 / (12 - 0))) + '%'; $_e.input_number.guests.t#10 = (evt.target.value) + evt.target.dataset.unit"
+      data-on:input="$_e.input_number.guests.t#30 = (100 - ((evt.target.value - 0) * 100 / (12 - 0))) + '%'; $_e.input_number.guests.t#10 = (evt.target.value) + evt.target.dataset.unit"
       data-on:change="$_e.input_number.guests.t#2 ? '' : $_moreinfo_input_number_guests_0_1_head_0__busy_change ? '' : @post('sse/call/steppers/call_4?node=moreinfo_input_number_guests_0_1_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_moreinfo_input_number_guests_0_1_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: ;--fh-fill-colour: var(--fh-accent)"
-  data-style:--fh-fill="$_e.input_number.guests.t#21"></span>
+  data-style:--fh-fill="$_e.input_number.guests.t#30"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_input_number_guests_0_2">  <code class="fh-entity-info-id">input_number.guests</code>  <pre class="fh-entity-info-attrs">max: 12&#10;min: 0&#10;step: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_input_number_guests_0_3"
-  data-on:click="$_moreinfo_input_number_guests_0_3__busy ? '' : @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_input_number_guests_0_3__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_input_number_guests_0_3"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_3__busy"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_3__busy"
@@ -333,43 +404,61 @@
       data-on:change="$_e.media_player.speaker.t#2 ? '' : $_c_3_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_6?node=c_3_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: ;--fh-fill-colour: var(--fh-accent)"
   data-style:--fh-fill="$_e.media_player.speaker.t#14"></span>
 </div></div>
+<!-- ==== as fixtured · patch c_3_bottom_1_0 ==== -->
+<a class="fh-select-opt" id="c_3_bottom_1_0"
+  data-class:fh-chosen="$_e.media_player.speaker.t#16" title="Radio"
+  data-on:click="$_c_3_bottom_1_0__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_3_bottom_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_0"
+  data-class:fh-disabled="$_c_3_bottom_1_0__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_0__busy"
+  data-class:fh-error="$_c_3_bottom_1_0__error">Radio</a>
+<!-- ==== as fixtured · patch c_3_bottom_1_1 ==== -->
+<a class="fh-select-opt" id="c_3_bottom_1_1"
+  data-class:fh-chosen="$_e.media_player.speaker.t#17" title="TV"
+  data-on:click="$_c_3_bottom_1_1__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_8?node=c_3_bottom_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_1"
+  data-class:fh-disabled="$_c_3_bottom_1_1__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_1__busy"
+  data-class:fh-error="$_c_3_bottom_1_1__error">TV</a>
 <!-- ==== as fixtured · patch c_4_bottom_0_head_0 ==== -->
 <div class="fh-cell fh-slider-body" id="c_4_bottom_0_head_0"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#19 = (100 - (($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#22 = (100 - (($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_4_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value=""
-  data-attr:value="$_e.light.kitchen.t#16"
-      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+  data-attr:value="$_e.light.kitchen.t#19"
+      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-bind="_c_4_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-fh-tap="c_4_bottom_0_head_0 change"
   data-attr:disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
-      data-on:input="$_e.light.kitchen.t#19 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
-      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_8?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: ;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#19"></span>
+      data-on:input="$_e.light.kitchen.t#22 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_10?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: ;--fh-fill-colour: var(--fh-default-color)"
+  data-style:--fh-fill="$_e.light.kitchen.t#22"></span>
 </div></div>
 <!-- ==== as fixtured · patch c_4_end_0 ==== -->
 <div class="fh-cell fh-stepper" id="c_4_end_0" role="group" aria-label="Kitchen"
   data-unit=""
-  data-attr:data-value="$_e.light.kitchen.t#16"
-  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#16; $_c_4_end_0__waiting = false"
-  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#16)"  data-fh-tap="c_4_end_0"
+  data-attr:data-value="$_e.light.kitchen.t#19"
+  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#19; $_c_4_end_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#19)"  data-fh-tap="c_4_end_0"
   data-class:fh-error="$_c_4_end_0__error"
-  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 ? '' : @post('sse/call/steppers/call_8?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
-  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide <= 1"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
+  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 ? '' : @post('sse/call/steppers/call_10?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide <= 1"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_4_end_0__error$/}"
-  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#18 = Math.round((($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + ' %')"
-  data-text="$_e.light.kitchen.t#18"></span>
+  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#21 = Math.round((($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + ' %')"
+  data-text="$_e.light.kitchen.t#21"></span>
 <button type="button" class="fh-step" aria-label="More"
-  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide >= 255"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div>
+  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide >= 255"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div>
 <!-- ==== as fixtured · patch c_5 ==== -->
 <div class="fh-cell fh-stepper" id="c_5" role="group" aria-label="number.pump_delay"
   data-unit=" min"
@@ -378,30 +467,66 @@
   data-on-signal-patch-filter="{include:/^_e.number.pump_delay.t#8$/}"
   data-on-signal-patch="$_c_5__waiting || ($_c_5__slide = $_e.number.pump_delay.t#8)"  data-fh-tap="c_5"
   data-class:fh-error="$_c_5__error"
-  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_9?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_11?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
   data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide <= 0"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_5__error$/}"
-  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#20 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
-  data-text="$_e.number.pump_delay.t#20"></span>
+  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#23 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
+  data-text="$_e.number.pump_delay.t#23"></span>
 <button type="button" class="fh-step" aria-label="More"
   data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide >= 10"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div>
+<!-- ==== as fixtured · patch c_6_bottom_0_0 ==== -->
+<div class="fh-cell fh-stepper fh-grow" id="c_6_bottom_0_0" role="group" aria-label="climate.heater"
+  data-unit="°"
+  data-attr:data-value="$_e.climate.heater.t#4"
+  data-init="$_c_6_bottom_0_0__slide = $_e.climate.heater.t#4; $_c_6_bottom_0_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.climate.heater.t#4$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__waiting || ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4)"  data-fh-tap="c_6_bottom_0_0"
+  data-class:fh-error="$_c_6_bottom_0_0__error"
+  data-on:click__debounce.600ms="$_c_6_bottom_0_0__waiting && ($_c_6_bottom_0_0__waiting = false, $_e.climate.heater.t#2 || $_e.climate.heater.t#5 ? '' : @post('sse/call/steppers/call_2?node=c_6_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_6_bottom_0_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide <= 5"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.max(5, $_c_6_bottom_0_0__slide - 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+<span class="fh-reading"
+  data-on-signal-patch-filter="{include:/^_c_6_bottom_0_0__error$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__error && ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4, $_e.climate.heater.t#6 = ($_e.climate.heater.t#4) + el.parentElement.dataset.unit)"
+  data-text="$_e.climate.heater.t#6"></span>
+<button type="button" class="fh-step" aria-label="More"
+  data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide >= 30"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.min(30, $_c_6_bottom_0_0__slide + 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div>
+<!-- ==== as fixtured · patch c_6_bottom_0_1_0 ==== -->
+<a class="fh-select-opt" id="c_6_bottom_0_1_0"
+  data-class:fh-chosen="$_e.climate.heater.t#28" title="off"
+  data-on:click="$_c_6_bottom_0_1_0__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_12?node=c_6_bottom_0_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_0"
+  data-class:fh-disabled="$_c_6_bottom_0_1_0__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_0__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_0__error">off</a>
+<!-- ==== as fixtured · patch c_6_bottom_0_1_1 ==== -->
+<a class="fh-select-opt" id="c_6_bottom_0_1_1"
+  data-class:fh-chosen="$_e.climate.heater.t#29" title="heat"
+  data-on:click="$_c_6_bottom_0_1_1__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_13?node=c_6_bottom_0_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_1"
+  data-class:fh-disabled="$_c_6_bottom_0_1_1__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_1__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_1__error">heat</a>
 <!-- ==== as fixtured · patch moreinfo_input_number_guests_0_1_head_0_text_0 ==== -->
 <div class="fh-cell fh-slider-text" id="moreinfo_input_number_guests_0_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">input_number.guests</span></strong></div>
 <!-- ==== as fixtured · patch moreinfo_input_number_guests_0_2 ==== -->
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_input_number_guests_0_2">  <code class="fh-entity-info-id">input_number.guests</code>  <pre class="fh-entity-info-attrs">max: 12&#10;min: 0&#10;step: 1</pre></div>
 <!-- ==== as fixtured · patch moreinfo_input_number_guests_0_3 ==== -->
 <button class="fh-cell fh-press fh-size-large " id="moreinfo_input_number_guests_0_3"
-  data-on:click="$_moreinfo_input_number_guests_0_3__busy ? '' : @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_input_number_guests_0_3__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_input_number_guests_0_3"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_3__busy"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_3__busy"
   data-class:fh-error="$_moreinfo_input_number_guests_0_3__error"><span class="fh-text"><span class="fh-text-run">Close</span></span></button>
 <!-- ==== as fixtured · patch moreinfo_input_number_guests_head_0_end_0 ==== -->
 <button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_input_number_guests_head_0_end_0"
-  data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_input_number_guests_head_0_end_0"
   data-class:fh-disabled="$_moreinfo_input_number_guests_head_0_end_0__busy"
   data-class:fh-loading="$_moreinfo_input_number_guests_head_0_end_0__busy"
@@ -535,10 +660,29 @@
       data-on:input="$_e.media_player.speaker.t#14 = (100 - ((evt.target.value - 0) * 100 / (1 - 0))) + '%'"
       data-on:change="$_e.media_player.speaker.t#2 ? '' : $_c_3_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_6?node=c_3_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 75%;--fh-fill-colour: var(--fh-accent)"
   data-style:--fh-fill="$_e.media_player.speaker.t#14"></span>
-</div></div><div class="fh-slider-members"></div></article></article>
+</div></div><div class="fh-slider-members"></div></article><details class="fh-cell fh-select-menu" id="c_3_bottom_1"
+  data-signals="{_e: {media_player: {speaker: {t#15: 'TV'}}}}"
+  data-on:click__outside="el.open = false"><summary class="fh-select-summary"><span data-text="$_e.media_player.speaker.t#15">TV</span><i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list"
+  data-on:click="el.closest('details').open = false"><a class="fh-select-opt" id="c_3_bottom_1_0"
+  data-signals="{_e: {media_player: {speaker: {t#2: false, t#16: false}}}}"
+  data-class:fh-chosen="$_e.media_player.speaker.t#16" title="Radio"
+  data-on:click="$_c_3_bottom_1_0__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_3_bottom_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_0"
+  data-class:fh-disabled="$_c_3_bottom_1_0__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_0__busy"
+  data-class:fh-error="$_c_3_bottom_1_0__error">Radio</a><a class="fh-select-opt fh-chosen" id="c_3_bottom_1_1"
+  data-signals="{_e: {media_player: {speaker: {t#2: false, t#17: true}}}}"
+  data-class:fh-chosen="$_e.media_player.speaker.t#17" title="TV"
+  data-on:click="$_c_3_bottom_1_1__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_8?node=c_3_bottom_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_1"
+  data-class:fh-disabled="$_c_3_bottom_1_1__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_1__busy"
+  data-class:fh-error="$_c_3_bottom_1_1__error">TV</a></div></details></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_4"
-  data-signals="{_e: {light: {kitchen: {t#1: false, t#2: false, t#15: 'off'}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_e.light.kitchen.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-signals="{_e: {light: {kitchen: {t#1: false, t#2: false, t#18: 'off'}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_e.light.kitchen.t#2 ? '' : @post('sse/call/steppers/call_9?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="c_4"
   data-class:fh-disabled="$_c_4__busy || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4__busy"
@@ -547,71 +691,128 @@
   data-class:fh-busy-spin="$_c_4__busy_slow"
   data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#15">off</span></span></span></div><div class="fh-tile-end">
+  data-text="$_e.light.kitchen.t#18">off</span></span></span></div><div class="fh-tile-end">
 <div class="fh-cell fh-stepper" id="c_4_end_0"
-  data-signals="{_e: {light: {kitchen: {t#18: '70 %', t#2: false, t#16: 180, t#17: false}}}}" role="group" aria-label="Kitchen"
+  data-signals="{_e: {light: {kitchen: {t#21: '70 %', t#2: false, t#19: 180, t#20: false}}}}" role="group" aria-label="Kitchen"
   data-unit=""
-  data-attr:data-value="$_e.light.kitchen.t#16"
-  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#16; $_c_4_end_0__waiting = false"
-  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#16)"  data-fh-tap="c_4_end_0"
+  data-attr:data-value="$_e.light.kitchen.t#19"
+  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#19; $_c_4_end_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#19)"  data-fh-tap="c_4_end_0"
   data-class:fh-error="$_c_4_end_0__error"
-  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 ? '' : @post('sse/call/steppers/call_8?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
-  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide <= 1"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
+  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 ? '' : @post('sse/call/steppers/call_10?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide <= 1"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_4_end_0__error$/}"
-  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#18 = Math.round((($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + ' %')"
-  data-text="$_e.light.kitchen.t#18">70 %</span>
+  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#21 = Math.round((($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + ' %')"
+  data-text="$_e.light.kitchen.t#21">70 %</span>
 <button type="button" class="fh-step" aria-label="More"
-  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide >= 255"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div></div>
+  data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide >= 255"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div></div>
 <article class="fh-cell fh-card fh-slider-card  fh-slider-thin" id="c_4_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_4_bottom_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#2: false, t#16: 180, t#19: '29.5275590551%'}}}}"><div class="fh-slider  "
+  data-signals="{_e: {light: {kitchen: {t#2: false, t#19: 180, t#22: '29.5275590551%'}}}}"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#19 = (100 - (($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#22 = (100 - (($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_4_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#16"
-      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+  data-attr:value="$_e.light.kitchen.t#19"
+      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-bind="_c_4_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-fh-tap="c_4_bottom_0_head_0 change"
   data-attr:disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
-      data-on:input="$_e.light.kitchen.t#19 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
-      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_8?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#19"></span>
+      data-on:input="$_e.light.kitchen.t#22 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_10?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
+  data-style:--fh-fill="$_e.light.kitchen.t#22"></span>
 </div></div><div class="fh-slider-members"></div></article></article>
 <div class="fh-cell fh-stepper" id="c_5"
-  data-signals="{_e: {number: {pump_delay: {t#20: '1.5 min', t#9: false, t#2: false, t#8: 1.5}}}}" role="group" aria-label="number.pump_delay"
+  data-signals="{_e: {number: {pump_delay: {t#23: '1.5 min', t#9: false, t#2: false, t#8: 1.5}}}}" role="group" aria-label="number.pump_delay"
   data-unit=" min"
   data-attr:data-value="$_e.number.pump_delay.t#8"
   data-init="$_c_5__slide = $_e.number.pump_delay.t#8; $_c_5__waiting = false"
   data-on-signal-patch-filter="{include:/^_e.number.pump_delay.t#8$/}"
   data-on-signal-patch="$_c_5__waiting || ($_c_5__slide = $_e.number.pump_delay.t#8)"  data-fh-tap="c_5"
   data-class:fh-error="$_c_5__error"
-  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_9?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_11?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
   data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide <= 0"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_5__error$/}"
-  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#20 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
-  data-text="$_e.number.pump_delay.t#20">1.5 min</span>
+  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#23 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
+  data-text="$_e.number.pump_delay.t#23">1.5 min</span>
 <button type="button" class="fh-step" aria-label="More"
   data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide >= 10"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div></div></div><div class="" id="popups"></div></div>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div>
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-tinted fh-active" style="--fh-tint:color-mix(in srgb,#3b82f6 1%,var(--fh-surface))" id="c_6"
+  data-signals="{_e: {climate: {heater: {t#1: true, t#2: false, t#24: 'color-mix(in srgb,#3b82f6 1%,var(--fh-surface))', t#25: '19.8°', t#26: 'heating'}}}}"
+  data-class:fh-active="$_e.climate.heater.t#1"
+  data-style:--fh-tint="$_e.climate.heater.t#24">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_1?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-fh-tap="c_6"
+  data-class:fh-disabled="$_c_6__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6__busy"
+  data-class:fh-error="$_c_6__error"><span class="fh-badge fh-icon-shape fh-onoff"
+  data-fh-slow="_c_6__busy"
+  data-class:fh-busy-spin="$_c_6__busy_slow"
+  data-attr:aria-busy="$_c_6__busy_slow && 'true'"><i class="mdi mdi-thermostat"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">climate.heater</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.heater.t#25">19.8°</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.heater.t#26">heating</span></span></span></div><div class="fh-tile-end"></div>
+<div class="fh-cell fh-row" id="c_6_bottom_0">
+<div class="fh-cell fh-stepper fh-grow" id="c_6_bottom_0_0"
+  data-signals="{_e: {climate: {heater: {t#4: 20.5, t#2: false, t#6: '20.5°', t#5: false}}}}" role="group" aria-label="climate.heater"
+  data-unit="°"
+  data-attr:data-value="$_e.climate.heater.t#4"
+  data-init="$_c_6_bottom_0_0__slide = $_e.climate.heater.t#4; $_c_6_bottom_0_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.climate.heater.t#4$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__waiting || ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4)"  data-fh-tap="c_6_bottom_0_0"
+  data-class:fh-error="$_c_6_bottom_0_0__error"
+  data-on:click__debounce.600ms="$_c_6_bottom_0_0__waiting && ($_c_6_bottom_0_0__waiting = false, $_e.climate.heater.t#2 || $_e.climate.heater.t#5 ? '' : @post('sse/call/steppers/call_2?node=c_6_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_6_bottom_0_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less"
+  data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide <= 5"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.max(5, $_c_6_bottom_0_0__slide - 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+<span class="fh-reading"
+  data-on-signal-patch-filter="{include:/^_c_6_bottom_0_0__error$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__error && ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4, $_e.climate.heater.t#6 = ($_e.climate.heater.t#4) + el.parentElement.dataset.unit)"
+  data-text="$_e.climate.heater.t#6">20.5°</span>
+<button type="button" class="fh-step" aria-label="More"
+  data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide >= 30"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.min(30, $_c_6_bottom_0_0__slide + 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div><details class="fh-cell fh-select-menu fh-hug" id="c_6_bottom_0_1"
+  data-signals="{_e: {climate: {heater: {t#27: 'heat'}}}}"
+  data-on:click__outside="el.open = false"><summary class="fh-select-summary"><span data-text="$_e.climate.heater.t#27">heat</span><i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list"
+  data-on:click="el.closest('details').open = false"><a class="fh-select-opt" id="c_6_bottom_0_1_0"
+  data-signals="{_e: {climate: {heater: {t#2: false, t#28: false}}}}"
+  data-class:fh-chosen="$_e.climate.heater.t#28" title="off"
+  data-on:click="$_c_6_bottom_0_1_0__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_12?node=c_6_bottom_0_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_0"
+  data-class:fh-disabled="$_c_6_bottom_0_1_0__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_0__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_0__error">off</a><a class="fh-select-opt fh-chosen" id="c_6_bottom_0_1_1"
+  data-signals="{_e: {climate: {heater: {t#2: false, t#29: true}}}}"
+  data-class:fh-chosen="$_e.climate.heater.t#29" title="heat"
+  data-on:click="$_c_6_bottom_0_1_1__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_13?node=c_6_bottom_0_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_1"
+  data-class:fh-disabled="$_c_6_bottom_0_1_1__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_1__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_1__error">heat</a></div></details></div></article></div></div><div class="" id="popups"></div></div>
 <!-- ==== flipped · case moreinfo_input_number_guests: as fixtured ==== -->
 <!-- ==== flipped · patch c_0_end_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_1_bottom_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_2_end_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_3_bottom_0_head_0: as fixtured ==== -->
+<!-- ==== flipped · patch c_3_bottom_1_0: as fixtured ==== -->
+<!-- ==== flipped · patch c_3_bottom_1_1: as fixtured ==== -->
 <!-- ==== flipped · patch c_4_bottom_0_head_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_4_end_0: as fixtured ==== -->
 <!-- ==== flipped · patch c_5: as fixtured ==== -->
+<!-- ==== flipped · patch c_6_bottom_0_0: as fixtured ==== -->
+<!-- ==== flipped · patch c_6_bottom_0_1_0: as fixtured ==== -->
+<!-- ==== flipped · patch c_6_bottom_0_1_1: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_input_number_guests_0_1_head_0_text_0: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_input_number_guests_0_2: as fixtured ==== -->
 <!-- ==== flipped · patch moreinfo_input_number_guests_0_3: as fixtured ==== -->
@@ -735,10 +936,27 @@
       data-on:input="$_e.media_player.speaker.t#14 = (100 - ((evt.target.value - 0) * 100 / (1 - 0))) + '%'"
       data-on:change="$_e.media_player.speaker.t#2 ? '' : $_c_3_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_6?node=c_3_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-accent)"
   data-style:--fh-fill="$_e.media_player.speaker.t#14"></span>
-</div></div><div class="fh-slider-members"></div></article></article>
+</div></div><div class="fh-slider-members"></div></article><details class="fh-cell fh-select-menu" id="c_3_bottom_1"
+  data-signals="{_e: {media_player: {speaker: {t#15: ''}}}}"
+  data-on:click__outside="el.open = false"><summary class="fh-select-summary"><span data-text="$_e.media_player.speaker.t#15"></span><i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list"
+  data-on:click="el.closest('details').open = false"><a class="fh-select-opt" id="c_3_bottom_1_0"
+  data-signals="{_e: {media_player: {speaker: {t#2: true, t#16: false}}}}"
+  data-class:fh-chosen="$_e.media_player.speaker.t#16" title="Radio"
+  data-on:click="$_c_3_bottom_1_0__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_3_bottom_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_0"
+  data-class:fh-disabled="$_c_3_bottom_1_0__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_0__busy"
+  data-class:fh-error="$_c_3_bottom_1_0__error">Radio</a><a class="fh-select-opt" id="c_3_bottom_1_1"
+  data-signals="{_e: {media_player: {speaker: {t#2: true, t#17: false}}}}"
+  data-class:fh-chosen="$_e.media_player.speaker.t#17" title="TV"
+  data-on:click="$_c_3_bottom_1_1__busy ? '' : $_e.media_player.speaker.t#2 ? '' : @post('sse/call/steppers/call_8?node=c_3_bottom_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.media_player.speaker.t#2"
+  data-fh-tap="c_3_bottom_1_1"
+  data-class:fh-disabled="$_c_3_bottom_1_1__busy || $_e.media_player.speaker.t#2"
+  data-class:fh-loading="$_c_3_bottom_1_1__busy"
+  data-class:fh-error="$_c_3_bottom_1_1__error">TV</a></div></details></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_4"
-  data-signals="{_e: {light: {kitchen: {t#1: false, t#2: true, t#15: 'unavailable'}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_4__busy ? '' : $_e.light.kitchen.t#2 ? '' : @post('sse/call/steppers/call_7?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-signals="{_e: {light: {kitchen: {t#1: false, t#2: true, t#18: 'unavailable'}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_4__busy ? '' : $_e.light.kitchen.t#2 ? '' : @post('sse/call/steppers/call_9?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="c_4"
   data-class:fh-disabled="$_c_4__busy || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4__busy"
@@ -747,65 +965,113 @@
   data-class:fh-busy-spin="$_c_4__busy_slow"
   data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#15">unavailable</span></span></span></div><div class="fh-tile-end">
+  data-text="$_e.light.kitchen.t#18">unavailable</span></span></span></div><div class="fh-tile-end">
 <div class="fh-cell fh-stepper" id="c_4_end_0"
-  data-signals="{_e: {light: {kitchen: {t#18: '0 %', t#2: true, t#16: 1, t#17: true}}}}" role="group" aria-label="Kitchen"
+  data-signals="{_e: {light: {kitchen: {t#21: '0 %', t#2: true, t#19: 1, t#20: true}}}}" role="group" aria-label="Kitchen"
   data-unit=""
-  data-attr:data-value="$_e.light.kitchen.t#16"
-  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#16; $_c_4_end_0__waiting = false"
-  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#16)"  data-fh-tap="c_4_end_0"
+  data-attr:data-value="$_e.light.kitchen.t#19"
+  data-init="$_c_4_end_0__slide = $_e.light.kitchen.t#19; $_c_4_end_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_end_0__waiting || ($_c_4_end_0__slide = $_e.light.kitchen.t#19)"  data-fh-tap="c_4_end_0"
   data-class:fh-error="$_c_4_end_0__error"
-  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 ? '' : @post('sse/call/steppers/call_8?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less" disabled data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide <= 1"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
+  data-on:click__debounce.600ms="$_c_4_end_0__waiting && ($_c_4_end_0__waiting = false, $_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 ? '' : @post('sse/call/steppers/call_10?node=c_4_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_end_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less" disabled data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide <= 1"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.max(1, $_c_4_end_0__slide - 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_4_end_0__error$/}"
-  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#18 = Math.round((($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + ' %')"
-  data-text="$_e.light.kitchen.t#18">0 %</span>
-<button type="button" class="fh-step" aria-label="More" disabled data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#17 || $_c_4_end_0__slide >= 255"
-  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#18 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div></div>
+  data-on-signal-patch="$_c_4_end_0__error && ($_c_4_end_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#21 = Math.round((($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + ' %')"
+  data-text="$_e.light.kitchen.t#21">0 %</span>
+<button type="button" class="fh-step" aria-label="More" disabled data-attr:disabled="$_e.light.kitchen.t#2 || $_e.light.kitchen.t#20 || $_c_4_end_0__slide >= 255"
+  data-on:click="fhPressed(); $_c_4_end_0__waiting = true; $_c_4_end_0__slide = +(Math.min(255, $_c_4_end_0__slide + 25)).toFixed(6); $_e.light.kitchen.t#21 = Math.round((($_c_4_end_0__slide - 1) * 100 / (255 - 1))) + ' %'"><i class="mdi mdi-plus"></i></button></div></div>
 <article class="fh-cell fh-card fh-slider-card  fh-slider-thin" id="c_4_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_4_bottom_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#2: true, t#16: 1, t#19: '100%'}}}}"><div class="fh-slider  "
+  data-signals="{_e: {light: {kitchen: {t#2: true, t#19: 1, t#22: '100%'}}}}"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16, $_e.light.kitchen.t#19 = (100 - (($_e.light.kitchen.t#16 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__error && ($_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19, $_e.light.kitchen.t#22 = (100 - (($_e.light.kitchen.t#19 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
   data-class:fh-loading="$_c_4_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_4_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#16"
-      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+  data-attr:value="$_e.light.kitchen.t#19"
+      data-init="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-bind="_c_4_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#16$/}"
-  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#16"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#19$/}"
+  data-on-signal-patch="$_c_4_bottom_0_head_0__slide = $_e.light.kitchen.t#19"
       data-fh-tap="c_4_bottom_0_head_0 change" disabled data-attr:disabled="$_c_4_bottom_0_head_0__busy_change || $_e.light.kitchen.t#2"
-      data-on:input="$_e.light.kitchen.t#19 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
-      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_8?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#19"></span>
+      data-on:input="$_e.light.kitchen.t#22 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:change="$_e.light.kitchen.t#2 ? '' : $_c_4_bottom_0_head_0__busy_change ? '' : @post('sse/call/steppers/call_10?node=c_4_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
+  data-style:--fh-fill="$_e.light.kitchen.t#22"></span>
 </div></div><div class="fh-slider-members"></div></article></article>
 <div class="fh-cell fh-stepper" id="c_5"
-  data-signals="{_e: {number: {pump_delay: {t#20: 'unavailable', t#9: true, t#2: true, t#8: 0}}}}" role="group" aria-label="number.pump_delay"
+  data-signals="{_e: {number: {pump_delay: {t#23: 'unavailable', t#9: true, t#2: true, t#8: 0}}}}" role="group" aria-label="number.pump_delay"
   data-unit=" min"
   data-attr:data-value="$_e.number.pump_delay.t#8"
   data-init="$_c_5__slide = $_e.number.pump_delay.t#8; $_c_5__waiting = false"
   data-on-signal-patch-filter="{include:/^_e.number.pump_delay.t#8$/}"
   data-on-signal-patch="$_c_5__waiting || ($_c_5__slide = $_e.number.pump_delay.t#8)"  data-fh-tap="c_5"
   data-class:fh-error="$_c_5__error"
-  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_9?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less" disabled data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide <= 0"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+  data-on:click__debounce.600ms="$_c_5__waiting && ($_c_5__waiting = false, $_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 ? '' : @post('sse/call/steppers/call_11?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less" disabled data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide <= 0"
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.max(0, $_c_5__slide - 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
 <span class="fh-reading"
   data-on-signal-patch-filter="{include:/^_c_5__error$/}"
-  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#20 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
-  data-text="$_e.number.pump_delay.t#20">unavailable</span>
+  data-on-signal-patch="$_c_5__error && ($_c_5__slide = $_e.number.pump_delay.t#8, $_e.number.pump_delay.t#23 = ($_e.number.pump_delay.t#8) + el.parentElement.dataset.unit)"
+  data-text="$_e.number.pump_delay.t#23">unavailable</span>
 <button type="button" class="fh-step" aria-label="More" disabled data-attr:disabled="$_e.number.pump_delay.t#2 || $_e.number.pump_delay.t#9 || $_c_5__slide >= 10"
-  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#20 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div></div></div><div class="" id="popups"></div></div>
+  data-on:click="fhPressed(); $_c_5__waiting = true; $_c_5__slide = +(Math.min(10, $_c_5__slide + 0.5)).toFixed(6); $_e.number.pump_delay.t#23 = ($_c_5__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div>
+<article class="fh-cell fh-card fh-entity fh-tile-card fh-tinted" style="--fh-tint:var(--fh-surface)" id="c_6"
+  data-signals="{_e: {climate: {heater: {t#1: false, t#2: true, t#24: 'var(--fh-surface)', t#25: 'unavailable', t#26: 'unavailable'}}}}"
+  data-class:fh-active="$_e.climate.heater.t#1"
+  data-style:--fh-tint="$_e.climate.heater.t#24">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_6__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_1?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-fh-tap="c_6"
+  data-class:fh-disabled="$_c_6__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6__busy"
+  data-class:fh-error="$_c_6__error"><span class="fh-badge fh-icon-shape fh-onoff"
+  data-fh-slow="_c_6__busy"
+  data-class:fh-busy-spin="$_c_6__busy_slow"
+  data-attr:aria-busy="$_c_6__busy_slow && 'true'"><i class="mdi mdi-thermostat"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">climate.heater</span></span>
+  <span class="fh-reading fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.heater.t#25">unavailable</span></span>  <span class="fh-sub fh-text"><span class="fh-text-run"
+  data-text="$_e.climate.heater.t#26">unavailable</span></span></span></div><div class="fh-tile-end"></div>
+<div class="fh-cell fh-row" id="c_6_bottom_0">
+<div class="fh-cell fh-stepper fh-grow" id="c_6_bottom_0_0"
+  data-signals="{_e: {climate: {heater: {t#4: 5, t#2: true, t#6: '–', t#5: true}}}}" role="group" aria-label="climate.heater"
+  data-unit="°"
+  data-attr:data-value="$_e.climate.heater.t#4"
+  data-init="$_c_6_bottom_0_0__slide = $_e.climate.heater.t#4; $_c_6_bottom_0_0__waiting = false"
+  data-on-signal-patch-filter="{include:/^_e.climate.heater.t#4$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__waiting || ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4)"  data-fh-tap="c_6_bottom_0_0"
+  data-class:fh-error="$_c_6_bottom_0_0__error"
+  data-on:click__debounce.600ms="$_c_6_bottom_0_0__waiting && ($_c_6_bottom_0_0__waiting = false, $_e.climate.heater.t#2 || $_e.climate.heater.t#5 ? '' : @post('sse/call/steppers/call_2?node=c_6_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_6_bottom_0_0__slide}, seen: {} } }))"><button type="button" class="fh-step" aria-label="Less" disabled data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide <= 5"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.max(5, $_c_6_bottom_0_0__slide - 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-minus"></i></button>
+<span class="fh-reading"
+  data-on-signal-patch-filter="{include:/^_c_6_bottom_0_0__error$/}"
+  data-on-signal-patch="$_c_6_bottom_0_0__error && ($_c_6_bottom_0_0__slide = $_e.climate.heater.t#4, $_e.climate.heater.t#6 = ($_e.climate.heater.t#4) + el.parentElement.dataset.unit)"
+  data-text="$_e.climate.heater.t#6">–</span>
+<button type="button" class="fh-step" aria-label="More" disabled data-attr:disabled="$_e.climate.heater.t#2 || $_e.climate.heater.t#5 || $_c_6_bottom_0_0__slide >= 30"
+  data-on:click="fhPressed(); $_c_6_bottom_0_0__waiting = true; $_c_6_bottom_0_0__slide = +(Math.min(30, $_c_6_bottom_0_0__slide + 0.5)).toFixed(6); $_e.climate.heater.t#6 = ($_c_6_bottom_0_0__slide) + el.parentElement.dataset.unit"><i class="mdi mdi-plus"></i></button></div><details class="fh-cell fh-select-menu fh-hug" id="c_6_bottom_0_1"
+  data-signals="{_e: {climate: {heater: {t#27: 'unavailable'}}}}"
+  data-on:click__outside="el.open = false"><summary class="fh-select-summary"><span data-text="$_e.climate.heater.t#27">unavailable</span><i class="mdi mdi-chevron-down"></i></summary><div class="fh-select-list"
+  data-on:click="el.closest('details').open = false"><a class="fh-select-opt" id="c_6_bottom_0_1_0"
+  data-signals="{_e: {climate: {heater: {t#2: true, t#28: false}}}}"
+  data-class:fh-chosen="$_e.climate.heater.t#28" title="off"
+  data-on:click="$_c_6_bottom_0_1_0__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_12?node=c_6_bottom_0_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_0"
+  data-class:fh-disabled="$_c_6_bottom_0_1_0__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_0__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_0__error">off</a><a class="fh-select-opt" id="c_6_bottom_0_1_1"
+  data-signals="{_e: {climate: {heater: {t#2: true, t#29: false}}}}"
+  data-class:fh-chosen="$_e.climate.heater.t#29" title="heat"
+  data-on:click="$_c_6_bottom_0_1_1__busy ? '' : $_e.climate.heater.t#2 ? '' : @post('sse/call/steppers/call_13?node=c_6_bottom_0_1_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.climate.heater.t#2"
+  data-fh-tap="c_6_bottom_0_1_1"
+  data-class:fh-disabled="$_c_6_bottom_0_1_1__busy || $_e.climate.heater.t#2"
+  data-class:fh-loading="$_c_6_bottom_0_1_1__busy"
+  data-class:fh-error="$_c_6_bottom_0_1_1__error">heat</a></div></details></div></article></div></div><div class="" id="popups"></div></div>
 <!-- ==== unavailable · case moreinfo_input_number_guests ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_input_number_guests"
   data-fh-modal="'moreinfo_input_number_guests'"
-  data-on:click="evt.target === el && @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="input_number.guests">
+  data-on:click="evt.target === el && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="input_number.guests">
 <div class="fh-cell fh-head" id="moreinfo_input_number_guests_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_input_number_guests_head_0_end_0"
-  data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_input_number_guests_head_0_end_0"
   data-class:fh-disabled="$_moreinfo_input_number_guests_head_0_end_0__busy"
   data-class:fh-loading="$_moreinfo_input_number_guests_head_0_end_0__busy"
@@ -828,7 +1094,7 @@
 <article class="fh-cell fh-card fh-slider-card " id="moreinfo_input_number_guests_0_1">
 <div class="fh-cell fh-slider-body" id="moreinfo_input_number_guests_0_1_head_0"
   data-class:fh-active="$_e.input_number.guests.t#1"><div class="fh-slider-head " style="--fh-fill: ;--fh-fill-colour: var(--fh-accent)"
-  data-style:--fh-fill="$_e.input_number.guests.t#21">
+  data-style:--fh-fill="$_e.input_number.guests.t#30">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_1_head_0__busy_change || $_e.input_number.guests.t#2"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_1_head_0__busy_change"
@@ -843,7 +1109,7 @@
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_moreinfo_input_number_guests_0_1_head_0__error$/}"
-  data-on-signal-patch="$_moreinfo_input_number_guests_0_1_head_0__error && ($_moreinfo_input_number_guests_0_1_head_0__slide = $_e.input_number.guests.t#8, $_e.input_number.guests.t#21 = (100 - (($_e.input_number.guests.t#8 - 0) * 100 / (12 - 0))) + '%', $_e.input_number.guests.t#10 = ($_e.input_number.guests.t#8) + el.querySelector('input').dataset.unit)"
+  data-on-signal-patch="$_moreinfo_input_number_guests_0_1_head_0__error && ($_moreinfo_input_number_guests_0_1_head_0__slide = $_e.input_number.guests.t#8, $_e.input_number.guests.t#30 = (100 - (($_e.input_number.guests.t#8 - 0) * 100 / (12 - 0))) + '%', $_e.input_number.guests.t#10 = ($_e.input_number.guests.t#8) + el.querySelector('input').dataset.unit)"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_1_head_0__busy_change || $_e.input_number.guests.t#2"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_1_head_0__busy_change"
   data-class:fh-error="$_moreinfo_input_number_guests_0_1_head_0__error">
@@ -856,12 +1122,12 @@
   data-on-signal-patch="$_moreinfo_input_number_guests_0_1_head_0__slide = $_e.input_number.guests.t#8"
       data-fh-tap="moreinfo_input_number_guests_0_1_head_0 change"
   data-attr:disabled="$_moreinfo_input_number_guests_0_1_head_0__busy_change || $_e.input_number.guests.t#2"
-      data-on:input="$_e.input_number.guests.t#21 = (100 - ((evt.target.value - 0) * 100 / (12 - 0))) + '%'; $_e.input_number.guests.t#10 = (evt.target.value) + evt.target.dataset.unit"
+      data-on:input="$_e.input_number.guests.t#30 = (100 - ((evt.target.value - 0) * 100 / (12 - 0))) + '%'; $_e.input_number.guests.t#10 = (evt.target.value) + evt.target.dataset.unit"
       data-on:change="$_e.input_number.guests.t#2 ? '' : $_moreinfo_input_number_guests_0_1_head_0__busy_change ? '' : @post('sse/call/steppers/call_4?node=moreinfo_input_number_guests_0_1_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_moreinfo_input_number_guests_0_1_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: ;--fh-fill-colour: var(--fh-accent)"
-  data-style:--fh-fill="$_e.input_number.guests.t#21"></span>
+  data-style:--fh-fill="$_e.input_number.guests.t#30"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_input_number_guests_0_2">  <code class="fh-entity-info-id">input_number.guests</code></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_input_number_guests_0_3"
-  data-on:click="$_moreinfo_input_number_guests_0_3__busy ? '' : @post('sse/call/steppers/call_10?node=moreinfo_input_number_guests_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="$_moreinfo_input_number_guests_0_3__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_input_number_guests_0_3"
   data-class:fh-disabled="$_moreinfo_input_number_guests_0_3__busy"
   data-class:fh-loading="$_moreinfo_input_number_guests_0_3__busy"
@@ -870,9 +1136,14 @@
 <!-- ==== unavailable · patch c_1_bottom_0: as fixtured ==== -->
 <!-- ==== unavailable · patch c_2_end_0: as fixtured ==== -->
 <!-- ==== unavailable · patch c_3_bottom_0_head_0: as fixtured ==== -->
+<!-- ==== unavailable · patch c_3_bottom_1_0: as fixtured ==== -->
+<!-- ==== unavailable · patch c_3_bottom_1_1: as fixtured ==== -->
 <!-- ==== unavailable · patch c_4_bottom_0_head_0: as fixtured ==== -->
 <!-- ==== unavailable · patch c_4_end_0: as fixtured ==== -->
 <!-- ==== unavailable · patch c_5: as fixtured ==== -->
+<!-- ==== unavailable · patch c_6_bottom_0_0: as fixtured ==== -->
+<!-- ==== unavailable · patch c_6_bottom_0_1_0: as fixtured ==== -->
+<!-- ==== unavailable · patch c_6_bottom_0_1_1: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_input_number_guests_0_1_head_0_text_0: as fixtured ==== -->
 <!-- ==== unavailable · patch moreinfo_input_number_guests_0_2 ==== -->
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_input_number_guests_0_2">  <code class="fh-entity-info-id">input_number.guests</code></div>

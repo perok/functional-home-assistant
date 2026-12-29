@@ -73,6 +73,9 @@ function moreInfoBody(e: hass.Entity): layout.Column = new layout.Column {
     when (e.mainAxis != null && !hass.domainAxes.containsKey(e.domain)) {
       sliderMod.entitySlider(e)
     }
+    when (e is hass.ClimateEntity && (e as hass.ClimateEntity).hvacModes != null) {
+      selectMod.select((e as hass.ClimateEntity).hvacModes!!).style("dropdown")
+    }
     when (e is hass.SelectLike) {
       selectMod.select(e as hass.SelectLike).style("dropdown")
     }

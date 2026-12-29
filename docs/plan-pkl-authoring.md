@@ -13,7 +13,7 @@ guides, and step 8.
 
 1. steps 1, 3, 6 and 8: built
 2. step 4's one vocabulary, the same option under the same name on every card: built
-3. step 2, then the climate card out of #804
+3. step 2, then the climate card out of #804: built
 4. step 4's checked names, then step 5
 5. the gauge (step 9), if there is time; step 7 last
 
@@ -24,7 +24,7 @@ settled.
 
 Decided. The first two columns open their guides and the third is in ADR 0015, each promise added in
 the pull request that makes it true. Each is backed by a few small tasks kept as tests
-(`PklBuildSuite`); "a speaker card with volume and source, without CEL" comes with step 2.
+(`FixtureEntries`).
 
 | | Dashboard author | Card author | Us |
 |---|---|---|---|
@@ -46,19 +46,7 @@ Built.
 
 ## 2. Setting a value: numbers and selects
 
-Built: a slider sets a `number`, an `input_number`, a thermostat's temperature and a player's volume,
-`c.select` an `input_select` and a player's sources, and `c.stepper` and `c.thinSlider` set the same
-numbers inside another card. Left: the climate card.
-
-Overlaps #329: that issue has one row per Home Assistant domain. Helpers (`input_select`,
-`input_number`) are outside its table but have the same gap. After this step, giving a domain a
-control means describing its values.
-
-**Decided:**
-
-- **The climate card is a new pull request on top of this step**, with what #804 has that still
-  applies: the card, the mode as a dropdown, `.tint(…)` by the room's temperature, and a step never
-  finer than 0.5 °C. Its own minus and plus go.
+Built.
 
 ## 3. Live text and icons
 
@@ -112,8 +100,7 @@ Assistant script covers what happens in Home Assistant.
 
 ## 6. Your own card, between composing and writing a template
 
-Built, but for the parts that wait: minus and plus (step 2), and the bare switch and an image (when a
-card needs one).
+Built, but for the bare switch and an image, which wait for a card that needs one.
 
 ## 7. Our side
 
