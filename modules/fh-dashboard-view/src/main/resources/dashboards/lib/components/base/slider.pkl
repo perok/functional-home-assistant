@@ -759,12 +759,13 @@ const local sliderCss: String = """
   margin-inline:calc(-1*var(--fh-head-pad));padding-inline:var(--fh-head-pad);min-inline-size:0}
   /* `--fh-split` is 0 where the label scrolls (`--fh-text-layer`): no
      gradient, and the text keeps its own colour. One gradient serves the head,
-     so the readout is dim by opacity. */
+     so the readout is dim by opacity. Transparent on the text's box, not its
+     run: the box draws a cut label's ellipsis. */
   .fh-slider-label.fh-fill-text{--fh-fill-seen:var(--fh-fill-colour);--fh-split:calc(1 - var(--fh-text-layer,0));
   --fh-on-fill:oklch(from var(--fh-fill-seen) clamp(.22,(.62 - l)*99,.97) calc(min(c,.06)*clamp(0,(l - .62)*99,1)) h);
   background:linear-gradient(to left,var(--fh-text) var(--fh-fill),var(--fh-on-fill) 0) left/calc(var(--fh-split)*100%) 100% no-repeat;
   -webkit-background-clip:text;background-clip:text}
-  .fh-fill-text>.fh-slider-text .fh-text-run,.fh-fill-text>.fh-reading{-webkit-text-fill-color:color-mix(in srgb,currentcolor calc(var(--fh-text-layer,0)*100%),transparent)}
+  .fh-fill-text>.fh-slider-text .fh-text,.fh-fill-text>.fh-reading{-webkit-text-fill-color:color-mix(in srgb,currentcolor calc(var(--fh-text-layer,0)*100%),transparent)}
   .fh-fill-text>.fh-reading{opacity:calc(1 - .28*var(--fh-split))}
   .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100cqw) 100%}
   /* Not where the content sizes the card (hugged, or in a wrapping row): the
