@@ -432,6 +432,12 @@ facts {
     c.climate.controls(bare).regions["bottom"].toList().isEmpty
   }
 
+  ["a gauge needs a range, and a thermostat a temperature to put on it"] {
+    c.gauge(kitchen, 0, 100).slotsByName["max"].value == 100
+    module.catch(() -> c.gauge(kitchen, 10, 10)).contains("is no range")
+    module.catch(() -> c.climate.thermostat(new hass.ClimateEntity { entity_id = "climate.a" })).contains("c.climate.controls")
+  }
+
   ["a popup is named by its title, its entity, or its id"] {
     local name = (t) -> (t.carries.first as nodeMod.Node).slotsByName["name"].value
     name.apply((c.view.popup("floors", c.title("x"))) { title = "Etasjer" }) == "Etasjer"

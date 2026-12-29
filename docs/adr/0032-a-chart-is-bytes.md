@@ -85,3 +85,11 @@ the card, and an empty SVG of the chart's proportions as its content.
   (`home-addon/DOCS.md`). A paid component could not bundle it on these terms.
 - **Open: the server's drawing does not truly resize.** It is drawn at a fixed size and scaled by the
   browser, labels included, because it is drawn before any layout exists.
+
+## A gauge is neither
+
+`c.gauge` (`components/base/gauge.pkl`) is SVG in the card's own template. ApexCharts has a gauge, but
+it would bring the library to pages with no chart and draw in a shadow root, where a card's `middle`
+cannot go. The two numbers are signals written as CSS variables, and CSS does the arithmetic, so a
+change is a few bytes and the first paint needs no script. A reading that is no number makes the CSS
+invalid; each part's `stroke-width` then falls back to 0, so that part is gone rather than wrong.

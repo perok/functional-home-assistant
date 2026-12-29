@@ -490,6 +490,18 @@ not a duration. `idleStates { "off"; "idle" }` lists the status words that mean
 it is not running, whatever the numbers say, for an appliance that shows its
 programme's length before it starts.
 
+A number that is no share of anything, on a ring from one end of its range to the
+other, is `c.gauge(…)`:
+
+```pkl
+c.gauge(dump.entities.sensor_co2, 400, 2000)
+  .colour(c.expr("num(value.state) > 1000.0 ? 'var(--fh-error)' : 'var(--fh-accent)'"))
+```
+
+The entity's value and name stand in the ring; set `middle` for cards of your
+own there, and `.mark(…)` for a second number on the ring. It has no surface, so
+put it in a `c.card(…)` for one.
+
 ## What a button can act on
 
 A tap names its own target. `c.tap.lights.on/off/toggle` are the light
@@ -633,6 +645,10 @@ heater is off:
 ```pkl
 for (h in hass.climates(dump.floors.underetasje.all)) { c.climate.controls(h) }
 ```
+
+`c.climate.thermostat(h)` is the same heater as a ring: filled to the target,
+orange while heating and blue while cooling, with the room's temperature marked
+on it, the target between a minus and a plus, and the mode below.
 
 Any card can have a colour of its own that way: `.tint(…)` takes a CSS colour or
 a reading of one, and `c.climate.tint(h)` is the heater card's.

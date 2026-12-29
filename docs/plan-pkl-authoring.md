@@ -15,7 +15,7 @@ guides, and step 8.
 2. step 4's one vocabulary, the same option under the same name on every card: built
 3. step 2, then the climate card out of #804: built
 4. step 4's checked names, then step 5: built
-5. the gauge (step 9), if there is time; step 7 last
+5. the gauge (step 9): built; step 7 last
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
@@ -99,13 +99,8 @@ stylesheet is 17 KB gzipped, so it is worth it only if a page's load says so.
 
 ## 9. A gauge, and a thermostat made of it
 
-`c.gauge`, a base part that knows no Home Assistant: a ring open at the bottom, a range, one reading it
-is filled to, an optional second one marked on it, a colour, and places for what stands in the
-middle and below. A thermostat is that gauge filled in for a climate entity: the target large in the
-middle, the room's temperature under it, the stretch between the two in the full colour, and minus
-and plus below. It is changed by minus and plus first; dragging the ring is later work.
+Built, as `c.gauge(of, from, to)` and `c.climate.thermostat(h)` (ADR 0032, which says why the ring is
+our own SVG). There is one place, the middle: a stepper in it lays its two buttons in the ring's
+opening, and what stands below is the next card in a column.
 
-**Decided:** the ring is our own SVG and not ApexCharts'. ApexCharts has a gauge, but
-nothing in its documentation lets a viewer drag it, it adds some 200 KB to the page, and it draws
-inside a shadow root, where a card's places cannot go. An arc is one path whose length is a live
-value, as the slider's fill is, so it is in the first paint and a theme can colour it.
+**Later:** dragging the ring; filling it from the other end while cooling, as Home Assistant does.
