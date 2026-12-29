@@ -412,19 +412,12 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | | |
 |---|---|
 | `label` | its main text; an entity's own name if you set none |
-| `value` | what it reads out: the state unless you say otherwise. A text names an attribute on an entity card, and is `"state"`, `"level"` (the number it sets, with its unit) or `"percent"` on a slider |
-| `secondary` | a smaller line below the label |
+| `value` | what it reads out: the state unless you say otherwise. On an entity card a text names an [attribute](#showing-an-attribute); on a slider it is `"state"`, `"level"` (the number it sets, with its unit) or `"percent"` |
+| `secondary` | a smaller line below the label, as text or read live |
 | `icon` | an MDI name; an entity's own if you set none |
 | `active` | whether it is lit |
 | `disabled` | whether it can be pressed |
 | `tapAction` | what a press does |
-
-A misspelled attribute is refused on a light or a lock, whose attributes are
-known. On anything else the card stays empty and the add-on's log names it:
-*a dashboard reads the attribute 'media_titel', which Home Assistant does not
-document and none of these has now: media_player.tv*. An attribute Home Assistant
-documents is never reported, even while the entity lacks it, and neither is one
-your integration adds, as long as the entity has it.
 
 `.value(null)` and `.icon(null)` leave that piece out. A slider holds the rows of
 a group in `members`:
@@ -436,6 +429,38 @@ a group in `members`:
   }
 }
 ```
+
+### Showing an attribute
+
+`c.attr("…")` reads one attribute of the card's own entity and keeps it up to
+date. It goes wherever a card takes text:
+
+```pkl
+c.entityCard(dump.entities.media_player_tv).secondary(c.attr("media_title"))
+```
+
+Without `c.attr`, a text is the text itself: `.secondary("media_title")` shows
+the words *media_title*, and `.label` does the same. The one exception is an
+entity card's `.value("current_temperature")`, which reads the attribute, and
+adds the entity's unit if it has one.
+
+An attribute the entity does not have right now shows as nothing. For another
+entity's attribute, or on something with no entity of its own, such as a title,
+ask that entity:
+
+```pkl
+c.title(dump.entities.media_player_tv.live("media_title"))
+```
+
+To work with the value, use `c.expr`, where it is `value.attr.media_title`.
+
+A misspelled attribute in `.value("…")` is refused on a light or a lock, whose
+attributes are known. Anywhere else the card stays empty and the add-on's log
+names it:
+*a dashboard reads the attribute 'media_titel', which Home Assistant does not
+document and none of these has now: media_player.tv*. An attribute Home Assistant
+documents is never reported, even while the entity lacks it, and neither is one
+your integration adds, as long as the entity has it.
 
 ## Text and icons that follow Home Assistant
 
