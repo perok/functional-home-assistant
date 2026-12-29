@@ -6,7 +6,7 @@
 module recipes
 
 import "hass.pkl"
-import "layout.pkl" as layout
+import "core/layout.pkl" as layout
 import "components/base/text.pkl" as textMod
 import "components/defaults.pkl" as defaultsMod
 import "components/slider.pkl" as sliderMod

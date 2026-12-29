@@ -11,7 +11,7 @@ import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
 import "../core/variable.pkl" as varMod
 import "../hass.pkl"
-import "../layout.pkl" as layout
+import "../core/layout.pkl" as layout
 import "base/button.pkl" as buttonMod
 import "base/popup.pkl" as popupBase
 

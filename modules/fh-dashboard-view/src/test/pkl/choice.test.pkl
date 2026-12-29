@@ -13,7 +13,7 @@ import "../../main/resources/dashboards/lib/core/group.pkl" as groupMod
 import "../../main/resources/dashboards/lib/core/predicate.pkl" as predMod
 import "../../main/resources/dashboards/lib/core/slot.pkl" as slotMod
 import "../../main/resources/dashboards/lib/core/simple.pkl" as simpleMod
-import "../../main/resources/dashboards/lib/layout.pkl" as layout
+import "../../main/resources/dashboards/lib/core/layout.pkl" as layout
 
 local lamp: hass.LightEntity = new {
   entity_id = "light.lamp"

@@ -5,7 +5,7 @@
 module components.light
 
 import "../hass.pkl"
-import "../layout.pkl" as layout
+import "../core/layout.pkl" as layout
 import "entity.pkl" as entityMod
 import "select.pkl" as selectMod
 import "slider.pkl" as sliderMod

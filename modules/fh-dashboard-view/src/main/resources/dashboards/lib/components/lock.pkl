@@ -5,7 +5,7 @@
 module components.lock
 
 import "../core/node.pkl" as nodeMod
-import "../layout.pkl" as layout
+import "../core/layout.pkl" as layout
 import "../core/tap.pkl" as tapMod
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"

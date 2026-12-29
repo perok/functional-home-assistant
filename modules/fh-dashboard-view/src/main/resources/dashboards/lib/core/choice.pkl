@@ -6,7 +6,7 @@
 /// each viewer, at the values it holds.
 module core.choice
 
-import "../layout.pkl" as layout
+import "layout.pkl" as layout
 import "node.pkl" as nodeMod
 import "predicate.pkl" as pred
 import "slot.pkl" as slotMod

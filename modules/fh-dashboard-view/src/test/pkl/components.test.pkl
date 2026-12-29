@@ -8,6 +8,7 @@ amends "pkl:test"
 
 import "../../main/resources/dashboards/lib/components.pkl" as c
 import "workspace-components.pkl" as ws
+import "library-cards.pkl" as library
 import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
 import "../../main/resources/dashboards/lib/core/css.pkl" as cssMod
 import "../../main/resources/dashboards/lib/core/badge.pkl" as badgeMod
@@ -130,11 +131,6 @@ local class OwnSlots extends nodeMod.Node {
 local function barOf(card: c.ProgressCard): barBaseMod.ProgressBar =
   let (f = card.bottom[0]) (if (f is iffMod.If) f.`then`[0] else f) as barBaseMod.ProgressBar
 
-// Every class in the library, so a new card's builders are in.
-local libClasses: List<reflect.Class> =
-  import*("../../main/resources/dashboards/lib/**.pkl").toMap().values
-    .flatMap((m) -> reflect.Module(m).classes.values.toList())
-
 // Methods whose result is another node or condition by design, not the receiver amended.
 local returnsAnother: Set<String> = Set("Select.style", "Select.optionNode", "Expr.and", "Expr.or", "Expr.not", "Term.and", "Term.or", "Term.not")
 
@@ -142,7 +138,7 @@ facts {
   // A builder typed as its own class, or an ancestor, drops a subclass's
   // builders after it: `progressCard(s).label(x)` would be a plain EntityCard.
   ["a builder returns `this`, so a chain keeps the receiver's class"] {
-    libClasses.flatMap((k) ->
+    library.classes.flatMap((k) ->
       k.methods.values.toList()
         .filter((m) -> m.returnType is reflect.DeclaredType)
         .filter((m) ->
@@ -153,6 +149,18 @@ facts {
     c.entityCard(new E_temp { entity_id = "sensor.t" }).columns(3).label("Hall").slotsByName["label"].value == "Hall"
   }
 
+  ["every card is markup, and a layout box but for the ones named here"] {
+    local cards = library.cards.toMap()
+    cards.length > 30
+    // Its template, or a root of its own (an icon's `<i>`).
+    cards.filter((_, d) -> d.template.isEmpty && d.tag == "div").keys == Set()
+    // `tab` and an entity's option (the `.fh-tabs > a` selector), the slider's
+    // pill and controls, boxes inside its card, and what holds a page's cards
+    // without being one: the frame, the page and the islands in it.
+    cards.filter((_, d) -> !d.layoutCell).keys
+      == Set("tab", "selectEntityOption", "sliderPill", "sliderControls", "frame", "page", "islands")
+  }
+
   ["an option has one name on every card, as a property and as the method of that name"] {
     local vocabulary = Set("label", "value", "secondary", "icon", "active", "disabled", "tapAction")
     // Names the same options once had on one card or another.
@@ -161,7 +169,7 @@ facts {
     local given = Set("Icon.icon", "ProgressBar.value", "ChoiceLabel.label", "ChoiceLabel.icon",
       "EntityOption.label", "EntityOption.icon", "EntityOption.tapAction", "TabButton.label", "TabButton.tapAction")
     local nodeClass = reflect.Class(nodeMod.Node)
-    local cards = libClasses.filter((k) -> k.isSubclassOf(nodeClass))
+    local cards = library.classes.filter((k) -> k.isSubclassOf(nodeClass))
     cards.length > 20
     cards.flatMap((k) ->
       k.allProperties.keys.intersect(vocabulary).difference(k.allMethods.keys).toList().map((n) -> "\(k.name).\(n)")
@@ -768,9 +776,9 @@ facts {
   ["what a tile holds sits in its <article>, beside its tap rather than inside it"] {
     // BeerCSS paints a card box only on `<article>`; a `<div class="card">`
     // left the lock floating on the page background.
-    local t = c.cards["tile"].template
-    c.cards["tile"].tag == "article"
-    c.cards["tile"].classes == "fh-card fh-entity fh-tile-card"
+    local t = library.cards["tile"].template
+    library.cards["tile"].tag == "article"
+    library.cards["tile"].classes == "fh-card fh-entity fh-tile-card"
     // The tap is the ROW's, and the places open after the row has closed:
     // nested inside it, one press would post the latch AND the tile's
     // tap.
@@ -796,7 +804,7 @@ facts {
   }
 
   ["an If whose branches all fail collapses its cell, rather than leaving a blank band"] {
-    c.cards["ifhost"].classes == "fh-ifhost"
+    library.cards["ifhost"].classes == "fh-ifhost"
     cssMod.baseCss.contains(".fh-ifhost:empty{display:none}")
   }
 
@@ -923,7 +931,7 @@ facts {
       Regex(#"\.([A-Za-z_][\w-]*)"#).findMatchesIn(css.replaceAll(Regex(#"(?s)/\*.*?\*/"#), ""))
         .map((m) -> m.groups[1]!!.value)
     local own = (s: String) -> s.startsWith("fh-") || s == "mdi" || s.startsWith("mdi-")
-    local foreign = c.cards.toMap()
+    local foreign = library.cards.toMap()
       .mapValues((_, d) ->
         (classTokens.apply(d.template) + boundTokens.apply(d.template) + cssTokens.apply(d.css))
           .filter((s) -> !own.apply(s)).distinct)
@@ -931,13 +939,13 @@ facts {
     foreign == Map()
     // Nor a framework's private custom property; the theme points its own at
     // the card's.
-    c.cards.toMap().values.every((d) -> !d.template.contains("--_") && !d.css.contains("--_"))
+    library.cards.toMap().values.every((d) -> !d.template.contains("--_") && !d.css.contains("--_"))
     // Nor the object form of a class binding, which the rewrite does not read.
-    c.cards.toMap().values.every((d) -> !d.template.contains(#"data-class="{"#))
+    library.cards.toMap().values.every((d) -> !d.template.contains(#"data-class="{"#))
   }
 
   ["a control still holds its own label, however long"] {
-    local cards = c.cards
+    local cards = library.cards
     // A framework sizes a button to one line and a row to nowrap; a label
     // longer than either used to spill sideways — the button out of its pill,
     // the toggle's switch off the card. WHAT happens instead is the dashboard's
@@ -958,7 +966,7 @@ facts {
   }
 
   ["one dashboard-wide answer to a label that does not fit"] {
-    local cards = c.cards
+    local cards = library.cards
     // Every card that shows text places the same two boxes, so the modes are
     // three declaration blocks rather than a rule per card. The OUTER box is
     // what the card's own layout sizes; the INNER one is what a marquee moves,
@@ -1010,7 +1018,7 @@ facts {
   ["a popup's root is its backdrop, which closes only on a tap of its own"] {
     // The dialog sits inside the backdrop, so its clicks bubble there; without
     // the target test any tap inside the popup would close it.
-    local popup = c.cards["popup"]
+    local popup = library.cards["popup"]
     popup.classes == "fh-popup-backdrop"
     popup.attrs.contains(#"data-on:click="evt.target === el && "#)
     popup.template.startsWith("<dialog open class=\"fh-popup\"")
@@ -1019,7 +1027,7 @@ facts {
   ["a close is the choice of no popup, so one outside every popup cannot leave the page"] {
     c.view.closePopup().variable == "popups"
     c.view.closePopup().value == null
-    !c.cards["popup"].attrs.contains("history")
+    !library.cards["popup"].attrs.contains("history")
   }
 
   ["a tap the browser runs alone vibrates; a navigate does it itself"] {
@@ -1030,7 +1038,7 @@ facts {
   }
 
   ["a member row has an edge"] {
-    local cards = c.cards
+    local cards = library.cards
     // The hairline that makes an OFF member row visible on a dark palette,
     // through the contract rather than as a literal.
     cards["slider"].css.contains("box-shadow:inset 0 0 0 .0625rem var(--fh-border)")
@@ -1038,7 +1046,7 @@ facts {
 
   // #128: a slider's own edge, and a slider on a light that cannot dim.
   ["a slider's edge is drawn OVER its fill, so a full one still ends somewhere"] {
-    local cards = c.cards
+    local cards = library.cards
     // The property, not the rule: whatever draws the edge has to be painted
     // above the descendants, because the fill IS a descendant and reaches the
     // card's boundary at 100 %. An inset shadow on the card itself cannot.
@@ -1087,8 +1095,8 @@ facts {
     !row.slotsByName.containsKey("dragPercent")
     // The markup is ONE template shared by every slider, so the two shapes are
     // sections of it rather than two cards.
-    c.cards["sliderHead"].template.contains("{{#toggle.has}}<button type=\"button\" class=\"fh-slider-toggle\"")
-    c.cards["sliderHead"].template.contains("{{^toggle.has}}<input type=\"range\"")
+    library.cards["sliderHead"].template.contains("{{#toggle.has}}<button type=\"button\" class=\"fh-slider-toggle\"")
+    library.cards["sliderHead"].template.contains("{{^toggle.has}}<input type=\"range\"")
     // ...and a light that CAN dim is untouched by all of it — as is one that
     // says NOTHING about its modes, which is what an entity that was
     // unavailable when the dump was taken looks like.
@@ -1109,7 +1117,7 @@ facts {
     // The registry is what the renderer concatenates, so the assertion is on
     // the registry rather than on the class: a card whose `css` never reaches
     // it renders unstyled.
-    local cards = c.cards
+    local cards = library.cards
     cards["slider"].css.contains(".fh-slider-head{display:grid")
     cards["tile"].css.contains(".fh-card.fh-tappable,.fh-tile.fh-tappable{cursor:pointer}")
     cards["entityInfo"].css.contains(".fh-entity-info-attrs{")
@@ -1122,12 +1130,12 @@ facts {
   }
 
   ["a card binds the plain fh- spinner, for the server to rewrite per theme"] {
-    c.cards["tile"].template.contains(#"data-class:fh-busy-spin="$_{{id}}__busy_slow""#)
+    library.cards["tile"].template.contains(#"data-class:fh-busy-spin="$_{{id}}__busy_slow""#)
     // The commit signal is bound by the HEAD, which is the card that moves.
-    c.cards["sliderHead"].template.contains(#"data-class:fh-busy-spin="$_{{id}}__busy_change_slow""#)
+    library.cards["sliderHead"].template.contains(#"data-class:fh-busy-spin="$_{{id}}__busy_change_slow""#)
     // The guard and its immediate dim, which a theme can add to but no card
     // leaves out.
-    c.cards["tile"].template.contains("data-class:fh-disabled")
+    library.cards["tile"].template.contains("data-class:fh-disabled")
   }
 
   ["the BeerCSS spinner takes the plain one's place rather than sitting beside it"] {
@@ -1192,7 +1200,7 @@ facts {
     // A live `secondary` is a text signal (ADR 0017). Its patch-form value is
     // blank, so a VALUE guard (`{{#secondary}}`) would delete the element on the
     // first tick, and a run without the bind would never update.
-    local placing = c.cards.toMap().filter((_, d) -> d.template.contains("{{secondary}}"))
+    local placing = library.cards.toMap().filter((_, d) -> d.template.contains("{{secondary}}"))
     placing.keys == Set("tile", "button", "buttonLink", "sliderText")
     placing.every((_, d) ->
       d.template.contains("{{{secondary.bind}}}") && !d.template.contains("{{#secondary}}"))
@@ -1223,7 +1231,7 @@ facts {
 
     // Both forms place it, under the same section that opens the column.
     List("button", "buttonLink").every((k) ->
-      let (t = c.cards[k].template)
+      let (t = library.cards[k].template)
         t.split("{{#secondary.has}}<span class=\"fh-lines\">").length == 2
           && t.contains("<span class=\"fh-sub fh-text\"><span class=\"fh-text-run\" {{{secondary.bind}}}>{{secondary}}</span></span></span>"))
   }
@@ -1283,7 +1291,7 @@ facts {
     glyphOnly.cell == null
     c.entityButton(kitchen).cell == null
     liveOn.apply(c.entityButton(kitchen).active(c.isOn(kitchen)), "fh-active")
-    c.cards["button"].css.contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){")
+    library.cards["button"].css.contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){")
   }
 
   ["a toggle and an entity card are their base built by hand, and nothing more"] {
@@ -1398,13 +1406,13 @@ facts {
         (cur.source as slotMod.VarRead).name == "page_path"
           && (cur.steps.first as simpleMod.InsideStep).path == "home" && s.type == "bool")
     List("buttonLink").every((k) ->
-      let (d = c.cards[k])
+      let (d = library.cards[k])
         d.tag == "a" && d.classes.endsWith(" " + tapMod.currentClass)
           && d.attrs.startsWith(#"href="{{href}}""# + tapMod.currentAttr + tapMod.currentLive))
     // A service tap is no link, so it has nothing to mark.
     !c.button("x", c.tap.toggle(kitchen)).slotsByName.containsKey("current")
     // Filled as a button that is on.
-    c.cards["buttonLink"].css
+    library.cards["buttonLink"].css
       .contains(".fh-cell:is(.fh-active,.fh-current-dashboard):is(.fh-button,button){background:var(--fh-accent)")
   }
 
@@ -1442,7 +1450,7 @@ facts {
     c.button("x", c.view.closePopup()).size("small").slotsByName["size"].value == "fh-size-small"
     List("small", "medium", "large").every((sz) -> beerMod.theme.classes.containsKey("fh-size-\(sz)"))
     // The base heights are fallbacks; under BeerCSS the height is its own.
-    c.cards["button"].css.contains(".fh-press.fh-size-small{--fh-press-size:2rem}")
+    library.cards["button"].css.contains(".fh-press.fh-size-small{--fh-press-size:2rem}")
     beerMod.theme.styles.contains("--fh-press-size:var(--_size)")
   }
 
@@ -1452,8 +1460,8 @@ facts {
     nav.card == "buttonLink"
     nav.slotsByName["vertical"].value == true
     !c.button("Hjem", c.view.navigate("home")).slotsByName.containsKey("vertical")
-    c.cards["button"].classes.contains("fh-vertical")
-    c.cards["buttonLink"].classes.contains("fh-vertical")
+    library.cards["button"].classes.contains("fh-vertical")
+    library.cards["buttonLink"].classes.contains("fh-vertical")
   }
 
   ["a vertical button's label size is a fixed style on it, and only when set"] {
@@ -1492,13 +1500,13 @@ facts {
   ["a tile, a switch and a slider head wear one badge, and its on look is the cell's"] {
     // One seat for the three, so a fix to it lands once.
     local tapSeat = badgeMod.seat("", "{{icon}}", badgeMod.tapSpin)
-    c.cards["tile"].template.contains(tapSeat)
-    c.cards["switch"].template.contains(tapSeat)
-    c.cards["sliderHead"].template.contains(#"<span class="fh-badge fh-icon-shape fh-slider-icon"#)
+    library.cards["tile"].template.contains(tapSeat)
+    library.cards["switch"].template.contains(tapSeat)
+    library.cards["sliderHead"].template.contains(#"<span class="fh-badge fh-icon-shape fh-slider-icon"#)
     // No card paints a badge's look of its own: that is how the switch and the
     // tile came to disagree (#522). The button keeps its seat under its pill.
     local paints = Regex(#"\.fh-badge[^{,]*\{[^}]*(background|color):"#)
-    c.cards.toMap().filter((_, d) -> !paints.findMatchesIn(d.css).isEmpty).keys == Set("button", "buttonLink")
+    library.cards.toMap().filter((_, d) -> !paints.findMatchesIn(d.css).isEmpty).keys == Set("button", "buttonLink")
     // On is the cell's; whether there is an off is the badge's.
     liveOn.apply(c.toggle(kitchen), "fh-active")
     c.toggle(kitchen).slotsByName["onoff"].value == true
@@ -1529,7 +1537,7 @@ facts {
     about.declared["tap"].target["entity_id"].toList() == List(kitchen.entity_id)
     // The same card: one registry entry, one template.
     about.card == "button"
-    c.cards.keys.filter((k) -> k == "button").length == 1
+    library.cards.keys.filter((k) -> k == "button").length == 1
   }
 
   ["a slider's head actions are NODES, so each owns its own busy signal"] {
@@ -1549,7 +1557,7 @@ facts {
     acts.toList().every((a) -> a.slotsByName["round"].value == true)
     // Each declares the guard, and the template names the node's own id — the
     // renderer fills `{{id}}` per node, which is what makes the two distinct.
-    c.cards["button"].attrs.contains(#"data-fh-tap="{{id}}""#)
+    library.cards["button"].attrs.contains(#"data-fh-tap="{{id}}""#)
     // A toggle's pill is lit by its entity; a view tap's binds no class signal.
     liveOn.apply(acts[0], "fh-active")
     !liveOn.apply(acts[1], "fh-active")
@@ -1565,8 +1573,8 @@ facts {
     // way `.fh-slider-members:empty` handles a member-less group.
     local plain = c.entitySlider(kitchen)
     plain.regions["head"][0].regions["actions"].isEmpty
-    c.cards["sliderHead"].template.contains(#"<div class="fh-slider-actions">"#)
-    c.cards["slider"].css.contains(".fh-slider-actions:empty{display:none}")
+    library.cards["sliderHead"].template.contains(#"<div class="fh-slider-actions">"#)
+    library.cards["slider"].css.contains(".fh-slider-actions:empty{display:none}")
   }
 
   ["the head is STRUCTURE, so nothing on it reads live as bytes"] {
@@ -1607,10 +1615,10 @@ facts {
     // waits for a state frame to confirm. A refusal produces NO state frame, so
     // an unrestored switch sits in the one position known to be wrong.
     local sw = c.toggle(kitchen)
-    local t = c.cards["switch"].template
+    local t = library.cards["switch"].template
     // The look rides the card element, the mechanism the input.
-    c.cards["switch"].tag == "article"
-    c.cards["switch"].attrs.contains("data-class:fh-error")
+    library.cards["switch"].tag == "article"
+    library.cards["switch"].attrs.contains("data-class:fh-error")
     t.split("<label").last.contains("data-fh-tap=")
     // Truth lives on a SECOND signal the press cannot reach: same reading,
     // shared rather than node-scoped.
@@ -1649,7 +1657,7 @@ facts {
     // The fill is a function of TWO entities, so it cannot be a transform: a
     // slot reads one entity. The guard is the substance — a `total` reading
     // `unknown` makes NaN, and the bar sits empty rather than painting NaN%.
-    local t = c.cards["progressBar"].attrs
+    local t = library.cards["progressBar"].attrs
     t.contains("{{#down.has}}100 - {{/down.has}}")
     t.contains(")) || 0")
   }
@@ -1696,7 +1704,7 @@ facts {
       unit_of_measurement = "s"
     }
     c.bar.remaining(remainingMin, programSecs).slotsByName["scale"].value == "60.0"
-    c.cards["progressBar"].attrs.contains(" * {{scale}}")
+    library.cards["progressBar"].attrs.contains(" * {{scale}}")
   }
 
   ["a percentage bar reads one entity and divides by nothing"] {
@@ -1735,7 +1743,7 @@ facts {
     // the `fh-disabled` look through the guard, since only a form control can
     // be disabled.
     tile.slotsByName["tapDisabled"].signal == slotMod.asHandler
-    c.cards["tile"].template.contains("{{#tapDisabled}}fh-disabled{{/tapDisabled}}")
+    library.cards["tile"].template.contains("{{#tapDisabled}}fh-disabled{{/tapDisabled}}")
   }
 
   ["a tap that names its target needs no entity on the card"] {
@@ -2161,7 +2169,7 @@ facts {
     rows.filter((s) -> !s.toggleOnly).every((s) -> s.headNode.declared["tap"].data.toMap().values.every((v) -> v is slotMod.Expr && v.source is slotMod.PostedRead))
     // The input is disabled by the refusal as well as by its own commit, and
     // the change handler leads with the refusal guard.
-    local head = c.cards["sliderHead"].template
+    local head = library.cards["sliderHead"].template
     head.contains(#"data-attr:disabled="$_{{id}}__busy_change"# + tapMod.whenRefusable(" || " + tapMod.refused) + "\"")
     head.contains(#"data-on:change=""# + tapMod.refusalGuard + #"$_{{id}}__busy_change ? '' : "# + tapMod.tapCall.pending + "@post(")
     // The refusal is the tap's OR the card's own `disabled`, whichever a node

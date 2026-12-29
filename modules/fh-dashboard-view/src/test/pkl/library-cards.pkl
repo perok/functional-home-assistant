@@ -1,0 +1,31 @@
+/// Every class and card the library ships, read off its files, so a new card is
+/// held to the rules for all of them without being listed anywhere.
+module library_cards
+
+import "pkl:reflect"
+import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
+
+hidden classes: List<reflect.Class> =
+  import*("../../main/resources/dashboards/lib/**.pkl").toMap().values
+    .flatMap((m) -> reflect.Module(m).classes.values.toList())
+
+/// Every concrete card class by card name, a class with `variants` under each
+/// of its names. A class that extends a card without naming its own IS that
+/// card (`EntityButton` is a `button`), so it is not listed twice.
+cards: Mapping<String, nodeMod.CardDef> = new {
+  for (cls in classes) {
+    when (cls.isSubclassOf(nodeClass) && !cls.modifiers.contains("abstract")
+      && cls.properties.containsKey("card")) {
+      when (cls.properties.containsKey("variants")) {
+        for (name, d in cls.properties["variants"].defaultValue as Mapping<String, nodeMod.CardDef>) {
+          [name] = d
+        }
+      } else {
+        [cls.properties["card"].defaultValue as String] =
+          cls.properties["cardDef"].defaultValue as nodeMod.CardDef
+      }
+    }
+  }
+}
+
+local nodeClass = reflect.Class(nodeMod.Node)

@@ -6,7 +6,7 @@ amends "pkl:test"
 import "../../main/resources/dashboards/lib/components.pkl" as c
 import "../../main/resources/dashboards/lib/core/choice.pkl" as choiceMod
 import "../../main/resources/dashboards/lib/core/slot.pkl" as slotMod
-import "../../main/resources/dashboards/lib/layout.pkl" as layout
+import "../../main/resources/dashboards/lib/core/layout.pkl" as layout
 
 local window = c.variable("window")
 
