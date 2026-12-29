@@ -249,7 +249,8 @@ facts {
     // never folded at build time.
     members.filter((n) -> kjokken.volatileAttrs.containsKey(n))
       .every((n) -> orderedBy.apply(n).first.by == pred.propertyKey(new simpleMod.Attr { name = n }))
-    members.filter((n) -> !kjokken.volatileAttrs.containsKey(n))
+    // `state` is the live state by that name (`q.stateProp`).
+    members.filter((n) -> n != "state" && !kjokken.volatileAttrs.containsKey(n))
       .every((n) -> module.catch(() -> orderedBy.apply(n)).contains("No candidate can report a live attribute called '\(n)'"))
     orderedBy.apply("brightness").first.by == pred.propertyKey(new simpleMod.Attr { name = "brightness" })
   }

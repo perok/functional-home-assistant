@@ -285,7 +285,7 @@ object FixtureEntries {
         |    c.entityButton(kitchen)
         |      .cellClassWhen("warm", c.isOn(kitchen))
         |      .cellStyle("--fh-x", c.attr("brightness"))
-        |    c.pill(c.tap.toggle(kitchen)).active(c.stateIn(kitchen, List("on", "unknown")))
+        |    c.pill(c.tap.toggle(kitchen)).active(kitchen.state.isIn(List("on", "unknown")))
         |    c.button("Lights off", c.tap.call(c.tap.service("light/turn_off"), lit))
         |      .secondary(c.expr(#"string(lit) + ' on'"#))
         |      .disabled(lit.none())

@@ -458,7 +458,7 @@ c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())   // 21.
 - **`reading`** is what the entity shows by itself, for another card to show too:
   `c.entityCard(lock).secondary(door.reading)`.
 - **`c.state`** is the state of the card's own entity, `c.state.withUnit()` with its
-  unit.
+  unit. Another entity's is `door.state`.
 - **A text is the text itself**: `.value("media_title")` shows the words
   *media_title*, and so do `.secondary` and `.label`.
 
@@ -500,8 +500,8 @@ c.entityCard(outside).icon(c.value.valueWhen(new {
 }, "mdi:thermometer"))
 ```
 
-A condition is `eq`, `ne`, `gt`, `gte`, `lt` or `lte` on something read
-(`c.state`, `heater.attrs.current_temperature`), before any `.withUnit()`, or any
+A condition is `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `isIn(List("open", "opening"))`
+on something read (`c.state`, `door.state`, `heater.attrs.current_temperature`), before any `.withUnit()`, or any
 other the dashboard has: `q.entity(door).stateIs("on")`. Join two with `.and(…)`
 and `.or(…)`. `c.iff(outside.live("humidity").gt(60))` takes one too.
 

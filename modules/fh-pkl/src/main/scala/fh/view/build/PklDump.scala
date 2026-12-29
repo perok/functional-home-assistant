@@ -631,6 +631,7 @@ object PklDump {
     "members",
     "volatileAttrs",
     "attrs",
+    "state",
     "reading",
     "haIcon"
   )

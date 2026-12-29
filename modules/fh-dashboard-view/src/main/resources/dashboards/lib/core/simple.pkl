@@ -236,10 +236,9 @@ const function valueWhen(byCondition: Mapping<slotMod.Expr|Boolean, String|Boole
       }
     }
 
-/// Whether the state is one of these: [[matchOf]] with `true` arms and a
-/// `false` otherwise.
+/// Whether the state is one of these.
 const function stateIn(states: Listing<String>): slotMod.Reading =
-  matchOf(new Mapping { for (s in states) { [s] = true } }, false)
+  state().isIn(states.toList())
 
 /// The attribute as a percentage of `[min, max]`, rounded half away from zero
 /// like `math.round`. Numeric as `double()` is; otherwise no value, which

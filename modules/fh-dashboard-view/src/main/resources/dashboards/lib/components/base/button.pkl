@@ -221,7 +221,7 @@ open class Pressable extends nodeMod.ActiveNode {
   /// `.icon(null)` for no glyph, not even the one the tap or the entity brings.
   function icon(i: icons.Icon?): this = (this) { icon = i }
   function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }
-  /// `c.entityButton(l).disabled(c.stateIn(l, List("open")))`.
+  /// `c.entityButton(l).disabled(l.state.isIn(List("open")))`.
   function disabled(r: nodeMod.BooleanInput): this = (this) { disabled = r }
 }
 

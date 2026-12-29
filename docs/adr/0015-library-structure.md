@@ -129,11 +129,12 @@ in front of the names an author wants first buys nothing.
 **What a dashboard reads live is split the same way:**
 
 - **`c.` has the reads and yes/no questions written daily**: `c.state`, `c.attr`, `c.expr`, `c.exprOf`,
-  `c.stateIn`, `c.isOn`.
+  `c.isOn`. Another entity's are on the entity: `door.state`, `door.attrs.x`.
 - **`c.value.*` has what works a value out without CEL** (`percent`, `duration`, `matchOf`, `valueWhen`).
   It is `core/simple.pkl`, named here for what an author gets, not for the tier it runs on (ADR 0028).
 - **`q.*` is about sets**, and conditions on a named entity (`q.entity(door).stateIs("on")`, ADR 0003).
-- **What follows from a reading is a method on it**: `.withUnit()`, `.gte(90)`, `.and(…)`.
+- **What follows from a reading is a method on it**: `.withUnit()`, `.gte(90)`, `.isIn(…)`, `.and(…)`.
+  It only adds a step as the dashboard is built, so it costs what writing the step by hand does.
 
 ### `c.its`: what the card's own entity offers
 

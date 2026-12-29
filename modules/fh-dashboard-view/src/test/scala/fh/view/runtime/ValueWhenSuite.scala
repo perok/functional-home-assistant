@@ -27,7 +27,7 @@ class ValueWhenSuite extends munit.FunSuite {
        |local b = dump.entities.${battery("1").dumpKey}
        |card = c.entityCard(b).value(c.value.valueWhen(new {
        |  [q.entity(dump.entities.${door.dumpKey}).stateIs("on")] = "door"
-       |  [c.state.eq("charging")] = "charging"
+       |  [b.state.isIn(List("charging", "full"))] = "charging"
        |  [c.state.gte(90)] = "full"
        |  [c.state.lt(20).and(b.live("low_at").eq(20))] = "low"
        |  [c.state.gt(0)] = "fine"
