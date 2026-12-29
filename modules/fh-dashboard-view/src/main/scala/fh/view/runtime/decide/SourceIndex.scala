@@ -143,6 +143,15 @@ private[runtime] final class KeyIndex[A <: AnyRef](byKey: Map[SourceKey, A])(
 
   def reads(key: SourceKey): Boolean = readersOrNull(key) != null
 
+  /** The attributes read by name, by entity, beside whatever reads it whole. */
+  def attributes: Map[String, Set[String]] =
+    entities.asScala.iterator
+      .map((id, e) =>
+        id -> e.fields.keySet.asScala.collect { case Field.Attr(n) => n }.toSet
+      )
+      .filter(_._2.nonEmpty)
+      .toMap
+
   /** What the store compares to log only what this index reads. */
   lazy val watched: Watched = Watched(
     entities.asScala.iterator.map { (id, e) =>

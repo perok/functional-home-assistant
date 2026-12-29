@@ -13,9 +13,11 @@ import "hass/lock.pkl" as hassLock
 import "hass/sensor.pkl" as hassSensor
 import "hass/binary_sensor.pkl" as hassBinarySensor
 
-/// Attributes Home Assistant itself puts on an entity of any kind.
+/// Attributes Home Assistant itself puts on an entity of any kind
+/// (`EntityStateAttribute` in its `const.py`).
 const local ANY_REPORTS: Set<String> = Set(
-  "assumed_state", "attribution", "device_class", "entity_picture", "friendly_name", "icon", "supported_features")
+  "assumed_state", "attribution", "device_class", "entity_picture", "friendly_name", "group_entities", "icon",
+  "latitude", "longitude", "restored", "supported_features", "unit_of_measurement")
 
 typealias EntityId = String(matches(Regex(#"[a-z_0-9]+\.[a-z0-9_]+"#)))
 
@@ -75,7 +77,8 @@ abstract class Entity {
   hidden volatileAttrs: Mapping<String, String> = new {}
 
   /// Whether this entity can have an attribute `attrName`, as far as the dump
-  /// says: always, for a kind that lists none.
+  /// says: always, for a kind that lists none, whose names the server checks
+  /// against the home it reads.
   function mayReport(attrName: String): Boolean =
     volatileAttrs.isEmpty || volatileAttrs.containsKey(attrName)
       || ANY_REPORTS.contains(attrName) || hasProperty(attrName)
@@ -399,10 +402,9 @@ open class LightEntity extends Entity {
 
 /// developers.home-assistant.io/docs/core/entity/lock
 ///
-/// Modelled in part. Not modelled: code entry (`code_format` still reaches an
-/// author as an ordinary attribute, but there is no keypad primitive), and
-/// confirmation before unlocking (only the latch has one, through an inline
-/// popup).
+/// Modelled in part. Not modelled: code entry (`code_format` is an ordinary
+/// attribute, but there is no keypad), and confirmation before unlocking (only
+/// the latch asks, `c.view.confirm`).
 open class LockEntity extends Entity {
   domain: "lock" = "lock"
 
@@ -413,6 +415,7 @@ open class LockEntity extends Entity {
 
   volatileAttrs = new {
     ["changed_by"] = "String"
+    ["code_format"] = "String"
   }
 }
 

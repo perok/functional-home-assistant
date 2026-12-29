@@ -118,7 +118,7 @@ object RegistryDump {
   /** Polled: `homeassistant_started` can fall between the look at the state and
     * the subscription, and is then never sent again.
     */
-  private def awaitRunning(
+  private[build] def awaitRunning(
       api: HomeAssistantApi[IO],
       starting: IO[Unit]
   ): IO[Unit] =
@@ -161,14 +161,15 @@ object RegistryDump {
       )
     )
 
-  /** The first frame of `subscribe_entities`. Unfiltered, unlike the runtime
-    * feed: an author writes the next dashboard against entities nothing reads
-    * yet.
+  /** The first frame of `subscribe_entities`. The dump's is unfiltered, unlike
+    * the runtime feed: an author writes the next dashboard against entities
+    * nothing reads yet.
     */
-  private def snapshot(
-      api: HomeAssistantApi[IO]
+  private[build] def snapshot(
+      api: HomeAssistantApi[IO],
+      only: Option[Set[String]] = None
   ): IO[Map[String, EntitiesEvent.Full]] =
-    api.entities(None).use(_.head.compile.lastOrError).map(_.added)
+    api.entities(only).use(_.head.compile.lastOrError).map(_.added)
 
   /** A left join from states: the registry also lists disabled entities (2296
     * against 1069 with state on the dev instance), and a few like `sun.sun`

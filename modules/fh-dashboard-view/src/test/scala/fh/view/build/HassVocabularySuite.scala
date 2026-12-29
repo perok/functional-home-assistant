@@ -75,6 +75,19 @@ class HassVocabularySuite extends munit.FunSuite {
     assertEquals(HassVocabulary.ColourModes, listed)
   }
 
+  test("the attributes of any entity agree with hass.pkl's") {
+    val src = BundledLib
+      .entries()
+      .collectFirst { case ("hass.pkl", b) => new String(b, "UTF-8") }
+      .getOrElse(fail("hass.pkl is not in the bundled lib"))
+    val listed = """ANY_REPORTS: Set<String> = Set\(([^)]*)\)""".r
+      .findFirstMatchIn(src)
+      .map(m => """"([a-z_]+)"""".r.findAllMatchIn(m.group(1)).map(_.group(1)))
+      .getOrElse(fail("hass.pkl declares no ANY_REPORTS"))
+      .toSet
+    assertEquals(HassAttributes.OfAnyEntity, listed)
+  }
+
   test("SensorStateClass agrees with the vendored union") {
     assertEquals(
       HassVocabulary.SensorStateClasses,

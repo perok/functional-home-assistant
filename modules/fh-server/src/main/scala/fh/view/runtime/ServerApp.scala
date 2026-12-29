@@ -402,6 +402,12 @@ object ServerApp extends IOApp {
       // Not part of the feed: the registry does not exist when it is
       // acquired.
       _ <- narrowFeed(site, wanted).background
+      _ <- warnUnknown(
+        site.renderers,
+        feed.healthy,
+        feed.api,
+        log
+      ).compile.drain.background
       reload = reloadSite(workspace, site, importsRef, log, edges.minifier)
 
       // Serialises the endpoint against the registry watcher.
@@ -411,7 +417,6 @@ object ServerApp extends IOApp {
           feed.api,
           workspace,
           reload,
-          site.serving.map(_.values.map(_.dashboard)),
           log,
           edges.minifier
         )
@@ -825,6 +830,36 @@ object ServerApp extends IOApp {
       .compile
       .drain
 
+  /** Tells what the dashboards name that the home does not have, after each
+    * change of what is served and each connection. The same findings again are
+    * told once.
+    */
+  private[runtime] def warnUnknown(
+      renderers: Stream[IO, List[Renderer]],
+      healthy: Signal[IO, Boolean],
+      api: HomeAssistantApi[IO],
+      log: SelfAwareStructuredLogger[IO]
+  ): Stream[IO, Unit] =
+    healthy.discrete.changes
+      .switchMap(if (_) renderers else Stream.never[IO])
+      // An edit installs its dashboards one by one.
+      .debounce(1.second)
+      .switchMap(serving =>
+        Stream
+          .eval(
+            DashboardBuild.unknownNames(
+              api,
+              serving.map(_.validated.dashboard),
+              serving.foldMap(_.attributes)
+            )
+          )
+          .handleErrorWith(e =>
+            Stream.exec(log.debug(s"names not checked: ${e.getMessage}"))
+          )
+      )
+      .changes
+      .evalMap(_.traverse_(log.warn(_)))
+
   /** Re-evaluate the entrypoint and bring the live site in line, or keep it as
     * it is when the entrypoint does not compile whole (ADR 0018); behind both
     * the source watcher and a dump swap ([[refreshOnce]]). What changed is
@@ -887,7 +922,6 @@ object ServerApp extends IOApp {
       api: HomeAssistantApi[IO],
       dashboardsDir: os.Path,
       reload: IO[Unit],
-      serving: IO[Iterable[Dashboard]],
       log: SelfAwareStructuredLogger[IO],
       minifier: Minifier
   ): IO[DumpRefresh.Result] =
@@ -895,17 +929,6 @@ object ServerApp extends IOApp {
       .fetch(api, log.info(DashboardBuild.HaStarting))
       .flatTap(
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
-      )
-      .flatTap(dump =>
-        serving
-          .map(DashboardBuild.unknownServices(dump, _))
-          .flatMap(
-            _.traverse_(s =>
-              log.warn(
-                s"a dashboard calls '$s', which Home Assistant does not have now"
-              )
-            )
-          )
       )
       .flatMap(dump => IO.blocking(PklDump.render(dump)))
       .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier))

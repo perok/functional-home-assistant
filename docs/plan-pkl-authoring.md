@@ -55,11 +55,9 @@ Built.
 ## 4. Silent mistakes, and one way to write things
 
 Built. The names are in ADR 0013, and `docs/pkl-editor-support.md` has what the editor flags while
-typing. A service added or removed makes a new dump; what that costs on the Pi is to be measured.
-
-**Not built:** a warning for an attribute of a kind that lists none and that Home Assistant does not
-have now. A light that is off, or anything unavailable, lacks attributes it has a moment later, so
-the log would warn about dashboards that are right.
+typing. A service added or removed makes a new dump; what that costs on the Pi is to be measured. An
+attribute that Home Assistant neither documents nor reports now is a warning in the log (ADR 0013,
+"Names only the server can check").
 
 ## 5. Taps
 
@@ -72,8 +70,36 @@ Built (ADR 0002, 0016):
 - **A confirmation** is `c.view.confirm("Open the door?", tap)`, which the lock's latch uses too. Not
   a method on the tap: a tap lives in `core/`, which knows no popup.
 
-**Later:** one press that does two things, as turning the lights off and closing the popup. A Home
-Assistant script covers what happens in Home Assistant.
+**Later: one press that does two things**, `.then(…)` on a tap:
+
+```pkl
+c.button("Lights off", c.tap.lights.off(floor).then(c.view.closePopup()))
+c.button("Film", c.tap.activate(scene).then(view.choose("film")))
+```
+
+A tap is what one button declares, and today that is one call to Home Assistant (`Service`) or one
+choice of a variable (`SetVar`); closing a popup is the choice of none for `popups`. `.then` is a third
+kind, a list of the other two in order:
+
+```json
+{"kind": "Sequence", "steps": [
+  {"kind": "Service", "service": …, "target": {"floor_id": […]}, "data": {}},
+  {"kind": "SetVar", "variable": "popups", "value": null}
+]}
+```
+
+- **One declaration, one id, one post.** The server runs the steps in order and stops at the first
+  that is refused, so lights that would not go off leave the popup open with the error on the button.
+- **It replaces the `fh-closes` class.** The Yes of a `c.view.confirm` closes its popup by that class
+  today: a click handler on the popup posts a second request, whether or not Home Assistant took the
+  first. With `.then` the Yes is `tap.then(c.view.closePopup())` and both go, the class and its half
+  of the handler.
+- **Only what the server runs can be a step.** A `navigate` or a `link` is no call.
+- **Open:** how long the second step waits for a slow first one. A script answers when it ends, and
+  `homeassistant.restart` drops the connection instead of answering. Opening a popup as a step, which
+  has to bring the popup with it. What the button shows as chosen while the first step runs.
+
+What happens only in Home Assistant is a Home Assistant script, as now.
 
 ## 6. Your own card, between composing and writing a template
 

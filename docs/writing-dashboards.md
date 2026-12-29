@@ -412,6 +412,13 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | `disabled` | whether it can be pressed |
 | `tapAction` | what a press does |
 
+A misspelled attribute is refused on a light or a lock, whose attributes are
+known. On anything else the card stays empty and the add-on's log names it:
+*a dashboard reads the attribute 'media_titel', which Home Assistant does not
+document and none of these has now: media_player.tv*. An attribute Home Assistant
+documents is never reported, even while the entity lacks it, and neither is one
+your integration adds, as long as the entity has it.
+
 `.value(null)` and `.icon(null)` leave that piece out. A slider holds the rows of
 a group in `members`:
 
@@ -515,8 +522,8 @@ c.button("Party", c.tap.call(dump.services.light.turn_on, lamp).with("effect", "
 
 Where a name is also a word of Pkl's, write it in backticks:
 `` dump.services.`switch`.turn_on ``. A service the dump does not have yet is
-`c.tap.service("my_thing/do")`: nothing checks that name, but the log warns when
-Home Assistant has no such service.
+`c.tap.service("my_thing/do")`: nothing checks that name as you type, but the log
+warns when Home Assistant has no such service.
 
 A service that acts on nothing named is run: `c.tap.run(dump.services.homeassistant.restart)`.
 
