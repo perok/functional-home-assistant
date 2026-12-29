@@ -30,7 +30,7 @@ class StateIfInClauseSuite extends DumpOnTimeout {
       |      .render((l) -> (c.column) {
       |        children {
       |          c.entityCard(l)
-      |          c.iff(q.entity(dump.lights.c).stateIs("on"))
+      |          c.iff(dump.lights.c.state.eq("on"))
       |            .then((c.column) { children { c.title("Open"); c.entityCard(dump.lights.d) } })
       |            .`else`(c.title("Shut"))
       |        }
@@ -108,7 +108,7 @@ class StateIfInClauseSuite extends DumpOnTimeout {
       |      .caseOf(q.eq(q.stateProp, "on"), (l) -> (c.column) {
       |        children {
       |          c.entityCard(l)
-      |          c.iff(q.entity(dump.lights.c).stateIs("on")).then(c.title("Open")).`else`(c.title("Shut"))
+      |          c.iff(dump.lights.c.state.eq("on")).then(c.title("Open")).`else`(c.title("Shut"))
       |        }
       |      })
       |      .`else`(c.entityCard)

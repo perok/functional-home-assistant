@@ -153,10 +153,10 @@ object FixtureDashboard {
       elseBranch: LayoutNode.Component
   ): Dashboard = {
     val shape = PklFixture.shape(
-      s"""card = c.iff(q.entity(dump.entities.${condEntity.replace(
+      s"""card = c.iff(dump.entities.${condEntity.replace(
           '.',
           '_'
-        )}).stateIs("$activeState")).then(t.hole("then")).`else`(t.hole("else"))""",
+        )}.state.eq("$activeState")).then(t.hole("then")).`else`(t.hole("else"))""",
       FixtureEntity(condEntity, activeState)
     )
     Dashboard(

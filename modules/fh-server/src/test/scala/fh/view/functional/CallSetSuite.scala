@@ -29,7 +29,7 @@ class CallSetSuite extends FunctionalSuite {
       |local lit = q.from(List(dump.entities.light_kitchen, dump.entities.light_living_room))
       |  .where(q.eq(q.stateProp, "on"))
       |  .where((e) -> if (e == dump.entities.light_living_room)
-      |    q.not(q.entity(dump.entities.sun_sun).stateIs("below_horizon")) else true)
+      |    q.not(dump.entities.sun_sun.state.eq("below_horizon")) else true)
       |card = (c.column) { children { $button } }
       |""".stripMargin
 
@@ -199,7 +199,7 @@ class CallSetSuite extends FunctionalSuite {
   test("an entity only an exclusion's guard reads is subscribed") {
     val d = exclusion(
       "q.from(List(dump.entities.light_living_room)).where((e) -> " +
-        "q.entity(dump.entities.sensor_outside_temp).stateIs(\"1\"))"
+        "dump.entities.sensor_outside_temp.state.eq(\"1\"))"
     )
     assert(!d.referencedEntities.contains("sensor.outside_temp"))
     assert(d.watchedEntities.contains("sensor.outside_temp"))

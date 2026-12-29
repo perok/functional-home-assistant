@@ -52,9 +52,9 @@ class StateFlipIndexSuite extends munit.FunSuite {
        |      .caseOf(q.eq(q.stateProp, "on"), (l) -> (c.column) {
        |        children {
        |          c.entityCard(l)
-       |          c.iff(q.entity($door).stateIs("on"))
+       |          c.iff($door.state.eq("on"))
        |            .then((c.column) { children {
-       |              c.iff(q.entity($tv).stateIs("on"))
+       |              c.iff($tv.state.eq("on"))
        |                .then(c.title("tv")).`else`(c.title("no tv"))
        |            } })
        |            .`else`(c.title("shut"))
@@ -62,7 +62,7 @@ class StateFlipIndexSuite extends munit.FunSuite {
        |      })
        |      .`else`((l) -> (c.column) {
        |        children {
-       |          c.iff(q.entity($lock).stateIs("locked"))
+       |          c.iff($lock.state.eq("locked"))
        |            .then(c.title("locked"))
        |        }
        |      })

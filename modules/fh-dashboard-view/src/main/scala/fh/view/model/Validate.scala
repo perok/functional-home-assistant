@@ -113,8 +113,7 @@ private[model] object Validate:
             Option
               .when(src.expr.readsMissingSubject)(
                 s"$nodeId: slot '$name' reads the card's entity, and the card " +
-                  "has none — name one, as `c.exprOf(e, …)` or `q.entity(e)` " +
-                  "does"
+                  "has none — name one, as `c.exprOf(e, …)` or `e.state` does"
               )
               .toList ++ src.expr.steps.flatMap {
               case Step.Percent(lo, hi) if degenerate(lo, hi) =>

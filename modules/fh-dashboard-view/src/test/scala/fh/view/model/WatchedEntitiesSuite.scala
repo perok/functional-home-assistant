@@ -105,7 +105,7 @@ class WatchedEntitiesSuite extends munit.FunSuite {
   private def ifOn(entity: String, shown: LayoutNode) = {
     val key = entity.replace('.', '_')
     val shape = PklFixture.shape(
-      s"""card = c.iff(q.entity(dump.entities.$key).stateIs("on")).then(t.hole("shown"))""",
+      s"""card = c.iff(dump.entities.$key.state.eq("on")).then(t.hole("shown"))""",
       FixtureEntity(entity, "on")
     )
     shape.cards -> shape.fill("shown" -> shown)

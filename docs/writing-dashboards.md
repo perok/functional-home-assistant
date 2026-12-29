@@ -225,7 +225,7 @@ copy its file here and import it the same way.
 The guide below uses two more names. Import them in a file that uses them:
 
 ```pkl
-import "@fh-dashboard/query.pkl" as q      // sets and conditions: q.from, q.entity
+import "@fh-dashboard/query.pkl" as q      // sets, and conditions on their members
 import "@fh-dashboard/hass.pkl"            // picks by kind: hass.lights(dump.areas.stue.all)
 ```
 
@@ -685,7 +685,7 @@ light on while the sun is down.
 
 ```pkl
 c.tap.lights.off(dump.floors.loft)
-  .exclude(q.from(List(dump.lights.kjokken)).where((e) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon")))
+  .exclude(q.from(List(dump.lights.kjokken)).where((e) -> dump.entities.sun_sun.state.eq("below_horizon")))
 ```
 
 A set can hold areas or floors as well, one kind per set, so a room is left out
@@ -695,7 +695,7 @@ the entity it reads:
 
 ```pkl
 local bedroomAtNight = q.from(List(dump.areas.soverom))
-  .where((a) -> q.entity(dump.entities.sun_sun).stateIs("below_horizon"))
+  .where((a) -> dump.entities.sun_sun.state.eq("below_horizon"))
 
 c.tap.lights.off(dump.floors.loft).exclude(bedroomAtNight)
 ```
@@ -881,7 +881,7 @@ Each is a *variable*:
   `c.iff(p).then(a).elif(q).then(b).`else`(x)` shows the first branch whose
   condition holds. A chain may mix `view.valueIs(…)` with conditions over live
   state, each viewer getting the first branch that holds for their own value:
-  `c.iff(view.valueIs("detail")).then(a).elif(q.entity(e).stateIs("on")).then(b)`.
+  `c.iff(view.valueIs("detail")).then(a).elif(e.state.eq("on")).then(b)`.
   With no `else`, a viewer for whom none holds sees nothing there.
 - **A set can follow the choice too.** A `where` or `orderBy` may read
   `view.valueIs(…)`, alone or with a condition on state:

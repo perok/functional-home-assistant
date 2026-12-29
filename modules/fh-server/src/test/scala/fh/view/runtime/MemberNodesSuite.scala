@@ -260,7 +260,7 @@ class MemberNodesSuite extends ServerHarness {
         |    q.from(List(dump.entities.light_a, dump.entities.light_b))
         |      .render((e) ->
         |        groupMod.group("div", "",
-        |          nodeMod.iff(q.entity(dump.entities.light_a).stateIs("on")).then(t.label("A first"))))
+        |          nodeMod.iff(dump.entities.light_a.state.eq("on")).then(t.label("A first"))))
         |      .build()
         |  }
         |}

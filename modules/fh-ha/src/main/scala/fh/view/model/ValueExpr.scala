@@ -116,7 +116,7 @@ final case class ValueExpr(
       typed: Either[ValueExpr.Mistyped, ValueExpr.Typed]
   ): Option[String] =
     Option.when(readsMissingSubject && typed.exists(_.out == ValueType.Bool))(
-      s"$what compares an entity it does not name — name it with q.entity(e)"
+      s"$what compares an entity it does not name — name it, as e.state does"
     )
 
   private def bypassesSource: Boolean = source match

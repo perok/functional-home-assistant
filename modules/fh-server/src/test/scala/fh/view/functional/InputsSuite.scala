@@ -271,7 +271,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("a condition on one named entity is a value too") {
     val body =
-      anyOn(s"""q.entity(dump.entities.${living.dumpKey}).stateIs("on")""")
+      anyOn(s"""dump.entities.${living.dumpKey}.state.eq("on")""")
     withServer(body) { ts =>
       for {
         html <- ts.page()

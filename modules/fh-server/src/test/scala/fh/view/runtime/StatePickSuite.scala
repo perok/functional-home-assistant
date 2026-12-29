@@ -291,7 +291,7 @@ class StatePickSuite extends ServerHarness {
     // The inner If is the outer branch's row's one node, "c_0_branch_0_0"; its
     // cases nest a level deeper.
     val inner =
-      """c.iff(q.entity(dump.entities.mode_h).stateIs("night"))""" +
+      """c.iff(dump.entities.mode_h.state.eq("night"))""" +
         """.then(t.state("sensor.x")).`else`(t.state("sensor.y"))"""
     val d = ifDash(
       thenContent = inner,

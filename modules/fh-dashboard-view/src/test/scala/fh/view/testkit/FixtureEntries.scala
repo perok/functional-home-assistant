@@ -163,7 +163,7 @@ object FixtureEntries {
         |        ["Text"] { c.title("Text") }
         |      }
         |    }
-        |    c.iff(q.entity(kitchen).stateIs("on"))
+        |    c.iff(kitchen.state.eq("on"))
         |      .then(c.toggle(kitchen))
         |      .`else`(c.title("Off"))
         |    c.chooser(c.select(view).options(List("simple", "detail")), new {
@@ -228,7 +228,7 @@ object FixtureEntries {
         |    c.chooser(c.select(mode).options(List("a", "b")), new {
         |      c.iff(mode.valueIs("a"))
         |        .then(c.title("Mode a"))
-        |        .elif(q.entity(kitchen).stateIs("on"))
+        |        .elif(kitchen.state.eq("on"))
         |        .then(c.toggle(kitchen))
         |        .`else`(c.title("Neither"))
         |      q.from(List(hall, porch))

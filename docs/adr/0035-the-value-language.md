@@ -104,9 +104,10 @@ bool-typed input is the condition decided. A CEL result that is an optional
 
 ## Comparison
 
-In Pkl a comparison of a state or an attribute is one class, `predicate.pkl`'s `Cmp`, whether an
-author writes `door.state.eq("open")` or `q.entity(door).eq(…)`: equal conditions are equal values,
-so an `and` or an `or` drops a repeat however each was written.
+In Pkl a comparison of a state or an attribute is one class, `predicate.pkl`'s `Cmp`:
+`door.state.eq("open")`, and `c.state.eq("open")`, which is also what a set's member answers
+`q.eq(q.stateProp, "open")` with. Equal conditions are equal values, so an `and` or an `or` drops a
+repeat however each was written.
 
 `Compare` takes its meaning from the operand's type; only an attribute (`dyn`) waits for its
 runtime value:
@@ -146,7 +147,7 @@ anywhere else (`ValueExpr.bypassError`) — an operand, a guard, a list item, a 
 order key, a CEL input, an attribute read, a bool slot. The library opts in on the builders that
 show a state as text (`valueSlot`, the secondary line, the slider's readout).
 
-An input type is not an output type: `q.entity(x).stateIs("off")` compares the state's text and
+An input type is not an output type: `x.state.eq("off")` compares the state's text and
 produces a bool, and over `unavailable` that comparison is meaningful (false), so it runs. The
 trap this closes: with the bypass on by default, a bool slot from that condition got the string
 `unavailable`, which a Mustache section and `attr:` take as true — `{{#off}}` rendered `OFF` on an

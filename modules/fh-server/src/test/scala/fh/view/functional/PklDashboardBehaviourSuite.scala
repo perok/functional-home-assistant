@@ -417,14 +417,13 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
     s"""amends "@fh-dashboard/entry.pkl"
        |
        |import "@fh-dashboard/components.pkl" as c
-       |import "@fh-dashboard/query.pkl" as q
        |import "@fh-home/dump.pkl" as dump
        |
        |card = (c.column) {
        |  children {
        |    c.title("Branch")
        |    c
-       |      .iff(q.entity(dump.entities.${light.dumpKey}).stateIs("on"))
+       |      .iff(dump.entities.${light.dumpKey}.state.eq("on"))
        |      .then((c.column) {
        |        children {
        |          c.title("Light is on")
@@ -458,15 +457,14 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
     s"""amends "@fh-dashboard/entry.pkl"
        |
        |import "@fh-dashboard/components.pkl" as c
-       |import "@fh-dashboard/query.pkl" as q
        |import "@fh-home/dump.pkl" as dump
        |
        |card = (c.column) {
        |  children {
        |    c
-       |      .iff(q.entity(dump.entities.${light.dumpKey}).stateIs("on"))
+       |      .iff(dump.entities.${light.dumpKey}.state.eq("on"))
        |      .then(c.title("Branch one"))
-       |      .elif(q.entity(dump.entities.${other.dumpKey}).stateIs("on"))
+       |      .elif(dump.entities.${other.dumpKey}.state.eq("on"))
        |      .then(c.title("Branch two"))
        |      .`else`(c.title("Branch neither"))
        |  }

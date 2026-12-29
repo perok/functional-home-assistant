@@ -322,7 +322,7 @@ object OracleHarness {
        |      .render((l) -> (c.column) {
        |        children {
        |          c.entityCard(l)
-       |          c.iff(q.entity(dump.entities.binary_sensor_front_door).stateIs("on"))
+       |          c.iff(dump.entities.binary_sensor_front_door.state.eq("on"))
        |            .then(c.title("Open"))
        |            .`else`(c.title("Shut"))
        |          q.from(List(dump.entities.light_kitchen, dump.entities.light_living_room))
@@ -360,7 +360,7 @@ object OracleHarness {
        |    (c.column) {
        |      children {
        |        c.toggle(living)
-       |        c.iff(q.entity(living).stateIs("on")).then(c.toggle(kitchen))
+       |        c.iff(living.state.eq("on")).then(c.toggle(kitchen))
        |      }
        |    }.cellClassWhen("fh-lit", c.isOn(kitchen))
        |  }
@@ -395,7 +395,7 @@ object OracleHarness {
        |      .then(c.title("Two"))
        |    c.iff(mode.valueIs("b"))
        |      .then(c.title("Mode b"))
-       |      .elif(q.entity(kitchen).stateIs("on"))
+       |      .elif(kitchen.state.eq("on"))
        |      .then(c.title("Lit"))
        |    q.from(dump.lights.all)
        |      .where(q.any(List(mode.valueIs("a"), q.eq(q.stateProp, "on"))))

@@ -6,7 +6,6 @@ amends "pkl:test"
 
 import "../../main/resources/dashboards/lib/components.pkl" as c
 import "../../main/resources/dashboards/lib/hass.pkl" as hass
-import "../../main/resources/dashboards/lib/query.pkl" as q
 import "../../main/resources/dashboards/lib/core/node.pkl" as nodeMod
 import "../../main/resources/dashboards/lib/core/choice.pkl" as choiceMod
 import "../../main/resources/dashboards/lib/core/group.pkl" as groupMod
@@ -44,7 +43,7 @@ local function chosen(n: nodeMod.Node): choiceMod.ChosenNodes =
 
 local function keys(w: choiceMod.ChosenNodes): List<Any> = w.cases.toList().map((k) -> k.`is`)
 
-local function isOn(e: hass.LightEntity) = q.entity(e).stateIs("on")
+local function isOn(e: hass.LightEntity) = e.state.eq("on")
 
 facts {
   ["an elif chain is a first-true position over its conditions, a case each, the else the otherwise"] {

@@ -238,7 +238,7 @@ trait ServerHarness extends DumpOnTimeout {
       thenContent: String = """t.state("sensor.a")""",
       elseContent: Option[String] = Some("""t.state("sensor.b")""")
   ): String =
-    s"""c.iff(q.entity(dump.entities.alarm_h).stateIs("armed")).then($thenContent)""" +
+    s"""c.iff(dump.entities.alarm_h.state.eq("armed")).then($thenContent)""" +
       elseContent.fold("")(e => s".`else`($e)")
 
   /** An [[ifSnippet]] at "c_0", in a column. */
