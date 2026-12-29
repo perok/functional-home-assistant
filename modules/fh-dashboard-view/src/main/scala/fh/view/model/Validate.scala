@@ -203,14 +203,16 @@ private[model] object Validate:
     /** What a `Chosen` holds wherever it is: its `by` reads only variables
       * declared above it, is a key a case can spell, never a fetch, and decides
       * a case at its declared values where it reads no state. `what` and `the`
-      * name what it picks, for the message.
+      * name what it picks, for the message. `mayBeNone` where a `by` the build
+      * settled may decide no case.
       */
     def chosenErrors(
         at: String,
         what: String,
         the: String,
         c: Choice.Chosen[?],
-        scope: Dashboard.Declared
+        scope: Dashboard.Declared,
+        mayBeNone: Boolean = false
     ): List[String] =
       val Choice.Chosen(by, cases, _) = c
       val refErrors = by.variables.sorted
@@ -256,6 +258,7 @@ private[model] object Validate:
       val declared =
         if (
           refErrors.nonEmpty || keyType.isLeft || !c.refusesUntaken ||
+          (mayBeNone && by.variables.isEmpty) ||
           by.variables.exists(scope.get(_).contains(None))
         ) Nil
         else
@@ -698,8 +701,15 @@ private[model] object Validate:
               )
               .toList
           case _ => Nil
-        chosenErrors(at, "its nodes", "its nodes", k, scope) ++ lengths ++
-          unshown
+        // `c.iff(q.from(room).any())` over a room with none of the kind.
+        chosenErrors(
+          at,
+          "its nodes",
+          "its nodes",
+          k,
+          scope,
+          mayBeNone = true
+        ) ++ lengths ++ unshown
       }
 
     /** A choice is of the variable as this node reads it. */

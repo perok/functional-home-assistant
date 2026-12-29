@@ -75,6 +75,26 @@ class GaugeSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("a long number and its unit stay inside the ring") {
+    val co2 = entry.extras.find(_.entityId == "input_number.guests").get
+    withPage(scene) { (page, ts) =>
+      val gauge = page.locator(".fh-gauge").nth(1)
+      val value = gauge.locator(".fh-gauge-large")
+      ts.fake.emit(
+        co2.entityId,
+        "1695.5",
+        co2.attributes.updated("unit_of_measurement", Json.fromString("ppm"))
+      ) >> IO.blocking {
+        assertThat(value).hasText("1695.5 ppm")
+        // What the ring's inner edge leaves: 236 of the 288 it is drawn in.
+        val inside =
+          gauge.locator(".fh-gauge-face").boundingBox().width * 236 / 288
+        val width = value.boundingBox().width
+        assert(width < inside * 0.9, clue = (width, inside))
+      }
+    }
+  }
+
   test("a press moves the number at once and is sent") {
     withPage(scene) { (page, ts) =>
       IO.blocking {

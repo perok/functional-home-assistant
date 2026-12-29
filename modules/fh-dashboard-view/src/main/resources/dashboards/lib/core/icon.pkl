@@ -27,9 +27,10 @@ const function iconFor(e: hass.Entity?): String? =
 /// An MDI name as an `<i>`'s whole class.
 const function glyphClass(mdiName: String): String = "mdi " + mdiClass(mdiName)
 
-/// An author's icon, an MDI name in either spelling, given or read. A reading of
-/// anything else shows no glyph.
-typealias Icon = String|slotMod.Reading
+/// An author's icon, an MDI name in either spelling, given or read. One of
+/// another set (`hue:`), which Home Assistant may name, shows no glyph; one of no
+/// set is a mistake.
+typealias Icon = String(contains(":") || startsWith("mdi-"))|slotMod.Reading
 
 /// An [[Icon]] as an `<i>`'s whole class.
 const function glyph(i: Icon): String|slotMod.Reading =

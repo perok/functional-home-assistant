@@ -302,8 +302,8 @@ class EntitySlider extends sliderBase.Slider {
 
   function action(a: String): this = (this) { action = a }
   function key(k: String): this = (this) { key = k }
-  function min(m: Int): this = (this) { min = m }
-  function max(m: Int): this = (this) { max = m }
+  function min(m: Number): this = (this) { min = m }
+  function max(m: Number): this = (this) { max = m }
   function valueAttr(a: String): this = (this) { valueAttr = a }
   function value(v: SliderValue?): this = (this) { value = v }
   /// No switch of its own: it shows the control chosen by the nearest switch

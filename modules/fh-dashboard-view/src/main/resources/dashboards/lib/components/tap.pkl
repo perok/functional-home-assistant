@@ -18,8 +18,8 @@ import "../hass/lock.pkl" as hassLock
 import "../query.pkl" as q
 import "moreinfo.pkl" as moreinfo
 
-/// Toggle `e`: its domain's own service where `hass/actions.pkl` names one, HA's
-/// domain-dispatching `homeassistant/toggle` otherwise.
+/// Switch `e` on or off, or do what its domain does instead: `hass/actions.pkl`
+/// has the service. A kind that has none, as a sensor, is refused.
 function toggle(e: hass.Entity): core.Call = (core.toggle(e)) { icon = "mdi:power"; label = "Toggle"; lit = slotMod.activeOf(e) }
 
 /// What a tap on an entity card does unless told otherwise: its domain's
