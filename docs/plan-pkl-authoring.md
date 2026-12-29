@@ -15,7 +15,7 @@ guides, and step 8.
 2. step 4's one vocabulary, the same option under the same name on every card: built
 3. step 2, then the climate card out of #804: built
 4. step 4's checked names, then step 5: built
-5. the gauge (step 9): built; step 7 last
+5. the gauge (step 9): built; the rest of step 7 last
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
@@ -81,10 +81,10 @@ Built, but for the bare switch and an image, which wait for a card that needs on
 
 ## 7. Our side
 
-- `components/select.pkl`: six classes for three styles over two targets, with fields copied by
-  hand between them.
-- `core/choice.pkl` imports `layout.pkl`, a layer above it.
-- `c.examples` moves out of the public library.
+- `components/select.pkl` is one class whose style picks its card: built.
+- `core/choice.pkl` imports `layout.pkl`, a layer above it, for the row several nodes in a branch sit
+  in.
+- `c.examples` moves out of the public library. Only suites use it, but a home may.
 - A new card is registered in six places; see which can be derived.
 
 **To decide:** each when it is reached. Only the `c.examples` move changes what an author can write.
