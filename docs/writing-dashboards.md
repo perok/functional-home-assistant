@@ -488,6 +488,23 @@ c.entityCard(dump.entities.fan_bad)
 
 An icon read this way gives a name, as you would write it yourself: `mdi:fan`.
 
+For one of several values, `c.simple.valueWhen` takes the first whose condition
+holds, else the last one given:
+
+```pkl
+local outside = dump.sensors.ute
+
+c.entityCard(outside).icon(c.simple.valueWhen(new {
+  [c.state.gte(25)] = "mdi:weather-sunny-alert"
+  [c.state.lt(0)] = "mdi:snowflake"
+}, "mdi:thermometer"))
+```
+
+A condition is `eq`, `ne`, `gt`, `gte`, `lt` or `lte` on something read
+(`c.state`, `heater.attrs.current_temperature`), before any `.withUnit()`, or any
+other the dashboard has: `q.entity(door).stateIs("on")`. Join two with `.and(…)`
+and `.or(…)`. `c.iff(outside.live("humidity").gt(60))` takes one too.
+
 ## How far along something is
 
 `c.progress(sensor)` shows how far along a washer, a printer, a car's charge or

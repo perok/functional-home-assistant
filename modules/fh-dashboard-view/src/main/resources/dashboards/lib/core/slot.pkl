@@ -100,6 +100,23 @@ open class Reading extends Expr {
       if (!(src is EntityRead) || src.part is simpleMod.Whole)
         throw("`.withUnit()` follows a state or an attribute, `c.state` or `c.attr(\"temperature\")`. After an expression, write the unit in it.")
       else (r) { steps { hassAttributes.unitStep(src.part?.name) } }
+
+  /// Conditions on this value, `c.state.gte(90)`: equality as text, order as
+  /// numbers. One with no value meets none, [[ne]] included. Before
+  /// [[withUnit]], which makes a number text.
+  function eq(v: String|Number|Boolean): Expr = compared("eq", v)
+  function ne(v: String|Number|Boolean): Expr = compared("ne", v)
+  function gt(v: Number): Expr = compared("gt", v)
+  function gte(v: Number): Expr = compared("gte", v)
+  function lt(v: Number): Expr = compared("lt", v)
+  function lte(v: Number): Expr = compared("lte", v)
+
+  local function compared(by: simpleMod.CompareOp, v: String|Number|Boolean): Expr =
+    let (r = this) (r) {
+      bypassUnavailable = false
+      default = null
+      steps { new simpleMod.CompareStep { op = by; to = v } }
+    }
 }
 
 /// A step's operand: a literal, or a part of an entity.

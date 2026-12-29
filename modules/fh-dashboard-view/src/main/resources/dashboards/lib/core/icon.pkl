@@ -51,22 +51,20 @@ const function iconOf(e: hass.Entity): Icon? =
 const local function glyphs(byState: Mapping<String, String>): Mapping<String, String> =
   byState.toMap().mapValues((_, name) -> glyphClass(name)).toMapping()
 
+/// A state it names, else the highest threshold the number reaches.
 const local function ranged(kind: tables.EntityIcon, fallback: String): slotMod.Reading =
-  let (steps = kind.range.toMap().entries.reverse())
-  let (byNumber = steps.fold("", (acc, s) -> acc + "n >= \(s.first.toFloat()) ? '\(glyphClass(s.second))' : "))
-  let (byState = kind.state.toMap().entries.fold("", (acc, s) -> acc + "value == '\(s.first)' ? '\(glyphClass(s.second))' : "))
-    (simpleMod.state()) {
-      steps {
-        simpleMod.cel("\(byState)!value.matches('^-?[0-9.]+$') ? '\(fallback)' : cel.bind(n, num(value), \(byNumber)'\(fallback)')")
-      }
+  simpleMod.valueWhen(new {
+    for (s, name in kind.state) { [simpleMod.state().eq(s)] = glyphClass(name) }
+    for (step in kind.range.toMap().entries.toList().sortBy((r) -> r.first).reverse()) {
+      [simpleMod.state().gte(step.first)] = glyphClass(step.second)
     }
+  }, fallback)
 
 /// A reading of the `<i>`'s whole class, which [[glyph]] leaves as it is.
 class GlyphReading extends slotMod.Reading {}
 
 const local function whole(r: slotMod.Reading): GlyphReading = new {
-  entityId = r.entityId
-  part = r.part
+  source = r.source
   steps = r.steps
   default = r.default
 }
