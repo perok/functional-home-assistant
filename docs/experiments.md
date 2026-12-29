@@ -958,3 +958,25 @@ method taking a function that `unpin.pkl` does not call.
 
 **Worth asking again if** pkl clears or scopes its shared library (then delete `unpin.pkl`), or its
 native binary takes a heap limit.
+
+## Inlining the framework's stylesheet
+
+2026-12-28, at 8e6ad3ef. **Not worth doing.**
+
+**Question.** Lighthouse lists BeerCSS as the longest request the first paint waits for. Would
+inlining it, and the text font's sheet, paint sooner?
+
+**How.** A test page behind a proxy that gzipped and made the change, in Chromium on a first visit
+with nothing cached. Slow is 1.6 Mbit/s, 150 ms and a quarter of the CPU speed (2 loads each);
+Wi-Fi is 30 Mbit/s, 5 ms and half the CPU speed (4 loads each).
+
+| First paint, gzipped | Linked | Inlined |
+|---|---|---|
+| No chart, slow | 708-716 ms | 620-640 ms |
+| No chart, Wi-Fi | 76-100 ms | 80-100 ms |
+| A chart shown, slow | 2048-2056 ms | 2052-2104 ms |
+
+**Verdict.** At most 0.1 s, once per device, for some 17 KB more in every page. Whether the answers
+are compressed at all is what counts: without gzip the first row is 1.9 s and the last 6.6 s.
+
+**Reopen if** the sheet grows by a lot, or pages stop being served compressed.

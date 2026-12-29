@@ -71,6 +71,10 @@ facts {
     c.select(mode).style("cycle").card == "selectCycle"
   }
 
+  ["an entity's dropdown with nothing chosen shows a dash"] {
+    c.select(mode).style("dropdown").slotsByName["chosen"].value.default == "–"
+  }
+
   ["a variable's dropdown label is one member per option, selected at its value"] {
     local d = c.select(shade)
       .options(List(new selectMod.Choice { value = "pale"; label = "it's pale" }, "deep"))

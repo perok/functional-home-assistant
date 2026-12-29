@@ -24,7 +24,7 @@ typealias Placed = tapMod.TapAction|nodeMod.LayoutNode|nodeMod.SubjectButton
 const function placed(xs: Collection<Placed?>): Listing<nodeMod.LayoutNode> =
   xs.filter((x) -> x != null)
     .map((x) ->
-      if (x is nodeMod.SubjectButton) throw("A c.its button is about its card's own entity, and this card has none.")
+      if (x is nodeMod.SubjectButton) throw("A c.its button is about its card's own entity, and this card has none: name one, as `c.tap.toggle(e)` does.")
       else if (x is tapMod.TapAction) pill(x)
       else x as nodeMod.LayoutNode)
     .toList()
@@ -35,6 +35,12 @@ const function noAction(ctor: String): String =
   "\(ctor): nothing happens on click — pass an action (`c.tap.toggle(e)`, "
     + "`c.tap.call(service, target)`), or use `c.entityButton(e)` for an entity "
     + "whose domain implies one (the table is `hass/actions.pkl`)"
+
+/// [[noAction]] for a card about the entity `id`, whose domain has none.
+const function noDomainAction(ctor: String, id: String): String =
+  "\(ctor)(\(id)): nothing happens on click — its domain has no action of its own "
+    + "(the table is `hass/actions.pkl`), so give it one, "
+    + "`.tapAction(c.tap.call(service, target))`"
 
 const local labelSlot: slotMod.Slot = slotMod.slot("label")
 const local secondarySlot: slotMod.Slot = slotMod.slot("secondary")

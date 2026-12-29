@@ -224,15 +224,17 @@ const local sharedCss: String = """
   .fh-badge.fh-onoff{color:var(--_fh-on,var(--fh-text-dim))}
   .fh-badge>i{font-size:calc(var(--fh-badge-size,2.25rem) * 5 / 9);line-height:1}
   .fh-lines{display:flex;flex-direction:column;align-items:flex-start;min-inline-size:0}
-  .fh-card{padding:1rem;border-radius:.75rem;background:var(--fh-surface);color:var(--fh-text);box-shadow:var(--fh-raise)}
+  .fh-card{--fh-inset:1rem;--fh-inset-block:1rem;padding:1rem;border-radius:.75rem;background:var(--fh-surface);color:var(--fh-text);box-shadow:var(--fh-raise)}
   /* On another card's surface a card draws none of its own, so any card is a
-     part of one. A control (a button, a slider) steps to `--fh-surface-alt`. */
-  .fh-card .fh-card{padding:0;border-radius:0;background:none;box-shadow:none}
-  .fh-tile-card{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:0}
-  .fh-tile{display:flex;align-items:center;gap:.75rem;min-inline-size:0;
-  padding:1rem;border-radius:inherit}
+     part of one. A control (a button, a slider) steps to `--fh-surface-alt`.
+     The insets are for a card that pads its own rows (a tile, a slider): what
+     gives such a card an edge again sets them, and names none of its parts. */
+  .fh-card .fh-card{--fh-inset:0rem;--fh-inset-block:0rem;padding:0;border-radius:0;background:none;box-shadow:none}
+  .fh-card.fh-tile-card{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:0 var(--fh-inset)}
+  /* Out over the card's inset, so a press there is the row's. */
+  .fh-tile{display:flex;align-items:center;gap:.75rem;min-inline-size:0;margin-inline:calc(-1*var(--fh-inset));
+  padding:var(--fh-inset-block) var(--fh-inset);border-radius:inherit}
   .fh-tile>.fh-lines{flex:1 1 auto}
-  .fh-card .fh-card>.fh-tile{padding:0}
   """
 
 /// No pinch or double-tap zoom on touch (#306): a dashboard is an app surface

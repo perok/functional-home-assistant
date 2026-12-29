@@ -50,16 +50,18 @@ class GallerySuite extends SmokeSuite {
     }
   }
 
-  test("a page of parts looks right in the dark") {
-    withPage(scene(FixtureEntries.parts), viewport) { (page, _) =>
-      IO.blocking {
-        page.emulateMedia(
-          new Page.EmulateMediaOptions().setColorScheme(ColorScheme.DARK)
-        )
-        ready(page)
-        // The page's own cards, round every picture above.
-        seen ++= visibleCards(page.locator("body"))
-        VisualSnapshot.check("page/parts-dark", whole(page))
+  List(FixtureEntries.parts, FixtureEntries.sliders).foreach { entry =>
+    test(s"the page '${entry.slug}' looks right in the dark") {
+      withPage(scene(entry), viewport) { (page, _) =>
+        IO.blocking {
+          page.emulateMedia(
+            new Page.EmulateMediaOptions().setColorScheme(ColorScheme.DARK)
+          )
+          ready(page)
+          // The page's own cards, round every picture above.
+          seen ++= visibleCards(page.locator("body"))
+          VisualSnapshot.check(s"page/${entry.slug}-dark", whole(page))
+        }
       }
     }
   }

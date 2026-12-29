@@ -20,7 +20,7 @@ import "entity.pkl" as entityMod
 class EntityButton extends buttonMod.Button {
   hidden entity: hass.Entity
   label = entity.friendly_name ?? entity.entity_id
-  tapAction = tapMod.byDomain(entity) ?? throw(buttonMod.noAction("c.entityButton"))
+  tapAction = tapMod.byDomain(entity) ?? throw(buttonMod.noDomainAction("c.entityButton", entity.entity_id))
   subject = entity.entity_id
   icon = icons.iconOf(entity)
 }
@@ -37,7 +37,7 @@ class EntitySwitch extends switchMod.Switch {
   on = (slotMod.activeAs(entity, "on", "") ?? simpleMod.enumOf("on", "on", "")) {
     default = ""
   }
-  tapAction = tapMod.byDomain(entity) ?? throw(buttonMod.noAction("c.entitySwitch"))
+  tapAction = tapMod.byDomain(entity) ?? throw(buttonMod.noDomainAction("c.entitySwitch", entity.entity_id))
   subject = entity.entity_id
 }
 
@@ -58,6 +58,9 @@ class Toggle extends entityMod.EntityCard {
   end { ownSwitch }
 }
 
-function toggle(e: hass.Entity): Toggle = new Toggle { entity = e }
+function toggle(e: hass.Entity): Toggle =
+  if (tapMod.byDomain(e) == null)
+    throw("c.toggle(\(e.entity_id)): nothing happens on click, Home Assistant cannot switch a \(e.domain) on and off. For what it shows: `c.entityCard(e)`.")
+  else new Toggle { entity = e }
 /// The constructor as a value, for a query's render positions.
 hidden toggle: (hass.Entity) -> Toggle = (e) -> toggle(e)

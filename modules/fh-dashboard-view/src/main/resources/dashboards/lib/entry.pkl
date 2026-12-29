@@ -65,10 +65,8 @@ hidden name: String? = null
 ///     access = c.access.users(List(dump.users.peri))  // just these people
 access: accessMod.Access? = null
 
-/// The root of the layout tree. Forgetting it reports "Tried to read property
-/// `card` but its value is undefined" with the caret on THIS line, not yours;
-/// the trace above it names the island.
-hidden card: c.Node
+/// What the island shows, the root of its layout tree.
+hidden card: c.Node = throw("An island shows nothing: set its `card`, as `card = (c.column) { … }`.")
 
 /// The page card around [[card]], what the wire holds; `root` and `popups` are
 /// its node ids, and `c` the card's unless it names its own. It declares

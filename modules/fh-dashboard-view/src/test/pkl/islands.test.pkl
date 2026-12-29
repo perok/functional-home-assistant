@@ -57,6 +57,10 @@ facts {
     house.output.value.inside["upstairs"].islands.keys == Set("bedroom", "kitchen")
     house.output.value.inside["downstairs"].default == null
   }
+  ["an island with no card is named by its key"] {
+    failure(site((c.islands) { islands { ["bath"] { title = "Bath" } } })).contains("The island \"bath\" shows nothing")
+    failure(floors((entry) { title = "Bath" }, room("x"))).contains("set its `card`")
+  }
   ["an island holds nothing of those inside it"] {
     house.output.text.split("Bedroom").length == 2
     house.output.text.split("\"title\":\"Kitchen\"").length == 2

@@ -22,9 +22,8 @@
 <div class="fh-cell" id="c_0_1"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Lamps and warmth</span></span></div>
 <article class="fh-cell fh-card fh-slider-card " id="c_0_2">
 <div class="fh-cell fh-slider-body fh-active" id="c_0_2_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'on', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'on', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_0_2_head_0__busy_change"
@@ -32,28 +31,27 @@
   data-fh-slow="_c_0_2_head_0__busy_change"
   data-class:fh-busy-spin="$_c_0_2_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_0_2_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_0_2_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">on</span></div>
+  <div class="fh-cell fh-slider-text" id="c_0_2_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">on</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_0_2_head_0__error$/}"
-  data-on-signal-patch="$_c_0_2_head_0__error && ($_c_0_2_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_0_2_head_0__error && ($_c_0_2_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_0_2_head_0__busy_change"
   data-class:fh-error="$_c_0_2_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_0_2_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_0_2_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_0_2_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_0_2_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_0_2_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_0_2_head_0 change"
   data-attr:disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_0_2_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_0_2_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_2_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3"
   data-signals="{_e: {sensor: {outside_temp: {t#6: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_0_3__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -65,7 +63,7 @@
   data-class:fh-busy-spin="$_c_0_3__busy_slow"
   data-attr:aria-busy="$_c_0_3__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_4"
   data-signals="{_e: {light: {living_room: {t#2: false}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
@@ -80,7 +78,7 @@
   data-on-signal-patch-filter="{include:/^_c_0_4_end_0__error$/}"
   data-on-signal-patch="$_c_0_4_end_0__error && ($_c_0_4_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_0_4_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-row" id="c_0_5"><button class="fh-cell fh-press fh-size-large fh-badged" id="c_0_5_0"
   data-signals="{_e: {light: {kitchen: {t#3: false}}}}"
   data-on:click="$_c_0_5_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/parts/call_4?node=c_0_5_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -127,12 +125,11 @@
   data-class:fh-error="$_c_1_end_0__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1_end_0__busy"
   data-class:fh-busy-spin="$_c_1_end_0__busy_slow"
-  data-attr:aria-busy="$_c_1_end_0__busy_slow && 'true'"><i class="mdi mdi-power"></i></button></div>
+  data-attr:aria-busy="$_c_1_end_0__busy_slow && 'true'"><i class="mdi mdi-power"></i></button></div><div class="fh-tile-bottom">
 <article class="fh-cell fh-card fh-slider-card " id="c_1_bottom_0">
 <div class="fh-cell fh-slider-body fh-active" id="c_1_bottom_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#9: '70 %', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#9: '70 %', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_1_bottom_0_head_0__busy_change"
@@ -140,28 +137,27 @@
   data-fh-slow="_c_1_bottom_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_1_bottom_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_1_bottom_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_1_bottom_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.t#9">70 %</span></div>
+  <div class="fh-cell fh-slider-text" id="c_1_bottom_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.t#9">70 %</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_1_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_1_bottom_0_head_0__error && ($_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%', $_e.light.kitchen.t#9 = Math.round((($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + ' %')"
+  data-on-signal-patch="$_c_1_bottom_0_head_0__error && ($_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%', $_e.light.kitchen.t#9 = Math.round((($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + ' %')"
   data-class:fh-disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_1_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_1_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_1_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_1_bottom_0_head_0 change"
   data-attr:disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'; $_e.light.kitchen.t#9 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'; $_e.light.kitchen.t#9 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_1_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_1_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_1_bottom_1"
   data-signals="{_e: {sensor: {outside_temp: {t#6: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_1_bottom_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_1_bottom_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -173,7 +169,7 @@
   data-class:fh-busy-spin="$_c_1_bottom_1__busy_slow"
   data-attr:aria-busy="$_c_1_bottom_1__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article></article>
+  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_2"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked'}}}}"
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_c_2__busy ? '' : $_var_root__popups__pending = 'moreinfo_lock_front_door'; @post('sse/call/parts/call_5?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -186,7 +182,7 @@
   data-attr:aria-busy="$_c_2__busy_slow && 'true'"><i class="mdi mdi-lock"
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="c_2_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="c_2_bottom_0_0"
   data-signals="{_e: {lock: {front_door: {t#13: true}}}}"
   data-on:click="$_c_2_bottom_0_0__busy ? '' : $_e.lock.front_door.t#13 ? '' : @post('sse/call/parts/call_6?node=c_2_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#13"
@@ -217,12 +213,11 @@
   data-fh-slow="_c_2_bottom_1__busy"
   data-class:fh-busy-spin="$_c_2_bottom_1__busy_slow"
   data-attr:aria-busy="$_c_2_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button>
-<div class="fh-cell" id="c_2_bottom_2"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Shuts itself at ten</span></span></div></article>
+<div class="fh-cell" id="c_2_bottom_2"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Shuts itself at ten</span></span></div></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_3">
 <div class="fh-cell fh-slider-body fh-active" id="c_3_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'on', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'on', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_3_head_0__busy_change"
@@ -230,9 +225,8 @@
   data-fh-slow="_c_3_head_0__busy_change"
   data-class:fh-busy-spin="$_c_3_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_3_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_3_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">on</span></div>
+  <div class="fh-cell fh-slider-text" id="c_3_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">on</span>
   <div class="fh-slider-actions"><button class="fh-cell fh-chip fh-circle fh-hug fh-active" id="c_3_head_0_actions_0"
   data-signals="{_e: {light: {kitchen: {t#2: true, t#3: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2"
@@ -248,28 +242,27 @@
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_3_head_0__error$/}"
-  data-on-signal-patch="$_c_3_head_0__error && ($_c_3_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_3_head_0__error && ($_c_3_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_3_head_0__busy_change"
   data-class:fh-error="$_c_3_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_3_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_3_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_3_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_3_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_3_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_3_head_0 change"
   data-attr:disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_3_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_3_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-col" id="c_4">
 <article class="fh-cell fh-card fh-slider-card fh-slider-group" id="c_4_0">
 <div class="fh-cell fh-slider-body fh-slider-master fh-active" id="c_4_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_4_0_head_0__busy_change"
@@ -277,33 +270,31 @@
   data-fh-slow="_c_4_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_4_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_4_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_4_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div></div>
+  <div class="fh-cell fh-slider-text" id="c_4_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_0_head_0__error && ($_c_4_0_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_0_head_0__error && ($_c_4_0_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_4_0_head_0__busy_change"
   data-class:fh-error="$_c_4_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_4_0_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_4_0_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_4_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_4_0_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_4_0_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_4_0_head_0 change"
   data-attr:disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_4_0_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_4_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members">
 <article class="fh-cell fh-card fh-slider-card " id="c_4_0_0">
 <div class="fh-cell fh-slider-body" id="c_4_0_0_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'off', t#3: false, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'off', t#3: false, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_4_0_0_head_0__busy_change"
@@ -311,28 +302,27 @@
   data-fh-slow="_c_4_0_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_4_0_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_4_0_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_4_0_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">off</span></div>
+  <div class="fh-cell fh-slider-text" id="c_4_0_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">off</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_0_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_0_0_head_0__error && ($_c_4_0_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_0_0_head_0__error && ($_c_4_0_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_4_0_0_head_0__busy_change"
   data-class:fh-error="$_c_4_0_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_4_0_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_4_0_0_head_0 change"
   data-attr:disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_4_0_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_4_0_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_0_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></div></article></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_5"
   data-signals="{_e: {light: {living_room: {t#2: false}}}}"
@@ -348,27 +338,27 @@
   data-on-signal-patch-filter="{include:/^_c_5_end_0__error$/}"
   data-on-signal-patch="$_c_5_end_0__error && ($_c_5_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_5_end_0" />
-  <span></span></label></div>
+  <span></span></label></div><div class="fh-tile-bottom">
 <article class="fh-cell fh-card fh-slider-card  fh-slider-thin" id="c_5_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_5_bottom_0_head_0"
-  data-signals="{_e: {light: {living_room: {t#3: false, t#5: 1, t#4: '100%'}}}}"><div class="fh-slider  "
+  data-signals="{_e: {light: {living_room: {t#3: false, t#4: 1, t#5: '100%'}}}}"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_5_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_5_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_5_bottom_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_5_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_5_bottom_0_head_0 change"
   data-attr:disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_5_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_5_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
-</div></div><div class="fh-slider-members"></div></article></article>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
+</div></div><div class="fh-slider-members"></div></article></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_6"
   data-signals="{_e: {light: {kitchen: {t#2: true}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_var_root__popups__pending = 'moreinfo_light_kitchen'; @post('sse/call/parts/call_10?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -390,7 +380,7 @@
   data-on-signal-patch-filter="{include:/^_c_6_end_0__error$/}"
   data-on-signal-patch="$_c_6_end_0__error && ($_c_6_end_0__checked = $_e.light.kitchen.t#7)"
   data-fh-tap="c_6_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_7"
   data-signals="{_e: {light: {living_room: {t#2: false, t#3: false, t#16: 'off'}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_7__busy ? '' : $_e.light.living_room.t#3 ? '' : @post('sse/call/parts/call_1?node=c_7', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -413,12 +403,11 @@
   data-on-signal-patch-filter="{include:/^_c_7_end_0__error$/}"
   data-on-signal-patch="$_c_7_end_0__error && ($_c_7_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_7_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_8"><div class="fh-slider-top">
 <div class="fh-cell fh-slider-body fh-active" id="c_8_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'on', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'on', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_8_head_0__busy_change"
@@ -426,28 +415,27 @@
   data-fh-slow="_c_8_head_0__busy_change"
   data-class:fh-busy-spin="$_c_8_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_8_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_8_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">on</span></div>
+  <div class="fh-cell fh-slider-text" id="c_8_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">on</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_8_head_0__error$/}"
-  data-on-signal-patch="$_c_8_head_0__error && ($_c_8_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_8_head_0__error && ($_c_8_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_8_head_0__busy_change"
   data-class:fh-error="$_c_8_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_8_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_8_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_8_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_8_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_8_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_8_head_0 change"
   data-attr:disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_8_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_8_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_8_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></div>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_8_bottom_0"
   data-signals="{_e: {sensor: {outside_temp: {t#6: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_8_bottom_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_8_bottom_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -459,12 +447,11 @@
   data-class:fh-busy-spin="$_c_8_bottom_0__busy_slow"
   data-attr:aria-busy="$_c_8_bottom_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_8_bottom_1">
 <div class="fh-cell fh-slider-body" id="c_8_bottom_1_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'off', t#3: false, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'off', t#3: false, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_8_bottom_1_head_0__busy_change"
@@ -472,34 +459,32 @@
   data-fh-slow="_c_8_bottom_1_head_0__busy_change"
   data-class:fh-busy-spin="$_c_8_bottom_1_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_8_bottom_1_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_8_bottom_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">off</span></div>
+  <div class="fh-cell fh-slider-text" id="c_8_bottom_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">off</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_8_bottom_1_head_0__error$/}"
-  data-on-signal-patch="$_c_8_bottom_1_head_0__error && ($_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_8_bottom_1_head_0__error && ($_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_8_bottom_1_head_0__busy_change"
   data-class:fh-error="$_c_8_bottom_1_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_8_bottom_1_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_8_bottom_1_head_0 change"
   data-attr:disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_8_bottom_1_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_8_bottom_1_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_8_bottom_1_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></article>
 <article class="fh-cell fh-card fh-slider-card fh-slider-group" id="c_9"><div class="fh-slider-top">
 <div class="fh-cell fh-slider-body fh-slider-master fh-active" id="c_9_head_0"
-  data-signals="{_e: {light: {kitchen: {t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_9_head_0__busy_change"
@@ -507,33 +492,31 @@
   data-fh-slow="_c_9_head_0__busy_change"
   data-class:fh-busy-spin="$_c_9_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_9_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_9_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div></div>
+  <div class="fh-cell fh-slider-text" id="c_9_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_9_head_0__error$/}"
-  data-on-signal-patch="$_c_9_head_0__error && ($_c_9_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_9_head_0__error && ($_c_9_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_9_head_0__busy_change"
   data-class:fh-error="$_c_9_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_9_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_9_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_9_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_9_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_9_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_9_head_0 change"
   data-attr:disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_9_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_9_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_9_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members">
 <article class="fh-cell fh-card fh-slider-card " id="c_9_0">
 <div class="fh-cell fh-slider-body" id="c_9_0_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'off', t#3: false, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'off', t#3: false, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_9_0_head_0__busy_change"
@@ -541,28 +524,27 @@
   data-fh-slow="_c_9_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_9_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_9_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_9_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">off</span></div>
+  <div class="fh-cell fh-slider-text" id="c_9_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">off</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_9_0_head_0__error$/}"
-  data-on-signal-patch="$_c_9_0_head_0__error && ($_c_9_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_9_0_head_0__error && ($_c_9_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_9_0_head_0__busy_change"
   data-class:fh-error="$_c_9_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_9_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_9_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_9_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_9_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_9_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_9_0_head_0 change"
   data-attr:disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_9_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_9_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_9_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></div></div>
 <div class="fh-cell" id="c_9_bottom_0"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Both</span></span></div></article></div></div><div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case confirm_open_lock_front_door ==== -->
@@ -591,7 +573,7 @@
   data-attr:aria-busy="$_confirm_open_lock_front_door_0_0__busy_slow && 'true'"><i class=""
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_1"
+  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_1"
   data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#19 ? '' : @post('sse/call/parts/call_13?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#19"
   data-fh-tap="confirm_open_lock_front_door_0_1"
@@ -628,7 +610,7 @@
   data-class:fh-busy-spin="$_moreinfo_light_kitchen_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_light_kitchen_0_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-col" id="moreinfo_light_kitchen_0_1">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_light_kitchen_0_1_0"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_light_kitchen_0_1_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/parts/call_14?node=moreinfo_light_kitchen_0_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -640,7 +622,7 @@
   data-class:fh-busy-spin="$_moreinfo_light_kitchen_0_1_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_light_kitchen_0_1_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div></article></div>
+  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article></div>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_light_kitchen_0_2">  <code class="fh-entity-info-id">light.kitchen</code>  <pre class="fh-entity-info-attrs">brightness: 180&#10;friendly_name: Kitchen</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_light_kitchen_0_3"
   data-on:click="$_moreinfo_light_kitchen_0_3__busy ? '' : @post('sse/call/parts/call_11?node=moreinfo_light_kitchen_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_light_kitchen_0_3"
@@ -666,7 +648,7 @@
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class=""
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="moreinfo_lock_front_door_0_0_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_bottom_0_0"
   data-on:click="$_moreinfo_lock_front_door_0_0_bottom_0_0__busy ? '' : $_e.lock.front_door.t#13 ? '' : @post('sse/call/parts/call_6?node=moreinfo_lock_front_door_0_0_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#13"
@@ -694,7 +676,7 @@
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_bottom_1__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_moreinfo_lock_front_door_0_0_bottom_1__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow"
-  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article>
+  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">changed_by: keypad&#10;friendly_name: Front Door Lock&#10;supported_features: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
   data-on:click="$_moreinfo_lock_front_door_0_2__busy ? '' : @post('sse/call/parts/call_11?node=moreinfo_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_lock_front_door_0_2"
@@ -725,7 +707,7 @@
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_sensor_outside_temp_0_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6"></span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-col fh-cols-full" id="moreinfo_sensor_outside_temp_0_1"
   data-fh-url:window="['v.moreinfo_sensor_outside_temp_0_1.window', $_var_moreinfo_sensor_outside_temp_0_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="moreinfo_sensor_outside_temp_0_1_bar_0"><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_0"
@@ -894,21 +876,21 @@
 <!-- ==== as fixtured · patch c_5_bottom_0_head_0 ==== -->
 <div class="fh-cell fh-slider-body" id="c_5_bottom_0_head_0"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_5_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_5_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_5_bottom_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value=""
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_5_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_5_bottom_0_head_0 change"
   data-attr:disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_5_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_5_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: ;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div>
 <!-- ==== as fixtured · patch c_5_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_5_end_0"
@@ -1137,9 +1119,8 @@
 <div class="fh-cell" id="c_0_1"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Lamps and warmth</span></span></div>
 <article class="fh-cell fh-card fh-slider-card " id="c_0_2">
 <div class="fh-cell fh-slider-body" id="c_0_2_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'off', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'off', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_0_2_head_0__busy_change"
@@ -1147,28 +1128,27 @@
   data-fh-slow="_c_0_2_head_0__busy_change"
   data-class:fh-busy-spin="$_c_0_2_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_0_2_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_0_2_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">off</span></div>
+  <div class="fh-cell fh-slider-text" id="c_0_2_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">off</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_0_2_head_0__error$/}"
-  data-on-signal-patch="$_c_0_2_head_0__error && ($_c_0_2_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_0_2_head_0__error && ($_c_0_2_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_0_2_head_0__busy_change"
   data-class:fh-error="$_c_0_2_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_0_2_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_0_2_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_0_2_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_0_2_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_0_2_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_0_2_head_0 change"
   data-attr:disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_0_2_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_0_2_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_2_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3"
   data-signals="{_e: {sensor: {outside_temp: {t#6: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_0_3__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1180,7 +1160,7 @@
   data-class:fh-busy-spin="$_c_0_3__busy_slow"
   data-attr:aria-busy="$_c_0_3__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_0_4"
   data-signals="{_e: {light: {living_room: {t#2: true}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
@@ -1195,7 +1175,7 @@
   data-on-signal-patch-filter="{include:/^_c_0_4_end_0__error$/}"
   data-on-signal-patch="$_c_0_4_end_0__error && ($_c_0_4_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_0_4_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-row" id="c_0_5"><button class="fh-cell fh-press fh-size-large fh-badged" id="c_0_5_0"
   data-signals="{_e: {light: {kitchen: {t#3: false}}}}"
   data-on:click="$_c_0_5_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/parts/call_4?node=c_0_5_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1242,12 +1222,11 @@
   data-class:fh-error="$_c_1_end_0__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1_end_0__busy"
   data-class:fh-busy-spin="$_c_1_end_0__busy_slow"
-  data-attr:aria-busy="$_c_1_end_0__busy_slow && 'true'"><i class="mdi mdi-power"></i></button></div>
+  data-attr:aria-busy="$_c_1_end_0__busy_slow && 'true'"><i class="mdi mdi-power"></i></button></div><div class="fh-tile-bottom">
 <article class="fh-cell fh-card fh-slider-card " id="c_1_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_1_bottom_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#9: '70 %', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#9: '70 %', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_1_bottom_0_head_0__busy_change"
@@ -1255,28 +1234,27 @@
   data-fh-slow="_c_1_bottom_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_1_bottom_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_1_bottom_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_1_bottom_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.t#9">70 %</span></div>
+  <div class="fh-cell fh-slider-text" id="c_1_bottom_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.t#9">70 %</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_1_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_1_bottom_0_head_0__error && ($_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%', $_e.light.kitchen.t#9 = Math.round((($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + ' %')"
+  data-on-signal-patch="$_c_1_bottom_0_head_0__error && ($_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%', $_e.light.kitchen.t#9 = Math.round((($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + ' %')"
   data-class:fh-disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_1_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_1_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_1_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_1_bottom_0_head_0 change"
   data-attr:disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'; $_e.light.kitchen.t#9 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'; $_e.light.kitchen.t#9 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_1_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_1_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_1_bottom_1"
   data-signals="{_e: {sensor: {outside_temp: {t#6: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_1_bottom_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_1_bottom_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1288,7 +1266,7 @@
   data-class:fh-busy-spin="$_c_1_bottom_1__busy_slow"
   data-attr:aria-busy="$_c_1_bottom_1__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article></article>
+  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_2"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked'}}}}"
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_c_2__busy ? '' : $_var_root__popups__pending = 'moreinfo_lock_front_door'; @post('sse/call/parts/call_5?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1301,7 +1279,7 @@
   data-attr:aria-busy="$_c_2__busy_slow && 'true'"><i class="mdi mdi-lock"
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="c_2_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="c_2_bottom_0_0"
   data-signals="{_e: {lock: {front_door: {t#13: true}}}}"
   data-on:click="$_c_2_bottom_0_0__busy ? '' : $_e.lock.front_door.t#13 ? '' : @post('sse/call/parts/call_6?node=c_2_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#13"
@@ -1332,12 +1310,11 @@
   data-fh-slow="_c_2_bottom_1__busy"
   data-class:fh-busy-spin="$_c_2_bottom_1__busy_slow"
   data-attr:aria-busy="$_c_2_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button>
-<div class="fh-cell" id="c_2_bottom_2"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Shuts itself at ten</span></span></div></article>
+<div class="fh-cell" id="c_2_bottom_2"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Shuts itself at ten</span></span></div></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_3">
 <div class="fh-cell fh-slider-body" id="c_3_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'off', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'off', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_3_head_0__busy_change"
@@ -1345,9 +1322,8 @@
   data-fh-slow="_c_3_head_0__busy_change"
   data-class:fh-busy-spin="$_c_3_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_3_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_3_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">off</span></div>
+  <div class="fh-cell fh-slider-text" id="c_3_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">off</span>
   <div class="fh-slider-actions"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_3_head_0_actions_0"
   data-signals="{_e: {light: {kitchen: {t#2: false, t#3: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2"
@@ -1363,28 +1339,27 @@
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_3_head_0__error$/}"
-  data-on-signal-patch="$_c_3_head_0__error && ($_c_3_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_3_head_0__error && ($_c_3_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_3_head_0__busy_change"
   data-class:fh-error="$_c_3_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_3_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_3_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_3_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_3_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_3_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_3_head_0 change"
   data-attr:disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_3_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_3_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-col" id="c_4">
 <article class="fh-cell fh-card fh-slider-card fh-slider-group" id="c_4_0">
 <div class="fh-cell fh-slider-body fh-slider-master" id="c_4_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_4_0_head_0__busy_change"
@@ -1392,33 +1367,31 @@
   data-fh-slow="_c_4_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_4_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_4_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_4_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div></div>
+  <div class="fh-cell fh-slider-text" id="c_4_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_0_head_0__error && ($_c_4_0_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_0_head_0__error && ($_c_4_0_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_4_0_head_0__busy_change"
   data-class:fh-error="$_c_4_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_4_0_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_4_0_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_4_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_4_0_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_4_0_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_4_0_head_0 change"
   data-attr:disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_4_0_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_4_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members">
 <article class="fh-cell fh-card fh-slider-card " id="c_4_0_0">
 <div class="fh-cell fh-slider-body fh-active" id="c_4_0_0_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'on', t#3: false, t#5: 1, t#4: '100%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'on', t#3: false, t#4: 1, t#5: '100%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_4_0_0_head_0__busy_change"
@@ -1426,28 +1399,27 @@
   data-fh-slow="_c_4_0_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_4_0_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_4_0_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_4_0_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">on</span></div>
+  <div class="fh-cell fh-slider-text" id="c_4_0_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">on</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_0_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_0_0_head_0__error && ($_c_4_0_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_0_0_head_0__error && ($_c_4_0_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_4_0_0_head_0__busy_change"
   data-class:fh-error="$_c_4_0_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_4_0_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_4_0_0_head_0 change"
   data-attr:disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_4_0_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_4_0_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_0_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></div></article></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_5"
   data-signals="{_e: {light: {living_room: {t#2: true}}}}"
@@ -1463,27 +1435,27 @@
   data-on-signal-patch-filter="{include:/^_c_5_end_0__error$/}"
   data-on-signal-patch="$_c_5_end_0__error && ($_c_5_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_5_end_0" />
-  <span></span></label></div>
+  <span></span></label></div><div class="fh-tile-bottom">
 <article class="fh-cell fh-card fh-slider-card  fh-slider-thin" id="c_5_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_5_bottom_0_head_0"
-  data-signals="{_e: {light: {living_room: {t#3: false, t#5: 1, t#4: '100%'}}}}"><div class="fh-slider  "
+  data-signals="{_e: {light: {living_room: {t#3: false, t#4: 1, t#5: '100%'}}}}"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_5_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_5_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_5_bottom_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_5_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_5_bottom_0_head_0 change"
   data-attr:disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_5_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_5_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
-</div></div><div class="fh-slider-members"></div></article></article>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
+</div></div><div class="fh-slider-members"></div></article></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_6"
   data-signals="{_e: {light: {kitchen: {t#2: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_var_root__popups__pending = 'moreinfo_light_kitchen'; @post('sse/call/parts/call_10?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1505,7 +1477,7 @@
   data-on-signal-patch-filter="{include:/^_c_6_end_0__error$/}"
   data-on-signal-patch="$_c_6_end_0__error && ($_c_6_end_0__checked = $_e.light.kitchen.t#7)"
   data-fh-tap="c_6_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_7"
   data-signals="{_e: {light: {living_room: {t#2: true, t#3: false, t#16: 'on'}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_7__busy ? '' : $_e.light.living_room.t#3 ? '' : @post('sse/call/parts/call_1?node=c_7', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1528,12 +1500,11 @@
   data-on-signal-patch-filter="{include:/^_c_7_end_0__error$/}"
   data-on-signal-patch="$_c_7_end_0__error && ($_c_7_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_7_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_8"><div class="fh-slider-top">
 <div class="fh-cell fh-slider-body" id="c_8_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'off', t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'off', t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_8_head_0__busy_change"
@@ -1541,28 +1512,27 @@
   data-fh-slow="_c_8_head_0__busy_change"
   data-class:fh-busy-spin="$_c_8_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_8_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_8_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">off</span></div>
+  <div class="fh-cell fh-slider-text" id="c_8_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">off</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_8_head_0__error$/}"
-  data-on-signal-patch="$_c_8_head_0__error && ($_c_8_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_8_head_0__error && ($_c_8_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_8_head_0__busy_change"
   data-class:fh-error="$_c_8_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_8_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_8_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_8_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_8_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_8_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_8_head_0 change"
   data-attr:disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_8_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_8_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_8_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></div>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_8_bottom_0"
   data-signals="{_e: {sensor: {outside_temp: {t#6: '12.4 °C'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_8_bottom_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_8_bottom_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1574,12 +1544,11 @@
   data-class:fh-busy-spin="$_c_8_bottom_0__busy_slow"
   data-attr:aria-busy="$_c_8_bottom_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_8_bottom_1">
 <div class="fh-cell fh-slider-body fh-active" id="c_8_bottom_1_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'on', t#3: false, t#5: 1, t#4: '100%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'on', t#3: false, t#4: 1, t#5: '100%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_8_bottom_1_head_0__busy_change"
@@ -1587,34 +1556,32 @@
   data-fh-slow="_c_8_bottom_1_head_0__busy_change"
   data-class:fh-busy-spin="$_c_8_bottom_1_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_8_bottom_1_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_8_bottom_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">on</span></div>
+  <div class="fh-cell fh-slider-text" id="c_8_bottom_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">on</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_8_bottom_1_head_0__error$/}"
-  data-on-signal-patch="$_c_8_bottom_1_head_0__error && ($_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_8_bottom_1_head_0__error && ($_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_8_bottom_1_head_0__busy_change"
   data-class:fh-error="$_c_8_bottom_1_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_8_bottom_1_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_8_bottom_1_head_0 change"
   data-attr:disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_8_bottom_1_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_8_bottom_1_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_8_bottom_1_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></article>
 <article class="fh-cell fh-card fh-slider-card fh-slider-group" id="c_9"><div class="fh-slider-top">
 <div class="fh-cell fh-slider-body fh-slider-master" id="c_9_head_0"
-  data-signals="{_e: {light: {kitchen: {t#3: false, t#5: 180, t#4: '29.5275590551%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#3: false, t#4: 180, t#5: '29.5275590551%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_9_head_0__busy_change"
@@ -1622,33 +1589,31 @@
   data-fh-slow="_c_9_head_0__busy_change"
   data-class:fh-busy-spin="$_c_9_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_9_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_9_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div></div>
+  <div class="fh-cell fh-slider-text" id="c_9_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_9_head_0__error$/}"
-  data-on-signal-patch="$_c_9_head_0__error && ($_c_9_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_9_head_0__error && ($_c_9_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_9_head_0__busy_change"
   data-class:fh-error="$_c_9_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="180"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_9_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_9_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_9_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_9_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_9_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_9_head_0 change"
   data-attr:disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_9_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_9_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_9_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 29.5275590551%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members">
 <article class="fh-cell fh-card fh-slider-card " id="c_9_0">
 <div class="fh-cell fh-slider-body fh-active" id="c_9_0_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'on', t#3: false, t#5: 1, t#4: '100%', t#2: true}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'on', t#3: false, t#4: 1, t#5: '100%', t#2: true}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_9_0_head_0__busy_change"
@@ -1656,28 +1621,27 @@
   data-fh-slow="_c_9_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_9_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_9_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_9_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">on</span></div>
+  <div class="fh-cell fh-slider-text" id="c_9_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">on</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_9_0_head_0__error$/}"
-  data-on-signal-patch="$_c_9_0_head_0__error && ($_c_9_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_9_0_head_0__error && ($_c_9_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_9_0_head_0__busy_change"
   data-class:fh-error="$_c_9_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_9_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_9_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_9_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_9_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_9_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_9_0_head_0 change"
   data-attr:disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_9_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_9_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_9_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></div></div>
 <div class="fh-cell" id="c_9_bottom_0"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Both</span></span></div></article></div></div><div class="" id="popups"></div></div>
 <!-- ==== flipped · case confirm_open_lock_front_door: as fixtured ==== -->
@@ -1754,9 +1718,8 @@
 <div class="fh-cell" id="c_0_1"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Lamps and warmth</span></span></div>
 <article class="fh-cell fh-card fh-slider-card " id="c_0_2">
 <div class="fh-cell fh-slider-body" id="c_0_2_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'unavailable', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'unavailable', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_0_2_head_0__busy_change"
@@ -1764,27 +1727,26 @@
   data-fh-slow="_c_0_2_head_0__busy_change"
   data-class:fh-busy-spin="$_c_0_2_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_0_2_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_0_2_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">unavailable</span></div>
+  <div class="fh-cell fh-slider-text" id="c_0_2_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">unavailable</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_0_2_head_0__error$/}"
-  data-on-signal-patch="$_c_0_2_head_0__error && ($_c_0_2_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_0_2_head_0__error && ($_c_0_2_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_0_2_head_0__busy_change"
   data-class:fh-error="$_c_0_2_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_0_2_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_0_2_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_0_2_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_0_2_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_0_2_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_0_2_head_0 change" disabled data-attr:disabled="$_c_0_2_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_0_2_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_0_2_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_0_2_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3"
   data-signals="{_e: {sensor: {outside_temp: {t#6: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_0_3__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1796,7 +1758,7 @@
   data-class:fh-busy-spin="$_c_0_3__busy_slow"
   data-attr:aria-busy="$_c_0_3__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_4"
   data-signals="{_e: {light: {living_room: {t#2: false}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
@@ -1810,7 +1772,7 @@
   data-on-signal-patch-filter="{include:/^_c_0_4_end_0__error$/}"
   data-on-signal-patch="$_c_0_4_end_0__error && ($_c_0_4_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_0_4_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-row" id="c_0_5"><button class="fh-cell fh-press fh-size-large fh-badged" id="c_0_5_0"
   data-signals="{_e: {light: {kitchen: {t#3: true}}}}"
   data-on:click="$_c_0_5_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/parts/call_4?node=c_0_5_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.kitchen.t#3"
@@ -1854,12 +1816,11 @@
   data-class:fh-error="$_c_1_end_0__error" title="Toggle" aria-label="Toggle"
   data-fh-slow="_c_1_end_0__busy"
   data-class:fh-busy-spin="$_c_1_end_0__busy_slow"
-  data-attr:aria-busy="$_c_1_end_0__busy_slow && 'true'"><i class="mdi mdi-power"></i></button></div>
+  data-attr:aria-busy="$_c_1_end_0__busy_slow && 'true'"><i class="mdi mdi-power"></i></button></div><div class="fh-tile-bottom">
 <article class="fh-cell fh-card fh-slider-card " id="c_1_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_1_bottom_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#9: '0 %', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#9: '0 %', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_1_bottom_0_head_0__busy_change"
@@ -1867,27 +1828,26 @@
   data-fh-slow="_c_1_bottom_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_1_bottom_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_1_bottom_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_1_bottom_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.t#9">0 %</span></div>
+  <div class="fh-cell fh-slider-text" id="c_1_bottom_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.t#9">0 %</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_1_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_1_bottom_0_head_0__error && ($_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%', $_e.light.kitchen.t#9 = Math.round((($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + ' %')"
+  data-on-signal-patch="$_c_1_bottom_0_head_0__error && ($_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%', $_e.light.kitchen.t#9 = Math.round((($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + ' %')"
   data-class:fh-disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_1_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_1_bottom_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_1_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_1_bottom_0_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_1_bottom_0_head_0 change" disabled data-attr:disabled="$_c_1_bottom_0_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'; $_e.light.kitchen.t#9 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'; $_e.light.kitchen.t#9 = Math.round(((evt.target.value - 1) * 100 / (255 - 1))) + ' %'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_1_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_1_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_1_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_1_bottom_1"
   data-signals="{_e: {sensor: {outside_temp: {t#6: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_1_bottom_1__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_1_bottom_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1899,7 +1859,7 @@
   data-class:fh-busy-spin="$_c_1_bottom_1__busy_slow"
   data-attr:aria-busy="$_c_1_bottom_1__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div></article></article>
+  data-text="$_e.sensor.outside_temp.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_2"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'unavailable'}}}}"
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_c_2__busy ? '' : $_var_root__popups__pending = 'moreinfo_lock_front_door'; @post('sse/call/parts/call_5?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1912,7 +1872,7 @@
   data-attr:aria-busy="$_c_2__busy_slow && 'true'"><i class="mdi mdi-lock"
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12">unavailable</span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="c_2_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="c_2_bottom_0_0"
   data-signals="{_e: {lock: {front_door: {t#13: true}}}}"
   data-on:click="$_c_2_bottom_0_0__busy ? '' : $_e.lock.front_door.t#13 ? '' : @post('sse/call/parts/call_6?node=c_2_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.lock.front_door.t#13"
@@ -1942,12 +1902,11 @@
   data-fh-slow="_c_2_bottom_1__busy"
   data-class:fh-busy-spin="$_c_2_bottom_1__busy_slow"
   data-attr:aria-busy="$_c_2_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button>
-<div class="fh-cell" id="c_2_bottom_2"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Shuts itself at ten</span></span></div></article>
+<div class="fh-cell" id="c_2_bottom_2"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Shuts itself at ten</span></span></div></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_3">
 <div class="fh-cell fh-slider-body" id="c_3_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'unavailable', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'unavailable', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_3_head_0__busy_change"
@@ -1955,9 +1914,8 @@
   data-fh-slow="_c_3_head_0__busy_change"
   data-class:fh-busy-spin="$_c_3_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_3_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_3_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">unavailable</span></div>
+  <div class="fh-cell fh-slider-text" id="c_3_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">unavailable</span>
   <div class="fh-slider-actions"><button class="fh-cell fh-chip fh-circle fh-hug" id="c_3_head_0_actions_0"
   data-signals="{_e: {light: {kitchen: {t#2: false, t#3: true}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2"
@@ -1972,27 +1930,26 @@
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_3_head_0__error$/}"
-  data-on-signal-patch="$_c_3_head_0__error && ($_c_3_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_3_head_0__error && ($_c_3_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_3_head_0__busy_change"
   data-class:fh-error="$_c_3_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_3_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_3_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_3_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_3_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_3_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_3_head_0 change" disabled data-attr:disabled="$_c_3_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_3_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_3_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_3_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article>
 <article class="fh-cell fh-card fh-col" id="c_4">
 <article class="fh-cell fh-card fh-slider-card fh-slider-group" id="c_4_0">
 <div class="fh-cell fh-slider-body fh-slider-master" id="c_4_0_head_0"
-  data-signals="{_e: {light: {kitchen: {t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_4_0_head_0__busy_change"
@@ -2000,32 +1957,30 @@
   data-fh-slow="_c_4_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_4_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_4_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_4_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div></div>
+  <div class="fh-cell fh-slider-text" id="c_4_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_0_head_0__error && ($_c_4_0_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_0_head_0__error && ($_c_4_0_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_4_0_head_0__busy_change"
   data-class:fh-error="$_c_4_0_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_4_0_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_4_0_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_4_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_4_0_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_4_0_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_4_0_head_0 change" disabled data-attr:disabled="$_c_4_0_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_4_0_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_4_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members">
 <article class="fh-cell fh-card fh-slider-card " id="c_4_0_0">
 <div class="fh-cell fh-slider-body" id="c_4_0_0_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'unavailable', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'unavailable', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_4_0_0_head_0__busy_change"
@@ -2033,27 +1988,26 @@
   data-fh-slow="_c_4_0_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_4_0_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_4_0_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_4_0_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">unavailable</span></div>
+  <div class="fh-cell fh-slider-text" id="c_4_0_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">unavailable</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_4_0_0_head_0__error$/}"
-  data-on-signal-patch="$_c_4_0_0_head_0__error && ($_c_4_0_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_4_0_0_head_0__error && ($_c_4_0_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_4_0_0_head_0__busy_change"
   data-class:fh-error="$_c_4_0_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_4_0_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_4_0_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_4_0_0_head_0 change" disabled data-attr:disabled="$_c_4_0_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_4_0_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_4_0_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_4_0_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></div></article></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_5"
   data-signals="{_e: {light: {living_room: {t#2: false}}}}"
@@ -2068,26 +2022,26 @@
   data-on-signal-patch-filter="{include:/^_c_5_end_0__error$/}"
   data-on-signal-patch="$_c_5_end_0__error && ($_c_5_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_5_end_0" />
-  <span></span></label></div>
+  <span></span></label></div><div class="fh-tile-bottom">
 <article class="fh-cell fh-card fh-slider-card  fh-slider-thin" id="c_5_bottom_0">
 <div class="fh-cell fh-slider-body" id="c_5_bottom_0_head_0"
-  data-signals="{_e: {light: {living_room: {t#3: true, t#5: 1, t#4: '100%'}}}}"><div class="fh-slider  "
+  data-signals="{_e: {light: {living_room: {t#3: true, t#4: 1, t#5: '100%'}}}}"><div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_5_bottom_0_head_0__error$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__error && ($_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_5_bottom_0_head_0__busy_change"
   data-class:fh-error="$_c_5_bottom_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_5_bottom_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_5_bottom_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_5_bottom_0_head_0 change" disabled data-attr:disabled="$_c_5_bottom_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_5_bottom_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_5_bottom_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_5_bottom_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
-</div></div><div class="fh-slider-members"></div></article></article>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
+</div></div><div class="fh-slider-members"></div></article></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_6"
   data-signals="{_e: {light: {kitchen: {t#2: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_var_root__popups__pending = 'moreinfo_light_kitchen'; @post('sse/call/parts/call_10?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -2108,7 +2062,7 @@
   data-on-signal-patch-filter="{include:/^_c_6_end_0__error$/}"
   data-on-signal-patch="$_c_6_end_0__error && ($_c_6_end_0__checked = $_e.light.kitchen.t#7)"
   data-fh-tap="c_6_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_7"
   data-signals="{_e: {light: {living_room: {t#2: false, t#3: true, t#16: 'unavailable'}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_7__busy ? '' : $_e.light.living_room.t#3 ? '' : @post('sse/call/parts/call_1?node=c_7', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -2130,12 +2084,11 @@
   data-on-signal-patch-filter="{include:/^_c_7_end_0__error$/}"
   data-on-signal-patch="$_c_7_end_0__error && ($_c_7_end_0__checked = $_e.light.living_room.t#7)"
   data-fh-tap="c_7_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_8"><div class="fh-slider-top">
 <div class="fh-cell fh-slider-body" id="c_8_head_0"
-  data-signals="{_e: {light: {kitchen: {state: 'unavailable', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {state: 'unavailable', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_8_head_0__busy_change"
@@ -2143,27 +2096,26 @@
   data-fh-slow="_c_8_head_0__busy_change"
   data-class:fh-busy-spin="$_c_8_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_8_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_8_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.kitchen.state">unavailable</span></div>
+  <div class="fh-cell fh-slider-text" id="c_8_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.kitchen.state">unavailable</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_8_head_0__error$/}"
-  data-on-signal-patch="$_c_8_head_0__error && ($_c_8_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_8_head_0__error && ($_c_8_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_8_head_0__busy_change"
   data-class:fh-error="$_c_8_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_8_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_8_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_8_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_8_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_8_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_8_head_0 change" disabled data-attr:disabled="$_c_8_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_8_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_8_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_8_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members"></div></div>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_8_bottom_0"
   data-signals="{_e: {sensor: {outside_temp: {t#6: 'unavailable'}}}}">  <div class="fh-tile fh-tappable "  data-on:click="$_c_8_bottom_0__busy ? '' : $_var_root__popups__pending = 'moreinfo_sensor_outside_temp'; @post('sse/call/parts/call_3?node=c_8_bottom_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -2175,12 +2127,11 @@
   data-class:fh-busy-spin="$_c_8_bottom_0__busy_slow"
   data-attr:aria-busy="$_c_8_bottom_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-slider-card " id="c_8_bottom_1">
 <div class="fh-cell fh-slider-body" id="c_8_bottom_1_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'unavailable', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'unavailable', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_8_bottom_1_head_0__busy_change"
@@ -2188,33 +2139,31 @@
   data-fh-slow="_c_8_bottom_1_head_0__busy_change"
   data-class:fh-busy-spin="$_c_8_bottom_1_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_8_bottom_1_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_8_bottom_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">unavailable</span></div>
+  <div class="fh-cell fh-slider-text" id="c_8_bottom_1_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">unavailable</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_8_bottom_1_head_0__error$/}"
-  data-on-signal-patch="$_c_8_bottom_1_head_0__error && ($_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_8_bottom_1_head_0__error && ($_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_8_bottom_1_head_0__busy_change"
   data-class:fh-error="$_c_8_bottom_1_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_8_bottom_1_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_8_bottom_1_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_8_bottom_1_head_0 change" disabled data-attr:disabled="$_c_8_bottom_1_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_8_bottom_1_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_8_bottom_1_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_8_bottom_1_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></article>
 <article class="fh-cell fh-card fh-slider-card fh-slider-group" id="c_9"><div class="fh-slider-top">
 <div class="fh-cell fh-slider-body fh-slider-master" id="c_9_head_0"
-  data-signals="{_e: {light: {kitchen: {t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4">
+  data-signals="{_e: {light: {kitchen: {t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.kitchen.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_9_head_0__busy_change"
@@ -2222,32 +2171,30 @@
   data-fh-slow="_c_9_head_0__busy_change"
   data-class:fh-busy-spin="$_c_9_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_9_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_9_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div></div>
+  <div class="fh-cell fh-slider-text" id="c_9_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Kitchen</span></strong></div>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_9_head_0__error$/}"
-  data-on-signal-patch="$_c_9_head_0__error && ($_c_9_head_0__slide = $_e.light.kitchen.t#5, $_e.light.kitchen.t#4 = (100 - (($_e.light.kitchen.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_9_head_0__error && ($_c_9_head_0__slide = $_e.light.kitchen.t#4, $_e.light.kitchen.t#5 = (100 - (($_e.light.kitchen.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
   data-class:fh-loading="$_c_9_head_0__busy_change"
   data-class:fh-error="$_c_9_head_0__error">
 <input type="range" aria-label="Kitchen" min="1" max="255" value="1"
-  data-attr:value="$_e.light.kitchen.t#5"
-      data-init="$_c_9_head_0__slide = $_e.light.kitchen.t#5"
+  data-attr:value="$_e.light.kitchen.t#4"
+      data-init="$_c_9_head_0__slide = $_e.light.kitchen.t#4"
       data-bind="_c_9_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#5$/}"
-  data-on-signal-patch="$_c_9_head_0__slide = $_e.light.kitchen.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.kitchen.t#4$/}"
+  data-on-signal-patch="$_c_9_head_0__slide = $_e.light.kitchen.t#4"
       data-fh-tap="c_9_head_0 change" disabled data-attr:disabled="$_c_9_head_0__busy_change || $_e.light.kitchen.t#3"
-      data-on:input="$_e.light.kitchen.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.kitchen.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.kitchen.t#3 ? '' : $_c_9_head_0__busy_change ? '' : @post('sse/call/parts/call_2?node=c_9_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_9_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.kitchen.t#4"></span>
+  data-style:--fh-fill="$_e.light.kitchen.t#5"></span>
 </div></div><div class="fh-slider-members">
 <article class="fh-cell fh-card fh-slider-card " id="c_9_0">
 <div class="fh-cell fh-slider-body" id="c_9_0_head_0"
-  data-signals="{_e: {light: {living_room: {state: 'unavailable', t#3: true, t#5: 1, t#4: '100%', t#2: false}}}}"
-  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head " style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4">
+  data-signals="{_e: {light: {living_room: {state: 'unavailable', t#3: true, t#4: 1, t#5: '100%', t#2: false}}}}"
+  data-class:fh-active="$_e.light.living_room.t#2"><div class="fh-slider-head ">
   <span class="fh-badge fh-icon-shape fh-slider-icon fh-onoff"
   data-class:fh-disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_9_0_head_0__busy_change"
@@ -2255,27 +2202,26 @@
   data-fh-slow="_c_9_0_head_0__busy_change"
   data-class:fh-busy-spin="$_c_9_0_head_0__busy_change_slow"
   data-attr:aria-busy="$_c_9_0_head_0__busy_change_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span>
-  <div class="fh-slider-label fh-fill-text">
-<div class="fh-cell fh-slider-text" id="c_9_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
-  data-text="$_e.light.living_room.state">unavailable</span></div>
+  <div class="fh-cell fh-slider-text" id="c_9_0_head_0_text_0"><strong class="fh-text"><span class="fh-text-run">Living Room</span></strong></div><span class="fh-reading"
+  data-text="$_e.light.living_room.state">unavailable</span>
   <div class="fh-slider-actions"></div>
 </div>
 <div class="fh-slider  "
   data-on-signal-patch-filter="{include:/^_c_9_0_head_0__error$/}"
-  data-on-signal-patch="$_c_9_0_head_0__error && ($_c_9_0_head_0__slide = $_e.light.living_room.t#5, $_e.light.living_room.t#4 = (100 - (($_e.light.living_room.t#5 - 1) * 100 / (255 - 1))) + '%')"
+  data-on-signal-patch="$_c_9_0_head_0__error && ($_c_9_0_head_0__slide = $_e.light.living_room.t#4, $_e.light.living_room.t#5 = (100 - (($_e.light.living_room.t#4 - 1) * 100 / (255 - 1))) + '%')"
   data-class:fh-disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
   data-class:fh-loading="$_c_9_0_head_0__busy_change"
   data-class:fh-error="$_c_9_0_head_0__error">
 <input type="range" aria-label="Living Room" min="1" max="255" value="1"
-  data-attr:value="$_e.light.living_room.t#5"
-      data-init="$_c_9_0_head_0__slide = $_e.light.living_room.t#5"
+  data-attr:value="$_e.light.living_room.t#4"
+      data-init="$_c_9_0_head_0__slide = $_e.light.living_room.t#4"
       data-bind="_c_9_0_head_0__slide"
-      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#5$/}"
-  data-on-signal-patch="$_c_9_0_head_0__slide = $_e.light.living_room.t#5"
+      data-on-signal-patch-filter="{include:/^_e.light.living_room.t#4$/}"
+  data-on-signal-patch="$_c_9_0_head_0__slide = $_e.light.living_room.t#4"
       data-fh-tap="c_9_0_head_0 change" disabled data-attr:disabled="$_c_9_0_head_0__busy_change || $_e.light.living_room.t#3"
-      data-on:input="$_e.light.living_room.t#4 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
+      data-on:input="$_e.light.living_room.t#5 = (100 - ((evt.target.value - 1) * 100 / (255 - 1))) + '%'"
       data-on:change="$_e.light.living_room.t#3 ? '' : $_c_9_0_head_0__busy_change ? '' : @post('sse/call/parts/call_9?node=c_9_0_head_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {'slide': $_c_9_0_head_0__slide}, seen: {} } })" />  <span class="fh-slider-fill" style="--fh-fill: 100%;--fh-fill-colour: var(--fh-default-color)"
-  data-style:--fh-fill="$_e.light.living_room.t#4"></span>
+  data-style:--fh-fill="$_e.light.living_room.t#5"></span>
 </div></div><div class="fh-slider-members"></div></article></div></div>
 <div class="fh-cell" id="c_9_bottom_0"><span class="fh-label fh-label-normal fh-text"><span class="fh-text-run">Both</span></span></div></article></div></div><div class="" id="popups"></div></div>
 <!-- ==== unavailable · case confirm_open_lock_front_door: as fixtured ==== -->
@@ -2304,7 +2250,7 @@
   data-class:fh-busy-spin="$_moreinfo_light_kitchen_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_light_kitchen_0_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-col" id="moreinfo_light_kitchen_0_1">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="moreinfo_light_kitchen_0_1_0"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_moreinfo_light_kitchen_0_1_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/parts/call_14?node=moreinfo_light_kitchen_0_1_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -2316,7 +2262,7 @@
   data-class:fh-busy-spin="$_moreinfo_light_kitchen_0_1_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_light_kitchen_0_1_0__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div></article></div>
+  data-text="$_e.light.kitchen.t#8"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article></div>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_light_kitchen_0_2">  <code class="fh-entity-info-id">light.kitchen</code>  <pre class="fh-entity-info-attrs">friendly_name: Kitchen</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_light_kitchen_0_3"
   data-on:click="$_moreinfo_light_kitchen_0_3__busy ? '' : @post('sse/call/parts/call_11?node=moreinfo_light_kitchen_0_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_light_kitchen_0_3"
@@ -2342,7 +2288,7 @@
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class=""
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="moreinfo_lock_front_door_0_0_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_bottom_0_0"
   data-on:click="$_moreinfo_lock_front_door_0_0_bottom_0_0__busy ? '' : $_e.lock.front_door.t#13 ? '' : @post('sse/call/parts/call_6?node=moreinfo_lock_front_door_0_0_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#13"
@@ -2370,7 +2316,7 @@
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_bottom_1__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_moreinfo_lock_front_door_0_0_bottom_1__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow"
-  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article>
+  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">friendly_name: Front Door Lock&#10;supported_features: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
   data-on:click="$_moreinfo_lock_front_door_0_2__busy ? '' : @post('sse/call/parts/call_11?node=moreinfo_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_lock_front_door_0_2"

@@ -396,7 +396,7 @@ Set a tap on your node, fold its slots in, and place the click in the template:
 ```pkl
 import "@fh-dashboard/core/tap.pkl" as tapMod
 
-hidden tapAction: tapMod.TapAction
+hidden tapAction: tapMod.TapAction?
 
 slots {
   ...tapMod.tapSlots(tapAction)
@@ -404,10 +404,13 @@ slots {
 ```
 
 ```pkl
-<button \(tapMod.pressAttrs)>
+<button \(tapMod.tappable.ifSet(tapMod.pressAttrs))>
   \(label)
 </button>
 ```
+
+`tappable` is set while there is a tap, so with `tapAction = null` the button
+does nothing.
 
 That is the whole thing, a `c.view.popup(…)` tap included: the popup comes
 along with the tap. You do not write any signal names, and you do not need
@@ -422,8 +425,9 @@ that leaves the slots out has a button the server refuses.
 
 `pressAttrs` also disables the control while the tap would be refused (its
 entity is unavailable, say), which is for a `<button>` or other form control. On
-an element that cannot be disabled, write `\(tapMod.clickAttr)\(tapMod.guard)`
-and put `\(tapMod.refusedNow("fh-disabled"))` in its `class`, as the tile does.
+an element that cannot be disabled, write
+`\(tapMod.tappable.ifSet(tapMod.clickAttr))\(tapMod.guard)` and put
+`\(tapMod.refusedNow("fh-disabled"))` in its `class`, as the tile does.
 
 It gives you everything a working control needs:
 
@@ -594,11 +598,11 @@ first branch that holds for them (an `else` left empty shows nothing):
 branch.of(nodeMod.iff(mode.valueIs("away")).then(a).elif(c.isOn(lamp)).then(b))
 ```
 
-or over an entity's state, the same for every viewer (a text reading, keys are the
-states):
+or over an entity's state, the same for every viewer (a text reading that names
+its entity, keys are the states):
 
 ```pkl
-panel.of(nodeMod.match(simpleMod.state(), new Mapping { ["heat"] = h; ["cool"] = k }).otherwise(off))
+panel.of(nodeMod.match((simpleMod.state()) { entityId = thermostat.entity_id }, new Mapping { ["heat"] = h; ["cool"] = k }).otherwise(off))
 ```
 
 Only the branch showing is rendered and kept live. A choice is patched into

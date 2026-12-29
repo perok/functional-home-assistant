@@ -13,7 +13,7 @@
   data-class:fh-busy-spin="$_c_0__busy_slow"
   data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#1">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#1">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_1"
   data-signals="{_e: {light: {kitchen: {t#2: true, t#3: false, t#4: 'on'}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_1__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -25,7 +25,7 @@
   data-class:fh-busy-spin="$_c_1__busy_slow"
   data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#4">on</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.kitchen.t#4">on</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_2"
   data-signals="{_e: {light: {living_room: {t#2: false, t#3: false, t#5: 'off'}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_2__busy ? '' : $_e.light.living_room.t#3 ? '' : @post('sse/call/cards/call_3?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -37,7 +37,7 @@
   data-class:fh-busy-spin="$_c_2__busy_slow"
   data-attr:aria-busy="$_c_2__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.living_room.t#5">off</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.living_room.t#5">off</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_3"
   data-signals="{_e: {climate: {hallway: {t#2: true, t#3: false, t#6: 'heat'}}}}"
   data-class:fh-active="$_e.climate.hallway.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_3__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=c_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -49,7 +49,7 @@
   data-class:fh-busy-spin="$_c_3__busy_slow"
   data-attr:aria-busy="$_c_3__busy_slow && 'true'"><i class="mdi mdi-thermostat"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hallway</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.climate.hallway.t#6">heat</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.climate.hallway.t#6">heat</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_4"
   data-signals="{_e: {binary_sensor: {front_door: {t#2: false, t#7: 'off'}}}}"
   data-class:fh-active="$_e.binary_sensor.front_door.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_var_root__popups__pending = 'moreinfo_binary_sensor_front_door'; @post('sse/call/cards/call_5?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -61,7 +61,7 @@
   data-class:fh-busy-spin="$_c_4__busy_slow"
   data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.binary_sensor.front_door.t#7">off</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.binary_sensor.front_door.t#7">off</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_5"
   data-signals="{_e: {media_player: {tv: {t#3: false, t#8: true, t#9: 'paused'}}}}"
   data-class:fh-active="$_e.media_player.tv.t#8">  <div class="fh-tile fh-tappable "  data-on:click="$_c_5__busy ? '' : $_e.media_player.tv.t#3 ? '' : @post('sse/call/cards/call_6?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -73,7 +73,7 @@
   data-class:fh-busy-spin="$_c_5__busy_slow"
   data-attr:aria-busy="$_c_5__busy_slow && 'true'"><i class="mdi mdi-speaker"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room TV</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.media_player.tv.t#9">paused</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.media_player.tv.t#9">paused</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_6"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked'}}}}"
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_var_root__popups__pending = 'moreinfo_lock_front_door'; @post('sse/call/cards/call_7?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -86,7 +86,7 @@
   data-attr:aria-busy="$_c_6__busy_slow && 'true'"><i class="mdi mdi-lock"
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_7"
   data-signals="{_e: {light: {kitchen: {t#2: true}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
@@ -101,7 +101,7 @@
   data-on-signal-patch-filter="{include:/^_c_7_end_0__error$/}"
   data-on-signal-patch="$_c_7_end_0__error && ($_c_7_end_0__checked = $_e.light.kitchen.t#13)"
   data-fh-tap="c_7_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_8"
   data-signals="{_e: {light: {living_room: {t#2: false}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
@@ -116,7 +116,7 @@
   data-on-signal-patch-filter="{include:/^_c_8_end_0__error$/}"
   data-on-signal-patch="$_c_8_end_0__error && ($_c_8_end_0__checked = $_e.light.living_room.t#13)"
   data-fh-tap="c_8_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_9"
   data-signals="{_e: {light: {plug: {t#2: true}}}}"
   data-class:fh-active="$_e.light.plug.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Plug</span></span>
@@ -131,7 +131,7 @@
   data-on-signal-patch-filter="{include:/^_c_9_end_0__error$/}"
   data-on-signal-patch="$_c_9_end_0__error && ($_c_9_end_0__checked = $_e.light.plug.t#13)"
   data-fh-tap="c_9_end_0" />
-  <span></span></label></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
+  <span></span></label></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
   data-signals="{_e: {light: {kitchen: {t#3: false}}}}"
   data-on:click="$_c_10__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_10', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.light.kitchen.t#3"
@@ -153,7 +153,7 @@
   data-class:fh-busy-spin="$_c_11__busy_slow"
   data-attr:aria-busy="$_c_11__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.spotlights.t#14">on</span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_12"
+  data-text="$_e.light.spotlights.t#14">on</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_12"
   data-signals="{_e: {light: {spotlights: {t#3: false}}}}"
   data-on:click="$_c_12__busy ? '' : $_e.light.spotlights.t#3 ? '' : @post('sse/call/cards/call_9?node=c_12', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.light.spotlights.t#3"
@@ -190,7 +190,7 @@
   data-attr:aria-busy="$_confirm_open_lock_front_door_0_0__busy_slow && 'true'"><i class=""
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_1"
+  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_1"
   data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#17 ? '' : @post('sse/call/cards/call_12?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#17"
   data-fh-tap="confirm_open_lock_front_door_0_1"
@@ -227,7 +227,7 @@
   data-class:fh-busy-spin="$_moreinfo_binary_sensor_front_door_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_binary_sensor_front_door_0_0__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.binary_sensor.front_door.t#7"></span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.binary_sensor.front_door.t#7"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_binary_sensor_front_door_0_1">  <code class="fh-entity-info-id">binary_sensor.front_door</code>  <pre class="fh-entity-info-attrs">device_class: door&#10;friendly_name: Front Door</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_binary_sensor_front_door_0_2"
   data-on:click="$_moreinfo_binary_sensor_front_door_0_2__busy ? '' : @post('sse/call/cards/call_10?node=moreinfo_binary_sensor_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_binary_sensor_front_door_0_2"
@@ -253,7 +253,7 @@
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class=""
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="moreinfo_lock_front_door_0_0_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_bottom_0_0"
   data-on:click="$_moreinfo_lock_front_door_0_0_bottom_0_0__busy ? '' : $_e.lock.front_door.t#18 ? '' : @post('sse/call/cards/call_13?node=moreinfo_lock_front_door_0_0_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#18"
@@ -281,7 +281,7 @@
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_bottom_1__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_moreinfo_lock_front_door_0_0_bottom_1__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow"
-  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article>
+  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">changed_by: keypad&#10;friendly_name: Front Door Lock&#10;supported_features: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
   data-on:click="$_moreinfo_lock_front_door_0_2__busy ? '' : @post('sse/call/cards/call_10?node=moreinfo_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_lock_front_door_0_2"
@@ -312,7 +312,7 @@
   data-class:fh-busy-spin="$_moreinfo_sensor_outside_temp_0_0__busy_slow"
   data-attr:aria-busy="$_moreinfo_sensor_outside_temp_0_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#1"></span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#1"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <div class="fh-cell fh-col fh-cols-full" id="moreinfo_sensor_outside_temp_0_1"
   data-fh-url:window="['v.moreinfo_sensor_outside_temp_0_1.window', $_var_moreinfo_sensor_outside_temp_0_1__window, '24h']">
 <div class="fh-cell fh-tabs fh-select" id="moreinfo_sensor_outside_temp_0_1_bar_0"><a class="" id="moreinfo_sensor_outside_temp_0_1_bar_0_0"
@@ -585,7 +585,7 @@
   data-class:fh-busy-spin="$_c_0__busy_slow"
   data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#1">12.4 °C</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#1">12.4 °C</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_1"
   data-signals="{_e: {light: {kitchen: {t#2: false, t#3: false, t#4: 'off'}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_1__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -597,7 +597,7 @@
   data-class:fh-busy-spin="$_c_1__busy_slow"
   data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#4">off</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.kitchen.t#4">off</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_2"
   data-signals="{_e: {light: {living_room: {t#2: true, t#3: false, t#5: 'on'}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_2__busy ? '' : $_e.light.living_room.t#3 ? '' : @post('sse/call/cards/call_3?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -609,7 +609,7 @@
   data-class:fh-busy-spin="$_c_2__busy_slow"
   data-attr:aria-busy="$_c_2__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.living_room.t#5">on</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.living_room.t#5">on</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_3"
   data-signals="{_e: {climate: {hallway: {t#2: true, t#3: false, t#6: 'heat'}}}}"
   data-class:fh-active="$_e.climate.hallway.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_3__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=c_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -621,7 +621,7 @@
   data-class:fh-busy-spin="$_c_3__busy_slow"
   data-attr:aria-busy="$_c_3__busy_slow && 'true'"><i class="mdi mdi-thermostat"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hallway</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.climate.hallway.t#6">heat</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.climate.hallway.t#6">heat</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_4"
   data-signals="{_e: {binary_sensor: {front_door: {t#2: true, t#7: 'on'}}}}"
   data-class:fh-active="$_e.binary_sensor.front_door.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_var_root__popups__pending = 'moreinfo_binary_sensor_front_door'; @post('sse/call/cards/call_5?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -633,7 +633,7 @@
   data-class:fh-busy-spin="$_c_4__busy_slow"
   data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.binary_sensor.front_door.t#7">on</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.binary_sensor.front_door.t#7">on</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_5"
   data-signals="{_e: {media_player: {tv: {t#3: false, t#8: true, t#9: 'paused'}}}}"
   data-class:fh-active="$_e.media_player.tv.t#8">  <div class="fh-tile fh-tappable "  data-on:click="$_c_5__busy ? '' : $_e.media_player.tv.t#3 ? '' : @post('sse/call/cards/call_6?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -645,7 +645,7 @@
   data-class:fh-busy-spin="$_c_5__busy_slow"
   data-attr:aria-busy="$_c_5__busy_slow && 'true'"><i class="mdi mdi-speaker"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room TV</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.media_player.tv.t#9">paused</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.media_player.tv.t#9">paused</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_6"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'locked'}}}}"
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_var_root__popups__pending = 'moreinfo_lock_front_door'; @post('sse/call/cards/call_7?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -658,7 +658,7 @@
   data-attr:aria-busy="$_c_6__busy_slow && 'true'"><i class="mdi mdi-lock"
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.lock.front_door.t#12">locked</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_7"
   data-signals="{_e: {light: {kitchen: {t#2: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
@@ -673,7 +673,7 @@
   data-on-signal-patch-filter="{include:/^_c_7_end_0__error$/}"
   data-on-signal-patch="$_c_7_end_0__error && ($_c_7_end_0__checked = $_e.light.kitchen.t#13)"
   data-fh-tap="c_7_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_8"
   data-signals="{_e: {light: {living_room: {t#2: true}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
@@ -688,7 +688,7 @@
   data-on-signal-patch-filter="{include:/^_c_8_end_0__error$/}"
   data-on-signal-patch="$_c_8_end_0__error && ($_c_8_end_0__checked = $_e.light.living_room.t#13)"
   data-fh-tap="c_8_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_9"
   data-signals="{_e: {light: {plug: {t#2: false}}}}"
   data-class:fh-active="$_e.light.plug.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Plug</span></span>
@@ -703,7 +703,7 @@
   data-on-signal-patch-filter="{include:/^_c_9_end_0__error$/}"
   data-on-signal-patch="$_c_9_end_0__error && ($_c_9_end_0__checked = $_e.light.plug.t#13)"
   data-fh-tap="c_9_end_0" />
-  <span></span></label></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
+  <span></span></label></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
   data-signals="{_e: {light: {kitchen: {t#3: false}}}}"
   data-on:click="$_c_10__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_10', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.light.kitchen.t#3"
@@ -725,7 +725,7 @@
   data-class:fh-busy-spin="$_c_11__busy_slow"
   data-attr:aria-busy="$_c_11__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.spotlights.t#14">off</span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_12"
+  data-text="$_e.light.spotlights.t#14">off</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_12"
   data-signals="{_e: {light: {spotlights: {t#3: false}}}}"
   data-on:click="$_c_12__busy ? '' : $_e.light.spotlights.t#3 ? '' : @post('sse/call/cards/call_9?node=c_12', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.light.spotlights.t#3"
@@ -780,7 +780,7 @@
   data-class:fh-busy-spin="$_c_0__busy_slow"
   data-attr:aria-busy="$_c_0__busy_slow && 'true'"><i class="mdi mdi-thermometer"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Outside Temperature</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.sensor.outside_temp.t#1">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.sensor.outside_temp.t#1">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_1"
   data-signals="{_e: {light: {kitchen: {t#2: false, t#3: true, t#4: 'unavailable'}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_1__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -792,7 +792,7 @@
   data-class:fh-busy-spin="$_c_1__busy_slow"
   data-attr:aria-busy="$_c_1__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.kitchen.t#4">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.kitchen.t#4">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_2"
   data-signals="{_e: {light: {living_room: {t#2: false, t#3: true, t#5: 'unavailable'}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_2__busy ? '' : $_e.light.living_room.t#3 ? '' : @post('sse/call/cards/call_3?node=c_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -804,7 +804,7 @@
   data-class:fh-busy-spin="$_c_2__busy_slow"
   data-attr:aria-busy="$_c_2__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.living_room.t#5">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.light.living_room.t#5">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_3"
   data-signals="{_e: {climate: {hallway: {t#2: false, t#3: true, t#6: 'unavailable'}}}}"
   data-class:fh-active="$_e.climate.hallway.t#2">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_3__busy ? '' : $_e.climate.hallway.t#3 ? '' : @post('sse/call/cards/call_4?node=c_3', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -816,7 +816,7 @@
   data-class:fh-busy-spin="$_c_3__busy_slow"
   data-attr:aria-busy="$_c_3__busy_slow && 'true'"><i class="mdi mdi-thermostat"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hallway</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.climate.hallway.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.climate.hallway.t#6">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_4"
   data-signals="{_e: {binary_sensor: {front_door: {t#2: false, t#7: 'unavailable'}}}}"
   data-class:fh-active="$_e.binary_sensor.front_door.t#2">  <div class="fh-tile fh-tappable "  data-on:click="$_c_4__busy ? '' : $_var_root__popups__pending = 'moreinfo_binary_sensor_front_door'; @post('sse/call/cards/call_5?node=c_4', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -828,7 +828,7 @@
   data-class:fh-busy-spin="$_c_4__busy_slow"
   data-attr:aria-busy="$_c_4__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.binary_sensor.front_door.t#7">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.binary_sensor.front_door.t#7">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_5"
   data-signals="{_e: {media_player: {tv: {t#3: true, t#8: false, t#9: 'unavailable'}}}}"
   data-class:fh-active="$_e.media_player.tv.t#8">  <div class="fh-tile fh-tappable fh-disabled"  data-on:click="$_c_5__busy ? '' : $_e.media_player.tv.t#3 ? '' : @post('sse/call/cards/call_6?node=c_5', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -840,7 +840,7 @@
   data-class:fh-busy-spin="$_c_5__busy_slow"
   data-attr:aria-busy="$_c_5__busy_slow && 'true'"><i class="mdi mdi-speaker"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room TV</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.media_player.tv.t#9">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.media_player.tv.t#9">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_6"
   data-signals="{_e: {lock: {front_door: {t#10: false, t#11: 'mdi mdi-lock', t#12: 'unavailable'}}}}"
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile fh-tappable "  data-on:click="$_c_6__busy ? '' : $_var_root__popups__pending = 'moreinfo_lock_front_door'; @post('sse/call/cards/call_7?node=c_6', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -853,7 +853,7 @@
   data-attr:aria-busy="$_c_6__busy_slow && 'true'"><i class="mdi mdi-lock"
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12">unavailable</span></span></span></div><div class="fh-tile-end"></div></article>
+  data-text="$_e.lock.front_door.t#12">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_7"
   data-signals="{_e: {light: {kitchen: {t#2: false}}}}"
   data-class:fh-active="$_e.light.kitchen.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
@@ -867,7 +867,7 @@
   data-on-signal-patch-filter="{include:/^_c_7_end_0__error$/}"
   data-on-signal-patch="$_c_7_end_0__error && ($_c_7_end_0__checked = $_e.light.kitchen.t#13)"
   data-fh-tap="c_7_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_8"
   data-signals="{_e: {light: {living_room: {t#2: false}}}}"
   data-class:fh-active="$_e.light.living_room.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Living Room</span></span>
@@ -881,7 +881,7 @@
   data-on-signal-patch-filter="{include:/^_c_8_end_0__error$/}"
   data-on-signal-patch="$_c_8_end_0__error && ($_c_8_end_0__checked = $_e.light.living_room.t#13)"
   data-fh-tap="c_8_end_0" />
-  <span></span></label></div></article>
+  <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_9"
   data-signals="{_e: {light: {plug: {t#2: false}}}}"
   data-class:fh-active="$_e.light.plug.t#2">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Plug</span></span>
@@ -895,7 +895,7 @@
   data-on-signal-patch-filter="{include:/^_c_9_end_0__error$/}"
   data-on-signal-patch="$_c_9_end_0__error && ($_c_9_end_0__checked = $_e.light.plug.t#13)"
   data-fh-tap="c_9_end_0" />
-  <span></span></label></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
+  <span></span></label></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_10"
   data-signals="{_e: {light: {kitchen: {t#3: true}}}}"
   data-on:click="$_c_10__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/cards/call_2?node=c_10', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.kitchen.t#3"
   data-fh-tap="c_10"
@@ -916,7 +916,7 @@
   data-class:fh-busy-spin="$_c_11__busy_slow"
   data-attr:aria-busy="$_c_11__busy_slow && 'true'"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen Ceiling Spotlights Above The Sink</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.light.spotlights.t#14">unavailable</span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_12"
+  data-text="$_e.light.spotlights.t#14">unavailable</span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom"></div></article><button class="fh-cell fh-press fh-size-large fh-badged" id="c_12"
   data-signals="{_e: {light: {spotlights: {t#3: true}}}}"
   data-on:click="$_c_12__busy ? '' : $_e.light.spotlights.t#3 ? '' : @post('sse/call/cards/call_9?node=c_12', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.spotlights.t#3"
   data-fh-tap="c_12"
@@ -947,7 +947,7 @@
   data-class:fh-active="$_e.lock.front_door.t#10">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class=""
   data-attr:class="$_e.lock.front_door.t#11"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div>
+  data-text="$_e.lock.front_door.t#12"></span></span></span></div><div class="fh-tile-end"></div><div class="fh-tile-bottom">
 <div class="fh-cell fh-row" id="moreinfo_lock_front_door_0_0_bottom_0"><button class="fh-cell fh-press fh-size-large fh-badged" id="moreinfo_lock_front_door_0_0_bottom_0_0"
   data-on:click="$_moreinfo_lock_front_door_0_0_bottom_0_0__busy ? '' : $_e.lock.front_door.t#18 ? '' : @post('sse/call/cards/call_13?node=moreinfo_lock_front_door_0_0_bottom_0_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#18"
@@ -975,7 +975,7 @@
   data-class:fh-error="$_moreinfo_lock_front_door_0_0_bottom_1__error"><span class="fh-badge fh-icon-shape"
   data-fh-slow="_moreinfo_lock_front_door_0_0_bottom_1__busy"
   data-class:fh-busy-spin="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow"
-  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></article>
+  data-attr:aria-busy="$_moreinfo_lock_front_door_0_0_bottom_1__busy_slow && 'true'"><i class="mdi mdi-door-open"></i></span><span class="fh-text"><span class="fh-text-run">Open</span></span></button></div></article>
 <div class="fh-cell fh-card fh-entity-info" id="moreinfo_lock_front_door_0_1">  <code class="fh-entity-info-id">lock.front_door</code>  <pre class="fh-entity-info-attrs">friendly_name: Front Door Lock&#10;supported_features: 1</pre></div><button class="fh-cell fh-press fh-size-large " id="moreinfo_lock_front_door_0_2"
   data-on:click="$_moreinfo_lock_front_door_0_2__busy ? '' : @post('sse/call/cards/call_10?node=moreinfo_lock_front_door_0_2', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-fh-tap="moreinfo_lock_front_door_0_2"
