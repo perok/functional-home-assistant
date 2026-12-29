@@ -1,0 +1,62 @@
+/// What an entity shows when a card is told nothing: its `reading`.
+///
+/// Vendored from Home Assistant's tile card (frontend `dev`, checked 2026-12-29):
+/// which attribute stands beside the state is `common/entity/entity_content.ts`,
+/// what is left out at 0 `components/entity/render-entity-value.ts`, and an update's
+/// words `data/update.ts`.
+///
+/// Two differ, since the server sends a value when it changes and does not tick: an
+/// activation is the clock time where HA counts "5 minutes ago", and a timer is its
+/// state where HA counts down.
+module hass.readings
+
+import "../core/slot.pkl" as slotMod
+import "../core/simple.pkl" as simpleMod
+import "../hass.pkl"
+import "active.pkl" as activeTables
+
+const function of(e: hass.Entity): slotMod.Reading =
+  if (activeTables.lastHappened.contains(e.domain)) slotMod.celReading(CLOCK_TIME)
+  else if (e is hass.BinarySensorEntity && e.stateWords != null)
+    let (words = e.stateWords!!)
+      // Any other state, `unavailable` say, as itself.
+      simpleMod.matchOf(new Mapping { ["on"] = words.on; ["off"] = words.off }, new slotMod.EntityRead {})
+  // A light that is only on or off never has a brightness to read.
+  else if (e is hass.LightEntity && !e.supportsBrightness) slotMod.stateWithUnit
+  else byDomain.getOrNull(e.domain) ?? slotMod.stateWithUnit
+
+const local byDomain: Mapping<String, slotMod.Reading> = new {
+  ["climate"] = slotMod.celReading(
+    "value.state + value.attr[?'current_temperature'].optMap(t, ' · ' + str(t) + value.attr[?'temperature_unit'].optMap(u, ' ' + u).orValue('°')).orValue('')")
+  ["humidifier"] = slotMod.celReading(
+    "value.state + value.attr[?'current_humidity'].optMap(h, ' · ' + str(h) + ' %').orValue('')")
+  ["cover"] = position
+  ["valve"] = position
+  ["light"] = level("brightness", "math.round(num(v) * 100.0 / 255.0)")
+  ["fan"] = level("percentage", "math.round(num(v))")
+  ["update"] = slotMod.celReading(#"""
+    value.attr[?'in_progress'].orValue(false) != false
+      ? 'installing' + value.attr[?'update_percentage'].optMap(p, ' ' + str(p) + ' %').orValue('')
+      : value.state == 'on' ? 'update available'
+      : value.state != 'off' ? value.state
+      : value.attr[?'skipped_version'].optMap(s, s == value.attr[?'latest_version'].orValue('') ? s : 'up-to-date').orValue('up-to-date')
+    """#)
+}
+
+const local position: slotMod.Reading = slotMod.celReading(
+  "value.state + value.attr[?'current_position'].optMap(p, num(p) == 0.0 ? '' : ' · ' + str(p) + ' %').orValue('')")
+
+/// The attribute as a percentage, and the state while there is none or it is 0.
+const local function level(attrName: String, percent: String): slotMod.Reading =
+  slotMod.celReading("value.attr[?'\(attrName)'].optMap(v, num(v) == 0.0 ? value.state : str(\(percent)) + ' %').orValue(value.state)")
+
+/// A timestamp state as the clock time it names, `18:03`, in `time_zone`: the
+/// server's, which under the add-on is HA's own (Supervisor sets `TZ`). Any
+/// other state passes through, so `unknown` still reads.
+const local CLOCK_TIME: String = #"""
+  value.state.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T')
+    ? cel.bind(t, timestamp(value.state),
+        cel.bind(h, t.getHours(time_zone), cel.bind(m, t.getMinutes(time_zone),
+          (h < 10 ? '0' : '') + string(h) + ':' + (m < 10 ? '0' : '') + string(m))))
+    : value.state
+  """#

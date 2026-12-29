@@ -482,28 +482,6 @@ const function activeAs(e: hass.Entity, yes: String|Boolean, no: String|Boolean)
       entityId = e.entity_id
     }
 
-/// A timestamp state as the clock time it names, `18:03`, in `time_zone`: the
-/// server's, which under the add-on is HA's own (Supervisor sets `TZ`). Any
-/// other state passes through, so `unknown` still reads.
-const CLOCK_TIME_EXPR: String = #"""
-  value.state.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T')
-    ? cel.bind(t, timestamp(value.state),
-        cel.bind(h, t.getHours(time_zone), cel.bind(m, t.getMinutes(time_zone),
-          (h < 10 ? '0' : '') + string(h) + ':' + (m < 10 ? '0' : '') + string(m))))
-    : value.state
-  """#
-
-/// What an entity card reads out when told nothing: the clock time of a scene
-/// or a button's last activation, HA's word for it on a binary sensor with a
-/// device class (a door's `closed`), else the state with its unit.
-const function valueOf(e: hass.Entity): Reading =
-  if (activeTables.lastHappened.contains(e.domain)) celReading(CLOCK_TIME_EXPR)
-  else if (e is hass.BinarySensorEntity && e.stateWords != null)
-    let (words = e.stateWords!!)
-      // Any other state, `unavailable` say, as itself.
-      simpleMod.matchOf(new Mapping { ["on"] = words.on; ["off"] = words.off }, new EntityRead {})
-  else stateWithUnit
-
 /// The state and its unit, an unavailable entity's word in its place.
 const stateWithUnit: Reading = textReading(simpleMod.state().withUnit())
 

@@ -136,6 +136,19 @@ name: another attribute (`temperature_unit`), a fixed one (`%`), a share of a ra
 `unit_of_measurement`. `Reading.withUnit()` looks there, so `c.attr("x")` and `e.attrs.x` get the same.
 Only when asked: a reading in an expression or an icon wants the bare value.
 
+### `e.reading`: what an entity shows by itself
+
+HA's tile card shows a heater as `heat · 21.6 °C`, a light as its brightness and an update as how far the
+install is. `e.reading` is that as one reading (`hass/readings.pkl`), which an entity card's `value` starts
+from and any card can show.
+
+- **In the library and not in the dump**, as it is the same in every home and says nothing of this one.
+- **HA's rule for leaving out**: an attribute that is missing, or a level at 0, is not shown, and the state
+  stands alone.
+- **Two differ, because the server does not tick**: an activation is a clock time (HA: "5 minutes ago"),
+  and a timer shows its state (HA counts down).
+- **In raw states**, not HA's translated words, as everywhere a state is shown.
+
 ### Names only the server can check
 
 The build knows an attribute the dump carries, a modelled domain's schema and `e.attrs`. Any other name

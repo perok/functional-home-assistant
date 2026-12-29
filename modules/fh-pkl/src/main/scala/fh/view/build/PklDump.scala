@@ -590,7 +590,8 @@ object PklDump {
     "original_name",
     "members",
     "volatileAttrs",
-    "attrs"
+    "attrs",
+    "reading"
   )
 
   /** Modelled by the domain's schema, so not redeclared per entity. */
