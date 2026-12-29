@@ -236,7 +236,8 @@ class SiteFrameSuite extends ServerHarness {
             .flatMap(numbers =>
               parts.traverse_(
                 _.published.discrete
-                  .find(_.exists(_.version == numbers.max))
+                  // Or past it: a step starting numbers a version of its own.
+                  .find(_.exists(_.version >= numbers.max))
                   .compile
                   .drain
                   .timeout(10.seconds)

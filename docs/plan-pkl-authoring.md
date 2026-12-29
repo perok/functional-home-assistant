@@ -12,8 +12,9 @@ number, showing a live text or building a card out of parts is not.
 
 1. steps 1, 3, 6 and 8: built
 2. step 4's one vocabulary: the same option under the same name on every card
-3. step 2, then #804
-4. the rest: step 4's checked names, step 5, step 7
+3. step 2, then the climate card out of #804
+4. step 4's checked names, then step 5
+5. the gauge (step 9), if there is time; step 7 last
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
 settled.
@@ -56,12 +57,16 @@ Overlaps #329: that issue has one row per Home Assistant domain. Helpers (`input
 `input_number`) are outside its table but have the same gap. After this step, giving a domain a
 control means describing its values.
 
-#804 is finished on top of this step: its card stays, its own minus and plus go. Its open questions
-(tint, gauge, the smallest step) stay its own.
+**Decided:**
 
-**To decide:** a thin slider. Proposed: a part, the track alone, shown under an entity card's text;
-`c.entitySlider` stays the thick one. The drag moves out of the slider card so both use it. And the
-look of the minus and plus.
+- **The thin slider is a part**, the track alone, put in a card's `bottom`; `c.entitySlider` stays the
+  thick one. The drag moves out of the slider card so both use it.
+- **Minus and plus are one control that looks like one button**: minus at one end, plus at the other,
+  the value between them. It fits a card's `end` and fills the width in a `bottom`. The icons are
+  MDI's `minus` and `plus`.
+- **The climate card is a new pull request on top of this step**, with what #804 has that still
+  applies: the card, the mode as a dropdown, `.tint(…)` by the room's temperature, and a step never
+  finer than 0.5 °C. Its own minus and plus go.
 
 ## 3. Live text and icons
 
@@ -96,7 +101,8 @@ Tried against pkl-lsp and a real home's service list (643 services in 98 domains
   had no effect; a variable of one's own goes in `styles`.
 
 Beside it: `.and`, `.or` and `.not` on every condition, `gte` and `lte`, the same option under the
-same name on every card, errors without the library's own frames, and `.render(c.entityCard)`, which
+same name on every card (what a card reads out is `value`, on a slider too; `.icon(null)` for none;
+`members { … }` for a slider's rows; the names they replace are removed), errors without the library's own frames, and `.render(c.entityCard)`, which
 builds but which the editor marks as a type error.
 
 ## 5. Taps
@@ -110,7 +116,8 @@ Nothing is broken; three things cannot be written, or only by hand.
 - **A confirmation** is a popup written by hand, as the lock's latch does it
   (`components/lock.pkl`). `.confirm("Open the door?")` on a tap would build that popup.
 
-**To decide:** whether two actions on one tap are wanted, or are a Home Assistant script's job.
+**Later:** one press that does two things, as turning the lights off and closing the popup. A Home
+Assistant script covers what happens in Home Assistant.
 
 ## 6. Your own card, between composing and writing a template
 
@@ -134,3 +141,16 @@ in ADR 0026.
 
 Left for later: BeerCSS 5 can be loaded piece by piece, and the slider no longer uses it. The whole
 stylesheet is 17 KB gzipped, so it is worth it only if a page's load says so.
+
+## 9. A gauge, and a thermostat made of it
+
+`c.gauge`, a base part that knows no Home Assistant: a ring open at the bottom, a range, one reading it
+is filled to, an optional second one marked on it, a colour, and places for what stands in the
+middle and below. A thermostat is that gauge filled in for a climate entity: the target large in the
+middle, the room's temperature under it, the stretch between the two in the full colour, and minus
+and plus below. It is changed by minus and plus first; dragging the ring is later work.
+
+**Decided:** the ring is our own SVG and not ApexCharts'. ApexCharts has a gauge, but
+nothing in its documentation lets a viewer drag it, it adds some 200 KB to the page, and it draws
+inside a shadow root, where a card's places cannot go. An arc is one path whose length is a live
+value, as the slider's fill is, so it is in the first paint and a theme can colour it.

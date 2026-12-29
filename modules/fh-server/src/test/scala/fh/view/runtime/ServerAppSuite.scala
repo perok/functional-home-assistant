@@ -125,7 +125,8 @@ class ServerAppSuite extends DumpOnTimeout {
         tmp,
         fewer,
         starting,
-        Server.SessionWindows.default.copy(answer = 200.millis)
+        Server.SessionWindows.default.copy(answer = 200.millis),
+        refreshed = true
       )
     } yield (tmp, before, booted._1, booted._2)).use {
       case (tmp, before, ts, prepared) =>
