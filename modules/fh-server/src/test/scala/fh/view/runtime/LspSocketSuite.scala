@@ -77,7 +77,9 @@ class LspSocketSuite extends DumpOnTimeout {
         _ <- IO.fromCompletableFuture(
           IO(socket.sendText(Initialize, true))
         )
-        answer <- IO.fromCompletableFuture(IO(client.answer)).timeout(30.seconds)
+        answer <- IO
+          .fromCompletableFuture(IO(client.answer))
+          .timeout(30.seconds)
         _ <- IO(socket.abort())
       } yield assert(answer.contains("capabilities"), clue = answer)
     }

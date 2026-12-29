@@ -16,7 +16,15 @@ const RETRY_MAX = 30_000
  * is told what is open.
  */
 export function languageServer(url: string, on: (state: LspState) => void): LSPClient {
-  const client = new LSPClient({ extensions: languageServerExtensions(), timeout: TIMEOUT })
+  const client = new LSPClient({
+    extensions: languageServerExtensions(),
+    timeout: TIMEOUT,
+    notificationHandlers: {
+      // The image has no Pkl CLI and needs none: the server writes what
+      // pkl-lsp would have asked it for.
+      "window/showMessage": (_, params) => params.message.startsWith("Could not find Pkl CLI"),
+    },
+  })
   let retry = RETRY_MIN
   const open = () => {
     const socket = new WebSocket(url)

@@ -76,6 +76,8 @@ class EditorSmokeSuite extends SmokeSuite {
       page.keyboard().press("Escape")
       write(page, "local b: Int = \"no\"")
       assertThat(page.locator(".cm-lintRange-error").first).isVisible()
+      // Where pkl-lsp's own messages show, such as the one asking for a CLI.
+      assertThat(page.locator(".cm-panel")).hasCount(0)
     }
   }
 
