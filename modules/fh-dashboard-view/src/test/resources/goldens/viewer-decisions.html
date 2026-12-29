@@ -26,80 +26,85 @@
 <div class="fh-cell fh-row" id="c_0_0_branch_0"><h2 class="fh-cell fh-section fh-text" id="c_0_0_branch_0_0"><span class="fh-text-run">Mode a</span></h2></div></div>
 <div class="fh-cell fh-group" id="c_0_1">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_1_light_hall"
-  data-signals="{_e: {light: {hall: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.hall.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hall</span></span>
+  data-signals="{_e: {light: {hall: {t#1: false, t#2: 'mdi mdi-lightbulb-off'}}}}"
+  data-class:fh-active="$_e.light.hall.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb-off"
+  data-attr:class="$_e.light.hall.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hall</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_1_light_hall_end_0"
-  data-signals="{_c_0_1_light_hall_end_0__checked: '', _e: {light: {hall: {t#2: '', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.hall.t#2"
-  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#3"
+  data-signals="{_c_0_1_light_hall_end_0__checked: '', _e: {light: {hall: {t#3: '', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.hall.t#3"
+  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#4"
   data-class:fh-loading="$_c_0_1_light_hall_end_0__busy"
   data-class:fh-error="$_c_0_1_light_hall_end_0__error">  <input type="checkbox" value="on" aria-label="Hall"  data-bind="_c_0_1_light_hall_end_0__checked"
-  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#3 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.hall.t#3"
+  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#4 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.hall.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_hall_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#2)"
+  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#3)"
   data-fh-tap="c_0_1_light_hall_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_0_1_light_porch"
-  data-signals="{_e: {light: {porch: {t#1: true}}}}"
-  data-class:fh-active="$_e.light.porch.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Porch</span></span>
+  data-signals="{_e: {light: {porch: {t#1: true, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.porch.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.porch.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Porch</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_1_light_porch_end_0"
-  data-signals="{_c_0_1_light_porch_end_0__checked: 'on', _e: {light: {porch: {t#2: 'on', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.porch.t#2"
-  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#3"
+  data-signals="{_c_0_1_light_porch_end_0__checked: 'on', _e: {light: {porch: {t#3: 'on', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.porch.t#3"
+  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#4"
   data-class:fh-loading="$_c_0_1_light_porch_end_0__busy"
   data-class:fh-error="$_c_0_1_light_porch_end_0__error">  <input type="checkbox" value="on" aria-label="Porch" checked data-bind="_c_0_1_light_porch_end_0__checked"
-  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#3 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.porch.t#3"
+  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#4 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.porch.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_porch_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#2)"
+  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#3)"
   data-fh-tap="c_0_1_light_porch_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div>
 <div class="fh-cell" id="c_0_2"><p></p></div>
 <div class="fh-cell fh-group" id="c_0_3">
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_0_3_light_shelf"
-  data-signals="{_e: {light: {shelf: {t#1: true}}}}"
-  data-class:fh-active="$_e.light.shelf.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Shelf</span></span>
+  data-signals="{_e: {light: {shelf: {t#1: true, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.shelf.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.shelf.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Shelf</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_shelf_end_0"
-  data-signals="{_c_0_3_light_shelf_end_0__checked: 'on', _e: {light: {shelf: {t#2: 'on', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.shelf.t#2"
-  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#3"
+  data-signals="{_c_0_3_light_shelf_end_0__checked: 'on', _e: {light: {shelf: {t#3: 'on', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.shelf.t#3"
+  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#4"
   data-class:fh-loading="$_c_0_3_light_shelf_end_0__busy"
   data-class:fh-error="$_c_0_3_light_shelf_end_0__error">  <input type="checkbox" value="on" aria-label="Shelf" checked data-bind="_c_0_3_light_shelf_end_0__checked"
-  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#3 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.shelf.t#3"
+  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#4 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.shelf.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_shelf_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#2)"
+  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#3)"
   data-fh-tap="c_0_3_light_shelf_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3_light_desk"
-  data-signals="{_e: {light: {desk: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.desk.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Desk</span></span>
+  data-signals="{_e: {light: {desk: {t#1: false, t#2: 'mdi mdi-lightbulb-off'}}}}"
+  data-class:fh-active="$_e.light.desk.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb-off"
+  data-attr:class="$_e.light.desk.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Desk</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_desk_end_0"
-  data-signals="{_c_0_3_light_desk_end_0__checked: '', _e: {light: {desk: {t#2: '', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.desk.t#2"
-  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#3"
+  data-signals="{_c_0_3_light_desk_end_0__checked: '', _e: {light: {desk: {t#3: '', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.desk.t#3"
+  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#4"
   data-class:fh-loading="$_c_0_3_light_desk_end_0__busy"
   data-class:fh-error="$_c_0_3_light_desk_end_0__error">  <input type="checkbox" value="on" aria-label="Desk"  data-bind="_c_0_3_light_desk_end_0__checked"
-  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#3 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.desk.t#3"
+  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#4 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.desk.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_desk_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#2)"
+  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#3)"
   data-fh-tap="c_0_3_light_desk_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3_light_sofa"
-  data-signals="{_e: {light: {sofa: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.sofa.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Sofa</span></span>
+  data-signals="{_e: {light: {sofa: {t#1: false, t#2: 'mdi mdi-lightbulb-off'}}}}"
+  data-class:fh-active="$_e.light.sofa.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb-off"
+  data-attr:class="$_e.light.sofa.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Sofa</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_sofa_end_0"
-  data-signals="{_c_0_3_light_sofa_end_0__checked: '', _e: {light: {sofa: {t#2: '', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.sofa.t#2"
-  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#3"
+  data-signals="{_c_0_3_light_sofa_end_0__checked: '', _e: {light: {sofa: {t#3: '', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.sofa.t#3"
+  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#4"
   data-class:fh-loading="$_c_0_3_light_sofa_end_0__busy"
   data-class:fh-error="$_c_0_3_light_sofa_end_0__error">  <input type="checkbox" value="on" aria-label="Sofa"  data-bind="_c_0_3_light_sofa_end_0__checked"
-  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#3 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.sofa.t#3"
+  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#4 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.sofa.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_sofa_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#2)"
+  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#3)"
   data-fh-tap="c_0_3_light_sofa_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div></div></div></div><div class="" id="popups"></div></div>
 <!-- ==== as fixtured · case c_0_0_branch_0 ==== -->
@@ -107,16 +112,17 @@
 <!-- ==== as fixtured · case c_0_0_branch_1 ==== -->
 <div class="fh-cell fh-row" id="c_0_0_branch_1">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_0_branch_1_0"
-  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
+  data-class:fh-active="$_e.light.kitchen.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class=""
+  data-attr:class="$_e.light.kitchen.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Kitchen</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_0_branch_1_0_end_0"
-  data-attr:data-switched="$_e.light.kitchen.t#2"
-  data-class:fh-disabled="$_c_0_0_branch_1_0_end_0__busy || $_e.light.kitchen.t#3"
+  data-attr:data-switched="$_e.light.kitchen.t#3"
+  data-class:fh-disabled="$_c_0_0_branch_1_0_end_0__busy || $_e.light.kitchen.t#4"
   data-class:fh-loading="$_c_0_0_branch_1_0_end_0__busy"
   data-class:fh-error="$_c_0_0_branch_1_0_end_0__error">  <input type="checkbox" value="on" aria-label="Kitchen"  data-bind="_c_0_0_branch_1_0_end_0__checked"
-  data-on:click="$_c_0_0_branch_1_0_end_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/viewer-decisions/call_8?node=c_0_0_branch_1_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.kitchen.t#3"
+  data-on:click="$_c_0_0_branch_1_0_end_0__busy ? '' : $_e.light.kitchen.t#4 ? '' : @post('sse/call/viewer-decisions/call_8?node=c_0_0_branch_1_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.kitchen.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_0_branch_1_0_end_0__error$/}"
-  data-on-signal-patch="$_c_0_0_branch_1_0_end_0__error && ($_c_0_0_branch_1_0_end_0__checked = $_e.light.kitchen.t#2)"
+  data-on-signal-patch="$_c_0_0_branch_1_0_end_0__error && ($_c_0_0_branch_1_0_end_0__checked = $_e.light.kitchen.t#3)"
   data-fh-tap="c_0_0_branch_1_0_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div>
 <!-- ==== as fixtured · case c_0_0_branch_2 ==== -->
@@ -125,78 +131,78 @@
 <h2 class="fh-cell fh-section fh-text" id="c_0_0_branch_0_0"><span class="fh-text-run">Mode a</span></h2>
 <!-- ==== as fixtured · patch c_0_0_branch_1_0_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_0_0_branch_1_0_end_0"
-  data-attr:data-switched="$_e.light.kitchen.t#2"
-  data-class:fh-disabled="$_c_0_0_branch_1_0_end_0__busy || $_e.light.kitchen.t#3"
+  data-attr:data-switched="$_e.light.kitchen.t#3"
+  data-class:fh-disabled="$_c_0_0_branch_1_0_end_0__busy || $_e.light.kitchen.t#4"
   data-class:fh-loading="$_c_0_0_branch_1_0_end_0__busy"
   data-class:fh-error="$_c_0_0_branch_1_0_end_0__error">  <input type="checkbox" value="on" aria-label="Kitchen"  data-bind="_c_0_0_branch_1_0_end_0__checked"
-  data-on:click="$_c_0_0_branch_1_0_end_0__busy ? '' : $_e.light.kitchen.t#3 ? '' : @post('sse/call/viewer-decisions/call_8?node=c_0_0_branch_1_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.kitchen.t#3"
+  data-on:click="$_c_0_0_branch_1_0_end_0__busy ? '' : $_e.light.kitchen.t#4 ? '' : @post('sse/call/viewer-decisions/call_8?node=c_0_0_branch_1_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.kitchen.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_0_branch_1_0_end_0__error$/}"
-  data-on-signal-patch="$_c_0_0_branch_1_0_end_0__error && ($_c_0_0_branch_1_0_end_0__checked = $_e.light.kitchen.t#2)"
+  data-on-signal-patch="$_c_0_0_branch_1_0_end_0__error && ($_c_0_0_branch_1_0_end_0__checked = $_e.light.kitchen.t#3)"
   data-fh-tap="c_0_0_branch_1_0_end_0" />
   <span></span></label>
 <!-- ==== as fixtured · patch c_0_0_branch_2_0 ==== -->
 <h2 class="fh-cell fh-section fh-text" id="c_0_0_branch_2_0"><span class="fh-text-run">Neither</span></h2>
 <!-- ==== as fixtured · patch c_0_1_light_hall_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_0_1_light_hall_end_0"
-  data-attr:data-switched="$_e.light.hall.t#2"
-  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#3"
+  data-attr:data-switched="$_e.light.hall.t#3"
+  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#4"
   data-class:fh-loading="$_c_0_1_light_hall_end_0__busy"
   data-class:fh-error="$_c_0_1_light_hall_end_0__error">  <input type="checkbox" value="on" aria-label="Hall"  data-bind="_c_0_1_light_hall_end_0__checked"
-  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#3 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.hall.t#3"
+  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#4 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.hall.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_hall_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#2)"
+  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#3)"
   data-fh-tap="c_0_1_light_hall_end_0" />
   <span></span></label>
 <!-- ==== as fixtured · patch c_0_1_light_porch_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_0_1_light_porch_end_0"
-  data-attr:data-switched="$_e.light.porch.t#2"
-  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#3"
+  data-attr:data-switched="$_e.light.porch.t#3"
+  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#4"
   data-class:fh-loading="$_c_0_1_light_porch_end_0__busy"
   data-class:fh-error="$_c_0_1_light_porch_end_0__error">  <input type="checkbox" value="on" aria-label="Porch"  data-bind="_c_0_1_light_porch_end_0__checked"
-  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#3 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.porch.t#3"
+  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#4 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.porch.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_porch_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#2)"
+  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#3)"
   data-fh-tap="c_0_1_light_porch_end_0" />
   <span></span></label>
 <!-- ==== as fixtured · patch c_0_2 ==== -->
 <div class="fh-cell" id="c_0_2"><p></p></div>
 <!-- ==== as fixtured · patch c_0_3_light_desk_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_0_3_light_desk_end_0"
-  data-attr:data-switched="$_e.light.desk.t#2"
-  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#3"
+  data-attr:data-switched="$_e.light.desk.t#3"
+  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#4"
   data-class:fh-loading="$_c_0_3_light_desk_end_0__busy"
   data-class:fh-error="$_c_0_3_light_desk_end_0__error">  <input type="checkbox" value="on" aria-label="Desk"  data-bind="_c_0_3_light_desk_end_0__checked"
-  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#3 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.desk.t#3"
+  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#4 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.desk.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_desk_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#2)"
+  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#3)"
   data-fh-tap="c_0_3_light_desk_end_0" />
   <span></span></label>
 <!-- ==== as fixtured · patch c_0_3_light_shelf_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_0_3_light_shelf_end_0"
-  data-attr:data-switched="$_e.light.shelf.t#2"
-  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#3"
+  data-attr:data-switched="$_e.light.shelf.t#3"
+  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#4"
   data-class:fh-loading="$_c_0_3_light_shelf_end_0__busy"
   data-class:fh-error="$_c_0_3_light_shelf_end_0__error">  <input type="checkbox" value="on" aria-label="Shelf"  data-bind="_c_0_3_light_shelf_end_0__checked"
-  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#3 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.shelf.t#3"
+  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#4 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.shelf.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_shelf_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#2)"
+  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#3)"
   data-fh-tap="c_0_3_light_shelf_end_0" />
   <span></span></label>
 <!-- ==== as fixtured · patch c_0_3_light_sofa_end_0 ==== -->
 <label class="fh-cell fh-switch" id="c_0_3_light_sofa_end_0"
-  data-attr:data-switched="$_e.light.sofa.t#2"
-  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#3"
+  data-attr:data-switched="$_e.light.sofa.t#3"
+  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#4"
   data-class:fh-loading="$_c_0_3_light_sofa_end_0__busy"
   data-class:fh-error="$_c_0_3_light_sofa_end_0__error">  <input type="checkbox" value="on" aria-label="Sofa"  data-bind="_c_0_3_light_sofa_end_0__checked"
-  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#3 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.sofa.t#3"
+  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#4 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.sofa.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_sofa_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#2)"
+  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#3)"
   data-fh-tap="c_0_3_light_sofa_end_0" />
   <span></span></label>
 <!-- ==== as fixtured · patch c_0_bar_0_0 ==== -->
@@ -247,80 +253,85 @@
 <div class="fh-cell fh-row" id="c_0_0_branch_0"><h2 class="fh-cell fh-section fh-text" id="c_0_0_branch_0_0"><span class="fh-text-run">Mode a</span></h2></div></div>
 <div class="fh-cell fh-group" id="c_0_1">
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_0_1_light_hall"
-  data-signals="{_e: {light: {hall: {t#1: true}}}}"
-  data-class:fh-active="$_e.light.hall.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hall</span></span>
+  data-signals="{_e: {light: {hall: {t#1: true, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.hall.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.hall.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hall</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_1_light_hall_end_0"
-  data-signals="{_c_0_1_light_hall_end_0__checked: 'on', _e: {light: {hall: {t#2: 'on', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.hall.t#2"
-  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#3"
+  data-signals="{_c_0_1_light_hall_end_0__checked: 'on', _e: {light: {hall: {t#3: 'on', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.hall.t#3"
+  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#4"
   data-class:fh-loading="$_c_0_1_light_hall_end_0__busy"
   data-class:fh-error="$_c_0_1_light_hall_end_0__error">  <input type="checkbox" value="on" aria-label="Hall" checked data-bind="_c_0_1_light_hall_end_0__checked"
-  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#3 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.hall.t#3"
+  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#4 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.hall.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_hall_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#2)"
+  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#3)"
   data-fh-tap="c_0_1_light_hall_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_1_light_porch"
-  data-signals="{_e: {light: {porch: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.porch.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Porch</span></span>
+  data-signals="{_e: {light: {porch: {t#1: false, t#2: 'mdi mdi-lightbulb-off'}}}}"
+  data-class:fh-active="$_e.light.porch.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb-off"
+  data-attr:class="$_e.light.porch.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Porch</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_1_light_porch_end_0"
-  data-signals="{_c_0_1_light_porch_end_0__checked: '', _e: {light: {porch: {t#2: '', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.porch.t#2"
-  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#3"
+  data-signals="{_c_0_1_light_porch_end_0__checked: '', _e: {light: {porch: {t#3: '', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.porch.t#3"
+  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#4"
   data-class:fh-loading="$_c_0_1_light_porch_end_0__busy"
   data-class:fh-error="$_c_0_1_light_porch_end_0__error">  <input type="checkbox" value="on" aria-label="Porch"  data-bind="_c_0_1_light_porch_end_0__checked"
-  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#3 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.porch.t#3"
+  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#4 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.porch.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_porch_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#2)"
+  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#3)"
   data-fh-tap="c_0_1_light_porch_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div>
 <div class="fh-cell" id="c_0_2"><p></p></div>
 <div class="fh-cell fh-group" id="c_0_3">
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_0_3_light_desk"
-  data-signals="{_e: {light: {desk: {t#1: true}}}}"
-  data-class:fh-active="$_e.light.desk.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Desk</span></span>
+  data-signals="{_e: {light: {desk: {t#1: true, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.desk.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.desk.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Desk</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_desk_end_0"
-  data-signals="{_c_0_3_light_desk_end_0__checked: 'on', _e: {light: {desk: {t#2: 'on', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.desk.t#2"
-  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#3"
+  data-signals="{_c_0_3_light_desk_end_0__checked: 'on', _e: {light: {desk: {t#3: 'on', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.desk.t#3"
+  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#4"
   data-class:fh-loading="$_c_0_3_light_desk_end_0__busy"
   data-class:fh-error="$_c_0_3_light_desk_end_0__error">  <input type="checkbox" value="on" aria-label="Desk" checked data-bind="_c_0_3_light_desk_end_0__checked"
-  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#3 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.desk.t#3"
+  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#4 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.desk.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_desk_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#2)"
+  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#3)"
   data-fh-tap="c_0_3_light_desk_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card fh-active" id="c_0_3_light_sofa"
-  data-signals="{_e: {light: {sofa: {t#1: true}}}}"
-  data-class:fh-active="$_e.light.sofa.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Sofa</span></span>
+  data-signals="{_e: {light: {sofa: {t#1: true, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.sofa.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.sofa.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Sofa</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_sofa_end_0"
-  data-signals="{_c_0_3_light_sofa_end_0__checked: 'on', _e: {light: {sofa: {t#2: 'on', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.sofa.t#2"
-  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#3"
+  data-signals="{_c_0_3_light_sofa_end_0__checked: 'on', _e: {light: {sofa: {t#3: 'on', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.sofa.t#3"
+  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#4"
   data-class:fh-loading="$_c_0_3_light_sofa_end_0__busy"
   data-class:fh-error="$_c_0_3_light_sofa_end_0__error">  <input type="checkbox" value="on" aria-label="Sofa" checked data-bind="_c_0_3_light_sofa_end_0__checked"
-  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#3 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.sofa.t#3"
+  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#4 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.sofa.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_sofa_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#2)"
+  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#3)"
   data-fh-tap="c_0_3_light_sofa_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3_light_shelf"
-  data-signals="{_e: {light: {shelf: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.shelf.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Shelf</span></span>
+  data-signals="{_e: {light: {shelf: {t#1: false, t#2: 'mdi mdi-lightbulb-off'}}}}"
+  data-class:fh-active="$_e.light.shelf.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb-off"
+  data-attr:class="$_e.light.shelf.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Shelf</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_shelf_end_0"
-  data-signals="{_c_0_3_light_shelf_end_0__checked: '', _e: {light: {shelf: {t#2: '', t#3: false}}}}"
-  data-attr:data-switched="$_e.light.shelf.t#2"
-  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#3"
+  data-signals="{_c_0_3_light_shelf_end_0__checked: '', _e: {light: {shelf: {t#3: '', t#4: false}}}}"
+  data-attr:data-switched="$_e.light.shelf.t#3"
+  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#4"
   data-class:fh-loading="$_c_0_3_light_shelf_end_0__busy"
   data-class:fh-error="$_c_0_3_light_shelf_end_0__error">  <input type="checkbox" value="on" aria-label="Shelf"  data-bind="_c_0_3_light_shelf_end_0__checked"
-  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#3 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
-  data-attr:disabled="$_e.light.shelf.t#3"
+  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#4 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-attr:disabled="$_e.light.shelf.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_shelf_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#2)"
+  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#3)"
   data-fh-tap="c_0_3_light_shelf_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div></div></div></div><div class="" id="popups"></div></div>
 <!-- ==== flipped · case c_0_0_branch_0: as fixtured ==== -->
@@ -365,75 +376,80 @@
 <div class="fh-cell fh-row" id="c_0_0_branch_0"><h2 class="fh-cell fh-section fh-text" id="c_0_0_branch_0_0"><span class="fh-text-run">Mode a</span></h2></div></div>
 <div class="fh-cell fh-group" id="c_0_1">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_1_light_hall"
-  data-signals="{_e: {light: {hall: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.hall.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hall</span></span>
+  data-signals="{_e: {light: {hall: {t#1: false, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.hall.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.hall.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Hall</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_1_light_hall_end_0"
-  data-signals="{_c_0_1_light_hall_end_0__checked: '', _e: {light: {hall: {t#2: '', t#3: true}}}}"
-  data-attr:data-switched="$_e.light.hall.t#2"
-  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#3"
+  data-signals="{_c_0_1_light_hall_end_0__checked: '', _e: {light: {hall: {t#3: '', t#4: true}}}}"
+  data-attr:data-switched="$_e.light.hall.t#3"
+  data-class:fh-disabled="$_c_0_1_light_hall_end_0__busy || $_e.light.hall.t#4"
   data-class:fh-loading="$_c_0_1_light_hall_end_0__busy"
   data-class:fh-error="$_c_0_1_light_hall_end_0__error">  <input type="checkbox" value="on" aria-label="Hall"  data-bind="_c_0_1_light_hall_end_0__checked"
-  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#3 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.hall.t#3"
+  data-on:click="$_c_0_1_light_hall_end_0__busy ? '' : $_e.light.hall.t#4 ? '' : @post('sse/call/viewer-decisions/call_3?node=c_0_1_light_hall_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.hall.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_hall_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#2)"
+  data-on-signal-patch="$_c_0_1_light_hall_end_0__error && ($_c_0_1_light_hall_end_0__checked = $_e.light.hall.t#3)"
   data-fh-tap="c_0_1_light_hall_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_1_light_porch"
-  data-signals="{_e: {light: {porch: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.porch.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Porch</span></span>
+  data-signals="{_e: {light: {porch: {t#1: false, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.porch.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.porch.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Porch</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_1_light_porch_end_0"
-  data-signals="{_c_0_1_light_porch_end_0__checked: '', _e: {light: {porch: {t#2: '', t#3: true}}}}"
-  data-attr:data-switched="$_e.light.porch.t#2"
-  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#3"
+  data-signals="{_c_0_1_light_porch_end_0__checked: '', _e: {light: {porch: {t#3: '', t#4: true}}}}"
+  data-attr:data-switched="$_e.light.porch.t#3"
+  data-class:fh-disabled="$_c_0_1_light_porch_end_0__busy || $_e.light.porch.t#4"
   data-class:fh-loading="$_c_0_1_light_porch_end_0__busy"
   data-class:fh-error="$_c_0_1_light_porch_end_0__error">  <input type="checkbox" value="on" aria-label="Porch"  data-bind="_c_0_1_light_porch_end_0__checked"
-  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#3 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.porch.t#3"
+  data-on:click="$_c_0_1_light_porch_end_0__busy ? '' : $_e.light.porch.t#4 ? '' : @post('sse/call/viewer-decisions/call_4?node=c_0_1_light_porch_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.porch.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_1_light_porch_end_0__error$/}"
-  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#2)"
+  data-on-signal-patch="$_c_0_1_light_porch_end_0__error && ($_c_0_1_light_porch_end_0__checked = $_e.light.porch.t#3)"
   data-fh-tap="c_0_1_light_porch_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div>
 <div class="fh-cell" id="c_0_2"><p></p></div>
 <div class="fh-cell fh-group" id="c_0_3">
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3_light_desk"
-  data-signals="{_e: {light: {desk: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.desk.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Desk</span></span>
+  data-signals="{_e: {light: {desk: {t#1: false, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.desk.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.desk.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Desk</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_desk_end_0"
-  data-signals="{_c_0_3_light_desk_end_0__checked: '', _e: {light: {desk: {t#2: '', t#3: true}}}}"
-  data-attr:data-switched="$_e.light.desk.t#2"
-  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#3"
+  data-signals="{_c_0_3_light_desk_end_0__checked: '', _e: {light: {desk: {t#3: '', t#4: true}}}}"
+  data-attr:data-switched="$_e.light.desk.t#3"
+  data-class:fh-disabled="$_c_0_3_light_desk_end_0__busy || $_e.light.desk.t#4"
   data-class:fh-loading="$_c_0_3_light_desk_end_0__busy"
   data-class:fh-error="$_c_0_3_light_desk_end_0__error">  <input type="checkbox" value="on" aria-label="Desk"  data-bind="_c_0_3_light_desk_end_0__checked"
-  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#3 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.desk.t#3"
+  data-on:click="$_c_0_3_light_desk_end_0__busy ? '' : $_e.light.desk.t#4 ? '' : @post('sse/call/viewer-decisions/call_6?node=c_0_3_light_desk_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.desk.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_desk_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#2)"
+  data-on-signal-patch="$_c_0_3_light_desk_end_0__error && ($_c_0_3_light_desk_end_0__checked = $_e.light.desk.t#3)"
   data-fh-tap="c_0_3_light_desk_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3_light_shelf"
-  data-signals="{_e: {light: {shelf: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.shelf.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Shelf</span></span>
+  data-signals="{_e: {light: {shelf: {t#1: false, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.shelf.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.shelf.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Shelf</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_shelf_end_0"
-  data-signals="{_c_0_3_light_shelf_end_0__checked: '', _e: {light: {shelf: {t#2: '', t#3: true}}}}"
-  data-attr:data-switched="$_e.light.shelf.t#2"
-  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#3"
+  data-signals="{_c_0_3_light_shelf_end_0__checked: '', _e: {light: {shelf: {t#3: '', t#4: true}}}}"
+  data-attr:data-switched="$_e.light.shelf.t#3"
+  data-class:fh-disabled="$_c_0_3_light_shelf_end_0__busy || $_e.light.shelf.t#4"
   data-class:fh-loading="$_c_0_3_light_shelf_end_0__busy"
   data-class:fh-error="$_c_0_3_light_shelf_end_0__error">  <input type="checkbox" value="on" aria-label="Shelf"  data-bind="_c_0_3_light_shelf_end_0__checked"
-  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#3 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.shelf.t#3"
+  data-on:click="$_c_0_3_light_shelf_end_0__busy ? '' : $_e.light.shelf.t#4 ? '' : @post('sse/call/viewer-decisions/call_5?node=c_0_3_light_shelf_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.shelf.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_shelf_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#2)"
+  data-on-signal-patch="$_c_0_3_light_shelf_end_0__error && ($_c_0_3_light_shelf_end_0__checked = $_e.light.shelf.t#3)"
   data-fh-tap="c_0_3_light_shelf_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article>
 <article class="fh-cell fh-card fh-entity fh-tile-card" id="c_0_3_light_sofa"
-  data-signals="{_e: {light: {sofa: {t#1: false}}}}"
-  data-class:fh-active="$_e.light.sofa.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Sofa</span></span>
+  data-signals="{_e: {light: {sofa: {t#1: false, t#2: 'mdi mdi-lightbulb'}}}}"
+  data-class:fh-active="$_e.light.sofa.t#1">  <div class="fh-tile  "><span class="fh-badge fh-icon-shape fh-onoff"><i class="mdi mdi-lightbulb"
+  data-attr:class="$_e.light.sofa.t#2"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Sofa</span></span>
   </span></div><div class="fh-tile-end"><label class="fh-cell fh-switch" id="c_0_3_light_sofa_end_0"
-  data-signals="{_c_0_3_light_sofa_end_0__checked: '', _e: {light: {sofa: {t#2: '', t#3: true}}}}"
-  data-attr:data-switched="$_e.light.sofa.t#2"
-  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#3"
+  data-signals="{_c_0_3_light_sofa_end_0__checked: '', _e: {light: {sofa: {t#3: '', t#4: true}}}}"
+  data-attr:data-switched="$_e.light.sofa.t#3"
+  data-class:fh-disabled="$_c_0_3_light_sofa_end_0__busy || $_e.light.sofa.t#4"
   data-class:fh-loading="$_c_0_3_light_sofa_end_0__busy"
   data-class:fh-error="$_c_0_3_light_sofa_end_0__error">  <input type="checkbox" value="on" aria-label="Sofa"  data-bind="_c_0_3_light_sofa_end_0__checked"
-  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#3 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.sofa.t#3"
+  data-on:click="$_c_0_3_light_sofa_end_0__busy ? '' : $_e.light.sofa.t#4 ? '' : @post('sse/call/viewer-decisions/call_7?node=c_0_3_light_sofa_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })" disabled data-attr:disabled="$_e.light.sofa.t#4"
   data-on-signal-patch-filter="{include:/^_c_0_3_light_sofa_end_0__error$/}"
-  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#2)"
+  data-on-signal-patch="$_c_0_3_light_sofa_end_0__error && ($_c_0_3_light_sofa_end_0__checked = $_e.light.sofa.t#3)"
   data-fh-tap="c_0_3_light_sofa_end_0" />
   <span></span></label></div><div class="fh-tile-bottom"></div></article></div></div></div></div><div class="" id="popups"></div></div>
 <!-- ==== unavailable · case c_0_0_branch_0: as fixtured ==== -->

@@ -168,8 +168,21 @@
                           },
                           "icon" : {
                             "kind" : "Value",
-                            "source" : "mdi mdi-lightbulb",
+                            "signal" : {
+                              "kind" : "Attr",
+                              "name" : "class"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
                             "steps" : [
+                              {
+                                "cases" : {
+                                  "off" : "mdi mdi-lightbulb-off"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : "mdi mdi-lightbulb"
+                              },
                               {
                                 "kind" : "ThemeClasses"
                               }
@@ -281,8 +294,21 @@
                           },
                           "icon" : {
                             "kind" : "Value",
-                            "source" : "mdi mdi-lightbulb",
+                            "signal" : {
+                              "kind" : "Attr",
+                              "name" : "class"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
                             "steps" : [
+                              {
+                                "cases" : {
+                                  "off" : "mdi mdi-lightbulb-off"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : "mdi mdi-lightbulb"
+                              },
                               {
                                 "kind" : "ThemeClasses"
                               }
@@ -375,8 +401,21 @@
                           },
                           "icon" : {
                             "kind" : "Value",
-                            "source" : "mdi mdi-lightbulb",
+                            "signal" : {
+                              "kind" : "Attr",
+                              "name" : "class"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
                             "steps" : [
+                              {
+                                "cases" : {
+                                  "off" : "mdi mdi-lightbulb-off"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : "mdi mdi-lightbulb"
+                              },
                               {
                                 "kind" : "ThemeClasses"
                               }
@@ -469,8 +508,21 @@
                           },
                           "icon" : {
                             "kind" : "Value",
-                            "source" : "mdi mdi-lightbulb",
+                            "signal" : {
+                              "kind" : "Attr",
+                              "name" : "class"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
                             "steps" : [
+                              {
+                                "cases" : {
+                                  "off" : "mdi mdi-lightbulb-off"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : "mdi mdi-lightbulb"
+                              },
                               {
                                 "kind" : "ThemeClasses"
                               }
@@ -942,11 +994,10 @@
                               {
                                 "cases" : {
                                   "jammed" : "mdi mdi-lock-alert",
-                                  "locked" : "mdi mdi-lock",
                                   "locking" : "mdi mdi-lock-clock",
                                   "open" : "mdi mdi-lock-open-variant",
-                                  "opening" : "mdi mdi-lock-open-variant",
-                                  "unlocked" : "mdi mdi-lock-open",
+                                  "opening" : "mdi mdi-lock-clock",
+                                  "unlocked" : "mdi mdi-lock-open-variant",
                                   "unlocking" : "mdi mdi-lock-clock"
                                 },
                                 "kind" : "Match",
@@ -1516,8 +1567,21 @@
                                               },
                                               "icon" : {
                                                 "kind" : "Value",
-                                                "source" : "mdi mdi-lightbulb",
+                                                "signal" : {
+                                                  "kind" : "Attr",
+                                                  "name" : "class"
+                                                },
+                                                "source" : {
+                                                  "kind" : "Entity"
+                                                },
                                                 "steps" : [
+                                                  {
+                                                    "cases" : {
+                                                      "off" : "mdi mdi-lightbulb-off"
+                                                    },
+                                                    "kind" : "Match",
+                                                    "otherwise" : "mdi mdi-lightbulb"
+                                                  },
                                                   {
                                                     "kind" : "ThemeClasses"
                                                   }
@@ -1755,8 +1819,21 @@
                                                     },
                                                     "icon" : {
                                                       "kind" : "Value",
-                                                      "source" : "mdi mdi-lightbulb",
+                                                      "signal" : {
+                                                        "kind" : "Attr",
+                                                        "name" : "class"
+                                                      },
+                                                      "source" : {
+                                                        "kind" : "Entity"
+                                                      },
                                                       "steps" : [
+                                                        {
+                                                          "cases" : {
+                                                            "off" : "mdi mdi-lightbulb-off"
+                                                          },
+                                                          "kind" : "Match",
+                                                          "otherwise" : "mdi mdi-lightbulb"
+                                                        },
                                                         {
                                                           "kind" : "ThemeClasses"
                                                         }
@@ -1881,8 +1958,21 @@
                                                               },
                                                               "icon" : {
                                                                 "kind" : "Value",
-                                                                "source" : "mdi mdi-lightbulb",
+                                                                "signal" : {
+                                                                  "kind" : "Attr",
+                                                                  "name" : "class"
+                                                                },
+                                                                "source" : {
+                                                                  "kind" : "Entity"
+                                                                },
                                                                 "steps" : [
+                                                                  {
+                                                                    "cases" : {
+                                                                      "off" : "mdi mdi-lightbulb-off"
+                                                                    },
+                                                                    "kind" : "Match",
+                                                                    "otherwise" : "mdi mdi-lightbulb"
+                                                                  },
                                                                   {
                                                                     "kind" : "ThemeClasses"
                                                                   }
@@ -2796,11 +2886,10 @@
                                                         {
                                                           "cases" : {
                                                             "jammed" : "mdi mdi-lock-alert",
-                                                            "locked" : "mdi mdi-lock",
                                                             "locking" : "mdi mdi-lock-clock",
                                                             "open" : "mdi mdi-lock-open-variant",
-                                                            "opening" : "mdi mdi-lock-open-variant",
-                                                            "unlocked" : "mdi mdi-lock-open",
+                                                            "opening" : "mdi mdi-lock-clock",
+                                                            "unlocked" : "mdi mdi-lock-open-variant",
                                                             "unlocking" : "mdi mdi-lock-clock"
                                                           },
                                                           "kind" : "Match",
@@ -3116,11 +3205,10 @@
                                                         {
                                                           "cases" : {
                                                             "jammed" : "mdi mdi-lock-alert",
-                                                            "locked" : "mdi mdi-lock",
                                                             "locking" : "mdi mdi-lock-clock",
                                                             "open" : "mdi mdi-lock-open-variant",
-                                                            "opening" : "mdi mdi-lock-open-variant",
-                                                            "unlocked" : "mdi mdi-lock-open",
+                                                            "opening" : "mdi mdi-lock-clock",
+                                                            "unlocked" : "mdi mdi-lock-open-variant",
                                                             "unlocking" : "mdi mdi-lock-clock"
                                                           },
                                                           "kind" : "Match",

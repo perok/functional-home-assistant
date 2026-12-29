@@ -65,12 +65,13 @@ local class AnchorRoot extends nodeMod.Node {
 }
 local wireOf = (n: nodeMod.Node) -> nodeMod.cardsIn(List(n))[n.card]
 
-local kitchen: hass.LightEntity = new { entity_id = "light.kitchen" }
+// What the dump says of an icon is on the entity, so a fixture says it too.
+local kitchen: hass.LightEntity = new { entity_id = "light.kitchen"; haIcon = new hass.EntityIcon { default = "mdi:lightbulb" } }
 local dimmer: hass.LightEntity = new {
   entity_id = "light.dimmer"
   colourModes { "brightness" }
 }
-local outside: hass.SensorEntity = new { entity_id = "sensor.outside" }
+local outside: hass.SensorEntity = new { entity_id = "sensor.outside"; haIcon = new hass.EntityIcon { default = "mdi:eye" } }
 // Numeric: HA records statistics for it, which is the strong signal that the
 // reading is a number worth charting.
 local power: hass.SensorEntity = new {
@@ -94,13 +95,18 @@ local programMin: hass.SensorEntity = new {
 local applianceState: hass.SensorEntity = new { entity_id = "sensor.appliancestate" }
 // Default-tap fixtures (#106): a domain HA can toggle, one whose service the
 // state picks, one that only presses, and one with no action at all.
-local frontLock: hass.GenericEntity = new { entity_id = "lock.front"; domain = "lock" }
+local frontLock: hass.GenericEntity = new {
+  entity_id = "lock.front"
+  domain = "lock"
+  haIcon = new hass.EntityIcon { default = "mdi:lock"; state { ["unlocked"] = "mdi:lock-open-variant"; ["jammed"] = "mdi:lock-alert" } }
+}
 // The typed lock, with and without the one capability the domain defines.
 local latchLock: hass.LockEntity = new {
   entity_id = "lock.latch"
   supported_features = 1
+  haIcon = new hass.EntityIcon { default = "mdi:lock"; state { ["unlocked"] = "mdi:lock-open-variant"; ["jammed"] = "mdi:lock-alert" } }
 }
-local plainLock: hass.LockEntity = new { entity_id = "lock.plain" }
+local plainLock: hass.LockEntity = new { entity_id = "lock.plain"; haIcon = latchLock.haIcon }
 local doorbell: hass.GenericEntity = new { entity_id = "button.doorbell"; domain = "button" }
 local class StueArea extends hass.Area { area_id = "stue"; area_name = "Stue" }
 local stue = new StueArea {}
@@ -223,9 +229,9 @@ facts {
   }
 
   // ---- entity icons -----------------------------------------------------------
-  // Home Assistant's own precedence: the entity's own `icon` beats its
-  // device_class, which beats its domain. The last two are registry facts, so a
-  // LITERAL; its own icon moves, so a reading.
+  // The entity's own `icon` beats ours, which beats what Home Assistant draws for
+  // its kind (in the dump; which entry that is, `HaIconsSuite` checks). Its own
+  // icon moves, so a reading; one that follows nothing is a LITERAL.
 
   ["an entity's OWN icon wins, read live over what the registry decides"] {
     // Its own icon wins over the `running` device_class it also carries.
@@ -238,12 +244,26 @@ facts {
     }
   }
 
-  ["device_class beats the domain, so a temperature sensor is not a generic one"] {
-    local plain: hass.SensorEntity = new { entity_id = "sensor.p" }
-    c.entityCard(new E_temp { entity_id = "sensor.t" }).slotsByName["icon"].value == "mdi mdi-thermometer"
-    // No device_class at all -> the domain default, and no eval error for
-    // reading a property this entity does not have.
-    c.entityCard(plain).slotsByName["icon"].value == "mdi mdi-eye"
+  ["an icon that follows nothing is a literal"] {
+    c.entityCard(outside).slotsByName["icon"].value == "mdi mdi-eye"
+  }
+
+  ["ours wins over Home Assistant's"] {
+    local text: hass.GenericEntity = new {
+      entity_id = "input_text.note"
+      domain = "input_text"
+      haIcon = new hass.EntityIcon { default = "mdi:eye" }
+    }
+    c.entityCard(text).slotsByName["icon"].value == "mdi mdi-form-textbox"
+  }
+
+  ["an icon by number is one expression over the state, highest first"] {
+    local battery: hass.SensorEntity = new {
+      entity_id = "sensor.battery"
+      haIcon = new hass.EntityIcon { default = "mdi:battery-unknown"; range { [0] = "mdi:battery-alert"; [10] = "mdi:battery-10"; [100] = "mdi:battery" } }
+    }
+    local src = c.entityCard(battery).slotsByName["icon"].value.steps.toList().last.src
+    src.endsWith("n >= 100.0 ? 'mdi mdi-battery' : n >= 10.0 ? 'mdi mdi-battery-10' : n >= 0.0 ? 'mdi mdi-battery-alert' : 'mdi mdi-battery-unknown')")
   }
 
   ["an unknown domain emits NO icon slot, so the header renders none"] {
@@ -259,8 +279,7 @@ facts {
   ["a lock's glyph follows its state, as a shared signal"] {
     local tile = c.entityCard(latchLock)
     local m: simpleMod.Match = tile.slotsByName["icon"].value.steps.toList().last
-    m.cases.toMap()["locked"] == "mdi mdi-lock"
-    m.cases.toMap()["unlocked"] == "mdi mdi-lock-open"
+    m.cases.toMap()["unlocked"] == "mdi mdi-lock-open-variant"
     // `jammed` is the one lock state you want to notice from across the room,
     // and it is not "unlocked".
     m.cases.toMap()["jammed"] == "mdi mdi-lock-alert"
@@ -273,9 +292,8 @@ facts {
   }
 
   ["anything more specific than the domain beats the live glyph"] {
-    // HA's own precedence, and the reason `stateIconFor` re-checks it: an
-    // author's icon, a user's `icon` attribute and a device_class are all more
-    // specific than "this is a lock".
+    // An author's icon and a user's `icon` attribute are both more specific than
+    // "this is a lock".
     //
     // A plain String, not a `Reading` — which is the whole difference, and is also
     // why both tiers must resolve to the SAME shape of value: the template has
@@ -285,8 +303,7 @@ facts {
       == "icon"
   }
 
-  ["a domain with no state glyphs renders byte-identical to before"] {
-    // Most domains are not in the table, and they must not pay for it.
+  ["an icon that does not follow the state costs no signal"] {
     c.entityCard(kitchen).slotsByName["icon"].value == "mdi mdi-lightbulb"
   }
 

@@ -1,6 +1,6 @@
 package fh.view.testkit
 
-import fh.view.build.RegistryDump
+import fh.view.build.{HaIcons, RegistryDump}
 import fh.view.runtime.homeassistant.EntityState
 import api.homeassistant.ws.domain.EntitiesEvent
 import io.circe.Json
@@ -40,7 +40,14 @@ case class FixtureEntity(
     ) ++ RegistryDump.attributeFields(
       domain,
       attributes.removed("friendly_name")
-    ) ++ friendly.map("friendly_name" -> _)
+    ) ++ friendly.map("friendly_name" -> _) ++ RegistryDump.iconField(
+      FixtureEntity.icons.of(
+        domain,
+        attributes.get("device_class").flatMap(_.asString),
+        None,
+        None
+      )
+    )
     dumpKey -> Json.fromFields(fields)
   }
 
@@ -79,6 +86,19 @@ case class FixtureEntity(
 }
 
 object FixtureEntity {
+
+  /** Home Assistant 2026.12's answer for the kinds of entity, without what it
+    * says of attributes. No integration's: which are there is a home's own.
+    */
+  lazy val icons: HaIcons = {
+    val text = scala.io.Source.fromResource("ha-icons.json")(using
+      scala.io.Codec.UTF8
+    )
+    val tables =
+      try io.circe.parser.parse(text.mkString).fold(throw _, identity)
+      finally text.close()
+    HaIcons(tables, Json.obj())
+  }
 
   /** Strictly increasing, since [[fh.view.runtime.homeassistant.StateStore]]'s
     * recency guard drops anything not newer.

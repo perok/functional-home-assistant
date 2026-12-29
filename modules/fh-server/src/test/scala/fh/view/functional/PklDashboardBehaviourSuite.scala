@@ -1236,8 +1236,11 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
           assert(html.contains(">11<"), clue = html)
           assert(low.contains("mdi mdi-battery-20"), clue = low)
           assert(low.contains("\"7\""), clue = low)
-          // No glyph for another icon set: what the registry decides.
-          assert(foreign.contains("\"mdi mdi-battery\""), clue = foreign)
+          // No glyph for another icon set: Home Assistant's default for a battery.
+          assert(
+            foreign.contains("\"mdi mdi-battery-unknown\""),
+            clue = foreign
+          )
         }
       }
       .timeout(60.seconds)

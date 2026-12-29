@@ -52,6 +52,14 @@ object PklDump {
         )} = ${entityLiteral(eo, known, deviceSlugs)}""".stripMargin
     }
 
+    val iconDecls = entities
+      .flatMap((_, eo) => haIcon(eo))
+      .distinctBy(_._1)
+      .sortBy(_._1)
+      .map((name, icon) =>
+        s"const hidden ${iconConst(name)}: hassIcons.EntityIcon = ${iconLiteral(icon)}"
+      )
+
     // Each subclasses its `internal/dump-base.pkl` namespace, which declares the
     // property (so an empty house still has it) and derives `all`.
     val entitiesClass = namespace(
@@ -272,6 +280,9 @@ object PklDump {
        |
        |import "@fh-dashboard/hass.pkl"
        |import "@fh-dashboard/hass/attributes.pkl" as hassAttributes
+       |import "@fh-dashboard/hass/icons.pkl" as hassIcons
+       |
+       |${iconDecls.mkString("\n")}
        |
        |${entityDecls.mkString("\n\n")}
        |
@@ -290,6 +301,35 @@ object PklDump {
        |${deviceSection(deviceClasses, devicesClass)}
        |${(serviceClasses ++ servicesClass).mkString("\n\n")}
        |""".stripMargin
+  }
+
+  private def haIcon(eo: JsonObject): Option[(String, JsonObject)] =
+    eo("ha_icon").flatMap { i =>
+      val c = i.hcursor
+      (c.get[String]("name"), c.get[JsonObject]("icon")).tupled.toOption
+    }
+
+  private def iconConst(name: String): String = tick(s"i_$name")
+
+  /** Sorted, so that HA answering in another order is the same dump. */
+  private def iconLiteral(icon: JsonObject): String = {
+    def names(field: String): List[(String, String)] =
+      icon(field)
+        .flatMap(_.asObject)
+        .fold(Nil)(_.toList.flatMap((k, v) => v.asString.map(k -> _)))
+    def mapping(field: String, entries: List[(String, String)]) =
+      Option.when(entries.nonEmpty)(
+        s"$field { ${entries.map((k, v) => s"[$k] = ${pklString(v)}").mkString("; ")} }"
+      )
+    val ranges = names("range")
+      .flatMap((k, v) => k.toDoubleOption.map(n => (n, k, v)))
+      .sortBy(_._1)
+      .map((_, k, v) => k -> v)
+    List(
+      str(icon, "default").map(d => s"default = ${pklString(d)}"),
+      mapping("state", names("state").sorted.map((k, v) => pklString(k) -> v)),
+      mapping("range", ranges)
+    ).flatten.mkString("new { ", "; ", " }")
   }
 
   private def serviceClass(domain: String, service: String): String =
@@ -591,7 +631,8 @@ object PklDump {
     "members",
     "volatileAttrs",
     "attrs",
-    "reading"
+    "reading",
+    "haIcon"
   )
 
   /** Modelled by the domain's schema, so not redeclared per entity. */
@@ -944,6 +985,7 @@ object PklDump {
         s"  translation_key = ${pklString(v)}"
       ),
       str(eo, "original_name").map(v => s"  original_name = ${pklString(v)}"),
+      haIcon(eo).map((name, _) => s"  haIcon = ${iconConst(name)}"),
       eo("id_hidden")
         .flatMap(_.asBoolean)
         .filter(identity)

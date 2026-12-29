@@ -76,6 +76,15 @@ object RegistryDump {
       case _             => false
     }
 
+  /** [[PklDump]] writes each entry once, by its name. */
+  def iconField(icon: Option[HaIcons.Entry]): List[(String, Json)] =
+    icon
+      .map(i =>
+        "ha_icon" -> Json
+          .obj("name" -> Json.fromString(i.name), "icon" -> i.value)
+      )
+      .toList
+
   private val RangeDomains: Set[String] =
     Set("number", "input_number", "text", "input_text")
 
@@ -144,22 +153,34 @@ object RegistryDump {
       api.configAreaRegistryList,
       api.configFloorRegistryList,
       api.configAuthList,
-      api.getServices
-    ).flatMapN((states, registry, devices, areas, floors, accounts, services) =>
-      IO.blocking(
-        transform(
-          build(
-            states,
-            registry,
-            devices,
-            areas,
-            floors,
-            accounts,
-            carried,
-            services
+      api.getServices,
+      HaIcons.fetch(api)
+    ).flatMapN(
+      (
+          states,
+          registry,
+          devices,
+          areas,
+          floors,
+          accounts,
+          services,
+          icons
+      ) =>
+        IO.blocking(
+          transform(
+            build(
+              states,
+              registry,
+              devices,
+              areas,
+              floors,
+              accounts,
+              carried,
+              services,
+              icons
+            )
           )
         )
-      )
     )
 
   /** The first frame of `subscribe_entities`. The dump's is unfiltered, unlike
@@ -184,7 +205,8 @@ object RegistryDump {
       floors: List[Floor],
       accounts: List[HaAccount] = Nil,
       carried: Set[String] = CapabilityAttributes,
-      services: Json = Json.obj()
+      services: Json = Json.obj(),
+      icons: HaIcons = HaIcons.Empty
   ): Json = {
     val byEntityId: Map[String, RegistryEntity] =
       registry.map(e => ReadableEntityId.toString(e.entity_id) -> e).toMap
@@ -230,6 +252,13 @@ object RegistryDump {
             .flatMap(floorOfArea.get)
             .fold(Json.Null)(Json.fromString),
           "members" -> Json.fromValues(members(full))
+        ) ++ iconField(
+          icons.of(
+            domain,
+            full.attributes.get("device_class").flatMap(_.asString),
+            reg.map(_.platform),
+            reg.flatMap(_.translation_key)
+          )
         ) ++ attributeFields(
           domain,
           full.attributes

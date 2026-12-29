@@ -149,6 +149,14 @@ final class FakeHomeAssistant private (
         IO.pure(Nil)
       case _: `get_services` =>
         IO.pure(config.services)
+      case g: `frontend/get_icons` =>
+        IO.pure(
+          Json.obj(
+            "resources" -> (if (g.category == "entity_component")
+                              FixtureEntity.icons.components
+                            else FixtureEntity.icons.integrations)
+          )
+        )
       // Suites that care about users seed them through the dump they build.
       case _: `config/auth/list` =>
         IO.pure(Nil)

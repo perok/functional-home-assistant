@@ -1397,8 +1397,23 @@
                           },
                           "icon" : {
                             "kind" : "Value",
-                            "source" : "mdi mdi-speaker",
+                            "signal" : {
+                              "kind" : "Attr",
+                              "name" : "class"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
                             "steps" : [
+                              {
+                                "cases" : {
+                                  "off" : "mdi mdi-cast-off",
+                                  "paused" : "mdi mdi-cast-connected",
+                                  "playing" : "mdi mdi-cast-connected"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : "mdi mdi-cast"
+                              },
                               {
                                 "kind" : "ThemeClasses"
                               }
@@ -1853,8 +1868,21 @@
                           },
                           "icon" : {
                             "kind" : "Value",
-                            "source" : "mdi mdi-lightbulb",
+                            "signal" : {
+                              "kind" : "Attr",
+                              "name" : "class"
+                            },
+                            "source" : {
+                              "kind" : "Entity"
+                            },
                             "steps" : [
+                              {
+                                "cases" : {
+                                  "off" : "mdi mdi-lightbulb-off"
+                                },
+                                "kind" : "Match",
+                                "otherwise" : "mdi mdi-lightbulb"
+                              },
                               {
                                 "kind" : "ThemeClasses"
                               }
