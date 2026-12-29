@@ -7,7 +7,9 @@ import "../core/node.pkl" as nodeMod
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
+import "axis.pkl" as axisMod
 import "base/slider.pkl" as sliderBase
+import "controls.pkl" as controlsMod
 import "its.pkl" as itsMod
 import "select.pkl" as selectMod
 import "../hass.pkl"
@@ -32,7 +34,7 @@ const local sliderFillColourRgb: String =
   """#.trim()
 
 // `\(minK).0`: the double literal CEL needs, from whole kelvin.
-const local function sliderFillColourRamp(minK: Int, maxK: Int): String =
+const local function sliderFillColourRamp(minK: Number, maxK: Number): String =
   """
   value.attr[?'color_temp_kelvin'].optMap(k,
     cel.bind(t,
@@ -44,12 +46,7 @@ const local function sliderFillColourRamp(minK: Int, maxK: Int): String =
       + ',' + str(math.round(87.0 + 168.0 * t)) + ')')).orValue('')
   """.trim()
 
-/// What an [[EntitySlider]] drives: an entity (its domain's default axis) or
-/// one of its axes (`l.brightness`, `l.colourTemp`, `l.colour` for the hue),
-/// which carries its owner. A value rather than a selector, so
-/// `c.entitySlider(l.colourTemp)` on a light with no kelvin range is a
-/// nullability error the editor shows (ADR 0013, "Shapes considered").
-typealias SlideAxis = hass.Entity|hass.Axis
+typealias SlideAxis = axisMod.SlideAxis
 
 /// A slider on an axis of any entity, or on an entity with a
 /// [[hass.Entity.mainAxis]]; any other is a build error. The card is
@@ -58,23 +55,23 @@ class EntitySlider extends sliderBase.Slider {
   /// What this slider drives. `on` and `entity` default to each other, so
   /// either one is enough.
   hidden on: SlideAxis = entity
-  hidden entity: hass.Entity =
-    if (on is hass.Axis) on.owner else on
+  hidden entity: hass.Entity = axisMod.entityOf(on)
+  local ownAxis: hass.Axis = axisMod.axisOf(on, "c.entitySlider")
+  // What the axis says, which an author's amend overrides.
+  hidden action: String = ownAxis.service
+  hidden key: String = ownAxis.key
+  hidden min: Number = ownAxis.min
+  hidden max: Number = ownAxis.max
+  /// The attribute holding the live position; null is the state.
+  hidden valueAttr: String? = ownAxis.attr
+  /// The axis it sets, with those.
   hidden axis: hass.Axis =
-    if (on is hass.Axis) on
-    else entity.mainAxis ?? throw(noAxis("c.entitySlider", entity))
+    let (s = action) let (k = key) let (lo = min) let (hi = max) let (a = valueAttr)
+      (ownAxis) { service = s; key = k; min = lo; max = hi; attr = a }
+  /// Its readings and its call.
+  hidden control: axisMod.AxisControl = let (e = entity) let (a = axis) new { entity = e; axis = a }
   /// The hue's track and marker, a look of this card's.
   hidden hue: Boolean = on is hass.Colour
-  /// A list element no simple shape reaches, so such an axis reads through CEL.
-  hidden element: Int? = axis.element
-  // What the axis says, which an author's amend overrides.
-  hidden action: String = axis.service
-  hidden key: String = axis.key
-  hidden min: Number = axis.min
-  hidden max: Number = axis.max
-  // The attribute holding the live position, so a second axis of the same
-  // entity tracks the value it writes. Null is the state.
-  hidden valueAttr: String? = axis.attr
   /// The hue's full saturation, as Mushroom's hue slider: a pastel is a colour
   /// wheel's job, and white is the kelvin axis'.
   valueRest = axis.sentWith
@@ -85,31 +82,18 @@ class EntitySlider extends sliderBase.Slider {
       entity.colourModes.toList().contains("color_temp")
     else false
   hidden fillColorExpr: String =
-    if (hue) "\(valueExpr).optMap(h, 'hsl(' + str(math.round(h)) + ',100%,50%)').orValue('')"
-    else if (on is hass.ColourTemp && reportsKelvin) sliderFillColourRamp(min, max)
+    if (hue) "\(control.valueExpr).optMap(h, 'hsl(' + str(math.round(h)) + ',100%,50%)').orValue('')"
+    else if (on is hass.ColourTemp && reportsKelvin) sliderFillColourRamp(axis.min, axis.max)
     else sliderFillColourRgb
   /// Whether the fill colour can change. Where it cannot — most lights — the
   /// base paints a constant, with no signal and no CEL behind it. A hue's is
   /// its marker, in the hue it marks.
   hidden fillColourMoves: Boolean =
     hue || (on is hass.ColourTemp && reportsKelvin) || reportsRgb
-  /// The guarded position read, an optional (empty while a light is off): splice
-  /// it as `\(valueExpr).optMap(v, …).orValue(…)`.
-  hidden valueExpr: String =
-    // The binding is named for the attribute (`hs`), as the hue's always was.
-    if (valueAttr == null) "(value.state.matches('^-?[0-9]+([.][0-9]+)?$') ? optional.of(double(value.state)) : optional.none())"
-    else if (element != null)
-      let (b = valueAttr.split("_").first)
-        "value.attr[?'\(valueAttr)'].optMap(\(b), double(\(b)[\(element)]))"
-    else "value.attr[?'\(valueAttr)']"
-  rangeMin = min
-  rangeMax = max
+  rangeMin = axis.min
+  rangeMax = axis.max
   rangeStep = axis.step
   unit = axis.unit
-  /// The range as CEL double literals, since `/` on two ints divides as
-  /// integers.
-  hidden minExpr: String = "\(min.toFloat())"
-  hidden maxExpr: String = "\(max.toFloat())"
   /// A light whose only colour mode is `onoff` has no brightness to set, so the
   /// row becomes a toggle — same pill, filled all-or-nothing, tapped rather than
   /// dragged — and a group's rows still match. HA's positive `onoff`, not "no
@@ -119,19 +103,6 @@ class EntitySlider extends sliderBase.Slider {
   /// What a tap on a [[toggleOnly]] row does; every domain with a slider row has
   /// a toggle.
   hidden toggleTap: tapMod.TapAction = tapMod.toggle(entity)
-  // The drag supplies the value. Refuses only while unavailable — an
-  // `opening` cover takes a new position.
-  hidden commitTap: tapMod.Call =
-    tapMod.call(action, entity).postingChecked(key,
-      (sliderBase.slide) {
-        type =
-          if (axis.sentWith != null) "list(real)"
-          else if (rangeMin is Int && rangeMax is Int && rangeStep is Int) "int"
-          else "real"
-      },
-      // The range the track draws, so the two cannot disagree.
-      if (axis.sentWith == null) simpleMod.within(rangeMin, rangeMax)
-      else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
   icon = icons.iconOf(entity)
   /// What the line reads out: text or a reading, null for nothing.
   /// `c.its.level` is the number it sets and `c.its.percent` that as a share of
@@ -146,29 +117,13 @@ class EntitySlider extends sliderBase.Slider {
     else if (axis.shown == "state") simpleMod.state()
     else if (axis.shown == "percent") itsMod.percent
     else itsMod.level
-  // Read, not positioned, so whole numbers; no position (a light that is off) reads 0 %.
-  hidden percentExpr: String =
-    "\(valueExpr).optMap(v, str(math.round((double(v) - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr)))) + ' %').orValue('0 %')"
+  hidden percentExpr: String = control.percentExpr
   dragShows = if (value is itsMod.ControlReading && !toggleOnly) value.shows else null
-  // What it sets, as it is read.
-  hidden level: slotMod.Reading =
-    if (element != null) slotMod.celReading("\(valueExpr).optMap(v, math.round(v)).orValue(\(rangeMin.toFloat()))")
-    else if (valueAttr != null) simpleMod.attr(valueAttr)
-    else new slotMod.Reading { steps { new simpleMod.NumberStep {} } }
   subject = entity.entity_id
   active = slotMod.activeOf(entity) ?? false
   label = slotMod.labelSlot(entity, null)
-  // An entity without the attribute (off, unavailable) reads the bottom of the
-  // range, not "unavailable": the drag signal adopts it, and a press posting a
-  // value outside the range is refused (`commitTap`'s check).
-  position =
-    (level) { default = rangeMin.toString() }
-  fill =
-    (if (toggleOnly) simpleMod.enumOf("on", "0%", "100%")
-    else if (hue) slotMod.celReading("\(valueExpr).optMap(v, str(100.0 - (v - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr))) + '%').orValue('100%')")
-    else (level) { steps { new simpleMod.Fill { min = rangeMin; max = rangeMax } } }) {
-      default = "100%"
-    }
+  position = control.position
+  fill = if (toggleOnly) (simpleMod.enumOf("on", "0%", "100%")) { default = "100%" } else control.fill
   fillColor = if (fillColourMoves) slotMod.celReading(fillColorExpr) else null
   // A light that reports no colour (a dimmer, an `onoff` toggle, a colour one
   // between states) is painted as an assumed warm white, `--fh-default-color`,
@@ -181,22 +136,13 @@ class EntitySlider extends sliderBase.Slider {
   hueTrack = hue
   kelvinTrack = on is hass.ColourTemp && reportsKelvin
   shownValue =
-    if (dragShows == "percent")
-      (if (element != null) slotMod.celReading(percentExpr)
-      else (level) { steps { new simpleMod.Percent { min = rangeMin; max = rangeMax } } }) {
-        default = "0 %"
-      }
-    else if (dragShows == "level")
-      (slotMod.textReading(if (unit == "") level else (level) { steps { new simpleMod.Suffix { text = unit } } })) {
-        // A thermostat that is off has no target.
-        default = "–"
-      }
+    if (dragShows != null) control.shown(dragShows!!)
     // A toggle-only row would read a permanent "0 %", and a group's rows usually
     // get `percent` in one loop.
     else if (value is itsMod.ControlReading) simpleMod.state()
     else if (value is slotMod.Reading) slotMod.textReading(value)
     else value
-  commit = commitTap
+  commit = control.commit
   press = if (toggleOnly) toggleTap else null
 
   /// Starts with the main control switch: `end { c.its.colourWheel }` keeps it
@@ -205,26 +151,13 @@ class EntitySlider extends sliderBase.Slider {
   /// controls they are on the pill over its track.
   end { itsMod.mainControl }
 
-  /// The main controls a light given as itself has, in the order they are
-  /// offered: brightness, then each capability. A capability axis
-  /// (`l.colourTemp`) is one axis.
-  hidden availableControls: List<itsMod.MainControl> =
-    if (on is hass.LightEntity && on.brightness != null) on.axes.map((a) -> a.name) as List<itsMod.MainControl>
-    else List()
-  /// The main control switch in [[end]] or [[bottom]], if any.
-  hidden switchSpec: itsMod.MainControlSwitch? =
-    let (ss = (end.toList() + bottom.toList()).filter((b) -> b is itsMod.MainControlSwitch))
-      if (ss.length > 1)
-        throw("c.entitySlider(\(entity.entity_id)) has \(ss.length) main control switches in its `end` and `bottom`; one switch picks one head.")
-      else if (ss.isEmpty) null
-      else ss[0] as itsMod.MainControlSwitch
+  /// Which main controls it switches between.
+  hidden lightControls: controlsMod.LightControls =
+    let (o = on) let (ps = end.toList() + bottom.toList()) let (os = opensOnAxes)
+      new { on = o; placed = ps; opensOn = os }
+  hidden offeredControls: List<itsMod.MainControl> = lightControls.offered
   /// [[fromChooser]]: the control is the nearest chooser's, not this slider's.
   hidden chosenAbove: Boolean = false
-  /// The switch's controls where the light has them; none without a switch.
-  hidden offeredControls: List<itsMod.MainControl> =
-    if (switchSpec == null) List()
-    else if (switchSpec.only == null) availableControls
-    else switchSpec.only!!.filter((m) -> availableControls.contains(m))
   /// This slider's own head as the given control's axis, dimmed and disabled
   /// for a control a group's row lacks. On a slider with a pill, [[end]] is the
   /// pill's.
@@ -244,14 +177,14 @@ class EntitySlider extends sliderBase.Slider {
           if (keepEnd) self.end.toList().filter((x) -> !(x is itsMod.MainControlSwitch)).toListing()
           else new Listing {}
       }.headNode
-  hidden following: Boolean = chosenAbove && !availableControls.isEmpty
+  hidden following: Boolean = chosenAbove && !lightControls.available.isEmpty
   controls =
     if (following)
       itsMod.allControls.map((m) ->
         new sliderBase.ControlHead {
           value = m
           head =
-            if (m == "brightness" || availableControls.contains(m)) controlHead(m, false, true)
+            if (m == "brightness" || lightControls.available.contains(m)) controlHead(m, false, true)
             else controlHead("brightness", true, true)
         })
     else if (offeredControls.length > 1)
@@ -269,23 +202,9 @@ class EntitySlider extends sliderBase.Slider {
       let (l = on)
         defaults.light.opensOn.map((n) -> l.axes.findOrNull((a) -> a.name == n)).filterNonNull() as List<hass.Axis>
     else List()
-  /// The tries that can win, up to the first that always does.
-  hidden openingTries: List<hass.Axis> =
-    let (tries = opensOnAxes.filter((a) -> offeredControls.contains(a.name)))
-      let (always = tries.findIndexOrNull((a) -> a.inUseWhen == null))
-        if (always == null) tries else tries.take(always + 1)
-  /// The start as CEL, the tries nested: `a ? 'colour' : (b ? … : 'brightness')`.
-  hidden openingExpr: String? =
-    if (!declaresControl || openingTries.every((a) -> a.inUseWhen == null)) null
-    else
-      openingTries.reverse().fold("'\(controls[0].value)'", (rest, a) ->
-        if (a.inUseWhen == null) "'\(a.name)'"
-        else
-          let (w = a.inUseWhen!!)
-            "(value.attr[?'\(w.attr)'].orValue('') in [\(w.values.map((v) -> "'\(v)'").join(", "))] ? '\(a.name)' : \(rest))")
   controlDeclaration =
-    if (openingExpr == null) super.controlDeclaration
-    else super.controlDeclaration.withInitialTransform(entity, openingExpr!!)
+    if (!declaresControl || lightControls.opening == null) super.controlDeclaration
+    else super.controlDeclaration.withInitialTransform(entity, lightControls.opening!!)
   /// What this slider hands its `c.its` buttons: a row reading its head's
   /// controls has no switch of its own, so it hands none.
   hidden holder: itsMod.Holder =
@@ -346,8 +265,4 @@ function thinOf(a: SlideAxis, ctor: String): EntitySlider =
 // Checked before the slider is made: a trace names the author's line only while
 // the function they called is still running.
 const local function sliderOf(a: SlideAxis, ctor: String): EntitySlider =
-  if (a is hass.Entity && a.mainAxis == null) throw(noAxis(ctor, a))
-  else new EntitySlider { on = a }
-
-const local function noAxis(ctor: String, e: hass.Entity): String =
-  "\(ctor)(\(e.entity_id)): there is no number a slider knows how to set on it; give it the hass.Axis to set"
+  let (_ = axisMod.axisOf(a, ctor)) new EntitySlider { on = a }

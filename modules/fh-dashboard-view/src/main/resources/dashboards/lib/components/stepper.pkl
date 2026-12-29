@@ -4,30 +4,29 @@ module components.stepper
 import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
+import "axis.pkl" as axisMod
 import "base/stepper.pkl" as stepperBase
-import "its.pkl" as itsMod
-import "slider.pkl" as sliderMod
 
 /// [[stepperBase.Stepper]] over an axis: what a slider on it would set, by the
 /// axis' own press.
 class EntityStepper extends stepperBase.Stepper {
-  hidden on: sliderMod.SlideAxis
-  // The same reading, range and call as the slider's.
-  hidden slider: sliderMod.EntitySlider =
-    let (o = on) let (s = sliderMod.thinOf(o, "c.stepper"))
-      (s) { value = if (s.axis.shown == "level" || s.axis.unit != "") itsMod.level else itsMod.percent }
-  subject = slider.entity.entity_id
-  name = slider.entity.friendly_name ?? slider.entity.entity_id
-  rangeMin = slider.rangeMin
-  rangeMax = slider.rangeMax
-  pressStep = slider.axis.pressStep
-  position = slider.position
-  value = slider.shownValue
-  pressShows = slider.dragShows
-  unit = slider.unit
-  commit = slider.commit!!
+  hidden on: axisMod.SlideAxis
+  hidden entity: hass.Entity = axisMod.entityOf(on)
+  hidden axis: hass.Axis = axisMod.axisOf(on, "c.stepper")
+  // The reading, range and call a slider on it has.
+  local control: axisMod.AxisControl = let (e = entity) let (a = axis) new { entity = e; axis = a }
+  subject = entity.entity_id
+  name = entity.friendly_name ?? entity.entity_id
+  rangeMin = axis.min
+  rangeMax = axis.max
+  pressStep = axis.pressStep
+  position = control.position
+  value = control.shown(pressShows!!)
+  pressShows = if (axis.shown == "level" || axis.unit != "") "level" else "percent"
+  unit = axis.unit
+  commit = control.commit
   // Nothing to add to: a light that is off, a thermostat with no target.
-  local unset: slotMod.Reading = (slider.level) {
+  local unset: slotMod.Reading = (control.level) {
     steps {
       new simpleMod.CompareStep { op = "gte"; to = -1000000000000 }
       new simpleMod.NotStep {}
@@ -40,7 +39,7 @@ class EntityStepper extends stepperBase.Stepper {
   function pressStep(n: Number): this = (this) { pressStep = n }
 }
 
-function stepper(a: sliderMod.SlideAxis): EntityStepper =
-  let (axis = sliderMod.thinOf(a, "c.stepper").axis)
+function stepper(a: axisMod.SlideAxis): EntityStepper =
+  let (axis = axisMod.axisOf(a, "c.stepper"))
     if (axis.sentWith != null) throw("c.stepper: \(axis.name) of \(axis.owner.entity_id) is a colour, which has no more and less; use c.entitySlider")
     else new { on = a }

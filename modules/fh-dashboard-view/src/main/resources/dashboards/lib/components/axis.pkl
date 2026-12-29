@@ -1,0 +1,99 @@
+/// What a card that sets one axis of an entity needs of it, with no look: the
+/// range, the readings and the call. The slider and the stepper each hold one,
+/// so they show and post the same.
+module components.axis
+
+import "../core/simple.pkl" as simpleMod
+import "../core/slot.pkl" as slotMod
+import "../core/tap.pkl" as tapMod
+import "../hass.pkl"
+import "base/slider.pkl" as sliderBase
+
+/// What a card can set: an entity (its domain's default axis) or one of its
+/// axes (`l.brightness`, `l.colourTemp`, `l.colour` for the hue), which carries
+/// its owner. A value rather than a selector, so `c.entitySlider(l.colourTemp)`
+/// on a light with no kelvin range is a nullability error the editor shows (ADR
+/// 0013, "Shapes considered").
+typealias SlideAxis = hass.Entity|hass.Axis
+
+/// The entity `a` is of.
+const function entityOf(a: SlideAxis): hass.Entity = if (a is hass.Axis) a.owner else a
+
+/// The axis `a` stands for; `ctor` is the function the author called.
+const function axisOf(a: SlideAxis, ctor: String): hass.Axis =
+  if (a is hass.Axis) a
+  else a.mainAxis ?? throw("\(ctor)(\(a.entity_id)): there is no number a slider knows how to set on it; give it the hass.Axis to set")
+
+/// How a number is read out: as its share of the range, or itself with its unit.
+typealias Shows = "percent"|"level"
+
+class AxisControl {
+  /// What the call acts on. Not the axis' `owner`, whose type a hand-made
+  /// `light.` entity need not have.
+  entity: hass.Entity
+  axis: hass.Axis
+
+  /// The guarded position read as CEL, an optional (empty while a light is off):
+  /// splice it as `\(valueExpr).optMap(v, …).orValue(…)`.
+  hidden valueExpr: String =
+    // The binding is named for the attribute (`hs`), as the hue's always was.
+    if (axis.attr == null) "(value.state.matches('^-?[0-9]+([.][0-9]+)?$') ? optional.of(double(value.state)) : optional.none())"
+    else if (axis.element != null)
+      let (b = axis.attr!!.split("_").first)
+        "value.attr[?'\(axis.attr)'].optMap(\(b), double(\(b)[\(axis.element)]))"
+    else "value.attr[?'\(axis.attr)']"
+  /// The range as CEL double literals, since `/` on two ints divides as
+  /// integers.
+  hidden minExpr: String = "\(axis.min.toFloat())"
+  hidden maxExpr: String = "\(axis.max.toFloat())"
+  // Read, not positioned, so whole numbers; no position (a light that is off) reads 0 %.
+  hidden percentExpr: String =
+    "\(valueExpr).optMap(v, str(math.round((double(v) - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr)))) + ' %').orValue('0 %')"
+
+  /// What it sets, as it is read. A list's element no simple shape reaches, so
+  /// such an axis reads through CEL.
+  hidden level: slotMod.Reading =
+    if (axis.element != null) slotMod.celReading("\(valueExpr).optMap(v, math.round(v)).orValue(\(axis.min.toFloat()))")
+    else if (axis.attr != null) simpleMod.attr(axis.attr!!)
+    else new slotMod.Reading { steps { new simpleMod.NumberStep {} } }
+
+  /// Where the device is, as an input's number. An entity without the attribute
+  /// (off, unavailable) reads the bottom of the range, not "unavailable": the
+  /// drag signal adopts it, and a press posting a value outside the range is
+  /// refused ([[commit]]'s check).
+  hidden position: slotMod.Reading = (level) { default = axis.min.toString() }
+
+  /// The track's fill, as [[sliderBase.Slider.fill]].
+  hidden fill: slotMod.Reading =
+    (if (axis.element != null) slotMod.celReading("\(valueExpr).optMap(v, str(100.0 - (v - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr))) + '%').orValue('100%')")
+    else (level) { steps { new simpleMod.Fill { min = axis.min; max = axis.max } } }) {
+      default = "100%"
+    }
+
+  /// The number read out.
+  function shown(how: Shows): slotMod.Reading =
+    if (how == "percent")
+      (if (axis.element != null) slotMod.celReading(percentExpr)
+      else (level) { steps { new simpleMod.Percent { min = axis.min; max = axis.max } } }) {
+        default = "0 %"
+      }
+    else
+      (slotMod.textReading(if (axis.unit == "") level else (level) { steps { new simpleMod.Suffix { text = axis.unit } } })) {
+        // A thermostat that is off has no target.
+        default = "–"
+      }
+
+  /// The call a gesture supplies the number of, refused outside the range the
+  /// card draws. Refuses only while unavailable — an `opening` cover takes a
+  /// new position.
+  hidden commit: tapMod.Call =
+    tapMod.call(axis.service, entity).postingChecked(axis.key,
+      (sliderBase.slide) {
+        type =
+          if (axis.sentWith != null) "list(real)"
+          else if (axis.min is Int && axis.max is Int && axis.step is Int) "int"
+          else "real"
+      },
+      if (axis.sentWith == null) simpleMod.within(axis.min, axis.max)
+      else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
+}
