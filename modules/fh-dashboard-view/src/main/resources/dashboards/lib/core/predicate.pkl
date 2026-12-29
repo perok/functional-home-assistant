@@ -2,7 +2,9 @@
 /// backend decodes. A condition is a bool `fh.view.model.ValueExpr` (its
 /// `source` and `steps`) of simple steps: each class here keeps what its
 /// builder names hidden and writes that wire. Wherever one is taken, any bool
-/// value expression is too, a reading or CEL included (ADR 0035). Here rather than in
+/// value expression is too, a reading or CEL included (ADR 0035). None is a
+/// [[slotMod.Reading]], so a slot's fields (`entityId`, `default`, …) are
+/// refused rather than ignored. Here rather than in
 /// `query.pkl` so the query language and the card library share the wire
 /// without depending on each other. There are no free constructors, so a term
 /// always carries a binding.
@@ -15,19 +17,9 @@ import "../hass.pkl"
 
 typealias PredicateOp = simpleMod.CompareOp
 
-/// A condition: a [[slotMod.Expr]] of a bool, of simple steps (ADR
-/// 0028). It is not a [[slotMod.Reading]], so a slot's fields (`entityId`,
-/// `default`, …) are refused rather than ignored. The combinators are methods,
-/// since the operators `&&`/`||`/`!` do not cross the seam.
-abstract class Predicate extends slotMod.Expr {
-  function and(other: Predicate): PAnd = let (l = this) new PAnd { items { l; other } }
-  function or(other: Predicate): POr = let (l = this) new POr { items { l; other } }
-  function not(): PNot = let (l = this) new PNot { item = l }
-}
-
 /// `part <op> value`: the state, or the attribute `part` names. `value` rides
 /// as JSON, so a threshold stays a number.
-class Cmp extends Predicate {
+class Cmp extends slotMod.Expr {
   hidden part: simpleMod.Attr? = null
   hidden op: PredicateOp
   hidden value: Any
@@ -81,7 +73,7 @@ class PresentList extends Tally
 /// is `> 0`, `none` is `== 0`, `all` is `== length`. `when` guards per
 /// candidate, since residuals diverge across one set; a candidate absent from
 /// it is unconditionally present.
-class Count extends Predicate {
+class Count extends slotMod.Expr {
   hidden candidates: Listing<String>
   hidden `when`: Mapping<String, slotMod.Expr> = new {}
   hidden op: PredicateOp
@@ -106,7 +98,7 @@ class FirstStep extends simpleMod.Step {
 /// Whether [[entity]] is the first present candidate under [[orderBy]]: the
 /// scene activated last, in a row of scenes. `candidates` are in the build's
 /// order, which breaks ties; `when` guards as for [[Count]].
-class First extends Predicate {
+class First extends slotMod.Expr {
   hidden candidates: Listing<String>
   hidden `when`: Mapping<String, slotMod.Expr> = new {}
   hidden orderBy: Listing<SortTerm> = new {}
@@ -122,30 +114,79 @@ class First extends Predicate {
 }
 
 /// At least two items: [[alwaysHolds]] is the empty one.
-class PAnd extends Predicate {
+class PAnd extends slotMod.Expr {
   hidden items: Listing<slotMod.Expr>
   source = let (p = this) new slotMod.ListRead { items = p.items }
   steps { new simpleMod.AllOfStep {} }
 }
 
 /// At least two items: [[neverHolds]] is the empty one.
-class POr extends Predicate {
+class POr extends slotMod.Expr {
   hidden items: Listing<slotMod.Expr>
   source = let (p = this) new slotMod.ListRead { items = p.items }
   steps { new simpleMod.AnyOfStep {} }
 }
 
-class PNot extends Predicate {
+class PNot extends slotMod.Expr {
   hidden item: slotMod.Expr
-  source = item.source
-  steps = let (p = this) new Listing { ...p.item.steps; new simpleMod.NotStep {} }
+  // What a reading says beside its steps would be lost if they were taken
+  // alone, so one with a default is read whole, as a list of one.
+  local whole: Boolean = let (i = item) i is slotMod.Reading && (i.default != null || i.valueWhile != true)
+  source = let (p = this) if (whole) new slotMod.ListRead { items { p.item } } else p.item.source
+  steps =
+    let (p = this)
+      new Listing {
+        when (whole) { new simpleMod.AllOfStep {} } else { ...p.item.steps }
+        new simpleMod.NotStep {}
+      }
 }
 
 /// A condition the build settled.
-class PConst extends Predicate {
+class PConst extends slotMod.Expr {
   hidden holds: Boolean
   source = holds
 }
+
+/// `x`, as the Boolean it is where the build settled it.
+const function settled(x: slotMod.Expr|Boolean): slotMod.Expr|Boolean =
+  if (x is PConst) x.holds else x
+
+/// `x` as a condition, whether the build settled it or not, so what a home has
+/// never decides whether `.and` can follow.
+const function conditionOf(x: slotMod.Expr|Boolean): slotMod.Expr =
+  if (x is Boolean) (if (x) alwaysHolds else neverHolds) else x as slotMod.Expr
+
+// Both folds canonicalise — flatten same-kind nesting, dedupe, unwrap a single
+// survivor — so a presence residual equal to a branch guard is not evaluated
+// twice. One level suffices, since every group is built through these.
+const local function survivors(
+  xs: List<slotMod.Expr|Boolean>, itemsOf: (slotMod.Expr) -> List<slotMod.Expr>
+): List<slotMod.Expr> =
+  (xs.filter((x) -> x is slotMod.Expr) as List<slotMod.Expr>).flatMap((x) -> itemsOf.apply(x)).distinct
+
+/// Whether all of `conditions` hold; true for none.
+const function allOf(conditions: List<slotMod.Expr|Boolean>): slotMod.Expr|Boolean =
+  let (xs = conditions.map((x) -> settled(x)))
+    if (xs.contains(false)) false
+    else
+      let (rest = survivors(xs, (x) -> if (x is PAnd) x.items.toList() else List(x)))
+        if (rest.isEmpty) true
+        else if (rest.length == 1) rest.first
+        else new PAnd { items = rest.toListing() }
+
+/// Whether any of `conditions` holds; false for none.
+const function anyOf(conditions: List<slotMod.Expr|Boolean>): slotMod.Expr|Boolean =
+  let (xs = conditions.map((x) -> settled(x)))
+    if (xs.contains(true)) true
+    else
+      let (rest = survivors(xs, (x) -> if (x is POr) x.items.toList() else List(x)))
+        if (rest.isEmpty) false
+        else if (rest.length == 1) rest.first
+        else new POr { items = rest.toListing() }
+
+const function notOf(condition: slotMod.Expr|Boolean): slotMod.Expr|Boolean =
+  let (x = settled(condition))
+    if (x is Boolean) !x else new PNot { item = x as slotMod.Expr }
 
 // ---- candidate sets (ADR 0003) ----
 

@@ -52,7 +52,7 @@ facts {
     // call the tap declares, which no card copies.
     ids(column(new {
       new c.Slider {
-        title = "s"; rangeMin = 0; rangeMax = 100; position = level; fill = level
+        label = "s"; rangeMin = 0; rangeMax = 100; position = level; fill = level
         press = c.view.popup("pressed", c.title("p"))
       }
     })) == List("pressed")

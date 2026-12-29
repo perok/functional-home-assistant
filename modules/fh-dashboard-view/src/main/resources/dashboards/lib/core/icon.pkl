@@ -34,6 +34,7 @@ typealias Icon = String|slotMod.Reading
 /// An [[Icon]] as an `<i>`'s whole class.
 const function glyph(i: Icon): String|slotMod.Reading =
   if (i is String) glyphClass(i)
+  else if (i is GlyphReading) i
   else
     (i) {
       steps {
@@ -43,26 +44,34 @@ const function glyph(i: Icon): String|slotMod.Reading =
       default = super.default.ifNonNull((d) -> glyphClass(d)) ?? ""
     }
 
-/// A card's glyph for `e`, as the `<i>`'s whole class: `own`, an author's
-/// override, else the live one, else the literal the registry decides.
-const function glyphOf(e: hass.Entity, own: Icon?): (String|slotMod.Reading)? =
-  if (own != null) glyph(own)
-  else liveIconFor(e) ?? iconFor(e).ifNonNull((i) -> glyphClass(i))
+/// The icon of `e` itself, which a card about it starts from: the live one,
+/// else what the registry decides, else none.
+const function iconOf(e: hass.Entity): Icon? = liveIconFor(e) ?? iconFor(e)
+
+/// A reading of the `<i>`'s whole class, which [[glyph]] leaves as it is.
+class GlyphReading extends slotMod.Reading {}
+
+const local function whole(r: slotMod.Reading): GlyphReading = new {
+  entityId = r.entityId
+  part = r.part
+  steps = r.steps
+  default = r.default
+}
 
 /// The icon where it moves, as the `<i>`'s whole class, or null: the entity's
 /// own, else its state's where the domain has a table (a lock) and no
 /// `device_class` says more.
-const function liveIconFor(e: hass.Entity?): slotMod.Reading? =
+const function liveIconFor(e: hass.Entity?): GlyphReading? =
   if (e == null) null
   else
     let (fallback = glyphClass(iconFor(e) ?? ""))
-      if (e.getPropertyOrNull("icon") is hass.Live) ownIcon(fallback)
+      if (e.getPropertyOrNull("icon") is hass.Live) whole(ownIcon(fallback))
       else if (tables.stateIcons.containsKey(e.domain) && e.getPropertyOrNull("device_class") == null)
         // `fallback` for an unknown state: HA adds states after a domain ships.
-        simpleMod.matchOf(
+        whole(simpleMod.matchOf(
           tables.stateIcons[e.domain].toMap().mapValues((_, name) -> glyphClass(name)).toMapping(),
           fallback
-        )
+        ))
       else null
 
 /// A non-MDI icon (a HACS `hue:` one) shows `fallback`: the stylesheet has no

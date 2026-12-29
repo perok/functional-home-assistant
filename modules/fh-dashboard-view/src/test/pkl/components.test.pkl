@@ -135,8 +135,8 @@ local libClasses: List<reflect.Class> =
   import*("../../main/resources/dashboards/lib/**.pkl").toMap().values
     .flatMap((m) -> reflect.Module(m).classes.values.toList())
 
-// Methods whose result is another node by design, not the receiver amended.
-local returnsAnother: Set<String> = Set("Select.style", "Select.optionNode")
+// Methods whose result is another node or condition by design, not the receiver amended.
+local returnsAnother: Set<String> = Set("Select.style", "Select.optionNode", "Expr.and", "Expr.or", "Expr.not", "Term.and", "Term.or", "Term.not")
 
 facts {
   // A builder typed as its own class, or an ancestor, drops a subclass's
@@ -151,6 +151,24 @@ facts {
         .map((m) -> "\(k.name).\(m.name)")
     ).filter((n) -> !returnsAnother.contains(n)).isEmpty
     c.entityCard(new E_temp { entity_id = "sensor.t" }).columns(3).label("Hall").slotsByName["label"].value == "Hall"
+  }
+
+  ["an option has one name on every card, as a property and as the method of that name"] {
+    local vocabulary = Set("label", "value", "secondary", "icon", "active", "disabled", "tapAction")
+    // Names the same options once had on one card or another.
+    local others = Set("readout", "reading", "glyph", "noIcon", "withSubSliders")
+    // What the call that makes the card is given, or a card gives its own part.
+    local given = Set("Icon.icon", "ProgressBar.value", "ChoiceLabel.label", "ChoiceLabel.icon",
+      "EntityOption.label", "EntityOption.icon", "EntityOption.tapAction", "TabButton.label", "TabButton.tapAction")
+    local nodeClass = reflect.Class(nodeMod.Node)
+    local cards = libClasses.filter((k) -> k.isSubclassOf(nodeClass))
+    cards.length > 20
+    cards.flatMap((k) ->
+      k.allProperties.keys.intersect(vocabulary).difference(k.allMethods.keys).toList().map((n) -> "\(k.name).\(n)")
+    ).filter((n) -> !given.contains(n)) == List()
+    cards.flatMap((k) ->
+      (k.allProperties.keys + k.allMethods.keys).intersect(others).toList().map((n) -> "\(k.name).\(n)")
+    ) == List()
   }
 
   // The predicate vocabulary lives in `query.pkl` now: there are no free
@@ -966,7 +984,7 @@ facts {
     }
     // As a group's rows are composed: the caller does not know, and does not
     // have to, which of a group's lights can dim.
-    local row = (c.entitySlider(switchOnly)).readout("percent")
+    local row = (c.entitySlider(switchOnly)).value("percent")
     row.toggleOnly
     row.headNode.slotsByName["toggle"].value == true
     // The whole track posts the domain's own toggle.
@@ -985,8 +1003,8 @@ facts {
     // nothing paints TRANSPARENT, and only a browser would ever say so.
     cssMod.baseCss.contains("--fh-default-color:rgb(255, 167, 87)")
     // A percentage of an axis it does not have reads 0 % forever, so the row
-    // reads out its state instead — and nothing drags the readout.
-    // The state readout opted in as the raw-state shape.
+    // reads out its state instead — and nothing drags the value.
+    // The state opted in as the raw-state shape.
     (row.headNode.slotsByName["state"].value as slotMod.Reading).steps.isEmpty
     !row.slotsByName.containsKey("dragPercent")
     // The markup is ONE template shared by every slider, so the two shapes are
@@ -996,11 +1014,11 @@ facts {
     // ...and a light that CAN dim is untouched by all of it — as is one that
     // says NOTHING about its modes, which is what an entity that was
     // unavailable when the dump was taken looks like.
-    local dim = (c.entitySlider(dimmer)).readout("percent")
+    local dim = (c.entitySlider(dimmer)).value("percent")
     !dim.toggleOnly
     !(c.entitySlider(kitchen)).toggleOnly
     !dim.slotsByName.containsKey("toggle")
-    // The percent READOUT rides the "state" slot (shownReadout), opted in as
+    // The percent rides the "state" slot, opted in as
     // the simple tier's percent over the light's own 1..255 range.
     local statePercent: simpleMod.Percent = dim.headNode.slotsByName["state"].value.steps.toList().last
     (dim.headNode.slotsByName["state"].value as slotMod.Reading).part.name == "brightness"
@@ -1151,7 +1169,7 @@ facts {
     // An emoji is text, and short text is round too.
     c.pill(c.view.navigate("under")).label("🔥").slotsByName["round"].value == true
     !c.pill(c.view.navigate("under")).label("Under").slotsByName.containsKey("round")
-    c.pill(c.tap.toggle(kitchen)).label("Kveld").noIcon().slotsByName.containsKey("glyph") == false
+    c.pill(c.tap.toggle(kitchen)).label("Kveld").icon(null).slotsByName.containsKey("glyph") == false
     // A tap with no look of its own needs one from the author.
     module.catch(() -> c.pill(c.view.navigate("under")).slotsByName["label"].value).contains("give the pill .label(…) or .icon(…)")
   }
@@ -1199,16 +1217,16 @@ facts {
       }
       tapAction = c.tap.toggle(kitchen)
       subject = kitchen.entity_id
-      glyph = "mdi mdi-lightbulb"
+      icon = "mdi:lightbulb"
       active = c.isOn(kitchen)
     }
     c.toggle(kitchen).slots == sw.slots
     c.toggle(kitchen).cardDef == sw.cardDef
     // A plain sensor: no state icon, so its glyph is the domain's literal.
     local tile = new tileMod.Tile {
-      title = outside.entity_id
-      reading = slotMod.valueSlot(null)
-      glyph = "mdi mdi-eye"
+      label = outside.entity_id
+      value = slotMod.valueSlot(null)
+      icon = "mdi:eye"
       tapAction = c.tap.default(outside)
       subject = outside.entity_id
     }
@@ -1217,15 +1235,15 @@ facts {
     // The entity card's own inputs mean something about ITS entity — an
     // attribute name — and become a tile reading.
     c.entityCard(outside).value("battery").slots
-      == (tile) { reading = slotMod.valueSlot("battery") }.slots
+      == (tile) { value = slotMod.valueSlot("battery") }.slots
   }
 
   ["an entity slider is a base slider with its inputs filled, and nothing more"] {
     // The HA layer is THIN: the head, the text, the group and the card are all
     // the base's, so the whole node tree must be what an author builds by hand.
     local byHand = new c.Slider {
-      title = slotMod.labelSlot(kitchen, null)
-      glyph = "mdi mdi-lightbulb"
+      label = slotMod.labelSlot(kitchen, null)
+      icon = "mdi:lightbulb"
       rangeMin = 1
       rangeMax = 255
       position = (simpleMod.attr("brightness")) {
@@ -1236,7 +1254,7 @@ facts {
         default = "100%"
         bypassUnavailable = false
       }
-      reading = simpleMod.state()
+      value = simpleMod.state()
       fillDefault = "var(--fh-default-color)"
       commit = c.tap.call("light/turn_on", kitchen).postingChecked("brightness", (sliderBase.slide) { type = "int" }, simpleMod.within(1, 255))
       subject = kitchen.entity_id
@@ -1281,7 +1299,7 @@ facts {
     // exactly what an author could build by hand from the base.
     local byHand = (c.button(kitchen.entity_id, c.tap.toggle(kitchen))) {
       subject = kitchen.entity_id
-      glyph = "mdi mdi-lightbulb"
+      icon = "mdi:lightbulb"
     }
     c.entityButton(kitchen).slots == byHand.slots
     c.entityButton(kitchen).cardDef == byHand.cardDef
@@ -1317,9 +1335,9 @@ facts {
     // A lock's glyph is its state's, so the button flips with it as its tile does.
     c.entityButton(plainLock).slotsByName["glyph"].signal == slotMod.asAttr("class")
     c.entityButton(plainLock).slotsByName["glyph"].value == c.entityCard(plainLock).slotsByName["icon"].value
-    // An author's icon wins, and `noIcon` takes the glyph away entirely.
+    // An author's icon wins, and `icon(null)` takes the glyph away entirely.
     c.entityButton(kitchen).icon("mdi:fan").slotsByName["glyph"].value == "mdi mdi-fan"
-    !c.entityButton(kitchen).noIcon().slotsByName.containsKey("glyph")
+    !c.entityButton(kitchen).icon(null).slotsByName.containsKey("glyph")
     // Labelled, so still the pill and never the round icon form.
     !c.entityButton(kitchen).slotsByName.containsKey("round")
   }
@@ -1582,7 +1600,7 @@ facts {
       device_class = "duration"
       unit_of_measurement = "m"
     }
-    c.progress(months).slotsByName["value"].value == ""
+    !c.progress(months).slotsByName.containsKey("value")
     // ...and it is still a card: the label survives.
     c.progress(months).slotsByName.containsKey("label")
     // ...and no bar, which would divide months by minutes.
@@ -1916,12 +1934,12 @@ facts {
       colour = new hass.Colour { owner = lamp }
     }
     // By default each row is its own: a colour row has a pill of its own.
-    local apart = c.entitySlider(lamp).withSubSliders(List(c.entitySlider(lamp), c.entitySlider(dimmer)))
+    local apart = (c.entitySlider(lamp)) { members { c.entitySlider(lamp); c.entitySlider(dimmer) } }
     local apartRows = apart.members.toList().map((r) -> r as c.EntitySlider)
     apartRows[0].declaresControl && apartRows[0].shownEnd.filterNonNull().any((b) -> b is selectMod.Select)
     !apartRows[1].declaresControl
     // `.fromChooser()` on each row: the head's switch switches them all.
-    local g = c.entitySlider(lamp).withSubSliders(List(c.entitySlider(lamp).fromChooser(), c.entitySlider(dimmer).fromChooser()))
+    local g = (c.entitySlider(lamp)) { members { c.entitySlider(lamp).fromChooser(); c.entitySlider(dimmer).fromChooser() } }
     g.declaresControl
     local rows = g.members.toList().map((r) -> r as c.EntitySlider)
     // The rows read the head's variable rather than declaring their own.

@@ -4,6 +4,7 @@
 module components.base.onoff
 
 import "../../core/badge.pkl" as badgeMod
+import "../../core/icon.pkl" as icons
 import "../../core/node.pkl" as nodeMod
 import "../../core/slot.pkl" as slotMod
 import "../../core/tap.pkl" as tapMod
@@ -55,21 +56,26 @@ open class Switch extends nodeMod.ActiveNode {
   /// ([[restoreSwitch]]).
   hidden on: slotMod.Reading
   hidden tapAction: tapMod.TapAction = throw(buttonMod.noAction("c.switch"))
-  /// The `<i>`'s whole class, a literal or a reading, as `Tile.glyph`.
-  hidden glyph: (String|slotMod.Reading)? = null
+  /// An MDI name or a reading of one, null for no badge.
+  hidden icon: icons.Icon? = null
+  /// See `Button.disabled`.
+  hidden disabled: nodeMod.BooleanInput? = null
   /// See `Button.subject`.
   hidden subject: String? = null
   slots {
     slotMod.subject.of(subject)
     labelSlot.of(slotMod.labelSlot(null, label))
-    badgeMod.iconOf(glyph)
+    badgeMod.iconOf(icon)
     slotMod.signalled(checked, on, slotMod.asBind)
     slotMod.signalled(switched, on, slotMod.asAttr("data-switched"))
     ...tapMod.tapRoute(tapAction)
+    nodeMod.disabledSlot(disabled)
     ...tapMod.guardSlots(tapAction)
     ...badgeMod.slots(active)
   }
   function label(l: String|slotMod.Reading): this = (this) { label = l }
+  /// `.icon(null)` for no badge.
+  function icon(i: icons.Icon?): this = (this) { icon = i }
+  function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
   function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }
-  function active(a: nodeMod.BooleanInput): this = (this) { active = a }
 }

@@ -55,8 +55,8 @@ class PklEditorSupportSuite extends DumpOnTimeout {
     Case(
       "a subclass's builders after one it inherits",
       "card = c.entitySlider(light).disabled(false).‸",
-      """readout("percent")""",
-      Ask.Completion(Set("readout", "fromChooser")),
+      """value("percent")""",
+      Ask.Completion(Set("value", "fromChooser")),
       Status.Works
     ),
     Case(

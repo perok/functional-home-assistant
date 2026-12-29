@@ -70,7 +70,8 @@ a series, a list or an entity fit no slot except through a step that makes text.
 **A bool slot refuses a reading that is not a bool**, because a template reads it by truthiness and
 the string `"false"` is ON. What fills one is a `Boolean` the build knows, a bool reading, or a
 condition — decided directly by the one evaluator (ADR 0035), a comparison naming no entity reading
-the card's subject. An aggregate the build can settle IS a `Boolean`, leaving no live slot at all.
+the card's subject. A condition the build has settled (`pred.settled`) counts as the `Boolean` it
+is, leaving no live slot at all; it stays a condition to its author, so `.and` follows it in any home.
 
 ### `valueWhile`: a slot's value only while a condition holds
 

@@ -54,7 +54,7 @@ facts {
       List(
         c.button("Av", t),
         c.pill(t),
-        new tileMod.Tile { title = "Av"; tapAction = t },
+        new tileMod.Tile { label = "Av"; tapAction = t },
         new switchMod.Switch { label = "Av"; tapAction = t; on = new { entityId = "light.lampe" } }
       ).every((n) -> setOf(n) == setOf(c.button("Av", t)))
   }

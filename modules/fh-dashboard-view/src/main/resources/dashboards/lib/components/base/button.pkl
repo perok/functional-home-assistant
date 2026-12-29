@@ -7,6 +7,7 @@
 module components.base.button
 
 import "../../core/node.pkl" as nodeMod
+import "../../core/predicate.pkl" as pred
 import "../../core/slot.pkl" as slotMod
 import "../../core/tap.pkl" as tapMod
 import "../../core/text.pkl" as textMod
@@ -52,7 +53,7 @@ const local buttonText: String =
     + labelSlot.ifTrue(textMod.hole(labelSlot))
     + secondarySlot.ifSet(#"<span class="fh-sub \#(textMod.BOX)">"# + textMod.liveRun(secondarySlot) + "</span></span>")
 
-// The glyph's WHOLE class, as `Tile.glyph`, so a reading can swap it.
+// The glyph's WHOLE class, so a reading can swap it.
 const local glyphTag: String = #"<i class="\#(glyphSlot)" \#(glyphSlot.bind)></i>"#
 
 // An accessible name, where no text is shown.
@@ -163,9 +164,6 @@ open class Pressable extends nodeMod.ActiveNode {
   hidden label: (String|slotMod.Reading)? = null
   /// A glyph before the label, as an MDI name (`mdi:power`) or a reading of one.
   hidden icon: icons.Icon? = null
-  /// The `<i>`'s whole class, a literal or a reading, as `Tile.glyph`; [[icon]]
-  /// by default. An entity button reads its entity's.
-  hidden glyph: (String|slotMod.Reading)? = icon.ifNonNull((i) -> icons.glyph(i))
   /// Required: a button is what pressing it does (#106).
   hidden tapAction: tapMod.TapAction
   /// Disables the button while it holds, ORed with whatever its tap refuses —
@@ -184,7 +182,7 @@ open class Pressable extends nodeMod.ActiveNode {
   // one is refused rather than quietly dropped. The value `slots` reads, since a
   // Pkl local nothing forces never runs.
   local ownDisabled: slotMod.Slot? =
-    if (disabled == null || disabled == false) null
+    if (disabled == null || pred.settled(disabled!!) == false) null
     else if (link)
       throw("c.button: `disabled` needs a button, but this one navigates and "
         + "renders as a link — `disabled` is a form-control attribute. Drop "
@@ -193,8 +191,8 @@ open class Pressable extends nodeMod.ActiveNode {
   slots {
     slotMod.subject.of(subject)
     labelSlot.of(slotMod.labelSlot(null, label))
-    when (glyph != null) {
-      slotMod.liveClass(glyphSlot, glyph)
+    when (icon != null) {
+      slotMod.liveClass(glyphSlot, icons.glyph(icon!!))
     }
     roundSlot.setIf(round)
     chipSlot.setIf(chip)
@@ -214,14 +212,9 @@ open class Pressable extends nodeMod.ActiveNode {
     }
   }
   function label(l: String|slotMod.Reading): this = (this) { label = l }
-  function icon(i: icons.Icon): this = (this) { icon = i }
-  /// No glyph, not even the one the tap or the entity brings.
-  function noIcon(): this = (this) { icon = null; glyph = null }
+  /// `.icon(null)` for no glyph, not even the one the tap or the entity brings.
+  function icon(i: icons.Icon?): this = (this) { icon = i }
   function tapAction(a: tapMod.TapAction): this = (this) { tapAction = a }
-  /// `c.entityButton(l).active(c.isOn(l))`, or
-  /// `c.pill(c.tap.activate(s)).active(latest.eq(s))`, where
-  /// `latest = q.from(scenes).orderBy(q.desc(q.stateProp)).first()`.
-  function active(a: nodeMod.BooleanInput): this = (this) { active = a }
   /// `c.entityButton(l).disabled(c.stateIn(l, List("open")))`.
   function disabled(r: nodeMod.BooleanInput): this = (this) { disabled = r }
 }
@@ -251,14 +244,14 @@ open class Button extends Pressable {
   tapAction = throw(noAction("c.button"))
   // The AUTHORED label, not the resolved one, or every entity button would
   // be round.
-  round = glyph != null && label == "" && secondary == null
+  round = icon != null && label == "" && secondary == null
   slots {
     sizeClass.of("fh-size-\(size)")
     verticalSlot.setIf(vertical)
     slotMod.secondary(secondarySlot, secondary)
   }
   /// `c.button("Stue", tap).secondary("Turns off 4 lights")`.
-  function secondary(s: slotMod.Secondary): this = (this) { secondary = s }
+  function secondary(s: slotMod.Secondary?): this = (this) { secondary = s }
   /// `c.button("Stue", tap).size("medium")`.
   function size(s: "small"|"medium"|"large"): this = (this) { size = s }
   /// `c.button("Hjem", c.view.navigate("home")).icon("mdi:home").vertical()`.

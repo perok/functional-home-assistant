@@ -18,11 +18,9 @@ class Icon extends nodeMod.ActiveNode {
   }
   hidden icon: icons.Icon
   slots {
-    badgeMod.iconOf(icons.glyph(icon))
+    badgeMod.iconOf(icon)
     ...badgeMod.slots(active)
   }
-  /// `c.icon("mdi:fan").active(c.isOn(fan))`.
-  function active(a: nodeMod.BooleanInput): this = (this) { active = a }
 }
 
 /// `c.icon("mdi:fan")`, or a reading of a name.

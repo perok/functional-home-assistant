@@ -67,7 +67,7 @@ const local function currentPart(o: hass.Options): simpleMod.Attr? =
   if (o.attr != null) new simpleMod.Attr { name = o.attr!! } else null
 
 /// Whether `v` is the entity's current value.
-const local function entityChosen(o: hass.Options, v: String): predMod.Predicate =
+const local function entityChosen(o: hass.Options, v: String): slotMod.Expr =
   new predMod.Cmp { part = currentPart(o); op = "eq"; value = v; entity = o.owner.entity_id }
 
 const local function entityCall(o: hass.Options, v: String): tapMod.Call =
