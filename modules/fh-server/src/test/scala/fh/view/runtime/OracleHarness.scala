@@ -117,6 +117,9 @@ abstract class OracleHarness extends HedgehogSuite {
     (d, d)
   }
 
+  /** What a reload serves `d` with. */
+  protected def renderer(d: Dashboard): Renderer = TestRenderer(d)
+
   protected enum Step {
     case Change(entity: Int, state: Int)
     case Leave(entity: Int)
@@ -211,7 +214,7 @@ abstract class OracleHarness extends HedgehogSuite {
           .map(_.toList.flatMap(_.toList.map(_.renderer)))
         def install(d: Dashboard): IO[Unit] = ts.server
           .liveSlug(d.slug)
-          .flatMap(_.install(RendererState.Ready(TestRenderer(d))))
+          .flatMap(_.install(RendererState.Ready(renderer(d))))
         def either(vs: (Dashboard, Dashboard), first: Boolean) =
           if (first) vs._1 else vs._2
         for {
@@ -329,6 +332,37 @@ object OracleHarness {
        |        }
        |      })
        |      .build()
+       |  }
+       |}
+       |""".stripMargin
+  )
+
+  /** What can raise where a light is unavailable: a member as it enters, one
+    * card or several, bytes and signals, and a container around a live card.
+    */
+  val raising = FixtureEntries.Entry(
+    "oracle-raising",
+    s"""amends "@fh-dashboard/entry.pkl"
+       |
+       |import "@fh-dashboard/components.pkl" as c
+       |import "@fh-dashboard/query.pkl" as q
+       |import "@fh-home/dump.pkl" as dump
+       |
+       |local kitchen = dump.entities.light_kitchen
+       |local living = dump.entities.light_living_room
+       |local shown = q.from(dump.lights.all).where(q.ne(q.stateProp, "off"))
+       |
+       |card = (c.column) {
+       |  children {
+       |    shown.render((l) -> c.toggle(l)).build()
+       |    shown.render((l) -> (c.column) { children { c.toggle(l); c.entityInfo(l) } }).build()
+       |    c.entityInfo(living)
+       |    (c.column) {
+       |      children {
+       |        c.toggle(living)
+       |        c.iff(q.entity(living).stateIs("on")).then(c.toggle(kitchen))
+       |      }
+       |    }.cellClassWhen("fh-lit", c.isOn(kitchen))
        |  }
        |}
        |""".stripMargin

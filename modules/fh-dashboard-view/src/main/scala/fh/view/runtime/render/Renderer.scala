@@ -31,6 +31,7 @@ import fh.view.runtime.decide.{
   Viewing
 }
 import fh.view.runtime.homeassistant.{EntityState, Frame, StoreState, Watched}
+import fh.view.runtime.http.PageShell
 import fh.view.runtime.session.PagePart
 import fh.view.build.LibPackage
 import fh.view.fetch.{FetchKey, FetchRequest, FetchSnapshot}
@@ -68,6 +69,7 @@ import fh.view.model.{
 }
 import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 
 /** What a node's patch form is rendered from, and so, beside the node's `Ix`,
   * the render cache's key (ADR 0012): each byte slot's value. The clause is not
@@ -1394,13 +1396,20 @@ class Renderer(val validated: Dashboard.Validated) {
       case c: Ready.Component =>
         val id = c.id
         val gid = c.group
-        // Resolved once for both forms; what a paint cannot change comes from
-        // the plan ([[NodePlan]]).
-        val plan = planOf(id, c, shared)
-        val resolved = resolvePlanned(plan, shared, viewing.fragments)
-        val tpl = plan.tpl
+        // Resolved once for both forms, and before a byte is written, so a
+        // card that raises is its error alone; what a paint cannot change
+        // comes from the plan ([[NodePlan]]).
+        val resolved: Resolved | Null =
+          try
+            resolvePlanned(planOf(id, c, shared), shared, viewing.fragments)
+          catch {
+            case NonFatal(e) =>
+              out.write(cannotShow(c, e))
+              null
+          }
 
         def bodyInto(
+            resolved: Resolved,
             buf: Sink,
             form: SlotForm
         ): Unit = {
@@ -1431,16 +1440,17 @@ class Renderer(val validated: Dashboard.Validated) {
               })
             else holes
           Templates.run(
-            tpl,
+            resolved.plan.tpl,
             buf,
             NodeContext(resolved, form, buf, cells, placed)
           )
         }
 
-        bodyInto(out, trace.form)
-
-        if (plan.ownRendering) trace.painted += 1
-        trace.seed(resolved.signals)
+        if (resolved != null) {
+          bodyInto(resolved, out, trace.form)
+          if (resolved.plan.ownRendering) trace.painted += 1
+          trace.seed(resolved.signals)
+        }
     }
 
   private def templateOf(cardName: String): Mustache =
@@ -1751,6 +1761,57 @@ class Renderer(val validated: Dashboard.Validated) {
       resolveStateSlotValue(srcEntity, source, shared, in)
   }
 
+  private val failures =
+    new java.util.concurrent.ConcurrentHashMap[NodeId, Throwable]()
+
+  /** Each node that has raised under this renderer, and what it last raised.
+    * One that shows again stays: a page may still have it as failed, since no
+    * page's DOM is known, so a pull that reaches it sends it whole
+    * ([[Patches.resume]]).
+    */
+  private[runtime] def failed: Map[NodeId, Throwable] =
+    if (failures.isEmpty) Map.empty else failures.asScala.toMap
+
+  /** What stands in for `node`, which raised `e` as it was worked out, so the
+    * rest of the page goes on: its cell, with what went wrong to open. A press
+    * on it is not one on the card around it. Raises for a node the page's next
+    * island stands in, which only a repaint can put back.
+    */
+  private[runtime] def cannotShow(node: Ready.Node, e: Throwable): String = {
+    val c = node match { case c: Ready.Component => c }
+    if (holeNode.exists(index.ixsOf(_).exists(index.contains(c.ix, _)))) throw e
+    val was = failures.put(c.id, e)
+    // Once, not at every change of what it reads.
+    if (was == null || was.toString != e.toString)
+      Renderer.log.error(
+        s"'${dashboard.slug}': the card '${c.card}' at ${c.id} cannot be shown",
+        e
+      )
+    val out = Sink.buffer(512)
+    out.write("""<div class="fh-cell""")
+    cells.classesInto(out, c.cell, null)
+    out.write(
+      s"""" id="${c.id}" onclick="event.stopPropagation()">""" +
+        """<details data-preserve-attr="open" style="padding:.75rem 1rem">""" +
+        // The arrow, which the framework takes away.
+        """<summary style="display:list-item;list-style:revert">""" +
+        """<span style="display:inline-block">""" +
+        failedLabelText(Renderer.CannotShow) +
+        """</span></summary><pre style="margin:.5rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere">""" +
+        PageShell.escapeHtml(s"${c.card} ${c.id}: $e") +
+        "</pre></details></div>"
+    )
+    out.result
+  }
+
+  /** `id` and all it holds, as it is shown now. */
+  private[runtime] def renderWhole(
+      id: NodeId,
+      shared: Shared,
+      viewing: Viewing
+  ): Option[Traced] =
+    nodeAt(id, shared).map(traced(_, shared, viewing))
+
   /** The dashboard's `failedLabel` filled in. */
   private def failedLabelText(text: String): String = {
     val out = new java.io.StringWriter()
@@ -1779,7 +1840,7 @@ class Renderer(val validated: Dashboard.Validated) {
     override def aggregate(n: Int): Evaluator.Aggregate.Value | Null =
       shared.aggregate(n, node, this)
 
-  private def resolveStateSlotValue(
+  private[runtime] def resolveStateSlotValue(
       srcEntity: Option[String],
       planned: Planned.Live,
       shared: Shared,
@@ -1831,6 +1892,10 @@ class Renderer(val validated: Dashboard.Validated) {
 }
 
 object Renderer {
+
+  private val log = org.slf4j.LoggerFactory.getLogger(classOf[Renderer])
+
+  private[runtime] val CannotShow = "Could not show this card"
 
   /** What stands in the hole `node`, in an element that is the server's and not
     * the card's: a landing replaces it whole, with no renderer of the island

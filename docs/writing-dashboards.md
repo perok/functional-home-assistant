@@ -185,6 +185,9 @@ brings the new one without touching your files.
   not compile serves an error page naming the problem, and recovers when you fix it.
   Where Pkl itself stops at the mistake, a missing `card` or a wrong type, no page
   can be served until it is fixed, and `/` shows the error.
+- A card that hits an error while the page is open says "Could not show this
+  card". Press it to read the error. The rest of the page goes on, and the card
+  comes back when it can be shown again.
 
 ## Your components
 

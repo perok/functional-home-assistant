@@ -538,7 +538,7 @@ flowchart LR
   LEAF --> L1["a patch target · elementId = the node's .fh-cell"]
   LEAF --> L3["cacheable · ownValues is Some"]
 
-  STRUCT --> S1["NEVER a patch target — a patch would carry<br/>its regions' bytes back with it"]
+  STRUCT --> S1["not a patch target — a patch would carry<br/>its regions' bytes back with it<br/>(only one that has raised is sent whole)"]
   STRUCT --> S2["never cached"]
   STRUCT --> S3["a live BYTES slot on it is a BUILD ERROR;<br/>a SIGNAL slot is fine — it never becomes bytes here"]
 
@@ -689,6 +689,11 @@ card's drag would drive another's readout (ADR 0025).
 **Rendering reads compiled slots.** The build compiles each slot into one closure
 (`Ready.Slot.run`); the renderer plans each once per node (`Planned`): `Constant` for a value that
 never moves, else `Live`. The plan is shared between sessions, so nothing of a viewer's may be on it.
+
+**A card whose value raises is sent as its error, and the rest of the send goes on**
+(`Renderer.cannotShow`, ADR 0012). Three places catch: the walk, before the node's first byte; a
+morph; and a node's signals. The renderer remembers each such node (`Renderer.failed`), and a pull
+that reaches one, or anything inside it, sends it whole, asking the fetches a page would.
 
 **The render is shared per slug; the WIRE is not.** An `SseFrame` is encoded where it is built, but
 `Patches.resume` runs per session, so a tick costs an encode per session (§8).

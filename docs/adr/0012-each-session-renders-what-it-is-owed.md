@@ -52,7 +52,7 @@ bytes mention no selection. A node showing a viewer's choice is just a node: the
 with its own values.
 
 **A fragment is a node's OWN html, never the composed html** (ADR 0008). Structure is not a patch
-target; what it holds is addressable in its own right. Structure may still carry SIGNAL slots,
+target, but where it has raised (below); what it holds is addressable in its own right. Structure may still carry SIGNAL slots,
 which never become bytes in the element (ADR 0017).
 
 **Visibility is a chain, asked when a session pulls.** A client sees a node when every pick above it
@@ -60,6 +60,24 @@ holds the case it sits in, whether a viewer's value or state decides that pick. 
 the same way whoever chose its case: a flip's key is the pick's, in the step's derived log; a tab
 press's is the variable, in the session's own log, because one client switching a tab says
 nothing about anyone else's DOM. A popup is such a variable (ADR 0002).
+
+## A card that raises is its own error
+
+A value that raises while a page is painted or pulled is a bug of ours: no step raises on what an
+entity reports (ADR 0035), and a CEL's failure is its text. One card's bug may not take a page from
+the house, so the card is replaced by its error: its cell, saying "Could not show this card", with
+the error to open under it. Everyone who may open the page can open it, since whoever sees a card
+missing is who will report it. The log has it once per node and message, with its stack.
+
+- **The renderer keeps which nodes have raised, for good**, since no page's DOM is known (above). A
+  key that reaches one, or a node inside it, sends it whole: its error again, or the card with
+  everything in it. That is the one time structure is a morph's target.
+- **A value is worked out before its node's first byte**, so what is replaced is never half written.
+- **Not contained**: a decision that raises in the island's shared step starts the island over (the
+  architecture doc, §1); a node the page's next island stands in raises as before, since sending it
+  whole would empty its hole; and a template that raises after its values are known.
+- **In our own suites it is loud**: `TestRenderer` raises, and a `TestServer` whose renderer kept a
+  failure fails as it is released. `OracleRaising` holds that a live page ends as a fresh one.
 
 ## The no-JS path costs nothing
 

@@ -429,6 +429,16 @@ final class TestServer(
       sent <- client.drain
     } yield sent.flatMap(_.data).mkString("\n")
 
+  /** From here on every card that reads an entity in state `at` raises. */
+  def raiseAt(at: String): IO[Unit] =
+    for {
+      live <- server.liveSlug(slug)
+      serving <- live.renderer.get
+      _ <- serving.rendererOf.traverse_(r =>
+        live.install(RendererState.Ready(RaisingRenderer(r.validated, at)))
+      )
+    } yield ()
+
   /** One HA frame through the fake, returned once the store holds it. Nothing
     * is pulled: that is [[TestServer.Viewer]]'s or a connection's.
     */
@@ -979,6 +989,7 @@ object TestServer {
       // Acquired after `assemble`, so the connect fibers are gone before the
       // server releases.
       supervisor <- Supervisor[IO]
+      _ <- Resource.onFinalize(everyCardShown(assembled.site))
       clients <- Ref[IO].of(List.empty[LiveClient]).toResource
       link <- Ref[IO].of(Link()).toResource
     } yield new TestServer(
@@ -998,6 +1009,21 @@ object TestServer {
       link
     )
   }
+
+  /** A page goes on without a card that raised, so nothing else would say it. A
+    * test that has one raise serves a subclass, which is left alone.
+    */
+  private def everyCardShown(site: LiveSite): IO[Unit] =
+    site.live
+      .flatMap(_.values.toList.traverse(_.renderer.get))
+      .flatMap(
+        _.flatMap(_.rendererOf)
+          .filter(_.getClass == classOf[Renderer])
+          .flatMap(_.failed)
+          .traverse_((id, e) =>
+            IO.raiseError(new AssertionError(s"$id could not be shown", e))
+          )
+      )
 
   private def bind(
       fake: FakeHomeAssistant,

@@ -4,7 +4,7 @@ Stacked on #964. One PR per step, with this plan as the first commit (`docs/plan
 
 **The check for every step:** all suites, the HTML goldens and the pictures. Steps 2–5, 8 and 9 must leave both byte-identical. Step 6 may change signal names in the goldens of hue sliders only. Site build time is measured before and after steps 2–6.
 
-**State (2026-12-29):** 1–4 built (#965–#968), 6 built (#969, `no-percent-expr`), 10 built, 9 done for the four core files. 7 agreed. 5 and 8 wait for an answer below.
+**State (2026-12-29):** 1–4 built (#965–#968), 6 built (#969, `no-percent-expr`), 7 built (`card-error`), 10 built, 9 done for the four core files. 5 and 8 wait for an answer below.
 
 ## 1. Bug found on the way: device classes that don't match Home Assistant
 - Ours say `co` and `co2`; HA says `carbon_monoxide` and `carbon_dioxide`. `glass_break` is missing.
