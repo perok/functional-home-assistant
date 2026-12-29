@@ -420,7 +420,7 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | `label` | its main text; an entity's own name if you set none |
 | `value` | what it reads out: unless you say otherwise what Home Assistant's own card does, the entity's `reading` (`heat · 21.6 °C`, a light's `70 %`, a door's `closed`). Text, or [read live](#showing-an-attribute). On a slider, `c.its.level` is the number it sets, with its unit, and `c.its.percent` that as a percentage |
 | `secondary` | a smaller line below the label, as text or read live |
-| `icon` | an MDI name; an entity's own if you set none |
+| `icon` | an MDI name; if you set none, the one Home Assistant shows for the entity, which may follow its state (a door, a battery) |
 | `active` | whether it is lit |
 | `disabled` | whether it can be pressed |
 | `tapAction` | what a press does |

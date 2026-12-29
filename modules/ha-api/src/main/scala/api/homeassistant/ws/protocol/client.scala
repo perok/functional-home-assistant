@@ -157,6 +157,11 @@ object client {
         extends CommandPhase
         with CommandResponse.AsResult[Json] derives ConfiguredEncoder
 
+    // https://github.com/home-assistant/core/blob/dev/homeassistant/components/frontend/__init__.py
+    case class `frontend/get_icons`(category: String)
+        extends CommandPhase
+        with CommandResponse.AsResult[Json] derives ConfiguredEncoder
+
     // https://developers.home-assistant.io/docs/api/websocket#fetching-states
     // Same representation as REST `/api/states`, hence the shared schema.
     case class `get_states`()

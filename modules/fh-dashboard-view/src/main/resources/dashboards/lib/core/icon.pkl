@@ -12,18 +12,6 @@ import "../hass/icons.pkl" as tables
 const function mdiClass(name: String): String =
   name.replaceFirst("mdi:", "mdi-")
 
-/// The icon the registry decides, in HA's order: the entity's device_class, then
-/// its domain. Its own `icon` comes first, and moves: [[liveIconFor]].
-const function iconFor(e: hass.Entity?): String? =
-  if (e == null) null
-  else
-    // `getPropertyOrNull`: an entity without one has no such property (ADR 0013).
-    let (dc = e.getPropertyOrNull("device_class"))
-      if (dc is String && tables.deviceClassIcons.containsKey(dc))
-        mdiClass(tables.deviceClassIcons[dc])
-      else if (tables.domainIcons.containsKey(e.domain)) mdiClass(tables.domainIcons[e.domain])
-      else null
-
 /// An MDI name as an `<i>`'s whole class.
 const function glyphClass(mdiName: String): String = "mdi " + mdiClass(mdiName)
 
@@ -45,9 +33,33 @@ const function glyph(i: Icon): String|slotMod.Reading =
       default = super.default.ifNonNull((d) -> glyphClass(d)) ?? ""
     }
 
-/// The icon of `e` itself, which a card about it starts from: the live one,
-/// else what the registry decides, else none.
-const function iconOf(e: hass.Entity): Icon? = liveIconFor(e) ?? iconFor(e)
+/// The icon of `e` itself, which a card about it starts from. The first that
+/// says one: the entity's own `icon`, ours (`hass/icons.pkl`), Home Assistant's
+/// for its kind ([[hass.Entity.haIcon]]). Null where none does: a wrong glyph is
+/// worse than none.
+const function iconOf(e: hass.Entity): Icon? =
+  let (kind = tables.ours.getOrNull(e.domain) ?? e.haIcon)
+  let (fallback = glyphClass(kind?.default ?? ""))
+    // `getPropertyOrNull`: an entity without one has no such property (ADR 0013).
+    if (e.getPropertyOrNull("icon") is hass.Live) whole(ownIcon(fallback))
+    else if (kind == null) null
+    else if (!kind.range.isEmpty) whole(ranged(kind, fallback))
+    // A state it does not name shows the default: Home Assistant adds states.
+    else if (!kind.state.isEmpty) whole(simpleMod.matchOf(glyphs(kind.state), fallback))
+    else kind.default.ifNonNull((d) -> mdiClass(d))
+
+const local function glyphs(byState: Mapping<String, String>): Mapping<String, String> =
+  byState.toMap().mapValues((_, name) -> glyphClass(name)).toMapping()
+
+const local function ranged(kind: tables.EntityIcon, fallback: String): slotMod.Reading =
+  let (steps = kind.range.toMap().entries.reverse())
+  let (byNumber = steps.fold("", (acc, s) -> acc + "n >= \(s.first.toFloat()) ? '\(glyphClass(s.second))' : "))
+  let (byState = kind.state.toMap().entries.fold("", (acc, s) -> acc + "value == '\(s.first)' ? '\(glyphClass(s.second))' : "))
+    (simpleMod.state()) {
+      steps {
+        simpleMod.cel("\(byState)!value.matches('^-?[0-9.]+$') ? '\(fallback)' : cel.bind(n, num(value), \(byNumber)'\(fallback)')")
+      }
+    }
 
 /// A reading of the `<i>`'s whole class, which [[glyph]] leaves as it is.
 class GlyphReading extends slotMod.Reading {}
@@ -58,22 +70,6 @@ const local function whole(r: slotMod.Reading): GlyphReading = new {
   steps = r.steps
   default = r.default
 }
-
-/// The icon where it moves, as the `<i>`'s whole class, or null: the entity's
-/// own, else its state's where the domain has a table (a lock) and no
-/// `device_class` says more.
-const function liveIconFor(e: hass.Entity?): GlyphReading? =
-  if (e == null) null
-  else
-    let (fallback = glyphClass(iconFor(e) ?? ""))
-      if (e.getPropertyOrNull("icon") is hass.Live) whole(ownIcon(fallback))
-      else if (tables.stateIcons.containsKey(e.domain) && e.getPropertyOrNull("device_class") == null)
-        // `fallback` for an unknown state: HA adds states after a domain ships.
-        whole(simpleMod.matchOf(
-          tables.stateIcons[e.domain].toMap().mapValues((_, name) -> glyphClass(name)).toMapping(),
-          fallback
-        ))
-      else null
 
 /// A non-MDI icon (a HACS `hue:` one) shows `fallback`: the stylesheet has no
 /// glyph for it, and blank is worse than the domain default.

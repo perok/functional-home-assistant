@@ -11,7 +11,7 @@ nothing
 signals _cursor _e.sensor.note.t#
 
 ## a popup opens
-signals _e.light.popped.state _e.light.popped.t#*4
+signals _e.light.popped.state _e.light.popped.t#*5
 html inner #home_popups div#home_info(8 nodes)
 signals _cursor _var_home_root__popups
 
@@ -24,7 +24,7 @@ html inner #home_c_2_panel_0 div#home_c_2_panel_0_1(2 nodes)
 signals _cursor _var_home_c_2__tab
 
 ## the tab before is chosen
-signals _e.light.tabbed.state _e.light.tabbed.t#*4
+signals _e.light.tabbed.state _e.light.tabbed.t#*5
 html inner #home_c_2_panel_0 div#home_c_2_panel_0_0(4 nodes)
 signals _cursor _var_home_c_2__tab
 
@@ -33,7 +33,7 @@ html remove #home_c_4 > *
 signals _cursor
 
 ## a member comes back
-signals _e.light.member.t#*3 _home_c_4_light_member_end_0__checked
+signals _e.light.member.t#*4 _home_c_4_light_member_end_0__checked
 html inner #home_c_4 article#home_c_4_light_member(2 nodes)
 signals _cursor
 
@@ -42,27 +42,27 @@ html remove #home_c_5 > *
 signals _cursor
 
 ## a member with cards in it comes back
-signals _e.light.nested.t#*3 _home_c_5_light_nested_0_end_0__checked
+signals _e.light.nested.t#*4 _home_c_5_light_nested_0_end_0__checked
 html inner #home_c_5 div#home_c_5_light_nested(3 nodes)
 signals _cursor
 
 ## a page is navigated to
-signals _e.light.other.state _e.light.other.t#*4 _path
+signals _e.light.other.state _e.light.other.t#*5 _path
 html replace title#fh-title div#site_islands-in(5 nodes)
 signals _cursor _var_away_root__popups _var_away_root__popups__pending _var_page__page_path _var_page__page_path__pending
 
 ## the page before is navigated to
-signals _e.light.kitchen.state _e.light.kitchen.t#*4 _e.light.member.t#*3 _e.light.nested.t#*3 _e.light.tabbed.state _e.light.tabbed.t#*4 _e.sensor.note.t# _home_c_4_light_member_end_0__checked _home_c_5_light_nested_0_end_0__checked _path
+signals _e.light.kitchen.state _e.light.kitchen.t#*5 _e.light.member.t#*4 _e.light.nested.t#*4 _e.light.tabbed.state _e.light.tabbed.t#*5 _e.sensor.note.t# _home_c_4_light_member_end_0__checked _home_c_5_light_nested_0_end_0__checked _path
 html replace title#fh-title div#site_islands-in(19 nodes)
 signals _cursor _var_home_c_2__tab _var_home_c_2__tab__pending _var_home_root__popups _var_home_root__popups__pending _var_page__page_path _var_page__page_path__pending
 
 ## a forgotten page is back, nothing moved
-signals _e.light.tabbed.state _e.light.tabbed.t#*4
+signals _e.light.tabbed.state _e.light.tabbed.t#*5
 html inner #home_c_2_panel_0 div#home_c_2_panel_0_0(4 nodes)
 html remove #home_popups > *
 signals _cursor _haDown _var_home_c_2__tab _var_home_c_2__tab__pending _var_home_root__popups _var_home_root__popups__pending _var_page__page_path _var_page__page_path__pending _var_site_root__popups _var_site_root__popups__pending
 
 ## an island is edited
-signals _e.light.kitchen.state _e.light.kitchen.t#*4 _e.light.member.t#*3 _e.light.nested.t#*3 _e.light.tabbed.state _e.light.tabbed.t#*4 _e.sensor.note.t# _home_c_4_light_member_end_0__checked _home_c_5_light_nested_0_end_0__checked
+signals _e.light.kitchen.state _e.light.kitchen.t#*5 _e.light.member.t#*4 _e.light.nested.t#*4 _e.light.tabbed.state _e.light.tabbed.t#*5 _e.sensor.note.t# _home_c_4_light_member_end_0__checked _home_c_5_light_nested_0_end_0__checked
 html outer #site_islands-in div#site_islands-in(19 nodes)
 signals _cursor _var_home_c_2__tab _var_home_root__popups

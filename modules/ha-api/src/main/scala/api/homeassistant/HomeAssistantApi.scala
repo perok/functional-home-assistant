@@ -78,6 +78,12 @@ trait HomeAssistantApi[F[_]] {
 
   def getServices: F[Json]
 
+  /** The icons HA's frontend draws, by `category`: `entity_component` by domain
+    * and device class, `entity` by loaded integration, domain and translation
+    * key.
+    */
+  def getIcons(category: String): F[Json]
+
   /** An entity with no rows — including one that does not exist — is absent
     * from the map, not an error.
     */
@@ -226,6 +232,10 @@ object HomeAssistantApi {
 
       def getServices: IO[Json] =
         in.sendCommand(`get_services`())
+
+      def getIcons(category: String): IO[Json] =
+        in.sendCommand(`frontend/get_icons`(category))
+          .flatMap(_.hcursor.get[Json]("resources").liftTo[IO])
 
       def templateFunc[Body: Decoder](template: String): IO[Body] =
         in.subscribeStream(render_template(template))

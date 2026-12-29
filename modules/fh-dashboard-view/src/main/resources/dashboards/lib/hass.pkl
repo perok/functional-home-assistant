@@ -10,6 +10,7 @@ import "core/simple.pkl" as simpleMod
 import "core/slot.pkl" as slotMod
 import "hass/attributes.pkl" as hassAttributes
 import "hass/readings.pkl" as hassReadings
+import "hass/icons.pkl" as hassIcons
 import "hass/light.pkl" as hassLight
 import "hass/lock.pkl" as hassLock
 import "hass/sensor.pkl" as hassSensor
@@ -74,6 +75,11 @@ abstract class Entity {
   /// [[translation_key]] where the integration sets one.
   original_name: String? = null
 
+  /// The icon Home Assistant's own frontend draws for this entity while it has no
+  /// `icon` attribute; null where it has none to say. A card's is
+  /// `icons.iconOf(e)` (`core/icon.pkl`), which knows all of them.
+  hidden haIcon: hassIcons.EntityIcon? = null
+
   /// The live attributes this entity can report, as `name -> type name`. Names
   /// only, never values, so the dump's content hash cannot move with state.
   ///
@@ -115,6 +121,8 @@ typealias ColorMode = hassLight.ColorMode
 typealias LightControl = hassLight.Control
 
 typealias LockState = hassLock.LockState
+
+typealias EntityIcon = hassIcons.EntityIcon
 
 typealias SensorDeviceClass = hassSensor.SensorDeviceClass
 

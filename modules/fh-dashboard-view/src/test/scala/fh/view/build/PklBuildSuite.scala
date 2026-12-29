@@ -2252,7 +2252,7 @@ class PklBuildSuite extends munit.FunSuite {
     )
 
     val plain = probeComponent(
-      """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
+      """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light"; haIcon = new hass.EntityIcon { default = "mdi:lightbulb" } }
         |node = c.entitySlider(light)
         |""".stripMargin
     )
@@ -2280,7 +2280,7 @@ class PklBuildSuite extends munit.FunSuite {
     )
     assertEquals(plain.valueSlots.keySet, Set.empty[String])
     assertEquals(rowOf(plain).bound("state").valueKey, "state")
-    // The light domain's default: the probe entity declares no icon.
+    // Home Assistant's for its kind: the probe entity has no `icon` of its own.
     assertEquals(
       rowOf(plain).valueSlots("icon").literal,
       Some("mdi mdi-lightbulb")

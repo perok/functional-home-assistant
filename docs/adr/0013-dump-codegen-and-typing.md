@@ -149,6 +149,21 @@ from and any card can show.
   and a timer shows its state (HA counts down).
 - **In raw states**, not HA's translated words, as everywhere a state is shown.
 
+### `e.haIcon`: the icons are Home Assistant's
+
+HA's frontend draws most entities with an icon their `icon` attribute does not say: a closed door, a
+battery by its charge. HA answers those tables (`frontend/get_icons`), so the dump carries them, and a
+new device class or integration has its icon without a release of ours.
+
+- **`HaIcons` picks an entity's entry by HA's own rule**: the integration's for its `translation_key`, else
+  the device class's, else the domain's. Each entry in use is in the dump once, and entities name it.
+- **It fits the hash rule**: an entry moves only with a version of HA or of an integration, and all its
+  states are in it, so nothing of the state enters the dump.
+- **Pkl makes it an icon** (`core/icon.pkl`): a literal, a lookup by state, or an expression by number. The
+  runtime knows nothing of icons.
+- **Layers, first that answers:** the entity's own `icon`, read live; ours (`hass/icons.pkl`), by domain,
+  for what HA keeps in its frontend's code and for any we want otherwise; HA's.
+
 ### Names only the server can check
 
 The build knows an attribute the dump carries, a modelled domain's schema and `e.attrs`. Any other name
