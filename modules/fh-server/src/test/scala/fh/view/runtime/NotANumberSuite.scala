@@ -5,7 +5,8 @@ import fh.view.testkit.{DumpOnTimeout, FixtureEntity, HouseFixture}
 import io.circe.Json
 
 /** A sensor that reports `nan`, as some integrations do while they have no
-  * reading: its own card shows nothing, and the page goes on.
+  * reading: its own card shows that word, as Home Assistant does, and the page
+  * goes on.
   */
 class NotANumberSuite extends DumpOnTimeout {
 
@@ -38,11 +39,14 @@ class NotANumberSuite extends DumpOnTimeout {
   private def served[A](f: TestServer => IO[A]): IO[A] =
     TestServer.fromWorkspace("nan", entry, List(battery, door)).use(f)
 
-  test("a page opened while a sensor is not a number shows its other cards") {
+  test("a page opened while a sensor is not a number shows the word") {
     served(ts =>
-      ts.record(battery.copy(state = "NaN")) *> ts
+      ts.record(battery.copy(state = "nan")) *> ts
         .page()
-        .map(html => assert(html.contains("Front Door"), clue = html))
+        .map { html =>
+          assert(html.contains(">nan<"), clue = html)
+          assert(html.contains("Front Door"), clue = html)
+        }
     )
   }
 
@@ -50,7 +54,10 @@ class NotANumberSuite extends DumpOnTimeout {
     served(ts =>
       ts.sentAfter(
         ts.change(battery.entityId, "NaN") *> ts.change(door.entityId, "on")
-      ).map(sent => assert(sent.contains("open"), clue = sent))
+      ).map(sent => {
+        assert(sent.contains("\"NaN\""), clue = sent)
+        assert(sent.contains("open"), clue = sent)
+      })
     )
   }
 }

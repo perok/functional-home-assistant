@@ -68,7 +68,8 @@ the store holds it, so it reads the entity's identity and never gives `null`.
 **HA's no-value states, `unavailable` and `unknown`, are text, not `null`.** HA keeps them as
 states and tests them with `has_value()`, and the library matches them as text (`activeOf`'s off
 arms, the tap's refusal). Steps get the read as it is. They are one named set,
-`EntityState.unavailableStates`, which two boundaries read: the bypass and an order key.
+`EntityState.unavailableStates`, which two boundaries read: the bypass and an order key. A sensor's
+`nan` or `inf` is in it: the sensor saying it has no reading, so a card shows that word, as HA does.
 
 ## Strictness: the implicit `Option`
 

@@ -1983,8 +1983,8 @@ object Renderer {
   def number(v: Any): Option[Double] = v match
     case n: Long   => Some(n.toDouble)
     case n: Int    => Some(n.toDouble)
-    case d: Double => Option.when(!d.isNaN && !d.isInfinite)(d)
-    case s: String => s.trim.toDoubleOption
+    case d: Double => Option.when(d.isFinite)(d)
+    case s: String => s.trim.toDoubleOption.filter(_.isFinite)
     case _         => None
 
   /** A target entry's ids: one, a list of them, or none. */
