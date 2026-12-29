@@ -909,6 +909,19 @@ facts {
     module.catch(() -> c.toggle(outside).regions["end"][0].slotsByName["onclick"].value).contains("nothing happens on click")
   }
 
+  ["what an entity cannot do fails in the call itself, whose line the error then names"] {
+    // Nothing here reads the card, so each fails only if the function checks.
+    module.catch(() -> c.entityCard(kitchen).value("brigtness")).contains("light.kitchen has no attribute")
+    module.catch(() -> c.entitySlider(outside)).contains("c.entitySlider(sensor.outside)")
+    module.catch(() -> c.thinSlider(outside)).contains("c.thinSlider(sensor.outside)")
+    module.catch(() -> c.stepper(outside)).contains("c.stepper(sensor.outside)")
+    module.catch(() -> c.stepper(new hass.Colour { owner = kitchen })).contains("no more and less")
+    module.catch(() -> c.toggle(outside)).contains("c.toggle(sensor.outside)")
+    // This one's tap may still come, so it can only name the entity.
+    c.entityButton(outside).tapAction(c.tap.toggle(kitchen)).declared["tap"] == c.entityButton(kitchen).declared["tap"]
+    module.catch(() -> c.entityButton(outside).slotsByName["onclick"].value).contains("c.entityButton(sensor.outside)")
+  }
+
   ["disabled on a button that NAVIGATES is a build error, not a no-op"] {
     // A navigating button renders as `<a href>`, and `disabled` is a
     // form-control attribute — there is no inert form of a link short of

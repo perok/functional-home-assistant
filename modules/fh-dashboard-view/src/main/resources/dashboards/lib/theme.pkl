@@ -59,9 +59,9 @@
 ///   - A card's surface: the base paints `.fh-card` from the `--fh-*`
 ///     variables, and leaves it off a card on another one, so restyle the first
 ///     and keep the second bare.
-///   - The slider's `.fh-slider-fill` ends `--fh-fill` from the right edge, in
-///     `--fh-fill-colour`, and the text of `.fh-slider-head` changes colour at
-///     that edge, so leave all three alone.
+///   - The slider's `.fh-slider-fill` ends `--fh-fill` from the right edge. Under
+///     text it is `--fh-fill-colour` at 30 %, which `--fh-text` reads on, so
+///     leave that alone.
 ///   - A badge's seat. To recolour it, set `--fh-seat` on `.fh-badge`, not
 ///     `background`: the base draws the seat's rim from it, and a transparent
 ///     seat has none.

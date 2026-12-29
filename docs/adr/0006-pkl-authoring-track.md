@@ -57,8 +57,8 @@ static node parameters, never a live value (phase discipline, ADR 0001).
    classes the query module owns with no card library. A render is a lambda over the entity; a
    sentinel "member" entity was rejected — a forgotten one silently emits a placeholder.
 9. **Entries amend `entry.pkl`**, which carries the card registry and declares the one
-   required field, `card`; the theme is `site.pkl`'s. A forgotten `card` is reported at `entry.pkl`, not the author's line
-   (Pkl reports a missing required property at its definition).
+   required field, `card`; the theme is `site.pkl`'s. A forgotten `card` is named by the island's key, or, in a file of
+   its own, by what to set; neither has the author's line, since nothing there is wrong to point at.
 
 **Deliberate API shape**: Pkl has no untyped union dispatch, so a row's class slot is authored
 `cssClass` (`class` is reserved) though the wire key stays `"class"`.

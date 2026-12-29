@@ -606,6 +606,7 @@
                                                 "kind" : "Nodes"
                                               },
                                               "chosen" : {
+                                                "default" : "–",
                                                 "kind" : "Value",
                                                 "signal" : {
                                                   "kind" : "Text"

@@ -104,9 +104,9 @@ brings the new one without touching your files.
   import("theme-mine.pkl").theme`, replaces it and them
   ([writing one](writing-components.md#a-theme-of-your-own)).
 
-  Text on a slider's fill takes a dark or a light shade of the fill, whichever
-  reads, so a label stays readable on a warm white lamp and on a deep blue one.
-  A label set to scroll (`textOverflow = "scroll"`) keeps the theme's colour.
+  A slider's fill is a tint of the light's colour, so its label stays readable
+  on a warm white lamp and on a deep blue one, and ends in a line of the colour
+  itself.
 - **A press vibrates the phone where it can**: a button, a tab, a link, a
   slider as a drag starts and again as it lets go. Nothing to set. In the
   Home Assistant app it is the app's own haptic, on iPhone too, and each

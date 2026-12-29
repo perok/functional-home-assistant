@@ -13,9 +13,8 @@ class EntityStepper extends stepperBase.Stepper {
   hidden on: sliderMod.SlideAxis
   // The same reading, range and call as the slider's.
   hidden slider: sliderMod.EntitySlider =
-    let (o = on) let (s = sliderMod.thinSlider(o))
-      if (s.axis.sentWith != null) throw("c.stepper: \(s.axis.name) of \(s.entity.entity_id) is a colour, which has no more and less; use c.entitySlider")
-      else (s) { value = if (s.axis.shown == "level" || s.axis.unit != "") "level" else "percent" }
+    let (o = on) let (s = sliderMod.thinOf(o, "c.stepper"))
+      (s) { value = if (s.axis.shown == "level" || s.axis.unit != "") "level" else "percent" }
   subject = slider.entity.entity_id
   name = slider.entity.friendly_name ?? slider.entity.entity_id
   rangeMin = slider.rangeMin
@@ -40,4 +39,7 @@ class EntityStepper extends stepperBase.Stepper {
   function pressStep(n: Number): this = (this) { pressStep = n }
 }
 
-function stepper(a: sliderMod.SlideAxis): EntityStepper = new { on = a }
+function stepper(a: sliderMod.SlideAxis): EntityStepper =
+  let (axis = sliderMod.thinOf(a, "c.stepper").axis)
+    if (axis.sentWith != null) throw("c.stepper: \(axis.name) of \(axis.owner.entity_id) is a colour, which has no more and less; use c.entitySlider")
+    else new { on = a }

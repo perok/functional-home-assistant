@@ -29,7 +29,11 @@ class Islands extends islandsBase.Islands {
   /// `import("office.pkl")`; the declaration form does not parse here. A
   /// comprehension works too:
   /// `for (f in dump.floors.all) { [f.floor_id] { card = floorCard(f) } }`.
-  hidden islands: Mapping<Key, entry> = new { default = (_) -> (entry) {} }
+  hidden islands: Mapping<Key, entry> = new {
+    default = (key) -> (entry) {
+      card = throw("The island \"\(key)\" shows nothing: set its `card`, as `card = (c.column) { … }`.")
+    }
+  }
   /// The key shown where the path stops at this island; null shows nothing. In
   /// the site itself, null is the key `dashboard`, else the first.
   hidden default: String(islands.containsKey(this))? = null

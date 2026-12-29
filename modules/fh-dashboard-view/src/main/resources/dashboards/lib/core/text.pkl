@@ -25,20 +25,12 @@ const function vars(o: Overflow): String =
     "--fh-text-break:\(if (o == "wrap") "anywhere" else "normal")"
     "--fh-text-clip:\(if (o == "wrap") "visible" else "hidden")"
     "--fh-text-ellipsis:\(if (o == "clip") "ellipsis" else "clip")"
-    // How far a cut label fades, where a browser cannot colour its ellipsis
-    // (a slider's label over its fill).
-    "--fh-text-fade:\(if (o == "clip") "1.5em" else "0em")"
     // Only a scrolling box measures itself, which contains its inline axis, so
     // it must grow into its line as a flex item instead of sizing to its text.
     "--fh-text-track:\(if (o == "scroll") "inline-size" else "normal")"
     "--fh-text-flex:\(if (o == "scroll") "1 1 auto" else "0 1 auto")"
     "--fh-text-run:\(if (o == "scroll") "inline-block" else "inline")"
     "--fh-text-motion:\(if (o == "scroll") "fh-text-scroll 12s linear infinite" else "none")"
-    // 1 where a run scrolls, which makes it a compositor layer of its own: an
-    // ancestor painting its text with `background-clip:text` (a slider's label
-    // over its fill) does not reach it. Made transparent for one, the label
-    // vanished, and Chromium painted the clip at the page's corner.
-    "--fh-text-layer:\(if (o == "scroll") "1" else "0")"
   }.toList().join(";")
 
 /// A label box: the element the card's own layout sizes. Add it to an element

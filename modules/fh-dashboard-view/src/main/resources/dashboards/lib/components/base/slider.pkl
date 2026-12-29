@@ -96,16 +96,10 @@ const local rollbackToCommitted: String =
       hueTrackSlot.ifSet(fillColorSlot.ifSignal(", \(hueMarker(committed))")) +
       kelvinTrackSlot.ifSet(fillColorSlot.ifSignal(", \(kelvinMarker(committed))"))
 
-// On the track's span, which paints it, and on the head, whose text takes its
-// colour over it (`sliderCss`): the two are siblings, the wrapper's style is
-// the theme's (`theme.pkl`), and the root's is the renderer's, for
-// `cellStyle`, whose signals a drag could not name.
+// On the span itself: the wrapper's style is the theme's (`theme.pkl`), and the
+// root's is the renderer's, for `cellStyle`, whose signals a drag could not name.
 const local fillStyle: String =
   #"style="--fh-fill: \#(fillSlot);--fh-fill-colour: \#(fillColorSlot)" \#(fillSlot.bind) \#(fillColorSlot.bind)"#
-
-// A hue or kelvin track's fill is a marker on a band, which no text sits on.
-const local fillTextClass: String =
-  hueTrackSlot.ifUnset(kelvinTrackSlot.ifUnset("fh-fill-text"))
 
 // The track's own classes: one `cardDef` serves every slider.
 const local trackClasses: String =
@@ -187,9 +181,9 @@ class SliderHead extends nodeMod.ActiveNode {
     // the card's own rows, or a member's one grid cell.
     classes = "fh-slider-body"
     template = """
-      <div class="fh-slider-head \(greyedSlot.ifSet("fh-slider-greyed"))" \(fillStyle)>
+      <div class="fh-slider-head \(greyedSlot.ifSet("fh-slider-greyed"))">
         \(badgeMod.seat("fh-slider-icon", "\(badgeMod.icon)", tapMod.busyVisual.ifSet(" \(tapMod.busyClassChange) \(tapMod.busyShapeClassChange)")))
-        <div class="fh-slider-label \(fillTextClass)">\(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading" \#(stateSlot.bind)>\#(stateSlot)</span>"#))</div>
+        \(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading" \#(stateSlot.bind)>\#(stateSlot)</span>"#))
         <div class="fh-slider-actions">\(actionsNodesSlot)</div>
       </div>
       \(trackTemplate)
@@ -304,8 +298,6 @@ open class Slider extends nodeMod.Node {
   hidden fill: slotMod.Reading
   /// Null paints [[fillDefault]].
   hidden fillColor: slotMod.Reading? = null
-  /// A colour the head can read as well as the track: not `currentcolor`,
-  /// which is the head's text there.
   hidden fillDefault: String = "var(--fh-accent)"
   /// What the line reads out, null for nothing.
   hidden value: (String|slotMod.Reading)? = null
@@ -585,19 +577,16 @@ const local sliderCss: String = """
   /* Painted over the track, so it must not take the pointer. Four columns,
      badge, label, readout, buttons, each placed, so an absent one takes no
      room; the spacing is the items' own margins, since a grid gap would stay
-     beside an empty column. `.fh-slider-label` holds the label and readout
-     (`display:contents` until the fill-text rules below make it a layer).
-     `line-height` pins the font-independent rhythm. `--fh-readout-size`
-     reserves the readout's width, so a drag from `9 %` to `100 %` does not
-     move the label's clip edge. */
+     beside an empty column. `line-height` pins the font-independent rhythm.
+     `--fh-readout-size` reserves the readout's width, so a drag from `9 %` to
+     `100 %` does not move the label's clip edge. */
   /* `min-inline-size:0`: as a member row's grid item the head's automatic
      minimum is the whole nowrap label, which pushed the reading off the card. */
   .fh-slider-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:auto;
   align-items:center;padding:1rem var(--fh-inset);line-height:1.5;position:relative;z-index:3;pointer-events:none;min-inline-size:0}
   .fh-slider-head>.fh-slider-icon{grid-column:1;grid-row:1/-1;margin-inline-end:.75rem}
-  .fh-slider-label{display:contents}
-  .fh-slider-label>.fh-slider-text{grid-column:2;grid-row:1/-1;display:flex;align-items:center;gap:.75rem;min-inline-size:0}
-  .fh-slider-label>.fh-reading{grid-column:3;grid-row:1/-1;margin-inline-start:.75rem;
+  .fh-slider-head>.fh-slider-text{grid-column:2;grid-row:1/-1;display:flex;align-items:center;gap:.75rem;min-inline-size:0}
+  .fh-slider-head>.fh-reading{grid-column:3;grid-row:1/-1;margin-inline-start:.75rem;
   min-inline-size:var(--fh-readout-size,3.25rem);text-align:end}
   .fh-slider-head>.fh-slider-actions{grid-column:4;grid-row:1/-1;margin-inline-start:.75rem}
   /* The insets are the rows', as on a tile (`.fh-tile`), so the badge sits
@@ -610,8 +599,8 @@ const local sliderCss: String = """
   .fh-slider-members .fh-slider-card:after{content:"";position:absolute;inset:0;border-radius:inherit;
   box-shadow:inset 0 0 0 .0625rem var(--fh-border);pointer-events:none;z-index:4}
   /* The input covers the track, unseen: the fill is what shows. Its thumb is
-     as wide as a drag's reach past either end. The track never dims, or the
-     label's colour over the fill would no longer read on it. */
+     as wide as a drag's reach past either end. The track never dims: its fill
+     is the state. */
   .fh-slider-body>.fh-slider{opacity:1;position:absolute;inset:0;z-index:2;overflow:hidden;border-radius:inherit;direction:ltr}
   .fh-slider-body>.fh-slider>input{appearance:none;-webkit-appearance:none;position:absolute;inset:0;z-index:2;
   inline-size:100%;block-size:100%;margin:0;padding:0;border:0;background:none;box-shadow:none;outline:none;border-radius:inherit}
@@ -633,6 +622,16 @@ const local sliderCss: String = """
      focused. */
   .fh-slider-body>.fh-slider>.fh-slider-fill{background:var(--fh-fill-colour);transition:inset .3s cubic-bezier(.2,0,0,1),background .3s linear}
   .fh-slider-body>.fh-slider:is(:active,:focus-within,.fh-armed)>.fh-slider-fill{transition:none}
+  /* Under text the fill is a tint, so the theme's text reads on a light of any
+     colour (4.5:1 on white in the dark theme is what sets the 30 %); its dim
+     text would not. Its end is the colour itself, without which a warm lamp is
+     brown in the dark. */
+  .fh-slider-head :is(.fh-reading,.fh-sub){color:var(--fh-text)}
+  .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill{background:none}
+  .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::before,
+  .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::after{content:"";position:absolute;inset:0;background:var(--fh-fill-colour);transition:background .3s linear}
+  .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::before{opacity:.3}
+  .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::after{inset-inline-start:auto;inline-size:min(.25rem,100%)}
   /* Touch: the input is inert so a swipe scrolls; sliderTouchScript drives the
      value. */
   @media (pointer:coarse){
@@ -710,7 +709,9 @@ const local sliderCss: String = """
   .fh-slider-actions>button.fh-cell:not(.fh-active){background:var(--fh-surface-alt);color:var(--fh-text)}
   /* The master's track spans the whole card, members included, so a drag lands
      on the master wherever its fill is. */
-  .fh-slider-master.fh-slider-body>.fh-slider>.fh-slider-fill{opacity:.45;pointer-events:none}
+  .fh-slider-master.fh-slider-body>.fh-slider>.fh-slider-fill{pointer-events:none}
+  /* Behind the rows the line would show in the gaps between them. */
+  .fh-slider-master>.fh-slider-head~.fh-slider>.fh-slider-fill::after{content:none}
   /* Above the master's span, and indented to the head's badge, so the rows read
      as the head's own. */
   .fh-slider-members{display:flex;flex-direction:column;gap:.25rem;
@@ -734,50 +735,9 @@ const local sliderCss: String = """
   /* The marker is a knob in the hue it marks, ringed so it reads on any band.
      Below the master's and the members' span rules, which weigh the same. */
   .fh-slider-body>.fh-slider:is(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill{inset:.375rem var(--fh-fill) .375rem auto;
-  inline-size:.875rem;transform:translateX(50%);border-radius:.4375rem;opacity:1;pointer-events:none;
+  inline-size:.875rem;transform:translateX(50%);border-radius:.4375rem;pointer-events:none;
   box-shadow:0 0 0 .1875rem #fff,0 0 0 .25rem rgba(0,0,0,.35),0 .125rem .375rem .25rem rgba(0,0,0,.25)}
   /* No kelvin, no marker. By the inline paint, because a light in a colour mode
      is the one fact this span is told, and style queries need Safari 18. */
   .fh-slider-body>.fh-slider.fh-track-kelvin>.fh-slider-fill[style*="transparent"]{visibility:hidden}
-  /* Over the fill the label and readout take the fill's own text colour,
-     near-black in its hue on a light fill, near-white on a dark one, changing
-     at the fill's edge: one gradient on the label layer, clipped to its text. The
-     layer starts where the track does and is as wide, but for a main-controls pill
-     beside it, hence `100cqw` of that row. Lightness .62 is about where dark and
-     light text contrast alike. A group master's fill is 45 % over the card.
-     Without relative colours (iPadOS 15) the theme's text stays. */
-  @supports (color:oklch(from red l c h)) and (grid-template-columns:subgrid){
-  .fh-slider-controls{container-type:inline-size}
-  /* The gradient's own layer, not the head's: on the head it reached the
-     badge, and GPU Chrome drew a light rim round the seat from it. The layer
-     spans the head's grid through a subgrid, its edges pulled out over the
-     head's padding, so the gradient is measured from the track's start as
-     before; the subgrid's padding gives the edge columns their inset back. */
-  .fh-slider-label.fh-fill-text{display:grid;grid-column:1/-1;grid-row:1/-1;
-  grid-template-columns:subgrid;grid-template-rows:subgrid;align-self:stretch;align-items:center;
-  margin-inline:calc(-1*var(--fh-inset));padding-inline:var(--fh-inset);min-inline-size:0}
-  /* `--fh-split` is 0 where the label scrolls (`--fh-text-layer`): no
-     gradient, and the text keeps its own colour. One gradient serves the head,
-     so the readout is dim by opacity. Transparent on the text's box, not its
-     run: the box draws a cut label's ellipsis. */
-  .fh-slider-label.fh-fill-text{--fh-fill-seen:var(--fh-fill-colour);--fh-split:calc(1 - var(--fh-text-layer,0));
-  --fh-on-fill:oklch(from var(--fh-fill-seen) clamp(.22,(.62 - l)*99,.97) calc(min(c,.06)*clamp(0,(l - .62)*99,1)) h);
-  background:linear-gradient(to left,var(--fh-text) var(--fh-fill),var(--fh-on-fill) 0) left/calc(var(--fh-split)*100%) 100% no-repeat;
-  -webkit-background-clip:text;background-clip:text}
-  .fh-fill-text>.fh-slider-text .fh-text,.fh-fill-text>.fh-reading{-webkit-text-fill-color:color-mix(in srgb,currentcolor calc(var(--fh-text-layer,0)*100%),transparent)}
-  /* Firefox and Safari leave the ellipsis out of `background-clip:text`, so a
-     transparent one is a gap: there a cut label fades out instead. */
-  @supports (-moz-appearance:none) or (font:-apple-system-body){
-  .fh-fill-text>.fh-slider-text .fh-text{text-overflow:clip;
-  mask-image:linear-gradient(to left,transparent,#000 var(--fh-text-fade,1.5em))}
-  }
-  .fh-fill-text>.fh-reading{opacity:calc(1 - .28*var(--fh-split))}
-  .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100cqw) 100%}
-  /* Not where the content sizes the card (hugged, or in a wrapping row): the
-     contained row would count as empty, and a hugged slider measured 0 px. The
-     split is then off by the pill's width. */
-  :is(.fh-hug,.fh-wrap>*) .fh-slider-controls{container-type:normal}
-  :is(.fh-hug,.fh-wrap>*) .fh-slider-controls .fh-slider-label.fh-fill-text{background-size:calc(var(--fh-split)*100%) 100%}
-  .fh-slider-master>.fh-slider-head>.fh-fill-text{--fh-fill-seen:color-mix(in srgb,var(--fh-fill-colour) 45%,var(--fh-surface))}
-  }
   """

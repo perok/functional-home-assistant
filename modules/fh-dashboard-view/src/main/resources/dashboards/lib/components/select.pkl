@@ -145,12 +145,13 @@ class Select extends nodeMod.Node {
       else cs.mapIndexed((i, ch) -> self.optionNode(ch, if (self.cycling) cs[(i + 1) % cs.length] else ch))
 
   // An entity's value, as its option's label. One outside the options shows as
-  // itself.
+  // itself, and none at all (a player with no source) as a dash.
   hidden chosen: slotMod.Reading =
     let (o = target as hass.Options) let (cs = choices)
       new slotMod.Reading {
         entityId = o.owner.entity_id
         part = currentPart(o)
+        default = "–"
         steps {
           new simpleMod.Match {
             cases { for (ch in cs) { [ch.value] = ch.label } }

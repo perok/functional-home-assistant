@@ -329,23 +329,29 @@ object FixtureEntries {
         |""".stripMargin
   )
 
-  /** One light's slider: its values, a button in its pill, and a switch with
-    * nothing to drag.
+  /** One light's slider: its values, a button in its pill, a switch with
+    * nothing to drag, a name cut inside the fill, beside a second line and past
+    * the fill's end, and a light with a colour of its own.
     */
   val sliders: Entry = Entry(
     "sliders",
     header +
-      """
+      s"""
+        |local long = "${SmokeDashboard.longName}"
+        |local lamp = dump.entities.light_lamp
         |card = (c.column) {
         |  children {
         |    c.entitySlider(kitchen)
         |    c.entitySlider(kitchen).value("percent")
         |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call(c.tap.service("light/toggle"), kitchen)).icon("mdi:power") } }
         |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
+        |    (c.entitySlider(kitchen).label(long)) { end = new Listing { c.tap.toggle(kitchen) } }
+        |    c.entitySlider(kitchen).label(long).secondary(long)
+        |    c.entitySlider(lamp.brightness).label(long)
         |  }
         |}
         |""".stripMargin,
-    List(SmokeDashboard.switchLight)
+    List(SmokeDashboard.switchLight, SmokeDashboard.colourLamp)
   )
 
   /** What is set to a number or a choice, per domain, and the more-info that
@@ -363,6 +369,7 @@ object FixtureEntries {
         |    c.entitySlider(dump.entities.media_player_speaker)
         |    c.select(dump.entities.input_select_house_mode)
         |    c.select(dump.entities.media_player_speaker.sources).style("dropdown")
+        |    c.select(dump.entities.media_player_hall.sources).style("dropdown")
         |    c.entityCard(dump.entities.number_pump_delay)
         |    c.entityCard(dump.entities.input_select_house_mode)
         |    c.select(dump.entities.input_select_house_mode).style("cycle")
@@ -413,6 +420,12 @@ object FixtureEntries {
             .arr(Json.fromString("Radio"), Json.fromString("TV")),
           "source" -> Json.fromString("TV")
         )
+      ),
+      // Off, so on no source.
+      FixtureEntity(
+        "media_player.hall",
+        "off",
+        Map("source_list" -> Json.arr(Json.fromString("HDMI")))
       ),
       FixtureEntity(
         "input_select.house_mode",
