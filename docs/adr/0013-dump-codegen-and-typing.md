@@ -159,7 +159,7 @@ new device class or integration has its icon without a release of ours.
   the device class's, else the domain's. Each entry in use is in the dump once, and entities name it.
 - **It fits the hash rule**: an entry moves only with a version of HA or of an integration, and all its
   states are in it, so nothing of the state enters the dump.
-- **Pkl makes it an icon** (`core/icon.pkl`): a literal, a lookup by state, or an expression by number. The
+- **Pkl makes it an icon** (`core/icon.pkl`): a literal, a lookup by state, or the first threshold a number reaches. The
   runtime knows nothing of icons.
 - **Layers, first that answers:** the entity's own `icon`, read live; ours (`hass/icons.pkl`), by domain,
   for what HA keeps in its frontend's code and for any we want otherwise; HA's.

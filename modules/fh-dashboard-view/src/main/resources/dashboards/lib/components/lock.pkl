@@ -30,7 +30,7 @@ function openLatch(l: hass.LockEntity): control.EntityButton =
     .icon("mdi:door-open")
     // The opener's own reason, since a popup carries no call; the press inside
     // refuses the same states through its call.
-    .disabled(slotMod.stateIn(l, hassLock.CANNOT_OPEN))
+    .disabled(l.state.isIn(hassLock.CANNOT_OPEN))
 
 /// Lock and Unlock side by side, HA's `lock-commands` card feature: two fixed
 /// presses rather than one that reads the state, so a second press while a

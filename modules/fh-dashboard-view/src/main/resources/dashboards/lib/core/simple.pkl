@@ -214,10 +214,31 @@ const function matchOf(byState: Mapping<String, String|Boolean>, elseV: slotMod.
 const function enumOf(eq: String, thenV: String|Boolean, elseV: String|Boolean): slotMod.Reading =
   matchOf(new Mapping { [eq] = thenV }, elseV)
 
-/// Whether the state is one of these: [[matchOf]] with `true` arms and a
-/// `false` otherwise.
+/// The value of the first condition that holds, else `elseV`:
+///
+///     c.value.valueWhen(new {
+///       [c.state.eq("charging")] = "mdi:battery-charging"
+///       [c.state.gte(90)] = "mdi:battery-90"
+///     }, "mdi:battery-unknown")
+///
+/// A condition is one of any entity. A state that is no number (`unknown`) is
+/// neither above nor below one. [[matchOf]] is cheaper where each case is one state.
+const function valueWhen(byCondition: Mapping<slotMod.Expr|Boolean, String|Boolean>, elseV: slotMod.Operand): slotMod.Reading =
+  let (arms = byCondition.toMap().entries.toList())
+    new slotMod.Reading {
+      source = new slotMod.ListRead { items = arms.map((a) -> a.first).toListing() }
+      steps {
+        new IndexOfTrueStep {}
+        new Match {
+          cases = arms.mapIndexed((i, a) -> Pair("\(i)", a.second)).toMap((p) -> p.first, (p) -> p.second).toMapping()
+          otherwise = elseV
+        }
+      }
+    }
+
+/// Whether the state is one of these.
 const function stateIn(states: Listing<String>): slotMod.Reading =
-  matchOf(new Mapping { for (s in states) { [s] = true } }, false)
+  state().isIn(states.toList())
 
 /// The attribute as a percentage of `[min, max]`, rounded half away from zero
 /// like `math.round`. Numeric as `double()` is; otherwise no value, which

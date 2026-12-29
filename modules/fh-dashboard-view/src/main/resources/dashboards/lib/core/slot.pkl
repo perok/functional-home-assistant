@@ -100,6 +100,32 @@ open class Reading extends Expr {
       if (!(src is EntityRead) || src.part is simpleMod.Whole)
         throw("`.withUnit()` follows a state or an attribute, `c.state` or `c.attr(\"temperature\")`. After an expression, write the unit in it.")
       else (r) { steps { hassAttributes.unitStep(src.part?.name) } }
+
+  /// Conditions on this value, `c.state.gte(90)`: equality as text, order as
+  /// numbers. One with no value meets none, [[ne]] included. Before
+  /// [[withUnit]], which makes a number text.
+  function eq(v: String|Number|Boolean): Expr = compared("eq", v)
+  function ne(v: String|Number|Boolean): Expr = compared("ne", v)
+  function gt(v: Number): Expr = compared("gt", v)
+  function gte(v: Number): Expr = compared("gte", v)
+  function lt(v: Number): Expr = compared("lt", v)
+  function lte(v: Number): Expr = compared("lte", v)
+
+  /// Whether this value is one of these, `door.state.isIn(List("open", "opening"))`;
+  /// no value is none of them.
+  function isIn(texts: List<String>): Reading =
+    let (r = this) (r) {
+      bypassUnavailable = false
+      default = null
+      steps { new simpleMod.Match { cases = new Mapping { for (t in texts) { [t] = true } }; otherwise = false } }
+    }
+
+  local function compared(by: simpleMod.CompareOp, v: String|Number|Boolean): Expr =
+    let (r = this) (r) {
+      bypassUnavailable = false
+      default = null
+      steps { new simpleMod.CompareStep { op = by; to = v } }
+    }
 }
 
 /// A step's operand: a literal, or a part of an entity.
@@ -456,12 +482,6 @@ const function asClass(cls: String): SignalBind = new BindClass { name = cls }
 /// [[Slot.signalName]]. For a value that only a click consumes, so the markup
 /// stays constant (ADR 0017).
 const asHandler: SignalBind = new BindHandler {}
-
-/// Whether `e`'s state is one of `states`, as a boolean reading.
-const function stateIn(e: hass.Entity, states: List<String>): Reading =
-  (simpleMod.stateIn(states.toListing())) {
-    entityId = e.entity_id
-  }
 
 /// Whether `e` is on as HA's tile draws it, live, or null for a domain with no
 /// on look (a sensor). The tables are `hass/active.pkl`.

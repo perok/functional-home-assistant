@@ -102,6 +102,10 @@ abstract class Entity {
   /// to set.
   hidden mainAxis: Axis? = let (self = this) domainAxes.getOrNull(domain).ifNonNull((a) -> (a) { owner = self })
 
+  /// Its state, read live: `door.state.isIn(List("open"))`, `heater.state.eq("heat")`,
+  /// or shown, `door.state`.
+  hidden state: Live = let (self = this) (simpleMod.state()) { entityId = self.entity_id }
+
   /// What it shows when a card is told nothing, as on Home Assistant's own card:
   /// `heat · 21.6 °C`, a door's `closed`, a sensor's state with its unit. Anywhere a
   /// card takes text: `c.entityCard(lock).secondary(door.reading)`.

@@ -79,9 +79,10 @@ hidden its: itsMod = itsMod
 /// toggles, a lock or a sensor opens more-info (`c.tap.default`).
 function tap(e: hass.Entity): tapMod.TapAction = tapVerbs.default(e)
 
-/// The fast-tier slot constructors: `c.simple.attr("brightness")`,
-/// `c.simple.percent("brightness", 1, 255)`.
-hidden simple: simpleMod = simpleMod
+/// Values worked out from what is read, without an expression:
+/// `c.value.percent("brightness", 1, 255)`, `c.value.valueWhen(…)`. The plain
+/// reads are [[state]] and [[attr]], and an expression is [[expr]].
+hidden value: simpleMod = simpleMod
 
 /// `c.light.controls(l)`.
 hidden light: lightMod = lightMod
@@ -281,11 +282,9 @@ hidden state: slotMod.Reading = simpleMod.state()
 /// `c.attr("current_temperature").withUnit()`. A bare text is the text itself.
 /// Another entity's, or offered as you type: `tv.attrs.media_title`.
 function attr(attrName: String): slotMod.Reading = slotMod.attr(attrName)
-/// Whether `e`'s state is one of `states`, live:
-/// `c.button(…).disabled(c.stateIn(l, List("open")))`.
-function stateIn(e: hass.Entity, states: List<String>): slotMod.Reading = slotMod.stateIn(e, states)
-/// Whether `e` is `on`, live: `c.entityButton(l).active(c.isOn(l))`.
-function isOn(e: hass.Entity): slotMod.Reading = slotMod.stateIn(e, List("on"))
+/// Whether `e` is `on`, live: `c.entityButton(l).active(c.isOn(l))`. Any other
+/// state is `e.state.isIn(List("open"))`.
+function isOn(e: hass.Entity): slotMod.Reading = e.state.isIn(List("on"))
 /// What `c.view.moreInfo(e)`'s popup holds.
 function moreInfoBody(e: hass.Entity): layoutMod.Column = moreinfo.moreInfoBody(e)
 

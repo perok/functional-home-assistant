@@ -198,7 +198,7 @@ Leave `entityId` out and it reads the card's own entity. `core/simple.pkl` has
 readings that need no expression engine — `simpleMod.attr("battery")`,
 `simpleMod.attr("temperature").withUnit()` (the attribute with its unit),
 `simpleMod.duration(60)` — and, for a yes/no slot, a condition such as
-`q.entity(door).stateIs("on")` fills one directly. Either may read another
+`door.state.eq("on")` fills one directly. Either may read another
 entity than the card's: a condition names its own, and a reading takes
 `entityId`, as in `(simpleMod.attr("battery")) { entityId = phone.entity_id }`.
 
@@ -366,7 +366,7 @@ peak.of(new slotMod.Reading {
 ```
 
 It takes what `active` and `disabled` take: `true`/`false`, a condition
-(`q.entity(e).gt(…)`, `.stateIs(…)`, `q.from(…).any()`), or a reading that is a
+(`e.state.gt(…)`, `e.attrs.x.eq(…)`, `q.from(…).any()`), or a reading that is a
 `bool` (`slotMod.expr("int(value.state) > 0")`). A condition is the fast choice, and
 one that names no entity reads the slot's. A reading here can read history as
 above, and so can one in a set's `where` or `orderBy` or in a `c.iff`, but not

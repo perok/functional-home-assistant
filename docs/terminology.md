@@ -72,7 +72,7 @@ controls are derived from.
 and its steps with no binding yet, which the card it is handed to binds where it belongs. It reads
 its entity (a read may name another), or the node's own inputs (`c.expr("on > 2")`), or
 both. CEL in it reads `value`, what came before it: `value.state` and `value.attr` on a reading of
-the whole entity, as `c.expr` is. `c.isOn(l)` and `c.stateIn(l, states)` are
+the whole entity, as `c.expr` is. `c.isOn(l)` and `l.state.isIn(states)` are
 readings. The card says WHERE a value lands, and the reading says WHAT it reads. Hand a base
 component a reading that names its entity, since a base card has no subject to fall back on.
 What a reading means — typed reads, `null` as the one absent value, every step strict, how a

@@ -375,11 +375,11 @@ q.from(dump.lights.all)
   order.
 - `.where(…)` keeps only the ones matching. A condition on registry data, such
   as `q.prop("device_class")`, is settled when the dashboard builds; one on
-  state is followed live. A condition can also be CEL over each member:
-  `.where(c.expr("value.state == 'on'"))`, and `.orderBy(…)` and `c.iff(…)` take
-  one too (`c.iff(c.exprOf(e, "value.state == 'on'"))`). It must be a yes/no:
-  the build refuses one that gives text. The builders above are cheaper, so
-  reach for CEL when they cannot say it.
+  state is followed live. In a set, `c.state` is each member's own:
+  `.where(c.state.isIn(List("open", "opening")))`. A condition can also be CEL,
+  `.where(c.expr("value.state.startsWith('open')"))`, and `.orderBy(…)` and
+  `c.iff(…)` take one too. It must be a yes/no: the build refuses one that gives
+  text. The others are cheaper, so reach for CEL when they cannot say it.
 - `.render(card)` gives every member the same card. `.caseOf(condition, card)`
   picks a card per member, the first match winning, and `` .`else`(card) ``
   takes the rest. A member matching no case is not shown, so `.caseOf(…)` with
@@ -391,7 +391,7 @@ q.from(dump.lights.all)
   ```pkl
   .render((t) -> c.column(new {
     c.entityCard(t)
-    c.iff(q.entity(dump.entities.binary_sensor_vindu).stateIs("on")).then(c.title("Window open"))
+    c.iff(dump.entities.binary_sensor_vindu.state.eq("on")).then(c.title("Window open"))
   }))
   ```
 - `.orderBy(q.asc(q.prop("friendly_name")))` orders them and `.limit(n)` caps
@@ -406,7 +406,7 @@ q.from(dump.lights.all)
 When a member changes, only its own card is redrawn.
 
 Any two conditions combine with `.and(…)`, `.or(…)` and `.not()`, whatever they
-are about: `c.iff(lit.any().and(q.entity(door).stateIs("on")))`, or
+are about: `c.iff(lit.any().and(door.state.eq("on")))`, or
 `.where(q.eq(q.stateProp, "on").and(q.eq(q.prop("area_id"), "stue")))`. Compare a
 number with `gt`, `gte`, `lt` and `lte`: `lit.count().gte(3)`.
 
@@ -458,7 +458,7 @@ c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())   // 21.
 - **`reading`** is what the entity shows by itself, for another card to show too:
   `c.entityCard(lock).secondary(door.reading)`.
 - **`c.state`** is the state of the card's own entity, `c.state.withUnit()` with its
-  unit.
+  unit. Another entity's is `door.state`.
 - **A text is the text itself**: `.value("media_title")` shows the words
   *media_title*, and so do `.secondary` and `.label`.
 
@@ -487,6 +487,23 @@ c.entityCard(dump.entities.fan_bad)
 ```
 
 An icon read this way gives a name, as you would write it yourself: `mdi:fan`.
+
+For one of several values, `c.value.valueWhen` takes the first whose condition
+holds, else the last one given:
+
+```pkl
+local outside = dump.sensors.ute
+
+c.entityCard(outside).icon(c.value.valueWhen(new {
+  [c.state.gte(25)] = "mdi:weather-sunny-alert"
+  [c.state.lt(0)] = "mdi:snowflake"
+}, "mdi:thermometer"))
+```
+
+A condition is `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `isIn(List("open", "opening"))`
+on something read (`c.state`, `door.state`, `heater.attrs.current_temperature`), before any `.withUnit()`, or any
+other the dashboard has: `lit.any()`. Join two with `.and(…)`
+and `.or(…)`. `c.iff(outside.live("humidity").gt(60))` takes one too.
 
 ## How far along something is
 
