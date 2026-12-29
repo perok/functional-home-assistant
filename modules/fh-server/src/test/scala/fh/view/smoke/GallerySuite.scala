@@ -66,6 +66,30 @@ class GallerySuite extends SmokeSuite {
     }
   }
 
+  List(ColorScheme.LIGHT, ColorScheme.DARK).foreach { scheme =>
+    val name = s"sliders-solid-${scheme.name.toLowerCase}"
+    test(s"sliders filled with the whole colour look right, $name") {
+      val e = FixtureEntries.sliders
+      val served = TestServer.servedWorkspace(
+        e.slug,
+        e.source,
+        e.entities,
+        settings = """theme { sliderFill = "solid" }
+                     |access = c.access.public
+                     |""".stripMargin
+      )
+      withPageOn(served, viewport) { (page, _) =>
+        IO.blocking {
+          page.emulateMedia(
+            new Page.EmulateMediaOptions().setColorScheme(scheme)
+          )
+          ready(page)
+          VisualSnapshot.check(s"page/$name", whole(page))
+        }
+      }
+    }
+  }
+
   test("a page of parts looks right in no theme") {
     val e = FixtureEntries.parts
     val served = TestServer.servedWorkspace(

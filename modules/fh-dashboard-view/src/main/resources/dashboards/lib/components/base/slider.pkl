@@ -183,7 +183,7 @@ class SliderHead extends nodeMod.ActiveNode {
     template = """
       <div class="fh-slider-head \(greyedSlot.ifSet("fh-slider-greyed"))">
         \(badgeMod.seat("fh-slider-icon", "\(badgeMod.icon)", tapMod.busyVisual.ifSet(" \(tapMod.busyClassChange) \(tapMod.busyShapeClassChange)")))
-        \(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading" \#(stateSlot.bind)>\#(stateSlot)</span>"#))
+        \(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading \#(textMod.BOX)">\#(textMod.liveRun(stateSlot))</span>"#))
         <div class="fh-slider-actions">\(actionsNodesSlot)</div>
       </div>
       \(trackTemplate)
@@ -571,6 +571,14 @@ const local sliderTouchScript: String = """
     };
   """
 
+// Text in the theme's colour with a rim of what is behind the track, for a fill
+// of any colour. The rim is hard, its blur only an edge: a soft shadow alone
+// reads 2:1 on a white lamp in the dark.
+const local textRim: String =
+  let (behind = "var(--fh-slider-behind,var(--fh-surface))")
+    List("1.25px 0", "-1.25px 0", "0 1.25px", "0 -1.25px", ".9px .9px", "-.9px .9px", ".9px -.9px", "-.9px -.9px", "0 0 3px")
+      .map((at) -> "\(at) \(behind)").join(",")
+
 // The track is `.fh-slider-body>.fh-slider`, never `.fh-slider` alone, so these
 // rules outrank a theme's for a range input and the touch rules hold.
 const local sliderCss: String = """
@@ -579,15 +587,20 @@ const local sliderCss: String = """
      room; the spacing is the items' own margins, since a grid gap would stay
      beside an empty column. `line-height` pins the font-independent rhythm.
      `--fh-readout-size` reserves the readout's width, so a drag from `9 %` to
-     `100 %` does not move the label's clip edge. */
+     `100 %` does not move the label's clip edge; past half the row it is cut. */
   /* `min-inline-size:0`: as a member row's grid item the head's automatic
      minimum is the whole nowrap label, which pushed the reading off the card. */
-  .fh-slider-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:auto;
+  .fh-slider-head{display:grid;grid-template-columns:auto minmax(0,1fr) fit-content(50%) auto;grid-template-rows:auto;
   align-items:center;padding:1rem var(--fh-inset);line-height:1.5;position:relative;z-index:3;pointer-events:none;min-inline-size:0}
   .fh-slider-head>.fh-slider-icon{grid-column:1;grid-row:1/-1;margin-inline-end:.75rem}
   .fh-slider-head>.fh-slider-text{grid-column:2;grid-row:1/-1;display:flex;align-items:center;gap:.75rem;min-inline-size:0}
-  .fh-slider-head>.fh-reading{grid-column:3;grid-row:1/-1;margin-inline-start:.75rem;
-  min-inline-size:var(--fh-readout-size,3.25rem);text-align:end}
+  /* The padding, taken back by the margins, is for what a last letter paints
+     past its own width, an `f`'s hook, which the box would cut. */
+  .fh-slider-head>.fh-reading{grid-column:3;grid-row:1/-1;padding-inline:.1875rem;margin-inline:.5625rem -.1875rem;
+  min-inline-size:calc(var(--fh-readout-size,3.25rem) + .375rem);text-align:end;
+  /* Cut where labels scroll, too: a box that measures itself has no width of
+     its own to give this column. */
+  container-type:normal;text-overflow:ellipsis}
   .fh-slider-head>.fh-slider-actions{grid-column:4;grid-row:1/-1;margin-inline-start:.75rem}
   /* The insets are the rows', as on a tile (`.fh-tile`), so the badge sits
      where a tile's does whatever the theme pads an `<article>` with. */
@@ -632,6 +645,14 @@ const local sliderCss: String = """
   .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::after{content:"";position:absolute;inset:0;background:var(--fh-fill-colour);transition:background .3s linear}
   .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::before{opacity:.3}
   .fh-slider-head~.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::after{inset-inline-start:auto;inline-size:min(.25rem,100%)}
+  /* The theme's `sliderFill = "solid"`: the colour whole, its end a hairline,
+     which a white lamp needs on a white card. A group's stays behind its rows.
+     The padding is for the rim of a first letter, which the label's box cuts. */
+  .fh-slider-solid>.fh-slider-head~.fh-slider>.fh-slider-fill::before{opacity:1}
+  .fh-slider-solid>.fh-slider-head~.fh-slider>.fh-slider-fill::after{inline-size:min(.0625rem,100%);background:var(--fh-border)}
+  .fh-slider-solid.fh-slider-master>.fh-slider-head~.fh-slider>.fh-slider-fill::before{opacity:.45}
+  .fh-slider-solid>.fh-slider-head :is(.fh-text,.fh-reading){text-shadow:\(textRim)}
+  .fh-slider-solid>.fh-slider-head .fh-slider-text .fh-text{padding-inline-start:.1875rem;margin-inline-start:-.1875rem;max-inline-size:calc(100% + .1875rem)}
   /* Touch: the input is inert so a swipe scrolls; sliderTouchScript drives the
      value. */
   @media (pointer:coarse){
@@ -652,7 +673,7 @@ const local sliderCss: String = """
   /* On another card a slider steps to the alternate surface as a button does,
      with a button's height and ends. Before the member rows' rules, which weigh
      the same and win. */
-  .fh-card .fh-slider-card{--fh-inset:.5rem;background:var(--fh-surface-alt);border-radius:1.5rem;overflow:hidden}
+  .fh-card .fh-slider-card{--fh-inset:.5rem;--fh-slider-behind:var(--fh-surface-alt);background:var(--fh-slider-behind);border-radius:1.5rem;overflow:hidden}
   :where(.fh-card) .fh-slider-card .fh-slider-head{padding-block:.375rem}
   /* A slider holding sliders: the master's fill is the whole card's
      background, behind the rows, so the group reads as one control. */
@@ -719,7 +740,7 @@ const local sliderCss: String = """
   /* A member: card and track share one grid cell, so the label rides on the
      fill. No elevation: a shadow over the master's fill reads as grime. */
   .fh-slider-members .fh-card{--fh-inset:.75rem;display:grid;min-block-size:3rem;margin:0;
-  background:var(--fh-surface-sunken);
+  --fh-slider-behind:var(--fh-surface-sunken);background:var(--fh-slider-behind);
   border-radius:1.5rem;overflow:hidden}
   .fh-slider-members .fh-slider-top{display:grid;min-block-size:3rem}
   .fh-slider-members :is(.fh-slider-head,.fh-slider-body>.fh-slider){grid-area:1/1}

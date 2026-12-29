@@ -59,6 +59,11 @@ with it, so the classes the shell and layout select on must stay in their own co
 `theme.pkl` enforces. A theme with no rules gets plain `fh-` classes and the base's fallbacks — which
 is what makes "the core kit renders under any theme" true.
 
+**A look every card of a kind shares is a property of the theme**, `sliderFill` for one, which adds a
+class through these same rules. It reaches the sliders the library builds itself (a popup's, a
+recipe's) and costs no template a slot; a workspace default (ADR 0015) reaches neither a popup's nor
+one built without the workspace's `c`, and is for what a card does, not how it is painted.
+
 ## Consequences
 
 - **Each layer is written readable and served minified**, with cross-rule restructuring off, since

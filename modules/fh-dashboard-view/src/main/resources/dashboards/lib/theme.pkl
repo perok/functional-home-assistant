@@ -61,7 +61,7 @@
 ///     and keep the second bare.
 ///   - The slider's `.fh-slider-fill` ends `--fh-fill` from the right edge. Under
 ///     text it is `--fh-fill-colour` at 30 %, which `--fh-text` reads on, so
-///     leave that alone.
+///     leave that alone: [[Theme.sliderFill]] is the way to the whole colour.
 ///   - A badge's seat. To recolour it, set `--fh-seat` on `.fh-badge`, not
 ///     `background`: the base draws the seat's rim from it, and a transparent
 ///     seat has none.
@@ -168,9 +168,15 @@ open class Theme {
   /// `display:none`; the conditions are `core/shell.pkl`'s (`streamRetrying`,
   /// `streamLost`, `stored`, `haDown`, …).
   offlineBanners: String = defaultOfflineBanners
+  /// How a slider paints what it is set to, under its label: `"tint"`, a pale
+  /// fill ending in a line of the colour, or `"solid"`, the colour itself with
+  /// the label rimmed so it reads on any.
+  hidden sliderFill: "tint"|"solid" = "tint"
   /// `fh-` class -> the space-separated classes in its place. See "Your own
   /// class names in card markup" above.
-  classes: Mapping<String(startsWith("fh-")), String(matches(Regex(#"[\w -]*"#)))>(keepsFhCellAndFhGroup) = new {}
+  classes: Mapping<String(startsWith("fh-")), String(matches(Regex(#"[\w -]*"#)))>(keepsFhCellAndFhGroup) = new {
+    when (sliderFill == "solid") { ["fh-slider-body"] = "fh-slider-body fh-slider-solid" }
+  }
 }
 
 /// The page's script and the base layout select on these two.

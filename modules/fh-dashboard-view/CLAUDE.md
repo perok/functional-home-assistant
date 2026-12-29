@@ -295,7 +295,7 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   the slider's moving slots — `state`
   (text), `value` (`attr:value`), `fill` (`style:--fh-fill`, on the track's `.fh-slider-fill`) and
   `fillColor` (`style:--fh-fill-colour`), a tint of it under text and a line of it at the
-  fill's end. The slider's `value` is SERVER-ONLY (ADR 0025): the input is
+  fill's end, or the whole colour under rimmed text (`theme { sliderFill = "solid" }`). The slider's `value` is SERVER-ONLY (ADR 0025): the input is
   `data-bind`-ed to a separate client-owned `_<id>__slide`, because `data-on-signal-patch` fires on
   local writes too, so one signal cannot tell the server's write from the drag's — and while the
   drag wrote the server's slot, a FAILED commit left the thumb where the finger was, with

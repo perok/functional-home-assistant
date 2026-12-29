@@ -353,6 +353,7 @@ object FixtureEntries {
         |    (c.entitySlider(kitchen).label(long)) { end = new Listing { c.tap.toggle(kitchen) } }
         |    c.entitySlider(kitchen).label(long).secondary(long)
         |    c.entitySlider(lamp.brightness).label(long)
+        |    c.entitySlider(lamp.brightness).label(long).value(c.expr("'\\(long)'"))
         |  }
         |}
         |""".stripMargin,

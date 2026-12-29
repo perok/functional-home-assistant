@@ -106,7 +106,8 @@ brings the new one without touching your files.
 
   A slider's fill is a tint of the light's colour, so its label stays readable
   on a warm white lamp and on a deep blue one, and ends in a line of the colour
-  itself.
+  itself. `theme { sliderFill = "solid" }` fills it with the whole colour
+  instead, the label outlined so it still reads.
 - **A press vibrates the phone where it can**: a button, a tab, a link, a
   slider as a drag starts and again as it lets go. Nothing to set. In the
   Home Assistant app it is the app's own haptic, on iPhone too, and each
