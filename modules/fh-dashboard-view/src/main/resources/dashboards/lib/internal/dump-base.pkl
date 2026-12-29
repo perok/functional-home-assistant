@@ -96,6 +96,9 @@ open class GenericNamespace {
   hidden all: List<hass.Entity> = hass.generic(hass.shown(allWithHidden))
 }
 
+/// Every service Home Assistant has, by domain: `dump.services.light.turn_on`.
+open class ServiceNamespace {}
+
 entities: EntityNamespace = new {}
 lights: LightNamespace = new {}
 locks: LockNamespace = new {}
@@ -109,3 +112,4 @@ inputButtons: InputButtonNamespace = new {}
 climates: ClimateNamespace = new {}
 fans: FanNamespace = new {}
 generic: GenericNamespace = new {}
+services: ServiceNamespace = new {}

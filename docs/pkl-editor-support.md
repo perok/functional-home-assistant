@@ -48,6 +48,12 @@ case at once.
 | a card's places | completion | `card = (c.entityCard(light)) { ‸ }` | works |  |
 | an entity's fields inside a CEL string | completion | `card = c.entityCard(light).secondary(c.expr("value.‸"))` | **gap** | CEL is a string to Pkl: nothing inside it completes |
 | a CEL typo, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(c.expr("value.stat‸"))` | **gap** | CEL compiles in the build's validate, which the editor does not run |
+| the home's services | completion | `card = c.button("On", c.tap.call(dump.services.light.‸))` | works |  |
+| a misspelled service, flagged before the build | diagnostic | `card = c.button("On", c.tap.call(dump.services.light.turn_o‸m, light))` | works |  |
+| a service as a plain string, flagged before the build | diagnostic | `card = c.button("On", c.tap.call("light/turn‸_on", light))` | works |  |
+| a set with no `render`, flagged before the build | diagnostic | `card = q.from(dump.lights.all).bui‸ld()` | works |  |
+| a misspelled theme token, flagged before the build | diagnostic | `card = c.title((new themeMod.Theme { tokens { ["primry‸-color"] = "red" } }).tokens["primary-color"])` | works |  |
+| a card's name as what a set renders, not flagged | no diagnostic | `card = q.from(dump.lights.all).render(c.entity‸Card).build()` | works |  |
 <!-- end of cases -->
 
 The module every case is pasted into imports `@fh-dashboard/components.pkl` as `c`,

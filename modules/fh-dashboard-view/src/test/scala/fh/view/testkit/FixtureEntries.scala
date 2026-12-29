@@ -114,11 +114,11 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    c.entityCard(kitchen).tapAction(c.tap.call("homeassistant/toggle", kitchen))
+        |    c.entityCard(kitchen).tapAction(c.tap.call(c.tap.service("homeassistant/toggle"), kitchen))
         |    c.entityCard(kitchen) |> c.informative
         |    c.entityCard(kitchen).tapAction(c.view.moreInfo(kitchen))
         |    c.entityCard(kitchen).tapAction(c.view.popup("detail", detail))
-        |    c.button("Lights off", c.tap.call("light/turn_off", q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))))
+        |    c.button("Lights off", c.tap.call(c.tap.service("light/turn_off"), q.from(dump.lights.all).where(q.eq(q.stateProp, "on"))))
         |    c.button("Inline…", c.view.popup("inline", new c.Column {
         |      children {
         |        c.title("Inline")
@@ -127,7 +127,7 @@ object FixtureEntries {
         |    }))
         |    c.lock.controls(dump.entities.lock_front_door)
         |    c.button("Home", c.view.navigate("home"))
-        |    c.button("Match outside", (c.tap.call("input_number/set_value", temp)) {
+        |    c.button("Match outside", (c.tap.call(c.tap.service("input_number/set_value"), temp)) {
         |      data { ["value"] = c.exprOf(temp, "double(value.state)") }
         |    }).secondary(c.exprOf(temp, "value.state"))
         |    c.button("Front door", c.tap.toggle(dump.entities.lock_front_door))
@@ -275,7 +275,7 @@ object FixtureEntries {
         |      .cellClassWhen("warm", c.isOn(kitchen))
         |      .cellStyle("--fh-x", c.attr("brightness"))
         |    c.pill(c.tap.toggle(kitchen)).active(c.stateIn(kitchen, List("on", "unknown")))
-        |    c.button("Lights off", c.tap.call("light/turn_off", lit))
+        |    c.button("Lights off", c.tap.call(c.tap.service("light/turn_off"), lit))
         |      .secondary(c.expr(#"string(lit) + ' on'"#))
         |      .disabled(lit.none())
         |      .inputs(new Mapping { ["lit"] = lit.count() })
@@ -334,7 +334,7 @@ object FixtureEntries {
         |  children {
         |    c.entitySlider(kitchen)
         |    c.entitySlider(kitchen).value("percent")
-        |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call("light/toggle", kitchen)).icon("mdi:power") } }
+        |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call(c.tap.service("light/toggle"), kitchen)).icon("mdi:power") } }
         |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
         |  }
         |}

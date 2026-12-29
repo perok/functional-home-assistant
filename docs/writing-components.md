@@ -482,9 +482,12 @@ data-on:change="\(tapMod.refusalGuard)\(tapMod.post(tapMod.tapCall, List(dragged
 The tap says which of HA's fields the value fills, and may give it its own type:
 
 ```pkl
-c.tap.call("light/turn_on", lamp).posting("brightness", dragged)
-c.tap.call("light/turn_on", lamp).posting("hs_color", (dragged) { type = "list(real)" })
+c.tap.call(dump.services.light.turn_on, lamp).posting("brightness", dragged)
+c.tap.call(dump.services.light.turn_on, lamp).posting("hs_color", (dragged) { type = "list(real)" })
 ```
+
+A card for other homes has no dump: it names the service itself,
+`tapMod.call("light/turn_on", lamp)`.
 
 The server reads the value as that type and refuses a press that posts anything
 else. A value fixed at build time is not posted at all: `.with("transition", 2)`

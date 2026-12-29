@@ -37,7 +37,7 @@ class CallSetSuite extends FunctionalSuite {
     PklFixture.buildDashboard("home", entry(button), HouseFixture.dumpWith(sun))
 
   private def dashboard: Dashboard = build(
-    """c.button("Av", c.tap.call("light/turn_off", lit))
+    """c.button("Av", c.tap.call(c.tap.service("light/turn_off"), lit))
       |    .secondary(c.expr(#"string(lit) + ' on'"#))
       |    .inputs(new Mapping { ["lit"] = lit.count() })""".stripMargin
   )
@@ -147,7 +147,7 @@ class CallSetSuite extends FunctionalSuite {
   }
 
   private def exclusion(on: String): Dashboard = build(
-    s"""c.button("Av", c.tap.call("light/turn_off", lit).exclude($on))"""
+    s"""c.button("Av", c.tap.call(c.tap.service("light/turn_off"), lit).exclude($on))"""
   )
 
   private def sentTo(d: Dashboard, states: FixtureEntity*) =
@@ -207,7 +207,9 @@ class CallSetSuite extends FunctionalSuite {
 
   test("an entity only a set's guard reads is subscribed") {
     val unlabelled =
-      build("""c.button("Av", c.tap.call("light/turn_off", lit))""")
+      build(
+        """c.button("Av", c.tap.call(c.tap.service("light/turn_off"), lit))"""
+      )
     assert(!unlabelled.referencedEntities.contains(sun.entityId))
     assert(unlabelled.watchedEntities.contains(sun.entityId))
   }

@@ -364,8 +364,9 @@ typealias Member = pred.Addressed
 typealias Filter = ((Member) -> Cond|List<Cond>)|Cond|List<Cond>
 
 /// A chainable candidate set. Each method returns an amended copy; nothing is
-/// evaluated until [[build]].
-class EntitySet extends pred.TallyOf {
+/// evaluated until [[RenderedSet.build]], which a set has once [[render]] or
+/// [[caseOf]] says what its members look like.
+open class EntitySet extends pred.TallyOf {
   hidden items: List<Member>
   /// What the items are ([[pred.Tally.of]]); [[from]] keeps it to one kind.
   hidden kind: ("area"|"floor")? = if (items.isEmpty) null else pred.kindOf(items.first)
@@ -392,30 +393,26 @@ class EntitySet extends pred.TallyOf {
   function limit(n: Int(this > 0)): this = let (l = this) (l) { cap = n }
 
   /// One guarded rendering; the guard folds like [[where]]'s.
-  function caseOf(g: Filter, r: (Member) -> nodeMod.Node): this =
+  function caseOf(g: Filter, r: (Member) -> nodeMod.Node): RenderedSet =
     let (l = this)
       let (prepared = ready(l.items, g))
-        (l) {
-          branches = l.branches.add(new Branch {
-            key = (e) -> decide(prepared, l.items, e)
-            render = r
-          })
-        }
+        rendered(l, List(new Branch {
+          key = (e) -> decide(prepared, l.items, e)
+          render = r
+        }))
 
   /// Several guarded renderings, in match order.
-  function cases(m: Mapping<Filter, (Member) -> nodeMod.Node>): this =
+  function cases(m: Mapping<Filter, (Member) -> nodeMod.Node>): RenderedSet =
     let (l = this)
-      (l) {
-        branches = l.branches + m.toMap().entries.map((p) ->
-          let (prepared = ready(l.items, p.key))
-            new Branch { key = (e) -> decide(prepared, l.items, e); render = p.value })
-      }
+      rendered(l, m.toMap().entries.map((p) ->
+        let (prepared = ready(l.items, p.key))
+          new Branch { key = (e) -> decide(prepared, l.items, e); render = p.value }))
 
   /// The unconditional last clause. Optional: a candidate matching no clause is
   /// not rendered, which is how "show it only while on" is written.
-  function `else`(r: (Member) -> nodeMod.Node): this = caseOf(true, r)
+  function `else`(r: (Member) -> nodeMod.Node): RenderedSet = caseOf(true, r)
 
-  function render(r: (Member) -> nodeMod.Node): this = caseOf(true, r)
+  function render(r: (Member) -> nodeMod.Node): RenderedSet = caseOf(true, r)
 
   /// How many candidates are present: `.count().gt(2)`. Reads only `where`, so
   /// a set can be counted without a card.
@@ -461,6 +458,12 @@ class EntitySet extends pred.TallyOf {
             of = l.kind
           }
 
+  function fill(): pred.SetFill =
+    throw("This set does not say what its members look like: end it with `.render((e) -> …)`.")
+}
+
+/// An [[EntitySet]] that says what its members look like, so it can be placed.
+class RenderedSet extends EntitySet {
   /// What fills a nodes slot: `slot.of(q.from(…).render(…))` takes the chain
   /// as it is. The slot must be its card's whole template, since the members
   /// are placed relative to each other.
@@ -481,6 +484,17 @@ class EntitySet extends pred.TallyOf {
   /// placed as a node ends here.
   function build(): groupMod.Group = groupMod.group("div", "fh-group", fill())
 }
+
+const local function rendered(l: EntitySet, more: List<Branch>): RenderedSet =
+  if (l is RenderedSet) (l) { branches = l.branches + more }
+  else
+    new RenderedSet {
+      items = l.items
+      filters = l.filters
+      branches = more
+      specs = l.specs
+      cap = l.cap
+    }
 
 /// A set of entities, areas or floors, one kind per set. A set of areas or
 /// floors has no state of its own, so its terms name the entity they read

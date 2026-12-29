@@ -29,7 +29,7 @@ dashboard declares. A button ABOUT an entity is one layer up (`c.entityButton(e)
 over the same card (ADR 0015).
 
 The verbs are HA's, in namespaces that already say "tap": `c.tap.toggle(e)`, `c.tap.default(e)`,
-`c.tap.call(service, target)`, `c.tap.activate(x)` for the domains a tap fires (scene, script,
+`c.tap.call(service, target)` (`dump.services.light.turn_on`, ADR 0013), `c.tap.activate(x)` for the domains a tap fires (scene, script,
 button), typed per domain where a typed verb is wanted (`c.tap.lights.off(scope)`), and
 `c.view.moreInfo(e)` / `c.view.navigate(slug)` for what only changes the screen.
 
@@ -87,8 +87,9 @@ answer, and a Pkl fact holds that line.
 A blanket-toggle default is the trap: in the amend form a bare button posted `homeassistant/toggle`
 with an *empty* entity id. A `c.button` or `c.pill` knows no entity, so it takes a tap or fails the
 build; a card about an entity derives one and fails where its domain has none. `c.tap.call(…)` is
-the explicit escape hatch for a domain this library does not know. A call over a query set checks
-each candidate's domain against the service at build, and a set with no candidates is an error.
+the explicit escape hatch for a domain this library does not know. An entity is checked at build
+against the kinds the service acts on, a set's candidates each, and a set with no candidates is an
+error.
 
 ## Consequences
 

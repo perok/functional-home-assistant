@@ -401,23 +401,31 @@ const function guardSlots(t: TapAction): Listing<slotMod.Slot> =
 /// reaches entities the dashboard never names, so the server allows only the
 /// exact (service, target) pairs the dashboard declares (ADR 0023).
 ///
-/// A set's candidates must be the service's domain, which HA would otherwise
-/// reject at the press; `homeassistant/*` dispatches on each entity's own.
-const function call(action: String, on: Target): Call =
-  if (on is pred.Tally) setCall(action, on) else new { service = action; target = on }
-
-const local function setCall(action: String, on: pred.Tally): Call =
-  let (domain = action.split("/").first)
-  let (ids = on.candidates.toList())
+/// Entities must be of a kind the service acts on, which HA would otherwise
+/// ignore or reject at the press. What a [[hass.Service]] from the dump says
+/// decides; a name alone says nothing, but a set's candidates are then held to
+/// the service's own domain, `homeassistant/*` dispatching on each entity's.
+const function call(action: String|hass.Service, on: Target): Call =
+  let (asked = if (action is hass.Service) action else new hass.Service { name = action })
+  let (own = asked.name.split("/").first)
   // An area or a floor is no entity of a domain: HA picks the domain's own.
+  let (ids =
+    if (on is hass.Entity) List(on.entity_id)
+    else if (on is pred.Tally && on.of == null) on.candidates.toList()
+    else List())
+  let (kinds =
+    asked.domains ?? (if (on is pred.Tally && own != "homeassistant") List(own) else List()))
+  // HA acts on a group's members.
   let (stray =
-    if (domain == "homeassistant" || on.of != null) List()
-    else ids.filter((id) -> !id.startsWith("\(domain).")))
-    if (ids.isEmpty)
-      throw("call(\"\(action)\", …): the set has no candidates, so the call would act on nothing.")
+    if (kinds.isEmpty) List()
+    else ids.filter((id) -> !(if (asked.domains == null) kinds else kinds.add("group")).contains(id.split(".").first)))
+    if (asked.target == "none")
+      throw("call(\"\(asked.name)\", …): the service does not act on anything named, so HA would refuse the call.")
+    else if (on is pred.Tally && on.candidates.isEmpty)
+      throw("call(\"\(asked.name)\", …): the set has no candidates, so the call would act on nothing.")
     else if (!stray.isEmpty)
-      throw("call(\"\(action)\", …): \(stray.join(", ")) \(if (stray.length == 1) "is" else "are") not \(domain); only a homeassistant/* service takes any domain.")
-    else new Call { service = action; target = on }
+      throw("call(\"\(asked.name)\", …): \(stray.join(", ")) \(if (stray.length == 1) "is" else "are") not \(kinds.join(" or ")).\(if (asked.domains == null) " Only a homeassistant/* service takes any domain." else "")")
+    else new Call { service = asked.name; target = on }
 
 /// `e`'s domain's own service where `hass/actions.pkl` names one, else HA's
 /// `homeassistant/toggle`.

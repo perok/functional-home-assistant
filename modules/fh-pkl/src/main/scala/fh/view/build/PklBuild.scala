@@ -63,7 +63,7 @@ object PklBuild {
       finally evaluator.close()
     )
 
-  /** Pkl errors carry their own carets and pass through verbatim.
+  /** Pkl errors carry their own carets and pass through as [[authorsFrames]].
     *
     * In process, always: evaluating in a worker process was built and measured
     * and did not pay for itself: the peak is higher and edits are slower
@@ -116,9 +116,25 @@ object PklBuild {
           }
       }
     } catch {
-      case NonFatal(e) => Left(Option(e.getMessage).getOrElse(e.toString))
+      case NonFatal(e) =>
+        Left(authorsFrames(Option(e.getMessage).getOrElse(e.toString)))
     }
   }
+
+  /** A Pkl error without the frames inside our library and Pkl's own: they bury
+    * the author's line. All of them when none is the author's.
+    */
+  private[build] def authorsFrames(message: String): String = {
+    val parts = message.split("\n\n").toList
+    def at(part: String) =
+      part.linesIterator.toList.lastOption.filter(_.startsWith("at "))
+    val (ours, rest) = parts.partition(at(_).exists(OurFrame.matches))
+    if (ours.isEmpty || !rest.exists(at(_).isDefined)) message
+    else rest.mkString("\n\n").stripTrailing + "\n"
+  }
+
+  private val OurFrame =
+    s"""at .* \\((?:projectpackage|package)://[^)]*/${LibPackage.Name}@.*\\)|at pkl\\..*""".r
 
   /** For `PackageResolver`, the one consumer that takes its manager as an
     * argument. Needed since pkl 0.32 checks the allowlist against the

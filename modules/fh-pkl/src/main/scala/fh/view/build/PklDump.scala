@@ -215,6 +215,39 @@ object PklDump {
       )
     )
 
+    val serviceDomains = keyed("services").filterNot(_._2.isEmpty)
+    val serviceClasses = serviceDomains.map { case (domain, services) =>
+      val members = services.toList.sortBy(_._1).map { case (service, facts) =>
+        val c = facts.hcursor
+        val fields =
+          s"name = ${pklString(s"$domain/$service")}" ::
+            c.get[String]("target")
+              .toOption
+              .filter(_ != "allowed")
+              .map(t => s"target = ${pklString(t)}")
+              .toList :::
+            c.get[List[String]]("domains")
+              .toOption
+              .map(ds => s"domains = List(${ds.map(pklString).mkString(", ")})")
+              .toList
+        s"  ${tick(service)}: hass.Service = new { ${fields.mkString("; ")} }"
+      }
+      s"""class ${tick(s"Services_$domain")} {
+         |${members.mkString("\n")}
+         |}""".stripMargin
+    }
+    val servicesClass = Option.when(serviceDomains.nonEmpty)(
+      s"""class Services extends ServiceNamespace {
+         |${serviceDomains
+          .map((domain, _) =>
+            s"  ${tick(domain)}: ${tick(s"Services_$domain")} = new {}"
+          )
+          .mkString("\n")}
+         |}
+         |
+         |services: Services = new {}""".stripMargin
+    )
+
     // By alias: it must resolve to the same URI the library's own
     // `import "hass.pkl"` does, or a dump entity is not a card's `hass.Entity`
     // (ADR 0010, "Module identity").
@@ -245,6 +278,7 @@ object PklDump {
        |
        |$floorsClass
        |${deviceSection(deviceClasses, devicesClass)}
+       |${(serviceClasses ++ servicesClass).mkString("\n\n")}
        |""".stripMargin
   }
 

@@ -52,7 +52,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
        |card = (c.column) {
        |  children {
        |    (c.entitySlider(dump.entities.${HouseFixture.kitchenLight.dumpKey})) {
-       |      end { c.pill(c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power") }
+       |      end { c.pill(c.tap.call(c.tap.service("light/toggle"), dump.entities.${HouseFixture.kitchenLight.dumpKey})).icon("mdi:power") }
        |    }
        |  }
        |}
@@ -316,7 +316,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
          |
          |card = (c.column) {
          |  children {
-         |    c.button("Toggle", (c.tap.call("light/toggle", dump.entities.${HouseFixture.kitchenLight.dumpKey})) { busyVisual = false })
+         |    c.button("Toggle", (c.tap.call(c.tap.service("light/toggle"), dump.entities.${HouseFixture.kitchenLight.dumpKey})) { busyVisual = false })
          |  }
          |}
          |""".stripMargin

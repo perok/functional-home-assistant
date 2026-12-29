@@ -137,6 +137,14 @@ object HouseFixture {
   def dumpWith(extra: FixtureEntity*): Json = Json.obj(
     "areas" -> Json.obj(),
     "floors" -> Json.obj(),
-    "entities" -> Json.fromFields((all ++ extra).map(_.toDumpEntry))
+    "entities" -> Json.fromFields((all ++ extra).map(_.toDumpEntry)),
+    "services" -> Json.obj(
+      "light" -> Json.fromFields(List("turn_on", "turn_off", "toggle").map {
+        _ -> Json.obj(
+          "target" -> Json.fromString("needed"),
+          "domains" -> Json.arr(Json.fromString("light"))
+        )
+      })
+    )
   )
 }

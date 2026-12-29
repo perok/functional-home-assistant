@@ -10,7 +10,7 @@ import api.homeassistant.ws.protocol.server.Event
 import cats.effect.{IO, Resource}
 import fs2.Stream
 import io.circe.{Decoder, Json}
-import perok.ha.{GetStatesData, ServiceDomain}
+import perok.ha.GetStatesData
 
 import java.time.Instant
 
@@ -76,7 +76,7 @@ trait HomeAssistantApi[F[_]] {
 
   def getStates: F[List[GetStatesData]]
 
-  def getServices: F[List[ServiceDomain]]
+  def getServices: F[Json]
 
   /** An entity with no rows — including one that does not exist — is absent
     * from the map, not an error.
@@ -224,7 +224,7 @@ object HomeAssistantApi {
       def currentUser: IO[HaUser] =
         in.sendCommand(`auth/current_user`())
 
-      def getServices: IO[List[ServiceDomain]] =
+      def getServices: IO[Json] =
         in.sendCommand(`get_services`())
 
       def templateFunc[Body: Decoder](template: String): IO[Body] =

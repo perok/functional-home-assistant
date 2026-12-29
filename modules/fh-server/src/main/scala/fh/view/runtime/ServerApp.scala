@@ -407,7 +407,14 @@ object ServerApp extends IOApp {
       // Serialises the endpoint against the registry watcher.
       refreshMutex <- Mutex[IO].toResource
       refreshDump = refreshMutex.lock.surround(
-        refreshOnce(feed.api, workspace, reload, log, edges.minifier)
+        refreshOnce(
+          feed.api,
+          workspace,
+          reload,
+          site.serving.map(_.values.map(_.dashboard)),
+          log,
+          edges.minifier
+        )
       )
 
       login <- edges.login(feed.api).toResource
@@ -880,6 +887,7 @@ object ServerApp extends IOApp {
       api: HomeAssistantApi[IO],
       dashboardsDir: os.Path,
       reload: IO[Unit],
+      serving: IO[Iterable[Dashboard]],
       log: SelfAwareStructuredLogger[IO],
       minifier: Minifier
   ): IO[DumpRefresh.Result] =
@@ -887,6 +895,17 @@ object ServerApp extends IOApp {
       .fetch(api, log.info(DashboardBuild.HaStarting))
       .flatTap(
         PklDump.warnings(_).traverse_(w => log.warn(s"dump warning: $w"))
+      )
+      .flatTap(dump =>
+        serving
+          .map(DashboardBuild.unknownServices(dump, _))
+          .flatMap(
+            _.traverse_(s =>
+              log.warn(
+                s"a dashboard calls '$s', which Home Assistant does not have now"
+              )
+            )
+          )
       )
       .flatMap(dump => IO.blocking(PklDump.render(dump)))
       .flatMap(DumpRefresh.refresh(_, dashboardsDir, minifier))

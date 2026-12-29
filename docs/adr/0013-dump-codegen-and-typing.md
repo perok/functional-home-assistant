@@ -84,6 +84,18 @@ author calls (`hass.lights(scope)`), and **`all` leaves out the entities hidden 
 reachable by name. A domain comes out of any scope through one selector, so adding a domain is one
 function, not a list on every scope.
 
+### Services are names too
+
+`dump.services.<domain>.<service>` is every service HA has, from `get_services`, each a
+`hass.Service` that says whether it takes a target and the kinds of entity it acts on. `c.tap.call`
+takes one, so a misspelled service is flagged while it is typed.
+
+- **Not a union of names in the library:** the library cannot see a home, so it could hold only a
+  list we ship, and a misspelling would print all of it.
+- **The fields are not checked:** HA's own description of them is not complete.
+- **`c.tap.service("a/b")`** names one the dump lacks. Services come and go, so the server only warns,
+  when it reads the home, about one HA does not have (`DashboardBuild.unknownServices`).
+
 ### The live-attribute schema, derived and never observed
 
 `volatileAttrs` names (never values) the live attributes an entity can report, so `q.prop` on a

@@ -462,6 +462,103 @@ class PklBuildSuite extends munit.FunSuite {
     .toOption
     .get
 
+  /** `body` in a workspace whose home has a few services, or what the author is
+    * told.
+    */
+  private def withServices(body: String): Either[String, Json] = {
+    val services = Json.obj(
+      "light" -> Json.obj(
+        "turn_on" -> Json.obj(
+          "target" -> Json.fromString("needed"),
+          "domains" -> Json.arr(Json.fromString("light"))
+        )
+      ),
+      // Both are words of Pkl's own.
+      "switch" -> Json.obj("open" -> Json.obj()),
+      "homeassistant" -> Json.obj(
+        "restart" -> Json.obj("target" -> Json.fromString("none"))
+      )
+    )
+    val tmp = os.temp.dir()
+    copyLib(tmp)
+    writeDump(
+      tmp,
+      PklDump.render(
+        fakeTransformedDump.deepMerge(Json.obj("services" -> services))
+      )
+    )
+    os.write(
+      tmp / "probe.pkl",
+      s"""module probe
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-dashboard/query.pkl" as q
+         |import "@fh-home/dump.pkl" as dump
+         |
+         |v = $body
+         |""".stripMargin
+    )
+    evalProj(tmp, "probe.pkl").map(_.value)
+  }
+
+  test("the dump names every service, checked against what it acts on") {
+    val light = "dump.entities.light_kitchen"
+    def refused(body: String, says: String) = {
+      val r = withServices(body)
+      assert(r.left.exists(_.contains(says)), clue = r)
+    }
+    val fine = withServices(
+      s"List(c.tap.call(dump.services.light.turn_on, $light).service, dump.services.`switch`.`open`.name)"
+    )
+    assertEquals(
+      fine.flatMap(_.hcursor.get[List[String]]("v").left.map(_.message)),
+      Right(List("light/turn_on", "switch/open"))
+    )
+    refused(s"c.tap.call(dump.services.light.turn_onn, $light)", "turn_on")
+    refused(
+      "c.tap.call(dump.services.light.turn_on, dump.entities.switch_garage)",
+      "switch.garage is not light"
+    )
+    refused(
+      s"c.tap.call(dump.services.homeassistant.restart, $light)",
+      "does not act on anything named"
+    )
+    refused(s"""c.tap.call("light/turn_on", $light)""", "Service")
+  }
+
+  test("an error in our library is told at the author's line") {
+    val told = withServices(
+      """c.entityCard(dump.entities.light_kitchen).value("brigtness").slots"""
+    ).left.getOrElse("")
+    assert(told.contains("no attribute 'brigtness'"), clue = told)
+    assert(told.contains("at probe#v"), clue = told)
+    assert(!told.contains("fh-dashboard@"), clue = told)
+    assert(!told.contains("pkl.base"), clue = told)
+  }
+
+  test("a set nobody said how to show cannot be placed") {
+    val told = withServices(
+      "(c.column) { children { q.from(dump.lights.all).build() } }"
+    )
+    assert(told.left.exists(_.contains("render")), clue = told)
+  }
+
+  test("a dashboard's service the home lacks is named") {
+    val d = pipeline(FixtureEntries.taps)
+    val called = DashboardBuild.unknownServices(Json.obj(), List(d))
+    assert(called.nonEmpty)
+    val known = Json.fromFields(
+      called.map(_.split("/", 2)).groupMap(_(0))(_(1)).toList.map {
+        (domain, services) =>
+          domain -> Json.fromFields(services.map(_ -> Json.obj()))
+      }
+    )
+    assertEquals(
+      DashboardBuild
+        .unknownServices(Json.obj("services" -> known), List(d)),
+      Nil
+    )
+  }
+
   test("PklDump.render emits typed declarations, plain when legal") {
     val src = PklDump.render(fakeTransformedDump)
     // By alias, not a file sibling: the alias lands `hass` on the URI
@@ -582,10 +679,10 @@ class PklBuildSuite extends munit.FunSuite {
         |node = (c.column) {
         |  children {
         |    c.button("Off", c.tap.lights.off(dump.areas.kjokken))
-        |    c.button("Floor", c.tap.call("switch/turn_off", dump.floors.ground_floor))
+        |    c.button("Floor", c.tap.call(c.tap.service("switch/turn_off"), dump.floors.ground_floor))
         |    c.button("Toggle", c.tap.toggle(dump.entities.light_kitchen))
         |    c.entityCard(dump.entities.light_kitchen)
-        |      .tapAction(c.tap.call("light/turn_on", dump.entities.light_kitchen).with("effect", "colorloop"))
+        |      .tapAction(c.tap.call(c.tap.service("light/turn_on"), dump.entities.light_kitchen).with("effect", "colorloop"))
         |  }
         |}
         |""".stripMargin
@@ -1660,8 +1757,8 @@ class PklBuildSuite extends munit.FunSuite {
         |
         |x: hass.LightEntity = new { entity_id = "light.kitchen" }
         |
-        |call = (c.entityCard(x)) { tapAction = c.tap.call("homeassistant/toggle", x) }
-        |ctor = new c.EntityCard { entity = x; tapAction = c.tap.call("homeassistant/toggle", x) }
+        |call = (c.entityCard(x)) { tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x) }
+        |ctor = new c.EntityCard { entity = x; tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x) }
         |""".stripMargin
     )
     val result = evalProj(tmp, "probe.pkl")
@@ -1687,9 +1784,9 @@ class PklBuildSuite extends munit.FunSuite {
         |
         |x: hass.LightEntity = new { entity_id = "light.kitchen" }
         |
-        |cardBuilder = c.entityCard(x).tapAction(c.tap.call("homeassistant/toggle", x)).label("Office")
-        |cardAmend = (c.entityCard(x)) { tapAction = c.tap.call("homeassistant/toggle", x); label = "Office" }
-        |cardCtor = new c.EntityCard { entity = x; tapAction = c.tap.call("homeassistant/toggle", x); label = "Office" }
+        |cardBuilder = c.entityCard(x).tapAction(c.tap.call(c.tap.service("homeassistant/toggle"), x)).label("Office")
+        |cardAmend = (c.entityCard(x)) { tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x); label = "Office" }
+        |cardCtor = new c.EntityCard { entity = x; tapAction = c.tap.call(c.tap.service("homeassistant/toggle"), x); label = "Office" }
         |
         |btnBuilder = c.button("Close", c.view.closePopup()).label("Dismiss")
         |btnAmend = new c.Button { label = "Dismiss"; tapAction = c.view.closePopup() }
@@ -1988,7 +2085,7 @@ class PklBuildSuite extends munit.FunSuite {
     assert(!loaded.valueSlots.contains("onclick"), clue = loaded.valueSlots)
     val toggle = probeComponent(
       """light: hass.LightEntity = new { entity_id = "light.kitchen" }
-        |node = c.button("Toggle", c.tap.call("homeassistant/toggle", light))""".stripMargin
+        |node = c.button("Toggle", c.tap.call(c.tap.service("homeassistant/toggle"), light))""".stripMargin
     )
     assert(!toggle.valueSlots.contains("href"), clue = toggle.valueSlots)
     // The template assembles the URL around the service (ADR 0017), so no slot
@@ -2079,7 +2176,7 @@ class PklBuildSuite extends munit.FunSuite {
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |a: hass.GenericEntity = new { entity_id = "light.a"; domain = "light" }
         |cover: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
-        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value("percent") } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call("homeassistant/toggle", light)).icon("mdi:power") } }
+        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value("percent") } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call(c.tap.service("homeassistant/toggle"), light)).icon("mdi:power") } }
         |""".stripMargin
     )
     assertEquals(group.card, "slider")
