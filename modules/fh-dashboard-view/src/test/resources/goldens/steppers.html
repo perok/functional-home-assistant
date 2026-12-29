@@ -267,7 +267,7 @@
 <!-- ==== as fixtured · case moreinfo_input_number_guests ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_input_number_guests"
   data-fh-modal="'moreinfo_input_number_guests'"
-  data-on:click="evt.target === el && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="input_number.guests">
 <div class="fh-cell fh-head" id="moreinfo_input_number_guests_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_input_number_guests_head_0_end_0"
   data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -1068,7 +1068,7 @@
 <!-- ==== unavailable · case moreinfo_input_number_guests ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_input_number_guests"
   data-fh-modal="'moreinfo_input_number_guests'"
-  data-on:click="evt.target === el && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="input_number.guests">
 <div class="fh-cell fh-head" id="moreinfo_input_number_guests_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_input_number_guests_head_0_end_0"
   data-on:click="$_moreinfo_input_number_guests_head_0_end_0__busy ? '' : @post('sse/call/steppers/call_14?node=moreinfo_input_number_guests_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"

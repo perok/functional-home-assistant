@@ -381,6 +381,30 @@ facts {
     c.entityCard(outside).value("anything").slotsByName.containsKey("value")
   }
 
+  ["a service that takes no target is run, one that needs it is not"] {
+    local restart: hass.Service = new { name = "homeassistant/restart"; target = "none" }
+    local on: hass.Service = new { name = "light/turn_on"; target = "needed"; domains = List("light") }
+    c.button("x", c.tap.run(restart)).declared["tap"].target.isEmpty
+    module.catch(() -> c.tap.call(restart, kitchen)).contains("does not act on anything named")
+    module.catch(() -> c.tap.run(on)).contains("must be told what to act on")
+    module.catch(() -> c.tap.run(restart).exclude(kitchen)).contains("names no target")
+  }
+
+  ["a link out is an anchor in a new tab, and only to an address"] {
+    c.button("x", c.view.link("https://example.org/a?b=1")).slotsByName["href"].value == "https://example.org/a?b=1"
+    c.button("x", c.view.link("https://example.org")).slotsByName.containsKey("newTab")
+    !c.button("x", c.view.navigate("home")).slotsByName.containsKey("newTab")
+    module.catch(() -> c.view.link("home")).contains("matches")
+    module.catch(() -> c.view.link("javascript:alert(1)")).contains("matches")
+    module.catch(() -> c.view.link("https://a/');alert(1)//")).contains("matches")
+  }
+
+  ["two buttons asking the same thing share a popup, another question does not"] {
+    local ask = (question: String, l: hass.LightEntity) -> c.view.confirm(question, c.tap.toggle(l))
+    ask.apply("Sure?", kitchen).value == ask.apply("Sure?", kitchen).value
+    ask.apply("Sure?", kitchen).value != ask.apply("Really?", kitchen).value
+  }
+
   ["a stepper sets what a slider on the same thing sets, by the axis' own press"] {
     local guests: hass.InputNumberEntity = new { entity_id = "input_number.guests"; min = 0; max = 12 }
     local s = c.stepper(guests)

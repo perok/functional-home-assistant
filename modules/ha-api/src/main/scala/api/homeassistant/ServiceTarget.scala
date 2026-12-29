@@ -49,6 +49,9 @@ object ServiceTarget:
   ): Option[ServiceTarget] =
     Option.unless(include.isEmpty)(ServiceTarget(include, exclude))
 
+  /** For a service that acts on nothing named, as `homeassistant/restart`. */
+  val Nothing: ServiceTarget = ServiceTarget(TargetIds(), TargetIds())
+
   def Entities(entityIds: NonEmptyList[String]): ServiceTarget =
     ServiceTarget(TargetIds(entityIds = entityIds.toList), TargetIds())
 

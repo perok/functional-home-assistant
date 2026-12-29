@@ -445,6 +445,21 @@ object FixtureEntries {
     settings.extras
   )
 
+  /** What is asked first, acts on nothing named, or leaves the dashboard. */
+  val outward: Entry = Entry(
+    "outward",
+    header +
+      """
+        |card = (c.column) {
+        |  children {
+        |    c.button("Restart", c.view.confirm("Restart Home Assistant?", c.tap.run(c.tap.service("homeassistant/restart"))))
+        |    c.button("Manual", c.view.link("https://www.home-assistant.io/docs?a=1&b=2"))
+        |    c.entityCard(kitchen).tapAction(c.view.link("https://example.org/kitchen"))
+        |  }
+        |}
+        |""".stripMargin
+  )
+
   /** A colour light's main controls: opened on its mode, and switched from a
     * dropdown beside the colour wheel.
     */
@@ -562,6 +577,7 @@ object FixtureEntries {
     sliders,
     settings,
     steppers,
+    outward,
     lightControls,
     sliderGroups,
     layout,

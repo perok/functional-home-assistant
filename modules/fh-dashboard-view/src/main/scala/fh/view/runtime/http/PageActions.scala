@@ -201,7 +201,9 @@ private[runtime] final class PageActions(
   ): IO[Response[IO]] =
     p.service.split('/') match {
       case Array(domain, service) =>
-        ServiceTarget.of(p.target, p.exclude) match {
+        p.target.fold(Some(ServiceTarget.Nothing))(
+          ServiceTarget.of(_, p.exclude)
+        ) match {
           case Some(target) =>
             callService(
               p.service,
@@ -218,7 +220,7 @@ private[runtime] final class PageActions(
               slug,
               conn
             )
-          // Nothing to act on is already the state asked for.
+          // Named, and nothing there: nothing to act on is already the state asked for.
           case None => NoContent()
         }
       case _ =>

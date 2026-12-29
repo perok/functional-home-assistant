@@ -125,7 +125,7 @@
 <!-- ==== as fixtured · case confirm_open_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="confirm_open_lock_front_door"
   data-fh-modal="'confirm_open_lock_front_door'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=confirm_open_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=confirm_open_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=confirm_open_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=confirm_open_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Open the door?">
 <div class="fh-cell fh-head" id="confirm_open_lock_front_door_head_0"><div class="fh-head-start"></div><h2 class="fh-section fh-head-title fh-text"><span class="fh-text-run">Open the door?</span></h2><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="confirm_open_lock_front_door_head_0_end_0"
   data-on:click="$_confirm_open_lock_front_door_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=confirm_open_lock_front_door_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -148,7 +148,7 @@
   data-attr:aria-busy="$_confirm_open_lock_front_door_0_0__busy_slow && 'true'"><i class=""
   data-attr:class="$_e.lock.front_door.t#5"></i></span><span class="fh-lines"><span class="fh-text"><span class="fh-text-run">Front Door Lock</span></span>
   <span class="fh-reading fh-text"><span class="fh-text-run"
-  data-text="$_e.lock.front_door.t#6"></span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_1"
+  data-text="$_e.lock.front_door.t#6"></span></span></span></div><div class="fh-tile-end"></div></article><button class="fh-cell fh-press fh-size-large  fh-closes" id="confirm_open_lock_front_door_0_1"
   data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#14 ? '' : @post('sse/call/taps/call_13?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#14"
   data-fh-tap="confirm_open_lock_front_door_0_1"
@@ -163,7 +163,7 @@
 <!-- ==== as fixtured · case detail ==== -->
 <div class="fh-cell fh-popup-backdrop" id="detail"
   data-fh-modal="'detail'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=detail', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=detail', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=detail', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=detail', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="detail">
 <div class="fh-cell fh-head" id="detail_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="detail_head_0_end_0"
   data-on:click="$_detail_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=detail_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -183,7 +183,7 @@
 <!-- ==== as fixtured · case inline ==== -->
 <div class="fh-cell fh-popup-backdrop" id="inline"
   data-fh-modal="'inline'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=inline', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=inline', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=inline', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=inline', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="inline">
 <div class="fh-cell fh-head" id="inline_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="inline_head_0_end_0"
   data-on:click="$_inline_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=inline_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -203,7 +203,7 @@
 <!-- ==== as fixtured · case moreinfo_light_kitchen ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_light_kitchen"
   data-fh-modal="'moreinfo_light_kitchen'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Kitchen">
 <div class="fh-cell fh-head" id="moreinfo_light_kitchen_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_light_kitchen_head_0_end_0"
   data-on:click="$_moreinfo_light_kitchen_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=moreinfo_light_kitchen_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -247,7 +247,7 @@
 <!-- ==== as fixtured · case moreinfo_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_lock_front_door"
   data-fh-modal="'moreinfo_lock_front_door'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Front Door Lock">
 <div class="fh-cell fh-head" id="moreinfo_lock_front_door_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_lock_front_door_head_0_end_0"
   data-on:click="$_moreinfo_lock_front_door_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=moreinfo_lock_front_door_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -368,7 +368,7 @@
   data-class:fh-loading="$_c_9__busy"
   data-class:fh-error="$_c_9__error"><span class="fh-text"><span class="fh-text-run">Front door</span></span></button>
 <!-- ==== as fixtured · patch confirm_open_lock_front_door_0_1 ==== -->
-<button class="fh-cell fh-press fh-size-large " id="confirm_open_lock_front_door_0_1"
+<button class="fh-cell fh-press fh-size-large  fh-closes" id="confirm_open_lock_front_door_0_1"
   data-on:click="$_confirm_open_lock_front_door_0_1__busy ? '' : $_e.lock.front_door.t#14 ? '' : @post('sse/call/taps/call_13?node=confirm_open_lock_front_door_0_1', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-attr:disabled="$_e.lock.front_door.t#14"
   data-fh-tap="confirm_open_lock_front_door_0_1"
@@ -783,7 +783,7 @@
 <!-- ==== unavailable · case moreinfo_light_kitchen ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_light_kitchen"
   data-fh-modal="'moreinfo_light_kitchen'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=moreinfo_light_kitchen', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Kitchen">
 <div class="fh-cell fh-head" id="moreinfo_light_kitchen_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_light_kitchen_head_0_end_0"
   data-on:click="$_moreinfo_light_kitchen_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=moreinfo_light_kitchen_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
@@ -827,7 +827,7 @@
 <!-- ==== unavailable · case moreinfo_lock_front_door ==== -->
 <div class="fh-cell fh-popup-backdrop" id="moreinfo_lock_front_door"
   data-fh-modal="'moreinfo_lock_front_door'"
-  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
+  data-on:click="evt.target === el && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } }) || evt.target.closest('.fh-closes') && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"
   data-on:keydown__window="evt.key === 'Escape' && @post('sse/call/taps/call_12?node=moreinfo_lock_front_door', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"><dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="Front Door Lock">
 <div class="fh-cell fh-head" id="moreinfo_lock_front_door_head_0"><div class="fh-head-start"></div><div class="fh-head-end"><button class="fh-cell fh-chip fh-circle fh-hug" id="moreinfo_lock_front_door_head_0_end_0"
   data-on:click="$_moreinfo_lock_front_door_head_0_end_0__busy ? '' : @post('sse/call/taps/call_12?node=moreinfo_lock_front_door_head_0_end_0', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {} } })"

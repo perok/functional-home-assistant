@@ -168,6 +168,8 @@ brings the new one without touching your files.
   `.justify("end")` on a column then puts its cards at the bottom.
 
   The label is `.75rem`; `(c.button(…).vertical()) { verticalFontSize = ".875rem" }` changes it.
+- **`c.view.link("https://…")` opens a web page, or another app** (`mailto:`, `tel:`,
+  `homeassistant://`), in a new tab.
 - **`access` says who may open a page**, on the site for all of them and on an
   island for itself and what is inside it: `access = c.access.admin`,
   `c.access.users(…)`, `c.access.public`. Every island on the address that sets
@@ -503,6 +505,15 @@ Where a name is also a word of Pkl's, write it in backticks:
 `` dump.services.`switch`.turn_on ``. A service the dump does not have yet is
 `c.tap.service("my_thing/do")`: nothing checks that name, but the log warns when
 Home Assistant has no such service.
+
+A service that acts on nothing named is run: `c.tap.run(dump.services.homeassistant.restart)`.
+
+To be asked first, put the tap in a `c.view.confirm`. The button looks like the
+tap's own would, and opens a question with that tap and a Cancel:
+
+```pkl
+c.button("Restart", c.view.confirm("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+```
 
 The target can be:
 

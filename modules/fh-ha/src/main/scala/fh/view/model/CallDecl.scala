@@ -15,7 +15,7 @@ enum CallDecl derives CanEqual:
 
   /** What HA is asked, every part a value expression. A target key holds
     * expressions each giving an id or a list of them, the key's ids their
-    * concatenation.
+    * concatenation. No key is a service that takes no target.
     */
   case Service(
       service: ValueExpr,

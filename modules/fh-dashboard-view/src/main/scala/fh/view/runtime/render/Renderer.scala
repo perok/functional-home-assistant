@@ -709,7 +709,7 @@ class Renderer(val validated: Dashboard.Validated) {
             .traverse((k, r) => valued(s"data.$k", r).map(k -> _))
         yield Renderer.Pressed(
           Steps.text(service),
-          targetIds(call.target),
+          Option.unless(call.target.isEmpty)(targetIds(call.target)),
           targetIds(call.exclude),
           ListMap.from(data),
           seen.map((field, slot) =>
@@ -1893,7 +1893,7 @@ object Renderer {
   /** A declared call as the press found it ([[Renderer.press]]). */
   final case class Pressed(
       service: String,
-      target: TargetIds,
+      target: Option[TargetIds],
       exclude: TargetIds,
       data: ListMap[String, Any],
       seen: List[(CallField, SlotValue)]

@@ -33,6 +33,14 @@ The verbs are HA's, in namespaces that already say "tap": `c.tap.toggle(e)`, `c.
 button), typed per domain where a typed verb is wanted (`c.tap.lights.off(scope)`), and
 `c.view.moreInfo(e)` / `c.view.navigate(slug)` for what only changes the screen.
 
+**A service that takes no target is `c.tap.run(service)`**, a call whose target has no key. It is a
+verb of its own so that leaving a target out by mistake cannot act on more than was meant: a set
+that is empty at the press sends nothing, where a call that names none is sent.
+
+**A link out is `c.view.link(address)`**, apart from `navigate` so that a misspelled page is still
+refused. It opens a new tab, since a wall tablet's dashboard has no Back button to return by, and
+takes only an address with a known scheme, as it is written into script.
+
 ### 1. The table says whether, not just which
 
 The table is HA's own model, vendored and checked against a live `/api/services`. **A domain that is
