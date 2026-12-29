@@ -50,6 +50,21 @@ function assertSelfContained(): Plugin {
   }
 }
 
+/**
+ * The tree-sitter engine without the modules it imports in Node. With an
+ * `import()` in it the editor shares Vite's preload helper with `datastar`,
+ * which is then a second file for every dashboard page to load.
+ */
+function treeSitterForBrowsers(): Plugin {
+  return {
+    name: "fh-tree-sitter-for-browsers",
+    transform(code, id) {
+      if (!id.endsWith("/web-tree-sitter.js")) return
+      return { code: code.replace(/await import\("(module|fs\/promises)"\)/g, "{}"), map: null }
+    },
+  }
+}
+
 // One build, six entries. The output tree mirrors the CLASSPATH, because
 // sbt's NpmPlugin copies it straight into managed resources: `fh/shell.js` is
 // read and inlined by `Server`, `editor/*.js` are served by `EditorRoutes` next
@@ -96,7 +111,7 @@ export default defineConfig({
   // A chunk is found from the module importing it, not from `/`: behind Home
   // Assistant's ingress the add-on is not at the root.
   base: "./",
-  plugins: [assertSelfContained()],
+  plugins: [assertSelfContained(), treeSitterForBrowsers()],
   build: {
     // Below Vite's default (Safari/iOS 16.4) for wall tablets that cannot
     // update: iPadOS 15 is the last for the iPad Air 2 and iPad mini 4. It
@@ -115,6 +130,8 @@ export default defineConfig({
     // shell, and one of them is inlined as a classic script.
     modulePreload: false,
     rollupOptions: {
+      // The tree-sitter engine's, for code a grammar would have to ask for.
+      checks: { eval: false },
       input: {
         shell: resolve(import.meta.dirname, "src/js/shell.ts"),
         datastar: resolve(import.meta.dirname, "src/js/datastar.ts"),

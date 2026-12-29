@@ -15,6 +15,15 @@ html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; backgr
 #fh-editor-host { flex: 1; min-height: 0; overflow: hidden }
 #fh-editor-host .cm-editor { height: 100% }
 .cm-tooltip a { color: #4daafc }
+.hl-keyword { color: #c586c0 }
+.hl-type { color: #4ec9b0 }
+.hl-function { color: #dcdcaa }
+.hl-property { color: #9cdcfe }
+.hl-string { color: #ce9178 }
+.hl-escape { color: #d7ba7d }
+.hl-number { color: #b5cea8 }
+.hl-constant { color: #569cd6 }
+.hl-comment { color: #6a9955 }
 #fh-status { display: flex; justify-content: space-between; gap: 16px; padding: 4px 10px; font-size: 12px; background: #007acc; color: #fff }
 #fh-preview { border-left: 1px solid #333; display: flex; flex-direction: column; min-width: 0 }
 #fh-preview-frame { flex: 1; border: 0; background: #fff }

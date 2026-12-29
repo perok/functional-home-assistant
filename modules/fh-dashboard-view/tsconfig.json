@@ -19,7 +19,8 @@
     // helper, which Vite puts in a file of its own that every page then loads.
     "useDefineForClassFields": false,
     "types": [
-      "node"
+      "node",
+      "vite/client"
     ]
   },
   "include": [

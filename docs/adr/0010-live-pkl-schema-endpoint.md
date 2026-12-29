@@ -121,6 +121,12 @@ Each page has a pkl-lsp of its own, a JVM that takes seconds to start on a Pi, s
 minute for its first answer. The server pings the socket, which Ember otherwise closes after a quiet
 minute, and a page that loses it opens another. The status bar says which of these it is in.
 
+Colours are the browser's own work, with tree-sitter and the grammars of Pkl and CEL as wasm
+(`src/js/editor/grammars`): they are there before pkl-lsp is, and CEL inside a string has its own,
+which no Pkl tool gives. pkl-lsp's semantic tokens mark only the names in doc comments, and a grammar
+for CodeMirror's own parser would be ours to keep. The CEL strings are found by the name of what they are passed to (`expr`,
+`exprOf`, `cel`, `celReading`), listed in `highlight.ts`.
+
 ### The add-on workspace
 
 The library never enters the user's directory: it **versions independently of the runtime** and is

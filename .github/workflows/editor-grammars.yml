@@ -1,0 +1,25 @@
+# Are the committed grammars what build.sh makes of their sources? Its own
+# workflow so only a change to them waits for the wasm compiler.
+name: editor-grammars
+
+on:
+  pull_request:
+    paths: ["modules/fh-dashboard-view/src/js/editor/grammars/**", ".github/workflows/editor-grammars.yml"]
+  push:
+    branches: [main]
+    paths: ["modules/fh-dashboard-view/src/js/editor/grammars/**", ".github/workflows/editor-grammars.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: modules/fh-dashboard-view/src/js/editor/grammars/build.sh
+      - name: The committed files are this build
+        run: |
+          sha256sum modules/fh-dashboard-view/src/js/editor/grammars/*.wasm
+          git diff --exit-code --stat -- modules/fh-dashboard-view/src/js/editor/grammars

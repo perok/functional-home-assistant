@@ -16,7 +16,8 @@
     "@codemirror/lsp-client": "^6",
     "@codemirror/state": "^6",
     "@codemirror/view": "^6",
-    "apexcharts": "8.10.1"
+    "apexcharts": "8.10.1",
+    "web-tree-sitter": "0.27.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
