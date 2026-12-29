@@ -177,15 +177,23 @@ abstract class SmokeSuite extends BrowserSuite {
     page.waitForFunction(
       """() => !document.querySelector('link[rel="preload"][as="style"]')"""
     )
-    // Forces the recalc the swap queued, so its font load is pending when
-    // `ready` is asked.
-    page.evaluate(
-      "() => { document.body.offsetHeight; return document.fonts.ready }"
-    )
+    fontsLoaded(page)
     page.addStyleTag(
       new Page.AddStyleTagOptions().setContent(
         "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}"
       )
+    )
+    ()
+  }
+
+  /** Enough for a page with no script, whose stylesheets are all in its load;
+    * `addStyleTag` would never return there.
+    */
+  def fontsLoaded(page: Page): Unit = {
+    // Forces the recalc a swapped sheet queued, so its font load is pending
+    // when `ready` is asked.
+    page.evaluate(
+      "() => { document.body.offsetHeight; return document.fonts.ready }"
     )
     ()
   }

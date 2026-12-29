@@ -176,10 +176,7 @@ class GallerySuite extends SmokeSuite {
     try {
       val page = context.newPage()
       page.navigate(url)
-      // Not `settle`: a promise and a style tag both wait for a script.
-      val _ = page.waitForFunction(
-        "() => document.body.offsetHeight && document.fonts.status === 'loaded'"
-      )
+      fontsLoaded(page)
       f(page)
     } finally context.close()
   }
