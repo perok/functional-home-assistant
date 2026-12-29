@@ -188,11 +188,11 @@ jobs:
             # all. Failing the step here keeps the XML, and it names the suite
             # the run stopped in.
             #
-            # 12 min against a ~70-100s green step: this catches a hang, never
-            # a slow runner. `-k 30` because a TERM the thin client does not
+            # 16 min against a green step of 8.5-12, under the job's cap: this
+            # catches a hang, never a slow runner. `-k 30` because a TERM the thin client does not
             # act on would otherwise hand the run back to the job cap, which is
             # the outcome this exists to avoid.
-            run: timeout -k 30 720 sbt 'testFull; scalafixAll --check; compile'
+            run: timeout -k 30 960 sbt 'testFull; scalafixAll --check; compile'
 
           # The fh laptop script's own suite (in-process, gated on
           # SCALA_TEST_MODE; no instance needed) — also compile-checks the
