@@ -922,8 +922,27 @@
                                                                         "kind" : "Check",
                                                                         "steps" : [
                                                                           {
-                                                                            "kind" : "Cel",
-                                                                            "src" : "value.size() > 0 && value[0] >= 0.0 && value[0] <= 360.0"
+                                                                            "at" : 0,
+                                                                            "kind" : "Element"
+                                                                          },
+                                                                          {
+                                                                            "kind" : "Compare",
+                                                                            "op" : "gte",
+                                                                            "to" : 0
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "kind" : "Check",
+                                                                        "steps" : [
+                                                                          {
+                                                                            "at" : 0,
+                                                                            "kind" : "Element"
+                                                                          },
+                                                                          {
+                                                                            "kind" : "Compare",
+                                                                            "op" : "lte",
+                                                                            "to" : 360
                                                                           }
                                                                         ]
                                                                       }
@@ -983,13 +1002,19 @@
                                                                 "source" : {
                                                                   "kind" : "Entity",
                                                                   "part" : {
-                                                                    "kind" : "Whole"
+                                                                    "kind" : "Attr",
+                                                                    "name" : "hs_color"
                                                                   }
                                                                 },
                                                                 "steps" : [
                                                                   {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(v, str(100.0 - (v - 0.0) * 100.0 / (360.0 - 0.0)) + '%').orValue('100%')"
+                                                                    "at" : 0,
+                                                                    "kind" : "Element"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Fill",
+                                                                    "max" : 360,
+                                                                    "min" : 0
                                                                   }
                                                                 ]
                                                               },
@@ -1003,13 +1028,25 @@
                                                                 "source" : {
                                                                   "kind" : "Entity",
                                                                   "part" : {
-                                                                    "kind" : "Whole"
+                                                                    "kind" : "Attr",
+                                                                    "name" : "hs_color"
                                                                   }
                                                                 },
                                                                 "steps" : [
                                                                   {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(h, 'hsl(' + str(math.round(h)) + ',100%,50%)').orValue('')"
+                                                                    "at" : 0,
+                                                                    "kind" : "Element"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Round"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Prefix",
+                                                                    "text" : "hsl("
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Suffix",
+                                                                    "text" : ",100%,50%)"
                                                                   }
                                                                 ]
                                                               },
@@ -1121,13 +1158,17 @@
                                                                 "source" : {
                                                                   "kind" : "Entity",
                                                                   "part" : {
-                                                                    "kind" : "Whole"
+                                                                    "kind" : "Attr",
+                                                                    "name" : "hs_color"
                                                                   }
                                                                 },
                                                                 "steps" : [
                                                                   {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(v, math.round(v)).orValue(0.0)"
+                                                                    "at" : 0,
+                                                                    "kind" : "Element"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Round"
                                                                   }
                                                                 ],
                                                                 "type" : "number"
@@ -2145,8 +2186,27 @@
                                                                         "kind" : "Check",
                                                                         "steps" : [
                                                                           {
-                                                                            "kind" : "Cel",
-                                                                            "src" : "value.size() > 0 && value[0] >= 0.0 && value[0] <= 360.0"
+                                                                            "at" : 0,
+                                                                            "kind" : "Element"
+                                                                          },
+                                                                          {
+                                                                            "kind" : "Compare",
+                                                                            "op" : "gte",
+                                                                            "to" : 0
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "kind" : "Check",
+                                                                        "steps" : [
+                                                                          {
+                                                                            "at" : 0,
+                                                                            "kind" : "Element"
+                                                                          },
+                                                                          {
+                                                                            "kind" : "Compare",
+                                                                            "op" : "lte",
+                                                                            "to" : 360
                                                                           }
                                                                         ]
                                                                       }
@@ -2206,13 +2266,19 @@
                                                                 "source" : {
                                                                   "kind" : "Entity",
                                                                   "part" : {
-                                                                    "kind" : "Whole"
+                                                                    "kind" : "Attr",
+                                                                    "name" : "hs_color"
                                                                   }
                                                                 },
                                                                 "steps" : [
                                                                   {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(v, str(100.0 - (v - 0.0) * 100.0 / (360.0 - 0.0)) + '%').orValue('100%')"
+                                                                    "at" : 0,
+                                                                    "kind" : "Element"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Fill",
+                                                                    "max" : 360,
+                                                                    "min" : 0
                                                                   }
                                                                 ]
                                                               },
@@ -2226,13 +2292,25 @@
                                                                 "source" : {
                                                                   "kind" : "Entity",
                                                                   "part" : {
-                                                                    "kind" : "Whole"
+                                                                    "kind" : "Attr",
+                                                                    "name" : "hs_color"
                                                                   }
                                                                 },
                                                                 "steps" : [
                                                                   {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(h, 'hsl(' + str(math.round(h)) + ',100%,50%)').orValue('')"
+                                                                    "at" : 0,
+                                                                    "kind" : "Element"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Round"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Prefix",
+                                                                    "text" : "hsl("
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Suffix",
+                                                                    "text" : ",100%,50%)"
                                                                   }
                                                                 ]
                                                               },
@@ -2344,13 +2422,17 @@
                                                                 "source" : {
                                                                   "kind" : "Entity",
                                                                   "part" : {
-                                                                    "kind" : "Whole"
+                                                                    "kind" : "Attr",
+                                                                    "name" : "hs_color"
                                                                   }
                                                                 },
                                                                 "steps" : [
                                                                   {
-                                                                    "kind" : "Cel",
-                                                                    "src" : "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(v, math.round(v)).orValue(0.0)"
+                                                                    "at" : 0,
+                                                                    "kind" : "Element"
+                                                                  },
+                                                                  {
+                                                                    "kind" : "Round"
                                                                   }
                                                                 ],
                                                                 "type" : "number"

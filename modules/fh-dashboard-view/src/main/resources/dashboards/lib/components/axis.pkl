@@ -33,29 +33,15 @@ class AxisControl {
   entity: hass.Entity
   axis: hass.Axis
 
-  /// The guarded position read as CEL, an optional (empty while a light is off):
-  /// splice it as `\(valueExpr).optMap(v, …).orValue(…)`.
-  hidden valueExpr: String =
-    // The binding is named for the attribute (`hs`), as the hue's always was.
-    if (axis.attr == null) "(value.state.matches('^-?[0-9]+([.][0-9]+)?$') ? optional.of(double(value.state)) : optional.none())"
-    else if (axis.element != null)
-      let (b = axis.attr!!.split("_").first)
-        "value.attr[?'\(axis.attr)'].optMap(\(b), double(\(b)[\(axis.element)]))"
-    else "value.attr[?'\(axis.attr)']"
-  /// The range as CEL double literals, since `/` on two ints divides as
-  /// integers.
-  hidden minExpr: String = "\(axis.min.toFloat())"
-  hidden maxExpr: String = "\(axis.max.toFloat())"
-  // Read, not positioned, so whole numbers; no position (a light that is off) reads 0 %.
-  hidden percentExpr: String =
-    "\(valueExpr).optMap(v, str(math.round((double(v) - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr)))) + ' %').orValue('0 %')"
+  // The number as reported, a list's own element of it.
+  local reported: slotMod.Reading =
+    if (axis.attr == null) new { steps { new simpleMod.NumberStep {} } }
+    else (simpleMod.attr(axis.attr!!)) { steps { when (axis.element != null) { new simpleMod.Element { at = axis.element!! } } } }
 
-  /// What it sets, as it is read. A list's element no simple shape reaches, so
-  /// such an axis reads through CEL.
+  /// What it sets, as it is read: whole where it is a list's element (a hue),
+  /// which HA reports to a decimal.
   hidden level: slotMod.Reading =
-    if (axis.element != null) slotMod.celReading("\(valueExpr).optMap(v, math.round(v)).orValue(\(axis.min.toFloat()))")
-    else if (axis.attr != null) simpleMod.attr(axis.attr!!)
-    else new slotMod.Reading { steps { new simpleMod.NumberStep {} } }
+    if (axis.element == null) reported else (reported) { steps { new simpleMod.Round {} } }
 
   /// Where the device is, as an input's number. An entity without the attribute
   /// (off, unavailable) reads the bottom of the range, not "unavailable": the
@@ -65,18 +51,12 @@ class AxisControl {
 
   /// The track's fill, as [[sliderBase.Slider.fill]].
   hidden fill: slotMod.Reading =
-    (if (axis.element != null) slotMod.celReading("\(valueExpr).optMap(v, str(100.0 - (v - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr))) + '%').orValue('100%')")
-    else (level) { steps { new simpleMod.Fill { min = axis.min; max = axis.max } } }) {
-      default = "100%"
-    }
+    (reported) { steps { new simpleMod.Fill { min = axis.min; max = axis.max } }; default = "100%" }
 
   /// The number read out.
   function shown(how: Shows): slotMod.Reading =
     if (how == "percent")
-      (if (axis.element != null) slotMod.celReading(percentExpr)
-      else (level) { steps { new simpleMod.Percent { min = axis.min; max = axis.max } } }) {
-        default = "0 %"
-      }
+      (reported) { steps { new simpleMod.Percent { min = axis.min; max = axis.max } }; default = "0 %" }
     else
       (slotMod.textReading(if (axis.unit == "") level else (level) { steps { new simpleMod.Suffix { text = axis.unit } } })) {
         // A thermostat that is off has no target.
@@ -94,6 +74,5 @@ class AxisControl {
           else if (axis.min is Int && axis.max is Int && axis.step is Int) "int"
           else "real"
       },
-      if (axis.sentWith == null) simpleMod.within(axis.min, axis.max)
-      else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
+      simpleMod.elementWithin(if (axis.sentWith == null) null else 0, axis.min, axis.max))
 }

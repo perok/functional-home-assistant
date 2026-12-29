@@ -2605,19 +2605,18 @@ class PklBuildSuite extends munit.FunSuite {
     assertEquals(row.valueSlots("max").literal, Some("360"))
     // The rest of the list after the dragged hue: full saturation.
     assertEquals(row.valueSlots("valueRest").literal, Some("100"))
-    // The hue is `hs_color[0]`, guarded: a light that is off reports none.
+    // The hue is `hs_color[0]`; a light that is off reports none.
+    def hue(slot: String) = row.bound(slot).expr
+    assertEquals(hue("value").steps, List(Step.Element(0), Step.Round))
+    assertEquals(hue("value").default, Some(Lit.Text("0")))
     assertEquals(
-      row.bound("value").expr.cels.headOption.map(_._1),
-      Some(
-        "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(v, math.round(v)).orValue(0.0)"
+      hue("fill").steps,
+      List(
+        Step.Element(0),
+        Step.Fill(Value.Literal(Lit.Whole(0)), Value.Literal(Lit.Whole(360)))
       )
     )
-    assertEquals(
-      row.bound("fill").expr.cels.headOption.map(_._1),
-      Some(
-        "value.attr[?'hs_color'].optMap(hs, double(hs[0])).optMap(v, str(100.0 - (v - 0.0) * 100.0 / (360.0 - 0.0)) + '%').orValue('100%')"
-      )
-    )
+    assertEquals(hue("fill").default, Some(Lit.Text("100%")))
   }
 
   test("a brightness axis carries no list rest") {

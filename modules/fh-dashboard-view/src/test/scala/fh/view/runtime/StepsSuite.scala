@@ -536,6 +536,131 @@ class StepsSuite extends munit.FunSuite {
     )
   }
 
+  test("definition: an item of a list, rounded, over the hostile sweep") {
+    val hues = List("30.5", "0", "359.51", "0.49999999999999994", "-0.5")
+    agree(
+      attr("hs_color", Step.Element(0), Step.Round),
+      "value.attr[?'hs_color'].optMap(hs, str(math.round(double(hs[0])))).orValue('')",
+      es("on") :: hues.map(h =>
+        es("on", "hs_color" -> Json.arr(d(h.toDouble), Json.fromInt(80)))
+      )
+    )
+  }
+
+  test("an item a list lacks, or of no list, is no value") {
+    def item(at: Int, v: Json) =
+      runShape(attr("x", Step.Element(at)), es("on", "x" -> v))
+    val pair = Json.arr(Json.fromString("a"), Json.fromString("b"))
+    assertEquals(item(1, pair), "b")
+    assertEquals(item(2, pair), "")
+    assertEquals(item(-1, pair), "")
+    assertEquals(item(0, Json.arr()), "")
+    assertEquals(item(0, Json.fromString("ab")), "")
+    assertEquals(state(Step.Element(0)).typed(Nil).isLeft, true)
+  }
+
+  test("a state that is no finite number has no value in any number step") {
+    val steps = List(
+      Step.Number,
+      Step.Round,
+      Step.Duration(60.0),
+      Step.Percent(real(0.0), real(1.0)),
+      Step.Fill(real(0.0), real(1.0))
+    )
+    for {
+      step <- steps
+      v <- List("NaN", "Infinity", "-Infinity", "unknown")
+    } assertEquals(runShape(state(step), es(v)), "", clue = (step, v))
+  }
+
+  test("a range an entity reports with no width has no value") {
+    val same = es("5", "lo" -> Json.fromInt(5), "hi" -> Json.fromInt(5))
+    def bound(n: String): Value.Operand = Value.Entity(None, Part.Attr(n))
+    assertEquals(
+      runShape(state(Step.Percent(bound("lo"), bound("hi"))), same),
+      ""
+    )
+    assertEquals(runShape(state(Step.Fill(bound("lo"), bound("hi"))), same), "")
+    assertEquals(runShape(state(Step.Duration(3600.0)), es("1e308")), "")
+  }
+
+  test("what an expression answers is of the type it was given") {
+    // `validate` places a value by its type alone, so a step whose arithmetic
+    // and typing part shows up as a wrong value on a page, never as an error.
+    val steps = List[Step](
+      Step.Prefix(text("a")),
+      Step.Suffix(text("a")),
+      unit("u"),
+      Step.Number,
+      Step.Round,
+      Step.Element(0),
+      Step.Percent(real(0.0), real(9.0)),
+      Step.Fill(real(0.0), real(9.0)),
+      Step.Duration(60.0),
+      matchOf(Map("on" -> "1"), "2"),
+      Step.Match(Map("on" -> Lit.Bool(true)), Value.Literal(Lit.Bool(false))),
+      Step.Count,
+      Step.AllOf,
+      Step.AnyOf,
+      Step.IndexOfTrue,
+      Step.Compare(Op.Gte, real(3.0)),
+      Step.Compare(Op.Eq, text("on")),
+      Step.Not,
+      Step.Inside("on"),
+      Step.Check(List(Step.Compare(Op.Ne, text("on"))))
+    )
+    val bools = Value.List(
+      ValueType.Bool,
+      List(state(Step.Compare(Op.Eq, text("on"))), state(Step.Not))
+        .filter(_.typed(Nil).isRight)
+    )
+    val sources = List(
+      Value.Entity(None, Part.State),
+      Value.Entity(None, Part.Attr("x")),
+      bools
+    )
+    val probes = for {
+      s <- List("on", "21.5", "-3", "unknown", "NaN", "")
+      x <- List(
+        Json.Null,
+        Json.fromInt(4),
+        d(0.5),
+        Json.True,
+        Json.fromString("on"),
+        Json.arr(d(30.5), Json.fromInt(80)),
+        Json.arr()
+      )
+    } yield es(s, "x" -> x, "u" -> Json.fromString("W"))
+
+    def isOf(v: Any, t: ValueType): Boolean = (v, t) match
+      case (null, _) | (_, ValueType.Dyn)    => true
+      case (_: String, ValueType.Text)       => true
+      case (_: Boolean, ValueType.Bool)      => true
+      case (_: Long, ValueType.Int)          => true
+      case (_: Double, ValueType.Real)       => true
+      case (vs: List[?], ValueType.List(of)) => vs.forall(isOf(_, of))
+      case _                                 => false
+
+    val chains = steps.map(List(_)) ++
+      (for { a <- steps; b <- steps } yield List(a, b)) ++
+      (for { a <- steps; b <- steps; c <- steps } yield List(a, b, c))
+    val ran = for {
+      source <- sources
+      chain <- chains
+      e = ValueExpr(source, chain)
+      t <- e.typed(Nil).toOption.toList
+    } yield {
+      val run = Conds.run(e)
+      probes.foreach { p =>
+        val v = run(p, Map(p.entityId -> p), Evaluator.unanswered)
+        assert(isOf(v, t.out), clue = (e.key, p.state, p.attributes, v, t.out))
+      }
+      chain
+    }
+    // Every step ran somewhere: one that types nowhere here proves nothing.
+    assertEquals(steps.filterNot(ran.flatten.toSet), Nil)
+  }
+
   private val durationExpr =
     "cel.bind(t, int(math.round(double(value.state) * 60.0)), " +
       "t <= 0 ? '0s' " +
@@ -720,6 +845,8 @@ class StepsSuite extends munit.FunSuite {
       """{"kind":"Percent","min":1,"max":255}""",
       """{"kind":"Fill","min":1,"max":255.0}""",
       """{"kind":"Duration","scale":60}""",
+      """{"kind":"Element","at":0}""",
+      """{"kind":"Round"}""",
       """{"kind":"Match","cases":{"on":"Open"},"otherwise":"Closed"}""",
       """{"kind":"Cel","src":"value.state"}""",
       """{"kind":"Check","steps":[{"kind":"Compare","op":"gte","to":1}]}""",
