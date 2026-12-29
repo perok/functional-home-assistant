@@ -2269,6 +2269,17 @@ facts {
     module.catch(() -> c.entitySlider(volume).headNode).contains("give it the hass.Axis to set")
   }
 
+  ["a picture's address is a link or the picture itself, and cannot leave its CSS"] {
+    local behind = (a) -> c.label("a").background(a).liveStyles["--fh-picture"].source
+    behind.apply("https://a.org/b(1).jpg?c=d&e") == "url('https://a.org/b(1).jpg?c=d&e')"
+    c.image("data:image/png;base64,AAAA").slotsByName["address"].value == "data:image/png;base64,AAAA"
+    for (bad in List("stue.jpg", "javascript:alert(1)", "https://a.org/b c.jpg", "https://a.org/'),url('x", "https://a.org/\u{22}onload=x")) {
+      module.catch(() -> behind.apply(bad)).contains("Type constraint")
+      module.catch(() -> c.image(bad).slotsByName).contains("Type constraint")
+    }
+    module.catch(() -> c.image("https://a.org/b").ratio("wide")).contains("Type constraint")
+  }
+
   ["a slider's range is narrowed in the unit its axis counts in"] {
     local tv: hass.MediaPlayerEntity = new { entity_id = "media_player.tv" }
     c.entitySlider(tv).min(0.1).max(0.6).rangeMin == 0.1

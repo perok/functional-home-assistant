@@ -8,6 +8,7 @@ module core.node
 
 import "../hass.pkl"
 import "choice.pkl" as choiceMod
+import "image.pkl" as imageMod
 import "predicate.pkl" as predMod
 import "simple.pkl" as simpleMod
 import "slot.pkl" as slotMod
@@ -182,6 +183,15 @@ abstract class LayoutNode {
   ///
   ///     c.entityCard(h).tint("color-mix(in srgb, orange 20%, var(--fh-surface))")
   function tint(colour: String|slotMod.Reading): this = cellStyle("--fh-tint", colour).cellClass("fh-tinted")
+  /// A picture behind the card, filling it, under a coat of the card's own
+  /// colour that keeps the text on it readable:
+  ///
+  ///     c.card(new { c.title("Stua"); … }).background("https://…/stua.jpg")
+  ///
+  /// `.cellStyle("--fh-coat", "60%")` thins the coat, for a picture that is
+  /// calm where the text is.
+  function background(picture: imageMod.Address): this =
+    cellStyle("--fh-picture", imageMod.url(picture)).cellClass("fh-pictured")
   // One class per family (`fh-cols-*`, `fh-text-*`, hug or grow, one edge): two
   // would be decided by stylesheet order, not by the author's last word. This is
   // also what lets a card default its span, or a pill its hug, and still be

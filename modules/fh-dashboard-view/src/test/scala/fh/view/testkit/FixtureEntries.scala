@@ -535,6 +535,29 @@ object FixtureEntries {
     )
   )
 
+  /** Pictures, drawn here so that none is fetched: as a part, whole and
+    * cropped, and behind a card, a tinted one and one with a thinner coat.
+    */
+  val pictures: Entry = Entry(
+    "pictures",
+    header +
+      """
+        |local plan = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22400%22%20height=%22200%22%3E%3Crect%20width=%22400%22%20height=%22200%22%20fill=%22%23274%22/%3E%3Cpath%20d=%22M0%20200L140%2060L230%20150L300%2090L400%20200%22%20fill=%22%23fff%22/%3E%3Ccircle%20cx=%22330%22%20cy=%2245%22%20r=%2225%22%20fill=%22%23fd0%22/%3E%3C/svg%3E"
+        |
+        |card = (c.column) {
+        |  children {
+        |    c.image(plan).label("The hill")
+        |    c.card(new { c.title("Hill"); c.image(plan).ratio("4/1") })
+        |    c.card(new { c.title("Hill"); c.label("Under the sun"); c.entityCard(temp); c.entitySlider(kitchen) }).background(plan)
+        |    c.entityCard(kitchen).background(plan)
+        |    c.entitySlider(kitchen).background(plan)
+        |    c.entityCard(temp).tint("color-mix(in srgb, orange 30%, var(--fh-surface))").background(plan)
+        |    c.entityCard(temp).background(plan).cellStyle("--fh-coat", "50%")
+        |  }
+        |}
+        |""".stripMargin
+  )
+
   /** The containers, nested: a row of pills in a column, and a grid. */
   val layout: Entry = Entry(
     "layout",
@@ -606,6 +629,7 @@ object FixtureEntries {
     lightControls,
     sliderGroups,
     layout,
+    pictures,
     theme
   )
 

@@ -100,6 +100,10 @@ the next:
 - **What stands in a place is pressed by itself.** Filling one never makes the card tappable, nor
   changes what a tap on it does: that is the card's own `tapAction`. A card made for the control in it
   has none until it is given one (`c.toggle`), so a near miss does nothing.
+- **What is behind a card is no place but a builder on every node**: `.tint(…)` and
+  `.background(…)`. A picture lies under a coat of the card's surface, not under text in a colour
+  picked for it, so the theme's own colours hold on it in light and dark, and nothing reads the
+  picture.
 
 Both are promises that hold while a template changes. Extending a card's class depends on that
 template, so it stays with the classes already open.

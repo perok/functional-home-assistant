@@ -23,10 +23,12 @@ import "core/icon.pkl" as icons
 import "core/tap.pkl" as tapMod
 import "core/predicate.pkl" as pred
 import "core/access.pkl" as accessMod
+import "core/image.pkl" as coreImageMod
 import "core/layout.pkl" as layoutMod
 import "components/base/text.pkl" as textMod
 import "components/base/card.pkl" as cardMod
 import "components/base/icon.pkl" as iconMod
+import "components/base/image.pkl" as imageMod
 import "components/entity.pkl" as entityMod
 import "components/control.pkl" as control
 import "components/base/button.pkl" as buttonMod
@@ -209,6 +211,8 @@ function title(t: String|slotMod.Reading): textMod.SectionTitle = textMod.title(
 function label(t: String|slotMod.Reading): textMod.Label = textMod.label(t)
 /// An icon in its round seat: `c.icon("mdi:fan").active(c.isOn(fan))`.
 function icon(i: icons.Icon): iconMod.Icon = iconMod.icon(i)
+/// A picture from a link: `c.image("https://…/plan.svg").label("The ground floor")`.
+function image(a: coreImageMod.Address): imageMod.Image = imageMod.image(a)
 /// HA-like entity card: icon, label and value.
 function entityCard(e: hass.Entity): entityMod.EntityCard = entityMod.entityCard(e)
 /// An entity's id and every attribute it reports.
