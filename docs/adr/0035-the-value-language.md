@@ -59,7 +59,7 @@ step before it is read (a `Run` takes no value in), so a check follows cheap rea
 
 **`null` comes from two places only.** An entity read: an entity the store lacks, an attribute the
 entity does not report, a JSON `null`. And a step with no result: `First` over an empty list,
-`Element` past the end of a list, `Number`, `Round`, `Percent`, `Fill` and `Duration` over text that is
+`Element` past the end of a list, `Number`, `Round`, `Percent` and `Duration` over text that is
 not a finite number (a sensor may report `nan`), a failed `Check`, CEL returning
 `null`. A `once`
 read is of *which entity this is* (a service picked by its domain), which it is whether or not
@@ -91,9 +91,9 @@ operand showed in `RenderBench` on the slider path).
 
 `WithUnit`'s unit operand is optional by its spelling, the one operand that is not strict.
 
-A step does not guess a value for its card: `Percent` and `Fill` over what they cannot read give
-`null`, and the `percent`/`fill` builders (`core/simple.pkl`) set `0 %` and `100%` as the
-reading's `default`, so the card says what it looks like empty.
+A step does not guess a value for its card: `Percent` over what it cannot read gives `null`, and the
+`percent` builder (`core/simple.pkl`) sets `0 %` as the reading's `default`, so the card says what it
+looks like empty.
 
 **CEL is strict too.** A `null` value never reaches a CEL step, since CEL over a whole entity that
 is not there only errors. What is absent *inside* a value, an attribute, CEL's own machinery

@@ -95,7 +95,7 @@ left it, indefinitely.
 
 The control's starts at the server's whenever the slider appears (ADR 0017). Two handlers then
 reconcile: when the server speaks, adopt it (confirmation and correction are one
-line); when refused, adopt it again and recompute `fill` and `state` from it. A dead stream rolls
+line); when refused, adopt it again and recompute `state` from it. A dead stream rolls
 nothing back; it shows the banner.
 
 **A stepper (`c.stepper`) is the same split with a pause.** Its presses move `_<id>__slide` and are
@@ -104,8 +104,8 @@ answer to an earlier post would otherwise take back the presses not sent yet.
 
 ## Open questions
 
-- **`fill` and `state` are still drag-written server slots**, repaired by the rollback's
-  recomputation; giving them client halves as `value` has is the consistent finish.
+- **`state` is still a drag-written server slot**, repaired by the rollback's recomputation; a client
+  half, as `value` has, is the consistent finish.
 - **ADR 0017 has no way to say "this signal has no DOM home"**: the slider's committed `value` is
   read only by expressions, so it sits on an attribute where it does nothing.
 - **A stale document's tap could reload instead of toasting.** Polish on the rarest path: a live

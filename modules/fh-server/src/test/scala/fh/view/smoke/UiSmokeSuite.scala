@@ -609,12 +609,12 @@ class UiSmokeSuite extends SmokeSuite {
           page
             .locator(".fh-slider-fill")
             .first()
-            .evaluate("e => e.style.getPropertyValue('--fh-fill')")
+            .evaluate("e => e.style.getPropertyValue('--fh-value')")
             .toString
         )
       } yield {
         assertEquals(back, before)
-        assert(fill.nonEmpty && fill != "0%", clue = fill)
+        assertEquals(fill, before)
       }
     }
   }

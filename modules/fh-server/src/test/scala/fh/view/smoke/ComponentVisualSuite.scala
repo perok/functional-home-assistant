@@ -130,8 +130,8 @@ class ComponentVisualSuite extends SmokeSuite {
     withPage(applianceScene, viewport) { (page, _) =>
       IO.blocking {
         settle(page)
-        // The fill's width comes from a client-side expression over two
-        // signals, so no wire test can check it. 47 of 120 minutes is ~61%, far
+        // The fill's width is the stylesheet's arithmetic over two readings, so
+        // no wire test can check it. 47 of 120 minutes is ~61%, far
         // enough from both ends that an off-by-one shows.
         VisualSnapshot.check(
           "progress-card",

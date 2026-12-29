@@ -6,27 +6,19 @@ module components.base.bar
 import "../../core/node.pkl" as nodeMod
 import "../../core/slot.pkl" as slotMod
 
-// The fill is the browser's arithmetic, because it can be a function of two
-// readings and a slot reads one. Computed once into a node-scoped signal, which
-// both the width and `aria-valuenow` read. `|| 0` turns a reading of `unknown`
-// (NaN) into an empty bar rather than `NaN%`, which CSS ignores, leaving the
-// last width standing. The object form, because in `data-computed:<key>` a
-// `__` starts the modifiers: the key form named the signal `_<id>` and the
-// width read one nobody set, and an id can hold a `__` of its own.
 const local valueSlot: slotMod.Slot = slotMod.slot("value")
 const local ofSlot: slotMod.Slot = slotMod.slot("of")
 const local scaleSlot: slotMod.Slot = slotMod.slot("scale")
 const local downSlot: slotMod.Slot = slotMod.bool("down")
 
-const local fillSig: String = "_{{id}}__fill"
-const local fillExpr: String =
-  "Math.min(100, Math.max(0, \(downSlot.ifSet("100 - "))\(ofSlot.ifSetElse("100 * \(valueSlot.jsValue)\(scaleSlot.ifSet(" * \(scaleSlot)")) / \(ofSlot.jsValue)", "+\(valueSlot.jsValue)")))) || 0"
-// Hidden while a reading has no value (`""`, a `valueWhile` that does not hold)
-// or is not a number (`unknown`). `isNaN('')` is false, hence both.
-const local readable: String =
-  "\(valueSlot.jsValue) !== '' && !isNaN(\(valueSlot.jsValue))\(ofSlot.ifSet(" && \(ofSlot.jsValue) !== '' && !isNaN(\(ofSlot.jsValue))"))"
+// The share for a screen reader, which the stylesheet's arithmetic cannot
+// reach. One signal, in the object form: in `data-computed:<key>` a `__` starts
+// the modifiers, and an id can hold one.
+const local shareSig: String = "_{{id}}__share"
+const local share: String =
+  "Math.round(\(downSlot.ifSet("100 - "))100 * Math.min(1, Math.max(0, parseFloat(\(valueSlot.jsValue))\(scaleSlot.ifSet(" * \(scaleSlot)")) / parseFloat(\(ofSlot.ifSetElse(ofSlot.jsValue, "100"))))))"
 
-/// The fill is `value` as a percentage, or `value × scale ÷ of` with [[of]],
+/// Filled to `value` as a percentage, or `value × scale ÷ of` with [[of]],
 /// reversed when [[down]]. Its readings are signals: a reading that moves costs
 /// its few bytes, never the bar. The bar hides while either reading is `""` or
 /// not a number.
@@ -36,13 +28,19 @@ class ProgressBar extends nodeMod.Node {
     // Not a `<progress>`, whose parts need a vendor pseudo-element each; the
     // ARIA role carries its meaning.
     classes = "fh-bar"
-    attrs = #"role="progressbar" aria-valuemin="0" aria-valuemax="100" data-show="\#(readable)" data-computed="{'\#(fillSig)': () => \#(fillExpr)}" data-attr:aria-valuenow="Math.round($\#(fillSig))""#
-    template = #"<div class="fh-bar-fill" data-style:width="$\#(fillSig) + '%'"></div>"#
+    attrs = #"role="progressbar" aria-valuemin="0" aria-valuemax="100" data-computed="{'\#(shareSig)': () => \#(share)}" data-show="!isNaN($\#(shareSig))" data-attr:aria-valuenow="$\#(shareSig)""#
+    // The arithmetic is CSS, on the readings as numbers, so the first paint is
+    // right without a script.
+    template = #"<div class="fh-bar-fill\#(downSlot.ifSet(" fh-bar-down"))" style="--fh-value:\#(valueSlot)\#(scaleSlot.ifSet(";--fh-scale:\(scaleSlot)"))\#(ofSlot.ifSet(";--fh-of:\(ofSlot)"))" \#(valueSlot.bind)\#(ofSlot.ifSet(" " + ofSlot.bind))></div>"#
+    // A reading that is no number makes both lengths invalid, so `auto`: no
+    // height, and no bar.
     css = """
-      .fh-bar{block-size:.5rem;inline-size:100%;border-radius:.25rem;
+      .fh-bar{inline-size:100%;border-radius:.25rem;
       background:var(--fh-track,rgba(128,128,128,.25));overflow:hidden}
-      .fh-bar-fill{block-size:100%;inline-size:0;border-radius:inherit;
+      .fh-bar-fill{--fh-at:clamp(0,var(--fh-value)*var(--fh-scale,1)/var(--fh-of,100),1);
+      block-size:calc(.5rem + 0px*var(--fh-at));inline-size:calc(100%*var(--fh-at));border-radius:inherit;
       background:var(--fh-accent);transition:inline-size .3s linear}
+      .fh-bar-down{inline-size:calc(100% - 100%*var(--fh-at))}
       """
   }
   hidden value: slotMod.Reading
@@ -54,9 +52,9 @@ class ProgressBar extends nodeMod.Node {
   /// Fills as the value falls: time left fills toward done.
   hidden down: Boolean = false
   slots {
-    slotMod.signalled(valueSlot, value, slotMod.asHandler)
+    slotMod.signalled(valueSlot, value, slotMod.asStyle("--fh-value"))
     when (of != null) {
-      slotMod.signalled(ofSlot, of!!, slotMod.asHandler)
+      slotMod.signalled(ofSlot, of!!, slotMod.asStyle("--fh-of"))
       when (scale != 1) { scaleSlot.of(scale.toString()) }
     }
     downSlot.setIf(down)

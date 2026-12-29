@@ -361,10 +361,6 @@ class StepsSuite extends munit.FunSuite {
     "value.attr[?'brightness'].optMap(v, " +
       "str(math.round((double(v) - 1.0) * 100.0 / (255.0 - 1.0))) + ' %')" +
       ".orValue('0 %')"
-  private val fillExpr =
-    "value.attr[?'brightness'].optMap(v, " +
-      "str(100.0 - ((double(v) - 1.0) * 100.0 / (255.0 - 1.0))))" +
-      ".orValue('100') + '%'"
 
   test("definition: state and the guarded attr read") {
     val probes = List(
@@ -486,11 +482,9 @@ class StepsSuite extends munit.FunSuite {
     )
   }
 
-  test(
-    "definition: the slider's range percent and fill over the hostile sweep"
-  ) {
+  test("definition: the slider's range percent over the hostile sweep") {
     // Edges, knife edges, the full range and beyond, absent, and the string
-    // form `double()` accepts: what the bench's Fill/Percent batteries swept.
+    // form `double()` accepts: what the bench's Percent battery swept.
     val brightnesses: List[Json] = List(
       d(-0.27), // raw = -0.5±ulp: the rounding mode's knife edge
       Json.fromInt(0), // below min: the negative arm
@@ -509,20 +503,14 @@ class StepsSuite extends munit.FunSuite {
     val probes: List[EntityState] =
       brightnesses.map(b => es("on", "brightness" -> b)) ++
         List(
-          es("on"), // absent position: '0 %' / '100%'
+          es("on"), // absent position: '0 %'
           es("on", "brightness" -> Json.Null) // null attr is dropped as absent
         )
-    // The builders' defaults (`simple.pkl`), which CEL spells as `orValue`.
+    // The builder's default (`simple.pkl`), which CEL spells as `orValue`.
     agree(
       attr("brightness", Step.Percent(real(1.0), real(255.0)))
         .copy(default = Some(Lit.Text("0 %"))),
       percentExpr,
-      probes
-    )
-    agree(
-      attr("brightness", Step.Fill(real(1.0), real(255.0)))
-        .copy(default = Some(Lit.Text("100%"))),
-      fillExpr,
       probes
     )
   }
@@ -564,8 +552,7 @@ class StepsSuite extends munit.FunSuite {
       Step.Number,
       Step.Round,
       Step.Duration(60.0),
-      Step.Percent(real(0.0), real(1.0)),
-      Step.Fill(real(0.0), real(1.0))
+      Step.Percent(real(0.0), real(1.0))
     )
     for {
       step <- steps
@@ -580,7 +567,6 @@ class StepsSuite extends munit.FunSuite {
       runShape(state(Step.Percent(bound("lo"), bound("hi"))), same),
       ""
     )
-    assertEquals(runShape(state(Step.Fill(bound("lo"), bound("hi"))), same), "")
     assertEquals(runShape(state(Step.Duration(3600.0)), es("1e308")), "")
   }
 
@@ -595,7 +581,6 @@ class StepsSuite extends munit.FunSuite {
       Step.Round,
       Step.Element(0),
       Step.Percent(real(0.0), real(9.0)),
-      Step.Fill(real(0.0), real(9.0)),
       Step.Duration(60.0),
       matchOf(Map("on" -> "1"), "2"),
       Step.Match(Map("on" -> Lit.Bool(true)), Value.Literal(Lit.Bool(false))),
@@ -727,9 +712,7 @@ class StepsSuite extends munit.FunSuite {
     )
   }
 
-  test(
-    "divergence: percent/fill give no value on unparseable values"
-  ) {
+  test("divergence: percent gives no value on unparseable values") {
     // The engine errors on `double("")` / `double("on")`; the tier gives no
     // value, as for an absent attribute, and the reading's default shows.
     val empty = es("on", "brightness" -> Json.fromString(""))
@@ -739,7 +722,7 @@ class StepsSuite extends munit.FunSuite {
       ""
     )
     assertEquals(
-      runShape(attr("brightness", Step.Fill(real(1.0), real(255.0))), word),
+      runShape(attr("brightness", Step.Percent(real(1.0), real(255.0))), word),
       ""
     )
     assert(
@@ -755,7 +738,7 @@ class StepsSuite extends munit.FunSuite {
     assertNotEquals(attr("x").key, state(unit("x")).key)
     assertNotEquals(
       attr("x", Step.Percent(real(1.0), real(2.0))).key,
-      attr("x", Step.Fill(real(1.0), real(2.0))).key
+      attr("x", Step.Percent(real(1.0), real(3.0))).key
     )
     assertEquals(
       attr("x", Step.Percent(real(1.0), real(255.0))).key,
@@ -843,7 +826,6 @@ class StepsSuite extends munit.FunSuite {
       """{"kind":"Suffix","text":"x"}""",
       """{"kind":"WithUnit","unit":{"kind":"Entity","part":{"kind":"Attr","name":"u"}}}""",
       """{"kind":"Percent","min":1,"max":255}""",
-      """{"kind":"Fill","min":1,"max":255.0}""",
       """{"kind":"Duration","scale":60}""",
       """{"kind":"Element","at":0}""",
       """{"kind":"Round"}""",

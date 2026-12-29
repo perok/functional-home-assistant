@@ -121,11 +121,6 @@ private[model] object Validate:
                   s"$nodeId: slot '$name' has a degenerate percent range " +
                     s"(${range(lo, hi)}) — it would divide by zero"
                 )
-              case Step.Fill(lo, hi) if degenerate(lo, hi) =>
-                Some(
-                  s"$nodeId: slot '$name' has a degenerate fill range " +
-                    s"(${range(lo, hi)}) — it would divide by zero"
-                )
               // Only a hand-written scale gets here (the Pkl helper answers
               // null for a unit it cannot scale).
               case Step.Duration(scale) if scale <= 0 =>

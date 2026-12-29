@@ -49,10 +49,6 @@ class AxisControl {
   /// refused ([[commit]]'s check).
   hidden position: slotMod.Reading = (level) { default = axis.min.toString() }
 
-  /// The track's fill, as [[sliderBase.Slider.fill]].
-  hidden fill: slotMod.Reading =
-    (reported) { steps { new simpleMod.Fill { min = axis.min; max = axis.max } }; default = "100%" }
-
   /// The number read out.
   function shown(how: Shows): slotMod.Reading =
     if (how == "percent")

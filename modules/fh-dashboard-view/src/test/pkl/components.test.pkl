@@ -1199,11 +1199,11 @@ facts {
     // — a light with no brightness reports no colour either (`onoff` is a
     // light's SOLE mode when present), so the default is the only paint it can
     // get. A TOKEN, not the literal behind it: the value is the theme's to move.
-    // The fill is OPTED IN: a one-armed state match of the simple tier
+    // The position is one end of the range or the other
     // (annotated local = the runtime-checked downcast from the union).
-    local fillMatch: simpleMod.Match = row.headNode.slotsByName["fill"].value.steps.toList().last
-    fillMatch.cases.toMap() == Map("on", "0%")
-    fillMatch.otherwise == "100%"
+    local ends: simpleMod.Match = row.headNode.slotsByName["value"].value.steps.toList().first
+    ends.cases.toMap() == Map("on", row.rangeMax.toString())
+    ends.otherwise == row.rangeMin.toString()
     row.headNode.slotsByName["fillColor"].value == "var(--fh-default-color)"
     // ...and the token is one the contract actually defines. A `var()` naming
     // nothing paints TRANSPARENT, and only a browser would ever say so.
@@ -1498,11 +1498,8 @@ facts {
       position = (simpleMod.attr("brightness")) {
         default = "1"
       }
-      fill = (simpleMod.fill("brightness", 1, 255)) {
-        default = "100%"
-      }
       value = simpleMod.state()
-      fillDefault = "var(--fh-default-color)"
+      fillColor = "var(--fh-default-color)"
       commit = c.tap.call(c.tap.service("light/turn_on"), kitchen).postingChecked("brightness", (sliderBase.slide) { type = "int" }, simpleMod.within(1, 255))
       subject = kitchen.entity_id
       active = slotMod.activeOf(kitchen)!!
@@ -1814,12 +1811,12 @@ facts {
     bar.slotsByName["down"].value == true
     // Same unit both sides, so no factor rides along.
     !bar.slotsByName.containsKey("scale")
-    // The fill is a function of TWO entities, so it cannot be a transform: a
-    // slot reads one entity. The guard is the substance — a `total` reading
-    // `unknown` makes NaN, and the bar sits empty rather than painting NaN%.
+    // The share is of TWO entities, so it cannot be a transform: a slot reads
+    // one entity. The guard is the substance — a `total` reading `unknown` makes
+    // NaN, and the bar hides rather than claiming a share.
     local t = library.cards["progressBar"].attrs
     t.contains("{{#down.has}}100 - {{/down.has}}")
-    t.contains(")) || 0")
+    t.contains("data-show=\"!isNaN(")
   }
 
   ["the countdown carries the seconds its unit is worth"] {
@@ -1874,7 +1871,7 @@ facts {
     !b.slotsByName.containsKey("down")
     // Its reading is a signal its own expression reads, so a tick is a frame
     // entry, never the bar's bytes.
-    b.slotsByName["value"].signal == slotMod.asHandler
+    b.slotsByName["value"].signal == slotMod.asStyle("--fh-value")
   }
 
   ["any entity tile takes a bar as a feature"] {
@@ -2139,23 +2136,21 @@ facts {
       == "var(--fh-default-color)"
   }
 
-  ["a hue slider's marker is painted in the hue it marks"] {
+  ["a hue slider's marker stands at the hue, and a light with none has no marker"] {
     local lamp: hass.LightEntity = new {
       entity_id = "light.lamp"
       colourModes { "hs" }
       colour = new hass.Colour { owner = lamp }
     }
     local head = c.entitySlider(lamp.colour!!).headNode
-    local paint = head.slotsByName["fillColor"].value as slotMod.Reading
-    paint.live
-    paint.source.part == new simpleMod.Attr { name = "hs_color" }
-    paint.steps.toList() == List(
-      new simpleMod.Element { at = 0 },
-      new simpleMod.Round {},
-      new simpleMod.Prefix { text = "hsl(" },
-      new simpleMod.Suffix { text = ",100%,50%)" })
-    // A drag repaints it with the same hsl, before any commit.
     head.slotsByName["hueTrack"].value == true
+    local at = head.slotsByName["value"].value as slotMod.Reading
+    at.source.part == new simpleMod.Attr { name = "hs_color" }
+    at.steps.toList() == List(new simpleMod.Element { at = 0 }, new simpleMod.Round {})
+    // Below the range, which the stylesheet draws as no marker. The hue it is
+    // painted in is the stylesheet's too, from the same number.
+    at.default == "-1"
+    !head.slotsByName.containsKey("fillColor")
   }
 
   ["a colour temperature track is painted warm to cold, only on that axis"] {
@@ -2165,14 +2160,12 @@ facts {
       colourTemp = new hass.ColourTemp { owner = lamp; min_kelvin = 2000; max_kelvin = 6500 }
       colour = new hass.Colour { owner = lamp }
     }
-    // In a colour mode HA reports no kelvin, so the fill is empty and the band
+    // In a colour mode HA reports no kelvin, so there is no marker and the band
     // is what says this track sets a temperature.
     local head = c.entitySlider(lamp.colourTemp!!).headNode
     head.slotsByName["kelvinTrack"].value == true
-    // A marker, as the hue's: no kelvin paints it `transparent`, which hides it,
-    // on the server and on a rollback alike.
-    (head.slotsByName["fillColor"].value as slotMod.Reading).default == "transparent"
-    head.cardDef.template.contains("{{#kelvinTrack.has}}{{#fillColor.signal}}, ${{fillColor.signal}} = ({{{value.jsValue}}} >= {{min}}")
+    (head.slotsByName["value"].value as slotMod.Reading).default == "1999"
+    !head.slotsByName.containsKey("fillColor")
     c.entitySlider(lamp).controls.map((m) -> m.head.slotsByName.containsKey("kelvinTrack"))
       == List(false, true, false)
   }

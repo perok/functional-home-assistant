@@ -164,18 +164,18 @@ class LightSliderSmokeSuite extends SmokeSuite {
     withPage(scene) { (page, _) =>
       IO.blocking {
         toKelvin(page)
-        assertThat(marker(page)).isVisible()
+        assertThat(marker(page)).hasCSS("opacity", "1")
       }
     } *> withPage(Scene.of(SmokeDashboard.lightSlider).entity(inColour)) {
       (page, _) =>
         IO.blocking {
           toKelvin(page)
-          assertThat(marker(page)).isHidden()
+          assertThat(marker(page)).hasCSS("opacity", "0")
           // A drag shows it again, in the ramp's colour.
           val k = page.locator("input[type=range][max='6500']")
           k.focus()
           k.press("End")
-          assertThat(marker(page)).isVisible()
+          assertThat(marker(page)).hasCSS("opacity", "1")
           assertThat(marker(page))
             .hasCSS("background-color", "rgb(201, 226, 255)")
         }
