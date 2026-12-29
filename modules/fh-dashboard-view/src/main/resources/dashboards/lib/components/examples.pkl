@@ -51,7 +51,7 @@ class HistoryReadings extends nodeMod.Node {
     postfix.of(entity.unit_of_measurement.ifNonNull((u) -> " " + u) ?? "")
     // A fetch's answer is a series, which fits no slot: json, then its text.
     readings.of(new slotMod.Reading {
-      fetch = historyProv.of(entity, window)
+      source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
       steps {
         new simpleMod.JsonStage {}
         new simpleMod.JsonTextStep {}

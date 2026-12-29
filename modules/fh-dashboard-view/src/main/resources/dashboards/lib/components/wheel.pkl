@@ -86,22 +86,13 @@ class ColourWheel extends nodeMod.Node {
       simpleMod.checkCel("value.size() == 2 && value[0] >= 0.0 && value[0] <= 360.0 && value[1] >= 0.0 && value[1] <= 100.0")
     ))) { busyVisual = false }
   slots {
-    slotMod.signalled(hue, new slotMod.Reading {
-      entityId = light.entity_id
-      part = new simpleMod.Whole {}
-      steps { simpleMod.cel(hsRead("str(double(hs[0])) + 'deg'", "0deg")) }
+    slotMod.signalled(hue, (slotMod.exprOf(light, hsRead("str(double(hs[0])) + 'deg'", "0deg"))) {
       default = "0deg"
     }, slotMod.asHandler)
-    slotMod.signalled(sat, new slotMod.Reading {
-      entityId = light.entity_id
-      part = new simpleMod.Whole {}
-      steps { simpleMod.cel(hsRead("str(double(hs[1]) / 100.0)", "0")) }
+    slotMod.signalled(sat, (slotMod.exprOf(light, hsRead("str(double(hs[1]) / 100.0)", "0"))) {
       default = "0"
     }, slotMod.asHandler)
-    slotMod.signalled(paint, new slotMod.Reading {
-      entityId = light.entity_id
-      part = new simpleMod.Whole {}
-      steps { simpleMod.cel(hsRead("'hsl(' + str(math.round(double(hs[0]))) + ',' + str(math.round(double(hs[1]))) + '%,50%)'", "#fff")) }
+    slotMod.signalled(paint, (slotMod.exprOf(light, hsRead("'hsl(' + str(math.round(double(hs[0]))) + ',' + str(math.round(double(hs[1]))) + '%,50%)'", "#fff"))) {
       default = "#fff"
     }, slotMod.asHandler)
     ...tapMod.tapRoute(setColour)

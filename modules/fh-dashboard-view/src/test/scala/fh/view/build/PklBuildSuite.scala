@@ -2386,7 +2386,7 @@ class PklBuildSuite extends munit.FunSuite {
   test("Pkl rejects a live BYTES slot on a card that holds regions") {
     assert(
       !cardShapeAccepted(
-        structuralCard("""new slotMod.Reading { entityId = "sensor.t" }""")
+        structuralCard("""new slotMod.Reading { source { of = "sensor.t" } }""")
       ),
       "a live slot on structure must be rejected"
     )
@@ -2400,7 +2400,7 @@ class PklBuildSuite extends munit.FunSuite {
     assert(
       cardShapeAccepted(
         structuralCard(
-          """new slotMod.Reading { entityId = "sensor.t" }""",
+          """new slotMod.Reading { source { of = "sensor.t" } }""",
           """; signal = slotMod.asText"""
         )
       ),
@@ -2411,7 +2411,7 @@ class PklBuildSuite extends munit.FunSuite {
     assert(
       cardShapeAccepted(
         structuralCard(
-          """new slotMod.Reading { entityId = "sensor.t"; reads = "once" }"""
+          """new slotMod.Reading { source { of = "sensor.t"; reads = "once" } }"""
         )
       ),
       "a non-live read on structure is fine"

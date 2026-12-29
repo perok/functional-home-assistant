@@ -14,7 +14,7 @@ import "../../main/resources/dashboards/lib/hass.pkl"
 
 local outside: hass.SensorEntity = new { entity_id = "sensor.outside" }
 
-local level: slotMod.Reading = new { entityId = "sensor.outside"; steps { simpleMod.cel("state") } }
+local level: slotMod.Reading = new { source { of = "sensor.outside" }; steps { simpleMod.cel("state") } }
 
 local function column(nodes: Listing<nodeMod.LayoutNode>): nodeMod.Node = new c.Column { children = nodes }
 

@@ -249,8 +249,8 @@ abstract class Node extends LayoutNode {
   /// `onRender` reads are fine.
   hidden slots: Listing<slotMod.AnySlot>(
     !(toList().any((s) -> s is slotMod.NodesSlot) || placesChildren(cardDef)) || !valueSlotsIn(this).any((s) ->
-      s.value is slotMod.Reading && !(s.value.source is slotMod.CelRead) && s.value.reads == "live" && s.signal == null &&
-        (s.value.entityId != null ||
+      s.value is slotMod.Reading && !(s.value.source is slotMod.CelRead) && s.value.live && s.signal == null &&
+        ((s.value.source is slotMod.EntityRead && s.value.source.of != null) ||
         valueSlotsIn(this).any((t) -> t.name == "entity_id" && t.value is String))),
     namedOnce(this, card)
   ) = new {}

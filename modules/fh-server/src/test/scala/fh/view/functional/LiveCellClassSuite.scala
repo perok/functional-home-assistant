@@ -28,8 +28,7 @@ class LiveCellClassSuite extends DumpOnTimeout {
        |import "@fh-home/dump.pkl" as dump
        |
        |local kitchenOn = (simpleMod.stateIn(new Listing { "on" })) {
-       |  entityId = dump.entities.${kitchen.dumpKey}.entity_id
-       |  bypassUnavailable = false
+       |  source { of = dump.entities.${kitchen.dumpKey}.entity_id }
        |}
        |
        |card = (c.column) {

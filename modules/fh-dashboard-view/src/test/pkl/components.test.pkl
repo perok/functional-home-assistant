@@ -427,7 +427,7 @@ facts {
     unitOf.apply(c.attr("azimuth")) == new simpleMod.Suffix { text = "°" }
     unitOf.apply(dimmer.attrs.brightness) == new simpleMod.Percent { min = 0; max = 255 }
     // Another entity's reading stays its own.
-    dimmer.attrs.brightness.withUnit().entityId == dimmer.entity_id
+    dimmer.attrs.brightness.withUnit().source.of == dimmer.entity_id
     // An expression has the value in its own hands.
     module.catch(() -> c.expr("value.state").withUnit()).contains("write the unit in it")
   }
@@ -556,7 +556,7 @@ facts {
       == List("tile", "chooser", "entityInfo", "button")
     body.children[1].children[0].card == "historyChart"
     defaults.apply(body.children[1] as nodeMod.Node) == Map("window", "24h")
-    (body.children[1].children[0].slotsByName["readings"].value.fetch.window.by.source as slotMod.VarRead).name
+    (body.children[1].children[0].slotsByName["readings"].value.source.fetch.window.by.source as slotMod.VarRead).name
       == "window"
   }
 
@@ -568,23 +568,23 @@ facts {
     // name between them — which is the property, not the string: an author
     // cannot misspell one side of this pair because neither side is typed.
     defaults.apply(picked) == Map("window", "24h")
-    (picked.children[0].slotsByName["readings"].value.fetch.window.by.source as slotMod.VarRead).name == "window"
+    (picked.children[0].slotsByName["readings"].value.source.fetch.window.by.source as slotMod.VarRead).name == "window"
     // Each key the bar offers is a window the chart has: the bar and the
     // table are one mapping, so neither can offer what the other lacks.
-    picked.children[0].slotsByName["readings"].value.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
+    picked.children[0].slotsByName["readings"].value.source.fetch.window.cases.toList().map((k) -> k.`is`).toSet()
       == p.history.presets.keys
     // The entity is still written down beside it. Only a declared variable is
     // writable, so this chart's subject has nowhere for a write to land.
-    picked.children[0].slotsByName["readings"].value.fetch.entity == "sensor.power"
+    picked.children[0].slotsByName["readings"].value.source.fetch.entity == "sensor.power"
   }
 
   ["a chart's window is picked with the providers imported or handed in, alike"] {
     local imported = c.history.chart(power).over(p.history.statistics(7.d, "hour"))
     local handed = c.history.chart(power).over((pr) -> pr.history.statistics(7.d, "hour"))
-    imported.slotsByName["readings"].value.fetch == handed.slotsByName["readings"].value.fetch
-    imported.slotsByName["readings"].value.fetch.window == p.history.statistics(7.d, "hour")
+    imported.slotsByName["readings"].value.source.fetch == handed.slotsByName["readings"].value.source.fetch
+    imported.slotsByName["readings"].value.source.fetch.window == p.history.statistics(7.d, "hour")
     // A function answering anything but a window is a type error, not a chart.
-    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.fetch.window)
+    module.catch(() -> c.history.chart(power).over((pr) -> "7d").slotsByName["readings"].value.source.fetch.window)
       .contains("Window")
   }
 
@@ -594,7 +594,7 @@ facts {
     browser.slotsByName.containsKey("readings") && !browser.slotsByName.containsKey("chart")
     drawn.slotsByName.keys == Set("chart")
     // One question, however it is drawn.
-    browser.slotsByName["readings"].value.fetch == drawn.slotsByName["chart"].value.fetch
+    browser.slotsByName["readings"].value.source.fetch == drawn.slotsByName["chart"].value.source.fetch
   }
 
   ["a chart's size is the author's to set, whoever draws it"] {
@@ -606,7 +606,7 @@ facts {
     drawn.steps.toList().last.style.height == 200
     // A size is how the answer is DRAWN, so the question stays the same one:
     // two sizes of a chart share one fetch.
-    drawn.fetch == c.history.chart(power).static().slotsByName["chart"].value.fetch
+    drawn.source.fetch == c.history.chart(power).static().slotsByName["chart"].value.source.fetch
   }
 
   ["each window is a tab node of its own, guarded by its own tap"] {
@@ -658,7 +658,7 @@ facts {
     local now = c.exprOf(kitchen, "'Now ' + value.state")
     List(c.title(now), c.label(now), (c.title(now)) { divider = true }).every((n) ->
       let (s = n.slotsByName["label"])
-        s.signal == slotMod.asText && s.value.entityId == kitchen.entity_id)
+        s.signal == slotMod.asText && s.value.source.of == kitchen.entity_id)
     c.title("Now").slotsByName["label"].signal == null
   }
 
@@ -741,7 +741,7 @@ facts {
     // Named, since a declaration has no subject: the server reads it again at
     // the press. The card holds no service of its own, so its bytes stay the
     // same across a lock/unlock (ADR 0016).
-    svc.entityId == frontLock.entity_id
+    svc.source.of == frontLock.entity_id
     !acts.slotsByName.containsKey("service")
     !acts.slotsByName.containsKey("onclick")
   }
@@ -958,7 +958,7 @@ facts {
     // With no device class there is no word to say.
     local plain: hass.BinarySensorEntity = new { entity_id = "binary_sensor.door" }
     c.entityCard(plain).slotsByName["value"]
-      == c.entityCard(plain).value((c.state.withUnit()) { entityId = plain.entity_id }).slotsByName["value"]
+      == c.entityCard(plain).value(c.state.withUnit().of(plain.entity_id)).slotsByName["value"]
   }
 
   ["a pressable card with nothing to press is a BUILD error"] {
@@ -1217,7 +1217,7 @@ facts {
     // The percent rides the "state" slot, opted in as
     // the simple tier's percent over the light's own 1..255 range.
     local statePercent: simpleMod.Percent = dim.headNode.slotsByName["state"].value.steps.toList().last
-    (dim.headNode.slotsByName["state"].value as slotMod.Reading).part.name == "brightness"
+    (dim.headNode.slotsByName["state"].value as slotMod.Reading).source.part.name == "brightness"
     statePercent.min == 1
     statePercent.max == 255
     dim.headNode.slotsByName["dragPercent"].value == true
@@ -1271,8 +1271,8 @@ facts {
     c.entitySlider(kitchen).secondary("device_class").textSlots.toList().find((s) -> s.name == "secondary").value == "device_class"
 
     local byAttr = c.entityCard(kitchen).secondary(c.attr("device_class")).slotsByName["secondary"].value as slotMod.Reading
-    (byAttr as slotMod.Reading).part == simpleMod.attr("device_class").part
-    byAttr.entityId == null
+    (byAttr as slotMod.Reading).source.part == simpleMod.attr("device_class").source.part
+    byAttr.source.of == null
   }
 
   ["inputs ride the wire as `wireInputs`, and only when there are some"] {
@@ -1318,7 +1318,7 @@ facts {
     c.entityCard(kitchen).secondary(c.expr("state")).slotsByName["secondary"].signal == slotMod.asText
     // A literal is the text itself, and a reading that is not live stays bytes.
     c.entityCard(kitchen).secondary("Kjøkken").slotsByName["secondary"].value == "Kjøkken"
-    local once = new slotMod.Reading { steps { simpleMod.cel("state") }; reads = "once" }
+    local once = new slotMod.Reading { source { reads = "once" }; steps { simpleMod.cel("state") } }
     c.entityCard(kitchen).secondary(once).slotsByName["secondary"].signal == null
   }
 
@@ -1354,7 +1354,7 @@ facts {
     power.slotsByName["round"].value == true
     power.slotsByName["name"].value == "Toggle"
     // A toggle's pill is lit while its entity is on; other calls' are not.
-    power.liveClasses["fh-active"].entityId == kitchen.entity_id
+    power.liveClasses["fh-active"].source.of == kitchen.entity_id
     c.pill(c.tap.call(c.tap.service("light/turn_on"), kitchen).with("effect", "x")).label("x").active == false
     // A tap with no icon shows its label; an author's label is always shown.
     local evening: hass.SceneEntity = new { entity_id = "scene.kveld"; friendly_name = "Kveld" }
@@ -1466,7 +1466,7 @@ facts {
     // A plain sensor: no state icon, so its glyph is the domain's literal.
     local tile = new tileMod.Tile {
       label = outside.entity_id
-      value = (c.state.withUnit()) { entityId = outside.entity_id }
+      value = c.state.withUnit().of(outside.entity_id)
       icon = "mdi:eye"
       tapAction = c.tap.default(outside)
       subject = outside.entity_id
@@ -1487,11 +1487,9 @@ facts {
       rangeMax = 255
       position = (simpleMod.attr("brightness")) {
         default = "1"
-        bypassUnavailable = false
       }
       fill = (simpleMod.fill("brightness", 1, 255)) {
         default = "100%"
-        bypassUnavailable = false
       }
       value = simpleMod.state()
       fillDefault = "var(--fh-default-color)"
@@ -1631,7 +1629,7 @@ facts {
   ["an entity card's badge fills while its entity is on, by HA's rule for the domain"] {
     local lit = c.entityCard(kitchen).liveClasses["fh-active"]
     liveOn.apply(c.entityCard(kitchen), "fh-active")
-    lit.entityId == kitchen.entity_id
+    lit.source.of == kitchen.entity_id
     // `off` and the two unavailable states are off; any other state is on.
     local light = lit.steps.toList().last as simpleMod.Match
     light.cases.toMap() == Map("unavailable", false, "unknown", false, "off", false)
@@ -1738,11 +1736,11 @@ facts {
     head.regions.keys == Set("text", "actions")
     // Every live slot left on it carries a signal binding...
     head.valueSlots
-      .filter((s) -> s.value is slotMod.Reading && s.value.reads == "live")
+      .filter((s) -> s.value is slotMod.Reading && s.value.live)
       .every((s) -> s.signal != null)
     // ...and the label that stayed behind for the toggle's `aria-label` reads
     // `onRender`: right whenever the card is drawn, never a reason to draw it.
-    head.slotsByName["label"].value is String || head.slotsByName["label"].value.reads == "onRender"
+    head.slotsByName["label"].value is String || head.slotsByName["label"].value.source.reads == "onRender"
   }
 
   // ---- the lock domain ----
@@ -1792,7 +1790,7 @@ facts {
     ((barOf(washer).slotsByName["of"].value as slotMod.Reading).steps.toList().last as simpleMod.Cel).inputs.toMap() == Map("past", p.history.of(remainingMin, p.history.raw(24.h)))
     // The status renders as the integration's own words, never interpreted:
     // nothing here knows which of them means "running".
-    (washer.slotsByName["secondary"].value as slotMod.Reading).entityId == "sensor.appliancestate"
+    (washer.slotsByName["secondary"].value as slotMod.Reading).source.of == "sensor.appliancestate"
     // The entity tile, not a card of its own.
     washer.card == "tile"
   }
@@ -1801,8 +1799,8 @@ facts {
     local dishwasher = c.progress(remainingMin).total(programMin)
     dishwasher.bottom.length == 1
     local bar = barOf(dishwasher)
-    (bar.slotsByName["value"].value as slotMod.Reading).entityId == "sensor.timetoend"
-    (bar.slotsByName["of"].value as slotMod.Reading).entityId == "sensor.programduration"
+    (bar.slotsByName["value"].value as slotMod.Reading).source.of == "sensor.timetoend"
+    (bar.slotsByName["of"].value as slotMod.Reading).source.of == "sensor.programduration"
     bar.slotsByName["down"].value == true
     // Same unit both sides, so no factor rides along.
     !bar.slotsByName.containsKey("scale")
@@ -1861,7 +1859,7 @@ facts {
 
   ["a percentage bar reads one entity and divides by nothing"] {
     local b = c.bar.percent(outside)
-    (b.slotsByName["value"].value as slotMod.Reading).entityId == "sensor.outside"
+    (b.slotsByName["value"].value as slotMod.Reading).source.of == "sensor.outside"
     !b.slotsByName.containsKey("of")
     !b.slotsByName.containsKey("down")
     // Its reading is a signal its own expression reads, so a tick is a frame
@@ -1904,7 +1902,7 @@ facts {
     b.declared["tap"].service == "light/toggle"
     b.declared["tap"].target["entity_id"].toList() == List(kitchen.entity_id)
     // Availability is the TARGET's, so the refusal reads it by name.
-    (b.slotsByName["tapDisabled"].value as slotMod.Reading).entityId == kitchen.entity_id
+    (b.slotsByName["tapDisabled"].value as slotMod.Reading).source.of == kitchen.entity_id
   }
 
   ["a state-picked service reads the target, not the card's entity"] {
@@ -1912,9 +1910,9 @@ facts {
     // service the lock's state picks and its mid-move inert read the LOCK.
     local b = c.entityButton(kitchen).label("Lås").tapAction(c.tap.toggle(frontLock))
     local svc: slotMod.Reading = b.declared["tap"].service
-    svc.entityId == frontLock.entity_id
+    svc.source.of == frontLock.entity_id
     b.declared["tap"].target["entity_id"].toList() == List(frontLock.entity_id)
-    (b.slotsByName["tapDisabled"].value as slotMod.Reading).entityId == frontLock.entity_id
+    (b.slotsByName["tapDisabled"].value as slotMod.Reading).source.of == frontLock.entity_id
     b.slotsByName["entity_id"].value == kitchen.entity_id
   }
 
@@ -2139,7 +2137,7 @@ facts {
     }
     local head = c.entitySlider(lamp.colour!!).headNode
     local paint = head.slotsByName["fillColor"].value as slotMod.Reading
-    paint.reads == "live"
+    paint.live
     (paint.steps.toList().last.src).contains("'hsl(' + str(math.round(h)) + ',100%,50%)'")
     // A drag repaints it with the same hsl, before any commit.
     head.slotsByName["hueTrack"].value == true
@@ -2260,7 +2258,7 @@ facts {
     local latch = c.lock.openLatch(latchLock)
     // The OPENER's own reason: it opens a popup, so it has no call to carry one.
     local inert: simpleMod.Match = latch.slotsByName["disabled"].value.steps.toList().last
-    latch.slotsByName["disabled"].value.entityId == "lock.latch"
+    latch.slotsByName["disabled"].value.source.of == "lock.latch"
     // HA's `canOpen`, and ONLY that: already open, or mid-move. Every arm
     // answers the same `true` — a set membership test, which is what one
     // `match` buys over the two-armed enum it replaced, and what `stateIn`
@@ -2306,7 +2304,7 @@ facts {
     senders.every((n) ->
       let (refused = (n.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match).cases.toMap().keys)
         Set("open", "opening", "unlocking", "locking", "unavailable").every((s) -> refused.contains(s)))
-    senders.every((n) -> n.slotsByName["tapDisabled"].value.entityId == "lock.latch")
+    senders.every((n) -> n.slotsByName["tapDisabled"].value.source.of == "lock.latch")
   }
 
   ["every slider refuses to post while its target is unavailable, and only then"] {
@@ -2321,7 +2319,7 @@ facts {
     rows.every((s) -> s.headNode.declared.containsKey("tap"))
     rows.every((s) ->
       (s.headNode.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match).cases.toMap().keys == Set("unavailable"))
-    rows.every((s) -> s.headNode.slotsByName["tapDisabled"].value.entityId == s.entity.entity_id)
+    rows.every((s) -> s.headNode.slotsByName["tapDisabled"].value.source.of == s.entity.entity_id)
     // The value is the drag's: the press posts it.
     rows.filter((s) -> !s.toggleOnly).every((s) -> s.headNode.declared["tap"].data.toMap().values.every((v) -> v is slotMod.Expr && v.source is slotMod.PostedRead))
     // The input is disabled by the refusal as well as by its own commit, and

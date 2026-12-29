@@ -182,7 +182,7 @@ const function state(): slotMod.Reading = new slotMod.Reading {}
 
 /// `attr[?'attribute']`; absent renders `""` and the slot's default applies.
 const function attr(attrName: String): slotMod.Reading =
-  new slotMod.Reading { part = new Attr { name = attrName } }
+  new slotMod.Reading { source { part = new Attr { name = attrName } } }
 
 /// A number kept to `[lo, hi]`: two [[CheckStep]]s, to follow a read.
 const function within(lo: Number, hi: Number): List<Step> = List(

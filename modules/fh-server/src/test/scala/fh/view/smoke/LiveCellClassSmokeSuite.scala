@@ -28,8 +28,7 @@ class LiveCellClassSmokeSuite extends SmokeSuite {
          |import "@fh-home/dump.pkl" as dump
          |
          |local kitchenOn = (simpleMod.stateIn(new Listing { "on" })) {
-         |  entityId = dump.entities.${kitchen.dumpKey}.entity_id
-         |  bypassUnavailable = false
+         |  source { of = dump.entities.${kitchen.dumpKey}.entity_id }
          |}
          |
          |card = (c.column) {
@@ -64,7 +63,7 @@ class LiveCellClassSmokeSuite extends SmokeSuite {
          |    ((c.button("", c.tap.call(c.tap.service("light/toggle"), dump.entities.${kitchen.dumpKey}))) {
          |      label = c.exprOf(dump.entities.${kitchen.dumpKey}, "value.attr[?'friendly_name'].orValue('')")
          |    }).cellStyle("--fh-level", (simpleMod.attr("brightness")) {
-         |      entityId = dump.entities.${kitchen.dumpKey}.entity_id
+         |      source { of = dump.entities.${kitchen.dumpKey}.entity_id }
          |    })
          |  }
          |}

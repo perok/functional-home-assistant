@@ -126,7 +126,7 @@ function candidate(f: (Member) -> Cond|List<Cond>): CandidateTerm =
 /// Whether an entity's property is the live attribute of its own name (`icon`), and
 /// not a reading of something else (`reading`).
 const local function readsAttr(v: Any, name: String): Boolean =
-  v is hass.Live && v.part is simpleMod.Attr && v.part.name == name
+  v is hass.Live && v.source is slotMod.EntityRead && v.source.part is simpleMod.Attr && v.source.part.name == name
 
 /// A live attribute name, checked against what the candidates can report, so a
 /// typo fails the build instead of never matching. Only candidates with a

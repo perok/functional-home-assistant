@@ -58,7 +58,7 @@ class Popup extends nodeMod.Node {
     // `onRender`: an `aria-label` on a dialog that is never patched.
     nameSlot.of(
       if (title == null) name
-      else if (heading.text is slotMod.Reading) (heading.text as slotMod.Reading) { reads = "onRender" }
+      else if (heading.text is slotMod.Reading) (heading.text as slotMod.Reading).atRender()
       else heading.text)
     headSlot.of(new Listing { (heading) { end { close } } })
   }

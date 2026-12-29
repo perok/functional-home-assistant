@@ -208,7 +208,7 @@ object FixtureEntries {
         |  hidden entityId: String
         |  hidden gate: slotMod.Expr
         |  slots {
-        |    stateSlot.of(let (e = entityId) let (g = gate) new slotMod.Reading { entityId = e; valueWhile = g })
+        |    stateSlot.of(let (e = entityId) let (g = gate) new slotMod.Reading { source { of = e }; valueWhile = g })
         |  }
         |}
         |

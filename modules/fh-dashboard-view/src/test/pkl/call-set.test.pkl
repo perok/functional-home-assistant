@@ -55,7 +55,7 @@ facts {
         c.button("Av", t),
         c.pill(t),
         new tileMod.Tile { label = "Av"; tapAction = t },
-        new switchMod.Switch { name = "Av"; tapAction = t; on = new { entityId = "light.lampe" } }
+        new switchMod.Switch { name = "Av"; tapAction = t; on = new { source { of = "light.lampe" } } }
       ).every((n) -> setOf(n) == setOf(c.button("Av", t)))
   }
   ["an entity call carries no set"] {

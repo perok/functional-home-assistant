@@ -81,7 +81,7 @@ class HistoryChart extends nodeMod.Node {
   slots {
     when (isStatic) {
       chart.of(new slotMod.Reading {
-        fetch = historyProv.of(entity, window)
+        source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
         steps {
           (chartMod.chartStage(chartWidth, chartHeight, entity.unit_of_measurement)) {
             style { line = chartLine; fill = chartFill }
@@ -90,7 +90,7 @@ class HistoryChart extends nodeMod.Node {
       })
     } else {
       readings.of(new slotMod.Reading {
-        fetch = historyProv.of(entity, window)
+        source = new slotMod.FetchRead { fetch = historyProv.of(entity, window) }
         steps {
           new simpleMod.JsonStage {}
           new simpleMod.JsonTextStep {}

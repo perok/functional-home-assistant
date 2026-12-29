@@ -234,7 +234,7 @@ class InputsSuite extends DumpOnTimeout {
     val body =
       """    ((c.button("Stue", c.view.closePopup())) {
         |      inputs { ["n"] = q.from(lights).where(q.eq(q.stateProp, "on")).count() }
-        |    }).secondary(new slotMod.Reading { entityId = lights.first.entity_id; steps { simpleMod.cel("string(n)") }; reads = "once" })""".stripMargin
+        |    }).secondary(new slotMod.Reading { source { of = lights.first.entity_id; reads = "once" }; steps { simpleMod.cel("string(n)") } })""".stripMargin
     val errs = errorsOf(body)
     assert(errs.exists(_.contains("would show the first count forever")), errs)
   }
@@ -349,7 +349,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("a boolean slot whose Simple shape is text fails the build") {
     val text =
-      s"""(simpleMod.attr("friendly_name")) { entityId = "${kitchen.entityId}" }"""
+      s"""simpleMod.attr("friendly_name").of("${kitchen.entityId}")"""
     assert(yesNo(s"disabled = $text").exists(_.contains(notBool)))
   }
 
@@ -584,7 +584,7 @@ class InputsSuite extends DumpOnTimeout {
 
   test("a cellStyle takes a Simple reading, on the fast tier") {
     val body = propertyButton(
-      s""".cellStyle("--fh-name", (simpleMod.attr("friendly_name")) { entityId = "${kitchen.entityId}" })"""
+      s""".cellStyle("--fh-name", simpleMod.attr("friendly_name").of("${kitchen.entityId}"))"""
     )
     withServer(body)(_.page()).map { html =>
       assert(html.contains("""style="--fh-name:Kitchen""""), clue = html)

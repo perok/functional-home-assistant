@@ -80,11 +80,11 @@ facts {
   ["a countdown with nothing to divide by fills out of where it started, from its history"] {
     local left = minutes("rem", "time_to_end")
     local bar = barOf(c.progress(onDevice(left, List(words("ph", "cycle_phase")))))
-    (bar.slotsByName["value"].value as slotMod.Reading).entityId == "sensor.rem"
+    (bar.slotsByName["value"].value as slotMod.Reading).source.of == "sensor.rem"
     bar.slotsByName["down"].value == true
     // The whole is a live CEL slot on the countdown, reading its history.
     local whole = bar.slotsByName["of"].value as slotMod.Reading
-    whole.entityId == "sensor.rem"
+    whole.source.of == "sensor.rem"
     (whole.steps.toList().last as simpleMod.Cel).src.contains("past.map")
     (whole.steps.toList().last as simpleMod.Cel).inputs.toMap() == Map("past", p.history.of(left, p.history.raw(24.h)))
     // A countdown on no device gets the same bar.
@@ -107,8 +107,8 @@ facts {
     local day = p.history.of(left, p.history.raw(24.h))
     (slotMod.wireInput(day) as Map).getOrNull("dependsOn") == null
     (slotMod.wireInput(day.updateOnEntityChange()) as Map)["dependsOn"] == List("sensor.rem")
-    new slotMod.Reading { fetch = day }.dependsOn == null
-    new slotMod.Reading { fetch = day.updateOnEntityChange() }.dependsOn == List("sensor.rem")
+    new slotMod.Reading { source = new slotMod.FetchRead { fetch = day } }.dependsOn == null
+    new slotMod.Reading { source = new slotMod.FetchRead { fetch = day.updateOnEntityChange() } }.dependsOn == List("sensor.rem")
   }
 
   ["the workspace's names add to the shipped ones, and an ignored name takes a sensor out"] {
@@ -173,11 +173,11 @@ facts {
     local card = c.progress(onDevice(left, List(pct, total, words("st", "status"))))
     card.slotsByName["label"].value == "Appliance"
     card.slotsByName["entity_id"].value == "sensor.rem"
-    (card.slotsByName["secondary"].value as slotMod.Reading).entityId == "sensor.st"
-    (barOf(card).slotsByName["value"].value as slotMod.Reading).entityId == "sensor.pct"
+    (card.slotsByName["secondary"].value as slotMod.Reading).source.of == "sensor.st"
+    (barOf(card).slotsByName["value"].value as slotMod.Reading).source.of == "sensor.pct"
     // `.total` asks for that bar, dropping the percent found.
-    (barOf(card.total(total)).slotsByName["of"].value as slotMod.Reading).entityId == "sensor.dur"
-    (card.status(left).slotsByName["secondary"].value as slotMod.Reading).entityId == "sensor.rem"
+    (barOf(card.total(total)).slotsByName["of"].value as slotMod.Reading).source.of == "sensor.dur"
+    (card.status(left).slotsByName["secondary"].value as slotMod.Reading).source.of == "sensor.rem"
     // A percentage given reads as itself.
     local vacuum = c.progress(pct)
     vacuum.slotsByName["entity_id"].value == "sensor.pct"

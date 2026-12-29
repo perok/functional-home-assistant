@@ -350,8 +350,8 @@ const function tapDisabledSlot(states: List<String>): slotMod.Reading =
 /// present then.
 const local function serviceOf(c: Call): slotMod.ServiceCall = new {
   service =
-    if (c.service is slotMod.Reading && c.target is hass.Entity)
-      (c.service as slotMod.Reading) { entityId = (c.target as hass.Entity).entity_id }
+    if (c.service is slotMod.Reading && c.service.source is slotMod.EntityRead && c.target is hass.Entity)
+      (c.service as slotMod.Reading).of((c.target as hass.Entity).entity_id)
     else c.service
   target = new Mapping {
     when (c.target != null) { [targetKey(c.target!!)] = new Listing { targetId(c.target!!) } }
@@ -392,7 +392,7 @@ const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
       }
       when (!states.isEmpty) {
         (tapDisabled) {
-          value = (tapDisabledSlot(states)) { entityId = (call!!.target as hass.Entity).entity_id }
+          value = tapDisabledSlot(states).of((call!!.target as hass.Entity).entity_id)
           signal = slotMod.asHandler
         }
       }
