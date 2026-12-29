@@ -123,6 +123,11 @@ const local function livePart(attrName: String): simpleMod.Attr? =
 function candidate(f: (Member) -> Cond|List<Cond>): CandidateTerm =
   new { fn = f }
 
+/// Whether an entity's property is the live attribute of its own name (`icon`), and
+/// not a reading of something else (`reading`).
+const local function readsAttr(v: Any, name: String): Boolean =
+  v is hass.Live && v.part is simpleMod.Attr && v.part.name == name
+
 /// A live attribute name, checked against what the candidates can report, so a
 /// typo fails the build instead of never matching. Only candidates with a
 /// non-empty schema are checked: empty means the domain is not modelled yet
@@ -164,7 +169,7 @@ const local function resolveProp(
   if (p.name == "state") null
   else if (p is LiveAttr) livePart(p.name)
   else if (items.any((e) ->
-    e.volatileAttrs.containsKey(p.name) || e.getPropertyOrNull(p.name) is hass.Live
+    e.volatileAttrs.containsKey(p.name) || readsAttr(e.getPropertyOrNull(p.name), p.name)
   )) livePart(p.name)
   else
     let (have = items.filter((e) -> carries(e, p.name)).length)

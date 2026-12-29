@@ -66,7 +66,7 @@ class ProgressCard extends entityMod.EntityCard {
   label = entity.device?.device_name ?? slotMod.labelSlot(entity, null)
   value =
     if (scale != null) (simpleMod.duration(scale!!)) { valueWhile = running }
-    else if (isPercent(entity)) slotMod.valueOf(entity)
+    else if (isPercent(entity)) entity.reading
     else if (entity.isDuration) null
     else throw("c.progress(\(entity.entity_id)) takes a countdown (a duration sensor) or a percentage (a % sensor)")
   secondary =

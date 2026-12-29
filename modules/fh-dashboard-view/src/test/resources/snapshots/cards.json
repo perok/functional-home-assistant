@@ -513,18 +513,15 @@
                             },
                             "source" : {
                               "bypassUnavailable" : true,
-                              "kind" : "Entity"
+                              "kind" : "Entity",
+                              "part" : {
+                                "kind" : "Whole"
+                              }
                             },
                             "steps" : [
                               {
-                                "kind" : "WithUnit",
-                                "unit" : {
-                                  "kind" : "Entity",
-                                  "part" : {
-                                    "kind" : "Attr",
-                                    "name" : "unit_of_measurement"
-                                  }
-                                }
+                                "kind" : "Cel",
+                                "src" : "value.state + value.attr[?'current_temperature'].optMap(t, ' · ' + str(t) + value.attr[?'temperature_unit'].optMap(u, ' ' + u).orValue('°')).orValue('')"
                               }
                             ]
                           }

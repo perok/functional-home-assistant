@@ -937,7 +937,8 @@ facts {
     words.otherwise is slotMod.EntityRead
     // With no device class there is no word to say.
     local plain: hass.BinarySensorEntity = new { entity_id = "binary_sensor.door" }
-    c.entityCard(plain).slotsByName["value"] == c.entityCard(outside).slotsByName["value"]
+    c.entityCard(plain).slotsByName["value"]
+      == c.entityCard(plain).value((c.state.withUnit()) { entityId = plain.entity_id }).slotsByName["value"]
   }
 
   ["a pressable card with nothing to press is a BUILD error"] {
@@ -1445,7 +1446,7 @@ facts {
     // A plain sensor: no state icon, so its glyph is the domain's literal.
     local tile = new tileMod.Tile {
       label = outside.entity_id
-      value = c.state.withUnit()
+      value = (c.state.withUnit()) { entityId = outside.entity_id }
       icon = "mdi:eye"
       tapAction = c.tap.default(outside)
       subject = outside.entity_id

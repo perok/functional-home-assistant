@@ -11,13 +11,13 @@ import org.pkl.core.{EvaluatorBuilder, ModuleSource}
 class ClockTimeExprSuite extends munit.FunSuite {
 
   private val inOslo: Cel.Program = {
-    val slot = (PklWorkspace.resourcesLib / "core" / "slot.pkl").toNIO.toUri
+    val slot = (PklWorkspace.resourcesLib / "hass" / "readings.pkl").toNIO.toUri
     val ev = EvaluatorBuilder.preconfigured().build()
     val src =
       try
         ev.evaluateExpressionString(
           ModuleSource.text(s"""import "$slot" as s"""),
-          "s.CLOCK_TIME_EXPR"
+          "s.CLOCK_TIME"
         )
       finally ev.close()
     Cel

@@ -418,7 +418,7 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | | |
 |---|---|
 | `label` | its main text; an entity's own name if you set none |
-| `value` | what it reads out: the state unless you say otherwise, a door, a lock or a motion sensor in Home Assistant's words (`closed`, `detected`). Text, or [read live](#showing-an-attribute). On a slider, `c.its.level` is the number it sets, with its unit, and `c.its.percent` that as a percentage |
+| `value` | what it reads out: unless you say otherwise what Home Assistant's own card does, the entity's `reading` (`heat · 21.6 °C`, a light's `70 %`, a door's `closed`). Text, or [read live](#showing-an-attribute). On a slider, `c.its.level` is the number it sets, with its unit, and `c.its.percent` that as a percentage |
 | `secondary` | a smaller line below the label, as text or read live |
 | `icon` | an MDI name; an entity's own if you set none |
 | `active` | whether it is lit |
@@ -455,6 +455,8 @@ c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())   // 21.
 - **`c.attr("…")`** reads an attribute of the card's own entity by name: for one an
   integration adds itself, or in a set, where the entity has no name. Another
   entity's is `tv.live("…")`.
+- **`reading`** is what the entity shows by itself, for another card to show too:
+  `c.entityCard(lock).secondary(door.reading)`.
 - **`c.state`** is the state of the card's own entity, `c.state.withUnit()` with its
   unit.
 - **A text is the text itself**: `.value("media_title")` shows the words

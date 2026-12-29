@@ -9,9 +9,7 @@ import "base/tile.pkl" as tileMod
 import "its.pkl" as itsMod
 import "moreinfo.pkl"
 
-/// Icon, label, value (the state with its unit; a scene's or a
-/// button's last activation as a clock time, a door as `closed`,
-/// [[slotMod.valueOf]]), an optional
+/// Icon, label, value (the entity's own [[hass.Entity.reading]]), an optional
 /// second line and an optional tap. Its badge is lit while the entity is on, by
 /// HA's per-domain rule (`slotMod.activeOf`). A thin [[tileMod.Tile]]: it fills
 /// in what the entity says, and each option is still the author's to set, as a
@@ -19,7 +17,7 @@ import "moreinfo.pkl"
 open class EntityCard extends tileMod.Tile {
   hidden entity: hass.Entity
   label = slotMod.labelSlot(entity, null)
-  value = slotMod.valueOf(entity)
+  value = entity.reading
   icon = icons.iconOf(entity)
   /// The domain's service, else more-info, and more-info for a lock
   /// ([[moreinfo.defaultTap]]); `null` for no click at all.
