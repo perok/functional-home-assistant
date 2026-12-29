@@ -68,9 +68,7 @@ object HaIcons {
       .as[JsonObject]
       .toOption
       .map(
-        _.filter((k, v) =>
-          Fields.contains(k) && !v.asObject.exists(_.isEmpty)
-        )
+        _.filter((k, v) => Fields.contains(k) && !v.asObject.exists(_.isEmpty))
       )
       .filter(_.nonEmpty)
 
