@@ -24,7 +24,6 @@ import fh.view.runtime.http.{PageWire, Pages}
 import fh.view.runtime.render.{
   Patch,
   Patches,
-  RenderCache,
   Renderer,
   Send,
   Sink,
@@ -220,9 +219,7 @@ import java.util.concurrent.TimeUnit
   *
   * ==Why it exists==
   *
-  * A page open is uncached by construction: [[Renderer]] never consults
-  * [[RenderCache]] (that cache is applied per live tick, in [[Patches]]), so
-  * opening a dashboard re-walks and re-renders every node. This says where that
+  * Opening a dashboard re-walks and re-renders every node. This says where that
   * time goes, because the three places it can go have different fixes:
   *
   *   - '''Transforms''' ([[simple]] / [[cel]]) — one evaluation per live slot:
@@ -343,14 +340,11 @@ class RenderBench {
   private var tickNodeIds: Vector[NodeId] = null
   private var tickEntities: Vector[String] = null
   // The signal-only variant: same dashboard, name held as a literal, so no
-  // slot reads the entity as bytes and the cache key cannot move.
+  // slot reads the entity as bytes.
   private var pure: Renderer = null
-  // The SLUG's cache, not the op's — see [[pull]].
-  private var liveCache: RenderCache = null
   // The FILL fixture: a state group whose branch a flip re-supplies wholesale.
   private var flipped: Renderer = null
   private var flipStates: Map[String, EntityState] = null
-  private var flipCache: RenderCache = null
   private var flipRot = 0
   // The PUBLISHER fixture. One store to ingest into, and a rotation counter
   // shared by every bench on this path so no two calls present the same frame.
@@ -413,14 +407,12 @@ class RenderBench {
   private var viewerStates: Map[String, EntityState] = null
   private var viewerPaint: Map[String, EntityState] = null
   private var viewerShared: Shared = null
-  private var viewerCache: RenderCache = null
   private var viewerSessions: Vector[ViewerSession] = null
   private var viewerRot = 0
   // [[popupOpen]], [[popupClose]], [[publishManyPopups]]: the page fixture with
   // a more-info per leaf, none open.
   private var popups: Renderer = null
   private var popupShared: Shared = null
-  private var popupCache: RenderCache = null
   private var popupRot = 0
 
   @Setup(Level.Trial)
@@ -520,13 +512,11 @@ class RenderBench {
     tickEntities = Vector.tabulate(TickEntities)(entityId)
     tickNodeIds = tickEntities.flatMap(signalled.componentsFor(_).toList)
     pure = TestRenderer(Dashboard(cards, tree(Leaves, 4, signalOnly = true)))
-    liveCache = RenderCache.create.unsafeRunSync()
     flipped = TestRenderer(flipDash())
     // Disarmed, so the `else` branch is the one the fill supplies.
     flipStates =
       st + (FlipEntity -> EntityState(FlipEntity, "disarmed", Map.empty))
     flipShared = Shared.of(flipStates)
-    flipCache = RenderCache.create.unsafeRunSync()
     store = StateStore.inMemory(flipStates).unsafeRunSync()
     pubFrames = Vector.tabulate(4)(i => publishFrame(st, i % 2))
     flipFrames = Vector.tabulate(4)(i => publishFrame(flipStates, i % 2))
@@ -616,14 +606,12 @@ class RenderBench {
     viewerPaint = states(ViewerEntities)
     viewerStates = viewerPaint
     viewerShared = viewers.shared(StoreState(viewerStates, 0L, SourceLog.empty))
-    viewerCache = RenderCache.create.unsafeRunSync()
     viewerSessions = Vector.tabulate(WireClients)(i =>
       viewerSession(viewers, viewerPaint, if (i % 2 == 0) "a" else "b")
     )
     checkViewerShape()
     popups = TestRenderer(popupsDash(Leaves))
     popupShared = popups.shared(StoreState(st, 0L, SourceLog.empty))
-    popupCache = RenderCache.create.unsafeRunSync()
     val opens = popupWrite(Some(popupId(0))).html
     if (
       !opens.exists { case f: Patch.Fill => f.html.nonEmpty; case _ => false }
@@ -644,7 +632,6 @@ class RenderBench {
     Patches
       .resume(
         popups,
-        popupCache,
         List(SourceKey.Var(PopupsKey)),
         popupShared,
         _ => IO.pure(FetchSnapshot.empty),
@@ -773,7 +760,6 @@ class RenderBench {
         Patches
           .resume(
             viewers,
-            viewerCache,
             keys,
             next,
             _ => IO.pure(FetchSnapshot.empty),
@@ -1339,8 +1325,7 @@ class RenderBench {
     *
     * [[wireTick]] measures a bare render of nodes someone already decided to
     * send. The pull is what DECIDES: read the source log from this client's
-    * position, narrow to what it can see, render each candidate through the
-    * slug's [[RenderCache]].
+    * position, narrow to what it can see, render each candidate.
     *
     * This is the SIGNALS tick, which is the frequent one (ADR 0017): the moved
     * attribute reaches only signal slots, so every node's patch-form bytes are
@@ -1409,7 +1394,6 @@ class RenderBench {
       Patches
         .resume(
           setShared,
-          liveCache,
           keys ++ next.derived.since(version),
           next,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1446,8 +1430,8 @@ class RenderBench {
   }
 
   /** [[resumeSignals]] where the ticked nodes are candidate-set MEMBERS, so
-    * every render and cache key first finds the member (`MemberGraph.memberAt`)
-    * — the one reader path a static node never takes.
+    * every render first finds the member (`MemberGraph.memberAt`) — the one
+    * reader path a static node never takes.
     */
   @Benchmark
   def resumeMembers(bh: Blackhole): Unit = {
@@ -1482,13 +1466,10 @@ class RenderBench {
   }
 
   /** [[resumeSignals]] fanned to [[WireClients]] connections off ONE ring of
-    * the doorbell, through ONE [[RenderCache]] — a house with ten tabs open.
+    * the doorbell — a house with ten tabs open.
     *
     * The gap against [[resumeSignals]] is what a tick actually costs per extra
-    * client, and it is the number the cache exists to hold down: the render is
-    * paid once and every further client should be paying only for its own
-    * decision and its own frame. Ten times [[resumeSignals]] would mean the
-    * cache is buying nothing.
+    * client: its own decision and its own frame.
     */
   @Benchmark
   def resumeSignalsFanout(bh: Blackhole): Unit = {
@@ -1506,9 +1487,8 @@ class RenderBench {
   /** '''A flip, pulled by every open connection.''' A state group's branch
     * changed, so each session re-supplies that host wholesale for its own
     * selection — the one path that renders a SUBTREE per connection rather than
-    * a node, and the one that goes through no `RenderCache`
-    * ([[https://github.com/perok/functional-home-assistant/issues/224 issue
-    * #224]]).
+    * a node ([[https://github.com/perok/functional-home-assistant/issues/224
+    * issue #224]]).
     *
     * [[WireClients]] of them, because the waste this prices is per connection:
     * one client's flip is a fair cost, ten clients rendering identical bytes is
@@ -1582,7 +1562,6 @@ class RenderBench {
       .traverse(_ =>
         Patches.resume(
           flipped,
-          flipCache,
           keys,
           flipShared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1700,7 +1679,6 @@ class RenderBench {
       val patches = Patches
         .resume(
           setOrdered,
-          liveCache,
           keys,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -1771,7 +1749,6 @@ class RenderBench {
     val patches = Patches
       .resume(
         signalled,
-        liveCache,
         // The keys the store logs for what this dashboard reads.
         frame.changes.flatMap {
           case StateChange.Moved(_, previous, current) =>
@@ -2131,8 +2108,9 @@ class RenderBench {
     )
   }
 
-  /** [[resumeMorphs]] fanned to [[WireClients]]: the tick the render cache's
-    * sharing is for, since every client really needs the new bytes.
+  /** [[resumeMorphs]] fanned to [[WireClients]]: every client renders the new
+    * bytes for itself (`docs/experiments.md`, "Sharing a node's render between
+    * viewers").
     */
   @Benchmark
   def resumeMorphsFanout(bh: Blackhole): Unit = {
@@ -2148,14 +2126,6 @@ class RenderBench {
 
   /** One doorbell ring, `clients` sessions — the real shape of a tick. Each
     * client reads the tick's [[TickEntities]] off the source log.
-    *
-    * '''The cache is the slug's and OUTLIVES the op''', because in production
-    * it does: `LiveSlug.cache` is created once and every tick reads it. A
-    * `RenderCache.create` per op — which this did at first — makes every node
-    * of every tick a cold miss, so it prices a render the running server would
-    * often not do, and it hides the one thing worth knowing here (whether a
-    * signals tick moves the cache key). It also made `resumeSignals` and
-    * `resumeMorphs` come out the same, which is what sent us looking.
     */
   private def pull(
       renderer: Renderer,
@@ -2172,7 +2142,6 @@ class RenderBench {
       .traverse { _ =>
         Patches.resume(
           renderer,
-          liveCache,
           keys,
           shared,
           _ => IO.pure(FetchSnapshot.empty),
@@ -2236,39 +2205,8 @@ class RenderBench {
       )
     }
 
-  /** '''What thread C's pre-check would COST''', for the tick's twenty nodes.
-    *
-    * The check resolves only the slots that travel as BYTES and compares them
-    * to what the cache entry was built from. On the shipped `entityCard` that
-    * is exactly one slot — the name, a guarded attr read through the production
-    * dispatch ([[RenderBench.runProbe]], ADR 0028's fast tier, no engine). The
-    * signal slots are NOT in it: they are resolved on a signals tick
-    * regardless, to fill the frame.
-    *
-    * Against [[tickRender]] — the render this replaces, same twenty nodes —
-    * this is the whole trade, and it is the number that says whether thread C
-    * is worth building. It deliberately does NOT go through the (private)
-    * `Resolved` seam: a pre-check that built the full `Resolved` would resolve
-    * every slot and give most of the saving back, which is exactly the risk
-    * worth pricing before writing any of it.
-    */
-  @Benchmark
-  def byteSlotResolve(bh: Blackhole): Unit = {
-    val moved = signalTick(wireRot)
-    var i = 0
-    while (i < tickEntities.size) {
-      val e = moved(tickEntities(i))
-      bh.consume(runProbe(NameSlot, e))
-      i += 1
-    }
-  }
-
-  /** The render [[byteSlotResolve]] would replace: a cache-missing
-    * `renderIndependently` for the same twenty nodes, which is what a signals
-    * tick pays today per client for every node it then suppresses.
-    *
-    * [[wireTick]] is the same call at three nodes; this one is sized to the
-    * tick so the two halves of the trade are directly comparable.
+  /** The render of a tick's twenty nodes: what a tick that moves their bytes
+    * costs each viewer, before the pull and the frame.
     */
   @Benchmark
   def tickRender(bh: Blackhole): Unit = {
@@ -2355,12 +2293,11 @@ class RenderBench {
     )
 
   /** The RENDER half of the same tick: one node's patch bytes against a state
-    * snapshot the tick just moved — a cache-missing `renderIndependently`,
-    * which is what a live tick renders per slug when the entity actually
-    * changed.
+    * snapshot the tick just moved — what a live tick renders per session when
+    * the entity actually changed.
     *
-    * Against [[wire]] this prices the whole per-tick budget: the render is the
-    * slug-shared half, the wire the per-connection half.
+    * Against [[wire]] this prices the whole per-tick budget: the render, then
+    * the frame.
     */
   @Benchmark
   def wireTick(bh: Blackhole): Unit = {
@@ -2460,7 +2397,7 @@ object RenderBench {
 
   /** The shipped `entityCard`'s one BYTE slot. Every other slot on it is either
     * a literal or travels as a signal, which is precisely why one slot is what
-    * re-admits the entity to the cache key (ADR 0012).
+    * a change of it re-renders.
     *
     * Modelled as the secondary line's guarded attr read — one attribute lookup,
     * the cost class the pre-check pays. It was `AttrOrId("friendly_name")`,

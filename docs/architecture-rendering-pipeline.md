@@ -97,7 +97,7 @@ passes the suites.
    a slot under a `valueWhile` → as its own kind, reached by the `valueWhile`'s key too; a set's
    host → a leave and a place per member key, or a fill by the set's; newly shown → whole, signals included. Nothing is patched inside a range the same send sends whole. Morphs never nest: a morph
    is a node's own html, and structure is never a morph target (§4a).
-8. **Caches are performance only.** `RenderCache`, the signal memo,
+8. **Caches are performance only.** The signal memo and
    the fetch caches: keyed by what they read, a memo rather than single-flight unless measured
    otherwise (ADR 0012). A send is consistent because it reads ONE snapshot (the store's version
    and its answers), not because a memo decided once. A set's members, a pick's case and
@@ -227,7 +227,7 @@ wire: a patch exists because the session that sends it asked for it (ADR 0012).
 | Scope | One per | What lives there |
 |---|---|---|
 | Global | process | the HA WebSocket, `HaFeed`, **the `StateStore`** and its source log, the `frames` topic, `Sessions` (by `conn`: a TAB), `AuthSessions` (by cookie: a PERSON), and the fetch side: `FetchResolver`, `History` and its one ticking fiber |
-| Per slug | island, the site's own (the root) among them | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell, the `RenderCache` |
+| Per slug | island, the site's own (the root) among them | the step fiber, the `RendererState` (`Ready(renderer)` or `Failed(message)`, swapped on edit) with the renderer's source index and member graph inside it, the step's newest `Shared` (`LiveSlug.published`), the doorbell |
 | Per session | browser tab | the `Session` and its `SessionState`, whose `PagePart`s, one per part of the page (the root, then each island on the path; ADR 0002), each hold: `position` (the last store number processed), `sent` (the last pair put on the wire), its own log and counter, `vars` (the viewer's choices) over `initialValues`, the painter (which renderer painted the page, at which number) |
 
 **A page is several of the per-slug scope, and one pull.** Its path says which (`SitePaths.at`: the
@@ -536,17 +536,16 @@ flowchart LR
   CARD -->|no| STRUCT["STRUCTURE<br/>its element contains what it holds"]
 
   LEAF --> L1["a patch target · elementId = the node's .fh-cell"]
-  LEAF --> L3["cacheable · ownValues is Some"]
+  LEAF --> L3["its byte slots' values decide its HTML"]
 
   STRUCT --> S1["not a patch target — a patch would carry<br/>its regions' bytes back with it<br/>(only one that has raised is sent whole)"]
-  STRUCT --> S2["never cached"]
   STRUCT --> S3["a live BYTES slot on it is a BUILD ERROR;<br/>a SIGNAL slot is fine — it never becomes bytes here"]
 
   classDef leaf fill:#dcfce7,stroke:#15803d,color:#0f172a
   classDef struct fill:#fee2e2,stroke:#b91c1c,color:#0f172a
   classDef q fill:#fef3c7,stroke:#b45309,color:#0f172a
   class LEAF,L1,L3 leaf
-  class STRUCT,S1,S2,S3 struct
+  class STRUCT,S1,S3 struct
   class CARD q
 ```
 
@@ -611,9 +610,8 @@ from the keys logged since it last held the decision.
 (`GroupMembers.heldAt`). That answers yes when unsure: a leave of what is not there only warns, a
 member left standing would be wrong.
 
-**Decisions are kept off the renderer on purpose.** `stepFor`, a session's painter and the
-`RenderCache` all key on the renderer's IDENTITY, so a membership change that made a new renderer
-would repaint every browser and empty the cache.
+**Decisions are kept off the renderer on purpose.** `stepFor` and a session's painter key on the
+renderer's IDENTITY, so a membership change that made a new renderer would repaint every browser.
 
 ---
 
@@ -625,23 +623,11 @@ would repaint every browser and empty the cache.
 | Sees | the frame's keys and the source index | one session's values and its own screen |
 | Renders | **nothing** | everything: opening paint, live pulls, resume |
 | Writes | the snapshot's decisions, and a ring | that session's state |
-| Cost of N viewers | ×1 | ×1 per node, through the render cache |
+| Cost of N viewers | ×1 | ×N |
 
-What makes the pull ×1 is the `RenderCache`: one entry per node, keyed by the renderer and the
-node's byte-slot values, a memo rather than single-flight (ADR 0012). `RenderCacheContentionSuite`
-holds the number: a 2 there means a key varies per viewer where it should not, or a pull renders
-outside the cache. What follows from the key:
-
-- **A viewer's selection is not in it**: a node whose bytes could depend on one holds regions, and
-  structure is never cached.
-- **A node variable a slot reads is in it, through the slot's value**: viewers on one value share a
-  render, and one on another replaces the entry.
-- **Sessions at different versions need no rule**: a straggler's install costs a render, never wrong
-  bytes.
-
-**A document and a repaint go through no cache at all**
-([#130](https://github.com/perok/functional-home-assistant/issues/130), §8): two viewers loading one
-dashboard at once each render the whole page.
+Viewers share the snapshot and what it decides, never HTML: each session renders what it is owed. Ten
+viewers of a tick that moves twenty cards' HTML cost about 0.3 ms between them, and a tick that moves
+only signals renders none (ADR 0012).
 
 ---
 
@@ -695,7 +681,7 @@ never moves, else `Live`. The plan is shared between sessions, so nothing of a v
 morph; and a node's signals. The renderer remembers each such node (`Renderer.failed`), and a pull
 that reaches one, or anything inside it, sends it whole, asking the fetches a page would.
 
-**The render is shared per slug; the WIRE is not.** An `SseFrame` is encoded where it is built, but
+**Neither the render nor the wire is shared.** An `SseFrame` is encoded where it is built, but
 `Patches.resume` runs per session, so a tick costs an encode per session (§8).
 
 ### The second kind of input: a fetch
@@ -862,7 +848,7 @@ running server.
 | the actual rendering | `runtime/render/Renderer.scala` · `renderHost` |
 | the document render | `runtime/render/Renderer.scala` · `renderPageInto`, `renderBodyTraced`, `tracedInto`; `runtime/render/Sink.scala` (`Streaming` for a page, `Buffer` for a patch); `runtime/http/Pages.scala` · `renderPage`; `runtime/http/PageShell.scala` · `pageInto` |
 | what a page open COST | `telemetry/Telemetry.scala` (no-op unless an OTLP endpoint is configured), `telemetry/Logging.scala`, `telemetry/Meters.scala`; `runtime/http/Pages.scala` · the `dashboard.page.walk` span, `runtime/http/Server.scala` · `dashboard.stream.open`. The walk outlives the handler, so its span starts inside the body and is re-parented: one wrapped round `renderPage` would miss the render |
-| what keys a render | `runtime/render/Renderer.scala` · `ownValues`, `pickedCase` |
+| what a patch's HTML is rendered from | `runtime/render/Renderer.scala` · `renderPatch`, `valuesOf`, `pickedCase` |
 | what a count, a `present()` or a `first()` reads | `runtime/decide/AggregateGraph.scala` · `derive`; `runtime/decide/Evaluator.scala` · `Aggregate`, `Lookup.aggregate`; a session's, `runtime/decide/Shared.scala` · `aggregate` |
 | the member graph | `runtime/decide/MemberGraph.scala` · `Member`, `reach`, `readersByKey`, `derive`, `membersOf`, `setsIn`, `setContainer`; what a set logs and what a pull does with it, `runtime/decide/SetChanges.scala` |
 | what a snapshot decides, once | `runtime/decide/Shared.scala` · `Shared`, `Shared.viewing` (a session's step: `Viewer`, over its `SessionDecisions`), `Kept`, `Changes`, `Scope`, `Decided` (`Dense`, `Version`, `held`), `Viewing`; `runtime/render/Renderer.scala` · `decide`, `advance`, `viewer`, `owns`, `gateHolds`; `runtime/session/Snapshots.scala` · `snapshot` |
@@ -870,20 +856,11 @@ running server.
 | which branch is showing, and to whom | `runtime/decide/PickGraph.scala` · `cases`, `decide`, `chosen`, `visibleNode`, `visibleContainer`, `shownCases`, `pageRoot` |
 | node variables: who sees which, and what a write reaches | `runtime/decide/VarGraph.scala` · `VarGraph` (`env`, `readersOf`, `panelsSelectedBy`, `committed`, `initialTransforms`); those of the islands around: `build/PlacedIslands.scala` · `seeing`, `model/Dashboard.scala` · `around`, `scopeInside`; `runtime/decide/VarKey.scala` · `VarKey` (every wire spelling); `runtime/session/SessionSteps.scala` · `setVar`, `adoptCarriedVars`; `runtime/render/Renderer.scala` · `refusals`, `initialValuesFor`; `lib/core/variable.pkl` · `Variable` (the template half), `Declaration` |
 | evaluating any reading: a slot, a guard, an activation condition, an order term, a CEL input | `runtime/decide/Evaluator.scala` · `compile`, `holds`, `inputs`, `Keys` (an ordering's keys, read once per member per sort); `runtime/decide/Steps.scala` (each simple step); the language is ADR 0035 |
-| the render cache | `runtime/render/RenderCache.scala`; entered from `Patches.cached` (morphs, placements) |
-| what a cache entry is keyed by | the node's `Ix` (one per clause of a member) -> the renderer's generation + its `ByteValues`. A swap empties the cache (`LiveSlug.install`), and an entry holds the generation, so a straggler keeps no replaced renderer alive |
 
 ## 8. Known open questions
 
 Live list: delete an entry when it is answered, and say where the answer landed. What was measured
 and declined is in [`experiments.md`](experiments.md).
-
-- **The document walk and the repaint bypass the `RenderCache`**
-  ([#130](https://github.com/perok/functional-home-assistant/issues/130), deferred). A live tick asks
-  the cache only for nodes whose byte slots a key reached, so installing after the walk would share
-  only between page loads at one set of values; the fix is a walk that reads the cache as it goes. A
-  body is 17 µs a node, 5.7 ms for a 200-card page, about 2 % of the work it feeds. Re-measure first:
-  the numbers predate the cache's present key.
 
 - **What an extra client on a tick costs.** 70 µs and 117 kB each, against 262 µs for the first
   (`resumeSignalsFanout` against `resumeSignals`), and most of it is unprofiled: the log read and the
@@ -902,9 +879,6 @@ and declined is in [`experiments.md`](experiments.md).
   places (`BulkFoldBench`'s `cross`). The more-than-half rule caps it at a fill. The fix, when
   wanted: run `longestRun` over the stretch of the list the moved ones crossed, untouched included,
   and log the untouched ones it moves.
-
-- **Sessions at two store versions evict each other** in the render cache. It costs renders, never
-  wrong bytes, and lasts one frame's fan-out.
 
 - **Ordering across sessions is assumed, not tested.** Nothing depends on sessions agreeing on a
   position; no suite says so.

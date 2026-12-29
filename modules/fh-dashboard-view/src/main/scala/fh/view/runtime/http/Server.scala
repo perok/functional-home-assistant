@@ -217,7 +217,7 @@ class Server(
         .flatMap(parts => steps.pull(LivePage(s.path, parts), session))
     )
 
-  /** Test seam: a slug's renderer, cache and doorbell. */
+  /** Test seam: a slug's renderer and doorbell. */
   private[runtime] def liveSlug(slug: String): IO[LiveSlug] =
     site.liveFor(slug).map(_.getOrElse(sys.error(s"no live slug '$slug'")))
 

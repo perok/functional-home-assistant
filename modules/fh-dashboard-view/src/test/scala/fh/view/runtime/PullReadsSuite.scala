@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey}
 import fh.view.runtime.homeassistant.EntityState
-import fh.view.runtime.render.{Patches, RenderCache, VarEnv}
+import fh.view.runtime.render.{Patches, VarEnv}
 import fh.view.runtime.session.Reached
 import fh.view.testkit.Slots
 
@@ -105,10 +105,8 @@ class PullReadsSuite extends munit.FunSuite {
     )
     (for {
       seen <- Ref[IO].of(List.empty[SlotRead])
-      cache <- RenderCache.create
       _ <- Patches.resume(
         renderer,
-        cache,
         keys,
         Shared.of(Map("light.a" -> EntityState("light.a", "on", Map.empty))),
         noDecisionFetches,

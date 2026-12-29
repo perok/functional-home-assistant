@@ -32,24 +32,22 @@ after its own numbers (ADRs 0007, 0003). The cost is a morph equal to what the p
 changed input renders the same (a reading rounded in the card's HTML): bytes on the wire, and
 nothing changes in the DOM.
 
-**N viewers still cost one render, via a cache rather than a shared pass.** The render cache is per
-slug, one entry per node, keyed by the renderer and the node's byte-slot values. Sessions woken by
-one ring render each node once between them. It is a memo, not single-flight: sessions rarely miss
-together, and a race costs a render, never wrong bytes.
+**Ten viewers are ten renders, and nothing is shared between them.** Most of what changes is a
+signal, which renders no HTML at all, and a card's HTML takes a few microseconds. A cache of them
+saved less than it asked of every reader: its key, its eviction and its emptying on a swap
+([`experiments.md`](../experiments.md), "Sharing a node's render between viewers").
 
-**The key is the values.** A node's patch form is a function of its renderer, its id and the
-resolved values of its byte slots; everything else it reads is fixed per renderer, and a fetch or a
-variable reaches the bytes only through a slot. So the cache is keyed by those values, compared as
-values, not text, since a section reads `false` and `"false"` differently.
+**A node's patch form is a function of its byte slots' values.** Everything else it reads is fixed
+per renderer, and a fetch or a variable reaches the bytes only through a slot. So the keys that reach
+a byte slot are all that can move the HTML, and a pull asks nothing else.
 
 **A page never outlives its renderer.** A session is stamped with the renderer that painted its
 page, and every step compares the stamp first: under another renderer it answers as a swap — a reload
 when the unpatchable head moved, else a repaint — since the keys say nothing about changed markup.
 
-**No selection is in a key.** A choice fills a nodes slot, which makes its host structure, and
-structure is never a patch target and so never cached; the live part is a leaf beside it whose
-bytes mention no selection. A node showing a viewer's choice is just a node: the session renders it
-with its own values.
+**A viewer's selection is never in a card's bytes.** A choice fills a nodes slot, which makes its
+host structure, and structure is never a patch target; the live part is a leaf beside it. A node
+showing a viewer's choice is just a node: the session renders it with its own values.
 
 **A fragment is a node's OWN html, never the composed html** (ADR 0008). Structure is not a patch
 target, but where it has raised (below); what it holds is addressable in its own right. Structure may still carry SIGNAL slots,
@@ -112,17 +110,12 @@ DOMs. Who the user is lives in a separate registry (ADR 0023).
 - **Baking whatever the connected clients agree on** — bytes that depend on the audience.
 - **A tag on every patch, and a variant dimension in the log** — machinery for a question each
   session answers itself.
-- **Keying the render cache by `(node, values)` in full** — unbounded; one entry per node, replaced.
 - **A record of what each session was sent** (`holds`: each node's byte-slot values, about 75 KB for
   200 nodes), so that an equal morph is skipped. It saved only the rounded-reading case above, and it
   needed rules for when a lost send, a swap or a fill made it wrong, each of which failed by
   silently sending nothing.
-- **Entity and fetch versions as the render cache's key** — needed a value
-  pre-check, an order against stragglers and a hash of every send; the values answer all three and
-  measured cheaper (`page` −17% B/op, `resumeMembers` −41%).
-- **Keeping N generations per node** — N−1 of them stale values nobody asks for.
-- **Rotating the cache on a swap** instead of naming the renderer in each entry — leaves a window
-  where a pull from the old renderer writes into the new map. A swap also empties it.
+- **A cache of rendered nodes per dashboard**, so viewers share a card's HTML — built, measured and
+  taken out (above).
 
 ## The rule is the card's shape
 

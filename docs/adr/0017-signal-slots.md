@@ -162,7 +162,6 @@ A frame lost in flight is owed again by the logs (ADR 0011).
   frame when no HTML is sent, else in its own after it, which echoing-as-ack requires.
 - **A departing node's signal is neither sent nor cleared**: signals outlive their elements, and a
   returning one is sent the server's again and starts its own. Bounded by the dashboard.
-- **The render cache is unchanged**: it holds only patch-form bytes, one form per node.
 
 ## Left out
 
@@ -171,5 +170,3 @@ A frame lost in flight is owed again by the logs (ADR 0011).
   plain form stays reachable.
 - **A no-JS mode.** It cannot be detected server-side, and the document already carries every
   value inline; seeds and bindings are inert attributes to a browser without Datastar.
-- **The document walk on the render cache** (issue #130): composes with this design, since the
-  cache holds the patch form.

@@ -15,7 +15,7 @@ import fh.view.runtime.homeassistant.{
   StateStore,
   StoreState
 }
-import fh.view.runtime.render.{Patches, RenderCache, Renderer, Send}
+import fh.view.runtime.render.{Patches, Renderer, Send}
 import fh.view.runtime.session.Reached
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
@@ -63,7 +63,6 @@ class BulkFoldBench {
   var owner: String = ""
 
   private var renderer: Renderer = null
-  private val cache = RenderCache.create.unsafeRunSync()
   private var states: Map[String, EntityState] = Map.empty
   private var log = SourceLog.empty
   private var snap: Shared = null
@@ -125,7 +124,6 @@ class BulkFoldBench {
     val owed = Patches
       .resume(
         renderer,
-        cache,
         keys,
         snap,
         _ => IO.pure(FetchSnapshot.empty),

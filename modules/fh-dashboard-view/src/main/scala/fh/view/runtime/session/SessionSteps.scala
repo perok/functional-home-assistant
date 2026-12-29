@@ -87,7 +87,7 @@ private[runtime] final class SessionSteps(
           .filter((r, snap) => r.owns(snap) && snap.version > part.position)
           .traverse((r, snap) =>
             checked(r, part)
-              .flatMap(s => changed(live, r, s, snap, s.processed))
+              .flatMap(s => changed(r, s, snap, s.processed))
           )
       }
       next = moved.foldLeft(was)((s, m) => s.put(m._2))
@@ -108,7 +108,6 @@ private[runtime] final class SessionSteps(
     * send did reach.
     */
   private def changed(
-      live: LiveSlug,
       renderer: Renderer,
       s: PagePart,
       at: Shared,
@@ -123,7 +122,6 @@ private[runtime] final class SessionSteps(
       else
         Patches.resume(
           renderer,
-          live.cache,
           keys,
           at,
           snapshots.decisionAnswers,
@@ -334,7 +332,6 @@ private[runtime] final class SessionSteps(
     for {
       at <- snapshots.snapshot(on.live, renderer)
       read <- changed(
-        on.live,
         renderer,
         if (moved.isEmpty) s else s.ownEvent(moved.map(SourceKey.Var(_))),
         at,
@@ -682,7 +679,6 @@ private[runtime] final class SessionSteps(
         )
       at <- snapshots.snapshot(live, renderer)
       read <- changed(
-        live,
         renderer,
         if (moved.isEmpty) chosen
         else chosen.ownEvent(moved.map(SourceKey.Var(_))),

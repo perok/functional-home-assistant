@@ -10,7 +10,7 @@ import fh.view.runtime.homeassistant.{
   StateStore,
   StoreState
 }
-import fh.view.runtime.render.{Patches, RenderCache, Send}
+import fh.view.runtime.render.{Patches, Send}
 import fh.view.runtime.session.Reached
 import fh.view.fetch.FetchSnapshot
 import fh.view.model.*
@@ -42,7 +42,6 @@ class AggregateBench {
   import AggregateBench.*
 
   private val renderer = TestRenderer(dashboard)
-  private val cache = RenderCache.create.unsafeRunSync()
   private var states: Map[String, EntityState] =
     ids.zipWithIndex.map((id, i) => id -> light(id, i % 2 == 0, i)).toMap
   private var log = SourceLog.empty
@@ -68,7 +67,6 @@ class AggregateBench {
       .traverse(_ =>
         Patches.resume(
           renderer,
-          cache,
           keys,
           snap,
           _ => IO.pure(FetchSnapshot.empty),

@@ -58,10 +58,3 @@ is built, and the order below is a proposal.
   failure could raise too, instead of a `"cel error: …"` string carried as a value, which is the one
   way a step meets an input its type rules out (`First`, `AllOf` or `AnyOf` over a non-list). The
   whole card would go where today one line of it says what is wrong.
-- **A cache, or one render per change set:** a leaf's patch is shared through `RenderCache`
-  (one generation per node, single-flight, keyed by what the render read), because each session
-  pulls on its own fiber at its own store version (ADR 0012). Most viewers are awake at once, so
-  rendering each changed node once per recorded change set and handing the bytes to every session
-  at that version may be simpler. Stragglers, resumes and per-viewer visibility are what the cache
-  absorbs today; check what each would cost first. Measure with `RenderCacheContentionSuite` and
-  `tickRender`.

@@ -254,9 +254,7 @@ lazy val `fh-ha` = project
       "qa.hedgehog" %% "hedgehog-core" % hedgehodVersion % Test,
       "qa.hedgehog" %% "hedgehog-runner" % hedgehodVersion % Test,
       "qa.hedgehog" %% "hedgehog-munit" % hedgehodVersion % Test,
-      // TestControl.executeEmbed: simulated time for ServerHarness suites
-      // (issue #109 item 3) so IO.sleep-based polling in test bodies costs
-      // nothing in wall clock instead of needing to be sped up.
+      // TestControl.executeEmbed: simulated time for a suite about pacing.
       "org.typelevel" %% "cats-effect-testkit" % "3.7.1" % Test,
       // Reads a drawn chart back, and is the oracle's fake page in
       // `fh-dashboard-view`: the page GET parsed and patched by id as the

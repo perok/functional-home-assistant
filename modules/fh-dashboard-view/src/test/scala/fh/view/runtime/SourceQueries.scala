@@ -127,13 +127,13 @@ extension (r: Renderer)
       .flatMap(m => r.renderMemberTraced(m.id, shared, Viewing(fragments)))
       .map(_.html)
 
-  /** What keys a node's render, its place aside. */
+  /** What decides a node's patch bytes, its place aside. */
   def byteSlotValues(
       id: NodeId,
       shared: Shared,
       fragments: FetchSnapshot
   ): Option[ByteValues] =
-    r.ownValues(id, shared, fragments).map(_.values)
+    RendererTestOps.keyOf(r)(id, shared, fragments).map(_._2)
 
   /** The signals of whatever `id` names now, none where it names nothing. */
   def signalsFor(

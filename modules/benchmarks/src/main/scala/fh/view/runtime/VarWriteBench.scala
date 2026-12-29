@@ -2,14 +2,7 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
 import fh.view.runtime.http.PageWire
-import fh.view.runtime.render.{
-  Patches,
-  RenderCache,
-  Renderer,
-  Send,
-  SseFrame,
-  VarEnv
-}
+import fh.view.runtime.render.{Patches, Renderer, Send, SseFrame, VarEnv}
 import fh.view.runtime.session.{PagePart, Reached}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
@@ -41,7 +34,7 @@ import java.util.concurrent.TimeUnit
 
 /** What one variable write costs the server, `SessionSteps.setVar`'s pure core:
   * the check, the viewer's environment, then either the panel it selects
-  * planned into its host or its readers re-rendered through the slug's cache.
+  * planned into its host or its readers re-rendered.
   *
   *   - `tabFlip` — a tab bar's `tab` alternating between two panels of
   *     [[PanelLeaves]] leaves.
@@ -49,7 +42,7 @@ import java.util.concurrent.TimeUnit
   *     selected at a value, not an index.
   *   - `chartWindow` — two viewers alternating a `window` over four charts
   *     reading it, warm: every fetch and drawing cached, so what is left is the
-  *     render key and the cache.
+  *     render.
   *
   * {{{
   * sbt 'benchmarks/Jmh/run -f 1 -wi 5 -i 5 -prof gc -jvmArgsAppend -XX:-DoEscapeAnalysis .*VarWriteBench.*'
@@ -67,7 +60,6 @@ class VarWriteBench {
   private var renderer: Renderer = null
   private var resolver: FetchResolver = null
   private var st: Shared = null
-  private var cache: RenderCache = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
   private var rot = 0
 
@@ -98,7 +90,6 @@ class VarWriteBench {
         (_, _) => IO.pure(FetchBench.Svg)
       )
     } yield r).unsafeRunSync()
-    cache = RenderCache.create.unsafeRunSync()
     // Warm: both windows drawn once.
     WindowValues.foreach { w =>
       val _ = write(WindowKey, w)
@@ -113,8 +104,7 @@ class VarWriteBench {
     else FetchSnapshot.resolve(resolver, reads, env, FetchIdentity.Instance)
 
   /** What `SessionSteps.commitVars` sends for a write of `key`, its readers
-    * through the slug's cache and its hosts filled: a panel group's fill, a
-    * chart's morph.
+    * rendered and its hosts filled: a panel group's fill, a chart's morph.
     */
   private def write(key: VarKey, value: String): Send = {
     val proposed = Map(key -> value)
@@ -123,7 +113,6 @@ class VarWriteBench {
     Patches
       .resume(
         renderer,
-        cache,
         List(SourceKey.Var(key)),
         st,
         _ => IO.pure(FetchSnapshot.empty),

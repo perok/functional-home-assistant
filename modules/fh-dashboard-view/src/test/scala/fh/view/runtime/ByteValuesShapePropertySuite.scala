@@ -277,8 +277,8 @@ object ByteValuesShapePropertySuite {
     private lazy val r = TestRenderer(shape.dashboard)
     private lazy val id = shape.target(r)
 
-    // The cache's key: the node's place beside its values, since two clauses
-    // of one member mint one id.
+    // The node's place beside its values: two clauses of one member mint one
+    // id.
     def values(w: World): Option[(Ix, ByteValues)] =
       r.keyOf(id, w.shared, w.fragments(r))
     def bytes(w: World): Option[String] =

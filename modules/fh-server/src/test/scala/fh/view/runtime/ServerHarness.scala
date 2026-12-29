@@ -1,31 +1,10 @@
 package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey, SourceLog, VarKey}
-import fh.view.runtime.homeassistant.{
-  EntityState,
-  Ingest,
-  ServiceCalls,
-  StateStore,
-  StoreState
-}
-import fh.view.runtime.http.{AssetCache, PageWire, Server}
-import fh.view.runtime.render.{
-  Patches,
-  RenderCache,
-  Renderer,
-  Send,
-  SseFrame,
-  VarEnv
-}
-import fh.view.runtime.session.{
-  LiveSite,
-  Reached,
-  RendererState,
-  Session,
-  SessionState,
-  Sessions,
-  Tenure
-}
+import fh.view.runtime.homeassistant.{EntityState, StateStore, StoreState}
+import fh.view.runtime.http.{PageWire, Server}
+import fh.view.runtime.render.{Patches, Renderer, Send, SseFrame, VarEnv}
+import fh.view.runtime.session.{Reached, Session, SessionState}
 import fh.view.testkit.DumpOnTimeout
 
 import fh.view.testkit.Sets
@@ -37,55 +16,30 @@ import fh.view.testkit.TestPage
 import fh.view.testkit.Conds
 
 import fh.view.fetch.FetchSnapshot
-import api.homeassistant.HomeAssistantApi
 import cats.effect.IO
-import cats.effect.kernel.Ref
 import cats.effect.std.Supervisor
-import cats.effect.testkit.TestControl
-import cats.syntax.all.*
 import fh.view.model.{
   CardDef,
   Dashboard,
   LayoutNode,
   Op,
-  SitePaths,
   Value,
   ValueExpr,
   TemplateSlot
 }
-import fh.view.testkit.{FakeHomeAssistant, FixtureEntity, PklFixture}
+import fh.view.testkit.{FixtureEntity, PklFixture}
 import fh.view.testkit.DashboardBuilders.st
-import fh.view.testkit.TestAuth
-import fh.view.build.SystemPkl
-import fh.view.telemetry.{Logging, Meters}
-import fs2.concurrent.{Signal, SignallingRef}
+import fh.view.telemetry.Logging
 import io.circe.Json
 import org.http4s.*
 import org.http4s.implicits.*
-import org.typelevel.otel4s.trace.Tracer
 
-import scala.annotation.targetName
 import scala.concurrent.duration.*
 
 /** What the `Server` suites share. A trait so a harness can call `assertEquals`
   * and return `IO`.
   */
 trait ServerHarness extends DumpOnTimeout {
-
-  /** Real time unless a suite about concurrent interleavings opts in: there a
-    * seeded TestControl is what makes the interleaving reproducible, and the
-    * harness's IO.sleep poll loops resolve the moment every fiber is blocked.
-    *
-    * Under it, every background fiber a test starts must be supervised: a bare
-    * `.start` outlives the test, and the driver never reaches quiescence, which
-    * OOMs rather than hangs. Nor can it fetch a document or boot [[live]]: the
-    * page route streams through `fs2.io.readOutputStream`, whose writer and
-    * reader block each other, and TestControl runs `IO.blocking` inline on its
-    * one thread, so the test hangs in `PipedStreamBuffer.read`. Server
-    * topology, several live fibers coordinating through refs and streams, is
-    * out of its scope anyway (typelevel/cats-effect#4104).
-    */
-  protected def simulateTime: Boolean = false
 
   /** A session whose owner has already stopped: enough to register and read,
     * and any step it is asked for is refused.
@@ -98,69 +52,6 @@ trait ServerHarness extends DumpOnTimeout {
         Logging.console.getLoggerFromName("test")
       )
     )
-
-  @targetName("testIO")
-  protected def test(
-      name: String
-  )(body: => IO[Unit])(using loc: munit.Location): Unit = if (!simulateTime)
-    super.test(name)(body)
-  else {
-    import cats.effect.kernel.Outcome
-
-    super.test(name)(
-      TestControl
-        .execute(body, seed = sys.env.get("FH_TEST_SEED"))
-        .flatMap { c =>
-          def embed: IO[Unit] = c.results.flatMap {
-            case Some(Outcome.Succeeded(())) => IO.unit
-            case Some(Outcome.Errored(e))    => IO.raiseError(e)
-            case Some(Outcome.Canceled())    =>
-              IO.raiseError(new java.util.concurrent.CancellationException())
-            case None =>
-              IO.raiseError(new TestControl.NonTerminationException())
-          }
-          // Drive to the program's completion, not to timer exhaustion:
-          // `tickAll` returns only once no timer is armed, so a recurring one
-          // (a stream keepalive) spins it forever after the outcome is decided.
-          // The cap turns a livelock into a fast failure, and a failed run
-          // prints its seed for FH_TEST_SEED.
-          def drive(iterations: Int): IO[Unit] =
-            if iterations > 100000 then
-              IO.raiseError(
-                new RuntimeException(
-                  s"simulated runtime did not settle (iterations=$iterations, seed=${c.seed})"
-                )
-              )
-            else
-              c.results.flatMap {
-                case Some(_) => IO.unit
-                case None    =>
-                  c.tickOne.flatMap { more =>
-                    if more then drive(iterations + 1)
-                    else
-                      c.nextInterval.flatMap { n =>
-                        // Deadlocked; [[embed]] raises NonTermination for it.
-                        if n == Duration.Zero then IO.unit
-                        else c.advanceAndTick(n) *> drive(iterations + 1)
-                      }
-                  }
-              }
-          drive(0)
-            .flatMap(_ => embed)
-            .onError(_ =>
-              IO.println(
-                s"[fh-test] '$name' failed; replay with FH_TEST_SEED=${c.seed}"
-              )
-            )
-        }
-    )
-  }
-
-  @targetName("testSync")
-  protected def test(
-      name: String
-  )(body: => Unit)(using loc: munit.Location): Unit =
-    super.test(name)(body)
 
   /** What a session is owed for `changed` entities at `states`, for its own
     * changed `vars`, and for `ticked` fetches. Given `was`, the page is at the
@@ -203,18 +94,15 @@ trait ServerHarness extends DumpOnTimeout {
         )
         (next, own ++ moved ++ next.derived.since(2L), Reached(1L, 0L))
       }
-    RenderCache.create
-      .flatMap(
-        Patches.resume(
-          renderer,
-          _,
-          keys,
-          at,
-          noDecisionFetches,
-          _ => IO.pure(fetched),
-          viewerOf(env),
-          from
-        )
+    Patches
+      .resume(
+        renderer,
+        keys,
+        at,
+        noDecisionFetches,
+        _ => IO.pure(fetched),
+        viewerOf(env),
+        from
       )
       .unsafeRunSync()
   }
@@ -452,104 +340,7 @@ trait ServerHarness extends DumpOnTimeout {
       .filter(_.name == Elements)
       .map(e => (e.mode, e.selector, e.elements))
 
-  /** A booted server and several clients, in-process through `routes.run`, over
-    * a caller's [[Renderer]]. Kept for `RenderCacheContentionSuite` alone,
-    * which counts renders through a subclass that [[TestServer]] cannot take;
-    * everything else goes through [[TestServer]].
-    */
-  class LiveWorld(
-      routes: org.http4s.HttpApp[IO],
-      store: StateStore,
-      sessions: Sessions,
-      clients: Ref[IO, List[TestServer.LiveClient]],
-      supervisor: Supervisor[IO]
-  ) {
-
-    /** `query` carries what a document would hand back, such as `?ui.<id>=<n>`
-      * (see [[PageWire.Restore]]).
-      */
-    def connect(query: String = ""): IO[TestServer.LiveClient] =
-      for {
-        seen <- Ref[IO].of(Vector.empty[ServerSentEvent])
-        resp <- routes.run(
-          Request[IO](
-            Method.GET,
-            Uri.unsafeFromString(s"/sse/dashboard/dashboard/patch$query")
-          )
-        )
-        // Supervised: the body carries the connection's `keepAlive` stream, and
-        // with no socket to close it a bare fiber outlives the test.
-        _ <- supervisor.supervise(
-          resp.body
-            .through(ServerSentEvent.decoder[IO])
-            .evalMap(e => seen.update(_ :+ e))
-            .compile
-            .drain
-        )
-        client = new TestServer.LiveClient(seen)
-        // With no document the session starts told nothing, so the opening
-        // says whether HA is down.
-        _ <- fs2.Stream
-          .repeatEval(seen.get <* IO.sleep(10.millis))
-          .find(es => es.exists(isCursor) && es.exists(isLiveness))
-          .compile
-          .drain
-          .timeout(60.seconds)
-        _ <- clients.update(_ :+ client)
-      } yield client
-
-    /** Two gates: [[served]] proves every session pulled this version, then
-      * [[TestServer.LiveClient.arrived]] that the bytes landed. A client owed
-      * nothing receives nothing, so "the frame is done" has to be asked of the
-      * server.
-      */
-    def change(next: EntityState): IO[Unit] =
-      recording *> store.update(next) *> settle
-
-    /** One HA frame carrying several entities, as one store update. */
-    def frame(nexts: List[EntityState]): IO[Unit] =
-      recording *> store.update(nexts.map(Ingest.Replace(_))) *> settle
-
-    /** A topic delivers only to current subscribers, and the dashboard's step
-      * starts asynchronously, so a `store.update` that beats it rings nobody
-      * and every later gate times out. Connecting a client does not imply it.
-      */
-    private def recording: IO[Unit] =
-      store.changeSubscribers
-        .filter(_ >= 1)
-        .head
-        .compile
-        .drain
-        .timeout(60.seconds)
-
-    private def settle: IO[Unit] =
-      served *> clients.get.flatMap(_.traverse_(_.arrived))
-
-    /** Not `Sessions.floor`, which includes `Lingering` and `Fresh` sessions:
-      * one with no stream never pulls, so waiting on it times out, and the test
-      * that left it fails elsewhere, intermittently.
-      */
-    private def served: IO[Unit] =
-      fs2.Stream
-        .repeatEval(
-          (store.current, sessions.forSlug("dashboard")).flatMapN {
-            (now, all) =>
-              all
-                .traverse(s =>
-                  (s.tenure.get, s.state.map(_.innermost.position)).tupled
-                )
-                .map(_.collect { case (_: Tenure.Held, at) => at })
-                .map(live => live.nonEmpty && live.forall(_ >= now.version))
-          } <* IO.sleep(5.millis)
-        )
-        .find(identity)
-        .compile
-        .drain
-        .timeout(60.seconds)
-  }
-
-  /** [[TestServer]] over `dash`, seeded with `initial`; real time only, see
-    * [[simulateTime]].
+  /** [[TestServer]] over `dash`, seeded with `initial`.
     */
   def live[A](
       dash: Dashboard,
@@ -575,56 +366,6 @@ trait ServerHarness extends DumpOnTimeout {
       use: (TestServer, TestServer.LiveClient) => IO[Unit]
   ): IO[Unit] =
     live(dash, initial)(w => w.connect().flatMap(use(w, _)))
-
-  def liveWorldOf(
-      renderer: Renderer,
-      initial: Map[String, EntityState]
-  )(use: LiveWorld => IO[Unit]): IO[Unit] =
-    (for {
-      store <- StateStore.inMemory(initial)
-      ref <- SignallingRef[IO].of(RendererState.Ready(renderer))
-      sessions <- Sessions.create
-      fake <- FakeHomeAssistant.create(Nil)
-      clients <- Ref[IO].of(List.empty[TestServer.LiveClient])
-      site <- LiveSite.of(
-        Map("dashboard" -> ref),
-        Map.empty,
-        SitePaths.flat(None),
-        None
-      )
-      _ <- Server
-        .withSite(
-          ServiceCalls.asInstance(HomeAssistantApi.fromWs(fake)),
-          store,
-          site,
-          sessions,
-          TestAuth.openGate,
-          AssetCache.empty,
-          Signal.constant(true),
-          SystemPkl.empty,
-          dumpRefresh = None,
-          Server.SessionWindows.default,
-          Tracer.noop,
-          Logging.console,
-          Meters.noop,
-          fetches = None
-        )
-        .use(server =>
-          // Scoped to `use`: its connect fibers must be gone before the
-          // server releases.
-          Supervisor[IO].use(supervisor =>
-            use(
-              new LiveWorld(
-                server.routes.orNotFound,
-                store,
-                sessions,
-                clients,
-                supervisor
-              )
-            )
-          )
-        )
-    } yield ()).timeout(60.seconds)
 
   /** [[tabsAt]] with two tabs, on sensor.a and sensor.b. */
   def twoTabsDash: Dashboard = tabsAt("sensor.a", "sensor.b")

@@ -71,10 +71,8 @@ import scala.collection.immutable.{BitSet, ListMap}
 import scala.jdk.CollectionConverters.*
 import scala.util.control.NonFatal
 
-/** What a node's patch form is rendered from, and so, beside the node's `Ix`,
-  * the render cache's key (ADR 0012): each byte slot's value. The clause is not
-  * here: every clause of a candidate mints the same ids, but each has its own
-  * `Ix`.
+/** Each byte slot's value: what a node's patch form is rendered from. Values,
+  * not their text: a section reads `false` and `"false"` differently.
   */
 private[runtime] final case class ByteValues(
     slots: Map[SlotKey, SlotValue]
@@ -103,11 +101,6 @@ private[runtime] case class HostContent(
     html: String,
     seeds: List[Map[SignalId, SlotValue]]
 )
-
-/** A node with a rendering of its own, as `shared` has it: where it is in the
-  * tree and what its patch form is rendered from.
-  */
-private[runtime] final class Own(val ix: Ix, val values: ByteValues)
 
 /** Per render, never cached on the renderer ([[VarGraph.env]]). A variable
   * holding no value is absent from its node's map.
@@ -952,9 +945,8 @@ class Renderer(val validated: Dashboard.Validated) {
       members
     )
 
-  /** This renderer's identity, which a session's page ([[Painter]]) and a
-    * [[RenderCache]] entry are stamped with. Not the renderer itself: either
-    * would pin a whole replaced dashboard.
+  /** This renderer's identity, which a session's page ([[Painter]]) is stamped
+    * with. Not the renderer itself: it would pin a whole replaced dashboard.
     */
   private[runtime] val generation: Renderer.Stamp =
     Renderer.Stamp(reloadHash)
@@ -1069,10 +1061,8 @@ class Renderer(val validated: Dashboard.Validated) {
       viewing: Viewing
   ): Int = renderBodyInto(out, shared, viewing).painted
 
-  /** A node rendered from the state by the full walk, never from its byte-slot
-    * values: the reference the key suites compare [[renderPatch]] and the
-    * caches against. Only tests and benches call it. `None` for an id that
-    * names nothing now.
+  /** [[renderPatch]], or the node by the full walk in the document form. Only
+    * tests and benches call it.
     */
   private[runtime] def renderIndependently(
       id: NodeId,
@@ -1080,13 +1070,12 @@ class Renderer(val validated: Dashboard.Validated) {
       viewing: Viewing,
       form: SlotForm = SlotForm.Patch
   ): Option[String] =
-    nodeAt(id, shared).collect {
-      case c: Ready.Component if ownRenderingOf(c) && form.isPatch =>
-        val plan = planOf(c.id, c, shared)
-        patchOf(plan, valuesOf(plan, shared, viewing.fragments))
-      case c: Ready.Component if ownRenderingOf(c) =>
-        traced(c, shared, viewing, form).html
-    }
+    if (form.isPatch) renderPatch(id, shared, viewing)
+    else
+      nodeAt(id, shared).collect {
+        case c: Ready.Component if ownRenderingOf(c) =>
+          traced(c, shared, viewing, form).html
+      }
 
   /** Whether a member is its own patch target in every clause: a leaf card. A
     * member that can hold nodes is patched through them, and placed whole.
@@ -1224,7 +1213,7 @@ class Renderer(val validated: Dashboard.Validated) {
     * [[elementId]] for structural patches. `Dashboard.validate` enforces the
     * same rule when it rejects a live bytes slot on structure.
     */
-  private def ownRenderingOf(node: Ready.Node): Boolean = node match {
+  private[runtime] def ownRenderingOf(node: Ready.Node): Boolean = node match {
     case c: Ready.Component =>
       !dashboard.cards.get(c.card).exists(_.isStructure)
   }
@@ -1245,42 +1234,7 @@ class Renderer(val validated: Dashboard.Validated) {
     if (picks.cases(gid).isEmpty) None
     else picks.decide(gid, shared)
 
-  /** What a node's patch form is rendered from ([[ByteValues]]). A node's other
-    * inputs are fixed per renderer (template, constants, `id`,
-    * `dashboardSlug`), and a variable or a fetch reaches the bytes only through
-    * a slot. Signal slots are left out: the patch form does not carry their
-    * values (ADR 0017).
-    *
-    * Values, not their text: a section reads `false` and `"false"` differently.
-    * With the node's place, the render cache's key.
-    *
-    * `None`: the node has no rendering of its own. A pick's host raises
-    * instead: it is structure, and a quiet `None` would leave it unpatched.
-    */
-  private[runtime] def ownValues(
-      id: NodeId,
-      shared: Shared,
-      fragments: FetchSnapshot
-  ): Option[Own] =
-    allIndexed.get(id) match {
-      case Some(c: Ready.Component) if ownRenderingOf(c) =>
-        if (picks.cases(id).nonEmpty)
-          sys.error(
-            s"node $id has its own rendering AND a pick; ADR 0012 holds " +
-              "these are exclusive (a pick's host holds regions, so it is " +
-              "structure). The render cache's key cannot see a selection, " +
-              "so this must be fixed rather than tolerated."
-          )
-        Some(Own(c.ix, valuesOf(planOf(id, c, shared), shared, fragments)))
-      case Some(_) => None
-      case None    =>
-        members.nodeAt(id, shared).collect {
-          case (_, c) if ownRenderingOf(c) =>
-            Own(c.ix, valuesOf(planOf(id, c, shared), shared, fragments))
-        }
-    }
-
-  private def valuesOf(
+  private[runtime] def valuesOf(
       plan: NodePlan,
       shared: Shared,
       fragments: FetchSnapshot
@@ -1295,19 +1249,18 @@ class Renderer(val validated: Dashboard.Validated) {
     ByteValues(b.result())
   }
 
-  /** A node's patch form, painted from the values [[ownValues]] answered at
-    * this `shared`: the live path resolves nothing twice, and the bytes are a
-    * function of their cache key by construction. `None` as
-    * [[renderIndependently]].
+  /** A node's patch form. `None` for an id that names nothing now, or
+    * structure, which has none.
     */
   private[runtime] def renderPatch(
       id: NodeId,
       shared: Shared,
-      values: ByteValues
+      viewing: Viewing
   ): Option[String] =
     nodeAt(id, shared).collect {
       case c: Ready.Component if ownRenderingOf(c) =>
-        patchOf(planOf(id, c, shared), values)
+        val plan = planOf(id, c, shared)
+        patchOf(plan, valuesOf(plan, shared, viewing.fragments))
     }
 
   /** A leaf's patch form is written directly, not taken from a [[traced]] walk,
@@ -1512,7 +1465,7 @@ class Renderer(val validated: Dashboard.Validated) {
   private val nodePlans =
     new java.util.concurrent.ConcurrentHashMap[String, List[NodePlan]]()
 
-  private def planOf(
+  private[runtime] def planOf(
       id: NodeId,
       node: Ready.Component,
       shared: Shared

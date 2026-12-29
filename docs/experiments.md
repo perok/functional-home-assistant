@@ -843,16 +843,6 @@ hand-written `equals` on the core state type, and about 45 call sites changed.
 
 **Worth asking again if** a profile puts it well above that.
 
-## A flip's fill through the render cache
-
-A host's fill renders once per session (`renderHost` takes no cache). The only fill several sessions
-can share is a pick over state changing its case (#224).
-
-**Numbers.** `RenderBench.resumeFlip`: about 730 µs of CPU per flip at ten clients, 93.9 µs at one. At
-one flip a minute that is 0.001% of a core, while `resumeSignalsFanout` spent 424 µs per TICK.
-
-**Verdict.** Not built. **Worth asking again if** a profile of a real deployment puts a fill on it.
-
 ## The starvation warning at boot
 
 **Question (2026-12-23).** On a Pi, cats-effect logs "Your CPU is probably starving" a few seconds
@@ -980,3 +970,44 @@ Wi-Fi is 30 Mbit/s, 5 ms and half the CPU speed (4 loads each).
 are compressed at all is what counts: without gzip the first row is 1.9 s and the last 6.6 s.
 
 **Reopen if** the sheet grows by a lot, or pages stop being served compressed.
+
+## Sharing a node's render between viewers
+
+2026-12-29, at 10f7c66c8. **Not worth keeping:** it was built, and is taken out.
+
+**Question.** A cache per dashboard held each node's last HTML, keyed by its byte slots' values, so
+that viewers woken by one change shared a card's render. What does it save?
+
+**How.** What uses it was counted on a real site. The cost is `RenderBench`'s `resumeMorphs` and
+`resumeMorphsFanout`: one and ten viewers pulling a tick that moves the HTML of 20 cards, with and
+without the cache, taking turns.
+
+**Numbers.** 2,048 of the site's 2,147 live values are signals, which never touched the cache. The
+other 99 are in more-info popups, so it helped only when two browsers had the same popup open.
+
+| 20 cards' HTML moved | With | Without |
+|---|---|---|
+| One viewer | noisy, 85 KB | 65 µs, 85-87 KB |
+| Ten viewers | 213 µs, 384 KB | 301 µs, 522 KB |
+
+**Verdict.** About 4.4 µs a card, for ten viewers together. Against it stood a key, eviction by viewers
+on two windows, emptying on a swap, two suites, and a rule for every reader. The page's own walk and a
+host's fill never went through it (#130, #224): a flip's fill is about 730 µs at ten viewers, once in
+a while.
+
+**Worth asking again if** cards' HTML moves often with many viewers on the same page. One render per
+change set, handed to every session at that version, would then be the simpler shape to try.
+
+## A shared base for cards that are a row
+
+2026-12-29. **Not worth doing.**
+
+**Question.** The tile and the slider both lay out an icon, a label and a reading in a row. Would one
+base class for them make the library smaller?
+
+**How.** Built on both cards; every golden stayed the same.
+
+**Verdict.** 58 lines added and 64 removed, for a `row.` prefix throughout both cards and a special
+case in `ActiveNode`.
+
+**Worth asking again if** a third card needs the same row with the same options.

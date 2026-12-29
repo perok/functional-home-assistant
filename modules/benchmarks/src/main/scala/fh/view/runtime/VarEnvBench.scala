@@ -1,7 +1,7 @@
 package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey, VarKey}
-import fh.view.runtime.render.{Patches, RenderCache, Renderer, Send}
+import fh.view.runtime.render.{Patches, Renderer, Send}
 import fh.view.runtime.session.Reached
 import fh.view.testkit.TestCard
 import fh.view.testkit.DashboardBuilders.chosenBy
@@ -49,14 +49,12 @@ class VarEnvBench {
 
   private var renderer: Renderer = null
   private var st: Shared = null
-  private var cache: RenderCache = null
   private val window = VarKey(NodeId.derived("root"), "window")
 
   @Setup(Level.Trial)
   def setup(): Unit = {
     st = Shared.of(RenderBench.states(RenderBench.Leaves + 1))
     renderer = TestRenderer(dashboard)
-    cache = RenderCache.create.unsafeRunSync()
     println(s"\nnodes in scope: ${renderer.vars.env(Map.empty).size}")
     val asked = List.newBuilder[SlotRead]
     val sent = pull(asked ++= _).html
@@ -84,7 +82,6 @@ class VarEnvBench {
     Patches
       .resume(
         renderer,
-        cache,
         renderer
           .entitiesForNode(FetchBench.PlainId, st)
           .map(SourceKey.Entity(_)),

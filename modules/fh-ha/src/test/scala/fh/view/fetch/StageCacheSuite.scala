@@ -75,8 +75,8 @@ class StageCacheSuite extends DumpOnTimeout {
       .map(_.value)
 
   test("ten viewers of one version cost one drawing") {
-    // `FetchSnapshot.resolve` runs before the render cache, so without this
-    // every page open would redraw.
+    // Every session resolves for itself, so without this every page open would
+    // redraw.
     fixture().flatMap { case (r, draws) =>
       List
         .fill(10)(stage(r, q, chart(), 100L))

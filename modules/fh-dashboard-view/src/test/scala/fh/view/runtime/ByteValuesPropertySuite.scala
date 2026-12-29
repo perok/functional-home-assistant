@@ -13,8 +13,8 @@ import fh.view.testkit.TestIds.setId
 import hedgehog.*
 import hedgehog.munit.HedgehogSuite
 
-/** A node's byte-slot values are its render key (ADR 0012), so equal values
-  * must mean equal bytes; pinned over generated shapes from an
+/** A node's byte-slot values decide its patch bytes (ADR 0012), and a key that
+  * reaches none of them sends no HTML; pinned over generated shapes from an
   * awkward-character pool (the escape set, mustache tags, newlines, unicode,
   * empties).
   *

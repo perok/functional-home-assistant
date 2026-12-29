@@ -120,7 +120,6 @@ the browser ask on an interval** (a server decision moved into the page, contrad
   recorder data is permission-scoped, so a key without it is a permission leak. Reads use the
   add-on's identity today; the person's token, as taps use (ADR 0023), would cost a connection per
   user.
-- **Two viewers on two windows evict each other's render-cache entry**, each a render.
 - **A failure is the chart's, not the page's.** A fetch or drawing that fails or times out answers
   in its own slot, in the form the slot's step says: the dashboard's error label where a drawing
   would be, `{"error": …}` where the card reads JSON. Never a signal of its own, or a card would hear

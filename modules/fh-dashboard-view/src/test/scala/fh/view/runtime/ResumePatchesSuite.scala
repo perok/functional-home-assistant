@@ -2,7 +2,7 @@ package fh.view.runtime
 
 import fh.view.runtime.decide.SourceLog
 import fh.view.runtime.homeassistant.{EntityState, StateStore, StoreState}
-import fh.view.runtime.render.{Patches, RenderCache, Renderer}
+import fh.view.runtime.render.{Patches, Renderer}
 import fh.view.runtime.session.Reached
 import fh.view.testkit.Sets
 
@@ -108,21 +108,16 @@ class ResumePatchesSuite extends munit.FunSuite {
     }
     // As the session's pull reads them ([[SessionSteps.changed]]).
     val keys = (at.log.since(2L) ++ at.derived.since(2L)).toList
-    // A fresh cache per call, so no test depends on what another rendered.
-    RenderCache.create
-      .flatMap(
-        Patches
-          .resume(
-            by,
-            _,
-            keys,
-            at,
-            noDecisionFetches,
-            _ => IO.pure(FetchSnapshot.empty),
-            viewerOf(Map.empty),
-            Reached(1L, 0L),
-            lost
-          )
+    Patches
+      .resume(
+        by,
+        keys,
+        at,
+        noDecisionFetches,
+        _ => IO.pure(FetchSnapshot.empty),
+        viewerOf(Map.empty),
+        Reached(1L, 0L),
+        lost
       )
       .unsafeRunSync()
       .frames

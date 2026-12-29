@@ -1,15 +1,7 @@
 package fh.view.runtime
 
 import fh.view.runtime.decide.{Shared, SourceKey, Viewing}
-import fh.view.runtime.render.{
-  Patch,
-  Patches,
-  RenderCache,
-  Renderer,
-  Send,
-  Sink,
-  VarEnv
-}
+import fh.view.runtime.render.{Patch, Patches, Renderer, Send, Sink, VarEnv}
 import fh.view.runtime.session.{Reached, PagePart}
 import fh.view.testkit.TestCard
 import api.homeassistant.ws.domain.{HistoryPoint, StatisticsPeriod}
@@ -71,7 +63,6 @@ class FetchBench {
   private var st: Shared = null
   // `st` as a viewer on the declared tab sees it: its panel is open.
   private var tabOpen: (Shared, VarEnv) = null
-  private var cache: RenderCache = null
   private val asOf = Instant.parse("2026-09-24T12:00:00Z")
 
   @Setup(Level.Trial)
@@ -101,7 +92,6 @@ class FetchBench {
       )
       r <- FetchResolver.create(history, (_, _) => IO.pure(Svg))
     } yield r).unsafeRunSync()
-    cache = RenderCache.create.unsafeRunSync()
     // Warm: every read drawn once.
     val _ = answer(renderer.fetchesForPage(tabOpen._1, tabOpen._2))
       .unsafeRunSync()
@@ -148,7 +138,6 @@ class FetchBench {
     Patches
       .resume(
         renderer,
-        cache,
         keys,
         st,
         reads => { asked(reads.toList); answer(reads.toList) },
