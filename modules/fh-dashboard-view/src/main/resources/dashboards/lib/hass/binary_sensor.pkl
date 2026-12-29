@@ -8,9 +8,9 @@ module hass_binary_sensor
 /// guessed from the name — `door` is `on` when open, `lock` when UNLOCKED — so
 /// a card saying "active" for `on` is wrong for about half; see [[STATE_WORDS]].
 typealias BinarySensorDeviceClass =
-  "battery"|"battery_charging"|"co"|"cold"|"connectivity"|"door"|"garage_door"|
-  "gas"|"heat"|"light"|"lock"|"moisture"|"motion"|"moving"|"occupancy"|
-  "opening"|"plug"|"power"|"presence"|"problem"|"running"|"safety"|"smoke"|
+  "battery"|"battery_charging"|"carbon_monoxide"|"cold"|"connectivity"|"door"|
+  "garage_door"|"gas"|"glass_break"|"heat"|"light"|"lock"|"moisture"|"motion"|
+  "moving"|"occupancy"|"opening"|"plug"|"power"|"presence"|"problem"|"running"|"safety"|"smoke"|
   "sound"|"tamper"|"update"|"vibration"|"window"
 
 /// The two states of a device class as words.
@@ -26,12 +26,13 @@ class Words {
 const STATE_WORDS: Mapping<BinarySensorDeviceClass, Words> = new {
   ["battery"] { on = "low"; off = "normal" }
   ["battery_charging"] { on = "charging"; off = "not charging" }
-  ["co"] { on = "detected"; off = "clear" }
+  ["carbon_monoxide"] { on = "detected"; off = "clear" }
   ["cold"] { on = "cold"; off = "normal" }
   ["connectivity"] { on = "connected"; off = "disconnected" }
   ["door"] { on = "open"; off = "closed" }
   ["garage_door"] { on = "open"; off = "closed" }
   ["gas"] { on = "detected"; off = "clear" }
+  ["glass_break"] { on = "glass break detected"; off = "clear" }
   ["heat"] { on = "hot"; off = "normal" }
   ["light"] { on = "light detected"; off = "no light" }
   ["lock"] { on = "unlocked"; off = "locked" }
