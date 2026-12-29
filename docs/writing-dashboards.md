@@ -455,6 +455,8 @@ c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())   // 21.
 
 - **`.withUnit()`** adds the unit, wherever Home Assistant keeps it for that
   attribute. A light's brightness and a player's volume become a percentage.
+- **`.suffix(" W")`** and **`.prefix("~")`** add a text of your own to anything
+  read: `c.attr("power").suffix(" W")`.
 - **`c.attr("…")`** reads an attribute of the card's own entity by name: for one an
   integration adds itself, or in a set, where the entity has no name. Another
   entity's is `tv.live("…")`.
@@ -504,8 +506,8 @@ c.entityCard(outside).icon(c.value.valueWhen(new {
 ```
 
 A condition is `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `isIn(List("open", "opening"))`
-on something read (`c.state`, `door.state`, `heater.attrs.current_temperature`), before any `.withUnit()`, or any
-other the dashboard has: `lit.any()`. Join two with `.and(…)`
+on something read (`c.state`, `door.state`, `heater.attrs.current_temperature`), before any `.withUnit()` or
+`.suffix(…)`, or any other the dashboard has: `lit.any()`. Join two with `.and(…)`
 and `.or(…)`. `c.iff(outside.live("humidity").gt(60))` takes one too.
 
 ## How far along something is

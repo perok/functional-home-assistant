@@ -213,14 +213,6 @@ const function checkCel(test: String): Step =
 const function attrOf(attrName: String): slotMod.EntityRead =
   new slotMod.EntityRead { part = new Attr { name = attrName } }
 
-/// `'literal' + value.state`.
-const function prefix(lit: String): slotMod.Reading =
-  new slotMod.Reading { steps { new Prefix { text = lit } } }
-
-/// `value.state + 'literal'`.
-const function suffix(lit: String): slotMod.Reading =
-  new slotMod.Reading { steps { new Suffix { text = lit } } }
-
 /// The state looked up: [[Match]].
 const function matchOf(byState: Mapping<String, String|Boolean>, elseV: slotMod.Operand): slotMod.Reading =
   new slotMod.Reading { steps { new Match { cases = byState; otherwise = elseV } } }

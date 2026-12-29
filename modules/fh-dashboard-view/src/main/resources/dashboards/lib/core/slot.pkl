@@ -88,9 +88,15 @@ open class Reading extends Expr {
         throw("`.withUnit()` follows a state or an attribute, `c.state` or `c.attr(\"temperature\")`. After an expression, write the unit in it.")
       else (r) { steps { hassAttributes.unitStep(src.part?.name) } }
 
+  /// With `t` after it: `c.attr("power").suffix(" W")`, for a unit Home Assistant
+  /// does not keep.
+  function suffix(t: String): this = let (r = this) (r) { steps { new simpleMod.Suffix { text = t } } }
+  /// With `t` before it.
+  function prefix(t: String): this = let (r = this) (r) { steps { new simpleMod.Prefix { text = t } } }
+
   /// Conditions on this value, `c.state.gte(90)`: equality as text, order as
   /// numbers. One with no value meets none, [[ne]] included. Before
-  /// [[withUnit]], which makes a number text.
+  /// [[withUnit]] and [[suffix]], which make a number text.
   function eq(v: String|Number|Boolean): Expr = compared("eq", v)
   function ne(v: String|Number|Boolean): Expr = compared("ne", v)
   function gt(v: Number): Expr = compared("gt", v)

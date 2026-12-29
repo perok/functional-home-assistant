@@ -118,7 +118,7 @@ class EntitySlider extends sliderBase.Slider {
   fill = if (toggleOnly) (simpleMod.enumOf("on", "0%", "100%")) { default = "100%" } else control.fill
   fillColor =
     if (!fillColourMoves) null
-    else if (hue) (control.level) { steps { new simpleMod.Prefix { text = "hsl(" }; new simpleMod.Suffix { text = ",100%,50%)" } } }
+    else if (hue) control.level.prefix("hsl(").suffix(",100%,50%)")
     else if (kelvinTrack) slotMod.celReading(sliderFillColourRamp(axis.min, axis.max))
     else slotMod.celReading(sliderFillColourRgb)
   // A light that reports no colour (a dimmer, an `onoff` toggle, a colour one

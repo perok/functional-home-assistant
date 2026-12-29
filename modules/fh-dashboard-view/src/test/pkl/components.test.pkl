@@ -416,6 +416,16 @@ facts {
     textIn.apply(c.entitySlider(dimmer).value("percent").headNode, "state") == "percent"
   }
 
+  ["a text of the author's goes around anything read"] {
+    local stepsOf = (r: slotMod.Reading) -> r.steps.toList()
+    stepsOf.apply(c.attr("power").suffix(" W")) == List(new simpleMod.Suffix { text = " W" })
+    stepsOf.apply(c.state.prefix("~").suffix(" W")).map((x) -> x.kind) == List("Prefix", "Suffix")
+    // What is read, and what shows for no value, are the reading's own.
+    c.attr("power").suffix(" W").source == c.attr("power").source
+    c.attr("power").suffix(" W").default == ""
+    dimmer.attrs.brightness.suffix("!").source.of == dimmer.entity_id
+  }
+
   ["a reading gets its unit from where Home Assistant keeps it"] {
     local unitOf = (r: slotMod.Reading) -> r.withUnit().steps.toList().last
     local at = (a: String) -> new simpleMod.WithUnit { unit = simpleMod.attrOf(a) }

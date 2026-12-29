@@ -133,7 +133,8 @@ in front of the names an author wants first buys nothing.
 - **`c.value.*` has what works a value out without CEL** (`percent`, `duration`, `matchOf`, `valueWhen`).
   It is `core/simple.pkl`, named here for what an author gets, not for the tier it runs on (ADR 0028).
 - **`q.*` is about sets**, and conditions on a named entity (`q.entity(door).stateIs("on")`, ADR 0003).
-- **What follows from a reading is a method on it**: `.withUnit()`, `.gte(90)`, `.isIn(…)`, `.and(…)`.
+- **What follows from a reading is a method on it**: `.withUnit()`, `.suffix(" W")`, `.gte(90)`,
+  `.isIn(…)`, `.and(…)`.
   It only adds a step as the dashboard is built, so it costs what writing the step by hand does.
 
 ### `c.its`: what the card's own entity offers
