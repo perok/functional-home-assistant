@@ -8,9 +8,12 @@
 /// or a new item joins it.
 ///
 ///     (c.entitySlider(light)) { end { c.its.colourWheel } }
+///
+/// Two are readings, a slider's own: `.value(c.its.percent)`.
 module components.its
 
 import "../core/node.pkl" as nodeMod
+import "../core/slot.pkl" as slotMod
 import "../core/tap.pkl" as tapMod
 import "../hass.pkl"
 import "base/button.pkl" as buttonMod
@@ -45,6 +48,14 @@ const function controlSelect(cs: List<MainControl>, s: selectMod.SelectStyle): s
   selectMod.select(sliderBase.controlVar)
     .options(cs.map((m) -> new selectMod.Choice { value = m; label = controlLabels[m]; icon = controlIcons[m] }))
     .style(s)
+
+/// What the slider holding it sets, as its [[sliderBase.Slider.value]]: the
+/// control it shows, in its range. Read by the slider, which knows both.
+class ControlReading extends slotMod.Reading {
+  hidden shows: "percent"|"level"
+  source =
+    throw("`c.its.\(shows)` is what a slider reads out, `c.entitySlider(l).value(c.its.\(shows))`. Anywhere else, name what to read: `c.attr(\"brightness\").withUnit()`.")
+}
 
 /// What the card holding a button knows, for it to resolve against: its subject
 /// entity and, on a light's slider, the main controls it shows. A card fills
@@ -94,6 +105,11 @@ class MainControlSwitch extends ItsButton {
 /// A place's content with its [[ItsButton]]s filled in from `h`.
 const function resolved(xs: List<buttonMod.Placed?>, h: Holder): List<buttonMod.Placed?> =
   xs.map((x) -> if (x is ItsButton) x.resolve(h) else x)
+
+/// `70 %` of the slider's range, moving with a drag.
+const percent: ControlReading = new { shows = "percent" }
+/// The number the slider sets, with its unit: `20.5°`, `2700 K`.
+const level: ControlReading = new { shows = "level" }
 
 const toggle: ToggleButton = new {}
 const mainControl: MainControlSwitch = new {}

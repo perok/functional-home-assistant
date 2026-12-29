@@ -117,10 +117,29 @@ mesh. (Measured: a light's colour modes predict its reported set exactly; a colo
 reports the colour representations too.) An unmodelled domain's schema is empty, and its names are checked by the
 server.
 
+### `e.attrs`: the documented attributes, typed
+
+`heater.attrs.current_temperature` reads one attribute live, from a class per kind of entity in
+`hass/attributes.pkl`: offered as you type, and a misspelt one is an error in the editor. The names are
+HA's documentation (`HassAttributes`, which `HassVocabularySuite` holds the classes to), never what an
+entity reports now, so the dump's hash does not move with state.
+
+- **Declared by the domain's class in `hass.pkl`**, and for a kind with no class of its own on the
+  generated entity, so a new domain is offered without a class.
+- **A light offers all a light can have**, and reading one its colour modes rule out fails the build,
+  naming the ones it has.
+- **What the dump carries is not among them** (`max_temp`): it is a value on the entity itself.
+- `e.live("x")` and `c.attr("x")` read any name, for what an integration adds.
+
+**Where an attribute's unit is, is HA's to say, so it is a table beside those classes**, by attribute
+name: another attribute (`temperature_unit`), a fixed one (`%`), a share of a range (`brightness`), else
+`unit_of_measurement`. `Reading.withUnit()` looks there, so `c.attr("x")` and `e.attrs.x` get the same.
+Only when asked: a reading in an expression or an icon wants the bare value.
+
 ### Names only the server can check
 
-The build knows an attribute the dump carries, and a modelled domain's schema. Any other name a
-dashboard reads, `c.attr("x")` and one inside a CEL included, is checked by the server against the
+The build knows an attribute the dump carries, a modelled domain's schema and `e.attrs`. Any other name
+a dashboard reads, `c.attr("x")` and one inside a CEL included, is checked by the server against the
 home, and only warned about in the log (`ServerApp.warnUnknown`): after each edit and each time Home
 Assistant connects, once it has started.
 
@@ -137,9 +156,8 @@ Assistant connects, once it has started.
   for the entities a dashboard reads and nothing else.
 - **An entity that is unavailable or gone says nothing**, as it may well have it, so the others a set
   reads decide. One of them having it is enough: a set over sensors of many makes reads what some have.
-- **A warning and not an error**, since the entity may report it later. A light and a lock list what
-  they can report, so there a name outside the list fails the build, and `c.attr("x")` is the way
-  round, which this check then covers.
+- **A warning and not an error**, since the entity may report it later. `c.attr("x")` is the way
+  round `e.attrs`, and this check covers it.
 
 ### Shared classes carry identity; per-entity classes carry capability
 

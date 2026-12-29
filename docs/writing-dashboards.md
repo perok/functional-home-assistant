@@ -418,7 +418,7 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | | |
 |---|---|
 | `label` | its main text; an entity's own name if you set none |
-| `value` | what it reads out: the state unless you say otherwise, a door, a lock or a motion sensor in Home Assistant's words (`closed`, `detected`). On an entity card a text names an [attribute](#showing-an-attribute); on a slider it is `"state"`, `"level"` (the number it sets, with its unit) or `"percent"` |
+| `value` | what it reads out: the state unless you say otherwise, a door, a lock or a motion sensor in Home Assistant's words (`closed`, `detected`). Text, or [read live](#showing-an-attribute). On a slider, `c.its.level` is the number it sets, with its unit, and `c.its.percent` that as a percentage |
 | `secondary` | a smaller line below the label, as text or read live |
 | `icon` | an MDI name; an entity's own if you set none |
 | `active` | whether it is lit |
@@ -431,38 +431,41 @@ a group in `members`:
 ```pkl
 (c.entitySlider(dump.lights.stue)) {
   members {
-    for (l in dump.entities.light_stue.members) { c.entitySlider(l).value("percent").icon(null) }
+    for (l in dump.entities.light_stue.members) { c.entitySlider(l).value(c.its.percent).icon(null) }
   }
 }
 ```
 
 ### Showing an attribute
 
-`c.attr("…")` reads one attribute of the card's own entity and keeps it up to
-date. It goes wherever a card takes text:
+An entity's `attrs` are the attributes Home Assistant documents for its kind,
+offered as you type and kept up to date. They go wherever a card takes text, a
+title included:
 
 ```pkl
-c.entityCard(dump.entities.media_player_tv).secondary(c.attr("media_title"))
+local tv = dump.entities.media_player_tv
+local heater = dump.climates.bath
+
+c.entityCard(tv).secondary(tv.attrs.media_title)
+c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())   // 21.6 °C
 ```
 
-Without `c.attr`, a text is the text itself: `.secondary("media_title")` shows
-the words *media_title*, and `.label` does the same. The one exception is an
-entity card's `.value("current_temperature")`, which reads the attribute, and
-adds the entity's unit if it has one.
+- **`.withUnit()`** adds the unit, wherever Home Assistant keeps it for that
+  attribute. A light's brightness and a player's volume become a percentage.
+- **`c.attr("…")`** reads an attribute of the card's own entity by name: for one an
+  integration adds itself, or in a set, where the entity has no name. Another
+  entity's is `tv.live("…")`.
+- **`c.state`** is the state of the card's own entity, `c.state.withUnit()` with its
+  unit.
+- **A text is the text itself**: `.value("media_title")` shows the words
+  *media_title*, and so do `.secondary` and `.label`.
 
-An attribute the entity does not have right now shows as nothing. For another
-entity's attribute, or on something with no entity of its own, such as a title,
-ask that entity:
+An attribute the entity does not have right now shows as nothing. To work with
+the value, use `c.expr`, where it is `value.attr.media_title`.
 
-```pkl
-c.title(dump.entities.media_player_tv.live("media_title"))
-```
-
-To work with the value, use `c.expr`, where it is `value.attr.media_title`.
-
-A misspelled attribute in `.value("…")` is refused on a light or a lock, whose
-attributes are known. Anywhere else the card stays empty and the add-on's log
-names it:
+A name misspelled after `attrs.` is flagged as you type, and so is one your light
+cannot have when the dashboard is built. In `c.attr("…")` the card stays empty and
+the add-on's log names it:
 *a dashboard reads the attribute 'media_titel', which Home Assistant does not
 document and none of these has now: media_player.tv*. An attribute Home Assistant
 documents is never reported, even while the entity lacks it, and neither is one

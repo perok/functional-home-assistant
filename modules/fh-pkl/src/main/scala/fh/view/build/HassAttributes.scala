@@ -18,7 +18,12 @@ private[build] object HassAttributes {
     OfAnyEntity(name) || RegistryDump.CapabilityAttributes(name) ||
       ofDomain.get(domain).exists(_(name))
 
-  /** `ANY_REPORTS` in `hass.pkl`, which `HassVocabularySuite` holds to this. */
+  /** The class in `hass/attributes.pkl` holding a domain's, which
+    * `HassVocabularySuite` holds to these.
+    */
+  def className(domain: String): String =
+    domain.split('_').map(_.capitalize).mkString
+
   val OfAnyEntity: Set[String] = Set(
     "assumed_state",
     "attribution",

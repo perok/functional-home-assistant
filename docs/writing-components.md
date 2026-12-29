@@ -196,7 +196,7 @@ slots {
 A reading shows the entity's state, after running its `steps` on it in order.
 Leave `entityId` out and it reads the card's own entity. `core/simple.pkl` has
 readings that need no expression engine — `simpleMod.attr("battery")`,
-`simpleMod.attrUnit("temperature")` (the attribute with its unit),
+`simpleMod.attr("temperature").withUnit()` (the attribute with its unit),
 `simpleMod.duration(60)` — and, for a yes/no slot, a condition such as
 `q.entity(door).stateIs("on")` fills one directly. Either may read another
 entity than the card's: a condition names its own, and a reading takes

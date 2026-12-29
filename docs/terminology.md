@@ -54,7 +54,8 @@ has none unless the HA layer gives it one (`subject`).
 
 **Its button** — a button that names no target: the card holding it fills it in from its
 **subject entity**, and shows nothing where that entity cannot do it. Written through `c.its`
-(`c.its.toggle`), against a **building block** that names its target (`c.tap.toggle(l)`).
+(`c.its.toggle`), against a **building block** that names its target (`c.tap.toggle(l)`). `c.its.percent`
+and `c.its.level` are readings of a slider's own **axis**, which the slider fills in.
 ADR 0015.
 
 **Axis** — one value of an entity a slider can drive (`hass.Axis`): where it is read and written,

@@ -406,7 +406,7 @@
                                   "kind" : "Entity",
                                   "part" : {
                                     "kind" : "Attr",
-                                    "name" : "unit_of_measurement"
+                                    "name" : "temperature_unit"
                                   }
                                 }
                               }
@@ -701,7 +701,7 @@
                                   "kind" : "Entity",
                                   "part" : {
                                     "kind" : "Attr",
-                                    "name" : "unit_of_measurement"
+                                    "name" : "temperature_unit"
                                   }
                                 }
                               }

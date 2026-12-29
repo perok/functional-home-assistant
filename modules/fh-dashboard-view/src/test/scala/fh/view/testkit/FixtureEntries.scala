@@ -89,7 +89,7 @@ object FixtureEntries {
         |  })
         |  (c.entityCard(kitchen)) {
         |    end { c.its.toggle }
-        |    bottom { c.entitySlider(kitchen).value("percent"); c.entityCard(temp) }
+        |    bottom { c.entitySlider(kitchen).value(c.its.percent); c.entityCard(temp) }
         |  }
         |  (c.lock.controls(lock) as c.EntityCard) { bottom { c.label("Shuts itself at ten") } }
         |  (c.entitySlider(kitchen)) { end { c.its.toggle } }
@@ -347,7 +347,7 @@ object FixtureEntries {
         |card = (c.column) {
         |  children {
         |    c.entitySlider(kitchen)
-        |    c.entitySlider(kitchen).value("percent")
+        |    c.entitySlider(kitchen).value(c.its.percent)
         |    (c.entitySlider(kitchen)) { end = new Listing { c.pill(c.tap.call(c.tap.service("light/toggle"), kitchen)).icon("mdi:power") } }
         |    c.entitySlider(dump.entities.light_plug).secondary(c.attr("friendly_name"))
         |    (c.entitySlider(kitchen).label(long)) { end = new Listing { c.tap.toggle(kitchen) } }
@@ -414,7 +414,8 @@ object FixtureEntries {
           "max_temp" -> Json.fromInt(30),
           "target_temp_step" -> Json.fromDoubleOrNull(0.1),
           "temperature" -> Json.fromDoubleOrNull(20.5),
-          "current_temperature" -> Json.fromDoubleOrNull(19.8)
+          "current_temperature" -> Json.fromDoubleOrNull(19.8),
+          "temperature_unit" -> Json.fromString("°C")
         )
       ),
       FixtureEntity(
@@ -458,8 +459,8 @@ object FixtureEntries {
         |
         |card = (c.column) {
         |  children {
-        |    (c.entityCard(heater).value("current_temperature")) { end { c.stepper(heater) } }
-        |    (c.entityCard(heater).value("current_temperature")) { bottom { c.stepper(heater) } }
+        |    (c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())) { end { c.stepper(heater) } }
+        |    (c.entityCard(heater).value(heater.attrs.current_temperature.withUnit())) { bottom { c.stepper(heater) } }
         |    (c.entityCard(guests)) { end { c.stepper(guests).pressStep(2) } }
         |    (c.entityCard(dump.entities.media_player_speaker)) { bottom { c.thinSlider(dump.entities.media_player_speaker); c.select(dump.entities.media_player_speaker.sources).style("dropdown") } }
         |    (c.entityCard(kitchen)) { end { c.stepper(kitchen) }; bottom { c.thinSlider(kitchen) } }
@@ -536,12 +537,12 @@ object FixtureEntries {
         |card = (c.column) {
         |  children {
         |    (c.entitySlider(lamp)) { end = new Listing { c.tap.toggle(lamp); c.its.mainControl }; members {
-        |      c.entitySlider(lamp2).value("percent").icon(null).fromChooser()
-        |      c.entitySlider(dimmer).value("percent").icon(null).fromChooser()
+        |      c.entitySlider(lamp2).value(c.its.percent).icon(null).fromChooser()
+        |      c.entitySlider(dimmer).value(c.its.percent).icon(null).fromChooser()
         |    } }
         |    (c.entitySlider(dimmer)) { end = new Listing { c.tap.toggle(dimmer) }; members {
-        |      (c.entitySlider(lamp).value("percent").icon(null)) { label = "${SmokeDashboard.longName}" }
-        |      c.entitySlider(lamp2).value("percent").icon(null)
+        |      (c.entitySlider(lamp).value(c.its.percent).icon(null)) { label = "${SmokeDashboard.longName}" }
+        |      c.entitySlider(lamp2).value(c.its.percent).icon(null)
         |    } }.secondary("Kitchen")
         |    (c.entitySlider(kitchen)) { members { c.entityCard(dump.entities.light_living_room) } }
         |  }

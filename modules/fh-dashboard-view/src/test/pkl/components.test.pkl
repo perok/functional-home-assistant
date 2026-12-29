@@ -382,11 +382,39 @@ facts {
   }
 
   ["an attribute a light cannot have is refused, one it can is not"] {
-    module.catch(() -> c.entityCard(kitchen).value("brigtness").slots).contains("no attribute 'brigtness'")
-    c.entityCard(kitchen).value("color_mode").slotsByName.containsKey("value")
-    c.entityCard(kitchen).value("friendly_name").slotsByName.containsKey("value")
-    // A kind that lists none is not held to a list.
-    c.entityCard(outside).value("anything").slotsByName.containsKey("value")
+    // `kitchen` lists no colour modes, so all it is known to have is this.
+    kitchen.attrs.color_mode == kitchen.live("color_mode")
+    kitchen.attrs.friendly_name == kitchen.live("friendly_name")
+    module.catch(() -> kitchen.attrs.rgb_color).contains("light.kitchen has no attribute 'rgb_color'. It can have: color_mode")
+    dimmer.attrs.brightness == dimmer.live("brightness")
+  }
+
+  ["a text is the text, whatever it names, on every card and in every place"] {
+    local textIn = (n: nodeMod.Node, slot: String) -> n.slotsByName[slot].value
+    textIn.apply(c.entityCard(kitchen).value("brightness"), "value") == "brightness"
+    textIn.apply(c.entityCard(kitchen).secondary("brightness"), "secondary") == "brightness"
+    textIn.apply(c.entitySlider(dimmer).value("percent").headNode, "state") == "percent"
+  }
+
+  ["a reading gets its unit from where Home Assistant keeps it"] {
+    local unitOf = (r: slotMod.Reading) -> r.withUnit().steps.toList().last
+    local at = (a: String) -> new simpleMod.WithUnit { unit = simpleMod.attrOf(a) }
+    unitOf.apply(c.state) == at.apply("unit_of_measurement")
+    unitOf.apply(c.attr("current_temperature")) == at.apply("temperature_unit")
+    unitOf.apply(c.attr("wind_gust_speed")) == at.apply("wind_speed_unit")
+    unitOf.apply(c.attr("my_own")) == at.apply("unit_of_measurement")
+    unitOf.apply(c.attr("current_humidity")) == new simpleMod.WithUnit { unit = "%" }
+    unitOf.apply(c.attr("azimuth")) == new simpleMod.Suffix { text = "°" }
+    unitOf.apply(dimmer.attrs.brightness) == new simpleMod.Percent { min = 0; max = 255 }
+    // Another entity's reading stays its own.
+    dimmer.attrs.brightness.withUnit().entityId == dimmer.entity_id
+    // An expression has the value in its own hands.
+    module.catch(() -> c.expr("value.state").withUnit()).contains("write the unit in it")
+  }
+
+  ["the slider's own readings are a slider's"] {
+    module.catch(() -> c.entityCard(dimmer).value(c.its.percent).slotsByName["value"].value.source)
+      .contains("c.entitySlider(l).value(c.its.percent)")
   }
 
   ["a service that takes no target is run, one that needs it is not"] {
@@ -777,12 +805,11 @@ facts {
       .contains("this card has none")
   }
 
-  ["an entity card refuses an attribute its entity cannot have, where the kind lists them"] {
+  ["an entity's attributes are the documented ones of its kind, any other by name"] {
     // Documented, with none of them reported now.
-    c.entityCard(plainLock).value("code_format").slotsByName.containsKey("value")
-    c.entityCard(plainLock).value("entity_picture").slotsByName.containsKey("value")
-    module.catch(() -> c.entityCard(plainLock).value("code_fromat").slotsByName)
-      .contains("lock.plain has no attribute 'code_fromat'")
+    plainLock.attrs.code_format == plainLock.live("code_format")
+    plainLock.attrs.entity_picture == plainLock.live("entity_picture")
+    module.catch(() -> plainLock.attrs.getProperty("code_fromat")).contains("code_fromat")
     c.entityCard(plainLock).value(c.attr("battery_level")).slotsByName.containsKey("value")
   }
 
@@ -928,7 +955,6 @@ facts {
 
   ["what an entity cannot do fails in the call itself, whose line the error then names"] {
     // Nothing here reads the card, so each fails only if the function checks.
-    module.catch(() -> c.entityCard(kitchen).value("brigtness")).contains("light.kitchen has no attribute")
     module.catch(() -> c.entitySlider(outside)).contains("c.entitySlider(sensor.outside)")
     module.catch(() -> c.thinSlider(outside)).contains("c.thinSlider(sensor.outside)")
     module.catch(() -> c.stepper(outside)).contains("c.stepper(sensor.outside)")
@@ -1133,7 +1159,7 @@ facts {
     }
     // As a group's rows are composed: the caller does not know, and does not
     // have to, which of a group's lights can dim.
-    local row = (c.entitySlider(switchOnly)).value("percent")
+    local row = (c.entitySlider(switchOnly)).value(c.its.percent)
     row.toggleOnly
     row.headNode.slotsByName["toggle"].value == true
     // The whole track posts the domain's own toggle.
@@ -1163,7 +1189,7 @@ facts {
     // ...and a light that CAN dim is untouched by all of it — as is one that
     // says NOTHING about its modes, which is what an entity that was
     // unavailable when the dump was taken looks like.
-    local dim = (c.entitySlider(dimmer)).value("percent")
+    local dim = (c.entitySlider(dimmer)).value(c.its.percent)
     !dim.toggleOnly
     !(c.entitySlider(kitchen)).toggleOnly
     !dim.slotsByName.containsKey("toggle")
@@ -1419,17 +1445,15 @@ facts {
     // A plain sensor: no state icon, so its glyph is the domain's literal.
     local tile = new tileMod.Tile {
       label = outside.entity_id
-      value = slotMod.valueSlot(null)
+      value = c.state.withUnit()
       icon = "mdi:eye"
       tapAction = c.tap.default(outside)
       subject = outside.entity_id
     }
     c.entityCard(outside).slots == tile.slots
     c.entityCard(outside).cardDef == tile.cardDef
-    // The entity card's own inputs mean something about ITS entity — an
-    // attribute name — and become a tile reading.
-    c.entityCard(outside).value("battery").slots
-      == (tile) { value = slotMod.valueSlot("battery") }.slots
+    c.entityCard(outside).value(c.attr("battery")).slots
+      == (tile) { value = c.attr("battery") }.slots
   }
 
   ["an entity slider is a base slider with its inputs filled, and nothing more"] {

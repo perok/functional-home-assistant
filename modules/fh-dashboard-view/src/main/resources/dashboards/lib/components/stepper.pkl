@@ -5,6 +5,7 @@ import "../core/simple.pkl" as simpleMod
 import "../core/slot.pkl" as slotMod
 import "../hass.pkl"
 import "base/stepper.pkl" as stepperBase
+import "its.pkl" as itsMod
 import "slider.pkl" as sliderMod
 
 /// [[stepperBase.Stepper]] over an axis: what a slider on it would set, by the
@@ -14,7 +15,7 @@ class EntityStepper extends stepperBase.Stepper {
   // The same reading, range and call as the slider's.
   hidden slider: sliderMod.EntitySlider =
     let (o = on) let (s = sliderMod.thinOf(o, "c.stepper"))
-      (s) { value = if (s.axis.shown == "level" || s.axis.unit != "") "level" else "percent" }
+      (s) { value = if (s.axis.shown == "level" || s.axis.unit != "") itsMod.level else itsMod.percent }
   subject = slider.entity.entity_id
   name = slider.entity.friendly_name ?? slider.entity.entity_id
   rangeMin = slider.rangeMin

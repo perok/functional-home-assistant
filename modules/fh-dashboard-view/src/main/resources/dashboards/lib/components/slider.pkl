@@ -51,10 +51,6 @@ const local function sliderFillColourRamp(minK: Int, maxK: Int): String =
 /// nullability error the editor shows (ADR 0013, "Shapes considered").
 typealias SlideAxis = hass.Entity|hass.Axis
 
-/// The values a slider has names for: the state, the number it sets with its
-/// unit, and that number as a percentage of the range. Anything else is a reading; see [[EntitySlider.value]].
-typealias SliderValue = "state"|"level"|"percent"|slotMod.Reading
-
 /// A slider on an axis of any entity, or on an entity with a
 /// [[hass.Entity.mainAxis]]; any other is a build error. The card is
 /// [[sliderBase.Slider]].
@@ -137,22 +133,23 @@ class EntitySlider extends sliderBase.Slider {
       if (axis.sentWith == null) simpleMod.within(rangeMin, rangeMax)
       else List(simpleMod.checkCel("value.size() > 0 && value[0] >= \(minExpr) && value[0] <= \(maxExpr)")))
   icon = icons.iconOf(entity)
-  /// What the line reads out: the state, the number it sets (`"level"`), that
-  /// as a percentage of the range, a reading, or null for nothing. The names are
-  /// shorthands for readings that need the axis config, which is exposed for
-  /// splicing:
+  /// What the line reads out: text or a reading, null for nothing.
+  /// `c.its.level` is the number it sets and `c.its.percent` that as a share of
+  /// the range; what they are worked out from is exposed for splicing:
   ///
   ///   (c.entitySlider(l)) { value = c.expr("\(percentExpr) + ' · ' + value.state") }
   ///   (c.entitySlider(l)) { value = c.exprOf(power, #"value.state + ' W'"#) }
   ///
   /// A head with member rows reads out nothing; the rows carry their own.
-  hidden value: SliderValue? = if (members.isEmpty) axis.shown else null
+  value =
+    if (!members.isEmpty) null
+    else if (axis.shown == "state") simpleMod.state()
+    else if (axis.shown == "percent") itsMod.percent
+    else itsMod.level
   // Read, not positioned, so whole numbers; no position (a light that is off) reads 0 %.
   hidden percentExpr: String =
     "\(valueExpr).optMap(v, str(math.round((double(v) - \(minExpr)) * 100.0 / (\(maxExpr) - \(minExpr)))) + ' %').orValue('0 %')"
-  // A toggle-only row would read a permanent "0 %", and a group's rows usually
-  // get `percent` in one `map`. An author's own reading is left alone.
-  local readOut: SliderValue? = if (toggleOnly && (value == "level" || value == "percent")) "state" else value
+  dragShows = if (value is itsMod.ControlReading && !toggleOnly) value.shows else null
   // What it sets, as it is read.
   hidden level: slotMod.Reading =
     if (element != null) slotMod.celReading("\(valueExpr).optMap(v, math.round(v)).orValue(\(rangeMin.toFloat()))")
@@ -184,20 +181,21 @@ class EntitySlider extends sliderBase.Slider {
   hueTrack = hue
   kelvinTrack = on is hass.ColourTemp && reportsKelvin
   shownValue =
-    if (readOut == null) null
-    else if (readOut is slotMod.Reading) slotMod.textReading(readOut)
-    else if (readOut == "percent")
+    if (dragShows == "percent")
       (if (element != null) slotMod.celReading(percentExpr)
       else (level) { steps { new simpleMod.Percent { min = rangeMin; max = rangeMax } } }) {
         default = "0 %"
       }
-    else if (readOut == "level")
+    else if (dragShows == "level")
       (slotMod.textReading(if (unit == "") level else (level) { steps { new simpleMod.Suffix { text = unit } } })) {
         // A thermostat that is off has no target.
         default = "–"
       }
-    else simpleMod.state()
-  dragShows = if (readOut == "level") "level" else if (readOut == "percent") "percent" else null
+    // A toggle-only row would read a permanent "0 %", and a group's rows usually
+    // get `percent` in one loop.
+    else if (value is itsMod.ControlReading) simpleMod.state()
+    else if (value is slotMod.Reading) slotMod.textReading(value)
+    else value
   commit = commitTap
   press = if (toggleOnly) toggleTap else null
 
@@ -306,7 +304,6 @@ class EntitySlider extends sliderBase.Slider {
   function min(m: Number): this = (this) { min = m }
   function max(m: Number): this = (this) { max = m }
   function valueAttr(a: String): this = (this) { valueAttr = a }
-  function value(v: SliderValue?): this = (this) { value = v }
   /// No switch of its own: it shows the control chosen by the nearest switch
   /// above it, a group head's or [[controlChooser]]'s, greyed on one its light
   /// lacks. One press, the whole group on colour. A light with no main

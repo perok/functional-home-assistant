@@ -75,17 +75,34 @@ class HassVocabularySuite extends munit.FunSuite {
     assertEquals(HassVocabulary.ColourModes, listed)
   }
 
-  test("the attributes of any entity agree with hass.pkl's") {
+  /** Each class of `hass/attributes.pkl`, as the properties it has, every one
+    * reading the attribute of its own name.
+    */
+  private lazy val attributeClasses: Map[String, Set[String]] = {
     val src = BundledLib
       .entries()
-      .collectFirst { case ("hass.pkl", b) => new String(b, "UTF-8") }
-      .getOrElse(fail("hass.pkl is not in the bundled lib"))
-    val listed = """ANY_REPORTS: Set<String> = Set\(([^)]*)\)""".r
-      .findFirstMatchIn(src)
-      .map(m => """"([a-z_]+)"""".r.findAllMatchIn(m.group(1)).map(_.group(1)))
-      .getOrElse(fail("hass.pkl declares no ANY_REPORTS"))
-      .toSet
-    assertEquals(HassAttributes.OfAnyEntity, listed)
+      .collectFirst { case ("hass/attributes.pkl", b) =>
+        new String(b, "UTF-8")
+      }
+      .getOrElse(fail("hass/attributes.pkl is not in the bundled lib"))
+    val property = """(?m)^  (\w+): hass\.Live = [\w.]+\("(\w+)"\)$""".r
+    """(?ms)^(?:open )?class (\w+)[^{]*\{(.*?)^\}""".r
+      .findAllMatchIn(src)
+      .map { c =>
+        val read = property.findAllMatchIn(c.group(2)).toList
+        read.foreach(m => assertEquals(m.group(1), m.group(2), c.group(1)))
+        c.group(1) -> read.map(_.group(1)).toSet
+      }
+      .toMap
+  }
+
+  test("an entity's attributes are the ones Home Assistant documents") {
+    assertEquals(
+      attributeClasses,
+      HassAttributes.ofDomain.map((domain, names) =>
+        HassAttributes.className(domain) -> names
+      ) + ("Attributes" -> HassAttributes.OfAnyEntity)
+    )
   }
 
   test("SensorStateClass agrees with the vendored union") {

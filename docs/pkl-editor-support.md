@@ -31,6 +31,9 @@ case at once.
 | a card's builders after a layout builder | completion | `card = c.entityCard(light).columns(3).‸` | works |  |
 | a subclass's builders after one it inherits | completion | `card = c.entitySlider(light).disabled(false).‸` | works |  |
 | the components through the package import | completion | `card = c.‸` | works |  |
+| the attributes documented for an entity's kind | completion | `card = c.entityCard(light).secondary(light.attrs.‸)` | works |  |
+| a reading's unit | completion | `card = c.entityCard(light).secondary(c.attr("brightness").‸)` | works |  |
+| a misspelled attribute, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(light.attrs.brigtn‸ess)` | works |  |
 | a string-literal union's values | completion | `card = c.entityCard(light).stick("‸")` | works |  |
 | a set's entity inside `render((l) -> …)` | completion | `card = (c.column) { children { q.from(dump.lights.all).render((l) -> c.entityCard(l).label(l.‸)).build() } }` | works |  |
 | a builder's doc comment on hover | hover | `card = c.entityCard(light).colu‸mns(3)` | works |  |

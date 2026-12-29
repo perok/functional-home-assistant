@@ -116,6 +116,9 @@ class Suffix extends Simple {
   text: slotMod.Operand
 }
 
+/// The value, a space and the unit; the value alone where there is no unit, or
+/// one that is not text, and an empty value stays empty.
+/// [[slotMod.Reading.withUnit]] knows where the unit is.
 class WithUnit extends Simple {
   kind: "WithUnit" = "WithUnit"
   unit: slotMod.Operand
@@ -194,16 +197,6 @@ const function checkCel(test: String): Step =
 /// An attribute of the reading's entity, as a step's operand.
 const function attrOf(attrName: String): slotMod.EntityRead =
   new slotMod.EntityRead { part = new Attr { name = attrName } }
-
-/// `value.state + value.attr[?'attribute'].optMap(u, ' ' + u).orValue('')`. A unit that is
-/// not a String renders the state alone, and an empty state stays empty.
-const function suffixUnit(attrName: String): slotMod.Reading =
-  new slotMod.Reading { steps { new WithUnit { unit = attrOf(attrName) } } }
-
-/// The attribute, a space and its `unit_of_measurement` when it has one;
-/// absent renders `""` and the slot's default applies.
-const function attrUnit(attrName: String): slotMod.Reading =
-  (attr(attrName)) { steps { new WithUnit { unit = attrOf("unit_of_measurement") } } }
 
 /// `'literal' + value.state`.
 const function prefix(lit: String): slotMod.Reading =

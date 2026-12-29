@@ -271,7 +271,7 @@ class SliderControls extends nodeMod.Node {
 ///     icon = "mdi:lightbulb-group"
 ///     secondary = c.exprOf(dump.entities.sensor_kitchen_temp, #"value.state + ' °C'"#)
 ///     end { c.tap.toggle(dump.entities.light_lys) }
-///     members { for (m in dump.entities.light_lys.members) { c.entitySlider(m).value("percent").icon(null) } }
+///     members { for (m in dump.entities.light_lys.members) { c.entitySlider(m).value(c.its.percent).icon(null) } }
 ///   }
 ///
 /// Members are ordinary nodes — another grouped slider, an [[EntityCard]], a
@@ -301,7 +301,7 @@ open class Slider extends nodeMod.Node {
   hidden fillDefault: String = "var(--fh-accent)"
   /// What the line reads out, null for nothing.
   hidden value: (String|slotMod.Reading)? = null
-  /// [[value]] as shown, for a subclass where a String means more than itself.
+  /// [[value]] as shown, for a subclass that works one out from its range.
   hidden shownValue: (String|slotMod.Reading)? = value
   /// How a drag moves the value before the entity answers: as the position in
   /// percent, or as the number itself with [[unit]] after it. Null leaves it.

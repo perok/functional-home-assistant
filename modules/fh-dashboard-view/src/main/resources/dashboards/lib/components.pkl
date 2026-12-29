@@ -273,9 +273,13 @@ function iff(p: slotMod.Expr|Boolean|varMod.ValueIs): iffMod.If = iffMod.iff(p)
 function expr(s: String): slotMod.Reading = slotMod.expr(s)
 /// [[expr]] over another entity than the card's.
 function exprOf(eo: hass.Entity, s: String): slotMod.Reading = slotMod.exprOf(eo, s)
+/// The state of the card's entity, live: `c.entityCard(l).secondary(c.state)`, and
+/// `c.state.withUnit()`.
+hidden state: slotMod.Reading = simpleMod.state()
 /// One live attribute of the card's entity, blank when absent:
-/// `c.entityCard(tv).secondary(c.attr("media_title"))`. A bare text is the text
-/// itself, but for an entity card's `value`. Another entity's: `tv.live("media_title")`.
+/// `c.entityCard(tv).secondary(c.attr("media_title"))`, with its unit as
+/// `c.attr("current_temperature").withUnit()`. A bare text is the text itself.
+/// Another entity's, or offered as you type: `tv.attrs.media_title`.
 function attr(attrName: String): slotMod.Reading = slotMod.attr(attrName)
 /// Whether `e`'s state is one of `states`, live:
 /// `c.button(…).disabled(c.stateIn(l, List("open")))`.

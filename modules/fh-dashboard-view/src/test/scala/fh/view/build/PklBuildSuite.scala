@@ -574,12 +574,39 @@ class PklBuildSuite extends munit.FunSuite {
 
   test("an error in our library is told at the author's line") {
     val told = withServices(
-      """c.entityCard(dump.entities.light_kitchen).value("brigtness").slots"""
+      """dump.entities.light_kitchen.attrs.rgb_color"""
     ).left.getOrElse("")
-    assert(told.contains("no attribute 'brigtness'"), clue = told)
+    assert(told.contains("no attribute 'rgb_color'"), clue = told)
     assert(told.contains("at probe#v"), clue = told)
     assert(!told.contains("fh-dashboard@"), clue = told)
     assert(!told.contains("pkl.base"), clue = told)
+  }
+
+  test("an entity of any kind offers what Home Assistant documents for it") {
+    val kinds = HassAttributes.ofDomain.toList.map((domain, names) =>
+      // The one every light has, whatever its colour modes.
+      domain -> (if (domain == "light") "color_mode" else names.min)
+    )
+    val d = PklFixture.buildDashboard(
+      "attrs",
+      s"""amends "@fh-dashboard/entry.pkl"
+         |import "@fh-dashboard/components.pkl" as c
+         |import "@fh-home/dump.pkl" as dump
+         |card = c.column(new {
+         |${kinds
+          .map((domain, name) =>
+            s"  c.label(dump.entities.${domain}_one.attrs.$name)"
+          )
+          .mkString("\n")}
+         |})
+         |""".stripMargin,
+      HouseFixture.dumpWith(
+        kinds.map((domain, _) =>
+          FixtureEntity(s"$domain.one", "on", Map.empty)
+        )*
+      )
+    )
+    assertEquals(d.validated.left.toOption, None)
   }
 
   test("a set nobody said how to show cannot be placed") {
@@ -2139,7 +2166,7 @@ class PklBuildSuite extends munit.FunSuite {
       """light: hass.GenericEntity = new { entity_id = "light.lys"; domain = "light" }
         |a: hass.GenericEntity = new { entity_id = "light.a"; domain = "light" }
         |cover: hass.GenericEntity = new { entity_id = "cover.blind"; domain = "cover" }
-        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value("percent") } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call(c.tap.service("homeassistant/toggle"), light)).icon("mdi:power") } }
+        |node = (c.entitySlider(light)) { members { for (m in List(a, cover)) { c.entitySlider(m).value(c.its.percent) } }; icon = "mdi:lightbulb-group"; end { c.pill(c.tap.call(c.tap.service("homeassistant/toggle"), light)).icon("mdi:power") } }
         |""".stripMargin
     )
     assertEquals(group.card, "slider")
