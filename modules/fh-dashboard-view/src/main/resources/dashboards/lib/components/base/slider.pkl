@@ -731,8 +731,10 @@ const local sliderCss: String = """
   /* The master's track spans the whole card, members included, so a drag lands
      on the master wherever its fill is. */
   .fh-slider-master.fh-slider-body>.fh-slider>.fh-slider-fill{pointer-events:none}
-  /* Behind the rows the line would show in the gaps between them. */
-  .fh-slider-master>.fh-slider-head~.fh-slider>.fh-slider-fill::after{content:none}
+  /* The line runs behind the rows, seen in the gaps between them: thicker than a
+     row's own, so its pieces read as one line, the group's. */
+  .fh-slider-master:not(.fh-slider-solid)>.fh-slider-head~.fh-slider>.fh-slider-fill::after{inline-size:min(.375rem,100%)}
+  .fh-slider-solid.fh-slider-master>.fh-slider-head~.fh-slider>.fh-slider-fill::after{content:none}
   /* Above the master's span, and indented to the head's badge, so the rows read
      as the head's own. */
   .fh-slider-members{display:flex;flex-direction:column;gap:.25rem;

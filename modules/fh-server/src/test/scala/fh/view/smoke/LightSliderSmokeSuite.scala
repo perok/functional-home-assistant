@@ -332,8 +332,8 @@ class LightSliderSmokeSuite extends SmokeSuite {
             .map(h => field[String](h, "label") -> field[String](h, "end"))
             .distinct
           assert(ends.contains("yellow" -> "rgb(255, 225, 90)"), clue = ends)
-          // The group's own fill is behind its rows, and has none.
-          assert(ends.contains("red" -> ""), clue = ends)
+          // A group's too, behind its rows.
+          assert(ends.contains("red" -> "rgb(230, 40, 40)"), clue = ends)
         }
       }.void
     }
