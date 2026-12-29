@@ -348,9 +348,9 @@ renders HTML and keeps it live with [Datastar](https://data-star.dev) (SSE HTML-
   carries its entity's own `iconFor` badge unless told otherwise (`icon = null` for none), and
   `icon`/`secondary`/`end` are optional pieces a plain row simply doesn't carry
   (`.value(…)` picks what a line reads out —
-  `"level"` (the number it sets, with its unit)/`"percent"`/`"state"`/`null` for nothing, or any `expr`/`exprOf`, the names being shorthands for the two
-  readings that need the card's resolved axis config, which `percentExpr`/`valueExpr`/`minExpr`/
-  `maxExpr` expose for splicing — and defaults by shape: a head with rows under it reads out nothing;
+  `c.its.level` (the number it sets, with its unit)/`c.its.percent`, the two that need the card's resolved axis config, any
+  other reading (`c.state`, `e.attrs.x.withUnit()`, `c.expr`), a String as the text it is, or `null` for nothing;
+  `percentExpr`/`valueExpr`/`minExpr`/`maxExpr` expose the config for splicing — and defaults by shape: a head with rows under it reads out nothing;
   a light whose only colour mode is `onoff` renders the same row as a TOGGLE — full-bleed fill in the
   accent, the track itself a button, no range input — so a group member that cannot dim still
   looks like the rows beside it),

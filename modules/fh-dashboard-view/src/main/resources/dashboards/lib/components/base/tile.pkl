@@ -53,8 +53,6 @@ open class Tile extends nodeMod.ActiveNode {
   /// What the tile reads out, null for nothing. A reading is carried as a signal
   /// (ADR 0017): a temperature ticking costs a few bytes instead of the tile.
   hidden value: (String|slotMod.Reading)? = null
-  /// [[value]] as shown, for a subclass where a String means more than itself.
-  hidden shownValue: (String|slotMod.Reading)? = value
   hidden secondary: slotMod.Secondary? = null
   /// An MDI name (`mdi:lock`) or a reading of one, null for no badge.
   hidden icon: icons.Icon? = null
@@ -80,8 +78,8 @@ open class Tile extends nodeMod.ActiveNode {
     bottomSlot.of(buttonMod.placed(shownBottom))
     slotMod.subject.of(subject)
     slotMod.liveText(labelSlot, label)
-    when (shownValue != null) {
-      slotMod.liveText(valueSlot, shownValue!!)
+    when (value != null) {
+      slotMod.liveText(valueSlot, if (value is slotMod.Reading) slotMod.textReading(value) else value)
     }
     badgeMod.iconOf(icon)
     slotMod.secondary(secondarySlot, secondary)

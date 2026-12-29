@@ -58,8 +58,7 @@ so a page showing it beside other tiles carries one tile card.
 **An option has one name on every card**, base and entity alike, as a property and as the method of
 that name: `label`, `value`, `secondary`, `icon`, `active`, `disabled`, `tapAction`; null leaves the
 piece out. A fact in `components.test.pkl` holds every class to it. An entity card fills them in from
-its entity, so a base card needs no names of its own for the same things, and where a String means
-more than itself (`value("brightness")`) the card turns `value` into `shownValue`.
+its entity, so a base card needs no names of its own for the same things.
 
 Shared inputs keep one meaning across tiers: `secondary` is HA's name for the line below a card's
 main text, a literal or a reading everywhere; `disabled` is a boolean input on every pressable
@@ -142,6 +141,19 @@ and means "this card's own entity":
 - **One the entity cannot do shows nothing**, so one list serves a loop over mixed lights; the cost
   is the editor check a building block gives on a single named light, which is why both exist.
 - An item is neither a tap nor a node, and a card about no entity refuses it at the build.
+
+**Two are readings**, `c.its.percent` and `c.its.level`: what a slider sets, which only it can work out,
+since its control and range follow its switch. The slider recognises them in its `value` and lets a
+drag move them; anywhere else reading one fails the build, saying what to write.
+
+### A text is a text
+
+A String handed to `.value`, `.secondary` or `.label` is shown as it stands, on every card, and what is
+read is a reading: `c.state`, `c.attr("x")`, `e.attrs.x`, `c.expr(…)`. A String that named an attribute
+in one place and was text in the next had to be looked up per card. **No card refuses a text that looks
+like an attribute's name**: any text may be meant.
+
+### How a `c.its` item resolves
 
 Each item resolves against a `Holder` — the card's subject and whatever else the card knows — to a
 building block, or to nothing. **Adding an item**: a class in `its.pkl` whose `resolve` returns an

@@ -18,7 +18,7 @@ function gauge(of: hass.Entity|slotMod.Reading, from: Number, to: Number): gauge
       rangeMin = from
       rangeMax = to
       middle {
-        textMod.label((slotMod.valueSlot(null)) { entityId = e.entity_id }).cellClass(gaugeBase.LARGE)
+        textMod.label((slotMod.stateWithUnit) { entityId = e.entity_id }).cellClass(gaugeBase.LARGE)
         textMod.label(slotMod.labelSlot(e, null) as String)
       }
     }

@@ -817,7 +817,7 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
          |
          |card = (c.column) {
          |  children {
-         |    c.entitySlider(dump.entities.${plug.dumpKey}).value("percent")
+         |    c.entitySlider(dump.entities.${plug.dumpKey}).value(c.its.percent)
          |  }
          |}
          |""".stripMargin

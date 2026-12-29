@@ -9,6 +9,7 @@ module core.slot
 
 import "../hass.pkl"
 import "../hass/active.pkl" as activeTables
+import "../hass/attributes.pkl" as hassAttributes
 import "choice.pkl" as choiceMod
 import "predicate.pkl" as predMod
 import "simple.pkl" as simpleMod
@@ -90,6 +91,15 @@ open class Reading extends Expr {
   valueWhileSlot: Reading? =
     if (predMod.settled(valueWhile) == true) null
     else nodeMod.booleanReading(predMod.conditionOf(valueWhile))
+
+  /// With its unit after it, `21.6 °C`, wherever Home Assistant keeps the unit of
+  /// that attribute (`hass/attributes.pkl`); `brightness` and `volume_level` as
+  /// a percentage. Alone where there is no unit.
+  function withUnit(): this =
+    let (r = this) let (src = r.source)
+      if (!(src is EntityRead) || src.part is simpleMod.Whole)
+        throw("`.withUnit()` follows a state or an attribute, `c.state` or `c.attr(\"temperature\")`. After an expression, write the unit in it.")
+      else (r) { steps { hassAttributes.unitStep(src.part?.name) } }
 }
 
 /// A step's operand: a literal, or a part of an entity.
@@ -492,7 +502,10 @@ const function valueOf(e: hass.Entity): Reading =
     let (words = e.stateWords!!)
       // Any other state, `unavailable` say, as itself.
       simpleMod.matchOf(new Mapping { ["on"] = words.on; ["off"] = words.off }, new EntityRead {})
-  else valueSlot(null)
+  else stateWithUnit
+
+/// The state and its unit, an unavailable entity's word in its place.
+const stateWithUnit: Reading = textReading(simpleMod.state().withUnit())
 
 /// A live value for a display field that also takes a plain string, CEL over
 /// the whole entity as `value`:
@@ -509,10 +522,10 @@ const function celReading(expression: String): Reading =
 
 /// `r` as a text hole shows it: a read of a state or a whole entity shows an
 /// unavailable entity's word in place of its reading, the one place the bypass
-/// may be.
+/// may be. A bare state is that word already.
 const function textReading(r: Reading): Reading =
   let (src = r.source)
-    if (src is EntityRead && (src.part == null || src.part is simpleMod.Whole))
+    if (src is EntityRead && !r.steps.isEmpty && (src.part == null || src.part is simpleMod.Whole))
       (r) { bypassUnavailable = true }
     else r
 
@@ -521,13 +534,6 @@ const function labelSlot(entity: hass.Entity?, label: (String|Reading)?): Readin
   if (label != null) label
   else if (entity != null) entity.friendly_name ?? entity.entity_id
   else ""
-
-// null: the state plus the entity's unit. A String names an attribute, with the
-// unit. A Reading is used as given, unit and all, as [[textReading]] shows it.
-const function valueSlot(value: (String|Reading)?): Reading =
-  if (value is Reading) textReading(value)
-  else if (value == null) (simpleMod.suffixUnit("unit_of_measurement")) { bypassUnavailable = true }
-  else simpleMod.attrUnit(value)
 
 /// A card's second line. A String is the text itself, never an attribute name
 /// (that is [[attr]]).

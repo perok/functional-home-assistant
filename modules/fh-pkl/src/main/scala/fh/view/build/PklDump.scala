@@ -40,7 +40,9 @@ object PklDump {
     // One class per entity, carrying exactly its capabilities: reading one it
     // lacks is a Pkl error, not a null.
     val entityDecls = entities.map { case (key, eo) =>
-      val caps = capabilityDecls(eo) ++ schemaGroups(key, eo)
+      val caps =
+        capabilityDecls(eo) ++ documentedAttributes(key, eo) ++
+          schemaGroups(key, eo)
       val body = if (caps.isEmpty) "" else caps.mkString("\n") + "\n"
       s"""class ${entityClass(key)} extends ${entityType(eo)} {
          |$body}
@@ -269,6 +271,7 @@ object PklDump {
        |extends "@fh-dashboard/internal/dump-base.pkl"
        |
        |import "@fh-dashboard/hass.pkl"
+       |import "@fh-dashboard/hass/attributes.pkl" as hassAttributes
        |
        |${entityDecls.mkString("\n\n")}
        |
@@ -567,8 +570,10 @@ object PklDump {
       case Some("input_button")  => "hass.InputButtonEntity"
       case Some("climate")       => "hass.ClimateEntity"
       case Some("fan")           => "hass.FanEntity"
-      case _                     => "hass.GenericEntity"
+      case _                     => GenericEntity
     }
+
+  private val GenericEntity = "hass.GenericEntity"
 
   /** Owned by `hass.Entity`; an attribute of the same name is skipped. */
   private val ReservedProperties = Set(
@@ -584,7 +589,8 @@ object PklDump {
     "translation_key",
     "original_name",
     "members",
-    "volatileAttrs"
+    "volatileAttrs",
+    "attrs"
   )
 
   /** Modelled by the domain's schema, so not redeclared per entity. */
@@ -704,6 +710,20 @@ object PklDump {
 
   private def unvendored(name: String, value: String): String =
     s"  // $name $value is not in the vendored union; re-sync hass/"
+
+  /** `hass/attributes.pkl`'s class for a kind `hass.pkl` has none of its own
+    * for; a modelled one names its own.
+    */
+  private def documentedAttributes(key: String, eo: JsonObject): List[String] =
+    str(eo, "domain")
+      .filter(d =>
+        entityType(eo) == GenericEntity && HassAttributes.ofDomain.contains(d)
+      )
+      .map(d =>
+        s"  hidden attrs: hassAttributes.${HassAttributes.className(d)} = " +
+          s"new { owner = ${tick(s"e_$key")} }"
+      )
+      .toList
 
   /** Each complete capability group, narrowed on the entity's own class
     * (`ColourTemp?` on the domain, `ColourTemp` here), so a named entity needs

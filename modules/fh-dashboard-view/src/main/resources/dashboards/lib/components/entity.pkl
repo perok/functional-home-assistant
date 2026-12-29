@@ -9,7 +9,7 @@ import "base/tile.pkl" as tileMod
 import "its.pkl" as itsMod
 import "moreinfo.pkl"
 
-/// Icon, label, value (the state or an attribute, unit appended; a scene's or a
+/// Icon, label, value (the state with its unit; a scene's or a
 /// button's last activation as a clock time, a door as `closed`,
 /// [[slotMod.valueOf]]), an optional
 /// second line and an optional tap. Its badge is lit while the entity is on, by
@@ -19,19 +19,7 @@ import "moreinfo.pkl"
 open class EntityCard extends tileMod.Tile {
   hidden entity: hass.Entity
   label = slotMod.labelSlot(entity, null)
-  /// A String names an attribute of THIS entity, `value("brightness")`; its
-  /// text is a reading's to write.
-  hidden value: (String|slotMod.Reading)? = slotMod.valueOf(entity)
-  shownValue = known(value).ifNonNull((v) -> slotMod.valueSlot(v))
-  local function known(v: (String|slotMod.Reading)?): (String|slotMod.Reading)? =
-    if (v is String && !entity.mayReport(v))
-      throw(#"""
-        \#(entity.entity_id) has no attribute '\#(v)'. It can have: \#(entity.volatileAttrs.keys.join(", ")).
-        If its integration adds this one, write `.value(c.attr("\#(v)"))`.
-        """#)
-    else v
-  // Checked here too, where the trace still names the author's line.
-  function value(v: (String|slotMod.Reading)?): this = let (checked = known(v)) (this) { value = checked }
+  value = slotMod.valueOf(entity)
   icon = icons.iconOf(entity)
   /// The domain's service, else more-info, and more-info for a lock
   /// ([[moreinfo.defaultTap]]); `null` for no click at all.

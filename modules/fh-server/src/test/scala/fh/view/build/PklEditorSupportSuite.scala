@@ -56,7 +56,7 @@ class PklEditorSupportSuite extends DumpOnTimeout {
     Case(
       "a subclass's builders after one it inherits",
       "card = c.entitySlider(light).disabled(false).‸",
-      """value("percent")""",
+      "value(c.its.percent)",
       Ask.Completion(Set("value", "fromChooser")),
       Status.Works
     ),
@@ -65,6 +65,27 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       "card = c.‸",
       "entityCard(light)",
       Ask.Completion(Set("entityCard", "entitySlider", "column")),
+      Status.Works
+    ),
+    Case(
+      "the attributes documented for an entity's kind",
+      "card = c.entityCard(light).secondary(light.attrs.‸)",
+      "color_mode",
+      Ask.Completion(Set("brightness", "color_mode", "friendly_name")),
+      Status.Works
+    ),
+    Case(
+      "a reading's unit",
+      "card = c.entityCard(light).secondary(c.attr(\"brightness\").‸)",
+      "withUnit()",
+      Ask.Completion(Set("withUnit")),
+      Status.Works
+    ),
+    Case(
+      "a misspelled attribute, flagged before the build",
+      "card = c.entityCard(light).secondary(light.attrs.brigtn‸ess)",
+      "",
+      Ask.Diagnostic("brigtness"),
       Status.Works
     ),
     Case(
