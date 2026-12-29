@@ -8,8 +8,6 @@ import fh.view.auth.AuthSessions
 import fh.view.runtime.TestServer
 import fh.view.testkit.{HouseFixture, LspClient}
 
-import scala.jdk.CollectionConverters.*
-
 /** `/edit` as an author has it: the page's own client, its socket and the
   * pkl-lsp the image ships. What pkl-lsp knows of the library is
   * `PklEditorSupportSuite`'s; here, that its answers reach the page.
@@ -123,10 +121,10 @@ class EditorSmokeSuite extends SmokeSuite {
     page
       .evaluate(
         """() => [...document.querySelectorAll(".cm-line [class^=hl-]")]
-          |  .map(e => e.className + " " + e.textContent)""".stripMargin
+          |  .map(e => e.className + " " + e.textContent).join("\n")""".stripMargin
       )
-      .asInstanceOf[java.util.List[String]]
-      .asScala
+      .toString
+      .linesIterator
       .toList
 
   test("Pkl is coloured, and the CEL in its strings") {
