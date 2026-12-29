@@ -72,8 +72,9 @@ class EntityReadingSuite extends munit.FunSuite {
   )
 
   test("an entity shows what Home Assistant's own card does") {
-    val entities = cases.zipWithIndex.map { case ((domain, state, attrs, _), i) =>
-      FixtureEntity(s"$domain.case_$i", state, attrs)
+    val entities = cases.zipWithIndex.map {
+      case ((domain, state, attrs, _), i) =>
+        FixtureEntity(s"$domain.case_$i", state, attrs)
     }
     val dashboard = PklFixture.buildDashboard(
       "readings",
@@ -81,7 +82,9 @@ class EntityReadingSuite extends munit.FunSuite {
          |import "@fh-dashboard/components.pkl" as c
          |import "@fh-home/dump.pkl" as dump
          |card = c.column(new {
-         |${entities.map(e => s"  c.label(dump.entities.${e.dumpKey}.reading)").mkString("\n")}
+         |${entities
+          .map(e => s"  c.label(dump.entities.${e.dumpKey}.reading)")
+          .mkString("\n")}
          |})
          |""".stripMargin,
       HouseFixture.dumpWith(entities*)
