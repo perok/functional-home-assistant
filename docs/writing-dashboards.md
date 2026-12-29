@@ -320,6 +320,8 @@ made for this:
 | `c.bar.percent(e)` | a progress bar |
 | `c.button("…", tap)`, `c.pill(tap)` | something to press |
 | `c.select(…)` | one of several values |
+| `c.thinSlider(e)` | a slider's track alone, for a `bottom` |
+| `c.stepper(e)` | a minus and a plus around the number, for an `end` or a `bottom` |
 
 Texts and icons can be read live ([below](#text-and-icons-that-follow-home-assistant)).
 To use the same card for several rooms, make it a function:
@@ -579,6 +581,19 @@ c.entitySlider(dump.entities.cover_markise)       // how far open; a fan's speed
 A thermostat's steps are never finer than half a degree. One that can only be
 given a range to stay within has no single temperature to set, so a slider on
 it is an error when the dashboard builds.
+
+Two smaller controls set the same numbers, inside another card:
+
+```pkl
+(c.entityCard(heater)) { end { c.stepper(heater) } }              // − 21.5° +
+(c.entityCard(dump.entities.media_player_stue)) {
+  bottom { c.thinSlider(dump.entities.media_player_stue) }
+}
+```
+
+`c.stepper` is as wide as it needs to be in an `end`, and the card's width in a
+`bottom`. Quick presses add up and are sent once, a moment after the last.
+`.pressStep(5)` changes how much one press adds.
 
 ## Choosing one of several values
 

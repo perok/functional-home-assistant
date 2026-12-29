@@ -133,6 +133,8 @@ open class Axis {
   max: Number
   /// The finest change it takes.
   step: Number = 1
+  /// What one press of a minus or a plus adds or takes.
+  pressStep: Number = step
   /// What follows the number where it is read out, its space included.
   unit: String = ""
   /// How a slider on it reads out by itself.
@@ -151,8 +153,8 @@ open class Axis {
 /// still commits through.
 const domainAxes: Mapping<String, Axis> = new {
   ["light"] = new Brightness {}
-  ["cover"] = new Axis { name = "position"; attr = "current_position"; service = "cover/set_cover_position"; key = "position"; min = 0; max = 100 }
-  ["fan"] = new Axis { name = "percentage"; attr = "percentage"; service = "fan/set_percentage"; key = "percentage"; min = 0; max = 100 }
+  ["cover"] = new Axis { name = "position"; attr = "current_position"; service = "cover/set_cover_position"; key = "position"; min = 0; max = 100; pressStep = 10 }
+  ["fan"] = new Axis { name = "percentage"; attr = "percentage"; service = "fan/set_percentage"; key = "percentage"; min = 0; max = 100; pressStep = 10 }
 }
 
 /// What a `number` or an `input_number` holds: its state.
@@ -195,6 +197,7 @@ class Volume extends Axis {
   min = 0
   max = 1
   step = 0.01
+  pressStep = 0.05
   shown = "percent"
 }
 
@@ -208,6 +211,7 @@ class Brightness extends Axis {
   key = "brightness"
   min = 1
   max = 255
+  pressStep = 25
 }
 
 /// Present only on lights supporting `color_temp`. `PklDump` omits the group
@@ -221,6 +225,7 @@ class ColourTemp extends Axis {
   service = "light/turn_on"
   key = "color_temp_kelvin"
   unit = " K"
+  pressStep = 100
   min = min_kelvin
   max = max_kelvin
   inUseWhen = new { attr = "color_mode"; values = List("color_temp") }

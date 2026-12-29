@@ -31,7 +31,7 @@ const local headNodesSlot: slotMod.NodesSlot = slotMod.nodes("head")
 const local panelNodesSlot: slotMod.NodesSlot = slotMod.nodes("panel")
 const local dragPercent: slotMod.Slot = slotMod.bool("dragPercent")
 const local dragLevel: slotMod.Slot = slotMod.bool("dragLevel")
-const local unitSlot: slotMod.Slot = slotMod.slot("unit")
+const unitSlot: slotMod.Slot = slotMod.slot("unit")
 const local hueTrackSlot: slotMod.Slot = slotMod.bool("hueTrack")
 const local kelvinTrackSlot: slotMod.Slot = slotMod.bool("kelvinTrack")
 const local greyedSlot: slotMod.Slot = slotMod.bool("greyed")
@@ -50,9 +50,15 @@ const local dragPos: String = posFrom("evt.target.value")
 
 // The value as [[Slider.dragShows]] says it follows the drag, for `at`, in JS. The
 // unit is read off the input: spliced into the JS it would need quoting twice.
-const local function dragValue(at: String, input: String, before: String): String =
+const function dragValue(at: String, input: String, before: String): String =
   dragPercent.ifSet(stateSlot.ifSignal(before + stateSlot.assign("Math.round(\(posFrom(at))) + ' %'")))
     + dragLevel.ifSet(stateSlot.ifSignal(before + stateSlot.assign("(\(at)) + \(input).dataset.unit")))
+
+/// The flags [[dragValue]] reads.
+const function dragFlags(shows: ("percent"|"level")?): Listing<slotMod.Slot> = new {
+  dragPercent.setIf(shows == "percent")
+  dragLevel.setIf(shows == "level")
+}
 
 /// A hue track's marker is painted in the hue under it, the same `hsl` the
 /// server's `fillColor` sends, so a drag recolours it before any commit.
@@ -70,7 +76,7 @@ const local function kelvinMarker(k: String): String =
 /// at rest. A second signal beside the value slot, because
 /// `data-on-signal-patch` fires on local writes too, so one signal cannot tell
 /// the server's write from the drag's (ADR 0025).
-const local slideSig: String = slotMod.kept("slide")
+const slideSig: String = slotMod.kept("slide")
 
 /// Adopt what the device says, which is confirmation and correction alike (HA
 /// clamping a brightness needs no case of its own).
@@ -123,7 +129,7 @@ const local commitOnRelease: String =
   "\(tapMod.refusalGuard)\(tapMod.busyGuardChange)\(tapMod.post(tapMod.tapCall, List(slide)))"
 
 const local rangeInput: String = """
-  <input type="range" min="\(minSlot)" max="\(maxSlot)"\(stepSlot.ifSet(#" step="\#(stepSlot)""#))\(dragLevel.ifSet(#" data-unit="\#(unitSlot)""#)) value="\(valueSlot)"
+  <input type="range" aria-label="\(labelSlot)" min="\(minSlot)" max="\(maxSlot)"\(stepSlot.ifSet(#" step="\#(stepSlot)""#))\(dragLevel.ifSet(#" data-unit="\#(unitSlot)""#)) value="\(valueSlot)"
         \(valueSlot.bind)
         \(slotMod.keeps(Map("slide", valueSlot.jsValue)))
         data-bind="\(slideSig)"
@@ -149,6 +155,23 @@ const local toggleButton: String = """
 const local restoreOnRefusal: String =
   #"data-on-signal-patch-filter="{include:/^\#(tapMod.errorSig)$/}" data-on-signal-patch="$\#(tapMod.errorSig) && (\#(rollbackToCommitted))""#
 
+const local trackTemplate: String = """
+  <div class="fh-slider \(trackClasses)" \(restoreOnRefusal)\(tapMod.busyVisual.ifSetElse(" \(tapMod.busyClassChange)", tapMod.refusedClass))>
+    \(toggleSlot.ifUnset(rangeInput))
+    <span class="fh-slider-fill" \(fillStyle)></span>
+    \(toggleSlot.ifSet(toggleButton))
+  </div>
+  """
+
+/// The slider's track on its own, in place of a [[SliderHead]].
+class SliderTrack extends nodeMod.Node {
+  card = "sliderTrack"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-slider-body"
+    template = trackTemplate
+  }
+}
+
 /// The slider's own row — badge, readout, track, actions — as a node of its
 /// own, so a brightness change repaints this and never the member rows beside
 /// it (ADR 0012). Built by [[Slider]], never by an author. The badge is here,
@@ -167,11 +190,7 @@ class SliderHead extends nodeMod.ActiveNode {
         <div class="fh-slider-label \(fillTextClass)">\(textNodesSlot)\(stateSlot.ifSet(#"<span class="fh-reading" \#(stateSlot.bind)>\#(stateSlot)</span>"#))</div>
         <div class="fh-slider-actions">\(actionsNodesSlot)</div>
       </div>
-      <div class="fh-slider \(trackClasses)" \(restoreOnRefusal)\(tapMod.busyVisual.ifSetElse(" \(tapMod.busyClassChange)", tapMod.refusedClass))>
-        \(toggleSlot.ifUnset(rangeInput))
-        <span class="fh-slider-fill" \(fillStyle)></span>
-        \(toggleSlot.ifSet(toggleButton))
-      </div>
+      \(trackTemplate)
       """
     // `state` is not declared: a grouped head omits it. `label` is the toggle
     // button's `aria-label`.
@@ -327,21 +346,16 @@ open class Slider extends nodeMod.Node {
   /// Disables the range (or the press) while it holds, ORed with the commit's
   /// own refusal, as `Button.disabled`.
   hidden disabled: nodeMod.BooleanInput? = null
-  hidden headSlots: Listing<slotMod.Slot> = new {
+  /// The track alone: no badge, no text, no buttons. For a card's `bottom`,
+  /// where the card around it says what it sets.
+  hidden bare: Boolean = false
+  /// What [[trackTemplate]] reads.
+  hidden trackSlots: Listing<slotMod.Slot> = new {
     slotMod.subject.of(subject)
     nodeMod.disabledSlot(disabled)
-    // `onRender`: an `aria-label` on a head that is never patched.
+    // `onRender`: an `aria-label`, on a node that is never patched for it.
     labelSlot.of(if (label is slotMod.Reading) (label as slotMod.Reading) { reads = "onRender" } else label)
-    badgeMod.iconOf(icon)
-    ...badgeMod.slots(active)
     tapMod.busyVisual.setIf(busyVisual)
-    // Absent rather than empty when there is no value: a signal slot is blank
-    // in the patch form, so a section over the value would drop the span.
-    when (shownValue is slotMod.Reading) {
-      slotMod.signalled(stateSlot, shownValue as slotMod.Reading, slotMod.asText)
-    } else {
-      when (shownValue != null) { stateSlot.of(shownValue) }
-    }
     // Placed only because every signal slot must place its bind: `data-bind`
     // makes `data-attr:value` inert from the first pass
     // (`DatastarMorphContractSuite`). The live position is [[slideSig]].
@@ -355,18 +369,29 @@ open class Slider extends nodeMod.Node {
         }, slotMod.asStyle("--fh-fill-colour"))
     else fillColorSlot.of(fillDefault)
     // Section flags, because one `cardDef` serves every slider on the page.
-    dragPercent.setIf(dragShows == "percent")
-    dragLevel.setIf(dragShows == "level")
+    ...dragFlags(dragShows)
     when (dragShows == "level") { unitSlot.of(unit) }
     when (rangeStep != 1) { stepSlot.of(rangeStep) }
     toggleSlot.setIf(press != null)
     valueRestSlot.of(valueRest)
     hueTrackSlot.setIf(hueTrack)
     kelvinTrackSlot.setIf(kelvinTrack)
-    greyedSlot.setIf(greyed)
     ...tapMod.tapRoute(press ?? commit ?? throw("A slider needs a commit or a press."))
     minSlot.of(rangeMin)
     maxSlot.of(rangeMax)
+  }
+  hidden headSlots: Listing<slotMod.Slot> = new {
+    ...trackSlots
+    badgeMod.iconOf(icon)
+    ...badgeMod.slots(active)
+    // Absent rather than empty when there is no value: a signal slot is blank
+    // in the patch form, so a section over the value would drop the span.
+    when (shownValue is slotMod.Reading) {
+      slotMod.signalled(stateSlot, shownValue as slotMod.Reading, slotMod.asText)
+    } else {
+      when (shownValue != null) { stateSlot.of(shownValue) }
+    }
+    greyedSlot.setIf(greyed)
   }
   hidden textSlots: Listing<slotMod.Slot> = new {
     slotMod.subject.of(subject)
@@ -409,10 +434,13 @@ open class Slider extends nodeMod.Node {
       textNodes = new Listing { (new SliderText {}) { slots { ...textSlots }; inputs = textInputs.toMapping() } }
       actionNodes = buttonMod.placed(shownEnd)
     }
+  layoutClasses { when (bare) { "fh-slider-thin" } }
   slots {
     groupSlot.setIf(!members.isEmpty)
     headNodesSlot.of(new Listing {
-      when (controls.length > 1) {
+      when (bare) {
+        (new SliderTrack {}) { slots { ...trackSlots }; inputs = headInputs.toMapping() }
+      } else { when (controls.length > 1) {
         let (cs = controls.map((m) -> (m) { head = overMembers.apply(m.head) }))
         let (es = shownEnd) let (pill = declaresControl)
           new SliderControls {
@@ -425,7 +453,7 @@ open class Slider extends nodeMod.Node {
           }
       } else {
         overMembers.apply(headNode)
-      }
+      } }
     })
     slotMod.childrenSlot.of(members)
   }
@@ -616,6 +644,21 @@ const local sliderCss: String = """
   /* A slider holding sliders: the master's fill is the whole card's
      background, behind the rows, so the group reads as one control. */
   .fh-slider-group{overflow:hidden}
+  /* The track alone. The rail is what its borders leave of a box a finger can
+     hit; the knob rides the fill's end. */
+  .fh-slider-thin.fh-slider-card,.fh-card .fh-slider-thin.fh-slider-card{background:none;box-shadow:none;border-radius:0;overflow:visible;
+  block-size:2.5rem;min-block-size:0;margin-block:0}
+  .fh-slider-thin .fh-slider-body>.fh-slider{inset:0;overflow:visible;box-sizing:border-box;border:solid transparent;border-width:.875rem 0;
+  border-radius:.375rem/1.25rem;background:var(--fh-surface-alt);background-clip:padding-box}
+  .fh-slider-thin .fh-slider-body>.fh-slider>input{inset:-.875rem 0;block-size:2.5rem}
+  /* Nothing clips here, so a thumb taller than the box would take the presses
+     of the cards around it. */
+  .fh-slider-thin .fh-slider-body>.fh-slider>input::-webkit-slider-thumb{block-size:2.5rem}
+  .fh-slider-thin .fh-slider-body>.fh-slider>input::-moz-range-thumb{block-size:2.5rem}
+  .fh-slider-thin .fh-slider-body>.fh-slider>.fh-slider-fill{border-radius:.375rem}
+  .fh-slider-thin .fh-slider-body>.fh-slider:not(.fh-track-hue,.fh-track-kelvin)>.fh-slider-fill::after{content:"";position:absolute;
+  inset-block-start:50%;inset-inline-end:0;block-size:1.25rem;inline-size:1.25rem;border-radius:50%;transform:translate(50%,-50%);
+  background:var(--fh-fill-colour);box-shadow:0 0 0 .1875rem var(--fh-surface)}
   /* Main controls: the shown head beside the pill, which sits over the track's end as
      any slider's buttons do: the track is the card's, a group's rows included,
      so no wrapper may be positioned. Only a `div` cell in the pill is a wrapper (a variable cycle's root):

@@ -155,7 +155,7 @@ class EntitySlider extends sliderBase.Slider {
   // get `percent` in one `map`. An author's own reading is left alone.
   local readOut: SliderValue? = if (toggleOnly && (value == "level" || value == "percent")) "state" else value
   // What it sets, as it is read.
-  local level: slotMod.Reading =
+  hidden level: slotMod.Reading =
     if (element != null) slotMod.celReading("\(valueExpr).optMap(v, math.round(v)).orValue(\(rangeMin.toFloat()))")
     else if (valueAttr != null) simpleMod.attr(valueAttr)
     else new slotMod.Reading { steps { new simpleMod.NumberStep {} } }
@@ -338,3 +338,7 @@ hidden controlChooser: selectMod.Chooser =
 function entitySlider(a: SlideAxis): EntitySlider = new EntitySlider { on = a }
 /// The constructor as a value, for a query's render positions.
 hidden entitySlider: (hass.Entity) -> EntitySlider = (e) -> entitySlider(e)
+
+/// [[entitySlider]] as its track alone. A light's is its brightness.
+function thinSlider(a: SlideAxis): EntitySlider =
+  (entitySlider(a)) { bare = true; value = null; end = new Listing {} }

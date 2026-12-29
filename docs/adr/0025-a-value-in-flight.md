@@ -97,6 +97,10 @@ reconcile: when the server speaks, adopt it (confirmation and correction are one
 line); when refused, adopt it again and recompute `fill` and `state` from it. A dead stream rolls
 nothing back; it shows the banner.
 
+**A stepper (`c.stepper`) is the same split with a pause.** Its presses move `_<id>__slide` and are
+posted once, 600 ms after the last. While they wait, `_<id>__waiting` holds off the first handler: an
+answer to an earlier post would otherwise take back the presses not sent yet.
+
 ## Open questions
 
 - **`fill` and `state` are still drag-written server slots**, repaired by the rollback's

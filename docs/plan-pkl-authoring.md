@@ -47,9 +47,8 @@ Built.
 ## 2. Setting a value: numbers and selects
 
 Built: a slider sets a `number`, an `input_number`, a thermostat's temperature and a player's volume,
-and `c.select` an `input_select` and a player's sources. Left:
-
-- A minus and plus control for any axis. #804's climate card has one written out for climate.
+`c.select` an `input_select` and a player's sources, and `c.stepper` and `c.thinSlider` set the same
+numbers inside another card. Left: the climate card.
 
 Overlaps #329: that issue has one row per Home Assistant domain. Helpers (`input_select`,
 `input_number`) are outside its table but have the same gap. After this step, giving a domain a
@@ -57,11 +56,6 @@ control means describing its values.
 
 **Decided:**
 
-- **The thin slider is a part**, the track alone, put in a card's `bottom`; `c.entitySlider` stays the
-  thick one. The drag moves out of the slider card so both use it.
-- **Minus and plus are one control that looks like one button**: minus at one end, plus at the other,
-  the value between them. It fits a card's `end` and fills the width in a `bottom`. The icons are
-  MDI's `minus` and `plus`.
 - **The climate card is a new pull request on top of this step**, with what #804 has that still
   applies: the card, the mode as a dropdown, `.tint(…)` by the room's temperature, and a step never
   finer than 0.5 °C. Its own minus and plus go.

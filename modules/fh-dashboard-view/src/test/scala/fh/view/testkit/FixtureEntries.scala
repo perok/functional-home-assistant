@@ -417,6 +417,28 @@ object FixtureEntries {
     )
   )
 
+  /** The small controls, in the places a card has for them. */
+  val steppers: Entry = Entry(
+    "steppers",
+    header +
+      """
+        |local heater = dump.climates.heater
+        |local guests = dump.entities.input_number_guests
+        |
+        |card = (c.column) {
+        |  children {
+        |    (c.entityCard(heater).value("current_temperature")) { end { c.stepper(heater) } }
+        |    (c.entityCard(heater).value("current_temperature")) { bottom { c.stepper(heater) } }
+        |    (c.entityCard(guests)) { end { c.stepper(guests).pressStep(2) } }
+        |    (c.entityCard(dump.entities.media_player_speaker)) { bottom { c.thinSlider(dump.entities.media_player_speaker) } }
+        |    (c.entityCard(kitchen)) { end { c.stepper(kitchen) }; bottom { c.thinSlider(kitchen) } }
+        |    c.stepper(dump.entities.number_pump_delay)
+        |  }
+        |}
+        |""".stripMargin,
+    settings.extras
+  )
+
   /** A colour light's main controls: opened on its mode, and switched from a
     * dropdown beside the colour wheel.
     */
@@ -533,6 +555,7 @@ object FixtureEntries {
     charts,
     sliders,
     settings,
+    steppers,
     lightControls,
     sliderGroups,
     layout,

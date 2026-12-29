@@ -1,0 +1,107 @@
+/// A number between a minus and a plus, one control that looks like one button.
+/// Knows nothing of Home Assistant: `components/stepper.pkl` fills it from an
+/// entity.
+///
+/// Presses add up on the page and are sent once, a moment after the last, so
+/// five quick ones are one call.
+module components.base.stepper
+
+import "../../core/node.pkl" as nodeMod
+import "../../core/slot.pkl" as slotMod
+import "../../core/tap.pkl" as tapMod
+import "slider.pkl" as sliderMod
+
+const local stateSlot: slotMod.Slot = slotMod.slot("state")
+const local valueSlot: slotMod.Slot = slotMod.number("value")
+const local minSlot: slotMod.Slot = slotMod.number("min")
+const local maxSlot: slotMod.Slot = slotMod.number("max")
+const local stepSlot: slotMod.Slot = slotMod.number("step")
+const local nameSlot: slotMod.Slot = slotMod.slot("name")
+
+// What the page shows, ahead of the server while presses wait to be sent: the
+// drag's signal, so the post is the slider's.
+const local at: String = "$" + sliderMod.slideSig
+const local waiting: String = "$" + slotMod.kept("waiting")
+
+// Adopting mid-count would drop the presses not sent yet.
+const local adoptCommitted: String =
+  valueSlot.ifSignal(#"data-on-signal-patch-filter="{include:/^\#(valueSlot.signalName)$/}" data-on-signal-patch="\#(waiting) || (\#(at) = \#(valueSlot.jsValue))""#)
+
+const local restore: String =
+  "\(at) = \(valueSlot.jsValue)" + sliderMod.dragValue(valueSlot.jsValue, "el.parentElement", ", ")
+
+/// `toFixed` takes off what adding decimals leaves (`0.30000000000000004`).
+const local function press(icon: String, word: String, next: String, atEnd: String): String =
+  #"<button type="button" class="fh-step" aria-label="\#(word)"\#(tapMod.refusedNow(" disabled")) "#
+    + #"data-attr:disabled="\#(tapMod.whenRefusable(tapMod.refused + " || "))\#(atEnd)" "#
+    + #"data-on:click="fhPressed(); \#(waiting) = true; \#(at) = +(\#(next)).toFixed(6)"#
+    + sliderMod.dragValue(at, "el.parentElement", "; ")
+    + #""><i class="mdi \#(icon)"></i></button>"#
+
+open class Stepper extends nodeMod.Node {
+  card = "stepper"
+  cardDef = new nodeMod.CardDef {
+    classes = "fh-stepper"
+    // Bubbled from the buttons: the pause starts over at each press.
+    attrs = """
+      role="group" aria-label="\(nameSlot)" data-unit="\(sliderMod.unitSlot)" \(valueSlot.bind) \(slotMod.keeps(Map("slide", valueSlot.jsValue, "waiting", "false"))) \(adoptCommitted) \(tapMod.guardMechanism) \(tapMod.failedClass(tapMod.errorSig)) data-on:click__debounce.600ms="\(waiting) && (\(waiting) = false, \(tapMod.refusalGuard)\(tapMod.post(tapMod.tapCall, List(sliderMod.slide))))"
+      """
+    template = """
+      \(press("mdi-minus", "Less", "Math.max(\(minSlot), \(at) - \(stepSlot))", "\(at) <= \(minSlot)"))
+      <span class="fh-reading" \(tapMod.restoreOnRefusal(restore)) \(stateSlot.bind)>\(stateSlot)</span>
+      \(press("mdi-plus", "More", "Math.min(\(maxSlot), \(at) + \(stepSlot))", "\(at) >= \(maxSlot)"))
+      """
+    css = """
+      .fh-stepper{display:inline-flex;align-items:center;justify-content:space-between;box-sizing:border-box;
+      min-block-size:max(2.25rem,var(--fh-pill-size));border-radius:999px;background:var(--fh-surface-alt);color:var(--fh-text)}
+      .fh-stepper>.fh-reading{min-inline-size:3.25rem;text-align:center;white-space:nowrap}
+      .fh-step{appearance:none;display:inline-flex;align-items:center;justify-content:center;align-self:stretch;
+      min-inline-size:max(2.25rem,var(--fh-pill-size));margin:0;padding:0;border:0;border-radius:inherit;background:none;box-shadow:none;
+      color:inherit;font:inherit;cursor:pointer}
+      .fh-step:hover:not(:disabled){background:color-mix(in srgb,currentcolor 10%,transparent)}
+      .fh-step:focus-visible{outline:.1875rem solid var(--fh-accent);outline-offset:-.125rem}
+      .fh-step:disabled{opacity:.4;cursor:default}
+      """
+  }
+  /// The entity a reading that names none reads.
+  hidden subject: String? = null
+  /// What it sets, for a screen reader: nothing on it says so.
+  hidden name: String
+  hidden rangeMin: Number
+  hidden rangeMax: Number
+  /// What one press adds or takes.
+  hidden pressStep: Number = 1
+  /// Where the device is, as a number.
+  hidden position: slotMod.Reading
+  /// What stands between the two.
+  hidden value: (String|slotMod.Reading)? = null
+  /// How presses not sent yet move [[value]], as [[sliderMod.Slider.dragShows]].
+  hidden pressShows: ("percent"|"level")? = null
+  hidden unit: String = ""
+  /// What a press posts: a call posting [[sliderMod.slide]].
+  hidden commit: tapMod.Call
+  hidden disabled: nodeMod.BooleanInput? = null
+  /// [[disabled]] with what a subclass knows of its own.
+  hidden refuses: nodeMod.BooleanInput? = disabled
+  slots {
+    slotMod.subject.of(subject)
+    nameSlot.of(name)
+    nodeMod.disabledSlot(refuses)
+    when (value is slotMod.Reading) {
+      slotMod.signalled(stateSlot, value as slotMod.Reading, slotMod.asText)
+    } else {
+      stateSlot.of(value ?? "")
+    }
+    slotMod.signalled(valueSlot, position, slotMod.asAttr("data-value"))
+    minSlot.of(rangeMin)
+    maxSlot.of(rangeMax)
+    stepSlot.of(pressStep)
+    sliderMod.unitSlot.of(unit)
+    ...sliderMod.dragFlags(pressShows)
+    ...tapMod.tapRoute(commit)
+    // The number has moved already: a spinner per press would only flicker.
+    ...tapMod.guardSlots((commit) { busyVisual = false })
+  }
+  function value(v: (String|slotMod.Reading)?): this = (this) { value = v }
+  function disabled(d: nodeMod.BooleanInput): this = (this) { disabled = d }
+}
