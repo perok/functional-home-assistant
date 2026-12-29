@@ -232,12 +232,12 @@ facts {
   ["a binary sensor says what `on` means, and the polarity is not uniform"] {
     // The trap this exists for: `door` on means OPEN, but `lock` on means
     // UNLOCKED. A card rendering "on" as "active" is wrong for half of them.
-    ajar.onMeans == "open"
+    ajar.stateWords!!.on == "open" && ajar.stateWords!!.off == "closed"
     (new hass.BinarySensorEntity {
       entity_id = "binary_sensor.l"
       device_class = "lock"
-    }).onMeans == "unlocked"
-    (new hass.BinarySensorEntity { entity_id = "binary_sensor.x" }).onMeans == null
+    }).stateWords!!.on == "unlocked"
+    (new hass.BinarySensorEntity { entity_id = "binary_sensor.x" }).stateWords == null
   }
 
   ["a scene, a script and both buttons each have a selector of their own"] {

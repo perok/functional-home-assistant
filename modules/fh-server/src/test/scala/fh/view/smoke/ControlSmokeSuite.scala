@@ -4,11 +4,13 @@ import fh.view.runtime.http.Server
 import fh.view.smoke.BrowserSuite.asJsBoolean
 
 import cats.effect.{IO, Ref}
+import cats.syntax.all.*
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import fh.view.runtime.TestServer
 import fh.view.testkit.{
   FakeConfig,
   HouseFixture,
+  PklFixture,
   Scene,
   ServiceCall,
   SmokeDashboard
@@ -692,6 +694,54 @@ class ControlSmokeSuite extends SmokeSuite {
         // real pixels.
         assert(brightness.exists(b => b > 50 && b < 80), clue = calls)
       }
+    }
+  }
+
+  test("a press on a card is the card's, but not one on a control it holds") {
+    val card = PklFixture.buildDashboard(
+      "smoke-card-tap",
+      """amends "@fh-dashboard/entry.pkl"
+        |
+        |import "@fh-dashboard/components.pkl" as c
+        |import "@fh-home/dump.pkl" as dump
+        |
+        |local kitchen = dump.entities.light_kitchen
+        |
+        |card = c.card(new {
+        |  (c.title("Room")) { end { c.tap.lights.on(kitchen) } }
+        |  c.entityCard(dump.entities.sensor_outside_temp).tapAction(null)
+        |  c.entityCard(kitchen)
+        |  c.entitySlider(kitchen)
+        |  c.card(new { c.label("Inner") }).tapAction(c.tap.lights.off(kitchen))
+        |}).tapAction(c.tap.toggle(dump.entities.light_living_room))
+        |""".stripMargin,
+      HouseFixture.dumpWith()
+    )
+    // Each press, and the one call it makes. The card's own is last too, so a
+    // second call of the press before it cannot come after the comparison.
+    val presses = List(
+      "text=Room" -> "living_room toggle",
+      ".fh-head button" -> "kitchen turn_on",
+      ".fh-tile:not(.fh-tappable)" -> "living_room toggle",
+      ".fh-tile.fh-tappable" -> "kitchen toggle",
+      "input[type=range]" -> "kitchen turn_on",
+      "text=Inner" -> "kitchen turn_off",
+      "text=Room" -> "living_room toggle"
+    )
+    withPage(Scene.of(card)) { (page, ts) =>
+      presses.zipWithIndex.traverse_ { case ((what, _), i) =>
+        IO.blocking {
+          assertThat(page.locator(".fh-loading")).hasCount(0)
+          page.locator(what).first().click()
+        } *> eventually(ts.fake.recordedCalls)(_.size > i)
+      } *> ts.fake.recordedCalls.map(calls =>
+        assertEquals(
+          calls.toList.map(c =>
+            s"${c.entityId.stripPrefix("light.")} ${c.service}"
+          ),
+          presses.map(_._2)
+        )
+      )
     }
   }
 }

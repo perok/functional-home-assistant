@@ -479,11 +479,12 @@ open class BinarySensorEntity extends Entity {
 
   hidden device_class: BinarySensorDeviceClass? = null
 
-  /// What `on` reads as for this sensor, or null where nothing documented
-  /// applies. The polarity is not uniform across classes.
-  hidden onMeans: String? =
+  /// What `on` and `off` read as for this sensor, "open" and "closed" for a
+  /// door; null where nothing documented applies. The polarity is not uniform
+  /// across classes.
+  hidden stateWords: hassBinarySensor.Words? =
     if (device_class == null) null
-    else hassBinarySensor.ON_MEANS.getOrNull(device_class)
+    else hassBinarySensor.STATE_WORDS.getOrNull(device_class)
 }
 
 open class SwitchEntity extends Entity {

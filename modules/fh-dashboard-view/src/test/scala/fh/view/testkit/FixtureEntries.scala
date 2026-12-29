@@ -104,7 +104,7 @@ object FixtureEntries {
   )
 
   /** What a tap does: a call, on an entity and on a set, more-info, two popups,
-    * a navigation, and a lock's own buttons.
+    * a navigation, a lock's own buttons, and a card of parts pressed as one.
     */
   val taps: Entry = Entry(
     "taps",
@@ -136,6 +136,11 @@ object FixtureEntries {
         |      data { ["value"] = c.exprOf(temp, "double(value.state)") }
         |    }).secondary(c.exprOf(temp, "value.state"))
         |    c.button("Front door", c.tap.toggle(dump.entities.lock_front_door))
+        |    c.card(new {
+        |      (c.title("Kitchen")) { end { c.tap.toggle(kitchen) } }
+        |      c.entityCard(temp).tapAction(null)
+        |      c.entitySlider(kitchen)
+        |    }).tapAction(c.view.navigate("home"))
         |  }
         |}
         |""".stripMargin

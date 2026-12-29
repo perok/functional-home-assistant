@@ -127,7 +127,7 @@ class HassVocabularySuite extends munit.FunSuite {
     )
   }
 
-  test("ON_MEANS covers every binary sensor device class") {
+  test("STATE_WORDS covers every binary sensor device class") {
     // Pkl types the Mapping's KEYS, so it already rejects a made-up one. What
     // it cannot see is a MISSING one — that reads back as null, and a card then
     // silently falls through to saying "on", which is true and useless. Adding

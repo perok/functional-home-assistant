@@ -6,42 +6,50 @@ module hass_binary_sensor
 
 /// What `on` means: the whole content of the domain. The polarity cannot be
 /// guessed from the name — `door` is `on` when open, `lock` when UNLOCKED — so
-/// a card saying "active" for `on` is wrong for about half; see [[ON_MEANS]].
+/// a card saying "active" for `on` is wrong for about half; see [[STATE_WORDS]].
 typealias BinarySensorDeviceClass =
   "battery"|"battery_charging"|"co"|"cold"|"connectivity"|"door"|"garage_door"|
   "gas"|"heat"|"light"|"lock"|"moisture"|"motion"|"moving"|"occupancy"|
   "opening"|"plug"|"power"|"presence"|"problem"|"running"|"safety"|"smoke"|
   "sound"|"tamper"|"update"|"vibration"|"window"
 
-/// What `on` reads as, in HA's own wording. A class absent here, or no class
-/// at all, leaves `on`/`off` as all a card can honestly say.
-const ON_MEANS: Mapping<BinarySensorDeviceClass, String> = new {
-  ["battery"] = "low"
-  ["battery_charging"] = "charging"
-  ["co"] = "detected"
-  ["cold"] = "cold"
-  ["connectivity"] = "connected"
-  ["door"] = "open"
-  ["garage_door"] = "open"
-  ["gas"] = "detected"
-  ["heat"] = "hot"
-  ["light"] = "detected"
-  ["lock"] = "unlocked"
-  ["moisture"] = "wet"
-  ["motion"] = "detected"
-  ["moving"] = "moving"
-  ["occupancy"] = "occupied"
-  ["opening"] = "open"
-  ["plug"] = "plugged in"
-  ["power"] = "detected"
-  ["presence"] = "home"
-  ["problem"] = "problem"
-  ["running"] = "running"
-  ["safety"] = "unsafe"
-  ["smoke"] = "detected"
-  ["sound"] = "detected"
-  ["tamper"] = "tampering"
-  ["update"] = "available"
-  ["vibration"] = "detected"
-  ["window"] = "open"
+/// The two states of a device class as words.
+class Words {
+  on: String
+  off: String
+}
+
+/// What each state reads as, in HA's own wording
+/// (`homeassistant/components/binary_sensor/strings.json`), in the lower case
+/// of every state shown. No class at all leaves `on`/`off` as all a card can
+/// honestly say.
+const STATE_WORDS: Mapping<BinarySensorDeviceClass, Words> = new {
+  ["battery"] { on = "low"; off = "normal" }
+  ["battery_charging"] { on = "charging"; off = "not charging" }
+  ["co"] { on = "detected"; off = "clear" }
+  ["cold"] { on = "cold"; off = "normal" }
+  ["connectivity"] { on = "connected"; off = "disconnected" }
+  ["door"] { on = "open"; off = "closed" }
+  ["garage_door"] { on = "open"; off = "closed" }
+  ["gas"] { on = "detected"; off = "clear" }
+  ["heat"] { on = "hot"; off = "normal" }
+  ["light"] { on = "light detected"; off = "no light" }
+  ["lock"] { on = "unlocked"; off = "locked" }
+  ["moisture"] { on = "wet"; off = "dry" }
+  ["motion"] { on = "detected"; off = "clear" }
+  ["moving"] { on = "moving"; off = "not moving" }
+  ["occupancy"] { on = "detected"; off = "clear" }
+  ["opening"] { on = "open"; off = "closed" }
+  ["plug"] { on = "plugged in"; off = "unplugged" }
+  ["power"] { on = "on"; off = "off" }
+  ["presence"] { on = "home"; off = "away" }
+  ["problem"] { on = "problem"; off = "OK" }
+  ["running"] { on = "running"; off = "not running" }
+  ["safety"] { on = "unsafe"; off = "safe" }
+  ["smoke"] { on = "detected"; off = "clear" }
+  ["sound"] { on = "detected"; off = "clear" }
+  ["tamper"] { on = "tampering detected"; off = "clear" }
+  ["update"] { on = "update available"; off = "up-to-date" }
+  ["vibration"] { on = "detected"; off = "clear" }
+  ["window"] { on = "open"; off = "closed" }
 }

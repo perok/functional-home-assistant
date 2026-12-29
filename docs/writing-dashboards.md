@@ -317,6 +317,11 @@ c.card(new {
 })
 ```
 
+`.tapAction(…)` gives the whole card a tap, `c.view.navigate("kitchen")` say. A
+press on something in it that has a tap of its own, a button, a slider, an entity
+card, does only that one's; `c.entityCard(e).tapAction(null)` leaves the press to
+the card.
+
 A card on another card draws no surface of its own, so all of them fit. A slider
 and a button take a darker shade, so they still show. The small ones that are
 made for this:
@@ -412,7 +417,7 @@ the braces: `.icon("mdi:fan")` is `icon = "mdi:fan"`.
 | | |
 |---|---|
 | `label` | its main text; an entity's own name if you set none |
-| `value` | what it reads out: the state unless you say otherwise. On an entity card a text names an [attribute](#showing-an-attribute); on a slider it is `"state"`, `"level"` (the number it sets, with its unit) or `"percent"` |
+| `value` | what it reads out: the state unless you say otherwise, a door, a lock or a motion sensor in Home Assistant's words (`closed`, `detected`). On an entity card a text names an [attribute](#showing-an-attribute); on a slider it is `"state"`, `"level"` (the number it sets, with its unit) or `"percent"` |
 | `secondary` | a smaller line below the label, as text or read live |
 | `icon` | an MDI name; an entity's own if you set none |
 | `active` | whether it is lit |
