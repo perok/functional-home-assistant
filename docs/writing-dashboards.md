@@ -548,12 +548,25 @@ warns when Home Assistant has no such service.
 
 A service that acts on nothing named is run: `c.tap.run(dump.services.homeassistant.restart)`.
 
-To be asked first, put the tap in a `c.view.confirm`. The button looks like the
-tap's own would, and opens a question with that tap and a Cancel:
+To be asked first, put the tap in a `c.view.confirmPopup`. The button looks like
+the tap's own would, and opens a question with that tap and a Cancel:
 
 ```pkl
-c.button("Restart", c.view.confirm("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+c.button("Restart", c.view.confirmPopup("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
 ```
+
+One press can do several things, in order, with `.then`:
+
+```pkl
+c.button("All off", c.tap.lights.off(dump.areas.stue).then(c.view.closePopup()))
+c.button("Film", c.tap.activate(dump.scenes.film).then(view.choose("film")))
+```
+
+The next one starts when Home Assistant has done the one before it. If Home
+Assistant refuses it, the rest are left out and you are told why. A slow one, as
+a long script, is not waited for past 10 seconds. The button looks like its first
+tap, and is busy until all are done. Going to a page or a link cannot be one of
+them.
 
 The target can be:
 

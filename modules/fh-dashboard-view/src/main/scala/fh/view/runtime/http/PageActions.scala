@@ -1,11 +1,11 @@
 package fh.view.runtime.http
 
-import api.homeassistant.ServiceTarget
+import api.homeassistant.{ServiceTarget, Unanswered}
 import cats.data.EitherT
 import cats.effect.{Deferred, IO, Ref, Unique}
 import cats.effect.std.Supervisor
 import cats.syntax.all.*
-import fh.view.runtime.decide.{Shared, Steps}
+import fh.view.runtime.decide.{Shared, Steps, VarKey}
 import fh.view.runtime.homeassistant.ServiceCalls
 import fh.view.runtime.render.{Datastar, Renderer, Send}
 import fh.view.runtime.session.{
@@ -31,7 +31,8 @@ import fh.view.model.{
   SignalId,
   SlotValue,
   Value,
-  ValueType
+  ValueType,
+  VarValue
 }
 import io.circe.{Decoder, Json, JsonObject}
 import org.http4s.*
@@ -41,6 +42,7 @@ import org.typelevel.log4cats.Logger
 
 import scala.concurrent.duration.FiniteDuration
 
+import PageActions.StepEnd
 import PageWire.*
 
 /** What a page posts: a tap, which is a service call or this viewer's choice of
@@ -82,79 +84,119 @@ private[runtime] final class PageActions(
         permission.callOf(user, id) match
           case None =>
             actionRefused(req, s"no tap on this dashboard makes the call $id")
-          case Some(call: Ready.ServiceCall) =>
-            (for
-              posted <- EitherT.fromEither[IO](
-                PageActions.postedValues(call.decl, body.posted)
-              )
-              p <- EitherT(pressed(req, slug, id, call, posted))
-              _ <- EitherT.fromEither[IO](
-                PageActions.seenRefusal(p.seen, body.seen).toLeft(())
-              )
-            yield p)
-              .foldF(actionRefused(req, _), send(req, slug, body.conn, _))
-          case Some(Ready.SetVarCall(d)) => choose(req, slug, id, d, body)
+          case Some(call) =>
+            pressAt(req, slug).flatMap {
+              case Left(why)               => actionRefused(req, why)
+              case Right((renderer, node)) =>
+                // The ask the page wrote as the press started, which a refusal
+                // ends (ADR 0025): only a lone choice writes one.
+                val pending = call match
+                  case Ready.SetVarCall(d) =>
+                    renderer.vars.keyAt(node, d.variable).map(_.pendingSignal)
+                  case _ => None
+                (for
+                  posted <- EitherT.fromEither[IO](
+                    PageActions.postedValues(call.decl, body.posted)
+                  )
+                  asked <- EitherT(
+                    placedAt(slug, renderer, node, id)(
+                      asked(call, renderer, node, posted, body)
+                    )
+                  )
+                yield asked).foldF(
+                  actionRefused(req, _, pending),
+                  inTurn(req, slug, body.conn, renderer, pending, _)
+                )
+            }
       }
     )
+
+  /** What each step of `call` asks as the press finds it, all of it read at
+    * once: a later step is not decided anew once an earlier one is done.
+    */
+  private def asked(
+      call: Ready.Call,
+      renderer: Renderer,
+      node: NodeId,
+      posted: Map[String, Any],
+      body: PageActions.CallBody
+  )(
+      c: Ready.Component,
+      placed: Ready.Placed,
+      at: Shared
+  ): Either[String, List[PageActions.Asked]] =
+    call.steps
+      .traverse {
+        case s: Ready.ServiceCall =>
+          renderer.press(s, at, posted).map(PageActions.Asked.Service(_))
+        case Ready.SetVarCall(d) =>
+          (
+            renderer.vars
+              .keyAt(node, d.variable)
+              .toRight(
+                s"no node at or above $node declares the variable '${d.variable}'"
+              ),
+            body.conn.toRight("missing conn")
+          ).mapN(PageActions.Asked.Choice(_, d.value, _))
+      }
+      .flatMap(asked =>
+        PageActions
+          .seenRefusal(renderer.seenNow(placed.seen, c, at), body.seen)
+          .toLeft(asked)
+      )
+
+  /** The steps of one press, each once the one before it is done. */
+  private def inTurn(
+      req: Request[IO],
+      slug: String,
+      conn: Option[String],
+      renderer: Renderer,
+      pending: Option[String],
+      asked: List[PageActions.Asked]
+  ): IO[Response[IO]] =
+    asked
+      .foldM(StepEnd.done)((before, step) =>
+        if (!before.goesOn) IO.pure(before)
+        else
+          (step match
+            case PageActions.Asked.Service(p) => send(req, slug, conn, p)
+            case PageActions.Asked.Choice(key, value, conn) =>
+              choose(req, slug, renderer, key, value, conn, pending)
+          ).map(end => end.copy(told = end.told.orElse(before.told)))
+      )
+      .flatMap(_.told.fold(NoContent())(Ok(_)))
 
   /** This viewer's choice of a node variable, declared at the nearest node
     * above the pressed one that declares it (issue #209), in its island or one
     * around it. One step over the page's parts, since any of them may read it
-    * ([[SessionSteps.choose]]). A refusal clears the pending ask the press
-    * wrote (ADR 0025).
+    * ([[SessionSteps.choose]]).
     */
   private def choose(
       req: Request[IO],
       slug: String,
-      id: CallId,
-      d: CallDecl.SetVar,
-      body: PageActions.CallBody
-  ): IO[Response[IO]] =
-    (for
-      (renderer, node) <- EitherT(pressAt(req, slug))
-        .leftMap(_ -> Option.empty[String])
-      key <- EitherT.fromOption[IO](
-        renderer.vars.keyAt(node, d.variable),
-        s"no node at or above $node declares the variable '${d.variable}'" ->
-          Option.empty[String]
+      renderer: Renderer,
+      key: VarKey,
+      value: Option[VarValue],
+      conn: String,
+      pending: Option[String]
+  ): IO[StepEnd] = {
+    def refused(why: String) =
+      IO.pure(
+        StepEnd(
+          Some(PageActions.actionSignals(req, why, pending)),
+          goesOn = false
+        )
       )
-      pending = Option(key.pendingSignal)
-      _ <- EitherT(placedAt(slug, renderer, node, id)((_, _, _) => Right(())))
-        .leftMap(_ -> pending)
-      conn <- EitherT.fromOption[IO](body.conn, "missing conn" -> pending)
-    yield (renderer, key, conn)).foldF(
-      (why, pending) => actionRefused(req, why, pending),
-      (renderer, key, conn) =>
-        inSession(
-          _.showing(slug).isDefined,
-          part => if (part.slug == slug) IO.pure(renderer) else servedOf(part),
-          conn,
-          actionRefused(
-            req,
-            PageActions.NotConnectedMessage,
-            Some(key.pendingSignal)
-          ),
-          actionRefused(
-            req,
-            PageActions.WrongSlugMessage,
-            Some(key.pendingSignal)
-          ),
-          actionRefused(req, _, Some(key.pendingSignal))
-        )(steps.choose(key, d.value))
-    )
-
-  private def pressed(
-      req: Request[IO],
-      slug: String,
-      id: CallId,
-      call: Ready.ServiceCall,
-      posted: Map[String, Any]
-  ): IO[Either[String, Renderer.Pressed]] =
-    EitherT(pressAt(req, slug)).flatMapF { (renderer, node) =>
-      placedAt(slug, renderer, node, id)((c, placed, at) =>
-        renderer.press(call, placed.seen, c, at, posted)
-      )
-    }.value
+    inSession(
+      _.showing(slug).isDefined,
+      part => if (part.slug == slug) IO.pure(renderer) else servedOf(part),
+      conn,
+      gone = refused(PageActions.NotConnectedMessage),
+      left = refused(PageActions.WrongSlugMessage),
+      refused,
+      ran = IO.pure(StepEnd.done)
+    )(steps.choose(key, value))
+  }
 
   /** The pressed node, the client's claim, and the dashboard's renderer. */
   private def pressAt(
@@ -198,7 +240,7 @@ private[runtime] final class PageActions(
       slug: String,
       conn: Option[String],
       p: Renderer.Pressed
-  ): IO[Response[IO]] =
+  ): IO[StepEnd] =
     p.service.split('/') match {
       case Array(domain, service) =>
         p.target.fold(Some(ServiceTarget.Nothing))(
@@ -221,10 +263,21 @@ private[runtime] final class PageActions(
               conn
             )
           // Named, and nothing there: nothing to act on is already the state asked for.
-          case None => NoContent()
+          case None => IO.pure(StepEnd.done)
         }
       case _ =>
-        actionRefused(req, s"the service '${p.service}' is not domain/service")
+        IO.pure(
+          StepEnd(
+            Some(
+              PageActions.actionSignals(
+                req,
+                s"the service '${p.service}' is not domain/service",
+                None
+              )
+            ),
+            goesOn = false
+          )
+        )
     }
 
   /** Back or Forward under `conn`, as one step of its session; success is
@@ -302,6 +355,7 @@ private[runtime] final class PageActions(
         gone = NoContent(),
         left = NoContent(),
         lost,
+        ran = NoContent(),
         page = s => s.copy(back = PageWire.backOf(req).orElse(s.back))
       )(f)
     )
@@ -317,17 +371,18 @@ private[runtime] final class PageActions(
     * other refusal is `refuse`, with its message. `page` is what an `f` that
     * ran changes of the page itself.
     */
-  private def inSession(
+  private def inSession[A](
       there: SessionState => Boolean,
       served: PagePart => IO[Renderer],
       conn: String,
-      gone: IO[Response[IO]],
-      left: IO[Response[IO]],
-      refuse: String => IO[Response[IO]],
+      gone: IO[A],
+      left: IO[A],
+      refuse: String => IO[A],
+      ran: IO[A],
       page: SessionState => SessionState = identity
   )(
       f: PageActions.OnPart
-  ): IO[Response[IO]] =
+  ): IO[A] =
     // Only the stream makes a session: a press carries too little of the page
     // to rebuild one (ADR 0024).
     sessions
@@ -366,7 +421,7 @@ private[runtime] final class PageActions(
                             Session.Step(
                               done.map(_._1).foldLeft(page(was))(_.put(_)),
                               done.foldMap(_._2),
-                              NoContent()
+                              ran
                             )
                           )
                   }
@@ -392,7 +447,7 @@ private[runtime] final class PageActions(
       req: Request[IO],
       slug: String,
       conn: Option[String]
-  ): IO[Response[IO]] =
+  ): IO[StepEnd] =
     for {
       at <- IO.realTime
       renderer <- site.rendererFor(slug)
@@ -444,14 +499,17 @@ private[runtime] final class PageActions(
       answered <- reply.get
         .timeoutTo(windows.answer, stopWaiting *> reply.get)
         .onCancel(stopWaiting)
-      response <- answered match {
-        case Some(Right(_)) => NoContent()
-        // Not retried: a toggle run twice is back where it started, and a
-        // failure here cannot say whether HA ran it.
-        case Some(Left(e)) => actionRefused(req, PageActions.messageOf(e))
-        case None          => Ok(PageActions.stillWorking)
-      }
-    } yield response
+    } yield answered match {
+      case Some(Right(_)) => StepEnd.done
+      // Not retried: a toggle run twice is back where it started, and an
+      // [[Unanswered]] one may have run.
+      case Some(Left(e)) =>
+        StepEnd(
+          Some(PageActions.actionSignals(req, PageActions.messageOf(e), None)),
+          goesOn = e.isInstanceOf[Unanswered]
+        )
+      case None => StepEnd(Some(PageActions.stillWorking), goesOn = true)
+    }
 
   /** Tell the page that pressed under `conn`, wherever it has navigated since
     * and once it has reconnected. Straight to the outlet: no number covers it,
@@ -503,6 +561,20 @@ private[runtime] final class PageActions(
 }
 
 private[runtime] object PageActions {
+
+  /** One step of a press, as the press found it. */
+  enum Asked:
+    case Service(call: Renderer.Pressed)
+    case Choice(key: VarKey, value: Option[VarValue], conn: String)
+
+  /** How a step ended: the signals that tell the page, and whether the next one
+    * runs. Only a refusal stops a press (ADR 0019): a call still running, or
+    * whose answer never came, may have done what was asked.
+    */
+  final case class StepEnd(told: Option[Json], goesOn: Boolean)
+
+  object StepEnd:
+    val done: StepEnd = StepEnd(None, goesOn = true)
 
   /** What a post does to one part of its page: all of the page's, the part, and
     * what it left of the one around that.

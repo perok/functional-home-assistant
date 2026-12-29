@@ -221,9 +221,14 @@ object Ready:
         case _ => choice.byKey.get(read)
       ).orElse(choice.otherwise)
 
-  /** A declared call ready to run at the press. */
+  /** A declared call ready to run at the press: its steps, in order. */
   sealed trait Call:
     def decl: CallDecl
+    def steps: List[Step]
+
+  /** What one step of a press runs. */
+  sealed trait Step extends Call:
+    def steps: List[Step] = List(this)
 
   /** Every field ready to run, and the fetches any of them reads, which the
     * press answers first.
@@ -235,9 +240,12 @@ object Ready:
       val exclude: ListMap[IdKind, List[Evaluator.Run]],
       val data: ListMap[String, Evaluator.Run],
       val reads: Set[SlotRead]
-  ) extends Call
+  ) extends Step
 
-  final case class SetVarCall(decl: CallDecl.SetVar) extends Call
+  final case class SetVarCall(decl: CallDecl.SetVar) extends Step
+
+  final case class SequenceCall(decl: CallDecl.Sequence, steps: List[Step])
+      extends Call
 
   /** A call as a node places it: its id, and each field the node sees with the
     * slot the build added for it, a `Handler` signal holding the field's output
@@ -430,26 +438,23 @@ object Ready:
     ): Map[String, List[(CallField, BoundSlot)]] =
       if (c.calls.isEmpty) Map.empty
       else
-        c.calls.map {
-          // A choice reads nothing: the press is its value.
-          case (name, _: CallDecl.SetVar)     => name -> Nil
-          case (name, decl: CallDecl.Service) =>
-            name -> decl.doing.collect {
-              case (field, e)
-                  if e.entityReads.nonEmpty && e.fetches.isEmpty &&
-                    !e.readsPosted =>
-                field -> BoundSlot(
-                  e,
-                  Map.empty,
-                  signal = Some(SignalBind.Handler),
-                  `type` = e.typed(Nil).map(_.out) match
-                    case Right(ValueType.Bool)                 => SlotType.Bool
-                    case Right(ValueType.Int | ValueType.Real) =>
-                      SlotType.Number
-                    case _ => SlotType.Text
-                )
-            }
-        }
+        c.calls.map((name, decl) =>
+          name -> decl.doing.collect {
+            case (field, e)
+                if e.entityReads.nonEmpty && e.fetches.isEmpty &&
+                  !e.readsPosted =>
+              field -> BoundSlot(
+                e,
+                Map.empty,
+                signal = Some(SignalBind.Handler),
+                `type` = e.typed(Nil).map(_.out) match
+                  case Right(ValueType.Bool)                 => SlotType.Bool
+                  case Right(ValueType.Int | ValueType.Real) =>
+                    SlotType.Number
+                  case _ => SlotType.Text
+              )
+          }
+        )
 
     def set(
         i: TreeIndex,
@@ -486,8 +491,15 @@ object Ready:
           )
         )
     private def call(decl: CallDecl): Built[Call] = decl match
-      case d: CallDecl.Service => service(d)
-      case d: CallDecl.SetVar  => Right(SetVarCall(d))
+      case d: CallDecl.Service  => service(d)
+      case d: CallDecl.SetVar   => Right(SetVarCall(d))
+      case d: CallDecl.Sequence =>
+        d.each
+          .traverse {
+            case s: CallDecl.Service => service(s)
+            case v: CallDecl.SetVar  => Right(SetVarCall(v))
+          }
+          .map(SequenceCall(d, _))
 
     private def service(d: CallDecl.Service): Built[ServiceCall] =
       def run(e: ValueExpr) = Evaluator.compile(e, scope.call).map(_.run)

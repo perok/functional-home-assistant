@@ -47,6 +47,20 @@ made the fetch.
 variable's choice included (a tab, a select's option, a popup's close, and its open, which answers
 only once the popup's fetches resolve). A navigation is not: it repaints the page or loads another.
 
+**One press can be several calls, in order** (`tap.then(next)`, `CallDecl.Sequence`): one declaration
+with one id, posted once, so one guard covers it until the last is done.
+
+- **All of it is decided at the press**, each step's values and what it shows of live state, so a
+  step is refused before any has run, and none is decided anew after another has moved the house.
+- **Only a refusal stops it.** A call still running after 10 s lets the next step run, as does one
+  whose connection ended before its answer (`Unanswered`): a restart ends so, and the popup that
+  asked for it must still close. One that could not be sent has done nothing, and stops it.
+- **A choice among steps shows once it is made**: it writes no pending ask (ADR 0025), which would
+  show it while the call before it can still be refused.
+- **Not a second click handler on the button**, as a popup's Yes had: that posted the close whether or
+  not HA had taken the call.
+- **Only what the server runs can be a step**, so not a navigation or a link.
+
 **A rejection clears the guard and says so on the control.** The guard clears on a failed fetch too,
 which made a refused action look exactly like a successful one, so the node keeps an error signal,
 set on refusal and cleared by the next action: "not busy and not error" is an assertable outcome of
@@ -58,7 +72,7 @@ the thing pressed. The server is its main writer, naming the node from the tap's
 - **The busy look is the theme's**: the core kit emits `fh-busy-spin`, a theme swaps in its own
   classes (ADR 0020), and a theme with no rule keeps a plain ring. The reduced-motion story is
   whatever that look allows.
-- **A press is answered within 10 s, whatever HA does** (`Server.AnswerWindow`). HA bounds no
+- **A press is answered within 10 s of each call it makes, whatever HA does** (`Server.AnswerWindow`). HA bounds no
   service call, and a script answers only when it has run to its end, so past that the control is
   released and a toast says HA is still working on it. That is not an error: nothing has failed.
 - **A slow call is listened to for 5 minutes** (`Server.ListenWindow`), never cancelled. A late

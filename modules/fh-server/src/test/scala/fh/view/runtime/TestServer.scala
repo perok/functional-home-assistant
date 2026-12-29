@@ -225,14 +225,20 @@ final class TestServer(
         .getOrElse(sys.error("no such call on the dashboard"))
     )
 
-  /** Every service call a node outside a set places, beside its press. */
+  /** Every service call a node outside a set places, beside its press: the
+    * first of one with steps.
+    */
   def presses: IO[List[(CallDecl.Service, String)]] =
     server
       .liveSlug(slug)
       .flatMap(_.renderer.get)
-      .map(_.rendererOf.toList.flatMap(_.presses(slug)).collect {
-        case (d: CallDecl.Service, url) => d -> url
-      })
+      .map(
+        _.rendererOf.toList
+          .flatMap(_.presses(slug))
+          .flatMap((d, url) =>
+            d.each.collectFirst { case s: CallDecl.Service => s -> url }
+          )
+      )
 
   /** The press choosing `value` for `key` (`None` clears it), as a node placing
     * that choice posts it.
@@ -744,7 +750,8 @@ object TestServer {
       config: FakeConfig = FakeConfig(),
       historyClock: IO[java.time.Instant] = IO.realTimeInstant,
       settings: String = "",
-      others: List[(String, String)] = Nil
+      others: List[(String, String)] = Nil,
+      windows: Server.SessionWindows = Server.SessionWindows.default
   ): Resource[IO, TestServer] =
     for {
       tmp <- stageWorkspace(slug, entrySource, entities, others, settings)
@@ -753,7 +760,8 @@ object TestServer {
         fake,
         tmp,
         ServerApp.prepareRenderers(_, tmp, None),
-        historyClock = historyClock
+        historyClock = historyClock,
+        windows = windows
       )
       ts <- inProcess(fake, slug, booted)
     } yield ts

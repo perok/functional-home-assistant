@@ -71,7 +71,25 @@ abstract class Press extends TapAction {
   busy = true
   /// What the server runs at the press (`Dashboard.calls`, ADR 0023).
   hidden decl: slotMod.CallDecl
+  /// This, and `next` once it is done: `c.tap.activate(film).then(v.choose("film"))`.
+  /// `next` is left out if Home Assistant refuses this one. The button looks as
+  /// for this one, and is busy until both are done.
+  function then(next: Press): Sequence =
+    let (all = stepsOf(this) + stepsOf(next)) new Sequence { presses = all }
 }
+
+/// Presses made one after the other by one tap ([[Press.then]]).
+class Sequence extends Press {
+  hidden presses: List<Press>(length > 1)
+  icon = presses.first.icon
+  label = presses.first.label
+  lit = presses.first.lit
+  carries = presses.flatMap((p) -> p.carries)
+  decl = let (ps = presses) new slotMod.SequenceCall { steps = ps.map((p) -> p.decl) }
+}
+
+const local function stepsOf(p: Press): List<Press> =
+  if (p is Sequence) p.presses else List(p)
 
 class Call extends Press {
   /// `"<domain>/<service>"`: a literal, or a reading of the target's live
@@ -311,11 +329,15 @@ const pressAttrs: String = clickAttr + refusedAttr + guard
 /// Every state in which this tap must refuse the press: the call's own
 /// [[Call.disabledWhile]], plus `unavailable`, which HA rejects in every
 /// domain. Only for an entity target — an area has no state — and never for a
-/// click: more-info on a dead entity is where its reason is.
-const function refusedStates(t: TapAction, target: Target?): List<String> =
-  if (target is hass.Entity)
-    ((t as Call).disabledWhile.toList() + List("unavailable")).distinct
+/// click: more-info on a dead entity is where its reason is. Of a [[Sequence]],
+/// what its first call acts on.
+const local function refusedStates(c: Call?): List<String> =
+  if (c?.target is hass.Entity)
+    (c!!.disabledWhile.toList() + List("unavailable")).distinct
   else List()
+
+const local function firstCall(t: TapAction): Call? =
+  if (t is Press) stepsOf(t).findOrNull((p) -> p is Call) as Call? else null
 
 /// A boolean, because only a real `false` removes a boolean attribute (ADR
 /// 0017). Read by expression rather than bound, since how it shows is the
@@ -359,9 +381,8 @@ const local function targetId(t: Target): slotMod.Expr|String =
 /// call without it. Separate from [[tapSlots]] for a card with no
 /// [[tappable]] section (a [[Button]]'s anchor arm).
 const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
-  let (target = if (t is Call) t.target else null)
-  let (reads = if (target is hass.Entity) target.entity_id else null)
-  let (states = refusedStates(t, target))
+  let (call = firstCall(t))
+  let (states = refusedStates(call))
     new {
       when (t is Press) {
         (tapCall) { declares = (t as Press).decl; carries = t.carries }
@@ -371,7 +392,7 @@ const function tapRoute(t: TapAction): Listing<slotMod.Slot> =
       }
       when (!states.isEmpty) {
         (tapDisabled) {
-          value = (tapDisabledSlot(states)) { entityId = reads }
+          value = (tapDisabledSlot(states)) { entityId = (call!!.target as hass.Entity).entity_id }
           signal = slotMod.asHandler
         }
       }

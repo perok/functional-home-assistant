@@ -5,7 +5,7 @@ looked at in a browser) found the structure sound and the gaps below, for a dash
 someone writing their own cards, and for us. Showing and switching things is easy; setting a
 number, showing a live text or building a card out of parts is not.
 
-**State:** steps 1 to 9 are built. Left are the last two of the order below, each its own pull request.
+**State:** steps 1 to 9 are built. Left is the last of the order below.
 
 **Order**, changed so that what step 2 adds is made of finished pieces and has its final names:
 
@@ -15,7 +15,7 @@ number, showing a live text or building a card out of parts is not.
 4. step 4's checked names, then step 5: built
 5. the gauge (step 9) and the rest of step 7: built
 6. what a service takes, typed (step 4): built
-7. one press that does two things (step 5)
+7. one press that does several things (step 5): built
 8. the places, the same on every card (step 6)
 
 Each is its own pull request, stacked in this order, and is built only once its open points are
@@ -69,40 +69,9 @@ Built (ADR 0002, 0016):
   misspelled one is told.
 - **A service without a target**, as a restart, is `c.tap.run(service)`; one that must be told what
   to act on is refused there, as one that takes no target is by `c.tap.call`.
-- **A confirmation** is `c.view.confirm("Open the door?", tap)`, which the lock's latch uses too. Not
-  a method on the tap: a tap lives in `core/`, which knows no popup.
-
-**Agreed, next: one press that does two things**, `.then(…)` on a tap:
-
-```pkl
-c.button("Lights off", c.tap.lights.off(floor).then(c.view.closePopup()))
-c.button("Film", c.tap.activate(scene).then(view.choose("film")))
-```
-
-A tap is what one button declares, and today that is one call to Home Assistant (`Service`) or one
-choice of a variable (`SetVar`); closing a popup is the choice of none for `popups`. `.then` is a third
-kind, a list of the other two in order:
-
-```json
-{"kind": "Sequence", "steps": [
-  {"kind": "Service", "service": …, "target": {"floor_id": […]}, "data": {}},
-  {"kind": "SetVar", "variable": "popups", "value": null}
-]}
-```
-
-- **One declaration, one id, one post.** The server runs the steps in order and stops at the first
-  that is refused, so lights that would not go off leave the popup open with the error on the button.
-- **It replaces the `fh-closes` class.** The Yes of a `c.view.confirm` closes its popup by that class
-  today: a click handler on the popup posts a second request, whether or not Home Assistant took the
-  first. With `.then` the Yes is `tap.then(c.view.closePopup())` and both go, the class and its half
-  of the handler.
-- **`c.view.confirm` becomes `c.view.confirmPopup`**, beside `closePopup`: it makes a popup.
-- **Only a refusal stops it.** A call still running after 10 s (a script answers when it ends), or one
-  whose connection drops (`homeassistant.restart`), lets the next step run.
-- **The button is busy until the last step is done,** and a choice shows as chosen once it is made,
-  not as the press starts.
-- **Only what the server runs can be a step.** A `navigate` or a `link` is no call. Closing a popup is
-  one; opening one is not yet, since it has to bring the popup with it.
+- **A confirmation** is `c.view.confirmPopup("Open the door?", tap)`, which the lock's latch uses too.
+  Not a method on the tap: a tap lives in `core/`, which knows no popup.
+- **One press that does several things** is `tap.then(next)` (ADR 0019).
 
 What happens only in Home Assistant is a Home Assistant script, as now.
 

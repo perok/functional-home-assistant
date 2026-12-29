@@ -30,10 +30,11 @@ function navigate(path: String): core.Navigate = core.navigate(path)
 function link(address: core.Address): core.Link = core.link(address)
 
 /// Ask before `tap` is sent: a popup with `question`, a button that sends it
-/// and one that does not. Either closes it.
+/// and one that does not. It closes once `tap` is done, and stays, saying why,
+/// where Home Assistant refuses it.
 ///
-///     c.button("Restart", c.view.confirm("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
-function confirm(question: String, tap: core.Press): popupMod.OpenPopup = popupMod.confirming(question, tap)
+///     c.button("Restart", c.view.confirmPopup("Restart Home Assistant?", c.tap.run(dump.services.homeassistant.restart)))
+function confirmPopup(question: String, tap: core.Press): popupMod.OpenPopup = popupMod.confirming(question, tap)
 
 /// Open the popup `popupId`, holding `body`: `c.view.popup("help", c.title("…"))`,
 /// or `new c.Column { … }` for several cards. Any number of taps may open it,

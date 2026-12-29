@@ -1,12 +1,13 @@
 package fh.view.smoke
 
+import api.homeassistant.Unanswered
 import cats.effect.IO
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
 import com.microsoft.playwright.options.AriaRole
 import fh.view.testkit.{FakeConfig, FixtureEntries, Scene, ServiceCall}
 
-/** `c.view.confirm`, `c.tap.run` and `c.view.link` in a real page. */
+/** `c.view.confirmPopup`, `c.tap.run` and `c.view.link` in a real page. */
 class TapSmokeSuite extends SmokeSuite {
 
   private val entry = FixtureEntries.outward
@@ -56,8 +57,29 @@ class TapSmokeSuite extends SmokeSuite {
     }
   }
 
-  test("a refusal is told after the popup has closed") {
+  test("a refused one leaves the popup open, and says why over it") {
     withPage(scene, fakeConfig = FakeConfig(failCalls = true)) { (page, _) =>
+      IO.blocking {
+        button(page, "Restart").click()
+        button(page, "Yes").click()
+        val toast = page.locator(".fh-toast")
+        assertThat(toast).isVisible()
+        assertThat(button(page, "Yes")).hasClass(
+          java.util.regex.Pattern.compile("fh-error")
+        )
+        assertThat(page.locator("dialog.fh-popup")).hasCount(1)
+        // A click reaches it: Playwright refuses one something else covers.
+        toast.click()
+        assertThat(toast).hasCount(0)
+      }
+    }
+  }
+
+  test("one whose connection ends before its answer closes the popup") {
+    withPage(
+      scene,
+      fakeConfig = FakeConfig(failCalls = true, failure = new Unanswered)
+    ) { (page, _) =>
       IO.blocking {
         button(page, "Restart").click()
         button(page, "Yes").click()

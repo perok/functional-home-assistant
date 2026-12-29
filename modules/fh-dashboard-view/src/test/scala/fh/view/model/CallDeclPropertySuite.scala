@@ -35,6 +35,26 @@ class CallDeclPropertySuite extends HedgehogSuite {
     }
   }
 
+  property("a sequence's id is of its steps in order, however nested") {
+    for {
+      a <- genDecl.forAll
+      b <- genDecl.forAll
+    } yield {
+      val c = CallDecl.SetVar("v", None)
+      val ab = CallDecl.Sequence(List(a, b))
+      Result.all(
+        List(
+          Result.assert(
+            (a == b) == (ab.id == CallDecl.Sequence(List(b, a)).id)
+          ),
+          Result.assert(ab.id != a.id && ab.id != b.id),
+          CallDecl.Sequence(List(ab, c)).id ====
+            CallDecl.Sequence(List(a, CallDecl.Sequence(List(b, c)))).id
+        )
+      )
+    }
+  }
+
   property("a declaration's data keys in another order keep its id") {
     for d <- genDecl.forAll
     yield d.copy(data = ListMap.from(d.data.toList.reverse)).id ==== d.id
@@ -105,6 +125,12 @@ class CallDeclValidateSuite extends _root_.munit.FunSuite {
     assertEquals(
       call("""{"kind":"SetVar","variable":"tab"}"""),
       Right(CallDecl.SetVar("tab", None))
+    )
+    assertEquals(
+      call(
+        s"""{"kind":"Sequence","steps":[{$service},{"kind":"SetVar","variable":"tab"}]}"""
+      ).map(_.each.map(_.named)),
+      Right(List("the call light/turn_on", "the choice of 'tab'"))
     )
     List(
       s"""{$service,"date":{}}""",

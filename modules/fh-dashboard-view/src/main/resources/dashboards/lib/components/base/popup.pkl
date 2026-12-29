@@ -8,9 +8,6 @@ import "../../core/slot.pkl" as slotMod
 import "../../core/tap.pkl" as tapMod
 import "text.pkl" as textMod
 
-/// On a button in the popup whose press also closes it.
-const CLOSES: String = "fh-closes"
-
 // The root's own closes, Escape and a tap beside the dialog, post the choice
 // the header's button does.
 const local closeCall: slotMod.CallSlot = new { name = "close" }
@@ -29,9 +26,9 @@ class Popup extends nodeMod.Node {
   card = "popup"
   cardDef = new nodeMod.CardDef {
     // The backdrop is the root and holds the dialog, whose clicks bubble to it:
-    // only one on the backdrop itself, or on a [[CLOSES]] button, closes.
+    // only one on the backdrop itself closes.
     classes = "fh-popup-backdrop"
-    attrs = #"data-fh-modal="'{{id}}'" data-on:click="evt.target === el && \#(closeIt) || evt.target.closest('.\#(CLOSES)') && \#(closeIt)" data-on:keydown__window="evt.key === 'Escape' && \#(closeIt)""#
+    attrs = #"data-fh-modal="'{{id}}'" data-on:click="evt.target === el && \#(closeIt)" data-on:keydown__window="evt.key === 'Escape' && \#(closeIt)""#
     template = #"<dialog open class="fh-popup" tabindex="-1" aria-modal="true" aria-label="\#(nameSlot)">\#(headSlot)\#(slotMod.childrenSlot)</dialog>"#
     // The close is in the header's flow, never
     // over the body: floated in the corner, it covered the first row. The

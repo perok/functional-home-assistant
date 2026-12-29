@@ -407,8 +407,24 @@ facts {
     module.catch(() -> c.view.link("https://a/');alert(1)//")).contains("matches")
   }
 
+  ["a tap followed by another looks like the first, and brings what either brings"] {
+    local mode = c.variable("mode")
+    local both = c.tap.toggle(kitchen).then(mode.choose("film"))
+    both.decl.steps == List(c.tap.toggle(kitchen).decl, mode.choose("film").decl)
+    both.label == c.tap.toggle(kitchen).label
+    both.then(c.view.closePopup()).decl.steps.length == 3
+    c.tap.toggle(kitchen).then(mode.choose("film").then(c.view.closePopup())).decl
+      == both.then(c.view.closePopup()).decl
+    // Refused while the light it switches is unavailable, as the toggle alone is.
+    c.button("x", both).slotsByName["tapDisabled"] == c.button("x", c.tap.toggle(kitchen)).slotsByName["tapDisabled"]
+    c.button("x", mode.choose("film").then(c.tap.toggle(kitchen))).slotsByName.containsKey("tapDisabled")
+    popupMod.carried(c.button("x", c.tap.toggle(kitchen).then(c.view.moreInfo(kitchen)))).length == 1
+    // Going somewhere is no call.
+    module.catch(() -> c.tap.toggle(kitchen).then(c.view.navigate("home"))).contains("Press")
+  }
+
   ["two buttons asking the same thing share a popup, another question does not"] {
-    local ask = (question: String, l: hass.LightEntity) -> c.view.confirm(question, c.tap.toggle(l))
+    local ask = (question: String, l: hass.LightEntity) -> c.view.confirmPopup(question, c.tap.toggle(l))
     ask.apply("Sure?", kitchen).value == ask.apply("Sure?", kitchen).value
     ask.apply("Sure?", kitchen).value != ask.apply("Really?", kitchen).value
   }
@@ -2105,8 +2121,11 @@ facts {
     local press = body.children.toList()
       .filter((n) -> n.card == "button" && n.declared.containsKey("tap"))
       .first
-    press.declared["tap"].service == "lock/open"
-    press.declared["tap"].target["entity_id"].toList() == List("lock.latch")
+    // …which the closing of the popup follows.
+    local steps = press.declared["tap"].steps
+    steps.first.service == "lock/open"
+    steps.first.target["entity_id"].toList() == List("lock.latch")
+    steps.drop(1) == List(c.view.closePopup().decl)
     // …and it is THAT press availability guards, not the latch that opens the
     // dialog: a service tap is inert on a dead entity in every domain, so
     // `CANNOT_OPEN` never had to carry `unavailable` and now cannot.
@@ -2162,7 +2181,9 @@ facts {
       c.entityCard(latchLock).tapAction(press),
       c.toggle(latchLock).tapAction(press)
     )
-    senders.every((n) -> n.declared["tap"].service == "lock/open")
+    senders.every((n) ->
+      let (d = n.declared["tap"])
+        (if (d is slotMod.SequenceCall) d.steps.first else d).service == "lock/open")
     senders.every((n) ->
       let (refused = (n.slotsByName["tapDisabled"].value.steps.toList().last as simpleMod.Match).cases.toMap().keys)
         Set("open", "opening", "unlocking", "locking", "unavailable").every((s) -> refused.contains(s)))

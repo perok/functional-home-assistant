@@ -51,7 +51,7 @@
         "children",
         "head"
       ],
-      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } }) || evt.target.closest('.fh-closes') && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\" data-on:keydown__window=\"evt.key === 'Escape' && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
+      "template" : "<div class=\"fh-cell fh-popup-backdrop{{{cellClasses}}}\"{{{cell}}} data-fh-modal=\"'{{id}}'\" data-on:click=\"evt.target === el && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\" data-on:keydown__window=\"evt.key === 'Escape' && {{{close.pending}}}@post('sse/call/{{dashboardSlug}}/{{{close.callId}}}?node={{id}}', {retryMaxCount: 0, payload: {conn: $conn, posted: {}, seen: {{{close.seen}}} } })\"><dialog open class=\"fh-popup\" tabindex=\"-1\" aria-modal=\"true\" aria-label=\"{{name}}\">{{{head}}}{{{children}}}</dialog></div>"
     },
     "sectionHead" : {
       "regions" : [
@@ -3142,21 +3142,25 @@
                                                 {
                                                   "calls" : {
                                                     "tap" : {
-                                                      "kind" : "Service",
-                                                      "service" : "lock/open",
-                                                      "target" : {
-                                                        "entity_id" : [
-                                                          "lock.front_door"
-                                                        ]
-                                                      }
+                                                      "kind" : "Sequence",
+                                                      "steps" : [
+                                                        {
+                                                          "kind" : "Service",
+                                                          "service" : "lock/open",
+                                                          "target" : {
+                                                            "entity_id" : [
+                                                              "lock.front_door"
+                                                            ]
+                                                          }
+                                                        },
+                                                        {
+                                                          "kind" : "SetVar",
+                                                          "variable" : "popups"
+                                                        }
+                                                      ]
                                                     }
                                                   },
                                                   "card" : "button",
-                                                  "cell" : {
-                                                    "classes" : {
-                                                      "fh-closes" : true
-                                                    }
-                                                  },
                                                   "kind" : "Component",
                                                   "vars" : [
                                                   ],
