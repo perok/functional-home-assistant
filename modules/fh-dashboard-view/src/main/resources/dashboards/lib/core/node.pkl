@@ -498,16 +498,8 @@ const local function wireValue(v: Any): Any =
   if (v is slotMod.Reading) wireReading(v, null, false)
   else if (v is slotMod.Expr)
     Map("source", v.source) + (if (v.steps.isEmpty) Map() else Map("steps", v.steps))
-  else if (v is List)
-    Map("source", new slotMod.ListRead {
-      itemType =
-        if (v.every((x) -> x is Boolean)) "bool"
-        else if (v.every((x) -> x is Int)) "int"
-        else if (v.every((x) -> x is Number)) "real"
-        else "text"
-      items { for (x in v) { x } }
-    })
-  else v
+  else if (v is String|Number|Boolean) v
+  else Map("source", new slotMod.JsonRead { value = v })
 
 // By name: a value slot that is set, a reading carrying its slot's `signal` and
 // `type`, and a literal its `source`; a nodes slot that holds nodes. A themed

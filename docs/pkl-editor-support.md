@@ -50,6 +50,10 @@ case at once.
 | a CEL typo, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(c.expr("value.stat‸"))` | **gap** | CEL compiles in the build's validate, which the editor does not run |
 | the home's services | completion | `card = c.button("On", c.tap.call(dump.services.light.‸))` | works |  |
 | a misspelled service, flagged before the build | diagnostic | `card = c.button("On", c.tap.call(dump.services.light.turn_o‸m, light))` | works |  |
+| a service's fields | completion | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { ‸ } }, light))` | works |  |
+| a field's options | completion | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { flash = "‸" } }, light))` | works |  |
+| a misspelled field, flagged before the build | diagnostic | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { brightnes‸_pct = 50 } }, light))` | works |  |
+| a percentage out of range | diagnostic | `card = c.button("On", c.tap.call((dump.services.light.turn_on) { data { brightness_pct = 15‸0 } }, light))` | **gap** | a constraint on a property's type is only checked by the build |
 | a service as a plain string, flagged before the build | diagnostic | `card = c.button("On", c.tap.call("light/turn‸_on", light))` | works |  |
 | a set with no `render`, flagged before the build | diagnostic | `card = q.from(dump.lights.all).bui‸ld()` | works |  |
 | a misspelled theme token, flagged before the build | diagnostic | `card = c.title((new themeMod.Theme { tokens { ["primry‸-color"] = "red" } }).tokens["primary-color"])` | works |  |

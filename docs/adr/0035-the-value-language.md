@@ -27,16 +27,19 @@ step with a mode, so a type never depends on an option: JSON for a raw hole will
 in a condition alike (`Steps.read`). A typed read of one attribute converts only that one
 until something has built the entity's whole attribute map (`EntityState.attribute`).
 
-**A list source declares its item type** (`itemType`: `bool` for the and/or of conditions, the
-literals' own type for a call's list value), and each item is held to it. The type is the list's own, never read off its items or
-the step after it, so an empty list is typed as any other. Its size is the runtime's: `AllOf`
-over none holds, `AnyOf` over none does not, `Count` is 0, `IndexOfTrue` is no value. `IndexOfTrue`
+**A list source declares its item type** (`itemType`, `bool` for the and/or of conditions), and each
+item is held to it. The type is the list's own, never read off its items or the step after it, so an
+empty list is typed as any other. Its size is the runtime's: `AllOf` over none holds, `AnyOf` over none does not, `Count` is 0, `IndexOfTrue` is no value. `IndexOfTrue`
 is the position of the first item that holds, stopping there: an item with no value does not hold
 and the chain goes on, so a clause reading an attribute its entity does not report falls to the next
 (ADR 0003, a set's member is picked by it).
 
 **A node variable's value is text** (`Value.Var`, ADR 0033): the viewer's, so a reading of one is
 decided per viewer, where every other source is decided once per state version.
+
+**A fixed list or object is JSON as the dashboard wrote it** (`Value.Json`): a colour's numbers, or
+the buttons of a notification. Only a call's data takes one, since no slot can show it. Nothing in it
+is read live; a field that must be is a value of its own, one level up.
 
 **A posted value is its declared type** (`Value.Posted(key, type)`, ADR 0023): what one press
 posted under `key`, decoded as `type` (`int`, `real`, `bool`, `text`, or a list of one) before

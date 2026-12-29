@@ -145,6 +145,44 @@ class RegistryDumpSuite extends munit.FunSuite {
     assertEquals(of("python_script", "mine"), (Some("allowed"), None))
   }
 
+  test("a service says what each field takes, a section's too") {
+    val services = io.circe.parser
+      .parse("""{ "light": { "turn_on": {
+        "target": {},
+        "fields": {
+          "transition": {"filter": {}, "selector": {"number": {"min": 0, "max": 300, "mode": "slider"}}},
+          "entity_id": {"selector": {"entity": {}}},
+          "advanced": {"collapsed": true, "fields": {
+            "flash": {"required": true, "selector": {"select": {"options": ["long"], "custom_value": false}}},
+            "kelvin": {"selector": {"color_temp": {"unit": "kelvin", "min": 2000, "max": 6500}}},
+            "profile": {"example": "relax", "selector": {"object": {}}}
+          }}
+        }
+      } } }""")
+      .fold(throw _, identity)
+    assertEquals(
+      RegistryDump
+        .transform(
+          RegistryDump.build(Map.empty, Nil, Nil, Nil, Nil, services = services)
+        )
+        .hcursor
+        .downField("services")
+        .downField("light")
+        .downField("turn_on")
+        .get[Json]("fields"),
+      Right(
+        io.circe.parser
+          .parse("""{
+            "flash": {"required": true, "select": {"options": ["long"]}},
+            "kelvin": {"number": {"min": 2000, "max": 6500, "unit": "kelvin"}},
+            "profile": {},
+            "transition": {"number": {"min": 0, "max": 300}}
+          }""")
+          .fold(throw _, identity)
+      )
+    )
+  }
+
   test("an entity with state but no registry row is kept") {
     val dump = RegistryDump.build(
       states = Map("sun.sun" -> full()),

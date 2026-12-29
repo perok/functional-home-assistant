@@ -282,6 +282,7 @@ class WireShapeSuite extends munit.FunSuite {
     check("Tally", Value.Present(Nil, Map.empty))
     check("PresentList", Value.Present(Nil, Map.empty))
     check("ListRead", Value.List(ValueType.Bool, Nil))
+    check("JsonRead", Value.Json(io.circe.Json.Null))
     check("VarRead", Value.Var("x"))
     check("PostedRead", Value.Posted("x", ValueType.Int))
     check(
@@ -355,6 +356,7 @@ class WireShapeSuite extends munit.FunSuite {
           "FetchRead",
           "Tally",
           "ListRead",
+          "JsonRead",
           "CelRead",
           "VarRead",
           "PostedRead"

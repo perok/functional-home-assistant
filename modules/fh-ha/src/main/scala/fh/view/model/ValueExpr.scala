@@ -246,6 +246,7 @@ final case class ValueExpr(
       case Value.Cel(src, own)               => cel(src, own, None, Nil)
       case Value.List(t, items)              => ValueExpr.listOf(t, items, env)
       case Value.Literal(l)                  => plain(ValueType.of(l))
+      case Value.Json(_)                     => plain(ValueType.Json)
       case Value.Entity(_, Part.State, _, _) => plain(ValueType.Text)
       case Value.Entity(_, _: Part.Attr, _, _) => plain(ValueType.Dyn)
       case Value.Entity(_, Part.Whole, _, _)   => plain(ValueType.Entity)
@@ -301,8 +302,8 @@ final case class ValueExpr(
   /** Live: what it answers moves, so a once-read cannot hold it. */
   lazy val isLive: Boolean =
     (source match
-      case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
-          Value.Posted(_, _) =>
+      case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
+          Value.Cel(_, _) | Value.Posted(_, _) =>
         false
       case Value.Entity(_, _, _, _) | Value.Fetch(_) | Value.Present(_, _, _) |
           Value.Var(_) =>
@@ -322,8 +323,8 @@ final case class ValueExpr(
       case Value.Present(cs, _, of) => if (of == IdKind.Entity) cs else Nil
       // A window chosen by state follows it.
       case Value.Fetch(f) => f.window.entities
-      case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
-          Value.Var(_) | Value.Posted(_, _) =>
+      case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
+          Value.Cel(_, _) | Value.Var(_) | Value.Posted(_, _) =>
         Nil
     ) ++ partEntities
 
@@ -430,8 +431,8 @@ final case class ValueExpr(
           cs.flatMap(presenceReads(_, when, order))
         } else Nil
       case Value.Fetch(f) => f.window.fields
-      case Value.Literal(_) | Value.List(_, _) | Value.Cel(_, _) |
-          Value.Var(_) | Value.Posted(_, _) =>
+      case Value.Literal(_) | Value.Json(_) | Value.List(_, _) |
+          Value.Cel(_, _) | Value.Var(_) | Value.Posted(_, _) =>
         Nil
 
   /** What deciding `id`'s presence and its place under a [[Step.First]]'s
@@ -569,7 +570,9 @@ enum ValueType derives CanEqual:
   /** Text placed unescaped, a chart's SVG: only a `textRaw` slot takes it. */
   case TextRaw
 
-  /** A fetch's answer as its provider sent it, which no slot takes as is. */
+  /** A fetch's answer as its provider sent it, or a [[Value.Json]]: no slot
+    * takes one as is.
+    */
   case Json
   case List(of: ValueType)
 
@@ -700,6 +703,11 @@ object Lit:
 enum Value derives CanEqual:
   case Literal(v: Lit)
 
+  /** A list or an object as the dashboard wrote it, for a call's data: nothing
+    * in it is read live.
+    */
+  case Json(value: io.circe.Json)
+
   /** `of = None` reads the entity this is about, which [[ValueExpr.about]]
     * names: the card's subject, or for a step's operand its source's entity.
     */
@@ -786,8 +794,8 @@ object Value:
   def about(subject: Option[String])(v: Value): Value = v match
     case e: Entity      => named(subject)(e)
     case List(t, items) => List(t, items.map(_.about(subject)))
-    case v @ (Literal(_) | Fetch(_) | Present(_, _, _) | Cel(_, _) | Var(_) |
-        Posted(_, _)) =>
+    case v @ (Literal(_) | Json(_) | Fetch(_) | Present(_, _, _) | Cel(_, _) |
+        Var(_) | Posted(_, _)) =>
       v
 
   /** [[ValueExpr.parts]] of a source. */
@@ -796,7 +804,8 @@ object Value:
       when.values.toList.map(ValueExpr.Inner.PerMember(_))
     case List(_, items) => items.map(ValueExpr.Inner.Item(_))
     case Cel(_, inputs) => inputs.values.toList.map(ValueExpr.Inner.Input(_))
-    case Literal(_) | Entity(_, _, _, _) | Fetch(_) | Var(_) | Posted(_, _) =>
+    case Literal(_) | Json(_) | Entity(_, _, _, _) | Fetch(_) | Var(_) |
+        Posted(_, _) =>
       Nil
 
   /** An entity read that names none, reading `subject`. */
@@ -808,6 +817,7 @@ object Value:
     */
   def sourceKey(v: Value): String = v match
     case Literal(l)                 => s"lit:${Lit.key(l)}"
+    case Json(value)                => s"json:${value.noSpacesSortKeys}"
     case Entity(_, part, _, bypass) =>
       Part.key(part) + (if (bypass) "!b" else "")
     case Fetch(f)              => s"fetch:${f.key}"
@@ -848,6 +858,9 @@ object Value:
             c.getOrElse[Reads]("reads")(Reads.Live),
             c.getOrElse[Boolean]("bypassUnavailable")(false)
           ).mapN(Entity.apply)
+        case "Json" =>
+          Strict.only(c, Set("kind", "value")) *>
+            c.get[io.circe.Json]("value").map(Json(_))
         case "Fetch" =>
           Strict.only(c, Set("kind", "fetch")) *>
             c.get[FetchTemplate]("fetch").map(Fetch(_))
@@ -876,8 +889,8 @@ object Value:
         case other =>
           Left(
             DecodingFailure(
-              s"unknown value kind '$other' — Entity, Fetch, Present, " +
-                "List, Cel, Var or Posted, or a bare literal",
+              s"unknown value kind '$other' — Json, Entity, Fetch, " +
+                "Present, List, Cel, Var or Posted, or a bare literal",
               c.history
             )
           )

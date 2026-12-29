@@ -207,6 +207,36 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       Status.Works
     ),
     Case(
+      "a service's fields",
+      "card = c.button(\"On\", c.tap.call((dump.services.light.turn_on) { data { ‸ } }, light))",
+      "",
+      Ask.Completion(Set("brightness_pct = ", "transition = ")),
+      Status.Works
+    ),
+    Case(
+      "a field's options",
+      "card = c.button(\"On\", c.tap.call((dump.services.light.turn_on) { data { flash = \"‸\" } }, light))",
+      "long",
+      Ask.Completion(Set("long", "short")),
+      Status.Works
+    ),
+    Case(
+      "a misspelled field, flagged before the build",
+      "card = c.button(\"On\", c.tap.call((dump.services.light.turn_on) { data { brightnes‸_pct = 50 } }, light))",
+      "",
+      Ask.Diagnostic("brightnes_pct"),
+      Status.Works
+    ),
+    Case(
+      "a percentage out of range",
+      "card = c.button(\"On\", c.tap.call((dump.services.light.turn_on) { data { brightness_pct = 15‸0 } }, light))",
+      "",
+      Ask.Diagnostic("150"),
+      Status.Gap(
+        "a constraint on a property's type is only checked by the build"
+      )
+    ),
+    Case(
       "a service as a plain string, flagged before the build",
       """card = c.button("On", c.tap.call("light/turn‸_on", light))""",
       "",

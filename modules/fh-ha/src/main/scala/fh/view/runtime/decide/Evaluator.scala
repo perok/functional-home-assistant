@@ -544,7 +544,8 @@ private[view] object Evaluator {
     case Value.Literal(l) =>
       val c = l.raw
       Right((_, _, _) => c)
-    case p: Value.Present =>
+    case Value.Json(value) => Right((_, _, _) => value)
+    case p: Value.Present  =>
       present(p, scope).map((is, held) => Aggregate.ids(p, held, is))
     case Value.List(_, items) =>
       runs(items, scope, named).map(rs =>

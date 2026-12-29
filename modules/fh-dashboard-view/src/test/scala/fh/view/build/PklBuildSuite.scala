@@ -470,7 +470,18 @@ class PklBuildSuite extends munit.FunSuite {
       "light" -> Json.obj(
         "turn_on" -> Json.obj(
           "target" -> Json.fromString("needed"),
-          "domains" -> Json.arr(Json.fromString("light"))
+          "domains" -> Json.arr(Json.fromString("light")),
+          "fields" -> io.circe.parser
+            .parse("""{
+              "brightness_pct": {"number": {"min": 0.0, "max": 100.0, "unit": "%"}},
+              "transition": {"required": true, "number": {"min": 0.0, "max": 300.0, "unit": "seconds"}},
+              "flash": {"select": {"options": ["long", {"value": "short", "label": "Short"}]}},
+              "modes": {"select": {"options": ["a", "b"], "multiple": true}},
+              "effect": {"text": {}},
+              "white": {"boolean": {}},
+              "class": {}
+            }""")
+            .fold(throw _, identity)
         )
       ),
       // Both are words of Pkl's own.
@@ -523,6 +534,42 @@ class PklBuildSuite extends munit.FunSuite {
       "does not act on anything named"
     )
     refused(s"""c.tap.call("light/turn_on", $light)""", "Service")
+  }
+
+  test("a service's data is typed by the fields Home Assistant lists") {
+    def called(data: String) = withServices(
+      s"""c.tap.call((dump.services.light.turn_on) { data { $data } }, dump.entities.light_kitchen)
+         |  .with("mine", true).data.toMap()""".stripMargin
+    ).flatMap(_.hcursor.get[Json]("v").left.map(_.message))
+    def refused(data: String, says: String) = {
+      val r = called(data)
+      assert(r.left.exists(_.contains(says)), clue = r)
+    }
+    // A `transition` past its range: that is the slider's in HA's form, which
+    // the service takes more than.
+    assertEquals(
+      called(
+        "brightness_pct = 50; transition = 600; flash = \"short\"; effect = 3; " +
+          "modes = List(\"a\"); white = false; `class` { tag = \"door\"; list = List(1, \"b\"); actions { new { title = \"Close\" } } }"
+      ),
+      io.circe.parser
+        .parse("""{
+        "brightness_pct": 50, "transition": 600, "flash": "short", "effect": 3,
+        "modes": ["a"], "white": false, "class": {"tag": "door", "list": [1, "b"], "actions": [{"title": "Close"}]},
+        "mine": true
+      }""")
+        .left
+        .map(_.message)
+    )
+    // What is not set is not sent.
+    assertEquals(
+      called(""),
+      Right(Json.obj("mine" -> Json.True))
+    )
+    refused("brightnes_pct = 50", "brightness_pct")
+    refused("brightness_pct = 255", "isBetween(0, 100)")
+    refused("flash = \"quick\"", "\"long\"|\"short\"")
+    refused("transition = \"slow\"", "Number")
   }
 
   test("an error in our library is told at the author's line") {
@@ -1347,7 +1394,7 @@ class PklBuildSuite extends munit.FunSuite {
         Map(
           "friendly_name" -> Json.fromString("Remote Battery"),
           "device_class" -> Json.fromString("battery"),
-          "unit_of_measurement" -> Json.fromString("%")
+          "unit" -> Json.fromString("%")
         )
       )
     )

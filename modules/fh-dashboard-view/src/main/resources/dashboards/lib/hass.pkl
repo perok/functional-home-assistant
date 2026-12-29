@@ -21,14 +21,25 @@ const local ANY_REPORTS: Set<String> = Set(
 
 typealias EntityId = String(matches(Regex(#"[a-z_0-9]+\.[a-z0-9_]+"#)))
 
-/// Something Home Assistant can be asked to do: `dump.services.light.turn_on`.
-class Service {
+/// What one field of a service's data holds: a literal, a list, or further
+/// fields, as the buttons of a notification.
+typealias DataValue = *Dynamic|Mapping|Map|Listing|Collection|String|Number|Boolean
+
+/// The fields a service takes, a null not being sent. The dump has a class for
+/// each service whose fields Home Assistant lists.
+open class ServiceData {}
+
+/// Something Home Assistant can be asked to do: `dump.services.light.turn_on`,
+/// and with what: `(dump.services.light.turn_on) { data { brightness_pct = 50 } }`.
+open class Service {
   /// `"light/turn_on"`.
   name: String(matches(Regex(#"[a-z0-9_]+/[a-z0-9_]+"#)))
   /// Whether a call must say what it acts on, may, or cannot.
   target: "needed"|"allowed"|"none" = "allowed"
   /// The kinds of entity it acts on, empty for any; null where HA does not say.
   domains: List<String>? = null
+  /// What goes with the call, by Home Assistant's own names.
+  data: ServiceData = new {}
 }
 
 // Capability attributes (device_class, supported_color_modes, min/max, …) are

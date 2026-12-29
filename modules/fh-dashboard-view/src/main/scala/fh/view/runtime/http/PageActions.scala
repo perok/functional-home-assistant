@@ -695,5 +695,6 @@ private[runtime] object PageActions {
     case n: Int          => Json.fromInt(n)
     case d: Double       => Json.fromDoubleOrString(d)
     case xs: Iterable[?] => Json.fromValues(xs.map(json))
+    case j: Json         => j
     case other           => Json.fromString(Steps.text(other))
 }

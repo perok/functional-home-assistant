@@ -15,8 +15,7 @@ import "../hass/actions.pkl" as hassActions
 /// expands at the press, to the candidates present then.
 typealias Target = hass.Entity|hass.Area|hass.Floor|pred.Tally
 
-typealias CallScalar = String|Number|Boolean
-typealias CallValue = CallScalar|List<CallScalar>
+typealias CallValue = hass.DataValue
 
 // The slots a tap fills ([[tapSlots]]), for the template pieces below and the
 // cards that place them.
@@ -92,7 +91,8 @@ class Call extends Press {
     if (target == null) throw("exclude: the call names no target to leave anything out of.")
     else let (self = this) (self) { excluding { if (x is pred.TallyOf) x.count() else x as Target } }
   /// `call("light/turn_on", l).with("effect", "colorloop")`, or
-  /// `.with("hs_color", List(120, 100))`. HA gets the value as typed here.
+  /// `.with("hs_color", List(120, 100))`. HA gets the value as typed here. For
+  /// a field the dump lists, the service's own `data` checks the name too.
   function with(key: String, value: CallValue): this =
     let (self = this) (self) { data { [key] = value } }
   /// `key` set to what the press posts as `p`: a drag's position.
@@ -431,13 +431,16 @@ const function call(action: String|hass.Service, on: Target): Call =
       throw("call(\"\(asked.name)\", …): the set has no candidates, so the call would act on nothing.")
     else if (!stray.isEmpty)
       throw("call(\"\(asked.name)\", …): \(stray.join(", ")) \(if (stray.length == 1) "is" else "are") not \(kinds.join(" or ")).\(if (asked.domains == null) " Only a homeassistant/* service takes any domain." else "")")
-    else new Call { service = asked.name; target = on }
+    else new Call { service = asked.name; target = on; data = dataOf(asked) }
 
 /// A service that acts on nothing named, as `homeassistant/restart`.
 const function run(asked: hass.Service): Call =
   if (asked.target == "needed")
     throw("run(\"\(asked.name)\"): the service must be told what to act on: `c.tap.call(service, target)`.")
-  else new { service = asked.name; target = null }
+  else new { service = asked.name; target = null; data = dataOf(asked) }
+
+const local function dataOf(s: hass.Service): Mapping<String, CallValue> =
+  s.data.toMap().filter((_, v) -> v != null).toMapping()
 
 /// `e`'s domain's service in `hass/actions.pkl`. One that has none (a sensor)
 /// is refused, as HA would ignore the press.

@@ -517,8 +517,29 @@ has. The dump names them all, so they are offered as you type, and a misspelled
 one or a light service on a switch is refused when the dashboard builds:
 
 ```pkl
-c.button("Party", c.tap.call(dump.services.light.turn_on, lamp).with("effect", "colorloop"))
+c.button("Living room off", c.tap.call(dump.services.light.turn_off, dump.areas.stue))
 ```
+
+What goes with the call stands in the service's `data`, by the names Home Assistant
+uses:
+
+```pkl
+c.button("Evening", c.tap.call(
+  (dump.services.light.turn_on) { data { brightness_pct = 30; transition = 5 } }, lamp))
+```
+
+The fields and their options are offered as you type, and a misspelled one is
+refused. A field can hold further fields:
+
+```pkl
+c.tap.run((dump.services.notify.mobile_app_phone) { data {
+  message = "The door is open"
+  data { tag = "door"; actions { new { action = "CLOSE"; title = "Close it" } } }
+} })
+```
+
+For a field Home Assistant does not list, add `.with("name", value)` to the call.
+Nothing checks that name.
 
 Where a name is also a word of Pkl's, write it in backticks:
 `` dump.services.`switch`.turn_on ``. A service the dump does not have yet is

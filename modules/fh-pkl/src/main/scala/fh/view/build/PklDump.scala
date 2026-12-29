@@ -1,7 +1,7 @@
 package fh.view.build
 
 import cats.syntax.all.*
-import io.circe.{Json, JsonObject}
+import io.circe.{ACursor, Json, JsonObject}
 
 /** The typed `dump.pkl` module, against `lib/hass.pkl`: every floor, area and
   * entity a named property, so a typo is an eval error (ADR 0013).
@@ -217,7 +217,11 @@ object PklDump {
 
     val serviceDomains = keyed("services").filterNot(_._2.isEmpty)
     val serviceClasses = serviceDomains.map { case (domain, services) =>
-      val members = services.toList.sortBy(_._1).map { case (service, facts) =>
+      val sorted = services.toList.sortBy(_._1)
+      val typed = sorted.flatMap { case (service, facts) =>
+        serviceData(domain, service, facts)
+      }
+      val members = sorted.map { case (service, facts) =>
         val c = facts.hcursor
         val fields =
           s"name = ${pklString(s"$domain/$service")}" ::
@@ -230,9 +234,12 @@ object PklDump {
               .toOption
               .map(ds => s"domains = List(${ds.map(pklString).mkString(", ")})")
               .toList
-        s"  ${tick(service)}: hass.Service = new { ${fields.mkString("; ")} }"
+        val cls =
+          if (dataFields(facts).isEmpty) "hass.Service"
+          else serviceClass(domain, service)
+        s"  ${tick(service)}: $cls = new { ${fields.mkString("; ")} }"
       }
-      s"""class ${tick(s"Services_$domain")} {
+      s"""${typed.map(_ + "\n\n").mkString}class ${tick(s"Services_$domain")} {
          |${members.mkString("\n")}
          |}""".stripMargin
     }
@@ -281,6 +288,104 @@ object PklDump {
        |${(serviceClasses ++ servicesClass).mkString("\n\n")}
        |""".stripMargin
   }
+
+  private def serviceClass(domain: String, service: String): String =
+    tick(s"Service_${domain}__$service")
+
+  private def dataFields(facts: Json): List[(String, Json)] =
+    facts.hcursor.get[JsonObject]("fields").fold(_ => Nil, _.toList)
+
+  /** The class of a service whose fields HA lists, and that of its data. */
+  private def serviceData(
+      domain: String,
+      service: String,
+      facts: Json
+  ): Option[String] =
+    Option.when(dataFields(facts).nonEmpty) {
+      val data = tick(s"Data_${domain}__$service")
+      val props = dataFields(facts).map { (name, f) =>
+        fieldNote(f).fold("")(n => s"  /// $n\n") +
+          s"  ${tick(name)}: ${fieldType(f)}?"
+      }
+      s"""class $data extends hass.ServiceData {
+         |${props.mkString("\n")}
+         |}
+         |class ${serviceClass(domain, service)} extends hass.Service {
+         |  data: $data
+         |}""".stripMargin
+    }
+
+  /** What HA's selector says a field takes. Its range is that of the slider in
+    * HA's form and not what the service takes (a `transition` may pass its 300
+    * seconds), so only a percentage is held to it.
+    */
+  private def fieldType(field: Json): String = {
+    val c = field.hcursor
+    def multiple(kind: String) =
+      c.downField(kind).get[Boolean]("multiple").contains(true)
+    if (c.downField("number").succeeded) {
+      val n = c.downField("number")
+      (
+        n.get[String]("unit"),
+        bound(n, "min"),
+        bound(n, "max")
+      ) match {
+        case (Right("%"), Some(a), Some(b)) => s"Number(isBetween($a, $b))"
+        case _                              => "Number"
+      }
+    } else if (c.downField("boolean").succeeded) "Boolean"
+    else if (
+      c.downField("select").succeeded &&
+      !c.downField("select").downField("custom_value").succeeded
+    ) {
+      // An option is its value, or `{value, label}`.
+      val options = c
+        .downField("select")
+        .get[List[Json]]("options")
+        .getOrElse(Nil)
+        .flatMap(o =>
+          o.asString.orElse(o.hcursor.get[String]("value").toOption)
+        )
+        .distinct
+        .map(pklString)
+        .mkString("|")
+      if (options.isEmpty) "hass.DataValue"
+      else if (multiple("select")) s"(List<$options>|Listing<$options>)"
+      else s"($options)"
+    }
+    // A number too: a `number` entity's value is a text in HA's form.
+    else if (c.downField("text").succeeded && !multiple("text"))
+      "(String|Number)"
+    else "hass.DataValue"
+  }
+
+  private def fieldNote(field: Json): Option[String] = {
+    val c = field.hcursor
+    val n = c.downField("number")
+    val unit = n
+      .get[String]("unit")
+      .fold(_ => "", u => if (u == "%") " %" else s" $u")
+    val range = (bound(n, "min"), bound(n, "max")) match {
+      case (Some(a), Some(b)) =>
+        Some(s"$a to $b$unit in Home Assistant's form.")
+      case (Some(a), None) => Some(s"From $a$unit in Home Assistant's form.")
+      case (None, Some(b)) => Some(s"Up to $b$unit in Home Assistant's form.")
+      case (None, None)    => Option.when(unit.nonEmpty)(s"In$unit.")
+    }
+    val required =
+      Option.when(c.get[Boolean]("required").contains(true))("Required.")
+    Option.when(required.nonEmpty || range.nonEmpty)(
+      (required ++ range).mkString(" ").replaceAll("\\s+", " ")
+    )
+  }
+
+  /** A range's end, unless it stands for having none (the largest long). */
+  private def bound(number: ACursor, end: String): Option[String] =
+    number
+      .get[BigDecimal](end)
+      .toOption
+      .filter(_.abs < BigDecimal(10).pow(15))
+      .map(_.bigDecimal.stripTrailingZeros.toPlainString)
 
   /** `hass.Floor`'s own properties. A floor class names each of its areas as a
     * property, and an area slugged like one of these would override it.
