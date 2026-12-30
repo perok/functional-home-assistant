@@ -5,10 +5,16 @@
 // and the toolbar is the editor's own: here it would cover the next card.
 // The editor may say it is another card that is picked.
 // Injected into the dashboard page only under ?edit=1, reading window.__FH_EDIT__.
-(function () {
-  const cfg = window.__FH_EDIT__
-  if (!cfg) return
+// A classic script: it may import types and nothing else.
+import type { FromPreview, ToPreview } from "./messages"
 
+declare global {
+  interface Window {
+    __FH_EDIT__?: { slug: string; base: string }
+  }
+}
+
+function overlay(cfg: NonNullable<Window["__FH_EDIT__"]>) {
   const bar = document.createElement("div")
   bar.id = "fh-edit-bar"
   bar.innerHTML = '<button data-a="source">go to line</button><button data-a="debug">debug</button>'
@@ -21,8 +27,8 @@
 
   let picking = false
   // Its id: the element may be another by the time it is asked for.
-  let cur = null
-  const cell = () => cur && document.getElementById(cur)
+  let cur: string | null = null
+  const cell = () => (cur ? document.getElementById(cur) : null)
   function anchor() {
     const el = cell()
     bar.style.display = "none"
@@ -35,37 +41,40 @@
     bar.style.top = (foot + scrollY) + "px"
   }
 
-  function show(id) {
+  function show(id: string | null) {
     if (id === cur) return
     cur = id
     tip.style.display = "none"
     outline.textContent = id ? "#" + CSS.escape(id) + " { outline: 2px solid #3b82f6 !important; outline-offset: -2px }" : ""
     anchor()
   }
-  const tell = (type, id) => parent.postMessage({ type, nodeId: id, slug: cfg.slug }, location.origin)
-  const cellOf = (el) => el?.closest(".fh-cell[id]")
+  const tell = (type: FromPreview["type"], nodeId: string) =>
+    parent.postMessage({ type, nodeId, slug: cfg.slug } satisfies FromPreview, location.origin)
+  const cellOf = (el: EventTarget | null | undefined) =>
+    el instanceof Element ? el.closest(".fh-cell[id]") : null
 
   document.addEventListener("mouseover", (e) => {
     const over = cellOf(e.target)
     if (over && !picking) show(over.id)
   })
 
-  function pick(el) {
+  function pick(el: Element | null) {
     if (!el) return
     show(el.id)
     tell("fh-picked", el.id)
   }
   addEventListener("message", (e) => {
     if (e.source !== parent || e.origin !== location.origin) return
-    if (e.data.type === "fh-pick") {
-      picking = e.data.on
+    const said: ToPreview = e.data
+    if (said.type === "fh-pick") {
+      picking = said.on
       document.documentElement.classList.toggle("fh-picking", picking)
       show(null)
-    } else if (e.data.type === "fh-show") {
-      show(e.data.nodeId)
+    } else if (said.type === "fh-show") {
+      show(said.nodeId)
       cell()?.scrollIntoView({ block: "nearest" })
-    } else if (e.data.type === "fh-around") pick(cellOf(cell()?.parentElement))
-    else if (e.data.type === "fh-debug") debug()
+    } else if (said.type === "fh-around") pick(cellOf(cell()?.parentElement))
+    else if (said.type === "fh-debug") debug()
   })
 
   // What is picked can come, go or change its size with what the server sends.
@@ -78,7 +87,7 @@
   // First of all listeners. Scrolling is the browser's own, and goes on.
   for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"])
     addEventListener(type, (e) => {
-      if (!picking || bar.contains(e.target) || tip.contains(e.target)) return
+      if (!picking || bar.contains(e.target as Node) || tip.contains(e.target as Node)) return
       e.stopImmediatePropagation()
       if (type !== "click") return
       e.preventDefault()
@@ -91,7 +100,7 @@
 
   bar.addEventListener("mousedown", (e) => e.preventDefault())
   bar.addEventListener("click", (e) => {
-    const a = e.target.getAttribute && e.target.getAttribute("data-a")
+    const a = e.target instanceof Element ? e.target.getAttribute("data-a") : null
     if (!cur) return
     if (a === "source") tell("fh-source", cur)
     else if (a === "debug") debug()
@@ -114,7 +123,9 @@
   }
 
   document.addEventListener("click", (e) => {
-    if (e.target.closest("#fh-edit-bar") || e.target.closest("#fh-edit-tip")) return
+    if (bar.contains(e.target as Node) || tip.contains(e.target as Node)) return
     tip.style.display = "none"
   })
-})()
+}
+
+if (window.__FH_EDIT__) overlay(window.__FH_EDIT__)
