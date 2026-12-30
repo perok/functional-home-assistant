@@ -41,6 +41,7 @@ import org.http4s.implicits.*
 import org.http4s.jdkhttpclient.JdkHttpClient
 import org.http4s.server.websocket.WebSocketBuilder2
 
+import scala.collection.concurrent.TrieMap
 import scala.concurrent.duration.*
 
 extension (store: StateStore) {
@@ -796,14 +797,13 @@ object TestServer {
     for {
       tmp <- stageWorkspace(slug, entrySource, entities, others, settings, bars)
       fake <- FakeHomeAssistant.create(entities, config).toResource
-      client <- cdnClient
       // What a browser is shown is what production serves: minified.
       minifier <- Minifier.stored(minifiedStore).toResource
       booted <- assemble(
         fake,
         tmp,
         ServerApp.prepareRenderers(_, tmp, None, minifier = minifier),
-        client,
+        cdnClient,
         minifier = minifier,
         pklLspJar = pklLspJar
       )
@@ -898,7 +898,6 @@ object TestServer {
       around <- rootFor(root, dashboard).toResource
       fake <- FakeHomeAssistant.create(entities, config).toResource
       dir <- tempDir("fh-workspace")
-      client <- cdnClient
       // Public: a Playwright session cannot be handed a cookie before its first
       // navigation, and driving OAuth against a fake HA would test the fake.
       // The gate still runs, the wall-tablet case.
@@ -906,7 +905,7 @@ object TestServer {
         fake,
         dir,
         startingWith(List(validated, around).map(_.withAccess(Access.Public))),
-        client,
+        cdnClient,
         windows
       )
       bound <- bind(fake, dashboard.slug, booted)
@@ -1174,8 +1173,23 @@ object TestServer {
   private val NoCdn: Client[IO] =
     Client.fromHttpApp(HttpApp.pure(Response[IO](Status.Ok)))
 
-  private def cdnClient: Resource[IO, Client[IO]] =
-    IO(java.net.http.HttpClient.newHttpClient())
-      .map(JdkHttpClient[IO](_))
-      .toResource
+  // The CDN, each file fetched once per test JVM: a theme is some twenty, one
+  // after the other, and every browser test serves one.
+  private lazy val cdnClient: Client[IO] = {
+    val cdn = JdkHttpClient[IO](java.net.http.HttpClient.newHttpClient())
+    val fetched = TrieMap.empty[Uri, Array[Byte]]
+    Client.fromHttpApp(
+      HttpApp(req =>
+        IO(fetched.get(req.uri))
+          .flatMap(
+            _.fold(
+              cdn
+                .expect[Array[Byte]](req)
+                .flatTap(file => IO(fetched.update(req.uri, file)))
+            )(IO.pure)
+          )
+          .map(Response[IO]().withEntity(_))
+      )
+    )
+  }
 }
