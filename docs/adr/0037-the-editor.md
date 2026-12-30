@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-30
 - **Scope:** `/edit`: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
-  `CardMoves`, `PklDraft` and `PklLspProject`
+  `CardEdits`, `PklDraft` and `PklLspProject`
 - **See also:** ADR [0010](0010-live-pkl-schema-endpoint.md) (the workspace it edits and the packages
   that resolves), ADR [0023](0023-dashboard-access.md) (all of it is an admin's).
 
@@ -21,7 +21,7 @@ text. They should see what they write before it is anyone else's, and do some of
 1. **The text is the only source.** What is done to a card is one change of the text in the editor, so
    undo, the unsaved mark and the draft work as for typing. Nothing about a card is kept elsewhere.
 2. **The server knows Pkl and the browser does not.** The evaluation says where a card is written
-   (`CardPlaces`), and Pkl's own parser what can be done to it there (`CardMoves`). The browser has the
+   (`CardPlaces`), and Pkl's own parser what can be done to it there (`CardEdits`). The browser has the
    text, the cursor, undo and the colours. Its tree-sitter grammar is for the colours alone: it is
    another reading of the language, and refuses text that Pkl takes.
 3. **An answer is a change of one text.** The text goes with the question. What comes back is what to
@@ -60,10 +60,10 @@ pushed; every list of pages, link, access rule and reload would then have had to
 - **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
   drafted: a new pin has to be resolved first.
 
-### Moving a card is an edit of the text
+### Moving and removing a card is an edit of the text
 
 In the preview a card is picked, and ↑ and ↓ exchange it with the item next to it in the text
-(`CardMoves`, `POST /edit/moves`).
+(`CardEdits`, `POST /edit/card`).
 
 - **Which item of which list a card is** (`CardPlaces.Item`) is the evaluation's to say: a card given a
   name first is moved where it is placed, not where it is made. One that stands in several lists is
@@ -71,6 +71,8 @@ In the preview a card is picked, and ↑ and ↓ exchange it with the item next 
 - **In a loop or a function it cannot be moved**: one edit is of every card made there.
 - **A move is of whole items**, a loop or a condition among them, with the comments right above and
   after them; what stands between them stays. So moving back gives the text there was.
+- **Removing takes what is about the card alone**: those comments, and the blank line or the `;` that set
+  it apart. A comment on a line it shares is left.
 
 ### `/edit` runs a language server beside itself
 

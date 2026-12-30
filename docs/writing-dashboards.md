@@ -189,12 +189,13 @@ brings the new one without touching your files.
   to line*. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
-- **`/edit` moves a card**: press *Pick a card*, tap one in the preview, and ↑
+- **`/edit` moves and removes a card**: press *Pick a card*, tap one in the preview, and ↑
   and ↓ move it past the card before or after it in the text, with the comments
   right above it. *Around it* picks the row or column it is in. Nothing is saved
-  until you save, and Ctrl+Z in the text takes a move back. A loop, a `when` and
+  until you save, and *Undo* takes a change back. A loop, a `when` and
   a `...` are passed as one. A card can be moved where it is written as an item
   of a list; where a loop or a function of yours makes it, the editor says so.
+  *Remove* takes it out of the text, with the comments about it.
 - An edit that does not compile changes nothing: every page stays as it was
   until the whole site compiles again, one broken island holding back edits to
   the others too. If you are an admin, your open pages say so, `/edit` shows why

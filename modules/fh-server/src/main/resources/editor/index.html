@@ -28,12 +28,13 @@
       <div id="fh-editor-host"></div>
     </main>
     <section id="fh-preview">
-      <div class="fh-hd">Preview: <select id="fh-preview-slug"></select><button id="fh-pick" aria-pressed="false" title="A tap on a card picks it instead of pressing it">Pick a card</button></div>
+      <div class="fh-hd">Preview: <select id="fh-preview-slug"></select><button id="fh-pick" aria-pressed="false" title="A tap on a card picks it instead of pressing it">Pick a card</button><button id="fh-undo" title="Take back the last change of the text" disabled>Undo</button></div>
       <div id="fh-card" hidden>
         <button id="fh-card-around" title="Pick the card around this one">Around it</button>
         <code id="fh-card-text"></code>
         <button id="fh-card-up" title="Move it before the one above it in the text" aria-label="Move up">↑</button>
         <button id="fh-card-down" title="Move it after the one below it in the text" aria-label="Move down">↓</button>
+        <button id="fh-card-remove" title="Take it out of the text, with the comments about it">Remove</button>
         <button id="fh-card-line">Go to line</button>
         <button id="fh-card-debug" title="What Home Assistant says of its entities">Debug</button>
         <span id="fh-card-why"></span>
