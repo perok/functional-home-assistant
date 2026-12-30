@@ -2,7 +2,11 @@ package fh.view.smoke
 
 import cats.effect.IO
 import com.microsoft.playwright.{Browser, Locator, Page}
-import com.microsoft.playwright.options.{AriaRole, ColorScheme}
+import com.microsoft.playwright.options.{
+  AriaRole,
+  ColorScheme,
+  ScreenshotAnimations
+}
 import fh.view.build.PklBuild
 import fh.view.model.Dashboard
 import fh.view.runtime.TestServer
@@ -222,7 +226,9 @@ object GallerySuite {
     ".apexcharts-xaxis,.apexcharts-gridlines-vertical,.apexcharts-xaxis-tick,.fh-chart g[text-anchor=middle]{visibility:hidden!important}"
 
   private def steady: Locator.ScreenshotOptions =
-    new Locator.ScreenshotOptions().setStyle(HideClock)
+    new Locator.ScreenshotOptions()
+      .setStyle(HideClock)
+      .setAnimations(ScreenshotAnimations.DISABLED)
 
   /** The dashboard as its site serves it, each card's root saying which card it
     * is.
