@@ -93,17 +93,20 @@ class ControlSmokeSuite extends SmokeSuite {
           new com.microsoft.playwright.Page.LocatorOptions()
             .setHasText("Toggle Kitchen")
         )
-        def busy: IO[Boolean] =
+        def has(c: String): IO[Boolean] =
           IO.blocking(
             toggle
-              .evaluate("el => el.classList.contains('fh-disabled')")
+              .evaluate(s"el => el.classList.contains('$c')")
               .asJsBoolean
           )
+        val busy = has("fh-disabled")
+        val loading = has("fh-loading")
         for {
           before <- busy
           _ <- IO(assert(!before))
           _ <- IO.blocking(toggle.click())
           _ <- eventually(busy)(identity)
+          _ <- eventually(loading)(identity)
           // ...so a second click is a no-op, not a second call.
           _ <- IO.blocking(toggle.click())
           _ <- IO.sleep(300.millis)
@@ -121,6 +124,7 @@ class ControlSmokeSuite extends SmokeSuite {
               )
             )
           )
+          _ <- eventually(loading)(l => !l)
           _ <- eventually(busy)(b => !b)
           after <- ts.fake.recordedCalls
         } yield assertEquals(after.size, 1)
@@ -220,42 +224,11 @@ class ControlSmokeSuite extends SmokeSuite {
         // Not still claiming to be in flight: the two states are distinct.
         _ <- eventually(hasClass("fh-disabled"))(b => !b)
         // In addition to the toast, not a replacement.
-        _ <- IO.blocking(assertThat(page.locator(".fh-toast")).isVisible())
-      } yield ()
-    }
-  }
-
-  test(
-    "the guard look is immediate: fh-disabled and fh-loading land with the tap and clear with the response"
-  ) {
-    // The answer to the tap, so not gated: both bind to the busy signal and
-    // flip in one frame. Only the spinner waits, on a derived signal.
-    withPage(scene, fakeConfig = FakeConfig(callDelay = 2.seconds)) {
-      (page, _) =>
-        val toggle = page.locator(
-          "button",
-          new com.microsoft.playwright.Page.LocatorOptions()
-            .setHasText("Toggle Kitchen")
+        _ <- IO.blocking(
+          assertThat(page.locator(".fh-toast"))
+            .hasText("call_service rejected by the fake")
         )
-        def disabled: IO[Boolean] =
-          IO.blocking(
-            toggle
-              .evaluate("el => el.classList.contains('fh-disabled')")
-              .asJsBoolean
-          )
-        def loading: IO[Boolean] =
-          IO.blocking(
-            toggle
-              .evaluate("el => el.classList.contains('fh-loading')")
-              .asJsBoolean
-          )
-        for {
-          _ <- IO.blocking(toggle.click())
-          _ <- eventually(disabled)(identity)
-          _ <- eventually(loading)(identity)
-          _ <- eventually(loading)(l => !l)
-          _ <- eventually(disabled)(d => !d)
-        } yield ()
+      } yield ()
     }
   }
 
@@ -393,34 +366,6 @@ class ControlSmokeSuite extends SmokeSuite {
               f"${button.width}%.1f wide beside a ${cell.width}%.1f tile"
           )
         )
-      } yield ()
-    }
-  }
-
-  test("a rejected action toasts WHAT went wrong, and clears busy") {
-    // The server answers 200 patching `_toast` with HA's message. The bundle
-    // parses a body only on 200, so a 4xx could only ever show a status code.
-    withPage(scene, fakeConfig = FakeConfig(failCalls = true)) { (page, _) =>
-      val toggle = page.locator(
-        "button",
-        new com.microsoft.playwright.Page.LocatorOptions()
-          .setHasText("Toggle Kitchen")
-      )
-      def busy: IO[Boolean] =
-        IO.blocking(
-          toggle
-            .evaluate("el => el.classList.contains('fh-disabled')")
-            .asJsBoolean
-        )
-      for {
-        _ <- IO.blocking(toggle.click())
-        _ <- IO.blocking(
-          assertThat(page.locator(".fh-toast"))
-            .hasText("call_service rejected by the fake")
-        )
-        // `finished` fires on a rejected fetch too, so an error cannot leave
-        // the button guarded.
-        _ <- eventually(busy)(b => !b)
       } yield ()
     }
   }

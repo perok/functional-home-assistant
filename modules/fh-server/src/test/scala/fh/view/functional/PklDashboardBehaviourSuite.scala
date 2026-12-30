@@ -560,56 +560,44 @@ class PklDashboardBehaviourSuite extends DumpOnTimeout {
     }
   }
 
-  test("a flip re-reveals the client's OWN tab, not the group's default") {
+  test(
+    "a flip gives each client back its OWN tab, and no seed that could reset it"
+  ) {
+    // The branch and the viewer's panel arrive in one patch, so no frame shows
+    // an empty tabs card.
+    def branchPatch(live: String): Option[String] =
+      live.linesIterator
+        .filter(_.startsWith("elements "))
+        .find(_.contains("Light is on"))
     withBranchServer { ts =>
-      // The branch is re-rendered for the slug with no client, so only the fill
-      // can put this viewer's panel in it.
-      ts.sentAfter(flip(ts), query = onTab(tabsHost, 1)).map { live =>
-        // The branch and this viewer's panel arrive in one patch, so no frame
-        // shows an empty tabs card. Not counted: how many flips land after
-        // opening is timing.
-        val branchPatch = live.linesIterator
-          .filter(_.startsWith("elements "))
-          .find(_.contains("Light is on"))
-        assert(branchPatch.isDefined, clue = live)
+      for {
+        // The branch is re-rendered for the slug with no client, so only the
+        // fill can put this viewer's panel in it.
+        chosen <- ts.sentAfter(flip(ts), query = onTab(tabsHost, 1))
+        default <- ts.sentAfter(flip(ts))
+      } yield {
         assert(
-          branchPatch.exists(_.contains("Outside Temperature")),
-          clue = ("the branch must arrive with this viewer's panel", live)
+          branchPatch(chosen).exists(_.contains("Outside Temperature")),
+          clue = ("the branch must arrive with this viewer's panel", chosen)
         )
-        // The default tab's content must reach nothing this client was sent
-        // after opening.
-        assert(!live.contains("Living Room"), clue = live)
-      }
-    }
-  }
-
-  test("the OTHER client keeps the default tab across the same flip") {
-    withBranchServer { ts =>
-      ts.sentAfter(flip(ts)).map { live =>
-        val branchPatch = live.linesIterator
-          .filter(_.startsWith("elements "))
-          .find(_.contains("Light is on"))
+        // Nothing this client was sent after opening holds the default's.
+        assert(!chosen.contains("Living Room"), clue = chosen)
         assert(
-          branchPatch.exists(_.contains("Living Room")),
-          clue = ("the default tab's viewer gets ITS panel", live)
+          branchPatch(default).exists(_.contains("Living Room")),
+          clue = ("the default tab's viewer gets ITS panel", default)
         )
-        assert(!live.contains("Outside Temperature"), clue = live)
-      }
-    }
-  }
-
-  /** The tab's signals are the page shell's, so a re-revealed bar carries no
-    * seed of them that could reset the highlight to another tab than the one
-    * shown. Invisible to a content check, so asserted on the wire.
-    */
-  test("a re-revealed bar cannot reset THIS client's committed tab") {
-    withBranchServer { ts =>
-      ts.sentAfter(flip(ts), query = onTab(tabsHost, 1)).map { live =>
-        assert(live.contains("Light is on"), clue = live)
-        assert(!live.contains(s"_var_${tabsHost}__tab:"), clue = live)
-        assert(!live.contains(s"ui_$tabsHost"), clue = live)
-        // Nor of the pending ask, which the page shell seeds once.
-        assert(!live.contains(s"_var_${tabsHost}__tab__pending:"), clue = live)
+        assert(!default.contains("Outside Temperature"), clue = default)
+        // The tab's signals, the pending ask's too, are the page shell's: a
+        // re-revealed bar seeding them could set the highlight to another tab
+        // than the one shown.
+        List(
+          s"_var_${tabsHost}__tab:",
+          s"ui_$tabsHost",
+          s"_var_${tabsHost}__tab__pending:"
+        )
+          .foreach(seed =>
+            assert(!chosen.contains(seed), clue = (seed, chosen))
+          )
       }
     }
   }
