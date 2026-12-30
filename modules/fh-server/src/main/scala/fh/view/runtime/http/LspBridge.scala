@@ -1,11 +1,10 @@
 package fh.view.runtime.http
 
-import fh.view.build.{PklBuild, PklLspProject}
 import fh.view.telemetry.Logging
-import cats.effect.IO
+import cats.effect.{Deferred, IO}
 import cats.effect.std.Queue
+import cats.syntax.all.*
 import fs2.{Chunk, Pipe, Pull, Stream}
-import fs2.io.process.ProcessBuilder
 import io.circe.Json
 import org.http4s.Response
 import org.http4s.server.websocket.WebSocketBuilder2
@@ -15,11 +14,11 @@ import org.typelevel.log4cats.LoggerFactory
 import java.nio.charset.StandardCharsets
 import scala.concurrent.duration.*
 
-/** Bridges the browser's LSP client (bare JSON per WebSocket frame) to pkl-lsp
-  * run as a subprocess per connection, not embedded: the 16 MB shaded jar would
-  * drag kotlin-stdlib, lsp4j and a native grammar into the assembly. Besides
+/** Bridges the browser's LSP client (bare JSON per WebSocket frame) to a
+  * [[LanguageServer]] run as a subprocess per connection. Besides
   * `Content-Length` framing on the child's stdio, it names the workspace in the
-  * client's `initialize` ([[withWorkspace]]). The process dies with the socket,
+  * client's `initialize` ([[withWorkspace]]) and has the server learn the
+  * project first ([[LanguageServer.sync]]). The process dies with the socket,
   * as a resource of `send`.
   */
 object LspBridge {
@@ -30,7 +29,7 @@ object LspBridge {
 
   def wsResponse(
       wsb: WebSocketBuilder2[IO],
-      pklLspJar: os.Path,
+      server: LanguageServer,
       workspace: os.Path,
       loggerFactory: LoggerFactory[IO] = Logging.console,
       heartbeat: FiniteDuration = Heartbeat
@@ -44,49 +43,63 @@ object LspBridge {
         Stream
           .fromQueueUnterminated(fromClient)
           .collect { case t: WebSocketFrame.Text => t.str }
-          .through(session(pklLspJar, workspace, l => log.debug(l)))
+          .through(session(server, workspace, l => log.debug(l)))
           .map(WebSocketFrame.Text(_))
       wsb.withHeartbeat(heartbeat).build(send, receive)
     }
 
-  /** One pkl-lsp for the length of the stream: the client's JSON messages in,
+  /** One process for the length of the stream: the client's JSON messages in,
     * the server's out. `PklEditorSupportSuite` drives this, not the socket.
     */
   private[view] def session(
-      jar: os.Path,
+      server: LanguageServer,
       workspace: os.Path,
       stderr: String => IO[Unit]
   ): Pipe[IO, String, String] = fromClient =>
-    Stream.resource(spawn(jar, workspace)).flatMap { proc =>
-      val toStdin: Stream[IO, Nothing] =
-        fromClient
-          .map(withWorkspace(_, workspace))
-          .map(encodeFrame)
-          .flatMap(Stream.chunk)
-          .through(proc.stdin)
-
-      val drainStderr: Stream[IO, Nothing] =
-        proc.stderr
-          .through(fs2.text.utf8.decode)
-          .through(fs2.text.lines)
-          .filter(_.nonEmpty)
-          .foreach(stderr)
-          .drain
-
-      proc.stdout
+    for {
+      proc <- Stream.resource(server.process(workspace).spawn[IO])
+      synced <- Stream.eval(Deferred[IO, Unit])
+      sync = Stream.emits(server.sync.toList) ++
+        Stream.exec(synced.get.whenA(server.sync.isDefined))
+      toStdin = fromClient
+        .flatMap { m =>
+          val sent =
+            Stream.emit(withWorkspace(m, workspace, server.options(workspace)))
+          if (method(m).contains("initialized")) sent ++ sync else sent
+        }
+        .map(encodeFrame)
+        .flatMap(Stream.chunk)
+        .through(proc.stdin)
+      drainStderr = proc.stderr
+        .through(fs2.text.utf8.decode)
+        .through(fs2.text.lines)
+        .filter(_.nonEmpty)
+        .foreach(stderr)
+      message <- proc.stdout
         .through(toFrames)
+        .evalFilterNot(m =>
+          IO.pure(LanguageServer.synced(m))
+            .flatTap(synced.complete(()).whenA(_))
+        )
         .concurrently(toStdin)
         .concurrently(drainStderr)
-    }
+    } yield message
 
-  /** `initialize` with the workspace as its root and only folder, so pkl-lsp
-    * loads the project the build keeps synced (`PklLspProject`): without a
+  private def method(message: String): Option[String] =
+    io.circe.parser
+      .parse(message)
+      .toOption
+      .flatMap(_.hcursor.get[String]("method").toOption)
+
+  /** `initialize` with the workspace as its root and only folder, so the server
+    * loads the project the build describes (`PklLspProject`): without a
     * declared folder it loads none, and resolves no package import.
     * `@codemirror/lsp-client` sends neither. Any other message passes as is.
     */
   private[runtime] def withWorkspace(
       message: String,
-      workspace: os.Path
+      workspace: os.Path,
+      options: Json = Json.obj()
   ): String =
     io.circe.parser.parse(message).toOption match
       case Some(json)
@@ -101,6 +114,7 @@ object LspBridge {
             Json.obj(
               "params" -> Json.obj(
                 "rootUri" -> uri,
+                "initializationOptions" -> options,
                 "workspaceFolders" -> Json.arr(
                   Json.obj(
                     "uri" -> uri,
@@ -116,80 +130,6 @@ object LspBridge {
           .noSpaces
       case _ => message
 
-  // One starts for every page of the editor and is mostly start-up: C2 and G1
-  // cost it half its CPU and win no time back, not in completion either. The
-  // heap is room for a workspace of 13 files, all open, which 128M held too;
-  // one that outgrows it ends, which the page says, instead of going silent.
-  private val JvmOptions = List(
-    "-XX:TieredStopAtLevel=1",
-    "-XX:+UseSerialGC",
-    "-Xmx192m",
-    "-XX:+ExitOnOutOfMemoryError"
-  )
-
-  // The jar's manifest enables native access, so no extra flags. Its cache is
-  // the workspace's, through the link the build keeps (`PklLspProject`).
-  private def spawn(jar: os.Path, workspace: os.Path) =
-    ProcessBuilder(javaExecutable, JvmOptions :+ "-jar" :+ jar.toString)
-      .withExtraEnv(
-        Map(
-          "XDG_CACHE_HOME" -> PklLspProject
-            .cacheHome(PklBuild.workspaceCacheDir(workspace))
-            .toString
-        )
-      )
-      .spawn[IO]
-
-  /** pkl-lsp needs JDK 23+, and this app may run on an older one, so neither
-    * `PATH` nor this JVM is trusted blindly: `PKL_LSP_JAVA`, this JVM if new
-    * enough, the newest installed 23+, else this JVM (which fails visibly).
-    */
-  private def javaExecutable: String = {
-    def bin(home: os.Path): String = (home / "bin" / "java").toString
-    val self = os.Path(System.getProperty("java.home"))
-    sys.env
-      .get("PKL_LSP_JAVA")
-      .filter(_.nonEmpty)
-      .orElse(Option.when(Runtime.version().feature() >= 23)(bin(self)))
-      .orElse(discoverJdk23)
-      .getOrElse(bin(self))
-  }
-
-  private def discoverJdk23: Option[String] = {
-    val roots = List(
-      os.root / "usr" / "lib" / "jvm",
-      os.root / "Library" / "Java" / "JavaVirtualMachines"
-    )
-    roots
-      .filter(os.exists)
-      .flatMap(r => os.list(r).filter(os.isDir))
-      .map(d =>
-        if (os.exists(d / "Contents" / "Home")) d / "Contents" / "Home" else d
-      )
-      .flatMap(home =>
-        featureVersion(home)
-          .filter(_ >= 23)
-          .map(_ -> (home / "bin" / "java"))
-      )
-      .filter { case (_, java) => os.exists(java) }
-      .sortBy(-_._1)
-      .headOption
-      .map(_._2.toString)
-  }
-
-  // `JAVA_VERSION` from `release`: `"25.0.3"` -> 25, `"1.8.0"` -> 8.
-  private def featureVersion(home: os.Path): Option[Int] =
-    scala.util
-      .Try {
-        os.read
-          .lines(home / "release")
-          .find(_.startsWith("JAVA_VERSION="))
-          .map(_.split('=')(1).trim.replace("\"", ""))
-          .map(_.stripPrefix("1.").takeWhile(_.isDigit).toInt)
-      }
-      .toOption
-      .flatten
-
   private def encodeFrame(json: String): Chunk[Byte] = {
     val body = json.getBytes(StandardCharsets.UTF_8)
     val header =
@@ -198,7 +138,7 @@ object LspBridge {
     Chunk.array(header) ++ Chunk.array(body)
   }
 
-  // Only `Content-Length` is read; pkl-lsp sends no other header.
+  // Only `Content-Length` is read; neither server sends another header.
   private def toFrames: Pipe[IO, Byte, String] = in => {
     def go(buf: Chunk[Byte], s: Stream[IO, Byte]): Pull[IO, String, Unit] =
       extract(buf) match {

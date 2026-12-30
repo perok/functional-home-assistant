@@ -4,8 +4,10 @@ import { LSPClient, languageServerExtensions } from "@codemirror/lsp-client"
 export type LspState = "starting" | "ready" | "lost"
 
 // The client's own 3 s cover `initialize` too, and one that times out there
-// never asks again. The server is a JVM started for this page: a Pi needs longer.
+// never asks again. pkl-lsp is a JVM started for this page: a Pi needs longer.
 const TIMEOUT = 60_000
+
+const ABOUT_THE_CLI = ["Could not find Pkl CLI", "Project sync successful"]
 
 const RETRY_MIN = 1_000
 const RETRY_MAX = 30_000
@@ -20,9 +22,9 @@ export function languageServer(url: string, on: (state: LspState) => void): LSPC
     extensions: languageServerExtensions(),
     timeout: TIMEOUT,
     notificationHandlers: {
-      // The image has no Pkl CLI and needs none: the server writes what
-      // pkl-lsp would have asked it for.
-      "window/showMessage": (_, params) => params.message.startsWith("Could not find Pkl CLI"),
+      // The image has no Pkl CLI and needs none: the server has what either
+      // language server would have asked it for.
+      "window/showMessage": (_, params) => ABOUT_THE_CLI.some((m) => params.message.startsWith(m)),
     },
   })
   let retry = RETRY_MIN

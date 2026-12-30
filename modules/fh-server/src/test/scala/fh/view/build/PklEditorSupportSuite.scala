@@ -1,5 +1,6 @@
 package fh.view.build
 
+import fh.view.runtime.http.LanguageServer
 import fh.view.runtime.validated
 import fh.view.testkit.DumpOnTimeout
 
@@ -9,12 +10,13 @@ import io.circe.{ACursor, Json}
 
 import scala.concurrent.duration.*
 
-/** What `/edit` offers through the library: each case asks pkl-lsp, through
-  * [[fh.view.runtime.http.LspBridge.session]] as the page's
+/** What `/edit` offers through the library: each case asks the language server,
+  * through [[fh.view.runtime.http.LspBridge.session]] as the page's
   * `@codemirror/lsp-client` connects, about one cursor position (`‸`) in a
   * workspace the backend has prepared, and is either [[Status.Works]] or a
-  * recorded [[Status.Gap]]. A gap that starts working fails as well, so
-  * `docs/pkl-editor-support.md`, rendered from the cases, stays true both ways.
+  * recorded [[Status.Gap]], of both servers or of pkl-lsp alone. A gap that
+  * starts working fails as well, so `docs/pkl-editor-support.md`, rendered from
+  * the cases, stays true both ways.
   *
   * Each case's source also goes through the dashboard build, with `insert` at
   * the cursor, so no case asks about code the build refuses (a diagnostic case
@@ -186,7 +188,7 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       "card = c.column(new { c.‸ })",
       "entityCard(light)",
       Ask.Completion(Set("entityCard")),
-      Status.Gap(
+      Status.PklLspGap(
         "nothing right after a dot that ends an element, a builder's too, in `children { … }` as well; it completes from the first letter"
       )
     ),
@@ -267,7 +269,7 @@ class PklEditorSupportSuite extends DumpOnTimeout {
       "card = c.button(\"On\", c.tap.call((dump.services.light.turn_on) { data { brightness_pct = 15‸0 } }, light))",
       "",
       Ask.Diagnostic("150"),
-      Status.Gap(
+      Status.PklLspGap(
         "a constraint on a property's type is only checked by the build"
       )
     ),
@@ -301,8 +303,10 @@ class PklEditorSupportSuite extends DumpOnTimeout {
     )
   )
 
-  private val session = ResourceSuiteLocalFixture("pkl-lsp", Session.resource)
-  override def munitFixtures = List(session)
+  private val sessions = List(LspClient.pkls, LspClient.pklLsp).map(s =>
+    s -> ResourceSuiteLocalFixture(s.name, Session.resource(s))
+  )
+  override def munitFixtures = sessions.map(_._2)
 
   cases.foreach { k =>
     test(s"${k.name}: the build agrees") {
@@ -324,17 +328,48 @@ class PklEditorSupportSuite extends DumpOnTimeout {
             fail(s"the build refuses the case:\n$module\n$e")
           )
     }
-    test(s"${k.name}: /edit") {
-      session().answer(k, header).map { answer =>
-        k.status match
-          case Status.Works =>
-            assert(answer.holds, s"pkl-lsp answered ${answer.seen}")
-          case Status.Gap(_) =>
+    sessions.foreach { (server, session) =>
+      test(s"${k.name}: ${server.name}") {
+        val gap = (k.status, server) match
+          case (Status.Gap(_), _)                              => true
+          case (Status.PklLspGap(_), LanguageServer.PklLsp(_)) => true
+          case _                                               => false
+        session().answer(k, header).map { answer =>
+          if (gap)
             assert(
               !answer.holds,
-              "now works: mark it Status.Works and update docs/pkl-editor-support.md"
+              "now works: change its Status and update docs/pkl-editor-support.md"
             )
+          else assert(answer.holds, s"${server.name} answered ${answer.seen}")
+        }
       }
+    }
+  }
+
+  // pkls keeps what it was told of a project, by a file no new dump changes.
+  test("a new dump is what the next page completes") {
+    val asked = cases.find(_.name == "the dump's entities").get
+    val renamed =
+      PklDump
+        .render(HouseFixture.transformedDump)
+        .replace("light_kitchen", "light_scullery")
+    val after = asked.copy(ask = Ask.Completion(Set("light_scullery")))
+    val plain = header.linesIterator
+      .takeWhile(!_.startsWith("local light"))
+      .mkString("", "\n", "\n")
+    Resource.eval(Session.workspace).use { ws =>
+      Session.on(LspClient.pkls, ws).use(_.answer(asked, header)).flatMap {
+        before => IO(assert(before.holds, before.seen))
+      } >>
+        IO.blocking {
+          val bundled = LibPackage.build(PklWorkspace.resourcesLib)
+          val _ = DumpPackage.seedFromText(ws, renamed, Some(bundled))
+          assert(PklBuild.eval(ws, Site.EntryFile).isRight)
+        } >>
+        Session
+          .on(LspClient.pkls, ws)
+          .use(_.answer(after, plain))
+          .map(a => assert(a.holds, a.seen))
     }
   }
 
@@ -376,6 +411,9 @@ object PklEditorSupportSuite {
     case Works
     case Gap(why: String)
 
+    /** Works in pkls, the default. */
+    case PklLspGap(why: String)
+
   final case class Case(
       name: String,
       source: String,
@@ -395,14 +433,15 @@ object PklEditorSupportSuite {
         case Ask.Diagnostic(_) => "diagnostic"
         case Ask.Clean         => "no diagnostic"
       val (status, why) = k.status match
-        case Status.Works    => ("works", "")
-        case Status.Gap(why) => ("**gap**", why)
+        case Status.Works          => ("works", "")
+        case Status.Gap(why)       => ("**gap**", why)
+        case Status.PklLspGap(why) => ("works", s"not in pkl-lsp: $why")
       s"| ${k.name} | $ask | `${k.source.replace("|", "\\|")}` | $status | $why |"
     }
     ("| Case | Asks | Source (`‸` the cursor) | `/edit` | Why |" ::
       "|---|---|---|---|---|" :: rows).mkString("\n")
 
-  /** One pkl-lsp for the suite, as one `/edit` page holds one. */
+  /** One server for the suite, as one `/edit` page holds one. */
   final class Session(lsp: LspClient, ws: os.Path) {
     private var n = 0
 
@@ -491,7 +530,7 @@ object PklEditorSupportSuite {
           )
         )
 
-    /** `None` when pkl-lsp said nothing at all. */
+    /** `None` when the server said nothing at all. */
     private def messages(uri: String): IO[Option[List[String]]] =
       lsp
         .diagnosticsFor(uri, 15.seconds)
@@ -521,24 +560,29 @@ object PklEditorSupportSuite {
     /** A workspace as the add-on serves it: bootstrapped, a dump seeded, and
       * built once, which resolves the project the way every build does.
       */
-    def resource: Resource[IO, Session] =
+    def workspace: IO[os.Path] =
+      IO.blocking {
+        val root = os.temp.dir()
+        val ws = root / "ws"
+        val bundled = LibPackage.build(PklWorkspace.resourcesLib)
+        val _ = PklWorkspace.bootstrapInto(ws, bundled, root / "cache")
+        val _ = DumpPackage.seedFromText(
+          ws,
+          PklDump.render(HouseFixture.transformedDump),
+          Some(bundled)
+        )
+        val _ = PklBuild.eval(ws, Site.EntryFile)
+        ws
+      }
+
+    def resource(server: LanguageServer): Resource[IO, Session] =
+      Resource.eval(workspace).flatMap(on(server, _))
+
+    def on(server: LanguageServer, ws: os.Path): Resource[IO, Session] =
       for {
-        ws <- Resource.eval(IO.blocking {
-          val root = os.temp.dir()
-          val ws = root / "ws"
-          val bundled = LibPackage.build(PklWorkspace.resourcesLib)
-          val _ = PklWorkspace.bootstrapInto(ws, bundled, root / "cache")
-          val _ = DumpPackage.seedFromText(
-            ws,
-            PklDump.render(HouseFixture.transformedDump),
-            Some(bundled)
-          )
-          val _ = PklBuild.eval(ws, Site.EntryFile)
-          ws
-        })
         // `@codemirror/lsp-client` replies to every server request this way.
         lsp <- LspClient.spawn(
-          LspClient.jar,
+          server,
           ws,
           (m, _) => Left(methodNotFound(m))
         )

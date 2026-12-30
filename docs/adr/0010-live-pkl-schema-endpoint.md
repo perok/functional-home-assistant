@@ -148,21 +148,30 @@ mark and the draft work as for typing.
 - **A move is of whole items**, a loop or a condition among them, with the comments right above and
   after them; what stands between them stays. So moving back gives the text there was.
 
-### `/edit` runs pkl-lsp server-side
+### `/edit` runs a language server beside itself
 
-The editor's completion comes from pkl-lsp run as a **subprocess** of the server against the
-on-disk workspace: an embedded one would exit the server when an editor tab closes (`exit` calls
-`exitProcess`), and its shaded jar clashes with other dependencies. The build resolves the jar like
-any dependency; without it `/edit` still serves, with no completion. Since the image has no `pkl`
-CLI to sync a project, the server writes the state pkl-lsp reads (`docs/pkl-editor-support.md`
-records what it answers).
+The editor's completion comes from a language server run as a **subprocess** of the server against
+the on-disk workspace, one per page. There are two, and `docs/pkl-editor-support.md` records what
+they answer:
 
-Each page has a pkl-lsp of its own, a JVM that takes seconds to start on a Pi, so the page waits a
-minute for its first answer. The server pings the socket, which Ember otherwise closes after a quiet
+- **pkls**, the default: a port of Apple's to Rust. On a workspace of 13 files, all open, it takes
+  18 MB where pkl-lsp takes 307, and marks a first mistake after 0.2 s where that takes 1.3. It is
+  young and one person's, so its version and checksum are pinned (`project/Pkls.scala`).
+- **pkl-lsp**, Apple's own, for as long as pkls has not earned being the only one: the add-on's
+  `language_server` option goes back to it. It is a jar and never embedded: it would exit the server
+  when an editor tab closes (`exit` calls `exitProcess`), and it clashes with other dependencies.
+
+The build stages both, and with neither `/edit` still serves, with no completion. The image has no
+`pkl` CLI, which both ask about the project, so the build writes down what it would say, and pkls is
+told to ask at the start of every session. It gets none of the server's environment, where Home
+Assistant's token is.
+
+The page waits a minute for a first answer, since pkl-lsp is a JVM that takes seconds to start on a
+Pi. The server pings the socket, which Ember otherwise closes after a quiet
 minute, and a page that loses it opens another. The status bar says which of these it is in.
 
 Colours are the browser's own work, with tree-sitter and the grammars of Pkl and CEL as wasm
-(`src/js/editor/grammars`): they are there before pkl-lsp is, and CEL inside a string has its own,
+(`src/js/editor/grammars`): they are there before a language server is, and CEL inside a string has its own,
 which no Pkl tool gives. pkl-lsp's semantic tokens mark only the names in doc comments, and a grammar
 for CodeMirror's own parser would be ours to keep. The CEL strings are found by the name of what they are passed to (`expr`,
 `exprOf`, `cel`, `celReading`), listed in `highlight.ts`.

@@ -5,7 +5,7 @@ import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.{IO, Resource}
 import cats.syntax.all.*
-import fh.view.runtime.http.Server
+import fh.view.runtime.http.{LanguageServer, Server}
 import fh.view.telemetry.Logging
 import fs2.concurrent.SignallingRef
 import fh.view.build.{Pins, Site}
@@ -199,4 +199,24 @@ class ServerAppSuite extends DumpOnTimeout {
 
   private def htmlEscape(s: String): String =
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+  test("/edit's language server is pkls, unless the setting names the other") {
+    def first(preferred: Option[String], pkls: Option[String] = Some("/pkls")) =
+      ServerApp
+        .languageServers(pkls, Some("/pkl-lsp.jar"), preferred)
+        .map(_.name)
+    assertEquals(first(None), List("pkls", "pkl-lsp"))
+    assertEquals(first(Some("pkl-lsp")), List("pkl-lsp", "pkls"))
+    assertEquals(first(None, pkls = None), List("pkl-lsp"))
+  }
+
+  test("pkls is not handed Home Assistant's token") {
+    val ws = os.temp.dir()
+    val env = LanguageServer.Pkls(ws / "pkls").process(ws)
+    assert(!env.inheritEnv)
+    assertEquals(
+      env.extraEnv.keySet,
+      Set("PATH", "XDG_CACHE_HOME", "FH_PKL_DESCRIBED")
+    )
+  }
 }
