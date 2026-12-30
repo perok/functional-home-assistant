@@ -1,0 +1,118 @@
+package fh.view.smoke
+
+import cats.effect.IO
+import com.microsoft.playwright.{Locator, Page, WebSocketRoute}
+import com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat
+import com.microsoft.playwright.options.Cookie
+import fh.view.auth.AuthSessions
+import fh.view.runtime.TestServer
+import fh.view.testkit.{HouseFixture, LspClient}
+
+/** `/edit` as an author has it: the page's own client, its socket and the
+  * pkl-lsp the image ships. What pkl-lsp knows of the library is
+  * `PklEditorSupportSuite`'s; here, that its answers reach the page.
+  */
+class EditorSmokeSuite extends SmokeSuite {
+
+  private val Entry =
+    """amends "@fh-dashboard/entry.pkl"
+      |import "@fh-dashboard/components.pkl" as c
+      |import "@fh-home/dump.pkl" as dump
+      |access = c.access.public
+      |card = c.entityCard(dump.entities.light_kitchen)
+      |""".stripMargin
+
+  /** The entry open in the editor; `route` gets the socket's traffic first. */
+  private def editing(
+      route: Option[WebSocketRoute => Unit] = None
+  )(f: Page => Unit): IO[Unit] =
+    withPageOn(
+      TestServer.servedWorkspace(
+        "home",
+        Entry,
+        List(HouseFixture.kitchenLight),
+        pklLspJar = Some(LspClient.jar)
+      )
+    ) { (page, ts) =>
+      IO.blocking {
+        val origin = page.evaluate("() => location.origin").toString
+        page
+          .context()
+          .addCookies(
+            java.util.List.of(
+              new Cookie(AuthSessions.CookieName, ts.auth.defaultSession)
+                .setUrl(origin)
+            )
+          )
+        route.foreach(r => page.routeWebSocket("**/lsp/pkl", ws => r(ws)))
+        page.navigate(s"$origin/edit?file=home-entry.pkl")
+        assertThat(page.locator(".cm-content")).containsText("light_kitchen")
+        f(page)
+      }
+    }
+
+  /** Types `text` on a line of its own at the end of the file. */
+  private def write(page: Page, text: String): Unit = {
+    page.locator(".cm-content").click()
+    page.keyboard().press("Control+End")
+    page.keyboard().press("Enter")
+    page.keyboard().`type`(text)
+  }
+
+  private def offered(page: Page, label: String): Locator =
+    page
+      .locator(".cm-tooltip-autocomplete li")
+      .filter(new Locator.FilterOptions().setHasText(label))
+      .first
+
+  private def ready(page: Page): Unit =
+    assertThat(page.locator("#fh-status-lsp")).hasText("Pkl help is on")
+
+  test("completes and marks a mistake as it is written") {
+    editing() { page =>
+      ready(page)
+      write(page, "local a = c.entityC")
+      assertThat(offered(page, "entityCard")).isVisible()
+      page.keyboard().press("Escape")
+      write(page, "local b: Int = \"no\"")
+      assertThat(page.locator(".cm-lintRange-error").first).isVisible()
+      // Where pkl-lsp's own messages show, such as the one asking for a CLI.
+      assertThat(page.locator(".cm-panel")).hasCount(0)
+      page.getByText("entityCard").first.hover()
+      assertThat(page.locator(".cm-lsp-hover-tooltip")).hasCount(1)
+    }
+  }
+
+  // pkl-lsp is a JVM of its own, seconds in starting on a Pi.
+  test("a language server that is slow to start still answers") {
+    editing(Some { ws =>
+      val server = ws.connectToServer()
+      var starting = true
+      server.onMessage { frame =>
+        if (starting) { starting = false; Thread.sleep(4000) }
+        ws.send(frame.text)
+      }
+    }) { page =>
+      ready(page)
+      write(page, "local a = c.entityC")
+      assertThat(offered(page, "entityCard")).isVisible()
+    }
+  }
+
+  test("a lost language server comes back, knowing what was written") {
+    var sockets = List.empty[WebSocketRoute]
+    editing(Some { ws =>
+      sockets = ws :: sockets
+      val _ = ws.connectToServer()
+    }) { page =>
+      ready(page)
+      write(page, "local mine = c.entityCard(dump.entities.light_kitchen)")
+      sockets.head.close()
+      assertThat(page.locator("#fh-status-lsp")).containsText("trying again")
+      ready(page)
+      assertEquals(sockets.size, 2)
+      write(page, "local a = mi")
+      assertThat(offered(page, "mine")).isVisible()
+    }
+  }
+}

@@ -109,7 +109,8 @@ final class EditorRoutes(
             val config = Json
               .obj(
                 "defaultPath" -> Json.fromString(home.text),
-                "basePath" -> Json.fromString(base)
+                "basePath" -> Json.fromString(base),
+                "lsp" -> Json.fromBoolean(pklLspJar.isDefined)
               )
               .noSpaces
             body

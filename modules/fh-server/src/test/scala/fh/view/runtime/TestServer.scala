@@ -779,7 +779,9 @@ object TestServer {
       // What `site.pkl` sets beside its card, `c` and `dump` imported.
       settings: String = "",
       // The frame's `header` and `nav`.
-      bars: String = ""
+      bars: String = "",
+      // `/edit`'s language server ([[LspClient.jar]]), a process per page.
+      pklLspJar: Option[os.Path] = None
   ): Resource[IO, (TestServer, Uri)] =
     for {
       tmp <- stageWorkspace(slug, entrySource, entities, others, settings, bars)
@@ -792,7 +794,8 @@ object TestServer {
         tmp,
         ServerApp.prepareRenderers(_, tmp, None, minifier = minifier),
         client,
-        minifier = minifier
+        minifier = minifier,
+        pklLspJar = pklLspJar
       )
       prepared = booted.assembled.prepared
       _ <- IO
@@ -933,7 +936,8 @@ object TestServer {
       // Whether a boot from the last dump is followed by a refresh. A fixture's
       // change drops attributes the dump holds, so a refresh reading it swaps
       // the dashboard under the test.
-      refreshed: Boolean = false
+      refreshed: Boolean = false,
+      pklLspJar: Option[os.Path] = None
   ): Resource[IO, Booted] =
     for {
       assetsDir <- tempDir("fh-assets")
@@ -950,7 +954,7 @@ object TestServer {
             p.copy(fromLastDump = p.fromLastDump && refreshed)
           ),
           trustedProxy = None,
-          pklLspJar = None,
+          pklLspJar = pklLspJar,
           watchRegistry = false,
           otel = otel,
           loggerFactory = Logging.console,
