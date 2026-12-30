@@ -23,6 +23,10 @@ val endiveVersion = "1.3.1"
 // the dashboard.
 lazy val PklLsp = config("pkl-lsp").hide
 
+lazy val stagePkls = taskKey[File](
+  "Stage pkls, the default language server, for this machine"
+)
+
 lazy val stagePklLsp = taskKey[File](
   "Stage the pkl-lsp CLI jar beside the add-on jar"
 )
@@ -115,9 +119,9 @@ addCommandAlias(
   // writes. So naming a directory that does not exist yet is how you get a
   // fresh scratch workspace, not an error.
   "dashboardServe",
-  // stagePklLsp first: `run / envVars` points PKL_LSP_JAR at what it writes,
-  // and a dev run never assembles, which is the other thing that stages it.
-  "; fh-server/stagePklLsp ; fh-server/runMain fh.view.runtime.ServerApp"
+  // Staged first: `run / envVars` points at what these write, and a dev run
+  // never assembles, which is the other thing that stages them.
+  "; fh-server/stagePkls ; fh-server/stagePklLsp ; fh-server/runMain fh.view.runtime.ServerApp"
 )
 // Rebaseline snapshots after an INTENTIONAL change.
 //
@@ -347,22 +351,28 @@ lazy val `fh-server` = project
   .settings(
     commonSettings,
     run / fork := true,
-    // Where `PklEditorSupportSuite` finds pkl-lsp: tests run in the sbt
+    // Where the suites find the language servers: tests run in the sbt
     // server's JVM, which no env var set for one command reaches.
     Test / resourceGenerators += Def.task {
+      val pkls = stagePkls.value
       val jar = stagePklLsp.value
-      val out = (Test / resourceManaged).value / "pkl-lsp-jar.txt"
+      val out = (Test / resourceManaged).value
       Def.uncached {
-        IO.write(out, jar.getAbsolutePath)
-        Seq(out)
+        Seq("pkls-bin.txt" -> pkls, "pkl-lsp-jar.txt" -> jar).map {
+          (name, at) =>
+            IO.write(out / name, at.getAbsolutePath)
+            out / name
+        }
       }
     }.taskValue,
     // No DASHBOARDS_DIR here on purpose: a local run serves the workspace it is
     // GIVEN (`sbt 'dashboardServe <dir>'`), and refuses to guess one. See the
     // `dashboardServe` alias above.
     run / envVars ++= (Test / envFromFile).value,
-    // The pkl-lsp CLI jar the build stages. The add-on image sets the same
-    // variable at its own path; nothing downloads it at runtime.
+    // The language servers the build stages. The add-on image sets the same
+    // variables at its own paths; nothing downloads them at runtime.
+    run / envVars += "PKLS_BIN" ->
+      ((ThisBuild / addonStage).value / s"pkls-${Pkls.host}").toString,
     run / envVars += "PKL_LSP_JAR" ->
       ((ThisBuild / addonStage).value / "pkl-lsp.jar").toString,
     // Fat jar for the HA add-on image (home-addon/Dockerfile COPYs it from
@@ -380,6 +390,11 @@ lazy val `fh-server` = project
     // `Def.uncached` for the reason `NpmPlugin` documents: sbt 2 caches task
     // results by default and a `File` is not a valid cached output, because
     // the graph cannot see whether the file is still where it was put.
+    stagePkls := {
+      val out = (ThisBuild / addonStage).value
+      val log = streams.value.log
+      Def.uncached(Pkls.stage(Pkls.host, out, log))
+    },
     stagePklLsp := {
       val out = (ThisBuild / addonStage).value
       val resolved = update.value.select(configurationFilter(PklLsp.name))
@@ -395,7 +410,12 @@ lazy val `fh-server` = project
       }
     },
     // One `assembly` leaves a complete build context for the Dockerfile.
-    assembly := assembly.dependsOn(stagePklLsp).value,
+    assembly := {
+      val out = (ThisBuild / addonStage).value
+      val log = streams.value.log
+      Pkls.Image.foreach(Pkls.stage(_, out, log))
+      assembly.dependsOn(stagePklLsp).value
+    },
     assembly / assemblyMergeStrategy := {
       // JPMS descriptors from multi-release deps (circe/cats/pkl-core) —
       // meaningless on a flat classpath. Do NOT blanket-discard META-INF:
@@ -424,7 +444,7 @@ lazy val `fh-server` = project
     libraryDependencies ++= Seq(
       "org.http4s" %% "http4s-dsl" % http4sVersion,
       "org.http4s" %% "http4s-ember-server" % http4sVersion,
-      // The language server behind /edit, in the other hidden configuration:
+      // The language server /edit can go back to, in the other hidden configuration:
       // staged beside the app jar and run as a subprocess (ADR 0010).
       "org.pkl-lang" % "pkl-lsp" % "0.10.0" % PklLsp,
       // Logging, and the ONE slf4j binding in the build. log4cats and an

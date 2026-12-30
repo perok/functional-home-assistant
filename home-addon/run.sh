@@ -132,6 +132,10 @@ if [ -f /data/options.json ]; then
   if [ "$(jq -r '.memory_tracking' /data/options.json)" = "true" ]; then
     JAVA_NMT=-XX:NativeMemoryTracking=summary
   fi
+  LSP_OPT="$(jq -r '.language_server // empty' /data/options.json)"
+  if [ -n "$LSP_OPT" ]; then
+    export FH_LANGUAGE_SERVER="$LSP_OPT"
+  fi
   # Telemetry is OFF unless there is somewhere to send to: with no endpoint the
   # server never builds the OpenTelemetry SDK at all, so an ordinary install
   # pays nothing (see fh.view.runtime.Telemetry). Exported under OTel's own

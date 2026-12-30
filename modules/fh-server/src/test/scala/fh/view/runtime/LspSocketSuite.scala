@@ -58,7 +58,7 @@ class LspSocketSuite extends DumpOnTimeout {
           HttpRoutes
             .of[IO] { case GET -> Root / "lsp" =>
               LspBridge
-                .wsResponse(wsb, LspClient.jar, ws, heartbeat = idle / 2)
+                .wsResponse(wsb, LspClient.pkls, ws, heartbeat = idle / 2)
             }
             .orNotFound
         )

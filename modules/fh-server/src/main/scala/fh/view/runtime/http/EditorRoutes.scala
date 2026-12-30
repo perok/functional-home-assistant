@@ -13,16 +13,16 @@ import org.http4s.headers.`Content-Type`
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.server.staticcontent.*
 
-/** The editor: a CodeMirror page over the workspace's Pkl sources, with pkl-lsp
-  * over `/lsp/pkl` ([[LspBridge]]). Its assets are classpath resources; only
-  * the `.pkl` files are edited on disk. A write lands on disk and the source
-  * watcher's reload repaints every preview. `dump.pkl` is generated and never
-  * editable.
+/** The editor: a CodeMirror page over the workspace's Pkl sources, with a
+  * language server over `/lsp/pkl` ([[LspBridge]]). Its assets are classpath
+  * resources; only the `.pkl` files are edited on disk. A write lands on disk
+  * and the source watcher's reload repaints every preview. `dump.pkl` is
+  * generated and never editable.
   */
 final class EditorRoutes(
     dashboardsDir: os.Path,
     gate: AuthGate,
-    pklLspJar: Option[os.Path],
+    languageServer: Option[LanguageServer],
     // Per request: both change while the entrypoint is edited.
     defaultPath: IO[PagePath],
     paths: IO[List[PagePath]],
@@ -90,10 +90,10 @@ final class EditorRoutes(
         })
 
       case GET -> Root / "lsp" / "pkl" =>
-        (pklLspJar match {
-          case Some(jar) => LspBridge.wsResponse(wsb, jar, dashboardsDir)
-          case None      =>
-            ServiceUnavailable("""{"error":"pkl-lsp jar not available"}""")
+        (languageServer match {
+          case Some(server) => LspBridge.wsResponse(wsb, server, dashboardsDir)
+          case None         =>
+            ServiceUnavailable("""{"error":"no language server"}""")
         })
     }
 
@@ -123,7 +123,7 @@ final class EditorRoutes(
               .obj(
                 "defaultPath" -> Json.fromString(home.text),
                 "basePath" -> Json.fromString(base),
-                "lsp" -> Json.fromBoolean(pklLspJar.isDefined)
+                "lsp" -> Json.fromBoolean(languageServer.isDefined)
               )
               .noSpaces
             body

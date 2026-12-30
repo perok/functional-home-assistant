@@ -42,6 +42,7 @@ card library comes with the add-on, not in this folder.
 | `max_heap` | JVM max heap as a `-Xmx` value — `"512M"` (the default), `"1G"`. A ceiling, not a reservation. Raise it if a large house or a big workspace runs out. |
 | `min_heap` | JVM starting heap as a `-Xms` value — `"64M"` by default. This is the end that decides the idle footprint; raise it with `max_heap` if the collector is visibly growing and shrinking. |
 | `memory_tracking` | Add the native-memory breakdown to `GET /system/diagnostics` (default `false`). Costs a few percent, and takes effect on restart — the JVM cannot start tracking while running. |
+| `language_server` | What helps you write Pkl in the editor: `pkls` (the default) or `pkl-lsp`, Apple's own. `pkl-lsp` starts slower and needs about 300 MB while the editor is open, against 20 MB; choose it if the editor marks something as wrong that builds. |
 | `otlp_endpoint` | Send traces to an OpenTelemetry collector, e.g. `"http://192.168.1.50:4318"`. Empty (the default) means tracing is off and the OpenTelemetry SDK is never started. |
 
 ## Memory

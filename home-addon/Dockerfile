@@ -2,7 +2,8 @@
 # staged into target/addon/ by one command:
 #   sbt fh-server/assembly
 #   docker buildx build -f home-addon/Dockerfile -t ghcr.io/perok/fh-dashboard:dev .
-# The app and pkl-lsp jars are arch-independent JVM bytecode; the multi-arch
+# The app and pkl-lsp jars are arch-independent JVM bytecode, and pkls is
+# staged once per architecture, by its Docker name; the multi-arch
 # temurin builder + hassio base yield linux/amd64 + linux/arm64 without
 # cross-compiling Scala. jlink is the only stage that runs emulated per-arch.
 #
@@ -10,7 +11,7 @@
 # load.
 #
 # The JDK floor is 23: pkl-lsp is class file 67 and its subprocess runs on this
-# same runtime, so anything lower gives /edit no completion at all, via an
+# same runtime, so anything lower gives an /edit set to it no completion, via an
 # UnsupportedClassVersionError nothing surfaces to the user.
 # https://hub.docker.com/_/eclipse-temurin#creating-a-jre-using-jlink
 FROM eclipse-temurin:25-jdk AS jre-build
@@ -65,7 +66,14 @@ COPY --from=jre-build /javaruntime $JAVA_HOME
 # The sbt-assembly fat jar (sbt fh-server/assembly).
 COPY target/addon/fh-dashboard.jar /opt/fh-dashboard.jar
 
-# The pkl-lsp CLI jar backing /edit's language server. A separate file run as a
+# /edit's language server, a static binary. `--chmod`, because the CI artifact
+# it arrives in keeps no permissions.
+ARG TARGETARCH
+COPY --chmod=755 target/addon/pkls-${TARGETARCH} /opt/pkls
+COPY home-addon/licenses/pkls.txt /opt/licenses/pkls.txt
+ENV PKLS_BIN=/opt/pkls
+
+# The one the `language_server` option goes back to. A separate file run as a
 # SUBPROCESS, not a classpath entry: its `exit` notification — which every LSP
 # client sends on disconnect — calls exitProcess(0), so embedding it would let
 # a closed editor tab kill the dashboard, and its shaded jar bundles an
