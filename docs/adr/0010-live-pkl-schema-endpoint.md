@@ -108,6 +108,30 @@ and is ephemeral. `fh push --write` is the persistent counterpart: it sends the 
 entry and its whole local import set — through the editor's own file route, so the instance owns
 and re-derives it, and a file that does not build locally is never written.
 
+### A draft: unsaved text, for its author alone
+
+`/edit`'s preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
+own**, one per open editor page: a second `LiveSite` and `Server` over the same home, mounted under
+`/edit/draft/<id>/` the way ingress mounts the real one, for an admin only, and gone when the page's
+stream ends. The alternative was a third kind of entry in the served site, beside the evaluated and the
+pushed; every list of pages, link, access rule and reload would then have had to know to leave it out.
+
+- **It holds the islands of the page being looked at.** Each is the served one, unless a file it is
+  made from differs from what the served site was built from. So saving shows what is there already
+  and undoing is the served site again, with no case for either.
+- **What is built is the island's own file**, when neither `site.pkl` nor what it imports outside the
+  islands' files has changed (`PklBuild.importsByFile`, `CardPlaces.fileOf`). Otherwise the whole
+  staged site is, which takes ten times as long. That includes an island that holds others: which
+  stand where is the site's to say.
+- **The evaluator is kept between steps** (`PklDraft`), which makes a page three to six times as fast.
+  Pkl keeps modules by URI for an evaluator's life, so each step is a copy of the sources in a new
+  directory. It holds some 60 MB and 4 more a step, so there is one in the process, for ten steps; it
+  is let go of after two idle minutes and before any whole site is evaluated.
+- **Only the newest text is built**, one at a time, and nothing of it is written to the evaluation
+  cache. Text that does not build leaves the last that did, with the error under its line.
+- **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
+  drafted: a new pin has to be resolved first.
+
 ### `/edit` runs pkl-lsp server-side
 
 The editor's completion comes from pkl-lsp run as a **subprocess** of the server against the

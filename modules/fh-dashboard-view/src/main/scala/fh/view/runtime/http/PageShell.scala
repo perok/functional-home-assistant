@@ -274,6 +274,10 @@ private[runtime] object PageShell {
     ).mkString("\n")
     val baseHref = ingressPrefix.fold("/")(p => s"$p/")
     val pageTitle = PageShell.titleTag(head.title)
+    // Not from the editor's preview: a worker keeps to the base it was
+    // registered from, and a draft's is gone with its editor.
+    val worker =
+      if (editMode) "" else s"<script>${PageShell.swRegisterCall}</script>"
     val editAssets =
       if (!editMode) ""
       else
@@ -350,7 +354,7 @@ private[runtime] object PageShell {
        |  <link rel="icon" href="icon-192.png">
        |  $pageTitle
        |  <script>${PageShell.ShellScript}</script>
-       |  <script>${PageShell.swRegisterCall}</script>
+       |  $worker
        |$links
        |$moduleTags
        |</head>

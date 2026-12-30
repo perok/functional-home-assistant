@@ -59,6 +59,14 @@ class EditorSmokeSuite extends SmokeSuite {
       }
     }
 
+  /** `text` as the card of the entry, which ends with it. */
+  private def card(page: Page, text: String): Unit = {
+    page.locator(".cm-content").click()
+    page.keyboard().press("Control+End")
+    page.keyboard().press("Shift+ArrowUp")
+    page.keyboard().insertText(s"card = $text\n")
+  }
+
   /** Types `text` on a line of its own at the end of the file. */
   private def write(page: Page, text: String): Unit = {
     page.locator(".cm-content").click()
@@ -260,6 +268,63 @@ class EditorSmokeSuite extends SmokeSuite {
       goTo("Over it")
       assertThat(page.locator("#fh-status-file")).hasText("site.pkl")
       assertThat(line).hasText("header = c.title(\"Over it\")")
+    }
+  }
+
+  test("the preview shows what is unsaved once the author leaves the text") {
+    editingOn() { (page, ts) =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val message = page.locator(".fh-build-message")
+      val status = page.locator("#fh-status-build")
+      def leave(): Unit = page.locator("#fh-status-file").click()
+      def titled(text: String): Unit = card(page, text)
+
+      assertThat(preview.getByText("Kitchen").first).isVisible()
+      titled("c.title(\"unsaved\")")
+      page.waitForTimeout(500)
+      assertThat(preview.getByText("Kitchen").first).isVisible()
+      leave()
+      assertThat(preview.getByText("unsaved")).isVisible()
+      assertThat(preview.getByText("Over it")).isVisible()
+
+      titled("c.nope(1)")
+      leave()
+      assertThat(message).containsText("Cannot find method `nope`")
+      assertThat(status)
+        .hasText("The unsaved text does not compile: home-entry.pkl:5")
+      assertThat(preview.getByText("unsaved")).isVisible()
+
+      titled("c.title(\"mended\")")
+      leave()
+      assertThat(preview.getByText("mended")).isVisible()
+      assertThat(message).hasCount(0)
+      assertThat(status).isHidden()
+      assert(
+        !ts.page().unsafeRunSync().contains("mended"),
+        "it is in the page others are served"
+      )
+    }
+  }
+
+  test("a tap that picks a card does not press it") {
+    editingOn() { (page, ts) =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val button = preview.locator("button").getByText("Kitchen")
+      val pick = page.locator("#fh-pick")
+      def calls = ts.fake.recordedCalls.unsafeRunSync().size
+
+      card(page, "c.entityButton(dump.entities.light_kitchen)")
+      pick.click()
+      button.click()
+      assertThat(preview.getByText("go to line")).isVisible()
+      preview.getByText("go to line").click()
+      assertThat(page.locator(".cm-activeLine")).containsText("entityButton")
+      page.waitForTimeout(500)
+      assertEquals(calls, 0)
+
+      pick.click()
+      button.click()
+      page.waitForCondition(() => calls == 1)
     }
   }
 

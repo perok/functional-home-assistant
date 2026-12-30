@@ -1,6 +1,8 @@
 // Edit-mode overlay for the dashboard preview: hovering a live node
 // (.fh-cell[id]) reveals a toolbar. "Go to line" asks the parent editor for the
 // line that makes it; "debug" fetches its live entity data into a tooltip.
+// While the editor has it picking, a tap does that and does not press the card:
+// a finger does not hover.
 // Injected into the dashboard page only under ?edit=1, reading window.__FH_EDIT__.
 (function () {
   const cfg = window.__FH_EDIT__
@@ -24,14 +26,31 @@
     bar.style.top = (foot + scrollY) + "px"
   }
 
-  document.addEventListener("mouseover", (e) => {
-    const cell = e.target.closest(".fh-cell[id]")
+  function pick(cell) {
     if (!cell || cell === cur) return
     if (cur) cur.classList.remove("fh-edit-hl")
     cur = cell
     cell.classList.add("fh-edit-hl")
     anchor(cell)
+  }
+  document.addEventListener("mouseover", (e) => pick(e.target.closest(".fh-cell[id]")))
+
+  let picking = false
+  addEventListener("message", (e) => {
+    if (e.source !== parent || e.origin !== location.origin || e.data?.type !== "fh-pick") return
+    picking = e.data.on
+    document.documentElement.classList.toggle("fh-picking", picking)
   })
+  // First of all listeners. Scrolling is the browser's own, and goes on.
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"])
+    addEventListener(type, (e) => {
+      if (!picking || bar.contains(e.target) || tip.contains(e.target)) return
+      e.stopImmediatePropagation()
+      if (type !== "click") return
+      e.preventDefault()
+      tip.style.display = "none"
+      pick(e.target.closest(".fh-cell[id]"))
+    }, true)
 
   document.documentElement.addEventListener("mouseleave", () => {
     if (cur) cur.classList.remove("fh-edit-hl")

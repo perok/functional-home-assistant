@@ -121,7 +121,7 @@ private[runtime] class LiveSite(
     // Why the site on disk is not the one served ([[hold]]); `None` when it is.
     val held: SignallingRef[IO, Option[String]],
     linked: Ref[IO, SiteFiles],
-    places: Ref[IO, CardPlaces.Places]
+    places: SignallingRef[IO, CardPlaces.Places]
 ) {
 
   private def entries: IO[Map[String, Entry]] = served.get.map(_.entries)
@@ -254,13 +254,30 @@ private[runtime] class LiveSite(
 
   /** What each slug serves now, so a reload validates only what changed. */
   def serving: IO[Map[String, Dashboard.Validated]] =
-    entries.flatMap(
-      _.toList
-        .traverse((slug, e) =>
-          e.live.renderer.get.map(_.rendererOf.map(slug -> _.validated))
-        )
-        .map(_.flatten.toMap)
-    )
+    entries.flatMap(built).map(_.collect { case (slug, Right(v)) => slug -> v })
+
+  private def built(
+      of: Map[String, Entry]
+  ): IO[Map[String, Either[String, Dashboard.Validated]]] =
+    of.toList
+      .traverse((slug, e) =>
+        e.live.renderer.get.map {
+          case RendererState.Ready(r)    => slug -> Right(r.validated)
+          case RendererState.Failed(why) => slug -> Left(why)
+        }
+      )
+      .map(_.toMap)
+
+  /** All of it as it is now, for a draft to differ from. */
+  def taken: IO[Taken] =
+    (served.get.flatMap(s => built(s.entries).tupleRight(s.paths)), places.get)
+      .mapN { case ((islands, paths), written) =>
+        Taken(islands, paths, written)
+      }
+
+  /** At each change of [[taken]]. */
+  def moves: Stream[IO, Unit] =
+    states.void.merge(places.discrete.void)
 
   def live: IO[Map[String, LiveSlug]] =
     entries.map(_.view.mapValues(_.live).toMap)
@@ -312,7 +329,9 @@ private[runtime] class LiveSite(
             .flatMap(ix =>
               Iterator.unfold(Option(ix))(_.map(at => at -> index.parent(at)))
             )
-            .flatMap(ix => written.get(placeKey(name, index.wirePath(ix))))
+            .flatMap(ix =>
+              written.get(CardPlaces.keyOf(name, index.wirePath(ix)))
+            )
         }
         .nextOption()
     )
@@ -320,7 +339,7 @@ private[runtime] class LiveSite(
   /** What was pushed was written elsewhere. */
   def forgetPlaces(slug: String): IO[Unit] =
     places.update(
-      _.filterNot((at, _) => at.startsWith(placeKey(slug, List(""))))
+      CardPlaces.without(_, slug)
     )
 
   /** The entity set the upstream subscription is narrowed to ([[HaFeed]]).
@@ -390,9 +409,17 @@ private[runtime] class LiveSite(
       if (broken.nonEmpty && current.values.exists(_.compiled))
         hold(broken.mkString("\n")).as(None)
       else
-        held.set(None) *> places.set(written) *>
-          install(current, planSite(current, dashboards), paths).map(Some(_))
+        held.set(None) *> take(Taken(dashboards.toMap, paths, written))
+          .map(Some(_))
     }
+
+  /** Install what of `site` is new or changed, and drop what it does not name.
+    */
+  def take(site: Taken): IO[List[Change]] =
+    entries.flatMap(current =>
+      places.set(site.places) *>
+        install(current, planSite(current, site.islands.toList), site.paths)
+    )
 
   private def install(
       current: Map[String, Entry],
@@ -500,6 +527,14 @@ private[runtime] object LiveSite {
           .at(page.path)
           .exists(_.islands == page.slugs)
   }
+
+  /** Every island, which stands in which, and where their cards were written.
+    */
+  final case class Taken(
+      islands: Map[String, Either[String, Dashboard.Validated]],
+      paths: SitePaths,
+      places: CardPlaces.Places
+  )
 
   /** What a page of `parts` asks of who opens it: each part's own rule, and the
     * site's where no island sets one. An island without one asks nothing more
@@ -616,9 +651,6 @@ private[runtime] object LiveSite {
     case Left(message) => RendererState.Failed(message)
   }
 
-  private def placeKey(slug: String, path: List[String]): String =
-    (Site.IslandsKey :: slug :: path).mkString(CardPlaces.Separator)
-
   def notServed(slug: String): FHError =
     FHError.notFound(s"no island '$slug' is being served")
 
@@ -648,6 +680,6 @@ private[runtime] object LiveSite {
       siteDefaults <- Ref[IO].of(defaults)
       held <- SignallingRef[IO].of(Option.empty[String])
       linked <- Ref[IO].of(SiteFiles.empty)
-      written <- Ref[IO].of(places)
+      written <- SignallingRef[IO].of(places)
     } yield new LiveSite(served, siteDefaults, held, linked, written)
 }

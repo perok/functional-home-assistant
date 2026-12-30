@@ -21,7 +21,7 @@ import scala.util.Try
 object SiteEvalCache {
 
   /** Bump when [[PklBuild.eval]] renders differently. */
-  private val Format = "3"
+  private val Format = "4"
 
   private val Kept = 4
 

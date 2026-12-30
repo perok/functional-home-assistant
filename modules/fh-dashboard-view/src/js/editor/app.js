@@ -8,7 +8,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
-import { buildMessages, lineOf, showPlaces, watchBuild } from "./build.ts"
+import { buildMessages, lineOf, listen, showPlaces } from "./build.ts"
 import { pklHighlighting } from "./highlight.ts"
 import { languageServer } from "./lsp.ts"
 
@@ -21,6 +21,7 @@ const setMsg = (m) => { statusMsg.textContent = m }
 // --- the panes, where the page has room for one -------------------------------
 const paneButtons = document.querySelectorAll("#fh-bar [data-pane]")
 function show(pane) {
+  if (pane !== "text") draftText()
   document.getElementById("fh-editor").dataset.shows = pane
   paneButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pane === pane)))
 }
@@ -38,6 +39,7 @@ const baseExt = [
   bracketMatching(), closeBrackets(), search(), highlightSelectionMatches(),
   keymap.of([indentWithTab, ...defaultKeymap, ...searchKeymap, ...historyKeymap]),
   EditorView.updateListener.of((u) => { if (u.docChanged && current) mark(current) }),
+  EditorView.domEventHandlers({ blur: () => draftText() }),
   buildMessages,
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
@@ -129,7 +131,9 @@ async function goToPlace(name, line, text) {
   return true
 }
 
-// --- what is wrong with the site on disk -------------------------------------
+// --- what is wrong with the site on disk, or with the text not yet there -----
+let siteError = null
+let draftError = null
 let build = null
 const placesIn = (name) => build?.places.filter((p) => p.file === name) ?? []
 const showBuild = () => { if (view && current) view.dispatch(showPlaces(placesIn(current.name))) }
@@ -140,13 +144,20 @@ statusBuild.addEventListener("click", () => {
   if (place) goToPlace(place.file, place.line, place.quote?.text)
 })
 
-watchBuild(cfg.basePath + "edit/build", (error) => {
-  build = error
-  const place = error?.places[0]
-  statusBuild.hidden = !error
-  statusBuild.title = error?.message ?? ""
-  statusBuild.textContent = "The site does not compile" + (place ? ": " + place.file + ":" + place.line : "")
+function tellBuild() {
+  // Of what is saved the site's own word is to come.
+  const unsavedError = unsaved.size ? draftError : null
+  build = unsavedError ?? siteError
+  const place = build?.places[0]
+  statusBuild.hidden = !build
+  statusBuild.title = build?.message ?? ""
+  statusBuild.textContent = (unsavedError ? "The unsaved text" : "The site") + " does not compile" + (place ? ": " + place.file + ":" + place.line : "")
   showBuild()
+}
+
+listen(cfg.basePath + "edit/build", (error) => {
+  siteError = error
+  tellBuild()
 })
 
 async function save() {
@@ -158,6 +169,8 @@ async function save() {
   if (!res.ok) { setMsg("save failed"); return }
   file.saved = doc
   mark(file)
+  draftText()
+  tellBuild()
   // Saving a file no dashboard reads is allowed (you may be writing it before
   // the key that names it), but silence would read as "it is live" — which it
   // is not until site.pkl imports it.
@@ -203,19 +216,55 @@ dumpBtn.addEventListener("click", async () => {
 })
 
 // --- preview ---------------------------------------------------------------
+// The site as it would be with what is unsaved: the server's for this page of
+// the editor alone, under a name that goes with the stream it is told on.
 const previewSel = document.getElementById("fh-preview-slug")
 const previewFrame = document.getElementById("fh-preview-frame")
+let draft = null
+const draftUrl = () => cfg.basePath + "edit/draft/" + draft + "/"
+
 function loadPreview() {
-  const path = previewSel.value || cfg.defaultPath
-  previewFrame.src = cfg.basePath + "d/" + path + "?edit=1"
+  if (draft && previewSel.value) previewFrame.src = draftUrl() + "d/" + previewSel.value
 }
 previewSel.addEventListener("change", loadPreview)
+
+listen(cfg.basePath + "edit/draft", async (told) => {
+  if (!told.id) {
+    draftError = told.problem
+    tellBuild()
+    return
+  }
+  draft = told.id
+  drafted = "{}"
+  await draftText()
+  loadPreview()
+})
+
+let drafted = "{}"
+/** Shows what is unsaved. Not at each letter: half of an edit does not build. */
+async function draftText() {
+  if (!draft) return
+  if (current) current.left = view.state
+  const texts = JSON.stringify(Object.fromEntries([...unsaved].map(([name, file]) => [name, file.left.doc.toString()])))
+  if (texts === drafted) return
+  drafted = texts
+  const res = await fetch(draftUrl().slice(0, -1), { method: "PUT", body: texts, headers: { "Content-Type": "application/json" } })
+  if (!res.ok) drafted = null
+}
+
+const pickButton = document.getElementById("fh-pick")
+const tellPicking = () => previewFrame.contentWindow?.postMessage({ type: "fh-pick", on: pickButton.getAttribute("aria-pressed") === "true" }, location.origin)
+pickButton.addEventListener("click", () => {
+  pickButton.setAttribute("aria-pressed", String(pickButton.getAttribute("aria-pressed") !== "true"))
+  tellPicking()
+})
+previewFrame.addEventListener("load", tellPicking)
 
 // A card asked for in the preview (`overlay.js`).
 addEventListener("message", async (e) => {
   if (e.source !== previewFrame.contentWindow || e.data?.type !== "fh-source") return
   const { slug, nodeId } = e.data
-  const res = await fetch(cfg.basePath + "edit/node/" + slug + "/" + encodeURIComponent(nodeId) + "/source")
+  const res = await fetch(draftUrl() + "edit/node/" + slug + "/" + encodeURIComponent(nodeId) + "/source")
   const place = res.ok ? await res.json() : null
   if (!place || !(await goToPlace(place.file, place.line, place.text))) setMsg("no line of these files makes this card")
 })

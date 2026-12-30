@@ -101,24 +101,12 @@ final class EditorRoutes(
     * asked may see it: it quotes the source.
     */
   private def buildErrors(req: Request[IO]): Stream[IO, ServerSentEvent] =
-    problem
-      .evalMap(why =>
-        gate.of(req).map(Access.Admin.permits).map(Option.when(_)(why))
-      )
-      .unNoneTerminate
-      .map(why =>
-        ServerSentEvent(
-          Some(why.map(BuildError.of(_, dashboardsDir)).asJson.noSpaces)
-        )
-      )
-      .mergeHaltL(
-        Stream
-          .awakeEvery[IO](Server.KeepAliveInterval)
-          .as(ServerSentEvent(comment = Some("keepalive")))
-      )
+    EditorRoutes.told(gate, req)(
+      problem.map(_.map(BuildError.of(_, dashboardsDir)).asJson)
+    )
 
   // The JavaScript is content-hashed and served from `/web`.
-  private val staticAssets = Set("app.css", "overlay.css")
+  private val staticAssets = Set("app.css", EditorRoutes.OverlayCss)
 
   private def serveAsset(req: Request[IO], name: String): IO[Response[IO]] =
     StaticFile
@@ -246,8 +234,26 @@ final class EditorRoutes(
 
 object EditorRoutes {
 
+  /** Each of `events`, for as long as who asked is an admin. */
+  def told(gate: AuthGate, req: Request[IO])(
+      events: Stream[IO, Json]
+  ): Stream[IO, ServerSentEvent] =
+    events
+      .evalMap(e =>
+        gate.of(req).map(Access.Admin.permits).map(Option.when(_)(e))
+      )
+      .unNoneTerminate
+      .map(e => ServerSentEvent(Some(e.noSpaces)))
+      .mergeHaltL(
+        Stream
+          .awakeEvery[IO](Server.KeepAliveInterval)
+          .as(ServerSentEvent(comment = Some("keepalive")))
+      )
+
   // Named because it has no `.pkl` extension.
   val Manifest: String = "PklProject"
+
+  val OverlayCss: String = "overlay.css"
 
   // Letters of any language. Starting with one rejects dot-files and `..`.
   private val SafeName =

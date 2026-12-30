@@ -10,6 +10,7 @@ import org.pkl.core.{
   Analyzer,
   Evaluator,
   EvaluatorBuilder,
+  ImportGraph,
   ModuleSource,
   OutputFormat,
   SecurityManagers,
@@ -42,6 +43,35 @@ object PklBuild {
     */
   def serialized[A](thunk: => A): A =
     blocking(Truffle.synchronized(thunk))
+
+  /** The one evaluator that outlives an evaluation ([[PklDraft]]), and how many
+    * steps it has taken. One in the process, and under [[serialized]], since it
+    * holds what it has read: 60 MB, and 4 more a step.
+    */
+  private var held: Option[(PklDraft, Evaluator, Int)] = None
+
+  private val KeptSteps = 10
+
+  private[build] def kept(by: PklDraft, open: => Evaluator): Evaluator = {
+    val (evaluator, steps) = held match {
+      case Some((of, evaluator, steps)) if (of eq by) && steps < KeptSteps =>
+        (evaluator, steps)
+      case _ =>
+        dropKept()
+        unpinned
+        (open, 0)
+    }
+    held = Some((by, evaluator, steps + 1))
+    evaluator
+  }
+
+  private[build] def dropKept(): Unit = {
+    held.foreach(_._2.close())
+    held = None
+  }
+
+  private[build] def dropKept(by: PklDraft): Unit =
+    if (held.exists(_._1 eq by)) dropKept()
 
   private[build] val UnpinModule = "/fh/view/build/unpin.pkl"
 
@@ -100,6 +130,8 @@ object PklBuild {
             )
           )
         case None =>
+          // Not both in the heap at once.
+          dropKept()
           unpinned
           val evaluator = builder.setOutputFormat(OutputFormat.JSON).build()
           val source = ModuleSource.path(entry.toNIO)
@@ -271,6 +303,30 @@ object PklBuild {
       )
     }
 
+  /** Which of the workspace's files each of them imports, as far as the entry
+    * reaches. `None` as [[importGraph]].
+    */
+  def importsByFile(
+      dashboardsDir: os.Path,
+      entryFile: String
+  ): Option[Map[os.Path, Set[os.Path]]] = serialized {
+    def own(uri: URI) =
+      Option
+        .when(uri.getScheme == "file")(fileOf(uri))
+        .filter(_.startsWith(dashboardsDir))
+    analysed(
+      dashboardsDir,
+      dashboardsDir / os.SubPath(entryFile),
+      Try(loadProject(dashboardsDir)).toOption.flatten
+    ).map(
+      _.imports.asScala.toList
+        .flatMap((uri, imports) =>
+          own(uri).map(_ -> imports.asScala.flatMap(i => own(i.uri)).toSet)
+        )
+        .toMap
+    )
+  }
+
   /** Every module the entry reaches, packages and the stdlib included, by
     * static analysis. The cache dir and declared dependencies must reach the
     * `Analyzer`, or the `@` aliases do not resolve. `None` when the analysis
@@ -280,7 +336,19 @@ object PklBuild {
       dashboardsDir: os.Path,
       entry: os.Path,
       project: Option[Project]
-  ): Option[Set[URI]] = {
+  ): Option[Set[URI]] =
+    analysed(dashboardsDir, entry, project)
+      .map(graph =>
+        graph.imports.keySet.asScala.toSet ++
+          graph.resolvedImports.values.asScala.toSet
+      )
+      .filter(_.nonEmpty)
+
+  private def analysed(
+      dashboardsDir: os.Path,
+      entry: os.Path,
+      project: Option[Project]
+  ): Option[ImportGraph] = {
     val factories =
       List(
         ModuleKeyFactories.standardLibrary,
@@ -301,9 +369,8 @@ object PklBuild {
         HttpClient.dummyClient(),
         TraceMode.COMPACT
       )
-      val graph = analyzer.importGraph(entry.toNIO.toUri)
-      graph.imports.keySet.asScala.toSet ++ graph.resolvedImports.values.asScala.toSet
-    }.toOption.filter(_.nonEmpty)
+      analyzer.importGraph(entry.toNIO.toUri)
+    }.toOption
   }
 
   /** The watch set: the graph's `file:` modules under the workspace, since
