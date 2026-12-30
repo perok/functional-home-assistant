@@ -177,4 +177,47 @@ class EditorSmokeSuite extends SmokeSuite {
       assert(edited.exists(_.startsWith("hl-comment")), clue = edited)
     }
   }
+
+  test("unsaved text is marked, and kept while another file is open") {
+    editing() { page =>
+      val entry = page.locator("#fh-file-list li[data-name='home-entry.pkl']")
+      val unsaved = page.locator("#fh-file-list li.unsaved")
+      assertThat(unsaved).hasCount(0)
+      write(page, "// mine")
+      assertThat(unsaved).hasText("home-entry.pkl")
+      page.locator("#fh-file-list li[data-name='PklProject']").click()
+      assertThat(page.locator("#fh-status-file")).hasText("PklProject")
+      assertThat(page.locator(".cm-content")).not().containsText("// mine")
+      assertThat(unsaved).hasText("home-entry.pkl")
+
+      var asked = false
+      page.onDialog { d => asked = d.`type`() == "beforeunload"; d.dismiss() }
+      val _ = page.evaluate("() => { setTimeout(() => location.reload()) }")
+      page.waitForCondition(() => asked)
+
+      entry.click()
+      assertThat(page.locator(".cm-content")).containsText("// mine")
+      page.keyboard().press("Control+z")
+      assertThat(unsaved).hasCount(0)
+      page.keyboard().press("Control+y")
+      assertThat(unsaved).hasCount(1)
+      page.keyboard().press("Control+s")
+      assertThat(page.locator("#fh-status-msg")).containsText("saved")
+      assertThat(unsaved).hasCount(0)
+    }
+  }
+
+  test("a word is found, and replaced, from the keyboard") {
+    editing() { page =>
+      page.locator(".cm-content").click()
+      page.keyboard().press("Control+f")
+      page.keyboard().`type`("light_kitchen")
+      assertThat(page.locator(".cm-searchMatch")).hasCount(1)
+      page.locator(".cm-search input[name=replace]").fill("light_hall")
+      page.locator(".cm-search button[name=replaceAll]").click()
+      page.keyboard().press("Escape")
+      assertThat(page.locator(".cm-search")).hasCount(0)
+      assertThat(page.locator(".cm-content")).containsText("light_hall")
+    }
+  }
 }

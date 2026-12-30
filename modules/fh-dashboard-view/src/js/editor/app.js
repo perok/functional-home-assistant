@@ -7,6 +7,7 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirro
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
+import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { pklHighlighting } from "./highlight.ts"
 import { languageServer } from "./lsp.ts"
 
@@ -25,8 +26,9 @@ const host = document.getElementById("fh-editor-host")
 
 const baseExt = [
   lineNumbers(), history(), highlightActiveLine(),
-  bracketMatching(), closeBrackets(),
-  keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+  bracketMatching(), closeBrackets(), search(), highlightSelectionMatches(),
+  keymap.of([indentWithTab, ...defaultKeymap, ...searchKeymap, ...historyKeymap]),
+  EditorView.updateListener.of((u) => { if (u.docChanged && current) mark(current) }),
   EditorView.theme({ "&": { fontSize: "13px" } }, { dark: true }),
 ]
 
@@ -56,26 +58,56 @@ pklHighlighting().then((loaded) => {
   view?.dispatch({ effects: coloursComp.reconfigure(colours) })
 })
 
+// `saved` is the text the server has; `left`, the editor as it was when another
+// file was opened over unsaved text.
 let current = null
+const unsaved = new Map()
+
+function mark(file) {
+  const now = file === current ? view.state : file.left
+  if (now.doc.eq(file.saved)) unsaved.delete(file.name)
+  else unsaved.set(file.name, file)
+  document.querySelectorAll("#fh-file-list li").forEach((li) => li.classList.toggle("unsaved", unsaved.has(li.dataset.name)))
+  statusFile.classList.toggle("unsaved", unsaved.has(current.name))
+}
+
+addEventListener("beforeunload", (e) => { if (unsaved.size) e.preventDefault() })
+
+let opening = null
 
 async function openFile(f) {
-  current = f
+  if (!view) return
+  opening = f
+  let file = unsaved.get(f.name)
+  if (!file) {
+    const res = await fetch(cfg.basePath + "edit/file/" + f.name)
+    const text = res.ok ? await res.text() : null
+    if (opening !== f) return
+    if (text === null) { setMsg("could not load " + f.name); return }
+    const left = stateOf(text, lspClient ? lspClient.plugin("file://" + f.path, "pkl") : [])
+    file = { name: f.name, saved: left.doc, left }
+  }
+  if (current) current.left = view.state
+  current = file
   statusFile.textContent = f.name
   document.querySelectorAll("#fh-file-list li").forEach((li) => li.classList.toggle("active", li.dataset.name === f.name))
-  const res = await fetch(cfg.basePath + "edit/file/" + f.name)
-  const text = res.ok ? await res.text() : "// failed to load " + f.name
-  if (!view) { setMsg("editor unavailable — file loaded but not editable"); return }
   setMsg("")
-  const uri = "file://" + f.path
-  view.setState(stateOf(text, lspClient ? lspClient.plugin(uri, "pkl") : []))
+  view.setState(file.left)
+  // It may have been left before the colours were loaded.
+  view.dispatch({ effects: coloursComp.reconfigure(colours) })
+  mark(file)
   view.focus()
 }
 
 async function save() {
-  if (!current || !view) return
+  if (!current) return
+  const file = current
+  const doc = view.state.doc
   setMsg("saving…")
-  const res = await fetch(cfg.basePath + "edit/file/" + current.name, { method: "PUT", body: view.state.doc.toString() })
+  const res = await fetch(cfg.basePath + "edit/file/" + file.name, { method: "PUT", body: doc.toString() })
   if (!res.ok) { setMsg("save failed"); return }
+  file.saved = doc
+  mark(file)
   // Saving a file no dashboard reads is allowed (you may be writing it before
   // the key that names it), but silence would read as "it is live" — which it
   // is not until site.pkl imports it.
