@@ -550,15 +550,17 @@ object Datastar {
   /** What `<slot>.bind` renders (ADR 0017). The signal is read bare: the value
     * carries its own shape (`39.37%`, `#ffb46b`, a real boolean), so the
     * transform is the one place that decides it. `data-bind` takes the name,
-    * since it writes back.
+    * since it writes back, and keeps the control out of a morph: the patch form
+    * has no `value` or `checked`, which would empty it and the signal with it.
     */
   def binding(
       signal: SignalId,
       kind: SignalBind,
       classes: ThemeClasses
   ): String = kind match
-    case SignalBind.Bind => s"""data-bind="$signal""""
-    case paints          => painting(s"$$$signal", paints, classes)
+    case SignalBind.Bind =>
+      s"""data-bind="$signal" data-preserve-attr="value checked""""
+    case paints => painting(s"$$$signal", paints, classes)
 
   /** A binding that only paints, over any expression: a signal, or a variable's
     * own signals (`BoundSlot.chosenSignal`). `Bind` writes back to a name, so
