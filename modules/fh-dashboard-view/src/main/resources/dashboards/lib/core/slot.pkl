@@ -152,9 +152,9 @@ class EntityRead extends Value {
   ///     until the dashboard rebuilds.
   reads: ("onRender"|"once")? = null
   /// `true` shows an unavailable or unknown entity's word, or a sensor's `nan`,
-  /// in place of the reading, and no step runs. Only a text slot's own read of the state or the
-  /// whole entity may set it ([[textReading]]); the build refuses it anywhere
-  /// else, where a read reads as is.
+  /// in place of the reading, and no step runs. Only a text slot's own read of
+  /// the state or the whole entity may set it ([[textReading]]); the build
+  /// refuses it anywhere else, where a read reads as is.
   bypassUnavailable: Boolean? = null
 }
 

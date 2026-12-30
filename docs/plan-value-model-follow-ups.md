@@ -13,18 +13,6 @@ is built, and the order below is a proposal.
   would be an `Expr` or a literal or entity shorthand, and `wireInput` would lose its tally and
   fetch cases. With no conversion left, the wire field could take the author's name.
 
-- **Typing answers a typed expression, and the compile reads it:** `ValueExpr.typed` keeps only the
-  root's type and a flat list of CEL keys, so `Evaluator.build` takes the CEL programs as an
-  iterator in that order, and compiles each nested expression (a CEL's input, a list item, a guard,
-  an order term) by typing it again; conditions and node values are typed again too. And
-  `Ready.Compile` can still fail after `validate` passed. Instead, typing answers a tree with each
-  node's type, each CEL's key and program, whether it reads a fetch, and its entities. `validate`'s
-  expression rules read that tree, and the compile lowers it and cannot fail, as a slot's run
-  already sits beside its slot in `Ready.Slot`. With `validate`'s expression errors read off that
-  tree, one error type (node, message, the CEL at fault) can replace the node-prefixed strings.
-  Spike on `ValueExpr` and `Evaluator` first. The
-  per-call match in `Steps.formatWith` and `compare` could then be picked at compile time, if a
-  bench shows it costs anything.
 - **Keys derived, not written:** eight functions (`ValueExpr.key`/`inputKey`, `Value.sourceKey`/
   `key`, `Step.key`, `Lit.key`, `SortTerm.key`, `ValueExpr.inputsKey`) spell an expression as the
   string that decides whether two slots share a signal, a once-cache entry or a `valueWhile`
@@ -39,8 +27,8 @@ is built, and the order below is a proposal.
   `enableUnusedFieldPolicyCheck(FailOnIgnoredSourceVal)` failed the build listing exactly the
   fields the stage drops, so a field added on either side fails to compile. A field read inside a
   computed one must be marked unused. Chimney's string errors lose nothing: `Dashboard.compiledIn`
-  already keeps only a compile failure's message. After the typed expressions the compile cannot
-  fail, so the copy is a total `into`, and a failure there is `FHError.internal`. One tree typed by
+  already keeps only a compile failure's message. The compile can fail (`docs/experiments.md`, "A
+  typed expression tree"), so the copy stays partial. One tree typed by
   its stage (`Node[E]`, GHC's trees that grow) does not fit: four leaf
   kinds change between the stages (slots, conditions, orders, call targets), so it needs a type
   parameter per kind on every node class. ADR 0035's "Two models, not one" bullet gives a reason
@@ -58,3 +46,5 @@ is built, and the order below is a proposal.
   failure could raise too, instead of a `"cel error: …"` string carried as a value, which is the one
   way a step meets an input its type rules out (`First`, `AllOf` or `AnyOf` over a non-list). The
   whole card would go where today one line of it says what is wrong.
+- **Acting on a sensor's `nan`:** a card shows the word. A dashboard that wants something else there
+  (a dash, a hidden card) would match on it, as on `unavailable`.
