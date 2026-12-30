@@ -11,8 +11,8 @@ val hedgehodVersion = "0.15.0"
 // separate repo and are still marked experimental.
 val otelJavaVersion = "1.68.0"
 val otelMiddlewareVersion = "0.19.0"
-// GraalJS, which only tests run: `pkl-core`'s own Truffle version, so they
-// evaluate Pkl on what production does.
+// Truffle under `pkl-core`, and the GraalJS only tests run: one version, so
+// tests evaluate Pkl on what production does.
 val graalVmVersion = "25.6.5.1"
 // Also in `project/plugins.sbt`: the classes and what runs them go together.
 val endiveVersion = "1.3.1"
@@ -283,6 +283,8 @@ lazy val `fh-pkl` = project
       "com.lihaoyi" %% "os-lib" % "0.11.10",
       // pkl evaluation for the build phase (pure Java, needs JDK 17+)
       "org.pkl-lang" % "pkl-core" % "0.33.2",
+      // Newer than pkl-core asks for: GraalJS would raise it in tests alone.
+      "org.graalvm.truffle" % "truffle-api" % graalVmVersion,
       // already a runtime dep of pkl-core; explicit so PklDump can compile
       // against Lexer.maybeQuoteIdentifier (keep version in lockstep)
       "org.pkl-lang" % "pkl-parser" % "0.33.2",
