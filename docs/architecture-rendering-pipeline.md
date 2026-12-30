@@ -350,7 +350,11 @@ flowchart LR
   an install repaints every open browser. The comparison is per slug, so an edit repaints and
   validates one dashboard.
 - **The registry decides what HA is asked for**: the union of the slugs' `watchedEntities` (ADR
-  0030). The store holds the dashboards' entities, not the house's.
+  0030), an open draft's included. The store holds the dashboards' entities, not the house's.
+- **A draft is all of this again, in small** (ADR 0010): a `LiveSite` of one page's islands with a
+  `Server`, steps and sessions of its own, beside the served one. Shared are the store, which knows
+  its steps by the draft's name, and the fetches, whose ticks only the served one takes. It follows the
+  served site through `LiveSite.moves`.
 
 ### A browser opens a dashboard
 
@@ -790,7 +794,7 @@ holds the part of `build/` that takes a home and a `.pkl` entry to JSON: the dum
 (`RegistryDump`, `PklDump`, `DumpPackage`, `DumpDiff`, `HassVocabulary`), the packages and pins
 (`LibPackage`, `PackageRef`, `Pins`, `PklCache`, `SystemPkl`) and the evaluation (`PklBuild`,
 `SourceEval`, `SiteEvalCache`, `BuildError`, `CardPlaces`, `PklLspProject`). `modules/fh-server` is the add-on around the
-dashboard: `runtime/ServerApp`, `runtime/http/{EditorRoutes,LspBridge}`,
+dashboard: `runtime/ServerApp`, `runtime/http/{EditorRoutes,DraftRoutes,Draft,LspBridge}`,
 `auth/{AuthRoutes,HaOAuth,LoginTickets,BearerUsers,UserCalls}`, and every suite that drives a
 running server.
 

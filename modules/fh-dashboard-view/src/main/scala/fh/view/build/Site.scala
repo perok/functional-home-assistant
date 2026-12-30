@@ -19,7 +19,7 @@ object Site {
   val EntryFile: String = "site.pkl"
 
   /** Its presence tells `fh push site.pkl` apart from a single island. */
-  val IslandsKey: String = "islands"
+  val IslandsKey: String = CardPlaces.IslandsKey
 
   private val InsideKey = "inside"
 

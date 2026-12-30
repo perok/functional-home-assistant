@@ -50,6 +50,16 @@ open class AuthGate(
     trustedProxy: Option[Ipv4Address] = None
 ) {
 
+  /** This gate, asking the same of every page. */
+  def only(access: Access): AuthGate =
+    new AuthGate(
+      sessions,
+      identifyToken,
+      _ => IO.pure(access),
+      ingressUsers,
+      trustedProxy
+    )
+
   def sessionOf(req: Request[IO]): IO[Option[String]] =
     AuthSessions
       .cookieOf(req)

@@ -177,8 +177,14 @@ brings the new one without touching your files.
   one must let the person in. The site's counts where none of them does.
 - **Every edit hot-reloads**, including adding or removing an island:
   connected browsers repaint, no restart needed.
+- **`/edit` previews what you have not saved**, once you click outside the text
+  or, on a phone, go to another pane. Only you see it until you save. Its buttons
+  do work your home. Text that does not compile leaves the preview as it was,
+  with the error under its line. A page written inside `site.pkl` takes longer
+  to show than one in a file of its own.
 - **`/edit` finds a card's line**: point at a card in its preview and press *go
-  to line*. A card made in a loop, a list of entities or a function of yours
+  to line*. On a phone press *Pick a card* first: a tap then picks the card
+  instead of pressing it. A card made in a loop, a list of entities or a function of yours
   leads to the line that has the loop, the list or the call; one the library
   makes, such as a popup's button, to the card around it.
 - An edit that does not compile changes nothing: every page stays as it was
