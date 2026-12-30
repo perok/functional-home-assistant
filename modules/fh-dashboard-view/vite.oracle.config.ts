@@ -2,8 +2,8 @@ import { resolve } from "node:path"
 import { defineConfig } from "vite"
 
 // The model-based oracle's page (`src/test/js/oracle`), a TEST resource: the
-// served shell and Datastar on a linkedom document, as one script a GraalJS
-// context evaluates. Unminified, so a stack trace names the source.
+// served shell and Datastar on a linkedom document, as one script a bare
+// V8 context runs (`JsHost`). Unminified, so a stack trace names the source.
 export default defineConfig({
   // No layout here for a chart to draw in, so `<fh-chart>` stays an element
   // nobody defined, an empty box: its module is swapped for one

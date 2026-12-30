@@ -5,10 +5,10 @@ import fh.view.runtime.render.SiteFiles
 import fh.view.testkit.DumpOnTimeout
 
 import cats.effect.IO
+import io.circe.Json
 import fh.view.build.{DashboardBuild, Minifier, Site}
 import fh.view.model.{Access, CardScript, Theme}
-import fh.view.testkit.{FixtureEntries, InlinePieces, PklFixture}
-import org.graalvm.polyglot.Context
+import fh.view.testkit.{FixtureEntries, InlinePieces, JsHost, PklFixture}
 
 /** The shell's `fhScripts` running the library's own card scripts, as written
   * and as minified: whatever sets a page is sent, it runs one copy of each, and
@@ -75,21 +75,27 @@ class CardScriptSuite extends DumpOnTimeout {
       |globalThis.listeners = () => listening.length - shells;
       |""".stripMargin
 
-  private def page[A](f: Context => A): A = {
-    val ctx = Context.newBuilder("js").build()
+  private val js = ResourceSuiteLocalFixture("js", JsHost.start)
+
+  override def munitFixtures = List(js)
+
+  private def page[A](f: JsHost#Context => A): A = {
+    val ctx = js().open()
     try {
-      ctx.eval("js", stubs)
-      ctx.eval("js", PageShell.ShellScript)
-      ctx.eval("js", "shellLoaded()")
+      List(stubs, PageShell.ShellScript, "shellLoaded()")
+        .foreach(ctx.eval[Json](_))
       f(ctx)
     } finally ctx.close()
   }
 
-  private def run(ctx: Context, scripts: List[CardScript]): (Int, Boolean) = {
-    ctx.eval("js", SiteFiles.scriptSet(scripts))
+  private def run(
+      ctx: JsHost#Context,
+      scripts: List[CardScript]
+  ): (Int, Boolean) = {
+    val _ = ctx.eval[Json](SiteFiles.scriptSet(scripts))
     (
-      ctx.eval("js", "listeners()").asInt,
-      ctx.eval("js", "typeof window.fhWheel === 'function'").asBoolean
+      ctx.eval[Int]("listeners()"),
+      ctx.eval[Boolean]("typeof window.fhWheel === 'function'")
     )
   }
 
