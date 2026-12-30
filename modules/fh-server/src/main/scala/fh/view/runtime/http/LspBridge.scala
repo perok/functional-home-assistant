@@ -116,10 +116,21 @@ object LspBridge {
           .noSpaces
       case _ => message
 
+  // One starts for every page of the editor and is mostly start-up: C2 and G1
+  // cost it half its CPU and win no time back, not in completion either. The
+  // heap is room for a workspace of 13 files, all open, which 128M held too;
+  // one that outgrows it ends, which the page says, instead of going silent.
+  private val JvmOptions = List(
+    "-XX:TieredStopAtLevel=1",
+    "-XX:+UseSerialGC",
+    "-Xmx192m",
+    "-XX:+ExitOnOutOfMemoryError"
+  )
+
   // The jar's manifest enables native access, so no extra flags. Its cache is
   // the workspace's, through the link the build keeps (`PklLspProject`).
   private def spawn(jar: os.Path, workspace: os.Path) =
-    ProcessBuilder(javaExecutable, "-jar", jar.toString)
+    ProcessBuilder(javaExecutable, JvmOptions :+ "-jar" :+ jar.toString)
       .withExtraEnv(
         Map(
           "XDG_CACHE_HOME" -> PklLspProject
