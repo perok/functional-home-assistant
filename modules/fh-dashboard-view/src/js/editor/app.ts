@@ -8,7 +8,7 @@ import { bracketMatching } from "@codemirror/language"
 import { closeBrackets } from "@codemirror/autocomplete"
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { type BuildError, buildMessages, lineOf, listen, showPlaces } from "./build"
-import { cardPanel, type Written } from "./card"
+import { cardPanel, type Moves, type Written } from "./card"
 import { part } from "./dom"
 import { pklHighlighting } from "./highlight"
 import { languageServer, type LspState } from "./lsp"
@@ -318,12 +318,19 @@ const card = cardPanel({
     if (file) return file.left.doc.toString()
     return (await onDisk(name))?.toString() ?? null
   },
-  async edit(name, { from, to, insert, at }) {
-    const file = files.find((f) => f.name === name)
-    if (file && current?.name !== name) await openFile(file)
-    if (!view || current?.name !== name) return false
+  async movesOf(text, item): Promise<Moves | null> {
+    const body = JSON.stringify({ text, item })
+    const res = await fetch(cfg.basePath + "edit/moves", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    return res.ok ? res.json() : null
+  },
+  async edit(text, { from, to, insert, item }) {
+    const file = files.find((f) => f.name === item.file)
+    if (file && current?.name !== item.file) await openFile(file)
+    if (!view || current?.name !== item.file || view.state.doc.toString() !== text) return false
+    const changes = view.state.changes({ from, to, insert })
+    const at = changes.apply(view.state.doc).line(item.line).from + item.column - 1
     view.dispatch({
-      changes: { from, to, insert },
+      changes,
       selection: { anchor: at },
       effects: EditorView.scrollIntoView(at, { y: "center" }),
       userEvent: "move.card",

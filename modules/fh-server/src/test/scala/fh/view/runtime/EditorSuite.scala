@@ -100,6 +100,28 @@ class EditorSuite extends munit.FunSuite {
     }
   }
 
+  test("where a card can go is said of the text that was sent") {
+    workspace { ws =>
+      val resp = routes(ws).orNotFound
+        .run(
+          Request[IO](Method.POST, uri"/edit/moves").withEntity(
+            """{ "text": "a = new { b(); d() }",
+              |  "item": { "file": "a.pkl", "line": 1, "column": 11 } }""".stripMargin
+          )
+        )
+        .unsafeRunSync()
+      assertEquals(resp.status, Status.Ok)
+      assertEquals(
+        parse(resp.as[String].unsafeRunSync()),
+        parse(
+          """{ "up": null, "why": null, "down": {
+            |  "from": 10, "to": 18, "insert": "d(); b()",
+            |  "item": { "file": "a.pkl", "line": 1, "column": 16 } } }""".stripMargin
+        )
+      )
+    }
+  }
+
   test("only files the manifest names are served") {
     assert(FrontendAssets.serves(FrontendAssets.url("app").stripPrefix("web/")))
     // An allowlist of built filenames, so a made-up name or traversal is no

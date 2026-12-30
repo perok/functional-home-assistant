@@ -133,18 +133,36 @@ pushed; every list of pages, link, access rule and reload would then have had to
 - **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
   drafted: a new pin has to be resolved first.
 
+### Who knows what
+
+`/edit` does more to the text than take what is typed. Each thing it can do is held to this:
+
+1. **The text is the only source.** What is done to a card is one change of the text in the editor, so
+   undo, the unsaved mark and the draft work as for typing. Nothing about a card is kept elsewhere.
+2. **The server knows Pkl and the browser does not.** The evaluation says where a card is written
+   (`CardPlaces`), and Pkl's own parser what can be done to it there (`CardMoves`). The browser has the
+   text, the cursor, undo and the colours. Its tree-sitter grammar is for the colours alone: it is
+   another reading of the language, and refuses text that Pkl takes.
+3. **An answer is a change of one text.** The text goes with the question. What comes back is what to
+   put where, and it is done only to the text that was sent.
+4. **A rule takes a text and a place in it, and no evaluation.** So one can press on without waiting
+   for the preview, and a rule is tested with neither a browser nor a site.
+5. **What cannot be done says why**, by how the card is written and not by what the home makes of it
+   today. A rule that counted the cards a loop makes would change its answer with the home.
+6. **Only what has to change is touched.** Nothing is formatted: Pkl's formatter would rewrite half the
+   lines of a site that was never formatted.
+7. **Pkl's internals are read in one place**, `CardPlaces`, which answers nothing where Pkl is not as it
+   was.
+
 ### Moving a card is an edit of the text
 
 In the preview a card is picked, and ↑ and ↓ exchange it with the item next to it in the text
-(`moves.ts`). The text stays the only source: a move is one change in the editor, so undo, the unsaved
-mark and the draft work as for typing.
+(`CardMoves`, `POST /edit/moves`).
 
-- **The server says which item of which list a card is** (`CardPlaces.Item`), since only the
-  evaluation knows: a card given a name first is moved where it is placed, not where it is made. One
-  that stands in several lists is said to stand in none.
-- **The text says whether it can move**, by its syntax tree. In a loop or a function one edit is of
-  every card made there, so it is refused with that reason, however many are made today: a rule that
-  counted them would change its answer with the home.
+- **Which item of which list a card is** (`CardPlaces.Item`) is the evaluation's to say: a card given a
+  name first is moved where it is placed, not where it is made. One that stands in several lists is
+  said to stand in none.
+- **In a loop or a function it cannot be moved**: one edit is of every card made there.
 - **A move is of whole items**, a loop or a condition among them, with the comments right above and
   after them; what stands between them stays. So moving back gives the text there was.
 
@@ -243,6 +261,10 @@ a restart with nothing changed evaluates nothing.
 - **The dump as a plain file beside the entries** — a relative path in every entry, and a top-level
   file scanned as a dashboard.
 - **A package member importing its own package by alias** — the alias belongs to the consumer.
+
+- **The editor's rules in the browser, on tree-sitter's tree** — no request for each press, but a rule
+  about types needs the server anyway, and the grammar is not Pkl's: it is wrong on an empty `//` that
+  ends a container.
 
 ## Open follow-ups
 

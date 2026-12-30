@@ -63,18 +63,21 @@ Each argument's type picks its input:
 A builder with an argument outside the table (`iff`, `select`, `chooser`) is not offered. The first
 line of its doc comment stands under each card's name, the whole of it once picked.
 
-The text written uses the names the file has: its own alias for `components.pkl` and the dump, with
-the import added where it is missing.
+The text is the server's to write, as a move is (ADR 0010, *Who knows what*). It uses the names the file
+has: its own alias for `components.pkl` and the dump, with the import added where it is missing.
 
 ## Editing the text
 
-Tree-sitter is in the page for the colours and finds the element where a card stands (`CardPlaces.Item`).
+The server makes each edit, by Pkl's own parser, from the text as sent and the item the card is in it
+(`CardMoves`). `pkl:syntax` is the same parser from inside Pkl, and writes text only through the
+formatter, which would rewrite 362 of the 710 lines of the maintainer's site.
+
 Tried on a copy of the maintainer's site: a card added after each of 104 cards parses, builds and
 shows all 104. Removing by cutting the element alone broke 20 of 104, so the space or `;` around it
 goes too. A comment just above an element goes with it. Each of the 120 moves up or down those files
 allow was tried too: all build, and the move back gives the text there was.
 
-An element is found by the draft's own places, once it has what is typed.
+A card is found by the draft's own places, once it has what is typed.
 
 ## Stages
 
