@@ -58,7 +58,7 @@ class AxisControl {
     if (how == "percent")
       (reported) { steps { new simpleMod.Percent { min = axis.min; max = axis.max } }; default = "0 %" }
     else
-      (slotMod.textReading(if (axis.unit == "") level else (level) { steps { new simpleMod.Suffix { text = axis.unit } } })) {
+      (slotMod.textReading(if (axis.unit == "") level else level.suffix(axis.unit))) {
         // A thermostat that is off has no target.
         default = "–"
       }
