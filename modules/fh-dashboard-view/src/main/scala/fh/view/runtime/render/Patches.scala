@@ -13,6 +13,7 @@ import io.circe.Json
 
 import scala.collection.immutable.HashMap
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 
 /** One DOM patch of a [[Send]], rendered to SSE only at the edge. A `Morph`
   * carries its target's id inside `html`. Targets are [[DomId]]s, never a
@@ -117,7 +118,10 @@ private[runtime] object Patches {
         (
           at,
           o,
-          renderer.readsForPull(o.touched, o.filled, at, viewer.env)
+          if (o.again.isEmpty)
+            renderer.readsForPull(o.touched, o.filled, at, viewer.env)
+          // What is in one of them is asked as a page asks it.
+          else renderer.fetchesForPage(at, viewer.env)
         )
       }
       .flatMap { (at, o, reads) =>
@@ -147,7 +151,9 @@ private[runtime] object Patches {
       // Members placed this pull: their patch-form bytes carry no seed.
       placed: List[NodeId],
       // Which signal slots of each card a key reached; a placed node sends all.
-      owed: Renderer.Owed
+      owed: Renderer.Owed,
+      // Those a page may show as failed ([[Renderer.failed]]), sent whole.
+      again: List[NodeId]
   )
 
   private def owing(
@@ -201,17 +207,31 @@ private[runtime] object Patches {
     }
     // A fill sends what is under its host, a place its key's subtree, and a
     // leave takes it away: every clause's, since the client may hold either.
-    val whole: List[(Ix, Boolean)] = planned.flatMap(p =>
+    val moved: List[(Ix, Boolean)] = planned.flatMap(p =>
       p.steps.flatMap {
         case HostStep.Fill        => List(p.host -> false)
         case HostStep.Leave(k)    => index.ixsOf(index.id(k)).map(_ -> true)
         case HostStep.Place(k, _) => index.ixsOf(index.id(k)).map(_ -> true)
       }
     )
-    def covered(ix: Ix): Boolean =
-      whole.exists((root, itself) =>
+    def within(ranges: List[(Ix, Boolean)], ix: Ix): Boolean =
+      ranges.exists((root, itself) =>
         index.contains(root, ix) && (itself || root != ix)
       )
+    // One a key reached, itself or inside: what is inside is not on a page that
+    // shows it as failed.
+    val again =
+      if (renderer.failed.isEmpty) Nil
+      else {
+        val reached = planned.map(_.host) ++
+          candidates.flatMap(renderer.nodeAt(_, shared)).map(_.ix)
+        renderer.failed.keys.toList.sorted
+          .flatMap(id => renderer.nodeAt(id, shared).map(id -> _.ix))
+          .filter((_, ix) => reached.exists(index.contains(ix, _)))
+          .filterNot((_, ix) => within(moved, ix))
+      }
+    val whole = moved ++ again.map(_._2 -> true)
+    def covered(ix: Ix): Boolean = within(whole, ix)
     val plans = planned.filterNot(p => covered(p.host))
     val reached = candidates.filterNot(
       renderer.nodeAt(_, shared).exists(n => covered(n.ix))
@@ -230,7 +250,11 @@ private[runtime] object Patches {
           p.gid
       },
       placed,
-      owed
+      owed,
+      // The outermost: what is in one is sent with it.
+      again
+        .filterNot((_, ix) => within(again.map(_._2 -> false), ix))
+        .map(_._1)
     )
   }
 
@@ -278,22 +302,29 @@ private[runtime] object Patches {
         morph(renderer, cache, shared, viewing, _)
       )
       placing <- o.plans.flatTraverse(structural)
-    } yield Send(
-      signalsOwed(
+      again <- o.again.flatTraverse(id =>
+        IO(renderer.renderWhole(id, shared, viewing).toList)
+      )
+    } yield {
+      val (signals, failed) = signalsOwed(
         renderer,
         shared,
         viewing.fragments,
         o,
-        placing.flatMap(_._2)
-      ),
-      morphs ::: leaves ::: placing.map(_._1)
-    )
+        placing.flatMap(_._2) ::: again.flatMap(_.seeds)
+      )
+      Send(
+        signals,
+        morphs ::: again.map(t => Patch.Morph(t.html)) ::: leaves :::
+          placing.map(_._1) ::: failed
+      )
+    }
   }
 
   /** The values of the send (ADR 0017): each signal slot a key of the pull
     * reached, as computed now, and `placed`: what the HTML it places reads,
     * which has none of them in its bytes. Nothing is compared with what the
-    * client has.
+    * client has. And each card whose values raised, as failed.
     */
   private def signalsOwed(
       renderer: Renderer,
@@ -301,12 +332,13 @@ private[runtime] object Patches {
       fragments: FetchSnapshot,
       o: Owing,
       seeds: Seeds
-  ): Map[SignalId, Json] = {
+  ): (Map[SignalId, Json], List[Patch]) = {
     // Per session and per signal, so no tuple, `Some` or builder that a
     // lookup or a pair-taking `+=` would allocate: this was most of an extra
     // client's cost (`RenderBench.resumeSignalsFanout`). Never key a node's
     // signals by node id — that silently keeps one of the slider's four.
     val payload = HashMap.newBuilder[SignalId, Json]
+    var failed: List[Patch] = Nil
     val placed = o.placed.toSet
     o.touched.foreach { id =>
       val all = placed.contains(id)
@@ -315,7 +347,13 @@ private[runtime] object Patches {
       if (all || slots.nonEmpty)
         renderer.nodeAt(id, shared) match
           case Some(node) =>
-            val now = renderer.signalsOf(id, node, shared, fragments)
+            val now =
+              try renderer.signalsOf(id, node, shared, fragments)
+              catch {
+                case NonFatal(e) =>
+                  failed ::= Patch.Morph(renderer.cannotShow(node, e))
+                  Map.empty
+              }
             if (all)
               now.foreachEntry { (name, value) =>
                 payload.addOne(name, SlotValue.json(value))
@@ -335,7 +373,7 @@ private[runtime] object Patches {
     seeds.foreach(_.foreachEntry { (name, value) =>
       payload.addOne(name, SlotValue.json(value))
     })
-    payload.result()
+    payload.result() -> failed
   }
 
   /** A node a key's slot in its HTML reached. A changed input can render the
@@ -349,10 +387,14 @@ private[runtime] object Patches {
       viewing: Viewing,
       id: NodeId
   ): IO[Option[Patch.Morph]] =
-    IO(
+    IO[Option[Patch.Morph]](
       renderer
         .ownValues(id, shared, viewing.fragments)
         .map(own => Patch.Morph(cached(renderer, cache, id, own, shared)))
+    ).handleError(e =>
+      renderer
+        .nodeAt(id, shared)
+        .map(node => Patch.Morph(renderer.cannotShow(node, e)))
     )
 
   /** Through the slug's [[RenderCache]], so the sessions one tick wakes share a
@@ -380,16 +422,14 @@ private[runtime] object Patches {
       shared: Shared,
       viewing: Viewing
   ): IO[Option[(String, Seeds)]] =
-    IO(
-      if (renderer.memberIsTarget(id))
-        renderer
-          .ownValues(id, shared, viewing.fragments)
-          .map(own => cached(renderer, cache, id, own, shared) -> Nil)
-      else
+    if (renderer.memberIsTarget(id))
+      morph(renderer, cache, shared, viewing, id).map(_.map(_.html -> Nil))
+    else
+      IO(
         renderer
           .renderMemberTraced(id, shared, viewing)
           .map(t => t.html -> t.seeds)
-    )
+      )
 
   /** A part of the page as it is to be painted. */
   private[runtime] final case class Painting(

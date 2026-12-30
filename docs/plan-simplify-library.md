@@ -4,7 +4,7 @@ Stacked on #964. One PR per step, with this plan as the first commit (`docs/plan
 
 **The check for every step:** all suites, the HTML goldens and the pictures. Steps 2–5, 8 and 9 must leave both byte-identical. Step 6 may change signal names in the goldens of hue sliders only. Site build time is measured before and after steps 2–6.
 
-**State (2026-12-29):** 1–4 built (#965–#968), 6 built (#969, `no-percent-expr`), 10 built, 9 done for the four core files. 7 agreed. 5 and 8 wait for an answer below.
+**State (2026-12-29):** 1–4 built (#965–#968), 6 built (#969, #971), 7 built (#972), 10 built, 9 done for the four core files. 5 and 8 wait for an answer below.
 
 ## 1. Bug found on the way: device classes that don't match Home Assistant
 - Ours say `co` and `co2`; HA says `carbon_monoxide` and `carbon_dioxide`. `glass_break` is missing.
@@ -49,9 +49,10 @@ Stacked on #964. One PR per step, with this plan as the first commit (`docs/plan
 - `docs/plan-after-regions.md` is deleted; `docs/plan-value-model-follow-ups.md` loses what is built.
 
 ## Not in this plan
-- Dropping the render cache: it already gives one render per changed card (ADR 0012), and this item leaves the old plan.
 - Translations (#100), press and hold, weather and camera (#329).
 
 ## Your call
 - Step 5: drop it?
-- Step 8: drop it?
+- Step 8: drop it? Typing all 11,049 expressions of a real site takes 2–3 ms, and picking a comparison when the site is built saves 3–4 ns each time it runs.
+- The render cache: remove it? On a real site 2,048 of 2,147 live values are signals, which never use it. The other 99 are inside more-info popups, so it helps only when two browsers have the same popup open. Then it saves about 4 µs of rendering per changed card for ten viewers.
+- A sensor that reports `nan`: show the sensor's own word, as for `unavailable`, instead of a blank?

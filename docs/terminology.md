@@ -385,10 +385,10 @@ sugar for filling it, and a card whose template places `{{{children}}}` needs no
 the only kind of node a patch ever targets.
 
 **Structural card** — a card with a nodes slot. Its element contains what it holds, so a patch aimed at
-it would carry that content back with it — which is why **structure is never a patch target**. A
-structural card therefore has only what it holds to show: a live slot on one is a build error
-*unless the value travels as a signal*, which never becomes bytes in the element. ADR 0012, ADR
-0017.
+it would carry that content back with it — which is why **structure is not a patch target** (but
+where it has raised, ADR 0012). A structural card therefore has only what it holds to show: a live
+slot on one is a build error *unless the value travels as a signal*, which never becomes bytes in the
+element. ADR 0012, ADR 0017.
 
 A card wanting its OWN markup to move puts that markup in a nodes slot, as a node — a slider's head is
 a leaf card beside the rows for exactly this reason. So the guarantee needs no rule to police it:

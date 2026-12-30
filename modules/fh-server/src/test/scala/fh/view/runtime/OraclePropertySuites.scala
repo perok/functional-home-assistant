@@ -2,6 +2,7 @@ package fh.view.runtime
 
 import cats.syntax.all.*
 import fh.view.model.Dashboard
+import fh.view.runtime.render.Renderer
 import fh.view.testkit.{FixtureEntries, PklFixture}
 import hedgehog.*
 import hedgehog.core.SuccessCount
@@ -13,6 +14,9 @@ import hedgehog.core.SuccessCount
 abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
 
   protected def around: Option[Around] = None
+
+  /** What every run starts with. */
+  protected def before: List[Step] = Nil
 
   private lazy val both = variants(e)
   private lazy val watched =
@@ -27,7 +31,7 @@ abstract class OracleProperties(e: FixtureEntries.Entry) extends OracleHarness {
     _.copy(testLimit = SuccessCount(20))
   ) {
     for steps <- genStep(watched.size.max(1)).list(Range.linear(1, 15)).forAll
-    yield run(both, e, steps, around)
+    yield run(both, e, before ::: steps, around)
   }
 }
 
@@ -59,6 +63,24 @@ class OracleLightControlsSuite
 class OracleChartsSuite extends OracleProperties(FixtureEntries.charts)
 
 class OracleNestedSuite extends OracleProperties(OracleHarness.nested)
+
+/** Every card that reads an unavailable entity raises. The first reload is what
+  * serves it.
+  */
+abstract class OracleRaising(e: FixtureEntries.Entry)
+    extends OracleProperties(e) {
+  override protected def before: List[Step] = List(Step.Reload)
+  override protected def renderer(d: Dashboard): Renderer =
+    d.validated.fold(
+      errs => sys.error(errs.mkString("\n")),
+      RaisingRenderer(_, "unavailable")
+    )
+}
+
+class OracleRaisingCardsSuite extends OracleRaising(OracleHarness.raising)
+
+class OracleRaisingSlidersSuite
+    extends OracleRaising(FixtureEntries.sliderGroups)
 
 class OracleLeaningSuite extends OracleProperties(OracleHarness.leaning)
 

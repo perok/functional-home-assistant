@@ -54,11 +54,10 @@ is built, and the order below is a proposal.
 - **Type variables:** a step typed over any `T` (`Count` takes `List(T)`, a `First` that keeps its
   items' type), so a list's item type could stay open until a step fixes it. `ValueType.List(of)`
   is parameterised, but every type is concrete.
-- **A runtime error isolated to its node:** an error kind beside `FHError.internal`, so a failure
-  while one node renders fails that node, not the session's step (today a throw there drops the
-  step's frames and keeps the old state). A CEL failure would become that error instead of a
-  `"cel error: …"` string carried as a value, which is the one way a step meets an input its type
-  rules out (`First`, `AllOf` or `AnyOf` over a non-list).
+- **A CEL failure as its node's error:** a card that raises is its own error now (ADR 0012). A CEL
+  failure could raise too, instead of a `"cel error: …"` string carried as a value, which is the one
+  way a step meets an input its type rules out (`First`, `AllOf` or `AnyOf` over a non-list). The
+  whole card would go where today one line of it says what is wrong.
 - **A cache, or one render per change set:** a leaf's patch is shared through `RenderCache`
   (one generation per node, single-flight, keyed by what the render read), because each session
   pulls on its own fiber at its own store version (ADR 0012). Most viewers are awake at once, so
