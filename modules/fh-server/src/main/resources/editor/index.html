@@ -38,11 +38,27 @@
         <button id="fh-card-after" title="Put it in this one's list, after it">After it</button>
         <button id="fh-card-inside" title="Put it last inside this one">Inside it</button>
         <button id="fh-card-stay">Cancel</button>
+        <button id="fh-card-add" title="Write another card by it">Add…</button>
         <button id="fh-card-remove" title="Take it out of the text, with the comments about it">Remove</button>
         <button id="fh-card-line">Go to line</button>
         <button id="fh-card-debug" title="What Home Assistant says of its entities">Debug</button>
         <span id="fh-card-why"></span>
       </div>
+      <form id="fh-add" hidden>
+        <div id="fh-add-list">
+          <input id="fh-add-find" type="search" placeholder="Find a card" aria-label="Find a card" />
+          <ul id="fh-add-cards"></ul>
+        </div>
+        <div id="fh-add-one" hidden>
+          <b id="fh-add-name"></b>
+          <p id="fh-add-doc"></p>
+          <div id="fh-add-takes"></div>
+          <button type="button" id="fh-add-after" title="Write it after the card picked">After it</button>
+          <button type="button" id="fh-add-inside" title="Write it last inside the card picked">Inside it</button>
+          <button type="button" id="fh-add-back">Another card</button>
+        </div>
+        <button type="button" id="fh-add-close">Close</button>
+      </form>
       <iframe id="fh-preview-frame" title="dashboard preview"></iframe>
     </section>
     <div id="fh-status"><span id="fh-status-file"></span><button id="fh-status-build" hidden></button><span id="fh-status-msg"></span><span id="fh-status-lsp"></span></div>

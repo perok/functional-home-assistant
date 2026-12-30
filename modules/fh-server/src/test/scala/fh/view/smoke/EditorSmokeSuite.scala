@@ -337,6 +337,51 @@ class EditorSmokeSuite extends SmokeSuite {
     }
   }
 
+  test("cards are added by the one picked, and into the one just added") {
+    editing() { page =>
+      val preview = page.frameLocator("#fh-preview-frame")
+      val text = page.locator(".cm-content")
+      val after = page.locator("#fh-add-after")
+      val inside = page.locator("#fh-add-inside")
+      def add(name: String): Unit = {
+        page.locator("#fh-card-add").click()
+        page
+          .locator("#fh-add-cards button")
+          .filter(
+            new Locator.FilterOptions()
+              .setHasText(java.util.regex.Pattern.compile(s"^$name\\b"))
+          )
+          .first
+          .click()
+      }
+      card(page, "c.column(new {\n  c.title(\"one\")\n})")
+      page.locator("#fh-pick").click()
+      preview
+        .getByText("one")
+        .first
+        .click(new Locator.ClickOptions().setForce(true))
+
+      add("row")
+      assertThat(inside).isDisabled()
+      after.click()
+      assertThat(text).containsText("c.title(\"one\")  c.row(new {})")
+
+      add("title")
+      assertThat(inside).isDisabled()
+      page.locator("#fh-add-takes input").fill("two")
+      inside.click()
+      assertThat(preview.getByText("two").first).isVisible()
+
+      add("entityCard")
+      assertThat(page.locator("#fh-add-takes select"))
+        .containsText("light.kitchen")
+      after.click()
+      assertThat(text).containsText("c.entityCard(dump.entities.light_kitchen)")
+      assertThat(page.locator("#fh-add")).isHidden()
+      assertThat(page.locator("#fh-card-remove")).isEnabled()
+    }
+  }
+
   test("a picked card is moved by another, and into one") {
     editing() { page =>
       val preview = page.frameLocator("#fh-preview-frame")

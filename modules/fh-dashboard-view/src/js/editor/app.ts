@@ -329,6 +329,16 @@ const card = cardPanel({
     const res = await fetch(cfg.basePath + "edit/card/move", { method: "POST", body, headers: { "Content-Type": "application/json" } })
     return res.ok ? res.json() : {}
   },
+  async add(text, to, where, card): Promise<Put> {
+    const body = JSON.stringify({ text, to, where, card })
+    const res = await fetch(cfg.basePath + "edit/card/add", { method: "POST", body, headers: { "Content-Type": "application/json" } })
+    return res.ok ? res.json() : {}
+  },
+  async catalogue() {
+    const res = await fetch(draftUrl() + "catalogue")
+    return res.ok ? res.json() : res.text()
+  },
+  pages: () => [...previewSel.options].map((o) => ({ value: o.value, text: o.text })),
   async edit(name, text, { changes: made, item }) {
     const file = files.find((f) => f.name === name)
     if (file && current?.name !== name) await openFile(file)

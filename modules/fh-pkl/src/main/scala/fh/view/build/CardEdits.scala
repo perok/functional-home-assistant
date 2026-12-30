@@ -88,6 +88,32 @@ object CardEdits {
       Edit(changes, Some(itemAt(item.file, after, at)))
     }
 
+  /** `card` written by the one at `to`, with the imports it needs. */
+  def add(
+      text: String,
+      to: Item,
+      where: Where,
+      card: NewCard,
+      ownComponents: Boolean
+  ): Either[String, Edit] =
+    for {
+      module <- parsed(text)
+      by <- placed(module, text, to)
+      written = NewCard.write(card, to.file, text, module, ownComponents)
+      put <- by.put(Taken(written.text, 0), where)
+    } yield {
+      val changes = written.imports.toList :+ put.at
+      val at = put.at.from + put.start +
+        written.imports.fold(0)(_.insert.length)
+      // Several cards are no one item.
+      Edit(
+        changes,
+        Option.unless(card.several)(
+          itemAt(to.file, made(text, changes), at)
+        )
+      )
+    }
+
   private def made(text: String, changes: List[Change]): String =
     changes.foldRight(text)((c, t) => t.patch(c.from, c.insert, c.to - c.from))
 

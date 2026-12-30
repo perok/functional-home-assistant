@@ -7,6 +7,7 @@ import cats.syntax.all.*
 import fh.view.FHError
 import fh.view.build.{
   BuildError,
+  CardCatalogue,
   CardPlaces,
   DashboardBuild,
   Minifier,
@@ -19,6 +20,7 @@ import fh.view.model.{Dashboard, PagePath, SitePaths}
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.SignallingRef
+import io.circe.Json
 import org.typelevel.log4cats.SelfAwareStructuredLogger
 import org.typelevel.log4cats.noop.NoOpLogger
 
@@ -48,6 +50,8 @@ private[runtime] final class Draft private (
     // The newest writing that was built, or failed to.
     through: SignallingRef[IO, Long],
     installing: Mutex[IO],
+    // A step's files stand until the next.
+    evaluating: Mutex[IO],
     log: SelfAwareStructuredLogger[IO]
 ) {
 
@@ -61,6 +65,23 @@ private[runtime] final class Draft private (
   def settled: IO[Boolean] =
     asked.get.flatMap(a => through.waitUntil(_ >= a.writing)) *>
       failing.get.map(_.isEmpty)
+
+  /** What can be added to it ([[CardCatalogue]]). */
+  def catalogue: IO[Json] =
+    evaluating.lock.surround(
+      asked.get
+        .flatMap(a => sourcesWith(a.unsaved))
+        .flatMap(sources => blocking(CardCatalogue.of(pkl, sources)))
+        // As if written anew, for `run` to let go of the evaluator in time.
+        .guarantee(asked.update(identity))
+        .flatMap(_.leftMap(FHError.badCondition).liftTo[IO])
+    )
+
+  private def sourcesWith(unsaved: PklDraft.Sources): IO[PklDraft.Sources] =
+    blocking(
+      PklDraft.sourcesOf(workspace) ++
+        unsaved.view.filterKeys(_.endsWith(".pkl"))
+    )
 
   /** The page at `path`, from here on; at once, as far as it is built. */
   def show(path: PagePath): IO[Unit] =
@@ -114,10 +135,7 @@ private[runtime] final class Draft private (
   private def step(ask: Asked): IO[Unit] =
     for {
       from <- base.get
-      sources <- blocking(
-        PklDraft.sourcesOf(workspace) ++
-          ask.unsaved.view.filterKeys(_.endsWith(".pkl"))
-      )
+      sources <- sourcesWith(ask.unsaved)
       changed = (sources.keySet ++ from.sources.keySet)
         .filter(f => sources.get(f) != from.sources.get(f))
       wanted = Wanted(
@@ -128,7 +146,10 @@ private[runtime] final class Draft private (
       before <- built.get
       _ <- IO.unlessA(before.wanted.contains(wanted))(
         (if (changed.isEmpty) IO.pure(Drafted.none)
-         else build(ask.page, from, sources, changed)).attempt
+         else
+           evaluating.lock.surround(
+             build(ask.page, from, sources, changed)
+           )).attempt
           .flatMap {
             case Right(now) => built.set(Built(Some(wanted), now)).as(None)
             case Left(e)    =>
@@ -374,6 +395,7 @@ private[runtime] object Draft {
       failing <- SignallingRef[IO].of(Option.empty[BuildError]).toResource
       through <- SignallingRef[IO].of(0L).toResource
       installing <- Mutex[IO].toResource
+      evaluating <- Mutex[IO].toResource
       draft = new Draft(
         id,
         workspace,
@@ -387,6 +409,7 @@ private[runtime] object Draft {
         failing,
         through,
         installing,
+        evaluating,
         log
       )
       _ <- Resource.onFinalize(reads.update(_ - id))

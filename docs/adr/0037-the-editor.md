@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-30
 - **Scope:** `/edit`: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
-  `CardEdits`, `PklDraft` and `PklLspProject`
+  `CardEdits`, `CardCatalogue`, `NewCard`, `PklDraft` and `PklLspProject`
 - **See also:** ADR [0010](0010-live-pkl-schema-endpoint.md) (the workspace it edits and the packages
   that resolves), ADR [0023](0023-dashboard-access.md) (all of it is an admin's).
 
@@ -78,6 +78,25 @@ In the preview a card is picked, and ↑ and ↓ exchange it with the item next 
   function that makes the card, or a `children { … }`. It takes the indentation of where it comes, but
   for a text of several lines (`"""`), whose own is part of it.
 - **Within one file.** A name a card uses is one of its file's.
+
+### A card is added from what the site can make
+
+*Add…* lists the functions that return a card, asks for what the chosen one takes, and writes the call
+after the picked card or last inside it (`NewCard`, `POST /edit/card/add`).
+
+- **The list is read off the types**, with `pkl:reflect` (`catalogue.pkl`, `CardCatalogue`): the
+  library's `components.pkl`, and each of the author's files that amends nothing, with what is unsaved. So
+  a new builder is offered without being listed anywhere, and an author's function is where it says that it
+  returns a card or a list of them. `pkl:syntax` has the text and not the types.
+- **An argument's type says how it is asked for**: an entity of the classes it takes, an area, a floor, a
+  text, a number, one of a union's texts, or for a tap an entity to toggle or a page to open. A
+  function that takes anything else is not offered. A container is made empty, and filled by *Inside it*.
+- **The call is written as the file would**: by its own names for the library and the dump, with an
+  import where one is missing, which is the workspace's `components.pkl` if there is one. A function
+  that returns several is written with `...`.
+- **The draft's evaluator makes the list**, in some 0.3 s on a development machine and 0.05 once it has the
+  library, so it is made anew each time and never stale.
+- **Options of a card that is there (`.icon(…)`, `.columns(…)`) are the text's**, with completion.
 
 ### `/edit` runs a language server beside itself
 
