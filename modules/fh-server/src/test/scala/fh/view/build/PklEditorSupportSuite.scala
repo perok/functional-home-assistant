@@ -1,6 +1,6 @@
 package fh.view.build
 
-import fh.view.runtime.http.LanguageServer
+import fh.view.runtime.editor.LanguageServer
 import fh.view.runtime.validated
 import fh.view.testkit.DumpOnTimeout
 
@@ -11,7 +11,7 @@ import io.circe.{ACursor, Json}
 import scala.concurrent.duration.*
 
 /** What `/edit` offers through the library: each case asks the language server,
-  * through [[fh.view.runtime.http.LspBridge.session]] as the page's
+  * through [[fh.view.runtime.editor.LspBridge.session]] as the page's
   * `@codemirror/lsp-client` connects, about one cursor position (`‸`) in a
   * workspace the backend has prepared, and is either [[Status.Works]] or a
   * recorded [[Status.Gap]], of both servers or of pkl-lsp alone. A gap that

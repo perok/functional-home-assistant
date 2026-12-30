@@ -1,4 +1,4 @@
-package fh.view.runtime.http
+package fh.view.runtime.editor
 
 import cats.effect.kernel.Ref
 import cats.effect.std.Mutex
@@ -16,6 +16,7 @@ import fh.view.build.{
   Site
 }
 import fh.view.model.{Dashboard, PagePath, SitePaths}
+import fh.view.runtime.http.Server
 import fh.view.runtime.session.LiveSite
 import fs2.Stream
 import fs2.concurrent.SignallingRef
@@ -143,7 +144,7 @@ private[runtime] final class Draft private (
 
   /** The islands `page` shows that a changed file is read by, each from its own
     * file. The whole site where that would not do: an evaluation many times as
-    * long (ADR 0010).
+    * long (ADR 0037).
     */
   private def build(
       page: PagePath,

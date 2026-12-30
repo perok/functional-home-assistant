@@ -18,7 +18,7 @@ the text in the editor, so undo, the unsaved mark and the errors under a line wo
 
 ## The draft
 
-Built, and described where it stays: ADR 0010 (*A draft*), `docs/terminology.md`, and
+Built, and described where it stays: ADR 0037 (*A draft*), `docs/terminology.md`, and
 `docs/writing-dashboards.md` for authors. In short, each open editor page has a small site of its own,
 of the page it previews: the served islands, but for those made from a file that differs from what
 the served site was built from. A step of the later stages is an edit of the text followed by the same
@@ -63,7 +63,7 @@ Each argument's type picks its input:
 A builder with an argument outside the table (`iff`, `select`, `chooser`) is not offered. The first
 line of its doc comment stands under each card's name, the whole of it once picked.
 
-The text is the server's to write, as a move is (ADR 0010, *Who knows what*). It uses the names the file
+The text is the server's to write, as a move is (ADR 0037, *Who knows what*). It uses the names the file
 has: its own alias for `components.pkl` and the dump, with the import added where it is missing.
 
 ## Editing the text
@@ -85,7 +85,7 @@ Each is a pull request on the one before, and works without the next.
 
 1. **The draft** (built). The preview shows unsaved text once the author leaves it, and a tap can pick
    a card instead of pressing it.
-2. **Move and Remove.** Text edits only. Moving up and down in its list is built (ADR 0010, *Moving a
+2. **Move and Remove.** Text edits only. Moving up and down in its list is built (ADR 0037, *Moving a
    card is an edit of the text*); to another container, and removing, are not.
 3. **Add**, from the library's cards, with the inputs above.
 4. **Add, from the author's own files.**

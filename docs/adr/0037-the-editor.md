@@ -1,0 +1,107 @@
+# ADR 0037 — The editor: the text is the source, and the server knows Pkl
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+- **Scope:** `/edit`: `fh.view.runtime.editor`, `src/js/editor`, and of `fh-pkl` `CardPlaces`,
+  `CardMoves`, `PklDraft` and `PklLspProject`
+- **See also:** ADR [0010](0010-live-pkl-schema-endpoint.md) (the workspace it edits and the packages
+  that resolves), ADR [0023](0023-dashboard-access.md) (all of it is an admin's).
+
+## Context
+
+An author writes the site's Pkl in the browser, on the server that runs it, with a preview beside the
+text. They should see what they write before it is anyone else's, and do some of it from the preview.
+
+## Decision
+
+### Who knows what
+
+`/edit` does more to the text than take what is typed. Each thing it can do is held to this:
+
+1. **The text is the only source.** What is done to a card is one change of the text in the editor, so
+   undo, the unsaved mark and the draft work as for typing. Nothing about a card is kept elsewhere.
+2. **The server knows Pkl and the browser does not.** The evaluation says where a card is written
+   (`CardPlaces`), and Pkl's own parser what can be done to it there (`CardMoves`). The browser has the
+   text, the cursor, undo and the colours. Its tree-sitter grammar is for the colours alone: it is
+   another reading of the language, and refuses text that Pkl takes.
+3. **An answer is a change of one text.** The text goes with the question. What comes back is what to
+   put where, and it is done only to the text that was sent.
+4. **A rule takes a text and a place in it, and no evaluation.** So one can press on without waiting
+   for the preview, and a rule is tested with neither a browser nor a site.
+5. **What cannot be done says why**, by how the card is written and not by what the home makes of it
+   today. A rule that counted the cards a loop makes would change its answer with the home.
+6. **Only what has to change is touched.** Nothing is formatted: Pkl's formatter would rewrite half the
+   lines of a site that was never formatted.
+7. **Pkl's internals are read in one place**, `CardPlaces`, which answers nothing where Pkl is not as it
+   was.
+
+### A draft: unsaved text, for its author alone
+
+`/edit`'s preview shows the site with what is typed and not saved (`Draft`). It is a **site of its
+own**, one per open editor page: a second `LiveSite` and `Server` over the same home, mounted under
+`/edit/draft/<id>/` the way ingress mounts the real one, for an admin only, and gone when the page's
+stream ends. The alternative was a third kind of entry in the served site, beside the evaluated and the
+pushed; every list of pages, link, access rule and reload would then have had to know to leave it out.
+
+- **It holds the islands of the page being looked at.** Each is the served one, unless a file it is
+  made from differs from what the served site was built from, which a reload hands over with the site
+  (`SourceEval.Result.sources`): the disk is ahead of it while one runs. So saving shows what is there already
+  and undoing is the served site again, with no case for either.
+- **What is built is the island's own file**, when neither `site.pkl` nor what it imports outside the
+  islands' files has changed (`PklBuild.importsByFile`, `CardPlaces.fileOf`). Otherwise the whole
+  staged site is, which takes ten times as long. That includes an island that holds others: which
+  stand where is the site's to say.
+- **The evaluator is kept between steps** (`PklDraft`), which makes a page three to six times as fast.
+  Pkl keeps modules by URI for an evaluator's life, so each step is a copy of the sources in a new
+  directory. It holds some 60 MB and 4 more a step, so there is one in the process, for ten steps; it
+  is let go of after two idle minutes and before any whole site is evaluated.
+- **Only the newest text is built**, one at a time, and nothing of it is written to the evaluation
+  cache. Text that does not build leaves the last that did, with the error under its line.
+- **Its presses act on the home**, as a preview's always did. `PklProject` is the one file not
+  drafted: a new pin has to be resolved first.
+
+### Moving a card is an edit of the text
+
+In the preview a card is picked, and ↑ and ↓ exchange it with the item next to it in the text
+(`CardMoves`, `POST /edit/moves`).
+
+- **Which item of which list a card is** (`CardPlaces.Item`) is the evaluation's to say: a card given a
+  name first is moved where it is placed, not where it is made. One that stands in several lists is
+  said to stand in none.
+- **In a loop or a function it cannot be moved**: one edit is of every card made there.
+- **A move is of whole items**, a loop or a condition among them, with the comments right above and
+  after them; what stands between them stays. So moving back gives the text there was.
+
+### `/edit` runs a language server beside itself
+
+The editor's completion comes from a language server run as a **subprocess** of the server against
+the on-disk workspace, one per page. There are two, and `docs/pkl-editor-support.md` records what
+they answer:
+
+- **pkls**, the default: a port of Apple's to Rust. On a workspace of 13 files, all open, it takes
+  18 MB where pkl-lsp takes 307, and marks a first mistake after 0.2 s where that takes 1.3. It is
+  young and one person's, so its version and checksum are pinned (`project/Pkls.scala`).
+- **pkl-lsp**, Apple's own, for as long as pkls has not earned being the only one: the add-on's
+  `language_server` option goes back to it. It is a jar and never embedded: it would exit the server
+  when an editor tab closes (`exit` calls `exitProcess`), and it clashes with other dependencies.
+
+The build stages both, and with neither `/edit` still serves, with no completion. The image has no
+`pkl` CLI, which both ask about the project, so the build writes down what it would say, and pkls is
+told to ask at the start of every session. It gets none of the server's environment, where Home
+Assistant's token is.
+
+The page waits a minute for a first answer, since pkl-lsp is a JVM that takes seconds to start on a
+Pi. The server pings the socket, which Ember otherwise closes after a quiet
+minute, and a page that loses it opens another. The status bar says which of these it is in.
+
+Colours are the browser's own work, with tree-sitter and the grammars of Pkl and CEL as wasm
+(`src/js/editor/grammars`): they are there before a language server is, and CEL inside a string has its own,
+which no Pkl tool gives. pkl-lsp's semantic tokens mark only the names in doc comments, and a grammar
+for CodeMirror's own parser would be ours to keep. The CEL strings are found by the name of what they are passed to (`expr`,
+`exprOf`, `cel`, `celReading`), listed in `highlight.ts`.
+
+## Alternatives rejected
+
+- **The editor's rules in the browser, on tree-sitter's tree** — no request for each press, but a rule
+  about types needs the server anyway, and the grammar is not Pkl's: it is wrong on an empty `//` that
+  ends a container.

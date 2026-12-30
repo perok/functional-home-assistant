@@ -1,4 +1,4 @@
-package fh.view.runtime.http
+package fh.view.runtime.editor
 
 import fh.view.telemetry.Logging
 import cats.effect.{Deferred, IO, Ref, Resource}
