@@ -132,7 +132,7 @@ in front of the names an author wants first buys nothing.
   `c.isOn`. Another entity's are on the entity: `door.state`, `door.attrs.x`.
 - **`c.value.*` has what works a value out without CEL** (`percent`, `duration`, `matchOf`, `valueWhen`).
   It is `core/simple.pkl`, named here for what an author gets, not for the tier it runs on (ADR 0028).
-- **`q.*` is about sets** (ADR 0003): `q.eq(q.stateProp, "on")` asks about whichever member it is
+- **`q.*` is about sets** (ADR 0003): `q.stateProp.eq("on")` asks about whichever member it is
   tried on, so only a set's `where`, `caseOf` and `orderBy` take it.
 - **What follows from a reading is a method on it**: `.withUnit()`, `.suffix(" W")`, `.gte(90)`,
   `.isIn(…)`, `.and(…)`.

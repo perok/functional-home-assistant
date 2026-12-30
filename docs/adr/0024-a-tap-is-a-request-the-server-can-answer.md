@@ -60,8 +60,8 @@ loads, so the inlined shell holds the last such tap and makes it again on `datas
 ## The standing principle
 
 **The HTML we send should be as usable as possible without JavaScript.** Signals and SSE are how the
-page stays *live*; they should not be the only way it *works*. Not enforced, and a direction to
-hold while designing:
+page stays *live*; they should not be the only way it *works*. Best effort, and a direction to hold
+while designing: a hack is not worth it, and where only one would do, that is a question to raise.
 
 - Prefer a real `<a href>` where a tap goes somewhere.
 - Prefer state the URL can carry over state only a signal knows (ADR 0005).

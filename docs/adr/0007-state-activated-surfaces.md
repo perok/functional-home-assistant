@@ -82,7 +82,7 @@ c.iff(dump.e_alarm.state.eq("armed_away"))                    // one entity
   .`else`(c.title("All quiet"))
 
 c.iff(q.from(hass.lights(dump.areas.stue.all))                // a named set
-        .where(q.eq(q.stateProp, "on")).any())
+        .where(q.stateProp.eq("on")).any())
   .then(c.title("Someone is up"))
 
 c.iff(p).then(a).elif(q).then(b).`else`(x)                     // first to hold wins

@@ -569,7 +569,7 @@ its own members re-sends that whole card. Put the inner set in a `group`
 below the card's root if that card is large.
 
 A set's `where` and `orderBy` may read a node variable, alone or mixed with state
-in one condition: `.where(q.any(List(mode.valueIs("all"), q.eq(q.stateProp, "on"))))`
+in one condition: `.where(q.any(List(mode.valueIs("all"), q.stateProp.eq("on"))))`
 keeps every member for a viewer on `all` and the lit ones for the rest, and each
 viewer's list follows their own value. The variable must be declared at or above
 the node holding the set. What is inside such a set depends on the viewer, so

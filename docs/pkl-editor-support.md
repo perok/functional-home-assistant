@@ -36,6 +36,7 @@ case at once.
 | a misspelled attribute, flagged before the build | diagnostic | `card = c.entityCard(light).secondary(light.attrs.brigtn‸ess)` | works |  |
 | a string-literal union's values | completion | `card = c.entityCard(light).stick("‸")` | works |  |
 | a set's entity inside `render((l) -> …)` | completion | `card = (c.column) { children { q.from(dump.lights.all).render((l) -> c.entityCard(l).label(l.‸)).build() } }` | works |  |
+| what a set's property is compared with | completion | `card = q.from(dump.lights.all).where(q.stateProp.‸).render((l) -> c.entityCard(l)).build()` | works |  |
 | a builder's doc comment on hover | hover | `card = c.entityCard(light).colu‸mns(3)` | works |  |
 | go to a component's definition | definition | `card = c.entity‸Card(light)` | works |  |
 | a value outside a union, flagged before the build | diagnostic | `card = c.entityCard(light).stick("le‸ft")` | works |  |
